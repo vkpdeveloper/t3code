@@ -12,7 +12,12 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   offline and auth failures wait for an explicit wakeup.
 - Foregrounding, network changes, explicit retries, and offline reports probe the established
   session rather than blindly reconnecting (OS offline reports are often wrong, especially for
-  loopback). Only a failed probe replaces the socket.
+  loopback). Only a failed probe replaces the socket. On mobile, a passed probe also keeps shell and
+  thread subscriptions as they are. The probe proves only that the socket is alive; updates sent
+  before it can still arrive after its reply, on the same live subscriptions.
+- Android stops JS timers while the app is in the background (iOS runs them only during its short
+  background grace). Pings, debounces, and periodic checks go quiet there, so anything that must
+  reach a host as the app backgrounds is sent from the AppState event, not behind a timer.
 - The [registry](../../packages/client-runtime/src/connection/registry.ts) scopes connections by
   environment. An involuntary disconnect keeps the registration and cached projections; explicit
   removal closes the scope and clears credentials, caches, and drafts. Cloud-account changes apply

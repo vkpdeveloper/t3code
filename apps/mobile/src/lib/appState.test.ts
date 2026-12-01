@@ -19,27 +19,22 @@ vi.mock("react-native", () => ({
 import { readReduceMotionEnabled, subscribeReduceMotion } from "./appState";
 
 describe("reduce motion store", () => {
-  it("reseeds from native after observation stops and restarts", async () => {
+  it("reads as reduced until seeded, then stays current between observers", async () => {
     native.enabled = false;
-    const unsubscribe = subscribeReduceMotion(() => undefined);
+    const first = subscribeReduceMotion(() => undefined);
+    expect(readReduceMotionEnabled()).toBe(true);
     await Promise.resolve();
     expect(readReduceMotionEnabled()).toBe(false);
-    unsubscribe();
+    first();
 
-    // Changed while nobody listened: no event reaches the store.
-    native.enabled = true;
-    const unsubscribeAgain = subscribeReduceMotion(() => undefined);
-    // Unknown until the reseed lands, which reads as reduced, not the stale false.
+    // Changed while nobody listened: the native listener still reports it, and a later
+    // observer starts from the known value without being notified again.
+    for (const listener of native.listeners) listener(true);
+    const onChange = vi.fn();
+    const second = subscribeReduceMotion(onChange);
     expect(readReduceMotionEnabled()).toBe(true);
     await Promise.resolve();
-    expect(readReduceMotionEnabled()).toBe(true);
-    unsubscribeAgain();
-  });
-
-  it("ignores a seed that resolves after the last unsubscribe", async () => {
-    native.enabled = false;
-    subscribeReduceMotion(() => undefined)();
-    await Promise.resolve();
-    expect(readReduceMotionEnabled()).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    second();
   });
 });

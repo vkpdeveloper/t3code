@@ -45,6 +45,7 @@ import {
 } from "../connection/model.ts";
 import {
   applyServerConfigProjection,
+  expandCapabilityTables,
   type ServerConfigProjection,
   withoutEnvironmentThemes,
 } from "../state/serverConfigProjection.ts";
@@ -73,6 +74,8 @@ export interface RpcSessionOptions {
   readonly providerCatalogsOnDemand?: boolean;
   readonly providerCatalogDigests?: boolean;
   readonly providerStatusDeltas?: boolean;
+  readonly omitKeybindings?: boolean;
+  readonly modelCapabilityTables?: boolean;
 }
 
 export class RpcSessionFactory extends Context.Service<
@@ -190,6 +193,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     ...(options.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
     ...(options.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
     ...(options.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
+    ...(options.omitKeybindings === true ? { omitKeybindings: true } : {}),
+    ...(options.modelCapabilityTables === true ? { modelCapabilityTables: true } : {}),
   };
   // Config state merges the snapshots it fetches back in, so no subscriber needs them broadcast.
   const onDemandSnapshots = (input: ServerConfigSubscriptionInput) => ({
@@ -366,7 +371,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
                 receivedAtMs: yield* Clock.currentTimeMillis,
               });
             }
-            yield* Deferred.succeed(initialConfigDeferred, event.config);
+            // The bootstrap value must match the projection's shape, which carries no tables.
+            yield* Deferred.succeed(initialConfigDeferred, {
+              ...event.config,
+              providers: expandCapabilityTables(event.config.providers),
+            });
           }
         }),
       ),
