@@ -379,6 +379,18 @@ export function ScheduledTasksSettings(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
 }) {
+  return (
+    <SettingsPageContainer>
+      <ScheduledTasksContent {...target} />
+    </SettingsPageContainer>
+  );
+}
+
+/** The task list and editor without the settings page chrome, so the Automations page can host it. */
+export function ScheduledTasksContent(target: {
+  readonly environmentId?: EnvironmentId | undefined;
+  readonly taskId?: ScheduledTaskId | undefined;
+}) {
   const setting = useSearchableSetting();
   const gt = useGT();
   const { scope, environments, connectedEnvironments, environment } = useSettingsScope();
@@ -442,7 +454,7 @@ export function ScheduledTasksSettings(target: {
       (entry) => entry.environmentId === defaultEnvironment?.environmentId,
     ) ?? permittedEnvironments[0];
   return (
-    <SettingsPageContainer>
+    <>
       <SettingsSection
         {...setting("scheduled-tasks")}
         variant="plain"
@@ -506,7 +518,7 @@ export function ScheduledTasksSettings(target: {
           onClose={closeEditor}
         />
       ) : null}
-    </SettingsPageContainer>
+    </>
   );
 }
 
