@@ -19,6 +19,10 @@ export function isTerminalPhase(state: Pick<RelayAgentActivityState, "phase">): 
 // Dead environments never publish terminal states; expire their rows so activeCount cannot remain inflated.
 const RUNNING_AGENT_ACTIVITY_ROW_TTL_MS = 2 * 60 * 60 * 1_000;
 const WAITING_AGENT_ACTIVITY_ROW_TTL_MS = 24 * 60 * 60 * 1_000;
+export const MAX_AGENT_ACTIVITY_ROW_TTL_MS = Math.max(
+  RUNNING_AGENT_ACTIVITY_ROW_TTL_MS,
+  WAITING_AGENT_ACTIVITY_ROW_TTL_MS,
+);
 
 function agentActivityExpiresAt(
   state: Pick<RelayAgentActivityState, "phase" | "updatedAt">,
@@ -257,7 +261,7 @@ function isFreshTerminalNotification(updatedAt: string, nowMs: number): boolean 
 }
 
 type TransitionInput = {
-  readonly previousAggregate: RelayAgentActivityAggregateState | null;
+  readonly previousAggregate: Pick<RelayAgentActivityAggregateState, "activities"> | null;
   readonly nextAggregate: RelayAgentActivityAggregateState;
   readonly preferences: RelayAgentAwarenessPreferences | null;
 };
@@ -315,7 +319,7 @@ export function attentionTransitionRows(input: TransitionInput) {
 }
 
 function newlyTerminalRows(
-  previousAggregate: RelayAgentActivityAggregateState | null,
+  previousAggregate: TransitionInput["previousAggregate"],
   nextAggregate: RelayAgentActivityAggregateState,
   includeUnobserved = false,
 ): ReadonlyArray<RelayAgentActivityAggregateRow> {
@@ -513,7 +517,7 @@ export interface AndroidAgentActivityAlert {
 }
 
 export function androidAlertForAggregate(input: {
-  readonly previousAggregate: RelayAgentActivityAggregateState;
+  readonly previousAggregate: Pick<RelayAgentActivityAggregateState, "activities">;
   readonly nextAggregate: RelayAgentActivityAggregateState;
   readonly preferences: RelayAgentAwarenessPreferences;
   readonly nowMs: number;

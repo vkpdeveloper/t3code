@@ -519,11 +519,18 @@ function ConfiguredSettingsNotificationsRouteScreen() {
     );
     if (updateResult._tag === "Failure") {
       setLiveActivityStatus(isSignedIn ? "enabled" : "signed-out");
-      if (!reportPartialEnvironmentUpdate(squashAtomCommandFailure(updateResult))) {
-        reportAtomCommandResult(updateResult, {
-          label: "live activity disable",
-        });
-      }
+      if (isAtomCommandInterrupted(updateResult)) return;
+      const error = squashAtomCommandFailure(updateResult);
+      if (reportPartialEnvironmentUpdate(error)) return;
+      reportAtomCommandResult(updateResult, { label: "live activity disable" });
+      Dialog.alert(
+        Platform.OS === "android"
+          ? gt`Ongoing activity unavailable`
+          : gt`Live Activities unavailable`,
+        error instanceof Error
+          ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+          : gt`Could not turn off agent activity updates.`,
+      );
       return;
     }
     refreshManagedRelayEnvironments();
@@ -646,9 +653,12 @@ function ConfiguredSettingsNotificationsRouteScreen() {
             }
             onValueChange={(enabled) => void handleLiveActivitiesChange(enabled)}
           />
-          {liveActivityStatus === "signed-out" &&
-          canClearLiveActivitiesPreference &&
-          !backgroundConnectionEnabled ? (
+          {/* The switch reads off until this device registers, so it cannot turn a saved preference off.
+              A background connection reads the saved preference, so its switch can. */}
+          {canClearLiveActivitiesPreference &&
+          !backgroundConnectionEnabled &&
+          (liveActivityStatus === "signed-out" ||
+            (liveActivityStatus === "enabled" && !deviceRegistered)) ? (
             <SettingsRow
               icon="bolt.circle"
               label={gt`Turn off Live Activity preference`}

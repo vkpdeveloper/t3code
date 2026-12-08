@@ -14,6 +14,7 @@ vi.mock("./use-composer-drafts", () => ({}));
 vi.mock("./use-thread-outbox", async () => {
   const { Atom } = await import("effect/reactivity");
   return {
+    editingQueuedMessageIdsAtom: Atom.make({}),
     retryingQueuedMessageIdsAtom: Atom.make({}),
     threadOutboxShellStatusesAtom: Atom.make(() => new Map()),
   };

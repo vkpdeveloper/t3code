@@ -18,6 +18,7 @@ import { flattenQueuedThreadMessages } from "./thread-outbox-model";
 import { environmentThreadShells } from "./threads";
 import { listedNewTaskDraftsAtom } from "./use-composer-drafts";
 import {
+  editingQueuedMessageIdsAtom,
   retryingQueuedMessageIdsAtom,
   threadOutboxShellStatusesAtom,
   useThreadOutboxMessages,
@@ -52,6 +53,7 @@ export const threadOutboxSendGateAtom = Atom.make((get): ThreadOutboxSendGate =>
     ),
     shellStatuses: keepSameMap(previous?.shellStatuses, get(threadOutboxShellStatusesAtom)),
     retryingMessageIds: get(retryingQueuedMessageIdsAtom),
+    heldMessageIds: get(editingQueuedMessageIdsAtom),
   };
   return previous !== undefined &&
     previous.connectedEnvironmentIds === next.connectedEnvironmentIds &&
