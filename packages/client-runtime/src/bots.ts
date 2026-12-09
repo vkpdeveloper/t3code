@@ -1,13 +1,28 @@
 import {
+  BOT_DAILY_RUN_CAP_MAX,
+  BOT_PET_BASE_STATES,
+  BUILT_IN_BOT_PET_IDS,
+  isBuiltInBotPetId,
   type Bot,
+  type BotArtifactEntry,
   type BotPetBaseState,
+  type BotPetListResult,
+  type BotPetOverlay,
+  type BotSession,
+  type BuiltInBotPetId,
+  type CustomBotPet,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type RunId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import type { ThreadListStatus } from "./state/threadStatus.ts";
+import type { EnvironmentThreadShell } from "./state/models.ts";
+import {
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+  type ThreadListStatus,
+} from "./state/threadStatus.ts";
 
 /** Base states that loop their frames; the rest hold a still frame unless hovered. */
 export const BOT_PET_MOVING_STATES: ReadonlySet<string> = new Set<BotPetBaseState>([
@@ -153,4 +168,210 @@ export function botShellIsReplying(
     startedAt != null &&
     DateTime.toEpochMillis(message.updatedAt) >= DateTime.toEpochMillis(startedAt)
   );
+}
+
+/** Base states that play their frames once when the pet enters them, then hold a still frame. */
+export const BOT_PET_ONE_SHOT_STATES: ReadonlySet<string> = new Set<BotPetBaseState>([
+  "greeting",
+  "happy",
+  "oops",
+  "needs-you",
+]);
+
+type BotPresenceShell = ThreadListRowStatusInput &
+  Pick<EnvironmentThreadShell, "latestRun" | "updatedAt">;
+
+/**
+ * Everything a bot's avatar and status line show, from the bot and its thread's shell. A
+ * `bot_react` reaction plays over the status-driven state until the server clears it.
+ */
+export function resolveBotPresence(input: {
+  readonly bot: Pick<Bot, "recentRuns" | "paused" | "updatedAt">;
+  readonly shell: BotPresenceShell | null;
+  readonly lastVisitedAt: string | null | undefined;
+  readonly reaction: string | null;
+  readonly replying: boolean;
+  readonly live?: BotLiveActivity | null;
+  readonly greeting?: boolean;
+  readonly nowMs: number;
+}) {
+  const { bot, shell } = input;
+  // Without its shell there is no visit to count from; show nothing rather than every reply.
+  const unreadCount =
+    shell === null
+      ? 0
+      : botUnreadCount({
+          recentRuns: bot.recentRuns,
+          lastVisitedAt: input.lastVisitedAt,
+          latestRun: shell.latestRun,
+        });
+  const status: ThreadListStatus =
+    shell === null
+      ? "ready"
+      : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
+  const lastActiveAt = shell?.latestRun?.completedAt ?? shell?.updatedAt ?? bot.updatedAt;
+  const state = resolveBotPetState({
+    status,
+    paused: bot.paused,
+    unreadCount,
+    hovered: input.greeting === true,
+    live: input.live ?? (input.replying ? "reply" : null),
+    lastActiveAtMs: Date.parse(lastActiveAt),
+    nowMs: input.nowMs,
+  });
+  return { state: input.reaction ?? state, reacting: input.reaction !== null, unreadCount };
+}
+
+/** What a bot's one status line says, for the client to put in its own words. */
+export type BotStatusLine =
+  | { readonly kind: "paused" | "needs-you" | "oops" | "sleeping" | "idle" }
+  | { readonly kind: "thinking" | "working" | "searching" | "talking" }
+  | { readonly kind: "new-messages"; readonly count: number }
+  | { readonly kind: "session"; readonly session: BotSession };
+
+// A session the bot started this recently is news worth a status line.
+const BOT_SESSION_NEWS_MS = 60 * 60 * 1_000;
+
+export function resolveBotStatusLine(input: {
+  readonly bot: Pick<Bot, "paused" | "sessions">;
+  readonly state: string;
+  readonly unreadCount: number;
+  readonly nowMs: number;
+}): BotStatusLine {
+  switch (input.state) {
+    case "needs-you":
+    case "oops":
+    case "thinking":
+    case "working":
+    case "searching":
+    case "talking":
+      return { kind: input.state };
+  }
+  if (input.bot.paused) return { kind: "paused" };
+  if (input.unreadCount > 0) return { kind: "new-messages", count: input.unreadCount };
+  const session = input.bot.sessions?.[0];
+  if (session !== undefined && input.nowMs - Date.parse(session.startedAt) < BOT_SESSION_NEWS_MS) {
+    return { kind: "session", session };
+  }
+  return { kind: input.state === "sleeping" ? "sleeping" : "idle" };
+}
+
+/** How a session the bot started is going, from its shell; null before it has run. */
+export function botSessionStatus(
+  shell: Pick<
+    EnvironmentThreadShell,
+    "hasPendingApprovals" | "hasPendingUserInput" | "runtime" | "latestRun"
+  >,
+): "needs-input" | "working" | "done" | "stopped" | null {
+  if (shell.hasPendingApprovals || shell.hasPendingUserInput) return "needs-input";
+  if (shell.runtime?.activeRunId != null) return "working";
+  if (shell.latestRun === null) return null;
+  return shell.latestRun.status === "completed" ? "done" : "stopped";
+}
+
+const BOT_ARTIFACT_IMAGE = /\.(png|jpe?g|gif|webp|avif|heic)$/iu;
+
+export const isBotArtifactImage = (path: string) => BOT_ARTIFACT_IMAGE.test(path);
+
+export interface BotArtifactFolder {
+  /** Relative to the artifacts folder; empty for its top level. */
+  readonly folder: string;
+  readonly images: ReadonlyArray<BotArtifactEntry>;
+  readonly files: ReadonlyArray<BotArtifactEntry>;
+}
+
+/** Files by the folder they sit in, top level first, images apart from other files. */
+export function groupBotArtifacts(
+  entries: ReadonlyArray<BotArtifactEntry>,
+): ReadonlyArray<BotArtifactFolder> {
+  const folders = new Map<string, { images: BotArtifactEntry[]; files: BotArtifactEntry[] }>();
+  for (const entry of entries) {
+    if (entry.kind !== "file") continue;
+    const slash = entry.path.lastIndexOf("/");
+    const folder = slash < 0 ? "" : entry.path.slice(0, slash);
+    const group = folders.get(folder) ?? { images: [], files: [] };
+    (isBotArtifactImage(entry.path) ? group.images : group.files).push(entry);
+    folders.set(folder, group);
+  }
+  return [...folders]
+    .sort(([left], [right]) => (left === "" ? -1 : right === "" ? 1 : left.localeCompare(right)))
+    .map(([folder, group]) => ({ folder, ...group }));
+}
+
+/**
+ * Bots that need their machine named beside them: those whose name another environment's bot
+ * also uses. Keys come from `key`.
+ */
+export function botsNeedingMachineLabel<T extends { readonly environmentId: string }>(
+  bots: ReadonlyArray<T & { readonly bot: Pick<Bot, "name"> }>,
+  key: (entry: T & { readonly bot: Pick<Bot, "name"> }) => string,
+): ReadonlySet<string> {
+  const environmentsByName = new Map<string, Set<string>>();
+  for (const entry of bots) {
+    const name = entry.bot.name.trim().toLocaleLowerCase();
+    const environments = environmentsByName.get(name) ?? new Set();
+    environments.add(entry.environmentId);
+    environmentsByName.set(name, environments);
+  }
+  return new Set(
+    bots
+      .filter(
+        (entry) =>
+          (environmentsByName.get(entry.bot.name.trim().toLocaleLowerCase())?.size ?? 0) > 1,
+      )
+      .map(key),
+  );
+}
+
+/** A daily cap typed by the user: blank is no cap, anything else must be a whole number in range. */
+export function parseBotDailyRunCap(
+  text: string,
+): { readonly valid: true; readonly value: number | null } | { readonly valid: false } {
+  const trimmed = text.trim();
+  if (trimmed === "") return { valid: true, value: null };
+  if (!/^\d+$/u.test(trimmed)) return { valid: false };
+  const value = Number.parseInt(trimmed, 10);
+  return value >= 1 && value <= BOT_DAILY_RUN_CAP_MAX ? { valid: true, value } : { valid: false };
+}
+
+/**
+ * Which sheets draw a pet. A custom pet keeps every state on its own sheet; a built-in pet draws
+ * its base states from the bundled sheet and learned ones from its overlay. A pet this client
+ * cannot find, such as one from a newer server, draws as the first built-in.
+ */
+export function resolveBotPetSheets(
+  list: Pick<BotPetListResult, "custom" | "overlays"> | null,
+  petId: string,
+):
+  | {
+      readonly kind: "custom";
+      readonly pet: CustomBotPet;
+      readonly states: ReadonlyArray<string>;
+      readonly learned: ReadonlyArray<string>;
+    }
+  | {
+      readonly kind: "built-in";
+      readonly builtIn: BuiltInBotPetId;
+      readonly overlay: BotPetOverlay | null;
+      readonly states: ReadonlyArray<string>;
+      readonly learned: ReadonlyArray<string>;
+    } {
+  const custom = list?.custom.find((pet) => pet.id === petId);
+  if (custom !== undefined) {
+    return {
+      kind: "custom",
+      pet: custom,
+      states: custom.states,
+      learned: custom.states.slice(BOT_PET_BASE_STATES.length),
+    };
+  }
+  const builtIn = isBuiltInBotPetId(petId) ? petId : BUILT_IN_BOT_PET_IDS[0];
+  const overlay = list?.overlays.find((entry) => entry.petId === builtIn) ?? null;
+  return {
+    kind: "built-in",
+    builtIn,
+    overlay,
+    states: BOT_PET_BASE_STATES,
+    learned: overlay?.states ?? [],
+  };
 }
