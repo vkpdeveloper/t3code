@@ -26,8 +26,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class BotEntry(
-  val environmentId: String,
-  val threadId: String,
   val name: String,
   /** The thread's deep link, as agent activity pushes carry it in `alert_path`. */
   val path: String,
@@ -59,15 +57,15 @@ class BotReplyReceiver : BroadcastReceiver() {
   }
 }
 
-/** Runs the JS task that hands replies to the app's send queue, starting JS if the app was killed. */
+/** Runs the JS task that queues replies to send, starting JS if the app was killed. */
 class BotReplyTaskService : HeadlessJsTaskService() {
   override fun getTaskConfig(intent: Intent?): HeadlessJsTaskConfig? =
     HeadlessJsTaskConfig(Bots.REPLY_TASK, Arguments.createMap(), 60_000, true)
 }
 
 /**
- * The bots the app last published, so pushes, replies and the home screen widget know them while
- * JS is not running. Each bot's pet is a still frame cropped once into app storage.
+ * The bots the app last published, so pushes, replies and the home screen widget know them
+ * while JS is not running. Each bot's pet is a still frame cropped once into app storage.
  */
 object Bots {
   const val CHANNEL = "bots"
@@ -78,9 +76,11 @@ object Bots {
   private const val STORE = "t3-bots"
   private const val MESSAGES_KEPT = 6
 
-  private fun prefs(context: Context) = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+  private fun prefs(context: Context) =
+    context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
 
-  private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
+  private fun manager(context: Context) =
+    context.getSystemService(NotificationManager::class.java)
 
   @Synchronized
   fun publish(context: Context, json: String) {
@@ -91,36 +91,40 @@ object Bots {
       .putString("copy", published.optJSONObject("copy")?.toString())
       .putString("scheme", published.optString("scheme").ifBlank { "t3code" })
       .apply()
-    // Show the channel in system settings once there is a bot, and rename it with the language.
+    // Shows the channel in system settings once there is a bot, renamed with the language.
     if (bots.length() > 0) channel(context)
     BotsWidget.update(context)
   }
 
   @Synchronized
   internal fun entries(context: Context): List<BotEntry> {
-    val array = runCatching { JSONArray(prefs(context).getString("bots", null) ?: "[]") }
-      .getOrNull() ?: return emptyList()
+    val array = storedBots(context) ?: return emptyList()
     return (0 until array.length()).mapNotNull { index ->
-      val bot = array.optJSONObject(index) ?: return@mapNotNull null
-      val path = bot.optString("path").takeIf { it.startsWith("/threads/") }
-        ?: return@mapNotNull null
-      BotEntry(
-        environmentId = bot.optString("environmentId"),
-        threadId = bot.optString("threadId"),
-        name = bot.optString("name").take(48),
-        path = path,
-        muted = bot.optBoolean("muted"),
-        unread = bot.optInt("unread").coerceAtLeast(0),
-        petKey = if (bot.isNull("petKey")) null else bot.optString("petKey")
-      )
+      val bot = array.optJSONObject(index)
+      val path = bot?.optString("path")?.takeIf { it.startsWith("/threads/") }
+      if (bot == null || path == null) {
+        null
+      } else {
+        BotEntry(
+          name = bot.optString("name").take(48),
+          path = path,
+          muted = bot.optBoolean("muted"),
+          unread = bot.optInt("unread").coerceAtLeast(0),
+          petKey = if (bot.isNull("petKey")) null else bot.optString("petKey")
+        )
+      }
     }
   }
+
+  private fun storedBots(context: Context) =
+    runCatching { JSONArray(prefs(context).getString("bots", null) ?: "[]") }.getOrNull()
 
   internal fun forPath(context: Context, path: String?): BotEntry? =
     path?.let { entries(context).firstOrNull { bot -> bot.path == it } }
 
-  internal fun copy(context: Context) =
-    BotCopy(runCatching { prefs(context).getString("copy", null)?.let(::JSONObject) }.getOrNull())
+  internal fun copy(context: Context) = BotCopy(
+    runCatching { prefs(context).getString("copy", null)?.let(::JSONObject) }.getOrNull()
+  )
 
   internal fun scheme(context: Context) = prefs(context).getString("scheme", null) ?: "t3code"
 
@@ -139,26 +143,27 @@ object Bots {
    */
   fun cacheStill(context: Context, key: String, sheetUri: String, column: Int, row: Int): Boolean {
     val file = stillFile(context, key)
-    if (file.exists()) return true
-    return try {
-      val sheet = context.contentResolver.openInputStream(Uri.parse(sheetUri))
-        ?.use { BitmapFactory.decodeStream(it) } ?: return false
-      val cell = sheet.width / 8
-      if (cell <= 0 || column < 0 || row < 0 ||
-        (column + 1) * cell > sheet.width || (row + 1) * cell > sheet.height
-      ) {
-        return false
-      }
-      val still = Bitmap.createBitmap(sheet, column * cell, row * cell, cell, cell)
-      file.parentFile?.mkdirs()
-      val partial = File(file.path + ".partial")
-      FileOutputStream(partial).use { still.compress(Bitmap.CompressFormat.PNG, 100, it) }
-      val written = partial.renameTo(file)
+    if (!file.exists()) {
+      val still = runCatching { crop(context, sheetUri, column, row) }.getOrNull()
+      val written = still != null && runCatching { write(still, file) }.getOrDefault(false)
       if (written) BotsWidget.update(context)
-      written
-    } catch (_: Exception) {
-      false
     }
+    return file.exists()
+  }
+
+  private fun crop(context: Context, sheetUri: String, column: Int, row: Int): Bitmap? {
+    val sheet = context.contentResolver.openInputStream(Uri.parse(sheetUri))
+      ?.use { BitmapFactory.decodeStream(it) } ?: return null
+    val cell = sheet.width / 8
+    // Throws for a cell outside the sheet, which counts as no still.
+    return Bitmap.createBitmap(sheet, column * cell, row * cell, cell, cell)
+  }
+
+  private fun write(still: Bitmap, file: File): Boolean {
+    file.parentFile?.mkdirs()
+    val partial = File(file.path + ".partial")
+    FileOutputStream(partial).use { still.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    return partial.renameTo(file)
   }
 
   internal fun still(context: Context, key: String?): Bitmap? =
@@ -167,49 +172,54 @@ object Bots {
 
   private fun channel(context: Context) {
     if (Build.VERSION.SDK_INT >= 26) {
-      manager(context).createNotificationChannel(
-        NotificationChannel(CHANNEL, copy(context).channelName, NotificationManager.IMPORTANCE_HIGH)
-      )
+      val name = copy(context).channelName
+      val channel = NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH)
+      manager(context).createNotificationChannel(channel)
     }
   }
 
   /** Android drops posts to a blocked channel. */
-  internal fun channelEnabled(context: Context) = Build.VERSION.SDK_INT < 26 ||
-    manager(context).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+  internal fun channelEnabled(context: Context) =
+    Build.VERSION.SDK_INT < 26 ||
+      manager(context).getNotificationChannel(CHANNEL)?.importance !=
+      NotificationManager.IMPORTANCE_NONE
 
   /**
-   * Alert bodies read "<status>: <text>". A bot's reply is its message; a request shows what the
-   * bot needs from the user, which a mute never silences.
+   * Alert bodies read "<status>: <text>". A bot's reply is its message; a request shows what
+   * the bot needs from the user, which a mute never silences.
    */
   internal fun message(body: String): Pair<String, Boolean> {
     val phase = ActivityPhase.forStatus(body.substringBefore(": ", ""))
     return when {
       phase == ActivityPhase.COMPLETED -> body.substringAfter(": ") to false
-      phase?.needsUser == true -> phase.heading to true
-      phase != null -> phase.heading to false
+      phase != null -> phase.heading to phase.needsUser
       else -> body to false
     }
   }
 
   /** Adds an alert to the bot's conversation. Returns false when a mute keeps it off the phone. */
   @Synchronized
-  internal fun postAlert(context: Context, scheme: String, bot: BotEntry, body: String, at: Long): Boolean {
+  internal fun postAlert(context: Context, bot: BotEntry, body: String, at: Long): Boolean {
     val (text, needsUser) = message(body)
-    if (bot.muted && !needsUser) return false
-    channel(context)
-    val pet = still(context, bot.petKey)
-    val copy = copy(context)
-    val style = conversation(context, bot, copy)
-    style.addMessage(text, at, botPerson(bot, pet))
-    post(context, scheme, bot, style, pet, copy, status = null, alert = true)
-    if (!needsUser) addUnread(context, bot.path)
-    return true
+    val shown = needsUser || !bot.muted
+    if (shown) {
+      channel(context)
+      val style = conversation(context, bot)
+      style.addMessage(text, at, botPerson(bot, still(context, bot.petKey)))
+      post(context, bot, style, null, true)
+      if (!needsUser) addUnread(context, bot.path)
+    }
+    return shown
   }
 
-  private fun conversation(context: Context, bot: BotEntry, copy: BotCopy) =
-    manager(context).activeNotifications.firstOrNull { it.tag == tag(bot.path) }
-      ?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it.notification) }
-      ?: NotificationCompat.MessagingStyle(Person.Builder().setName(copy.you).setKey("t3-you").build())
+  private fun conversation(context: Context, bot: BotEntry): NotificationCompat.MessagingStyle {
+    val showing = manager(context).activeNotifications.firstOrNull { it.tag == tag(bot.path) }
+    return showing?.let {
+      NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it.notification)
+    } ?: NotificationCompat.MessagingStyle(
+      Person.Builder().setName(copy(context).you).setKey("t3-you").build()
+    )
+  }
 
   private fun botPerson(bot: BotEntry, pet: Bitmap?) = Person.Builder()
     .setName(bot.name)
@@ -222,11 +232,8 @@ object Bots {
 
   private fun post(
     context: Context,
-    scheme: String,
     bot: BotEntry,
     style: NotificationCompat.MessagingStyle,
-    pet: Bitmap?,
-    copy: BotCopy,
     status: String?,
     alert: Boolean
   ) {
@@ -236,19 +243,20 @@ object Bots {
       .setStyle(style)
       .setContentTitle(bot.name)
       .setContentText(style.messages.lastOrNull()?.text)
-      .setLargeIcon(pet)
+      .setLargeIcon(still(context, bot.petKey))
       .setSubText(status)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setAutoCancel(true)
-      .setContentIntent(openApp(context, scheme, bot.path))
-      .addAction(replyAction(context, bot.path, copy))
+      .setContentIntent(openApp(context, scheme(context), bot.path))
+      .addAction(replyAction(context, bot.path))
     if (alert) builder.setDefaults(Notification.DEFAULT_ALL) else builder.setSilent(true)
     manager(context).notify(tag(bot.path), 0, builder.build())
   }
 
-  private fun replyAction(context: Context, path: String, copy: BotCopy): NotificationCompat.Action {
+  private fun replyAction(context: Context, path: String): NotificationCompat.Action {
+    val label = copy(context).reply
     // The path is the intent's data, so every bot gets its own PendingIntent.
     val intent = Intent(context, BotReplyReceiver::class.java)
       .setData(Uri.Builder().scheme("t3-bot-reply").path(path).build())
@@ -260,8 +268,8 @@ object Bots {
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT or mutable
     )
-    return NotificationCompat.Action.Builder(0, copy.reply, pending)
-      .addRemoteInput(RemoteInput.Builder(REPLY_KEY).setLabel(copy.reply).build())
+    return NotificationCompat.Action.Builder(0, label, pending)
+      .addRemoteInput(RemoteInput.Builder(REPLY_KEY).setLabel(label).build())
       .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
       .setShowsUserInterface(false)
       .build()
@@ -269,7 +277,8 @@ object Bots {
 
   /** Opens `route` in the app the way a notification tap does. */
   internal fun openApp(context: Context, scheme: String, route: String): PendingIntent? {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+      ?: return null
     intent.setAction(Intent.ACTION_VIEW).setData(Uri.parse("$scheme:/$route"))
       .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     return PendingIntent.getActivity(
@@ -281,11 +290,10 @@ object Bots {
   }
 
   private fun addUnread(context: Context, path: String) {
-    val array = runCatching { JSONArray(prefs(context).getString("bots", null) ?: "[]") }
-      .getOrNull() ?: return
+    val array = storedBots(context) ?: return
     for (index in 0 until array.length()) {
-      val bot = array.optJSONObject(index) ?: continue
-      if (bot.optString("path") == path) bot.put("unread", bot.optInt("unread") + 1)
+      val bot = array.optJSONObject(index)
+      if (bot?.optString("path") == path) bot.put("unread", bot.optInt("unread") + 1)
     }
     prefs(context).edit().putString("bots", array.toString()).apply()
     BotsWidget.update(context)
@@ -299,38 +307,41 @@ object Bots {
   internal fun receiveReply(context: Context, path: String, text: String) {
     val bot = forPath(context, path)
     val ids = ids(path)
-    if (text.isEmpty() || bot == null || ids == null) {
-      // Nothing to send, or a bot this phone no longer knows: still answer the action.
-      if (bot != null) repost(context, bot, null, null)
-      else manager(context).cancel(tag(path), 0)
-      return
-    }
-    val reply = JSONObject()
-      .put("id", UUID.randomUUID().toString())
-      .put("commandId", UUID.randomUUID().toString())
-      .put("environmentId", ids.first)
-      .put("threadId", ids.second)
-      .put("path", path)
-      .put("text", text)
-    prefs(context).edit().putString("replies", pendingReplies(context).put(reply).toString()).apply()
-    repost(context, bot, text, null)
-    try {
-      // A notification action puts the app on Android's allowlist for starting a service.
-      context.startService(Intent(context, BotReplyTaskService::class.java))
-      HeadlessJsTaskService.acquireWakeLockNow(context)
-    } catch (_: IllegalStateException) {
-      repost(context, bot, null, copy(context).notSent)
-    } catch (_: SecurityException) {
-      repost(context, bot, null, copy(context).notSent)
+    if (bot == null) {
+      // A bot this phone no longer knows: still answer the action.
+      manager(context).cancel(tag(path), 0)
+    } else if (text.isEmpty() || ids == null) {
+      repost(context, bot, null, null)
+    } else {
+      val reply = JSONObject()
+        .put("id", UUID.randomUUID().toString())
+        .put("commandId", UUID.randomUUID().toString())
+        .put("environmentId", ids.first)
+        .put("threadId", ids.second)
+        .put("path", path)
+        .put("text", text)
+      val replies = pendingReplies(context).put(reply)
+      prefs(context).edit().putString("replies", replies.toString()).apply()
+      repost(context, bot, text, null)
+      if (!startReplyTask(context)) repost(context, bot, null, copy(context).notSent)
     }
   }
 
+  private fun startReplyTask(context: Context): Boolean = try {
+    // A notification action puts the app on Android's allowlist for starting a service.
+    context.startService(Intent(context, BotReplyTaskService::class.java))
+    HeadlessJsTaskService.acquireWakeLockNow(context)
+    true
+  } catch (_: IllegalStateException) {
+    false
+  } catch (_: SecurityException) {
+    false
+  }
+
   private fun ids(path: String): Pair<String, String>? {
-    val parts = path.split('/')
-    if (parts.size != 4 || parts[1] != "threads") return null
-    val environmentId = Uri.decode(parts[2])
-    val threadId = Uri.decode(parts[3])
-    return if (environmentId.isEmpty() || threadId.isEmpty()) null else environmentId to threadId
+    val parts = path.split('/').map { Uri.decode(it) }
+    val valid = parts.size == 4 && parts[1] == "threads" && parts[2].isNotEmpty()
+    return if (valid && parts[3].isNotEmpty()) parts[2] to parts[3] else null
   }
 
   private fun pendingReplies(context: Context) =
@@ -347,8 +358,8 @@ object Bots {
     val replies = pendingReplies(context)
     val kept = JSONArray()
     for (index in 0 until replies.length()) {
-      val reply = replies.optJSONObject(index) ?: continue
-      if (reply.optString("id") != id) kept.put(reply)
+      val reply = replies.optJSONObject(index)
+      if (reply != null && reply.optString("id") != id) kept.put(reply)
     }
     prefs(context).edit().putString("replies", kept.toString()).apply()
   }
@@ -359,18 +370,18 @@ object Bots {
    */
   @Synchronized
   fun replyStatus(context: Context, path: String, status: String) {
-    if (status == "sent") return
-    val bot = forPath(context, path) ?: return
-    if (manager(context).activeNotifications.none { it.tag == tag(path) }) return
-    val copy = copy(context)
-    repost(context, bot, null, if (status == "failed") copy.failed else copy.notSent)
+    val bot = forPath(context, path)
+    val showing = manager(context).activeNotifications.any { it.tag == tag(path) }
+    if (bot != null && showing && status != "sent") {
+      val copy = copy(context)
+      repost(context, bot, null, if (status == "failed") copy.failed else copy.notSent)
+    }
   }
 
   private fun repost(context: Context, bot: BotEntry, reply: String?, status: String?) {
-    val copy = copy(context)
-    val style = conversation(context, bot, copy)
+    val style = conversation(context, bot)
     // A null person is the user.
     if (reply != null) style.addMessage(reply, System.currentTimeMillis(), null as Person?)
-    post(context, scheme(context), bot, style, still(context, bot.petKey), copy, status, alert = false)
+    post(context, bot, style, status, false)
   }
 }

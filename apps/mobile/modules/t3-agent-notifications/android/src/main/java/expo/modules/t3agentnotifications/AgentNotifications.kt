@@ -228,7 +228,7 @@ object AgentNotifications {
     return false
   }
 
-  /** Returns the channel the alert went to, or null when a muted bot's message stays off the phone. */
+  /** The channel the alert went to, or null when a muted bot's message stays off the phone. */
   private fun postAlert(
     context: Context,
     scheme: String,
@@ -240,8 +240,8 @@ object AgentNotifications {
       ?.let { Bots.forPath(context, data["alert_path"]) }
     if (bot != null) {
       val at = data["updated_at"]?.toLongOrNull() ?: System.currentTimeMillis()
-      val posted = Bots.postAlert(context, scheme, bot, data["alert_body"].orEmpty().take(608), at)
-      return if (posted) Bots.CHANNEL else null
+      val body = data["alert_body"].orEmpty().take(608)
+      return if (Bots.postAlert(context, bot, body, at)) Bots.CHANNEL else null
     }
     val title = data["alert_title"].orEmpty().take(120)
     // Grouped alerts list up to five 120-character thread titles.

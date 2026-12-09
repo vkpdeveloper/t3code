@@ -38,8 +38,6 @@ import {
 
 /** A bot as native code keeps it for pushes, replies and the Bots widget. */
 interface AndroidBot {
-  readonly environmentId: string;
-  readonly threadId: string;
   readonly name: string;
   /** The thread's deep link, as agent activity pushes carry it. */
   readonly path: string;
@@ -107,8 +105,6 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
     }
     return {
       bot: {
-        environmentId,
-        threadId: bot.threadId,
         name: bot.name,
         path: `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(bot.threadId)}`,
         muted: bot.muted,
