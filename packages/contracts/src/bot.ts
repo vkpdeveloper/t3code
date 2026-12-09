@@ -226,6 +226,15 @@ export const BotActivityListResult = Schema.Struct({
 });
 export type BotActivityListResult = typeof BotActivityListResult.Type;
 
+/** Starts a thread whose agent asks a few questions and then makes the bot. */
+export const BotStartMakerInput = Schema.Struct({
+  modelSelection: ModelSelection,
+});
+export type BotStartMakerInput = typeof BotStartMakerInput.Type;
+
+export const BotStartMakerResult = Schema.Struct({ threadId: ThreadId });
+export type BotStartMakerResult = typeof BotStartMakerResult.Type;
+
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,
   botId: Schema.optional(BotId),

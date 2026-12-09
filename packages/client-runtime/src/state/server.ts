@@ -2612,6 +2612,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:memory-update",
       tag: WS_METHODS.botsMemoryUpdate,
     }),
+    startBotMaker: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:start-maker",
+      tag: WS_METHODS.botsStartMaker,
+    }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",
       tag: WS_METHODS.botsMemoryDelete,

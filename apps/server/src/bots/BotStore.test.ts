@@ -28,7 +28,7 @@ const layer = BotStore.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-const modelSelection = Schema.decodeUnknownSync(ModelSelection)({
+const modelSelection = Schema.decodeSync(ModelSelection)({
   instanceId: "codex",
   model: "gpt-5",
 });

@@ -42,6 +42,7 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as BotStore from "./BotStore.ts";
+import { BOT_MAKER_PROMPT } from "./botMakerPrompt.ts";
 import { watchUnattendedRun } from "./unattendedRun.ts";
 
 const ARTIFACT_LIST_LIMIT = 1_000;
@@ -127,6 +128,10 @@ export class BotService extends Context.Service<
       readonly to: string;
       readonly text: string;
     }) => Effect.Effect<{ readonly bot: Bot }, BotError>;
+    /** Launches a No project thread whose agent interviews the user and makes the bot. */
+    readonly startMaker: (input: {
+      readonly modelSelection: Bot["modelSelection"];
+    }) => Effect.Effect<{ readonly threadId: ThreadId }, BotError>;
     /** Marks the bot's running unattended run as quiet. */
     readonly stayQuiet: (input: {
       readonly bot: Bot;
@@ -455,6 +460,35 @@ const make = Effect.gen(function* () {
     return { bot: target };
   });
 
+  const startMaker: BotService["Service"]["startMaker"] = Effect.fn("BotService.startMaker")(
+    function* (input) {
+      yield* requireEnabled;
+      const { projectId } = yield* managedFolders.ensureScratchProject.pipe(
+        Effect.mapError((cause) => botError("Could not prepare the No project.", undefined, cause)),
+      );
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      // Full access: `create_bot` is refused below the broadest mode, as bots run in it.
+      const launched = yield* threadLaunch
+        .launch({
+          commandId: CommandId.make(`bot-maker:${id}`),
+          projectId,
+          title: "New bot",
+          titleRenamed: true,
+          modelSelection: input.modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspaceStrategy: { type: "root" },
+          initialMessage: { text: BOT_MAKER_PROMPT, attachments: [] },
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(
+          Effect.mapError((cause) => botError("Could not start the bot maker.", undefined, cause)),
+        );
+      return { threadId: launched.threadId };
+    },
+  );
+
   const stayQuiet: BotService["Service"]["stayQuiet"] = Effect.fn("BotService.stayQuiet")(
     function* (input) {
       const shell = yield* threads
@@ -544,6 +578,7 @@ const make = Effect.gen(function* () {
     listArtifacts,
     listActivity,
     sendBotMessage,
+    startMaker,
     stayQuiet,
   });
 });

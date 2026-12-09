@@ -1,0 +1,17 @@
+import { BOT_PET_SPECIES } from "@t3tools/contracts";
+
+/** The first message of a "Create with chat" thread; its agent interviews the user, then makes the bot. */
+export const BOT_MAKER_PROMPT = [
+  "Help me make a bot in T3 Code: a long-lived agent with one job, its own thread, memory and optional routines.",
+  "",
+  "Ask me these one at a time, briefly, and wait for each answer:",
+  "1. What is the bot's one job?",
+  "2. What voice should it have?",
+  "3. What must it never do?",
+  "4. Should it act on its own, on a schedule or on a webhook, and how often? None is fine.",
+  `5. Which pet: ${BOT_PET_SPECIES.join(", ")}?`,
+  "6. Which model? Offer this thread's model.",
+  "",
+  "Suggest a short name from my answers. Then call `create_bot` with the name, the pet, `instructions` (its job and voice), `antiJobs`, the model only if I picked another, and a routine for each schedule or webhook, whose prompt says what the bot does on that run.",
+  "When it is made, tell me to find it in the Bots section of the sidebar, and give me any webhook URL.",
+].join("\n");

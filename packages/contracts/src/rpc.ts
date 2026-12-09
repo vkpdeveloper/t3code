@@ -505,6 +505,8 @@ import {
   BotMemoryUpdateInput,
   BotMutationResult,
   BotSetPausedInput,
+  BotStartMakerInput,
+  BotStartMakerResult,
   BotSubscribeInput,
   BotUpdateInput,
 } from "./bot.ts";
@@ -737,6 +739,7 @@ export const WS_METHODS = {
   botsMemoryDelete: "bots.memoryDelete",
   botsArtifactsList: "bots.artifactsList",
   botsActivityList: "bots.activityList",
+  botsStartMaker: "bots.startMaker",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2727,6 +2730,11 @@ const WsBotsActivityListRpc = Rpc.make(WS_METHODS.botsActivityList, {
   success: BotActivityListResult,
   error: botError,
 });
+const WsBotsStartMakerRpc = Rpc.make(WS_METHODS.botsStartMaker, {
+  payload: BotStartMakerInput,
+  success: BotStartMakerResult,
+  error: botError,
+});
 
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
@@ -2898,6 +2906,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsMemoryDeleteRpc,
   WsBotsArtifactsListRpc,
   WsBotsActivityListRpc,
+  WsBotsStartMakerRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
