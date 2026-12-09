@@ -34,7 +34,9 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Ndjson from "effect/encoding/Ndjson";
-import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { baseSshArgs, buildSshHostSpecEffect, resolveSshCommand } from "@t3tools/ssh/command";
+import { readTailscalePeerPath } from "@t3tools/tailscale";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
@@ -64,6 +66,7 @@ const STALL_TIMEOUT = "20 seconds";
 const REQUEST_TIMEOUT = "60 seconds";
 // Keeps connections up across a quick reload or route change.
 const IDLE_LINGER = "60 seconds";
+const TAILSCALE_INTERVAL = "60 seconds";
 const MIN_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 60_000;
 const STDERR_TAIL = 2_000;
@@ -226,6 +229,7 @@ const make = Effect.gen(function* () {
         const current = (yield* Ref.get(cards)).get(id);
         if (current === undefined) return;
         const next = change(current);
+        if (next === current && history === undefined) return;
         yield* Ref.update(cards, (map) => new Map(map).set(id, next));
         yield* PubSub.publish(events, {
           type: "card",
@@ -294,6 +298,45 @@ const make = Effect.gen(function* () {
   ) {
     const deferred = (yield* Ref.get(pending)).get(requestId);
     if (deferred !== undefined) yield* Deferred.done(deferred, result);
+  });
+
+  /** The host ssh connects to for an alias, which is what Tailscale knows the machine by. */
+  const sshHostname = Effect.fn("MachineAgents.sshHostname")(
+    function* (location: MachineLocation) {
+      if (location.kind !== "ssh") return null;
+      const hostSpec = yield* buildSshHostSpecEffect(location.target);
+      const ssh = yield* resolveSshCommand;
+      const output = yield* spawner.string(
+        ChildProcess.make(ssh, [
+          ...baseSshArgs(location.target, { batchMode: "yes" }),
+          "-G",
+          "--",
+          hostSpec,
+        ]),
+      );
+      return /^hostname (.+)$/m.exec(output)?.[1]?.trim() ?? null;
+    },
+    Effect.orElseSucceed(() => null),
+  );
+
+  const watchTailscale = Effect.fn("MachineAgents.watchTailscale")(function* (entry: Entry) {
+    const host = yield* sshHostname(entry.location);
+    if (host === null) return;
+    return yield* Effect.forever(
+      readTailscalePeerPath(host).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.orElseSucceed(() => null),
+        Effect.flatMap((tailscale) =>
+          publishCard(entry.id, (state) =>
+            state.card.tailscale?.direct === tailscale?.direct &&
+            state.card.tailscale?.relay === tailscale?.relay
+              ? state
+              : { ...state, card: { ...state.card, tailscale } },
+          ),
+        ),
+        Effect.andThen(Effect.sleep(TAILSCALE_INTERVAL)),
+      ),
+    );
   });
 
   /** One `attach` session. Fails when it ends, saying whether connecting should install first. */
@@ -386,6 +429,7 @@ const make = Effect.gen(function* () {
           yield* Effect.forkScoped(
             Effect.forever(Effect.delay(ping, PING_INTERVAL)).pipe(Effect.ignore),
           );
+          yield* Effect.forkScoped(watchTailscale(entry));
         });
 
         const onMessage = (message: MachineAgentMessage) => {

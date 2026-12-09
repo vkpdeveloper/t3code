@@ -396,13 +396,16 @@ fn mac_cpu_speed_limit() -> Option<u32> {
 }
 
 fn parse_ioreg_battery(text: &str) -> Option<Battery> {
+    // Top-level keys print as `  |   "Key" = value`; nested dicts as `"Key"=value` inside braces.
     let field = |key: &str| {
-        let needle = format!("\"{key}\" = ");
-        text.lines().find_map(|line| {
-            line.trim()
-                .strip_prefix(&needle)
-                .map(str::trim)
-                .map(String::from)
+        let needle = format!("\"{key}\"");
+        text.match_indices(&needle).find_map(|(index, _)| {
+            let value = text[index + needle.len()..]
+                .trim_start_matches(' ')
+                .strip_prefix('=')?
+                .trim_start_matches(' ');
+            let end = value.find([',', '}', ')', '\n']).unwrap_or(value.len());
+            Some(value[..end].trim().to_string())
         })
     };
     let number = |key: &str| field(key)?.parse::<i64>().ok();
@@ -473,18 +476,21 @@ mod tests {
 
     #[test]
     fn parses_an_apple_silicon_battery() {
-        let text = r#"
-            "ExternalConnected" = Yes
-            "IsCharging" = No
-            "CurrentCapacity" = 100
-            "MaxCapacity" = 100
-            "AppleRawMaxCapacity" = 4380
-            "DesignCapacity" = 4790
-        "#;
-        let battery = parse_ioreg_battery(text).unwrap();
-        assert_eq!(battery.percent, 100);
+        // Trimmed from `ioreg -rn AppleSmartBattery` on an M-series MacBook Air.
+        let text = r#"+-o AppleSmartBattery  <class AppleSmartBattery>
+  {
+    "ExternalConnected" = Yes
+    "MaxCapacity" = 100
+    "CurrentCapacity" = 80
+    "BatteryData" = {"CurrentCapacity"=80,"AppleRawMaxCapacity"=4338,"AppleRawCurrentCapacity"=3392,"DesignCapacity"=4629,"MaxCapacity"=100}
+    "IsCharging" = No
+  }
+"#
+        .replace("\n    \"", "\n  |   \"");
+        let battery = parse_ioreg_battery(&text).unwrap();
+        assert_eq!(battery.percent, 80);
         assert!(battery.on_power && !battery.charging);
-        assert_eq!(battery.health_percent, Some(91));
+        assert_eq!(battery.health_percent, Some(94));
         assert!(parse_ioreg_battery("").is_none());
     }
 }

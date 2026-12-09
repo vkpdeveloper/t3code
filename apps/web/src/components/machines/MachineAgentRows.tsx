@@ -1,13 +1,16 @@
 import type {
   HostResourcesSnapshot,
+  MachineBattery,
   MachineCard,
   MachineHistoryPoint,
   MachineProcessGroup,
   MachineSnapshot,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
+import { Fragment, type ReactNode } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
+import { cn } from "../../lib/utils";
 import { MachineLoadRows } from "../chat/ThreadDetailsMachineLoad";
 import { percentOf } from "../chat/ThreadDetailsMachineLoad.logic";
 import { UsageRow } from "../chat/ThreadDetailsUsage";
@@ -101,6 +104,24 @@ function ProcessList({
   );
 }
 
+function BatteryTooltip({ battery }: { readonly battery: MachineBattery }) {
+  const gt = useGT();
+  const lines = [
+    battery.onPower ? gt`On power` : gt`On battery`,
+    battery.healthPercent === null ? null : gt`Health: ${{ percent: battery.healthPercent }}%`,
+    battery.chargeLimitPercent === null
+      ? null
+      : gt`Charges to ${{ percent: battery.chargeLimitPercent }}%`,
+  ].filter((line) => line !== null);
+  return (
+    <span className="flex flex-col text-foreground">
+      {lines.map((line) => (
+        <span key={line}>{line}</span>
+      ))}
+    </span>
+  );
+}
+
 /** Load rows, the CPU graph and swap for a card whose agent reports. */
 export function MachineAgentLoad({
   card,
@@ -112,8 +133,10 @@ export function MachineAgentLoad({
   readonly history: ReadonlyArray<MachineHistoryPoint>;
 }) {
   const gt = useGT();
-  const { memory } = snapshot;
+  const { memory, battery } = snapshot;
   const temperature = snapshot.cpuTemperatureCelsius;
+  const fans = snapshot.fansRpm;
+  const throttled = snapshot.thermalThrottled === true;
   return (
     <div className="-mx-2.5 grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
       <MachineLoadRows
@@ -142,10 +165,53 @@ export function MachineAgentLoad({
           label={gt({ context: "machine load row label" })`Temperature`}
           // A CPU near 100 °C is throttling; the bar reads against that ceiling.
           fill={Math.min(100, temperature)}
-          tone={temperature >= 90 ? "error" : temperature >= 80 ? "warning" : null}
+          tone={temperature >= 90 ? "error" : temperature >= 80 || throttled ? "warning" : null}
           muted
           value={`${temperature} °C`}
-          tooltip={<span className="text-foreground">{gt`Hottest CPU sensor`}</span>}
+          tooltip={
+            <span className="text-foreground">
+              {throttled ? gt`Heat is slowing the CPU` : gt`Hottest CPU sensor`}
+            </span>
+          }
+        />
+      ) : throttled ? (
+        <UsageRow
+          label={gt({ context: "machine load row label" })`Heat`}
+          fill={null}
+          tone="warning"
+          value={gt`Slowing the CPU`}
+          tooltip={<span className="text-foreground">{gt`Heat is slowing the CPU`}</span>}
+        />
+      ) : null}
+      {fans !== null && fans.length > 0 ? (
+        <UsageRow
+          label={gt({ context: "machine load row label" })`Fans`}
+          fill={null}
+          tone={null}
+          value={gt`${{ speed: fans.map((rpm) => rpm.toLocaleString()).join(", ") }} rpm`}
+          tooltip={<span className="text-foreground">{gt`Fan speed`}</span>}
+        />
+      ) : null}
+      {battery !== null ? (
+        <UsageRow
+          label={gt({ context: "machine load row label" })`Battery`}
+          fill={battery.percent}
+          tone={
+            battery.onPower
+              ? null
+              : battery.percent <= 10
+                ? "error"
+                : battery.percent <= 20
+                  ? "warning"
+                  : null
+          }
+          muted
+          value={
+            battery.charging
+              ? gt`${{ percent: battery.percent }}%, charging`
+              : `${battery.percent}%`
+          }
+          tooltip={<BatteryTooltip battery={battery} />}
         />
       ) : null}
     </div>
@@ -178,4 +244,141 @@ export function MachineAgentStatus({ card }: { readonly card: MachineCard }) {
   if (card.status === "installing") return <T>Installing the machine agent…</T>;
   if (card.status === "connecting") return <T>Connecting…</T>;
   return card.error ?? <T>Offline</T>;
+}
+
+const unitName = (unit: string) => unit.replace(/\.service$/, "");
+
+interface DetailRow {
+  readonly key: string;
+  readonly label: string;
+  readonly value: ReactNode;
+}
+
+/** The agent's slower facts, each shown only when the machine reports it. */
+export function useMachineDetailRows(card: MachineCard): ReadonlyArray<DetailRow> {
+  const gt = useGT();
+  const slow = card.slow;
+  const rows: DetailRow[] = [];
+
+  const failed = slow?.services?.failedUnits ?? [];
+  const watched = slow?.services?.watched ?? [];
+  if (failed.length > 0 || watched.length > 0) {
+    rows.push({
+      key: "services",
+      label: gt`Services`,
+      value: (
+        <span className="flex min-w-0 flex-col">
+          {failed.map((unit) => (
+            <span
+              key={`failed:${unit}`}
+              className="[overflow-wrap:anywhere] text-warning-foreground"
+            >
+              {gt`${{ unit: unitName(unit) }} failed`}
+            </span>
+          ))}
+          {watched
+            .filter((service) => !failed.includes(service.unit))
+            .map((service) => (
+              <span
+                key={`${service.scope}:${service.unit}`}
+                className={cn(
+                  "[overflow-wrap:anywhere]",
+                  service.state !== "active" && "text-warning-foreground",
+                )}
+              >
+                {`${unitName(service.unit)} ${service.state}`}
+              </span>
+            ))}
+        </span>
+      ),
+    });
+  }
+
+  const containers = slow?.containers ?? [];
+  if (containers.length > 0) {
+    const running = containers.filter((container) => container.state === "running").length;
+    rows.push({
+      key: "containers",
+      label: gt`Containers`,
+      value: (
+        <SharedTooltipTrigger
+          render={
+            <span className="truncate">
+              {running === containers.length
+                ? gt`${{ count: running }} running`
+                : gt`${{ running }} of ${{ count: containers.length }} running`}
+            </span>
+          }
+          label={containers.map((container) => `${container.name}: ${container.state}`).join("\n")}
+          className="whitespace-pre-wrap"
+        />
+      ),
+    });
+  }
+
+  const devServers = slow?.devServers ?? [];
+  if (devServers.length > 0) {
+    rows.push({
+      key: "devServers",
+      label: gt`Dev servers`,
+      value: (
+        <SharedTooltipTrigger
+          render={
+            <span className="truncate">{devServers.map((server) => server.name).join(", ")}</span>
+          }
+          label={devServers.map((server) => server.url).join("\n")}
+          className="whitespace-pre-wrap"
+        />
+      ),
+    });
+  }
+
+  if (slow?.pendingUpdates != null && slow.pendingUpdates > 0) {
+    rows.push({
+      key: "updates",
+      label: gt`Updates`,
+      value: gt`${{ count: slow.pendingUpdates }} available`,
+    });
+  }
+
+  if (card.tailscale !== null) {
+    rows.push({
+      key: "tailscale",
+      label: gt`Tailscale`,
+      value: card.tailscale.direct
+        ? gt`Direct`
+        : card.tailscale.relay === null
+          ? gt`Relayed`
+          : gt`Relayed via ${{ region: card.tailscale.relay }}`,
+    });
+  }
+
+  const versions = [
+    card.t3Version === null ? null : gt`T3 Code ${{ version: card.t3Version }}`,
+    card.agentVersion === null ? null : gt`Agent ${{ version: card.agentVersion }}`,
+    card.kernel === null || card.kernel === "" ? null : gt`Kernel ${{ version: card.kernel }}`,
+  ].filter((version) => version !== null);
+  if (versions.length > 0) {
+    rows.push({
+      key: "versions",
+      label: gt`Versions`,
+      value: (
+        <SharedTooltipTrigger
+          render={<span className="truncate">{versions.join(" · ")}</span>}
+          label={versions.join("\n")}
+          className="whitespace-pre-wrap"
+        />
+      ),
+    });
+  }
+  return rows;
+}
+
+export function MachineDetailRows({ rows }: { readonly rows: ReadonlyArray<DetailRow> }) {
+  return rows.map((row) => (
+    <Fragment key={row.key}>
+      <dt className="self-start text-muted-foreground">{row.label}</dt>
+      <dd className="flex min-w-0">{row.value}</dd>
+    </Fragment>
+  ));
 }

@@ -57,7 +57,13 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { AddSshMachineDialog } from "./AddSshMachineDialog";
-import { MachineAgentLoad, MachineAgentStatus, MachineTopProcesses } from "./MachineAgentRows";
+import {
+  MachineAgentLoad,
+  MachineAgentStatus,
+  MachineDetailRows,
+  MachineTopProcesses,
+  useMachineDetailRows,
+} from "./MachineAgentRows";
 
 const isConnected = (environment: EnvironmentPresentation) =>
   environment.connection.phase === "connected";
@@ -194,6 +200,9 @@ function EnvironmentMachineCards(props: {
   );
 }
 
+const DETAIL_LIST_CLASS =
+  "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-2 border-t border-border/60 pt-3 text-xs";
+
 function MachineCard({
   environment,
   isThisComputer,
@@ -270,7 +279,7 @@ function MachineCard({
       ) : null}
 
       {connected ? (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-2 border-t border-border/60 pt-3 text-xs">
+        <dl className={DETAIL_LIST_CLASS}>
           <dt className="text-muted-foreground">
             <T>Running</T>
           </dt>
@@ -283,6 +292,7 @@ function MachineCard({
           <dd>
             <MachineAgents environmentId={environmentId} />
           </dd>
+          {agent !== null ? <AgentDetailRows card={agent} /> : null}
         </dl>
       ) : null}
     </li>
@@ -343,6 +353,20 @@ function MachineAgents({ environmentId }: { readonly environmentId: EnvironmentI
         </SharedTooltipTrigger>
       ))}
     </span>
+  );
+}
+
+function AgentDetailRows({ card }: { readonly card: AgentCard }) {
+  return <MachineDetailRows rows={useMachineDetailRows(card)} />;
+}
+
+function SshMachineDetails({ card }: { readonly card: AgentCard }) {
+  const rows = useMachineDetailRows(card);
+  if (rows.length === 0) return null;
+  return (
+    <dl className={DETAIL_LIST_CLASS}>
+      <MachineDetailRows rows={rows} />
+    </dl>
   );
 }
 
@@ -420,6 +444,7 @@ function SshMachineCard({
         <>
           <MachineAgentLoad card={card} snapshot={snapshot} history={history} />
           <MachineTopProcesses snapshot={snapshot} />
+          <SshMachineDetails card={card} />
         </>
       ) : null}
 
