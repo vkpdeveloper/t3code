@@ -853,22 +853,17 @@ export function createEnvironmentThreadShellAtoms(input: {
         hiddenTags: get(input.hiddenThreadTagsAtom(environmentId)),
       }),
     );
-    const elsewhere =
-      input.listedElsewhereThreadKeysAtom === undefined
-        ? NO_HIDDEN_THREADS
-        : get(input.listedElsewhereThreadKeysAtom);
     // Read shells only while some environment hides tags, so streaming ticks cost nothing otherwise.
     if (!environments.some((environment) => environment.hiddenTags !== null)) {
-      previousHiddenThreadKeys = elsewhere;
-      return elsewhere;
+      previousHiddenThreadKeys = NO_HIDDEN_THREADS;
+      return NO_HIDDEN_THREADS;
     }
-    const tagged = hiddenThreadKeys(
+    const next = hiddenThreadKeys(
       environments.map((environment) => ({
         ...environment,
         threads: get(environmentThreadsAtom(environment.environmentId)),
       })),
     );
-    const next = elsewhere.size === 0 ? tagged : new Set([...tagged, ...elsewhere]);
     if (
       next.size === previousHiddenThreadKeys.size &&
       [...next].every((key) => previousHiddenThreadKeys.has(key))
@@ -878,6 +873,25 @@ export function createEnvironmentThreadShellAtoms(input: {
     previousHiddenThreadKeys = next;
     return next;
   }).pipe(Atom.withLabel("environment-hidden-thread-keys"));
+
+  // Threads shown elsewhere (a bot's thread) leave the lists but stay openable, unlike hidden ones.
+  let previousUnlistedThreadKeys: ReadonlySet<string> = NO_HIDDEN_THREADS;
+  const unlistedThreadKeysAtom = Atom.make((get) => {
+    const hidden = get(hiddenThreadKeysAtom);
+    if (input.listedElsewhereThreadKeysAtom === undefined) return hidden;
+    const elsewhere = get(input.listedElsewhereThreadKeysAtom);
+    if (elsewhere.size === 0) return hidden;
+    if (hidden.size === 0) return elsewhere;
+    const next = new Set([...hidden, ...elsewhere]);
+    if (
+      next.size === previousUnlistedThreadKeys.size &&
+      [...next].every((key) => previousUnlistedThreadKeys.has(key))
+    ) {
+      return previousUnlistedThreadKeys;
+    }
+    previousUnlistedThreadKeys = next;
+    return next;
+  }).pipe(Atom.withLabel("environment-unlisted-thread-keys"));
 
   const anyEnvironmentHidingAtom = Atom.make((get) =>
     Array.from(enabledEnvironmentIds(get(input.catalogValueAtom))).some(
@@ -889,7 +903,7 @@ export function createEnvironmentThreadShellAtoms(input: {
   let previousVisibleThreadShells: ReadonlyArray<EnvironmentThreadShell> = [];
   const visibleThreadShellsAtom = Atom.make((get) => {
     const threads = get(threadShellsAtom);
-    const hidden = get(hiddenThreadKeysAtom);
+    const hidden = get(unlistedThreadKeysAtom);
     if (hidden.size === 0) return threads;
     const next = threads.filter(
       (thread) =>
@@ -905,7 +919,7 @@ export function createEnvironmentThreadShellAtoms(input: {
   let previousQuietThreadShells: ReadonlyArray<EnvironmentThreadShell> = [];
   const quietThreadShellsAtom = Atom.make((get) => {
     const next: EnvironmentThreadShell[] = [];
-    const hidden = get(hiddenThreadKeysAtom);
+    const hidden = get(unlistedThreadKeysAtom);
     for (const ref of get(threadRefsAtom)) {
       if (hidden.has(threadKey(ref))) continue;
       const shell = get(quietThreadShellAtomFamily(threadKey(ref)));
@@ -950,7 +964,7 @@ export function createEnvironmentThreadShellAtoms(input: {
   const liveNavigationThreadShellsAtom = Atom.make((get) => {
     const next: EnvironmentThreadShell[] = [];
     const underParent = get(delegatedUnderParentAtom);
-    const hidden = get(hiddenThreadKeysAtom);
+    const hidden = get(unlistedThreadKeysAtom);
     const remote = get(remoteWorkAtom);
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
       const subagentRequests = get(pendingSubagentRequestsAtom(environmentId));
