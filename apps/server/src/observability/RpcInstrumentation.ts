@@ -1,5 +1,6 @@
 import {
   BOT_PET_WS_METHODS,
+  BOT_SECRET_WS_METHODS,
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
   type WsRpcGroup,
@@ -311,6 +312,9 @@ const RPC_AGGREGATES = {
   [BOT_PET_WS_METHODS.forgetMotion]: "botPets",
   [BOT_PET_WS_METHODS.delete]: "botPets",
   [BOT_PET_WS_METHODS.subscribeJobs]: "botPets",
+  [BOT_SECRET_WS_METHODS.list]: "botSecrets",
+  [BOT_SECRET_WS_METHODS.set]: "botSecrets",
+  [BOT_SECRET_WS_METHODS.delete]: "botSecrets",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

@@ -92,6 +92,8 @@ import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import { BotToolkit } from "./toolkits/bots/tools.ts";
 import * as BotHandlers from "./toolkits/bots/handlers.ts";
+import { BotSecretToolkit } from "./toolkits/botSecrets/tools.ts";
+import * as BotSecretHandlers from "./toolkits/botSecrets/handlers.ts";
 import * as BotStore from "../bots/BotStore.ts";
 import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
@@ -1593,6 +1595,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
 
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerBotToolkit = toolkitRegistration(BotToolkit, BotHandlers.layer);
+// Layers memoize by reference, so this shares the orchestrator toolkit's service.
+const layerBotSecretToolkit = toolkitRegistration(BotSecretToolkit, BotSecretHandlers.layer).pipe(
+  Layer.provide(OrchestratorMcpService.layer),
+);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
@@ -1704,6 +1710,7 @@ export const layerTools = Layer.mergeAll(
   layerHtmlToolkit,
   layerMessageToolkit,
   layerBotToolkit,
+  layerBotSecretToolkit,
 );
 
 const enabledWhenFallbackClient = {

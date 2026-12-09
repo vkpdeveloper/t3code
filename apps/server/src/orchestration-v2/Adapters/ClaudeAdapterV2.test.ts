@@ -558,6 +558,19 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
     assert.notEqual(keyFor("/repos/api"), initialKey);
     assert.notEqual(keyFor("/repos/api"), keyFor("/repos/api-moved"));
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));
+    // A bot's secrets are its process env: a changed one reopens the query on the next turn,
+    // and the key keeps only a digest of them.
+    const botKey = (env?: Record<string, string>) =>
+      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(queryPolicy, overrides, undefined, {
+        persona: "<bot>",
+        memory: "notes",
+        ...(env === undefined ? {} : { env }),
+      });
+    const withToken = botKey({ API_TOKEN: "secret-one", OTHER: "x" });
+    assert.notEqual(withToken, botKey());
+    assert.notEqual(withToken, botKey({ API_TOKEN: "secret-two", OTHER: "x" }));
+    assert.equal(withToken, botKey({ OTHER: "x", API_TOKEN: "secret-one" }));
+    assert.notInclude(withToken, "secret-one");
   });
 
   it("adds the user's servers and skill switches next to t3-code, and reopens when they change", () => {

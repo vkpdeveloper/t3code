@@ -78,7 +78,17 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
    * A bot thread's persona and memory notes, for the runtime instructions. The persona changes
    * only with the bot's settings; memory changes as the bot writes notes.
    */
-  bot: Schema.optional(Schema.Struct({ persona: Schema.String, memory: Schema.String })),
+  bot: Schema.optional(
+    Schema.Struct({
+      persona: Schema.String,
+      memory: Schema.String,
+      /**
+       * The bot's secrets, as environment variables for its commands. Adapters that start a
+       * process per thread set them there; the persona names a file the others' agents source.
+       */
+      env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    }),
+  ),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 

@@ -62,6 +62,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
@@ -176,6 +177,7 @@ export class BotService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const store = yield* BotStore.BotStore;
+  const secrets = yield* BotSecrets.BotSecrets;
   const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
@@ -393,6 +395,8 @@ const make = Effect.gen(function* () {
         ),
       );
     yield* store.remove(bot.id);
+    // Secrets go with the bot even when its folder stays.
+    yield* secrets.removeAll(bot.id);
     if (input.deleteFiles) {
       yield* fileSystem
         .remove(store.folderFor(bot.id), { recursive: true })
