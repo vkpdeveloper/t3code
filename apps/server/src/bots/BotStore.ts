@@ -360,8 +360,8 @@ const make = Effect.gen(function* () {
 
   // Runs per row; list and lookup own the span.
   const decodeRow = Effect.fnUntraced(function* (row: BotRow) {
-    const recent = yield* sql<{ run_id: string; outcome: string; at: string }>`
-      SELECT run_id, outcome, COALESCE(finished_at, started_at) AS at FROM bot_activity
+    const recent = yield* sql<{ run_id: string; trigger: string; outcome: string; at: string }>`
+      SELECT run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at FROM bot_activity
       WHERE bot_id = ${row.bot_id} AND run_id IS NOT NULL
         AND outcome IN ('running', 'replied', 'answered', 'stayed_quiet', 'failed')
       ORDER BY at DESC LIMIT ${BOT_RECENT_RUNS_LIMIT}
@@ -391,6 +391,7 @@ const make = Effect.gen(function* () {
       updatedAt: row.updated_at,
       recentRuns: recent.map((run) => ({
         runId: run.run_id,
+        trigger: run.trigger,
         outcome: run.outcome,
         at: run.at,
       })),

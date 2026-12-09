@@ -2,6 +2,7 @@ import {
   CommandId,
   isOrchestrationV2WorkActive,
   MessageId,
+  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type OrchestrationV2Notification,
   type PullRequestActivity,
   type PullRequestComment,
@@ -355,7 +356,12 @@ export const make = Effect.gen(function* () {
       ...(endedWatch === undefined ? {} : { endedWatch }),
       ...(wake === undefined
         ? {}
-        : { wake: { ...wake, messageId: MessageId.make(`message:pr-watch:${uuid}`) } }),
+        : {
+            wake: {
+              ...wake,
+              messageId: MessageId.make(`${PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX}${uuid}`),
+            },
+          }),
     });
   });
 
@@ -521,7 +527,7 @@ export const make = Effect.gen(function* () {
           outcome: wake.notification.outcome,
           summary: wake.notification.summary,
         })),
-        messageId: MessageId.make(`message:pr-watch:${uuid}`),
+        messageId: MessageId.make(`${PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX}${uuid}`),
       },
     });
     yield* Effect.forEach(

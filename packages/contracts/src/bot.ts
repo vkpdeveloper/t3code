@@ -66,6 +66,8 @@ export type BotRunOutcome = typeof BotRunOutcome.Type;
  */
 export const BotRecentRun = Schema.Struct({
   runId: RunId,
+  /** Absent from servers older than this field. */
+  trigger: Schema.optional(BotRunTrigger),
   outcome: Schema.Literals(["running", "replied", "answered", "stayed_quiet", "failed"]),
   at: IsoDateTime,
 });
@@ -274,6 +276,8 @@ const BOT_UI_ACTION_MAX_LENGTH = 100;
 export const BOT_UI_ACTION_DATA_MAX_CHARS = 4_000;
 /** Message ids of UI action prompts, which clients hide like routine prompts. */
 export const BOT_UI_ACTION_MESSAGE_ID_PREFIX = "bot-ui:";
+/** Message ids of the prompts that wake a bot when a session it watches changes. */
+export const BOT_SESSION_WAKE_MESSAGE_ID_PREFIX = "bot-session:";
 /** The message id of a bot maker's opening brief, which clients hide: the model reads it. */
 export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
 

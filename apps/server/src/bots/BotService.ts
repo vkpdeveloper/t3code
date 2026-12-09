@@ -1,6 +1,8 @@
 import {
   BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   BOT_MAKER_MESSAGE_ID_PREFIX,
+  BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
+  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type Bot,
   type BotActivityListInput,
   type BotActivityListResult,
@@ -106,9 +108,8 @@ const BOT_MESSAGE_MAX_FILES = 8;
 // Long enough to notice in the sidebar, short enough that the status shows again soon.
 const BOT_REACTION_DURATION = "3 seconds";
 const SEEN_MESSAGES_KEPT = 5_000;
-// A T3 pull request watch wakes its thread with a message of this id.
 const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
-  message.role === "user" && message.id.startsWith("message:pr-watch:");
+  message.role === "user" && message.id.startsWith(PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX);
 // A bot's launch tool sends the opening prompt as it creates the thread.
 const LAUNCH_MESSAGE_WINDOW_MS = 60_000;
 // An answer is the receiving bot's whole reply; past this it is cut, with a note.
@@ -1104,7 +1105,7 @@ const make = Effect.gen(function* () {
         projectId: bot.projectId,
         commandId: CommandId.make(`bot-session:${id}`),
         threadId: bot.threadId,
-        messageId: MessageId.make(`bot-session:${id}`),
+        messageId: MessageId.make(`${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}${id}`),
         text: botSessionWakeText({ wake, title: shell.title, threadId: shell.id }),
         attachments: [],
         mode: "queue",

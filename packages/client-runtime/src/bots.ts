@@ -7,6 +7,8 @@ import {
   BOT_UI_ACTION_DATA_MAX_CHARS,
   BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   BOT_MAKER_MESSAGE_ID_PREFIX,
+  BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
+  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type BotArtifactEntry,
   type BotPetBaseState,
   type BotPetListResult,
@@ -101,31 +103,48 @@ export function resolveBotPetState(input: {
   return "idle";
 }
 
-/**
- * Unattended runs whose output stays out of the timeline: quiet ones, and running ones until
- * they settle, since a run may still decide to stay quiet.
- */
-export function botHiddenRunIds(bot: Pick<Bot, "recentRuns">): ReadonlySet<RunId> {
-  return new Set(
-    bot.recentRuns.flatMap((run) =>
-      run.outcome === "stayed_quiet" || run.outcome === "running" ? [run.runId] : [],
-    ),
-  );
+/** What a bot's chat leaves out, from its recent unattended runs. */
+export interface BotHiddenRuns {
+  /** Quiet runs, and running ones until they settle, since a run may still decide to stay quiet. */
+  readonly whole: ReadonlySet<RunId>;
+  /** Runs a delegated task's result started while nobody watched: only the reply shows. */
+  readonly prompts: ReadonlySet<RunId>;
 }
 
-/**
- * A routine's or page action's prompt is the bot's to read, not the user's: only the reply shows.
- * A run the bot kept quiet, or has not settled yet, shows nothing at all.
- */
-export function isHiddenBotTurnItem(item: BotTurnItem, hiddenRunIds: ReadonlySet<RunId>): boolean {
-  if (
-    item.type === "user_message" &&
-    (item.scheduledTaskId !== undefined ||
-      item.messageId?.startsWith(BOT_UI_ACTION_MESSAGE_ID_PREFIX) === true)
-  ) {
-    return true;
+export function botHiddenRuns(bot: Pick<Bot, "recentRuns">): BotHiddenRuns {
+  const whole = new Set<RunId>();
+  const prompts = new Set<RunId>();
+  for (const run of bot.recentRuns) {
+    if (run.outcome === "stayed_quiet" || run.outcome === "running") whole.add(run.runId);
+    if (run.trigger === "task") prompts.add(run.runId);
   }
-  return item.runId !== null && hiddenRunIds.has(item.runId);
+  return { whole, prompts };
+}
+
+// Every prompt in a bot's thread that wakes it with nobody there carries one of these ids.
+const WAKE_MESSAGE_ID_PREFIXES = [
+  BOT_UI_ACTION_MESSAGE_ID_PREFIX,
+  BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
+  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
+];
+
+/**
+ * A prompt that woke the bot with nobody there (a routine, a page action, a watched session or
+ * pull request, or a delegated task's result) is the bot's to read: only the reply shows. A run
+ * the bot kept quiet, or has not settled yet, shows nothing at all.
+ */
+export function isHiddenBotTurnItem(item: BotTurnItem, hidden: BotHiddenRuns): boolean {
+  if (item.type === "user_message") {
+    const messageId = item.messageId ?? "";
+    if (
+      item.scheduledTaskId !== undefined ||
+      WAKE_MESSAGE_ID_PREFIXES.some((prefix) => messageId.startsWith(prefix)) ||
+      (item.runId !== null && hidden.prompts.has(item.runId))
+    ) {
+      return true;
+    }
+  }
+  return item.runId !== null && hidden.whole.has(item.runId);
 }
 
 type BotTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId"> & {
@@ -137,16 +156,16 @@ const isBotMakerBrief = (item: BotTurnItem | undefined) =>
   item?.type === "user_message" && item.messageId?.startsWith(BOT_MAKER_MESSAGE_ID_PREFIX) === true;
 
 /**
- * The turn items a thread shows. In a bot's chat (`hiddenRunIds` set) see `isHiddenBotTurnItem`;
+ * The turn items a thread shows. In a bot's chat (`hidden` set) see `isHiddenBotTurnItem`;
  * in any other thread only a bot maker's opening brief, so it opens on the maker's first question.
  * Returns `items` itself when nothing is hidden.
  */
 export function visibleBotTurnItems<T extends { readonly item: BotTurnItem }>(
   items: ReadonlyArray<T>,
-  hiddenRunIds: ReadonlySet<RunId> | null,
+  hidden: BotHiddenRuns | null,
 ): ReadonlyArray<T> {
-  if (hiddenRunIds !== null) {
-    return items.filter(({ item }) => !isHiddenBotTurnItem(item, hiddenRunIds));
+  if (hidden !== null) {
+    return items.filter(({ item }) => !isHiddenBotTurnItem(item, hidden));
   }
   return isBotMakerBrief(items[0]?.item) ? items.slice(1) : items;
 }

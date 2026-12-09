@@ -2,7 +2,7 @@ import { BOT_UI_ACTION_DATA_MAX_CHARS, RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  botHiddenRunIds,
+  botHiddenRuns,
   botUnreadCount,
   isHiddenBotTurnItem,
   readBotUiAction,
@@ -12,6 +12,8 @@ import {
 
 const quiet = RunId.make("run-quiet");
 const replied = RunId.make("run-replied");
+const delegateWake = RunId.make("run-delegate-wake");
+const userAsked = RunId.make("run-user-asked");
 const recentRuns = [
   { runId: quiet, outcome: "stayed_quiet" as const, at: "2026-12-09T10:00:00.000Z" },
   { runId: replied, outcome: "replied" as const, at: "2026-12-09T11:00:00.000Z" },
@@ -21,11 +23,30 @@ describe("bot timeline", () => {
   it.each([
     { item: { type: "user_message", runId: replied, scheduledTaskId: "task-1" }, hidden: true },
     { item: { type: "user_message", runId: replied, messageId: "bot-ui:press-1" }, hidden: true },
+    { item: { type: "user_message", runId: replied, messageId: "bot-session:1" }, hidden: true },
+    {
+      item: { type: "user_message", runId: replied, messageId: "message:pr-watch:1" },
+      hidden: true,
+    },
+    // A delegated task's result that woke the bot while nobody watched; only its reply shows.
+    { item: { type: "user_message", runId: delegateWake, messageId: "m-2" }, hidden: true },
+    { item: { type: "assistant_message", runId: delegateWake }, hidden: false },
+    // The same result after a turn the user asked for shows as in any thread.
+    { item: { type: "user_message", runId: userAsked, messageId: "m-3" }, hidden: false },
     { item: { type: "user_message", runId: replied }, hidden: false },
     { item: { type: "assistant_message", runId: replied }, hidden: false },
     { item: { type: "assistant_message", runId: quiet }, hidden: true },
-  ] as const)("hides routine and page prompts and quiet runs: $item.type in $item.runId", (row) => {
-    expect(isHiddenBotTurnItem(row.item, new Set([quiet]))).toBe(row.hidden);
+  ] as const)("hides wake prompts and quiet runs: $item.type in $item.runId", (row) => {
+    const runs = [
+      ...recentRuns,
+      {
+        runId: delegateWake,
+        trigger: "task" as const,
+        outcome: "replied" as const,
+        at: "2026-12-09T11:10:00.000Z",
+      },
+    ];
+    expect(isHiddenBotTurnItem(row.item, botHiddenRuns({ recentRuns: runs }))).toBe(row.hidden);
   });
 
   it("opens a bot maker's thread on its first question, and leaves other threads alone", () => {
@@ -50,7 +71,7 @@ describe("an unattended run in flight", () => {
       ...recentRuns,
     ];
     const item = { type: "assistant_message", runId: running } as const;
-    expect(isHiddenBotTurnItem(item, botHiddenRunIds({ recentRuns: runs }))).toBe(true);
+    expect(isHiddenBotTurnItem(item, botHiddenRuns({ recentRuns: runs }))).toBe(true);
     // Its turn completed before the bot's run log recorded how it ended.
     expect(
       botUnreadCount({
