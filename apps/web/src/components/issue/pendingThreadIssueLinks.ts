@@ -1,33 +1,44 @@
-import { runAtomCommand, type AtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ThreadId } from "@t3tools/contracts";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { msg } from "gt-react";
 
+import { type DraftIssueLink, type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { threadEnvironment } from "~/state/threads";
-
-type LinkIssueRequest =
-  typeof threadEnvironment.linkIssue extends AtomCommand<infer Request, unknown, unknown>
-    ? Request
-    : never;
+import { toastManager } from "../ui/toast";
 
 /**
- * Issues waiting for a draft thread to exist: a draft has no server thread to link until its
- * first message is sent. In memory only, so a reload before sending drops the link and the
- * prompt's issue URL is what remains.
+ * A draft has no server thread to link until its first message is sent, so the issue rides on
+ * the draft, which survives a reload, and its thread links it once started.
  */
-const pending = new Map<ThreadId, LinkIssueRequest>();
-
-export function linkIssueOnFirstSend(request: LinkIssueRequest) {
-  pending.set(request.input.threadId, request);
+export function linkIssueOnFirstSend(draftId: DraftId, link: DraftIssueLink) {
+  useComposerDraftStore.getState().setDraftThreadContext(draftId, { issueLink: link });
 }
 
-/** Best effort: the thread already exists, so a failed link is only logged. */
-export function linkPendingIssue(threadId: ThreadId) {
-  const request = pending.get(threadId);
-  if (request === undefined) return;
-  pending.delete(threadId);
-  void runAtomCommand(appAtomRegistry, threadEnvironment.linkIssue, request, {
-    reportFailure: false,
-  }).then((result) => {
-    if (result._tag === "Failure") console.warn("Failed to link the issue to its new thread.");
+/** Read before the send: the draft is finalized away once its thread exists. */
+export function draftIssueLink(draftId: DraftId | null) {
+  if (draftId === null) return undefined;
+  return useComposerDraftStore.getState().getDraftSession(draftId)?.issueLink;
+}
+
+/** The thread already exists, so a failed link only says so; the issue panel can link it again. */
+export function linkStartedThreadIssue(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  link: DraftIssueLink,
+) {
+  void runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.linkIssue,
+    { environmentId, input: { ...link, threadId, source: "manual" } },
+    { reportFailure: false },
+  ).then((result) => {
+    if (result._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not link the issue to its new thread")),
+      });
+    }
   });
 }

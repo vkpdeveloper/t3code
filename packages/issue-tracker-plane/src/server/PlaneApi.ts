@@ -9,7 +9,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { IssueTrackerKind } from "@t3tools/contracts";
 import {
   IssueTrackerError,
@@ -21,8 +23,9 @@ export const KIND = IssueTrackerKind.make("plane");
 export const API_ORIGIN = "https://api.plane.so";
 export const APP_ORIGIN = "https://app.plane.so";
 const REQUEST_TIMEOUT = "30 seconds";
-/** Plane's largest page. A picker list past it is reported truncated. */
 const PAGE = 100;
+/** Lists are read to the end up to this many pages; a longer one is reported truncated. */
+const MAX_PAGES = 10;
 
 const Nullable = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema));
 
@@ -127,8 +130,9 @@ const Me = Schema.Struct({
 });
 export type PlaneMe = typeof Me.Type;
 
+/** `next` is the offset of the following page, null on the last. */
 const OffsetPage = <S extends Schema.Top>(item: S) =>
-  Schema.Struct({ data: Schema.Array(item), next: Schema.optional(Schema.Unknown) });
+  Schema.Struct({ data: Schema.Array(item), next: Nullable(Schema.Number) });
 
 const CursorPage = <S extends Schema.Top>(item: S) =>
   Schema.Struct({
@@ -335,13 +339,14 @@ export const make = Effect.gen(function* () {
         "Plane has nothing at that address. Check the workspace slug and project.",
       );
     }
+    // Plane's own message can echo request content, so it stays in the cause.
     return yield* fail(
       operation,
       "failed",
-      said ??
-        (response.status === 403
-          ? "This Plane account is not allowed to do that."
-          : `Plane returned HTTP ${response.status}.`),
+      response.status === 403
+        ? "This Plane account is not allowed to do that."
+        : `Plane returned HTTP ${response.status}.`,
+      { cause: said ?? body.slice(0, 500) },
     );
   });
 
@@ -401,13 +406,41 @@ export const make = Effect.gen(function* () {
   const me: PlaneApi["Service"]["me"] = (credential) =>
     send("me", Me, { method: "GET", path: "/users/me/", absolute: true, credential });
 
+  const everyPage = Effect.fn("PlaneApi.everyPage")(function* <S extends Schema.Top>(
+    operation: string,
+    item: S,
+    request: {
+      readonly path: string;
+      readonly query?: Query;
+      readonly credential?: IssueTrackerCredential | undefined;
+    },
+  ): Effect.fn.Return<
+    { readonly items: ReadonlyArray<S["Type"]>; readonly truncated: boolean },
+    IssueTrackerError,
+    S["DecodingServices"]
+  > {
+    const items: S["Type"][] = [];
+    let offset = 0;
+    for (let read = 0; read < MAX_PAGES; read++) {
+      const page = yield* send(operation, OffsetPage(item), {
+        method: "GET",
+        path: request.path,
+        query: { ...request.query, per_page: PAGE, offset },
+        credential: request.credential,
+      });
+      items.push(...page.data);
+      if (page.next == null || page.data.length === 0) return { items, truncated: false };
+      offset = page.next;
+    }
+    return { items, truncated: true };
+  });
+
   const projects: PlaneApi["Service"]["projects"] = (credential) =>
-    send("projects", OffsetPage(Project), {
-      method: "GET",
+    everyPage("projects", Project, {
       path: "/projects/",
-      query: { per_page: PAGE, fields: "id,name,identifier" },
+      query: { fields: "id,name,identifier" },
       credential,
-    }).pipe(Effect.map((page) => page.data));
+    }).pipe(Effect.map((page) => page.items));
 
   const states: PlaneApi["Service"]["states"] = (identifier) =>
     send("states", OffsetPage(State), {
@@ -417,21 +450,18 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.map((page) => page.data));
 
   const labels: PlaneApi["Service"]["labels"] = (identifier) =>
-    send("labels", OffsetPage(Label), {
-      method: "GET",
-      path: `${project(identifier)}/labels/`,
-      query: { per_page: PAGE },
-    }).pipe(Effect.map((page) => ({ labels: page.data, truncated: page.next != null })));
+    everyPage("labels", Label, { path: `${project(identifier)}/labels/` }).pipe(
+      Effect.map((page) => ({ labels: page.items, truncated: page.truncated })),
+    );
 
   const members: PlaneApi["Service"]["members"] = (identifier) =>
-    send("members", OffsetPage(Schema.Struct({ member: Nullable(Member) })), {
-      method: "GET",
+    everyPage("members", Schema.Struct({ member: Nullable(Member) }), {
       path: `${project(identifier)}/members/`,
-      query: { per_page: PAGE, expand: "member" },
+      query: { expand: "member" },
     }).pipe(
       Effect.map((page) => ({
-        members: page.data.flatMap((row) => (row.member == null ? [] : [row.member])),
-        truncated: page.next != null,
+        members: page.items.flatMap((row) => (row.member == null ? [] : [row.member])),
+        truncated: page.truncated,
       })),
     );
 

@@ -117,15 +117,30 @@ const DAY_FORMAT = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   timeZone: "UTC",
 });
+const DAY_WITH_YEAR_FORMAT = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
 
-/** `Dec 2 - Dec 3`, either end alone, or null when the issue is not planned on a calendar. */
+/**
+ * `Dec 2 - Dec 3`, with years when the ends fall in different ones, either end alone, or null
+ * when the issue is not planned on a calendar.
+ */
 export function issueDayRange(start: string | undefined, due: string | undefined) {
   const day = (value: string | undefined) => {
     const time = value === undefined ? Number.NaN : Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
-    return Number.isNaN(time) ? null : DAY_FORMAT.format(time);
+    return Number.isNaN(time) ? null : new Date(time);
   };
   const from = day(start);
   const to = day(due);
-  if (from !== null && to !== null) return from === to ? to : `${from} - ${to}`;
-  return to ?? from;
+  if (from !== null && to !== null) {
+    if (from.getTime() === to.getTime()) return DAY_FORMAT.format(to);
+    const format =
+      from.getUTCFullYear() === to.getUTCFullYear() ? DAY_FORMAT : DAY_WITH_YEAR_FORMAT;
+    return `${format.format(from)} - ${format.format(to)}`;
+  }
+  const only = to ?? from;
+  return only === null ? null : DAY_FORMAT.format(only);
 }

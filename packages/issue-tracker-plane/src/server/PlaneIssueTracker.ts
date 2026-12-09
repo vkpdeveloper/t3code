@@ -315,24 +315,32 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
         Effect.orElseSucceed((): PlaneMentionable[] => []),
       );
 
+    /**
+     * Logins are display names, which members can share. A name already on the work item keeps
+     * the person it shows; any other name must match exactly one member.
+     */
     const memberIds = Effect.fn("PlaneIssueTracker.memberIds")(function* (
       operation: string,
       project: string,
       named: ReadonlyArray<string>,
+      held: ReadonlyArray<PlaneApi.PlaneMember> = [],
     ): Effect.fn.Return<string[], IssueTrackerError> {
       if (named.length === 0) return [];
       const { members } = yield* plane.members(project);
       return yield* Effect.forEach(named, (name) => {
-        const found = members.find((member) => matchesMember(member, name));
-        return found === undefined
-          ? Effect.fail(
-              PlaneApi.fail(
-                operation,
-                "failed",
-                `"${name}" is not a member of Plane project ${project}.`,
-              ),
-            )
-          : Effect.succeed(found.id);
+        const kept = held.find((member) => toActor(member).login === name);
+        if (kept !== undefined) return Effect.succeed(kept.id);
+        const found = members.filter((member) => matchesMember(member, name));
+        if (found.length === 1) return Effect.succeed(found[0]!.id);
+        return Effect.fail(
+          PlaneApi.fail(
+            operation,
+            "failed",
+            found.length === 0
+              ? `"${name}" is not a member of Plane project ${project}.`
+              : `More than one member of Plane project ${project} is named "${name}". Name them by email instead.`,
+          ),
+        );
       });
     });
 
@@ -379,6 +387,13 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
       getViewer: () => plane.me().pipe(Effect.map((me) => toActor(me).login)),
 
       listIssues: Effect.fn("PlaneIssueTracker.listIssues")(function* (input) {
+        if (input.involvement === "mentioned") {
+          return yield* PlaneApi.fail(
+            "listIssues",
+            "failed",
+            "Plane cannot list work items by who was mentioned.",
+          );
+        }
         const project = projectKey(input.scope);
         const workspace = yield* plane.workspace;
         const needsMe = input.involvement !== "all";
@@ -394,11 +409,8 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
           ],
           { concurrency: 3 },
         );
-        // Plane filters by one assignee and one label server-side; mentions it cannot search.
-        const assigneeId =
-          input.involvement === "assigned" || input.involvement === "mentioned"
-            ? me?.id
-            : assigneeIds[0];
+        // Plane filters by one assignee server-side; the rest are filtered here.
+        const assigneeId = input.involvement === "assigned" ? me?.id : assigneeIds[0];
         const page = yield* plane.listWorkItems({
           project,
           stateGroups:
@@ -562,7 +574,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
           input.labels === undefined ? Effect.undefined : labelIds("update", project, input.labels),
           input.assignees === undefined
             ? Effect.undefined
-            : memberIds("update", project, input.assignees),
+            : memberIds("update", project, input.assignees, item.assignees ?? []),
           input.body === undefined ? Effect.succeed([]) : mentionablePeople(project),
         ]);
         yield* plane.updateWorkItem(project, item.id, {

@@ -53,20 +53,15 @@ export function IssueStartThreadMenu({
       prompt: issuePrompt(issue),
     }).catch(() => null);
     if (opened === null) return;
-    linkIssueOnFirstSend({
-      environmentId,
-      input: {
-        threadId: opened.threadId,
-        tracker: reference.tracker,
-        host: reference.host,
-        scope: reference.scope,
-        key: reference.key,
-        projectId: reference.projectId,
-        url: issue.url,
-        displayKey: issue.displayKey,
-        title: issue.title,
-        source: "manual",
-      },
+    linkIssueOnFirstSend(opened.draftId, {
+      tracker: reference.tracker,
+      host: reference.host,
+      scope: reference.scope,
+      key: reference.key,
+      projectId: reference.projectId,
+      url: issue.url,
+      displayKey: issue.displayKey,
+      title: issue.title,
     });
   };
 

@@ -169,6 +169,13 @@ export function TasksPage() {
     }
   }
   const tasks = [...entries.values()];
+  // A project Plane refused (a rate limit, say) still answers, with the reason in `errors`.
+  const listError =
+    issues.error ??
+    issues.answers
+      .flatMap(([, answer]) => answer.errors)
+      .find((error) => error.projectId === reader?.id)?.message ??
+    null;
   const columns = boardColumns(candidates.data?.states, tasks);
   const selected = search.task === undefined ? null : (entries.get(search.task) ?? null);
 
@@ -334,7 +341,7 @@ export function TasksPage() {
             ) : null}
           </WorkspacePageHeader>
 
-          {account !== null && environmentId !== null ? (
+          {environmentId !== null && (account !== null || capable.length > 1) ? (
             <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
               {capable.length > 1 ? (
                 <Picker
@@ -349,7 +356,7 @@ export function TasksPage() {
                   }
                 />
               ) : null}
-              {accounts.length > 1 ? (
+              {account !== null && accounts.length > 1 ? (
                 <Picker
                   label={gt`Plane account`}
                   value={account.accountId ?? ""}
@@ -381,7 +388,7 @@ export function TasksPage() {
                   onChange={(project) => updateSearch({ project, task: undefined })}
                 />
               ) : null}
-              {scope !== null && reader !== null ? (
+              {account !== null && scope !== null && reader !== null ? (
                 <LinkedProjectsMenu
                   environmentId={environmentId}
                   account={account}
@@ -390,8 +397,8 @@ export function TasksPage() {
                   bindings={bindings}
                 />
               ) : null}
-              {issues.error !== null ? (
-                <span className="min-w-0 truncate text-xs text-destructive">{issues.error}</span>
+              {listError !== null ? (
+                <span className="min-w-0 truncate text-xs text-destructive">{listError}</span>
               ) : null}
             </div>
           ) : null}
@@ -507,13 +514,21 @@ function LinkedProjectsMenu({
   const gt = useGT();
   const bind = useAtomCommand(issueTrackerEnvironment.bindProject, { reportFailure: false });
   const [pending, setPending] = useState(false);
-  const linkedCount = projects.filter((project) =>
-    boundIssueTrackerScopes(account, bindings[project.id]).includes(scope),
-  ).length;
+  // A bind replaces the project's whole binding, and the refreshed list lands a round trip later:
+  // until it does, what was written stands in for the stale scopes it was written over.
+  const [written, setWritten] = useState<
+    Partial<Record<ProjectId, { readonly over: string; readonly scopes: ReadonlyArray<string> }>>
+  >({});
+  const scopesOf = (projectId: ProjectId) => {
+    const listed = boundIssueTrackerScopes(account, bindings[projectId]);
+    const write = written[projectId];
+    return write !== undefined && write.over === JSON.stringify(listed) ? write.scopes : listed;
+  };
+  const linkedCount = projects.filter((project) => scopesOf(project.id).includes(scope)).length;
 
   const toggle = async (projectId: ProjectId, link: boolean) => {
     if (pending) return;
-    const current = boundIssueTrackerScopes(account, bindings[projectId]);
+    const current = scopesOf(projectId);
     const next = link ? [...current, scope] : current.filter((key) => key !== scope);
     setPending(true);
     const result = await bind({
@@ -536,6 +551,8 @@ function LinkedProjectsMenu({
       });
       return;
     }
+    const over = JSON.stringify(boundIssueTrackerScopes(account, bindings[projectId]));
+    setWritten((all) => ({ ...all, [projectId]: { over, scopes: next } }));
     refreshIssueLists(environmentId);
   };
 
@@ -554,7 +571,7 @@ function LinkedProjectsMenu({
           <MenuGroupLabel>{gt`Projects that show these tasks`}</MenuGroupLabel>
           {projects.map((project) => {
             const binding = bindings[project.id];
-            const checked = boundIssueTrackerScopes(account, binding).includes(scope);
+            const checked = scopesOf(project.id).includes(scope);
             // A project reads one tracker account; another one's binding is changed in Settings.
             const elsewhere =
               binding !== undefined &&

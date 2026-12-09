@@ -78,7 +78,7 @@ import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { linkPendingIssue } from "../issue/pendingThreadIssueLinks";
+import { draftIssueLink, linkStartedThreadIssue } from "../issue/pendingThreadIssueLinks";
 import {
   beginBackgroundDraftSubmissionByRef,
   clearBackgroundDraftSubmissionByRef,
@@ -1650,6 +1650,7 @@ export function useComposerSend(input: ComposerSendInput) {
             draftId === null ? null : useComposerDraftStore.getState().getDraftSession(draftId),
           )
         : null;
+      const issueLink = isLocalDraftThread ? draftIssueLink(draftId) : undefined;
       if (backgroundThreadRef) beginBackgroundDraftSubmissionByRef(backgroundThreadRef);
       const startPromise = startThreadTurn({
         environmentId,
@@ -1720,7 +1721,7 @@ export function useComposerSend(input: ComposerSendInput) {
             checkoutPullRequestUrl,
           );
         }
-        if (isLocalDraftThread) linkPendingIssue(threadIdForSend);
+        if (issueLink) linkStartedThreadIssue(environmentId, threadIdForSend, issueLink);
         setKeepFullHistory(routeThreadKey, false);
         if (freshArm !== undefined) disarmFreshSession(routeThreadKey, freshArm);
         clearUsageLimitsFor(routeThreadKey);
