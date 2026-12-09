@@ -62,6 +62,18 @@ While the setting is off for a machine, its threads list as normal threads on ev
 
 Mobile shows groups. Create and edit them on web or desktop. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
 
+### Bots (beta)
+
+Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived agent with one job: one ongoing thread, a pet avatar, a memory of short notes, and a folder for the files it makes. Bots show in the **Bots** section of the sidebar on web and desktop, with a count of new messages since you last opened them.
+
+- **Make one**: Click **+** in the Bots section. **Create with chat** starts a thread that asks a few questions and then makes the bot on that machine. **Create manually** asks for a name, pet, machine, model, instructions, and what it must not do.
+- **Routines**: A bot can act on its own on a schedule or a webhook. Ask it in its chat, or add a routine in **Automations** that continues its thread. Its replies show in the thread; the routine's prompt does not. When a run has nothing worth saying, the bot can stay quiet, and that run adds no message and no count.
+- **Panel**: In a bot's thread, the panel button shows its memory (add, edit, delete notes), the files in its artifacts folder, a log of the runs it made on its own, and its routines. The settings button changes its name, pet, instructions, a cheaper model for routines, and a daily limit on runs nobody watches.
+- **Full access**: A bot's thread starts in **Full access**, so its routines never stop to wait for an approval. Pause a bot to stop its routines and webhooks until you resume it.
+- **Files**: A bot's folder is `bots/<bot id>` in the T3 Code home on its machine. Deleting a bot archives its thread and removes its routines; you choose whether its files go too.
+
+Mobile shows a bot's thread as a normal thread.
+
 ### Group threads by project (beta)
 
 Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works).
