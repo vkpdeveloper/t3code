@@ -79,7 +79,7 @@ Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived ag
 - **Its own page**: Ask a bot to make you a page, such as a dashboard or a form. Once it has one, the window button in its thread switches between the chat and the page, which reloads when the bot changes it. A button on the page can wake the bot: that run counts as one nobody watches, so pausing and the daily limit apply. Remove the page in the bot's settings.
 - **Notifications**: When a bot replies on its own, web and desktop notify you with its name and the start of its message, following your notification settings. A run where it stays quiet or fails never notifies. **Mute notifications for its messages** in a bot's settings silences them; a question or approval it needs still notifies.
 
-Mobile shows a bot's thread as a normal thread. Phone notifications for a bot use its name: a run it made on its own notifies only when it replies, with the start of its message, and a bot that needs you notifies as any thread does.
+Mobile shows a bot's thread as a normal thread. Phone notifications for a bot use its name: a run it made on its own notifies only when it replies, with the start of its message. Muting a bot silences these too, and a bot that needs you notifies as any thread does.
 
 ### Group threads by project (beta)
 

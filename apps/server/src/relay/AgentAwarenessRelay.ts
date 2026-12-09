@@ -46,12 +46,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import {
-  type BotAwareness,
-  botAwarenessState,
-  botReplyPreview,
-  isBotMuted,
-} from "../bots/botAwareness.ts";
+import { type BotAwareness, botAwarenessState, botReplyPreview } from "../bots/botAwareness.ts";
 import * as BotStore from "../bots/BotStore.ts";
 import {
   isAgentActivityPublishingEnabledValue,
@@ -928,7 +923,7 @@ export const make = Effect.gen(function* () {
               Effect.orElseSucceed(() => null),
             )
         : null;
-    return { name: bot.name, muted: isBotMuted(bot), unattended, reply } satisfies BotAwareness;
+    return { name: bot.name, muted: bot.muted, unattended, reply } satisfies BotAwareness;
   });
 
   const readAwarenessThread = (threadId: ThreadId) =>

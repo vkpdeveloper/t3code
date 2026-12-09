@@ -1,11 +1,8 @@
-import type { Bot, BotRecentRun } from "@t3tools/contracts";
+import type { BotRecentRun } from "@t3tools/contracts";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 
 // The relay cuts titles and bodies at 120 characters, so more would only cost wire bytes.
 const REPLY_PREVIEW_MAX_LENGTH = 120;
-
-/** Whether a bot's own messages stay silent. Requests that need the user always notify. */
-export const isBotMuted = (_bot: Bot): boolean => false;
 
 /** What the activity feed needs to know about a bot's thread. */
 export interface BotAwareness {
