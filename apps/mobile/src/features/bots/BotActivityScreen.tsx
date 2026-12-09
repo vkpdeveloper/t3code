@@ -1,0 +1,125 @@
+import type { StaticScreenProps } from "@react-navigation/native";
+import type { BotActivityEntry } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
+import { View } from "react-native";
+
+import { AppText as Text } from "../../components/ui/AppText";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { ListSection } from "../../components/ui/ListSection";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
+import { useNowMinuteMs } from "../../lib/clock";
+import { cn } from "../../lib/cn";
+import { useEnvironmentBots, type EnvironmentBot } from "../../state/bots";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { useMessageTimeFormatter } from "../threads/useMessageTimeFormatter";
+import { BOT_RUN_OUTCOME_LABELS, BOT_RUN_TRIGGER_LABELS } from "./botCopy";
+import { BotPage } from "./BotPage";
+import type { BotRouteParams } from "./botRoutes";
+
+const ACTIVITY_LIMIT = 200;
+
+export function BotActivityScreen(props: StaticScreenProps<BotRouteParams>) {
+  const gt = useGT();
+  return (
+    <BotPage params={props.route.params} title={() => gt`Activity`}>
+      {(entry) => <BotActivityBody entry={entry} />}
+    </BotPage>
+  );
+}
+
+const localDay = (iso: string) => {
+  const date = new Date(iso);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+};
+
+/** Runs by the local day they started, newest day first. */
+function groupByDay(entries: ReadonlyArray<BotActivityEntry>) {
+  const days = new Map<number, BotActivityEntry[]>();
+  for (const entry of entries) {
+    const day = localDay(entry.startedAt);
+    days.set(day, [...(days.get(day) ?? []), entry]);
+  }
+  return [...days].sort(([left], [right]) => right - left);
+}
+
+function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const nowMs = useNowMinuteMs();
+  const activity = useEnvironmentQuery(
+    serverEnvironment.botActivity({
+      environmentId: props.entry.environmentId,
+      input: { botId: props.entry.bot.id, limit: ACTIVITY_LIMIT },
+    }),
+  );
+  if (activity.error !== null) {
+    return <Text className="px-1 text-sm text-danger-foreground">{activity.error}</Text>;
+  }
+  if (activity.data === null) return null;
+  if (activity.data.entries.length === 0) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`Nothing yet`}
+        detail={gt`Runs the bot does on its own, from routines or other bots, show up here.`}
+      />
+    );
+  }
+  const today = localDay(new Date(nowMs).toISOString());
+  const yesterday = today - 24 * 60 * 60 * 1_000;
+  const dayLabel = (day: number) =>
+    day === today
+      ? gt`Today`
+      : day === yesterday
+        ? gt`Yesterday`
+        : new Intl.DateTimeFormat(locale, {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+          }).format(day);
+  return groupByDay(activity.data.entries).map(([day, runs]) => (
+    <ListSection key={day} title={dayLabel(day)}>
+      {runs.map((run, index) => (
+        <ActivityRow key={run.id} run={run} first={index === 0} />
+      ))}
+    </ListSection>
+  ));
+}
+
+function ActivityRow(props: { readonly run: BotActivityEntry; readonly first: boolean }) {
+  const m = useMessages();
+  const formatTime = useMessageTimeFormatter();
+  const bots = useEnvironmentBots();
+  const { run } = props;
+  const quiet = run.outcome === "stayed_quiet" || run.outcome === "skipped";
+  const asker =
+    run.fromBotId === null ? null : (bots.find((entry) => entry.bot.id === run.fromBotId) ?? null);
+  return (
+    <View
+      className={cn(
+        "gap-1 px-4 py-3",
+        !props.first && "border-t border-border-subtle",
+        quiet && "opacity-55",
+      )}
+    >
+      <View className="flex-row items-baseline gap-2">
+        <Text
+          className={cn(
+            "font-t3-medium text-base",
+            run.outcome === "failed" ? "text-danger-foreground" : "text-foreground",
+          )}
+        >
+          {m(BOT_RUN_OUTCOME_LABELS[run.outcome])}
+        </Text>
+        <Text className="min-w-0 flex-1 text-sm text-foreground-muted" numberOfLines={1}>
+          {asker === null ? m(BOT_RUN_TRIGGER_LABELS[run.trigger]) : asker.bot.name}
+        </Text>
+        <Text className="text-xs tabular-nums text-foreground-muted">
+          {formatTime(run.startedAt)}
+        </Text>
+      </View>
+      {run.reason ? <Text className="text-sm text-foreground-secondary">{run.reason}</Text> : null}
+    </View>
+  );
+}

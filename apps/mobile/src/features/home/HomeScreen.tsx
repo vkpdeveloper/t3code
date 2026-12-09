@@ -128,6 +128,7 @@ import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
 import { ThreadUndoNotice } from "./ThreadUndoNotice";
+import { BotsStrip } from "../bots/BotsStrip";
 import {
   useThreadListSelection,
   type BulkThreadListHandlers,
@@ -907,6 +908,11 @@ export function HomeScreen(props: HomeScreenProps) {
             }}
           >
             <View className="w-full max-w-[430px]">
+              {emptyState.loading ? null : (
+                <View className="mb-6">
+                  <BotsStrip pane={sidebarSurface ? "sidebar" : "screen"} />
+                </View>
+              )}
               <EmptyState
                 title={emptyState.title}
                 detail={emptyState.detail}
@@ -970,6 +976,9 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
+      {hasSearchQuery || selectionMode ? null : (
+        <BotsStrip pane={sidebarSurface ? "sidebar" : "screen"} />
+      )}
     </>
   );
 
@@ -1016,6 +1025,12 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">
+          {hasSearchQuery ? null : (
+            <>
+              <HomeTopContentSpacer />
+              <BotsStrip pane="screen" />
+            </>
+          )}
           <View
             className="flex-1 items-center justify-center px-4"
             style={{ paddingBottom: insets.bottom }}
