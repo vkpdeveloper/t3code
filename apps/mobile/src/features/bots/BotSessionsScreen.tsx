@@ -1,9 +1,11 @@
 import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import type { StaticScreenProps } from "@react-navigation/native";
 import {
   AuthOrchestrationOperateScope,
   type BotSession,
+  type EnvironmentId,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -18,7 +20,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { ListSection } from "../../components/ui/ListSection";
 import { cn } from "../../lib/cn";
 import type { EnvironmentBot } from "../../state/bots";
-import { useProjects, useQuietThreadShell } from "../../state/entities";
+import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -109,6 +111,12 @@ function SessionRow(props: {
   );
   const status = shell === null ? null : botSessionStatus(shell);
   const helpers = shell?.runningSubagentCount ?? 0;
+  const model = useModelLabel(
+    entry.environmentId,
+    shell === null
+      ? null
+      : { slug: shell.modelSelection.model, instanceId: shell.modelSelection.instanceId },
+  );
   const activeRunId = shell?.runtime?.activeRunId ?? null;
   return (
     <WorkRow
@@ -119,7 +127,7 @@ function SessionRow(props: {
       status={status}
       details={[
         project?.title,
-        shell?.modelSelection.model,
+        model,
         helpers > 0
           ? gt`${plural({ count: helpers }, { one: part`${{ count: helpers }} helper`, other: part`${{ count: helpers }} helpers` })}`
           : null,
@@ -139,6 +147,20 @@ function SessionRow(props: {
   );
 }
 
+/** A model as the model picker names it; its id when its provider does not list it. */
+function useModelLabel(
+  environmentId: EnvironmentId,
+  model: { readonly slug: string; readonly instanceId: string } | null,
+) {
+  const providers = useEnvironmentServerConfig(environmentId)?.providers ?? [];
+  if (model === null) return null;
+  const provider = providers.find((candidate) => candidate.instanceId === model.instanceId);
+  const listed = provider?.models.find((candidate) => candidate.slug === model.slug);
+  return listed === undefined
+    ? model.slug
+    : (resolveModelShortName(listed, provider?.driver) ?? listed.name);
+}
+
 function SubagentRow(props: {
   readonly entry: EnvironmentBot;
   readonly subagent: OrchestrationV2Subagent;
@@ -149,6 +171,11 @@ function SubagentRow(props: {
   const openThread = useOpenBotThread();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot subagent stop");
   const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
+  const slug = subagent.executedModel ?? subagent.model;
+  const model = useModelLabel(
+    entry.environmentId,
+    slug === null ? null : { slug, instanceId: subagent.providerInstanceId },
+  );
   const status: WorkStatus | null = active
     ? "working"
     : subagent.status === "completed"
@@ -165,7 +192,7 @@ function SubagentRow(props: {
       kind={gt({ context: "a child agent a bot handed work to" })`Subagent`}
       title={subagent.title ?? gt({ context: "a child agent with no title" })`Subagent`}
       status={status}
-      details={[subagent.executedModel ?? subagent.model]}
+      details={[model]}
       startedAt={subagent.startedAt === null ? null : DateTime.formatIso(subagent.startedAt)}
       onOpen={() =>
         openThread({

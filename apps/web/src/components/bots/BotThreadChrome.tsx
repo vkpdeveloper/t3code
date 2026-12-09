@@ -6,6 +6,7 @@ import type {
   BotArtifactEntry,
   BotMemoryNote,
   BotSession,
+  EnvironmentId,
   NodeId,
   OrchestrationV2Subagent,
   ScopedThreadRef,
@@ -40,10 +41,11 @@ import {
   useQuietThreadVisibleTurnItems,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatShortTimestamp } from "../../timestampFormat";
+import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
@@ -597,6 +599,19 @@ function SessionListRow(props: {
   );
 }
 
+/** A model as the composer's model picker names it; its id when its provider does not list it. */
+function useModelLabel(
+  environmentId: EnvironmentId,
+  model: { readonly slug: string; readonly instanceId: string } | null,
+) {
+  const providers =
+    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  if (model === null) return null;
+  const provider = providers.find((candidate) => candidate.instanceId === model.instanceId);
+  const listed = provider?.models.find((candidate) => candidate.slug === model.slug);
+  return listed === undefined ? model.slug : getTriggerDisplayModelName(listed, provider?.driver);
+}
+
 function BotSessionRow({
   entry,
   session,
@@ -608,6 +623,12 @@ function BotSessionRow({
   const ref = scopeThreadRef(entry.environmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
   const { stop, disabled } = useStopTurn(entry);
+  const model = useModelLabel(
+    entry.environmentId,
+    shell === null
+      ? null
+      : { slug: shell.modelSelection.model, instanceId: shell.modelSelection.instanceId },
+  );
   // A settled thread can leave the shell snapshot; it still opens from here.
   const status =
     shell === null
@@ -626,7 +647,7 @@ function BotSessionRow({
       kind={gt({ context: "a thread a bot started in a project" })`Session`}
       title={shell?.title ?? session.title}
       open={ref}
-      model={shell?.modelSelection.model ?? null}
+      model={model}
       status={status}
       onStop={
         shell?.runtime?.activeRunId != null ? () => void stop({ threadId: session.threadId }) : null
@@ -646,6 +667,11 @@ function BotSubagentRow({
   const gt = useGT();
   const { stop, disabled } = useStopTurn(entry);
   const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
+  const slug = subagent.executedModel ?? subagent.model;
+  const model = useModelLabel(
+    entry.environmentId,
+    slug === null ? null : { slug, instanceId: subagent.providerInstanceId },
+  );
   const status = active
     ? gt({ context: "status of a session a bot started" })`Working`
     : subagent.status === "completed"
@@ -663,7 +689,7 @@ function BotSubagentRow({
           ? null
           : scopeThreadRef(entry.environmentId, subagent.childThreadId)
       }
-      model={subagent.executedModel ?? subagent.model}
+      model={model}
       status={status}
       onStop={
         active ? () => void stop({ threadId: subagent.threadId, subagentId: subagent.id }) : null
