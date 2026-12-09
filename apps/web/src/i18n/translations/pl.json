@@ -10411,13 +10411,7 @@
   "cf8e1bd2e744d7e8": "Brak rutyn. Poproś bota na czacie albo dodaj jedną.",
   "989faae722ccb9f0": "Dodaj rutynę",
   "7f3e5dff6c93e8de": "Pokaż czat",
-  "4f57c98cf1f7d25d": "Pokaż UI bota",
-  "5eace0af017431be": [["name"], " (UI)"],
   "13bf9789a6242ea3": "Wysłano",
-  "0127f958a8980de3": "Ten bot ma własne UI.",
-  "1aaa33132e0e845e": "Usuń UI…",
-  "37287c6d1c0feb3d": "Usunąć folder ui bota? Bot może później utworzyć nowy.",
-  "ae92139802e9931f": "Usuń UI",
   "d53a31df03a2d379": "Na tej maszynie nie ma gotowego modelu.",
   "4ece402ab42212cd": [["seconds"], "s"],
   "8e4c1631604e90ae": [["minutes"], "m ", ["seconds"], "s"],
@@ -24894,5 +24888,14 @@
     "?"
   ],
   "e9efbbe654d02804": "Polecenia bota przestaną go dostawać.",
-  "aba29e77e52bca46": "Usuń"
+  "aba29e77e52bca46": "Usuń",
+  "239722377c94380d": "Nie udało się utworzyć bota.",
+  "616c57f9f614e39e": "Nie udało się zapisać bota.",
+  "a07685c6c8511e1a": "Pokaż stronę",
+  "4d910cf6921b35bd": ["Strona: ", ["name"]],
+  "bac98407323913fc": "Ten bot ma własną stronę.",
+  "4e0fbecfa7b30032": "Usuń stronę…",
+  "dc62dd573e1252b1": "Usunąć stronę bota? Bot może później utworzyć nową.",
+  "fee69ecb92e39059": "Usuń stronę",
+  "27218f6728f6bd8d": "Nie udało się uruchomić kreatora bota."
 }

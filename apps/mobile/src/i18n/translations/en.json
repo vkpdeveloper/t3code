@@ -13913,5 +13913,8 @@
   "7123973e2c4cbd41": "Its page",
   "12547287a31bea2e": "A pull request",
   "64bf65e6290b0704": "A helper finished",
-  "d8808841842a9f69": "Managed a session"
+  "d8808841842a9f69": "Managed a session",
+  "f4f5cf723bb8c421": "Could not create the bot",
+  "ece16457b869be9c": "Could not start the bot maker",
+  "32104f6bd1782675": "Could not save the bot"
 }

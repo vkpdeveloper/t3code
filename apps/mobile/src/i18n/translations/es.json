@@ -14128,5 +14128,8 @@
   "7123973e2c4cbd41": "Su página",
   "12547287a31bea2e": "Una pull request",
   "64bf65e6290b0704": "Terminó un ayudante",
-  "d8808841842a9f69": "Gestionó una sesión"
+  "d8808841842a9f69": "Gestionó una sesión",
+  "f4f5cf723bb8c421": "No se pudo crear el bot",
+  "ece16457b869be9c": "No se pudo iniciar el creador de bots",
+  "32104f6bd1782675": "No se pudo guardar el bot"
 }

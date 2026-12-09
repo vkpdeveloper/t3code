@@ -9410,13 +9410,7 @@
   "cf8e1bd2e744d7e8": "Inga rutiner. Be boten i chatten eller lägg till en.",
   "989faae722ccb9f0": "Lägg till en rutin",
   "7f3e5dff6c93e8de": "Visa chatten",
-  "4f57c98cf1f7d25d": "Visa botens UI",
-  "5eace0af017431be": [["name"], " UI"],
   "13bf9789a6242ea3": "Skickat",
-  "0127f958a8980de3": "Den här boten har ett eget UI.",
-  "1aaa33132e0e845e": "Ta bort UI…",
-  "37287c6d1c0feb3d": "Radera botens ui-mapp? Boten kan skapa en ny senare.",
-  "ae92139802e9931f": "Ta bort UI",
   "d53a31df03a2d379": "Ingen modell är redo på den här datorn.",
   "4ece402ab42212cd": [["seconds"], " s"],
   "8e4c1631604e90ae": [["minutes"], " min ", ["seconds"], " s"],
@@ -23105,5 +23099,14 @@
     "?"
   ],
   "e9efbbe654d02804": "Botens kommandon får den inte längre.",
-  "aba29e77e52bca46": "Ta bort"
+  "aba29e77e52bca46": "Ta bort",
+  "239722377c94380d": "Det gick inte att skapa botten.",
+  "616c57f9f614e39e": "Det gick inte att spara botten.",
+  "a07685c6c8511e1a": "Visa sidan",
+  "4d910cf6921b35bd": ["Sidan för ", ["name"]],
+  "bac98407323913fc": "Den här botten har en egen sida.",
+  "4e0fbecfa7b30032": "Ta bort sidan…",
+  "dc62dd573e1252b1": "Ta bort botens sida? Botten kan skapa en ny senare.",
+  "fee69ecb92e39059": "Ta bort sidan",
+  "27218f6728f6bd8d": "Det gick inte att starta botskaparen."
 }

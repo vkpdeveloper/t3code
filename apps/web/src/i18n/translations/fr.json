@@ -9516,13 +9516,7 @@
   "cf8e1bd2e744d7e8": "Aucune routine. Demande-la au bot dans le chat, ou ajoute-en une.",
   "989faae722ccb9f0": "Ajouter une routine",
   "7f3e5dff6c93e8de": "Afficher la discussion",
-  "4f57c98cf1f7d25d": "Afficher l’IU du bot",
-  "5eace0af017431be": [["name"], " IU"],
   "13bf9789a6242ea3": "Envoyé",
-  "0127f958a8980de3": "Ce bot a sa propre IU.",
-  "1aaa33132e0e845e": "Retirer l’IU…",
-  "37287c6d1c0feb3d": "Supprimer le dossier ui du bot ? Le bot pourra en créer un autre plus tard.",
-  "ae92139802e9931f": "Retirer l’IU",
   "d53a31df03a2d379": "Aucun modèle n'est prêt sur cette machine.",
   "4ece402ab42212cd": [["seconds"], " s"],
   "8e4c1631604e90ae": [["minutes"], " min ", ["seconds"], " s"],
@@ -23367,5 +23361,14 @@
     " ?"
   ],
   "e9efbbe654d02804": "Les commandes du bot ne le recevront plus.",
-  "aba29e77e52bca46": "Supprimer"
+  "aba29e77e52bca46": "Supprimer",
+  "239722377c94380d": "Impossible de créer le bot.",
+  "616c57f9f614e39e": "Impossible d'enregistrer le bot.",
+  "a07685c6c8511e1a": "Afficher la page",
+  "4d910cf6921b35bd": ["Page de ", ["name"]],
+  "bac98407323913fc": "Ce bot a sa propre page.",
+  "4e0fbecfa7b30032": "Supprimer la page…",
+  "dc62dd573e1252b1": "Supprimer la page du bot ? Le bot pourra en créer une nouvelle plus tard.",
+  "fee69ecb92e39059": "Supprimer la page",
+  "27218f6728f6bd8d": "Impossible de lancer le créateur de bots."
 }
