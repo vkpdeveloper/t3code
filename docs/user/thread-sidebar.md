@@ -72,10 +72,11 @@ Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived ag
 - **Pets**: Pick a built-in pet, or click **Add your own pet** in the pet picker to draw one from a photo. **Teach a motion** (in a bot's settings or its header) draws a new motion for its pet, and the bot can play its pet's motions now and then. Drawing needs Codex with image generation turned on and takes a few minutes. A pet that a bot still uses cannot be deleted.
 - **Working together**: A bot can ask another bot to do something. The other bot does it in its own thread, and its answer comes back to the bot that asked.
 - **Sessions**: Ask a bot to start a session in one of your projects (with a model, a machine, and a new worktree or the current checkout). It is a normal thread in that project. The bot is told when the session finishes, fails, or needs you, and the **Sessions** list in its panel shows what it started. A bot can start a session on another machine only when that machine is linked to this one (**Settings → Labs → Linked environments**); the bot is not told when such a session finishes, and it does not show in the list.
+- **Secrets**: The **Secrets** section of a bot's panel holds values such as API keys under names like `GITHUB_TOKEN`. You can add, replace, and delete them, but never read one back. The bot's commands get them as environment variables, and when it needs one it lacks, it asks with a private card and keeps your answer. Deleting a bot deletes its secrets.
 - **Full access**: A bot's thread starts in **Full access**, so its routines never stop to wait for an approval. Pause a bot to stop its routines and webhooks until you resume it.
 - **Files**: A bot's folder is `bots/<bot id>` in the T3 Code home on its machine. Deleting a bot archives its thread and removes its routines; you choose whether its files go too.
 
-Mobile shows a bot's thread as a normal thread.
+Mobile shows a bot's thread as a normal thread. Phone notifications for a bot use its name: a run it made on its own notifies only when it replies, with the start of its message, and a bot that needs you notifies as any thread does.
 
 ### Group threads by project (beta)
 
