@@ -467,6 +467,7 @@ const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { botQuietRunIds } from "@t3tools/client-runtime/bots";
 import { BotSidePanel, BotThreadBar } from "./bots/BotThreadChrome";
+import { BotUiPane } from "./bots/BotUi";
 import { botPanelOpenAtom, useBotForThread } from "../state/bots";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
@@ -4540,6 +4541,7 @@ export default function ChatView(props: ChatViewProps) {
               </>
             )}
           </ThreadFindCanvas>
+          {activeBot === null ? null : <BotUiPane entry={activeBot} />}
           {activeBot !== null && botPanelOpen ? <BotSidePanel entry={activeBot} /> : null}
         </div>
 

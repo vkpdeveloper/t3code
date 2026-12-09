@@ -29,6 +29,7 @@ import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotUiToggle } from "./BotUi";
 import { useBotPresence } from "./useBotPresence";
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
@@ -78,6 +79,7 @@ export function BotThreadBar({ entry }: { readonly entry: EnvironmentBot }) {
       >
         {entry.bot.paused ? <PlayIcon /> : <PauseIcon />}
       </Button>
+      <BotUiToggle entry={entry} />
       <Button
         size="icon-sm"
         variant="ghost-muted"
@@ -434,6 +436,7 @@ function ActivityRow({
     routine: gt({ context: "what started a bot's run" })`Routine`,
     webhook: gt({ context: "what started a bot's run" })`Webhook`,
     bot_message: gt({ context: "what started a bot's run" })`Bot message`,
+    ui: gt({ context: "what started a bot's run: a press in the bot's own page" })`UI`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,
