@@ -101,7 +101,6 @@ const BotForgetTool = Tool.make("bot_forget", {
 const BotMemoryReadTool = Tool.make("bot_memory_read", {
   ...common,
   description: "Read every note in your bot memory, oldest first.",
-  parameters: Schema.Struct({}),
   success: Schema.Struct({ notes: Schema.Array(BotMemoryNote) }),
 })
   .annotate(Tool.Title, "Read memory")
@@ -142,7 +141,6 @@ const BotMessageTool = Tool.make("bot_message", {
 const BotListTool = Tool.make("bot_list", {
   ...common,
   description: "List the other bots on this machine: id, name and one-line job.",
-  parameters: Schema.Struct({}),
   success: Schema.Struct({
     bots: Schema.Array(
       Schema.Struct({
