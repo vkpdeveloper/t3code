@@ -63,7 +63,13 @@ export function useBotScreenActive(): boolean {
 }
 
 /** The Bots section at the top of the thread list: a strip of pets, or one row when collapsed. */
-export function BotsStrip(props: { readonly pane: "screen" | "sidebar" }) {
+export function BotsStrip(props: {
+  readonly pane: "screen" | "sidebar";
+  /** The list has scrolled the strip out of sight, so its pets hold still. */
+  readonly scrolledAway?: boolean;
+  /** Where the strip ends in the list's content, for telling when it scrolls away. */
+  readonly onBottomChange?: (bottom: number) => void;
+}) {
   const gt = useGT();
   const keys = useBotKeys();
   const environments = useBotEnvironments();
@@ -81,7 +87,12 @@ export function BotsStrip(props: { readonly pane: "screen" | "sidebar" }) {
   const collapsed = loaded && collapsedProjectFolderKeys.has(BOTS_SECTION_KEY);
   const sidebarPane = props.pane === "sidebar";
   return (
-    <View className="pb-1">
+    <View
+      className="pb-1"
+      onLayout={(event) =>
+        props.onBottomChange?.(event.nativeEvent.layout.y + event.nativeEvent.layout.height)
+      }
+    >
       <BotsHeader
         pane={props.pane}
         keys={keys}
@@ -92,6 +103,7 @@ export function BotsStrip(props: { readonly pane: "screen" | "sidebar" }) {
         <BotsScroller
           keys={keys}
           pane={props.pane}
+          scrolledAway={props.scrolledAway === true}
           trailing={
             offersCreate ? (
               <Pressable
@@ -199,9 +211,10 @@ function CollapsedAvatar(props: {
 function BotsScroller(props: {
   readonly keys: ReadonlyArray<string>;
   readonly pane: "screen" | "sidebar";
+  readonly scrolledAway: boolean;
   readonly trailing: ReactNode;
 }) {
-  const screenActive = useBotScreenActive();
+  const screenActive = useBotScreenActive() && !props.scrolledAway;
   // The items in view, so pets scrolled out of sight hold still.
   const [range, setRange] = useState({ first: 0, last: 5 });
   const [viewport, setViewport] = useState(0);
