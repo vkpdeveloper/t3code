@@ -1116,6 +1116,23 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // A delegate's result wakes the bot in a new run. When the run that delegated was one nobody
+  // watched, so is this one: it is logged and may stay quiet, as that run could.
+  const followDelegateWake = Effect.fn("BotService.followDelegateWake")(function* (
+    botId: BotId,
+    runId: RunId,
+    parentRunId: RunId,
+  ) {
+    forgetOldSends();
+    if (!(yield* store.isUnattendedRun(botId, parentRunId))) return;
+    const bot = yield* store.get(botId);
+    if (bot === null) return;
+    const activityId = yield* store.startActivity({ botId, trigger: "task", runId });
+    yield* watchUnattendedRun({ store, threads, bot, activityId, runId }).pipe(
+      Effect.forkIn(serviceScope),
+    );
+  });
+
   yield* reloadIndex;
   yield* store.changes.pipe(
     Stream.runForEach(() => reloadIndex),
@@ -1124,6 +1141,14 @@ const make = Effect.gen(function* () {
   yield* Stream.runForEach(threads.streamDomainEvents, (event) =>
     Effect.gen(function* () {
       const current = yield* Ref.get(index);
+      if (event.type === "message.updated" && event.payload.delegatedCompletion !== undefined) {
+        const botId = current.botThreads.get(event.threadId);
+        const runId = event.payload.runId;
+        if (botId === undefined || runId === null || seenBotSends.has(event.payload.id)) return;
+        seenBotSends.add(event.payload.id);
+        yield* followDelegateWake(botId, runId, event.payload.delegatedCompletion.parentRunId);
+        return;
+      }
       if (event.type === "message.updated" && isPullRequestWake(event.payload)) {
         const botId = current.botThreads.get(event.threadId);
         const runId = event.payload.runId;

@@ -221,6 +221,8 @@ export class BotStore extends Context.Service<
       reason: string,
     ) => Effect.Effect<boolean, BotError>;
     readonly quietReason: (activityId: string) => Effect.Effect<string | null, BotError>;
+    /** Whether `runId` is one of the bot's unattended runs, running or finished. */
+    readonly isUnattendedRun: (botId: BotId, runId: RunId) => Effect.Effect<boolean, BotError>;
     /**
      * Files to send back with the answer of the bot's running run another bot asked for; false
      * when that run is not one.
@@ -634,6 +636,20 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const isUnattendedRun: BotStore["Service"]["isUnattendedRun"] = Effect.fn(
+    "BotStore.isUnattendedRun",
+  )(function* (botId, runId) {
+    const rows = yield* sql<{ activity_id: string }>`
+      SELECT activity_id FROM bot_activity
+      WHERE bot_id = ${botId} AND run_id = ${runId} AND outcome NOT IN ('skipped', 'acted')
+      LIMIT 1
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.mapError((cause) => botError("Could not read the bot's activity.", botId, cause)),
+    );
+    return rows.length > 0;
+  });
+
   const logAction: BotStore["Service"]["logAction"] = Effect.fn("BotStore.logAction")(
     function* (botId, text) {
       const id = yield* random.uuidV4().pipe(Effect.orDie);
@@ -851,6 +867,7 @@ const make = Effect.gen(function* () {
     updateMemory,
     deleteMemory,
     startActivity,
+    isUnattendedRun,
     logAction,
     finishActivity,
     markQuiet,

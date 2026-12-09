@@ -6,6 +6,10 @@ import type {
   BotArtifactEntry,
   BotMemoryNote,
   BotSession,
+  NodeId,
+  OrchestrationV2Subagent,
+  ScopedThreadRef,
+  ThreadId,
   ScheduledTask,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -30,7 +34,11 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { botPanelOpenAtom, type EnvironmentBot, openBotDialog } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
 import { threadEnvironment } from "../../state/threads";
-import { useQuietThreadShell, useQuietThreadVisibleTurnItems } from "../../state/entities";
+import {
+  useQuietThreadProjection,
+  useQuietThreadShell,
+  useQuietThreadVisibleTurnItems,
+} from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -468,6 +476,7 @@ function ActivityRow({
     routine: gt({ context: "what started a bot's run" })`Routine`,
     webhook: gt({ context: "what started a bot's run" })`Webhook`,
     bot_message: gt({ context: "what started a bot's run" })`Bot message`,
+    task: gt({ context: "what started a bot's run" })`Subagent result`,
     session: gt({ context: "what started a bot's run" })`Session update`,
     pr: gt({ context: "what started a bot's run" })`Pull request`,
   }[run.trigger];
@@ -493,9 +502,19 @@ function ActivityRow({
   );
 }
 
+// The panel lists the newest few; the bot's thread shows every one.
+const SUBAGENTS_LISTED = 10;
+const ACTIVE_SUBAGENT_STATUSES = new Set(["pending", "running", "waiting"]);
+
 function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
   const sessions = entry.bot.sessions ?? [];
-  if (sessions.length === 0) {
+  const projection = useQuietThreadProjection(
+    scopeThreadRef(entry.environmentId, entry.bot.threadId),
+  )?.projection;
+  const subagents = (projection?.subagents ?? [])
+    .toSorted((left, right) => right.updatedAt.epochMilliseconds - left.updatedAt.epochMilliseconds)
+    .slice(0, SUBAGENTS_LISTED);
+  if (sessions.length === 0 && subagents.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
         <T>No sessions. Ask the bot to start one in a project.</T>
@@ -507,7 +526,67 @@ function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
       {sessions.map((session) => (
         <BotSessionRow key={session.threadId} entry={entry} session={session} />
       ))}
+      {subagents.map((subagent) => (
+        <BotSubagentRow key={subagent.id} entry={entry} subagent={subagent} />
+      ))}
     </ul>
+  );
+}
+
+function useStopTurn(entry: EnvironmentBot) {
+  const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
+  // Stopping needs the operate access the bot's own controls need.
+  const canStop = useAtomValue(serverEnvironment.setBotPaused.permissionAtom(entry.environmentId));
+  const [stopping, setStopping] = useState(false);
+  const stop = async (input: { readonly threadId: ThreadId; readonly subagentId?: NodeId }) => {
+    setStopping(true);
+    await interruptTurn({ environmentId: entry.environmentId, input });
+    setStopping(false);
+  };
+  return { stop, disabled: stopping || !canStop };
+}
+
+function SessionListRow(props: {
+  readonly kind: string;
+  readonly title: string;
+  readonly open: ScopedThreadRef | null;
+  readonly model: string | null;
+  readonly status: string | null;
+  readonly onStop: (() => void) | null;
+  readonly stopDisabled: boolean;
+}) {
+  return (
+    <li className="flex items-baseline gap-1.5 text-xs">
+      <span className="shrink-0 text-muted-foreground">{props.kind}</span>
+      {props.open === null ? (
+        <span className="min-w-0 truncate">{props.title}</span>
+      ) : (
+        <Link
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(props.open)}
+          className="min-w-0 truncate hover:underline"
+        >
+          {props.title}
+        </Link>
+      )}
+      {props.model === null ? null : (
+        <span className="shrink-0 text-muted-foreground">{props.model}</span>
+      )}
+      {props.status === null ? null : (
+        <span className="shrink-0 text-muted-foreground">{props.status}</span>
+      )}
+      {props.onStop === null ? null : (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          className="ms-auto"
+          disabled={props.stopDisabled}
+          onClick={props.onStop}
+        >
+          <T context="verb, stops a running session">Stop</T>
+        </Button>
+      )}
+    </li>
   );
 }
 
@@ -521,19 +600,7 @@ function BotSessionRow({
   const gt = useGT();
   const ref = scopeThreadRef(entry.environmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
-  const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
-  // Stopping needs the operate access the bot's own controls need.
-  const canStop = useAtomValue(serverEnvironment.setBotPaused.permissionAtom(entry.environmentId));
-  const [stopping, setStopping] = useState(false);
-  const running = shell?.runtime?.activeRunId != null;
-  const stop = async () => {
-    setStopping(true);
-    await interruptTurn({
-      environmentId: entry.environmentId,
-      input: { threadId: session.threadId },
-    });
-    setStopping(false);
-  };
+  const { stop, disabled } = useStopTurn(entry);
   // A settled thread can leave the shell snapshot; it still opens from here.
   const status =
     shell === null
@@ -548,27 +615,54 @@ function BotSessionRow({
               ? null
               : gt({ context: "status of a session a bot started" })`Stopped`;
   return (
-    <li className="flex items-baseline gap-1.5 text-xs">
-      <Link
-        to="/$environmentId/$threadId"
-        params={buildThreadRouteParams(ref)}
-        className="min-w-0 truncate hover:underline"
-      >
-        {shell?.title ?? session.title}
-      </Link>
-      {status === null ? null : <span className="shrink-0 text-muted-foreground">{status}</span>}
-      {running ? (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          className="ms-auto"
-          disabled={stopping || !canStop}
-          onClick={() => void stop()}
-        >
-          <T context="verb, stops a running session">Stop</T>
-        </Button>
-      ) : null}
-    </li>
+    <SessionListRow
+      kind={gt({ context: "a thread a bot started in a project" })`Session`}
+      title={shell?.title ?? session.title}
+      open={ref}
+      model={shell?.modelSelection.model ?? null}
+      status={status}
+      onStop={
+        shell?.runtime?.activeRunId != null ? () => void stop({ threadId: session.threadId }) : null
+      }
+      stopDisabled={disabled}
+    />
+  );
+}
+
+function BotSubagentRow({
+  entry,
+  subagent,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly subagent: OrchestrationV2Subagent;
+}) {
+  const gt = useGT();
+  const { stop, disabled } = useStopTurn(entry);
+  const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
+  const status = active
+    ? gt({ context: "status of a session a bot started" })`Working`
+    : subagent.status === "completed"
+      ? gt({ context: "status of a session a bot started" })`Done`
+      : subagent.status === "idle"
+        ? null
+        : gt({ context: "status of a session a bot started" })`Stopped`;
+  return (
+    <SessionListRow
+      kind={gt({ context: "a child agent a bot handed work to" })`Subagent`}
+      title={subagent.title ?? gt({ context: "a child agent with no title" })`Subagent`}
+      // A provider's own subagent lives inside the bot's thread; a delegate has its own.
+      open={
+        subagent.childThreadId === null
+          ? null
+          : scopeThreadRef(entry.environmentId, subagent.childThreadId)
+      }
+      model={subagent.executedModel ?? subagent.model}
+      status={status}
+      onStop={
+        active ? () => void stop({ threadId: subagent.threadId, subagentId: subagent.id }) : null
+      }
+      stopDisabled={disabled}
+    />
   );
 }
 

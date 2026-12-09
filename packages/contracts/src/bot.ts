@@ -39,6 +39,8 @@ export const BotRunTrigger = Schema.Literals([
   "bot_message",
   "session",
   "pr",
+  /** A delegated task finished for a run nobody was watching. */
+  "task",
 ]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
