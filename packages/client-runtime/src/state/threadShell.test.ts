@@ -69,7 +69,7 @@ function makeHarness(
       connectionPhaseAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
       threadGroupsEnabledAtom,
-      listedElsewhereThreadKeysAtom,
+      ...(listedElsewhereThreadKeysAtom === undefined ? {} : { listedElsewhereThreadKeysAtom }),
     }),
   };
 }
