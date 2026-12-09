@@ -22,12 +22,16 @@ import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
 import { resolveThreadListStatus } from "./threadStatus.ts";
 import { childThreadInputsTitle, createEnvironmentThreadShellAtoms } from "./threadShell.ts";
+import { threadKey } from "./entities.ts";
 
 const environmentId = EnvironmentId.make("environment-v2");
 const remoteEnvironmentId = EnvironmentId.make("remote-environment-v2");
 const otherProjectId = ProjectId.make("other-project");
 
-function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environmentId]) {
+function makeHarness(
+  environmentIds: ReadonlyArray<EnvironmentId> = [environmentId],
+  listedElsewhereThreadKeysAtom?: Atom.Atom<ReadonlySet<string>>,
+) {
   const connectionPhaseAtom = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make<EnvironmentConnectionPhase>("connected"),
   );
@@ -65,6 +69,7 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
       connectionPhaseAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
       threadGroupsEnabledAtom,
+      listedElsewhereThreadKeysAtom,
     }),
   };
 }
@@ -769,6 +774,26 @@ describe("v2 thread shell lists", () => {
       dispose();
       harness.registry.dispose();
     }
+  });
+
+  it("leaves a thread listed elsewhere out of the lists without hiding it", () => {
+    const listedElsewhere = { ...v2ThreadShell, id: ThreadId.make("bot-thread") };
+    const listedElsewhereKey = threadKey({ environmentId, threadId: listedElsewhere.id });
+    const harness = makeHarness([environmentId], Atom.make(new Set([listedElsewhereKey])));
+    harness.registry.set(harness.snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [v2ThreadShell, listedElsewhere],
+    });
+    const listedIds = (atom: Atom.Atom<ReadonlyArray<{ readonly id: ThreadId }>>) =>
+      harness.registry.get(atom).map((thread) => thread.id);
+
+    expect(listedIds(harness.threads.visibleThreadShellsAtom)).toEqual([v2ThreadShell.id]);
+    expect(listedIds(harness.threads.navigationThreadShellsAtom)).toEqual([v2ThreadShell.id]);
+    expect(listedIds(harness.threads.liveNavigationThreadShellsAtom)).toEqual([v2ThreadShell.id]);
+    expect(harness.registry.get(harness.threads.hiddenThreadKeysAtom).has(listedElsewhereKey)).toBe(
+      false,
+    );
+    harness.registry.dispose();
   });
 
   it("keeps the navigation list through streaming ticks and follows the run's end", () => {
