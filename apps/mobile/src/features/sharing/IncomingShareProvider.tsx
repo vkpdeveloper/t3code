@@ -3,7 +3,11 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
-import { EnvironmentId, PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import {
   clearSharedPayloads,
   getResolvedSharedPayloadsAsync,
@@ -11,7 +15,7 @@ import {
   type ResolvedSharePayload,
   type SharePayload,
 } from "expo-sharing";
-import { msg } from "gt-react-native";
+import { msg, part, plural } from "gt-react-native";
 import { Atom } from "effect/reactivity";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
@@ -29,6 +33,7 @@ import { IncomingShareInbox } from "./incoming-share-inbox";
 import { persistComposerAttachmentFile } from "../../lib/composerImages";
 import { subscribeAppActive } from "../../lib/appState";
 import { coalescedRun } from "../../lib/coalescedRun";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { selectWorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
 import { isDraftThreadRoute } from "../threads/thread-route-state";
@@ -409,6 +414,55 @@ export const incomingShareImports = makeIncomingShareImports({
     });
   },
 });
+
+/**
+ * Moves a share into an existing thread's composer, as a bot's chat takes it. Retrying after an
+ * interruption is safe: the draft remembers which shares it already took.
+ */
+export async function importIncomingShareIntoThread(
+  shareId: string,
+  ref: ScopedThreadRef,
+): Promise<void> {
+  const share = snapshot.drafts.find((draft) => draft.id === shareId);
+  if (!share) throw new Error(m(msg("The shared content is no longer in the inbox.")));
+  const selected = selectIncomingShareAttachmentsForServer({
+    attachments: share.attachments,
+    serverConfig: appAtomRegistry.get(serverEnvironment.configValueAtom(ref.environmentId)),
+  });
+  if (selected.status === "pending") {
+    throw new Error(m(msg("Server attachment support is still loading.")));
+  }
+  const draftKey = scopedThreadKey(ref.environmentId, ref.threadId);
+  const { skippedAttachmentCount } = await mergeComposerDraftContent(draftKey, {
+    text: share.text,
+    attachments: selected.attachments,
+    sourceShareId: shareId,
+  });
+  await consumeShare(shareId);
+  const retainedIds = new Set(
+    getComposerDraftSnapshot(draftKey).attachments.map((attachment) => attachment.id),
+  );
+  scheduleUnusedComposerAttachmentCleanup(
+    share.attachments.filter((attachment) => !retainedIds.has(attachment.id)),
+  );
+  const warnings = [...share.warnings, ...selected.warnings];
+  if (skippedAttachmentCount > 0) {
+    warnings.push(
+      m(
+        msg`${plural(
+          { count: skippedAttachmentCount },
+          {
+            one: part`${{ count: skippedAttachmentCount }} shared file was skipped because this draft reached the attachment limit.`,
+            other: part`${{ count: skippedAttachmentCount }} shared files were skipped because this draft reached the attachment limit.`,
+          },
+        )}`,
+      ),
+    );
+  }
+  if (warnings.length > 0) {
+    Dialog.alert(m(msg("Some shared content was skipped")), warnings.join("\n"));
+  }
+}
 
 /** Abandons the share imports of draft routes that left the stack. */
 export function pruneIncomingShareImports(state: Parameters<typeof liveNewTaskFlowKeys>[0]) {
