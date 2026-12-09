@@ -5,6 +5,8 @@ import type {
   AcpRegistryListProvidersResult,
   AcpRegistryOperationError,
   AcpRegistrySetProviderInput,
+  ImageGenerationFailedError,
+  ImageGenerationUnavailableError,
   ProviderDriverKind,
   ResolvedProviderInstanceEnvironment,
   ProviderInstanceId,
@@ -41,6 +43,18 @@ export type ProviderWorkspaceSnapshot = ServerProvider &
     readonly workspaceModelsPending?: boolean;
   };
 
+/** Image generation outside any thread. Only Codex offers it. */
+export interface ProviderImageGeneration {
+  /** Fails when the instance's settings turn image generation off. */
+  readonly checkAvailable: Effect.Effect<void, ImageGenerationUnavailableError>;
+  /** Generates one image from `prompt` and the attached reference images, and returns its PNG. */
+  readonly generate: (input: {
+    readonly prompt: string;
+    readonly imagePaths: ReadonlyArray<string>;
+    readonly cwd: string;
+  }) => Effect.Effect<Uint8Array, ImageGenerationFailedError>;
+}
+
 export interface ProviderInstance {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
@@ -73,6 +87,7 @@ export interface ProviderInstance {
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
+  readonly imageGeneration?: ProviderImageGeneration;
   readonly auth?: ProviderAuthController;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {

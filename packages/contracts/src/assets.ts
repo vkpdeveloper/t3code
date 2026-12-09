@@ -9,6 +9,7 @@ import {
 import { ProjectFaviconPath } from "./project.ts";
 import { ToolActivityNativeAppReference } from "./providerRuntime.ts";
 import { EnvironmentThemeId } from "./server.ts";
+import { BotPetId } from "./botPets.ts";
 
 const ASSET_PATH_MAX_LENGTH = 1024;
 
@@ -71,6 +72,10 @@ export const AssetResource = Schema.Union([
   // names the change request's repository, which can differ from the checkout at `cwd`.
   Schema.TaggedStruct("environment-theme-background", {
     themeId: EnvironmentThemeId,
+  }),
+  // A custom pet's sheet, or a built-in pet's learned rows.
+  Schema.TaggedStruct("bot-pet-sheet", {
+    petId: BotPetId,
   }),
   Schema.TaggedStruct(SOURCE_CONTROL_MEDIA_ASSET, {
     cwd: TrimmedNonEmptyString.check(Schema.isMaxLength(ASSET_PATH_MAX_LENGTH)),
