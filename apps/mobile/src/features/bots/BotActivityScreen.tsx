@@ -17,7 +17,8 @@ import { BOT_RUN_OUTCOME_LABELS, BOT_RUN_TRIGGER_LABELS } from "./botCopy";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
-const ACTIVITY_LIMIT = 200;
+/** The profile counts the same page of runs, so both share one request. */
+export const BOT_ACTIVITY_LIMIT = 200;
 
 export function BotActivityScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -50,7 +51,7 @@ function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
   const activity = useEnvironmentQuery(
     serverEnvironment.botActivity({
       environmentId: props.entry.environmentId,
-      input: { botId: props.entry.bot.id, limit: ACTIVITY_LIMIT },
+      input: { botId: props.entry.bot.id, limit: BOT_ACTIVITY_LIMIT },
     }),
   );
   if (activity.error !== null) {

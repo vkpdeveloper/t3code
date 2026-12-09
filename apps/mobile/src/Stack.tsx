@@ -866,6 +866,22 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "bots/:environmentId/:botId/settings",
       options: pageRoute(),
     }),
+    BotAddPet: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotPetStudioScreens") as typeof import("./features/bots/BotPetStudioScreens")
+        ).BotAddPetScreen;
+      },
+      options: pageRoute(),
+    }),
+    BotTeachMotion: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotPetStudioScreens") as typeof import("./features/bots/BotPetStudioScreens")
+        ).BotTeachMotionScreen;
+      },
+      options: pageRoute(),
+    }),
     BotCreate: createNativeStackScreen({
       get screen() {
         return (

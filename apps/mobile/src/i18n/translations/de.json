@@ -14093,5 +14093,50 @@
   "ac463ddb239e349a": "Papagei",
   "3a3b930b56f968a1": "Goldfisch",
   "3d8e8e43ec620ebf": "Andere",
-  "078a503ef0e15282": ["Von ", ["name"]]
+  "078a503ef0e15282": ["Von ", ["name"]],
+  "e7c8a85ec11b80ca": "Eigenes Haustier hinzufügen",
+  "e5138ebaed715a2f": "Das Foto konnte nicht hochgeladen werden. Versuche es erneut.",
+  "af03e5a3619bdf08": "Foto auswählen",
+  "aaef32f54531adf8": "Anderes Foto auswählen",
+  "cde3c45fd2f0b070": "Wähle ein Foto deines Haustiers",
+  "ced106748726b0c5": ["Tierart, ", ["value"]],
+  "1a9b088850622973": "Tierart",
+  "25f19b4769ef8800": "Foto wird hochgeladen.",
+  "d2c9e74c4737c906": "Mein Haustier zeichnen",
+  "912dd3e2399ae9f4": "Diese Bewegung vergessen?",
+  "fe2704928c9f0189": "Vergessen",
+  "cf66bd0fb4f0d3fa": "Bewegung beibringen",
+  "c05ae4bdb48c1dbc": "Gelernt",
+  "f49f1e3d781f24b0": [
+    "Ein Haustier kann höchstens ",
+    ["count"],
+    " Bewegungen lernen. Drücke lange auf eine, um sie zu vergessen."
+  ],
+  "d8289db93fd03c84": "Neue Bewegung",
+  "e3b582efb31e9ef1": "Tanzt ein bisschen",
+  "b75435fecb1088a4": "Beibringen",
+  "857db7fa7c8a82ab": "Eigene Haustiere brauchen Codex mit aktivierter Bildgenerierung.",
+  "53d4275eb497a909": "Codex konnte das Haustier nicht zeichnen. Versuche es erneut.",
+  "30f9d2bf1823f892": "Die Zeichnung ist ungleichmäßig geworden. Versuche es erneut.",
+  "a0946e503cc2a79d": [
+    "Ein Haustier kann höchstens ",
+    ["count"],
+    " Bewegungen lernen. Entferne eine, um eine neue beizubringen."
+  ],
+  "1ab228898864438f": "Dieses Haustier gibt es nicht mehr.",
+  "3b3a5809d73d6f6e": "Die Haustierdateien konnten nicht gespeichert werden.",
+  "d76c6a45a050198b": "Der Server wurde beendet, bevor die Zeichnung fertig war.",
+  "0f6d03b1323bca27": "Etwas ist schiefgelaufen. Versuche es erneut.",
+  "a8d61b28f92d8d81": "Der Foto-Upload ist abgelaufen. Wähle das Foto erneut.",
+  "efdf5958b7e7a10a": [["names"], " nutzen dieses Haustier noch. Gib ihnen zuerst ein anderes."],
+  "a8b855170eba3f22": "Warte, bis eine andere Zeichnung fertig ist.",
+  "aa2b43a82bc2295e": [
+    "Zeichnung ",
+    ["done"],
+    " von ",
+    ["total"],
+    ". Das dauert ein paar Minuten."
+  ],
+  "6ebe50ab1d9c37d0": "Wird abgeschlossen.",
+  "1ef11c36a378e309": "Fertig."
 }

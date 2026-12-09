@@ -174,6 +174,15 @@ function BotCreateFlow(props: {
             onPress={() => props.onStep("about")}
           />
           <Button
+            label={gt`Add your own pet`}
+            icon="photo"
+            tone="text"
+            fullWidth
+            onPress={() =>
+              navigation.navigate("BotAddPet", { environmentId: String(environmentId) })
+            }
+          />
+          <Button
             label={gt`Create with chat`}
             icon="text.bubble"
             tone="text"

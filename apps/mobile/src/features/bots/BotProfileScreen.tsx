@@ -20,6 +20,7 @@ import { BotPage } from "./BotPage";
 import { useBotLiveActivity, useBotPresence, useBotStatusText } from "./botPresence";
 import { useOpenBotPage, type BotPage as BotPageName, type BotRouteParams } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
+import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { useBotPet } from "./petSprites";
 import { PET_FRAME_MS } from "./petTicker";
 
@@ -149,6 +150,12 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
   const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
   const artifacts = useEnvironmentQuery(serverEnvironment.botArtifacts(target));
+  const activity = useEnvironmentQuery(
+    serverEnvironment.botActivity({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, limit: BOT_ACTIVITY_LIMIT },
+    }),
+  );
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: entry.environmentId, input: {} }),
   );
@@ -164,7 +171,12 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   }> = [
     { page: "BotMemory", icon: "brain", title: gt`Memory`, count: memory.data?.notes.length },
     { page: "BotFiles", icon: "folder", title: gt`Files`, count: fileCount },
-    { page: "BotActivity", icon: "clock", title: gt`Activity`, count: undefined },
+    {
+      page: "BotActivity",
+      icon: "clock",
+      title: gt`Activity`,
+      count: activity.data?.entries.length,
+    },
     {
       page: "BotSessions",
       icon: "terminal",

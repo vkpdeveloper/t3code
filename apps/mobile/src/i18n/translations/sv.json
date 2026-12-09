@@ -13905,5 +13905,47 @@
   "ac463ddb239e349a": "Papegoja",
   "3a3b930b56f968a1": "Guldfisk",
   "3d8e8e43ec620ebf": "Annan",
-  "078a503ef0e15282": ["Från ", ["name"]]
+  "078a503ef0e15282": ["Från ", ["name"]],
+  "e7c8a85ec11b80ca": "Lägg till ditt eget husdjur",
+  "e5138ebaed715a2f": "Fotot kunde inte laddas upp. Försök igen.",
+  "af03e5a3619bdf08": "Välj ett foto",
+  "aaef32f54531adf8": "Välj ett annat foto",
+  "cde3c45fd2f0b070": "Välj ett foto av ditt husdjur",
+  "ced106748726b0c5": ["Typ av djur, ", ["value"]],
+  "1a9b088850622973": "Typ av djur",
+  "25f19b4769ef8800": "Laddar upp fotot.",
+  "d2c9e74c4737c906": "Rita mitt husdjur",
+  "912dd3e2399ae9f4": "Glöm den här rörelsen?",
+  "fe2704928c9f0189": "Glöm",
+  "cf66bd0fb4f0d3fa": "Lär ut en rörelse",
+  "c05ae4bdb48c1dbc": "Inlärda",
+  "f49f1e3d781f24b0": [
+    "Ett husdjur kan lära sig högst ",
+    ["count"],
+    " rörelser. Tryck länge på en för att glömma den."
+  ],
+  "d8289db93fd03c84": "Ny rörelse",
+  "e3b582efb31e9ef1": "Dansar lite",
+  "b75435fecb1088a4": "Lär den",
+  "857db7fa7c8a82ab": "Egna husdjur kräver Codex med bildgenerering påslagen.",
+  "53d4275eb497a909": "Codex kunde inte rita husdjuret. Försök igen.",
+  "30f9d2bf1823f892": "Teckningen blev ojämn. Försök igen.",
+  "a0946e503cc2a79d": [
+    "Ett husdjur kan lära sig högst ",
+    ["count"],
+    " rörelser. Ta bort en för att lära ut en ny."
+  ],
+  "1ab228898864438f": "Det här husdjuret finns inte längre.",
+  "3b3a5809d73d6f6e": "Husdjurets filer kunde inte sparas.",
+  "d76c6a45a050198b": "Servern stoppades innan teckningen var klar.",
+  "0f6d03b1323bca27": "Något gick fel. Försök igen.",
+  "a8d61b28f92d8d81": "Uppladdningen av fotot gick ut. Välj det igen.",
+  "efdf5958b7e7a10a": [
+    ["names"],
+    " använder fortfarande det här husdjuret. Ge dem ett annat först."
+  ],
+  "a8b855170eba3f22": "Väntar på att en annan teckning blir klar.",
+  "aa2b43a82bc2295e": ["Ritar ", ["done"], " av ", ["total"], ". Det tar några minuter."],
+  "6ebe50ab1d9c37d0": "Gör klart.",
+  "1ef11c36a378e309": "Klart."
 }

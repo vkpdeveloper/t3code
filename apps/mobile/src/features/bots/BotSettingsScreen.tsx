@@ -22,7 +22,8 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
-import type { EnvironmentBot } from "../../state/bots";
+import { NavigationRow } from "../../components/ui/NavigationRow";
+import { botPetEnvironment, type EnvironmentBot } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotModelRow, BotPetGrid, BotTextField } from "./BotFormFields";
@@ -56,6 +57,8 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const updateBot = useAtomCommand(serverEnvironment.updateBot, "bot settings save");
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot, "bot delete");
   const canOperate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
+  const canAddPet = useAtomValue(botPetEnvironment.create.permissionAtom(environmentId));
+  const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
   const cap = parseBotDailyRunCap(dailyCap);
   const dirty =
     name.trim() !== bot.name ||
@@ -142,6 +145,23 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           value={pet}
           onChange={setPet}
           disabled={!canOperate}
+        />
+        <NavigationRow
+          title={gt`Add your own pet`}
+          className="border-t border-border-subtle"
+          disabled={!canAddPet}
+          onPress={() => navigation.navigate("BotAddPet", { environmentId: String(environmentId) })}
+        />
+        <NavigationRow
+          title={gt`Teach a motion`}
+          className="border-t border-border-subtle"
+          disabled={!canTeach}
+          onPress={() =>
+            navigation.navigate("BotTeachMotion", {
+              environmentId: String(environmentId),
+              petId: String(pet),
+            })
+          }
         />
       </ListSection>
       <ListSection>
