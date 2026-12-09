@@ -8,12 +8,15 @@ import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useQuietThreadShell } from "../../state/entities";
-import type { EnvironmentBot } from "../../state/bots";
+import { type EnvironmentBot, useBotReaction, useBotReplying } from "../../state/bots";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { resolveBotPet } from "./petRegistry";
+import { useBotPet } from "./petRegistry";
 
-/** What a bot's avatar shows and its new-message count, from its thread's shell. */
+/**
+ * What a bot's avatar shows and its new-message count, from its thread's shell. A `bot_react`
+ * reaction plays over the status-driven state until the server clears it.
+ */
 export function useBotPresence(
   entry: EnvironmentBot,
   options: { readonly hovered: boolean; readonly live?: BotLiveActivity | null },
@@ -24,6 +27,9 @@ export function useBotPresence(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(ref)],
   );
   const now = useNowMinute();
+  const reaction = useBotReaction(entry);
+  const replying = useBotReplying(ref);
+  const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const lastVisitedAt = resolveThreadLastVisitedAt(shell?.lastVisitedAt, localLastVisitedAt);
   // Without its shell there is no visit to count from; show nothing rather than every reply.
   const unreadCount =
@@ -35,14 +41,14 @@ export function useBotPresence(
           latestRun: shell.latestRun,
         });
   const lastActiveAt = shell?.latestRun?.completedAt ?? shell?.updatedAt ?? entry.bot.updatedAt;
-  const state = resolveBotPetState({
+  const status = resolveBotPetState({
     status: shell === null ? "ready" : resolveThreadListRowStatus({ ...shell, lastVisitedAt }),
     paused: entry.bot.paused,
     unreadCount,
     hovered: options.hovered,
-    live: options.live ?? null,
+    live: options.live ?? (replying ? "reply" : null),
     lastActiveAtMs: Date.parse(lastActiveAt),
     nowMs: Date.parse(`${now}Z`),
   });
-  return { ref, pet: resolveBotPet(entry.bot.pet), state, unreadCount };
+  return { ref, pet, state: reaction ?? status, reacting: reaction !== null, unreadCount };
 }

@@ -127,7 +127,7 @@ function UnreadBadge({
 function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
-  const { pet, state, unreadCount } = useBotPresence(entry, { hovered });
+  const { pet, state, reacting, unreadCount } = useBotPresence(entry, { hovered });
   const open = useOpenBot(entry);
   const active = useIsOpen(entry);
   return (
@@ -148,7 +148,7 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
           active && "bg-sidebar-row-selected font-medium",
         )}
       >
-        <BotPetAvatar pet={pet} state={state} size={22} animate={hovered} />
+        <BotPetAvatar pet={pet} state={state} size={22} animate={hovered || reacting} />
         <span className="min-w-0 flex-1 truncate">
           <Var>{entry.bot.name}</Var>
         </span>
@@ -161,7 +161,7 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
 function BotChip({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
-  const { pet, state, unreadCount } = useBotPresence(entry, { hovered });
+  const { pet, state, reacting, unreadCount } = useBotPresence(entry, { hovered });
   const open = useOpenBot(entry);
   const active = useIsOpen(entry);
   return (
@@ -187,7 +187,7 @@ function BotChip({ entry }: { readonly entry: EnvironmentBot }) {
             />
           }
         >
-          <BotPetAvatar pet={pet} state={state} size={26} animate={hovered} />
+          <BotPetAvatar pet={pet} state={state} size={26} animate={hovered || reacting} />
           <UnreadBadge count={unreadCount} className="absolute -top-0.5 -right-0.5" />
         </TooltipTrigger>
         <TooltipPopup side="right">{entry.bot.name}</TooltipPopup>

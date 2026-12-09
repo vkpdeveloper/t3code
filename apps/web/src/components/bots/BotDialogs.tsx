@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
+import { PlusIcon, PawPrintIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -21,6 +22,7 @@ import {
   openBotDialog,
   useEnvironmentBots,
 } from "../../state/bots";
+import { botPetEnvironment } from "../../state/botPets";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -39,7 +41,9 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
-import { BUILT_IN_PETS } from "./petRegistry";
+import { BUILT_IN_PET_IDS, useBotPet, useBotPetList } from "./petRegistry";
+import { AddPetDialog } from "./pets/AddPetDialog";
+import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 
 export function BotDialogHost() {
   const dialog = useAtomValue(botDialogAtom);
@@ -94,45 +98,88 @@ function Field({
 }
 
 function PetPicker({
+  environmentId,
   value,
   onChange,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly value: string;
   readonly onChange: (pet: BotPetId) => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
-  const [hovered, setHovered] = useState<string | null>(null);
+  const list = useBotPetList(environmentId);
+  const [adding, setAdding] = useState(false);
+  const canAdd = useAtomValue(botPetEnvironment.create.permissionAtom(environmentId));
+  const petIds = [...BUILT_IN_PET_IDS, ...(list?.custom.map((pet) => pet.id) ?? [])];
   return (
-    <div role="radiogroup" aria-label={gt`Pet`} className="grid grid-cols-4 gap-2">
-      {BUILT_IN_PETS.map((pet) => {
-        const selected = pet.id === value;
-        return (
-          <button
-            key={pet.id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(pet.id)}
-            onPointerEnter={() => setHovered(pet.id)}
-            onPointerLeave={() => setHovered((current) => (current === pet.id ? null : current))}
-            className={
-              selected
-                ? "flex flex-col items-center gap-1 rounded-lg border border-primary bg-primary/5 p-2 text-xs"
-                : "flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-border p-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-            }
-          >
-            <BotPetAvatar
-              pet={pet}
-              state={hovered === pet.id || selected ? "greeting" : "idle"}
-              size={40}
-              animate={hovered === pet.id}
-            />
-            <span>{m(pet.label)}</span>
-          </button>
-        );
-      })}
+    <div className="space-y-2">
+      <div role="radiogroup" aria-label={gt`Pet`} className="grid grid-cols-4 gap-2">
+        {petIds.map((petId) => (
+          <PetOption
+            key={petId}
+            environmentId={environmentId}
+            petId={petId}
+            selected={petId === value}
+            onSelect={() => onChange(petId)}
+          />
+        ))}
+      </div>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost-muted"
+        disabled={!canAdd}
+        onClick={() => setAdding(true)}
+      >
+        <PlusIcon />
+        <T>Add your own pet</T>
+      </Button>
+      <AddPetDialog
+        environmentId={environmentId}
+        open={adding}
+        onOpenChange={setAdding}
+        onCreated={onChange}
+      />
     </div>
+  );
+}
+
+function PetOption({
+  environmentId,
+  petId,
+  selected,
+  onSelect,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly petId: BotPetId;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+}) {
+  const m = useMessages();
+  const [hovered, setHovered] = useState(false);
+  const pet = useBotPet(environmentId, petId);
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      className={
+        selected
+          ? "flex min-w-0 flex-col items-center gap-1 rounded-lg border border-primary bg-primary/5 p-2 text-xs"
+          : "flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg border border-border p-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+      }
+    >
+      <BotPetAvatar
+        pet={pet}
+        state={hovered || selected ? "greeting" : "idle"}
+        size={40}
+        animate={hovered}
+      />
+      <span className="max-w-full truncate">{m(pet.label)}</span>
+    </button>
   );
 }
 
@@ -146,7 +193,7 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
     environments.find((environment) => environment.environmentId === environmentId) ??
     environments[0];
   const [name, setName] = useState("");
-  const [pet, setPet] = useState<BotPetId>(BUILT_IN_PETS[0]!.id);
+  const [pet, setPet] = useState<BotPetId>(BUILT_IN_PET_IDS[0]!);
   const [model, setModel] = useState<ModelSelection | null>(null);
   const [instructions, setInstructions] = useState("");
   const [antiJobs, setAntiJobs] = useState("");
@@ -204,6 +251,8 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
             onEnvironmentChange={(next) => {
               setEnvironmentId(next);
               setModel(null);
+              // A custom pet lives on one machine.
+              setPet(BUILT_IN_PET_IDS[0]!);
             }}
             name={name}
             onNameChange={setName}
@@ -262,7 +311,11 @@ function BotCreateForm(props: {
             />
           </Field>
           <Field label={gt`Pet`}>
-            <PetPicker value={props.pet} onChange={props.onPetChange} />
+            <PetPicker
+              environmentId={props.environmentId}
+              value={props.pet}
+              onChange={props.onPetChange}
+            />
           </Field>
           {props.environments.length > 1 ? (
             <Field label={gt`Machine`}>
@@ -346,6 +399,8 @@ function BotSettingsDialog({
   );
   const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [teaching, setTeaching] = useState(false);
+  const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
   const updateBot = useAtomCommand(serverEnvironment.updateBot);
@@ -403,7 +458,23 @@ function BotSettingsDialog({
               />
             </Field>
             <Field label={gt`Pet`}>
-              <PetPicker value={pet} onChange={setPet} />
+              <PetPicker environmentId={environmentId} value={pet} onChange={setPet} />
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost-muted"
+                disabled={!canTeach}
+                onClick={() => setTeaching(true)}
+              >
+                <PawPrintIcon />
+                <T>Teach a motion</T>
+              </Button>
+              <TeachMotionDialog
+                environmentId={environmentId}
+                petId={pet}
+                open={teaching}
+                onOpenChange={setTeaching}
+              />
             </Field>
             <Field label={gt`Instructions`} htmlFor={`${id}-instructions`}>
               <Textarea

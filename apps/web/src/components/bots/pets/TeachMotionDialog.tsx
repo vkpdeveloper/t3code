@@ -16,10 +16,12 @@ import {
 } from "../../ui/dialog";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
+import { BotPetAvatar } from "../BotPetAvatar";
+import { useBotPet } from "../petRegistry";
 import { PET_FAILURE_MESSAGES, petRequestFailureMessage } from "./petCopy";
 import { PetFrames } from "./PetFrames";
 import { PetJobProgress } from "./PetJobProgress";
-import { usePetJob, usePetOwnSheet } from "./usePetJobs";
+import { usePetJob } from "./usePetJobs";
 
 /** Teaches a built-in or custom pet a new motion, and lets the user remove learned ones. */
 export function TeachMotionDialog({
@@ -62,10 +64,12 @@ function TeachMotionDialogPopup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | Msg | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<string | null>(null);
   const job = usePetJob(environmentId, jobId);
-  const pet = usePetOwnSheet(environmentId, petId);
+  const pet = useBotPet(environmentId, petId);
   const learnMotion = useAtomCommand(botPetEnvironment.learnMotion, { reportFailure: false });
   const forgetMotion = useAtomCommand(botPetEnvironment.forgetMotion, { reportFailure: false });
+  const deletePet = useAtomCommand(botPetEnvironment.delete, { reportFailure: false });
   const atLimit = pet.learned.length >= BOT_PET_MAX_LEARNED_STATES;
   const drawing = job !== null && job.status !== "ready" && job.status !== "failed";
 
@@ -93,6 +97,18 @@ function TeachMotionDialogPopup({
     }
   };
 
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await deletePet({ environmentId, input: { petId } });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
+      return;
+    }
+    onClose();
+  };
+
   return (
     <DialogPopup className="sm:max-w-md">
       <form
@@ -109,6 +125,15 @@ function TeachMotionDialogPopup({
         </DialogHeader>
         <DialogPanel>
           <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <BotPetAvatar
+                pet={pet}
+                state={previewing ?? "idle"}
+                size={40}
+                animate={previewing !== null}
+              />
+              <span className="min-w-0 truncate text-sm font-medium">{m(pet.label)}</span>
+            </div>
             <Label className="flex flex-col items-stretch" htmlFor={`${id}-motion`}>
               <T>Motion or feeling</T>
               <Input
@@ -136,15 +161,21 @@ function TeachMotionDialogPopup({
               </p>
             )}
             {pet.learned.length === 0 ? null : (
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-1" onPointerLeave={() => setPreviewing(null)}>
                 {pet.learned.map((stateId) => (
-                  <li key={stateId} className="flex items-center justify-between gap-2 text-sm">
+                  <li
+                    key={stateId}
+                    className="flex items-center justify-between gap-2 rounded-md px-1 text-sm hover:bg-accent"
+                    onPointerEnter={() => setPreviewing(stateId)}
+                  >
                     <span className="min-w-0 truncate">{stateId}</span>
                     <Button
                       type="button"
                       size="xs"
                       variant="ghost-destructive"
                       disabled={busy}
+                      onFocus={() => setPreviewing(stateId)}
+                      onBlur={() => setPreviewing(null)}
                       onClick={() => void forget(stateId)}
                     >
                       <T>Remove</T>
@@ -156,6 +187,18 @@ function TeachMotionDialogPopup({
           </div>
         </DialogPanel>
         <DialogFooter>
+          {pet.custom ? (
+            <div className="me-auto">
+              <Button
+                type="button"
+                variant="ghost-destructive"
+                disabled={busy || drawing}
+                onClick={() => void remove()}
+              >
+                <T>Delete pet</T>
+              </Button>
+            </div>
+          ) : null}
           <Button type="button" variant="outline" onClick={onClose}>
             <T>Close</T>
           </Button>

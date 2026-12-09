@@ -1,27 +1,16 @@
-import type { Bot, OrchestrationV2TurnItem, RunId } from "@t3tools/contracts";
+import {
+  type Bot,
+  type BotPetBaseState,
+  type OrchestrationV2ThreadShell,
+  type OrchestrationV2TurnItem,
+  type RunId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import type { ThreadListStatus } from "./state/threadStatus.ts";
 
-/**
- * Every state a pet sheet can show, in sheet order: each row of a sheet holds two states of four
- * frames. A pet with extra rows appends states here and in its sheet.
- */
-export const BOT_PET_STATES = [
-  "idle",
-  "sleeping",
-  "greeting",
-  "thinking",
-  "working",
-  "searching",
-  "talking",
-  "happy",
-  "needs-you",
-  "oops",
-] as const;
-export type BotPetState = (typeof BOT_PET_STATES)[number];
-
-/** States that loop their frames; the rest hold a still frame unless hovered. */
-export const BOT_PET_MOVING_STATES: ReadonlySet<BotPetState> = new Set([
+/** Base states that loop their frames; the rest hold a still frame unless hovered. */
+export const BOT_PET_MOVING_STATES: ReadonlySet<string> = new Set<BotPetBaseState>([
   "thinking",
   "working",
   "searching",
@@ -70,7 +59,7 @@ export function resolveBotPetState(input: {
   /** When the bot last did anything; null if never. */
   readonly lastActiveAtMs: number | null;
   readonly nowMs: number;
-}): BotPetState {
+}): BotPetBaseState {
   if (input.status === "approval" || input.status === "input" || input.status === "request")
     return "needs-you";
   if (input.status === "failed" || input.status === "limited") return "oops";
@@ -144,4 +133,24 @@ export function botUnreadCount(input: {
     after(latest.completedAt) &&
     !input.recentRuns.some((run) => run.runId === latest.runId);
   return unattended + (attendedReply ? 1 : 0);
+}
+
+/**
+ * Whether the thread's active run is writing its reply, from the shell alone: its latest visible
+ * message is the assistant's and changed after the run started.
+ */
+export function botShellIsReplying(
+  shell: Pick<
+    OrchestrationV2ThreadShell,
+    "activeRunId" | "activityRunStartedAt" | "latestVisibleMessage"
+  >,
+): boolean {
+  const message = shell.latestVisibleMessage;
+  const startedAt = shell.activityRunStartedAt;
+  return (
+    shell.activeRunId !== null &&
+    message?.role === "assistant" &&
+    startedAt != null &&
+    DateTime.toEpochMillis(message.updatedAt) >= DateTime.toEpochMillis(startedAt)
+  );
 }

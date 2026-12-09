@@ -33,9 +33,15 @@ const RPC_FAILURES: Readonly<Record<string, BotPetJobFailure>> = {
 
 /** The message for a request the server refused before it queued a job. */
 export const petRequestFailureMessage = (error: unknown): string | Msg => {
-  const tag =
-    typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "";
+  if (typeof error !== "object" || error === null) return msg("Something went wrong. Try again.");
+  const tag = "_tag" in error ? String(error._tag) : "";
   if (tag === "BotPetPhotoNotFoundError") return msg("The photo upload expired. Choose it again.");
+  const botNames: unknown =
+    tag === "BotPetInUseError" && "botNames" in error ? error.botNames : null;
+  if (Array.isArray(botNames)) {
+    const names = botNames.filter((name): name is string => typeof name === "string").join(", ");
+    return msg`${{ names }} still use this pet. Give them another pet first.`;
+  }
   const failure = RPC_FAILURES[tag];
   return failure === undefined
     ? msg("Something went wrong. Try again.")

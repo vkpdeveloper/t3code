@@ -2204,6 +2204,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:live",
       tag: WS_METHODS.botsSubscribe,
     }),
+    botReactions: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:reactions",
+      tag: WS_METHODS.botsSubscribeReactions,
+    }),
     botMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:memory",
       tag: WS_METHODS.botsMemoryList,

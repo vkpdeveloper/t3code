@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botLiveActivity, type BotLiveActivity } from "@t3tools/client-runtime/bots";
-import type { BotActivityEntry, BotArtifactEntry, BotMemoryNote } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
+import type {
+  BotActivityEntry,
+  BotArtifactEntry,
+  BotMemoryNote,
+  ScheduledTask,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   DownloadIcon,
@@ -11,6 +15,7 @@ import {
   PauseIcon,
   PlayIcon,
   SettingsIcon,
+  PawPrintIcon,
   Trash2Icon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -20,6 +25,7 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { botPanelOpenAtom, type EnvironmentBot, openBotDialog } from "../../state/bots";
+import { botPetEnvironment } from "../../state/botPets";
 import { useQuietThreadShell, useQuietThreadVisibleTurnItems } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -27,8 +33,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
+import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Input } from "../ui/input";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotPresence } from "./useBotPresence";
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
@@ -45,7 +54,9 @@ export function BotThreadBar({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
   const live = useLiveActivity(entry);
-  const { pet, state } = useBotPresence(entry, { hovered, live });
+  const { pet, state, reacting } = useBotPresence(entry, { hovered, live });
+  const [teaching, setTeaching] = useState(false);
+  const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(entry.environmentId));
   const panelOpen = useAtomValue(botPanelOpenAtom);
   const setPaused = useAtomCommand(serverEnvironment.setBotPaused);
   const canOperate = useAtomValue(
@@ -54,7 +65,7 @@ export function BotThreadBar({ entry }: { readonly entry: EnvironmentBot }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-1.5 sm:px-5">
       <span onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
-        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered} />
+        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} />
       </span>
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         <Var>{entry.bot.name}</Var>
@@ -78,6 +89,21 @@ export function BotThreadBar({ entry }: { readonly entry: EnvironmentBot }) {
       >
         {entry.bot.paused ? <PlayIcon /> : <PauseIcon />}
       </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost-muted"
+        disabled={!canTeach}
+        aria-label={gt`Teach a motion`}
+        onClick={() => setTeaching(true)}
+      >
+        <PawPrintIcon />
+      </Button>
+      <TeachMotionDialog
+        environmentId={entry.environmentId}
+        petId={pet.id}
+        open={teaching}
+        onOpenChange={setTeaching}
+      />
       <Button
         size="icon-sm"
         variant="ghost-muted"
@@ -455,8 +481,16 @@ function ActivityRow({
   );
 }
 
+// The bot panel has no scope picker: routines are listed for every project, as in Automations.
+const ALL_SCOPE = {};
+const ignoreScopeChange = () => {};
+
 function BotRoutinesSection({ entry }: { readonly entry: EnvironmentBot }) {
   const m = useMessages();
+  const [editing, setEditing] = useState<{ readonly task: ScheduledTask | null } | null>(null);
+  const canAdd = useAtomValue(
+    serverEnvironment.upsertScheduledTask.permissionAtom(entry.environmentId),
+  );
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: entry.environmentId, input: {} }),
     m,
@@ -466,19 +500,19 @@ function BotRoutinesSection({ entry }: { readonly entry: EnvironmentBot }) {
     <div className="space-y-2">
       {routines.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          <T>No routines. Ask the bot in chat, or add one in Automations.</T>
+          <T>No routines. Ask the bot in chat, or add one.</T>
         </p>
       ) : (
         <ul className="space-y-1">
           {routines.map((task) => (
             <li key={task.id} className="text-xs">
-              <Link
-                to="/automations"
-                search={{ environmentId: entry.environmentId, taskId: task.id }}
-                className="hover:underline"
+              <button
+                type="button"
+                className="cursor-pointer text-start hover:underline"
+                onClick={() => setEditing({ task })}
               >
                 {task.title}
-              </Link>
+              </button>
               {task.enabled ? null : (
                 <span className="ms-1.5 text-muted-foreground">
                   <T>Paused</T>
@@ -488,9 +522,24 @@ function BotRoutinesSection({ entry }: { readonly entry: EnvironmentBot }) {
           ))}
         </ul>
       )}
-      <Link to="/automations" className="text-xs text-primary hover:underline">
-        <T>Add a routine in Automations</T>
-      </Link>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={!canAdd}
+        onClick={() => setEditing({ task: null })}
+      >
+        <T>Add a routine</T>
+      </Button>
+      {editing === null ? null : (
+        <SettingsScopeProvider search={ALL_SCOPE} onChange={ignoreScopeChange}>
+          <ScheduledTaskEditorDialog
+            initialEnvironmentId={entry.environmentId}
+            task={editing.task}
+            thread={{ projectId: entry.bot.projectId, threadId: entry.bot.threadId }}
+            onClose={() => setEditing(null)}
+          />
+        </SettingsScopeProvider>
+      )}
     </div>
   );
 }

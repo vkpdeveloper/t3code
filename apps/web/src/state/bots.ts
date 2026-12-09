@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botShellIsReplying } from "@t3tools/client-runtime/bots";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { Bot, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import type { Bot, BotReaction, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "./server";
+import { environmentThreadShells } from "./threads";
 
 export interface EnvironmentBot {
   readonly environmentId: EnvironmentId;
@@ -70,6 +72,37 @@ export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | n
       (entry) => entry.environmentId === ref.environmentId && entry.bot.threadId === ref.threadId,
     ) ?? null
   );
+}
+
+const EMPTY_REACTIONS: ReadonlyArray<BotReaction> = [];
+const botReactionsAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) =>
+    get(serverEnvironment.botsEnabledAtom(environmentId))
+      ? Option.getOrElse(
+          AsyncResult.value(get(serverEnvironment.botReactions({ environmentId, input: {} }))),
+          () => EMPTY_REACTIONS,
+        )
+      : EMPTY_REACTIONS,
+  ).pipe(Atom.withLabel(`web-bot-reactions:${environmentId}`)),
+);
+
+/** The state a bot is playing after `bot_react`, or null; the server clears it after a moment. */
+export function useBotReaction(entry: EnvironmentBot): string | null {
+  const reactions = useAtomValue(botReactionsAtom(entry.environmentId));
+  return reactions.find((reaction) => reaction.botId === entry.bot.id)?.stateId ?? null;
+}
+
+// Reads the live shell, but changes only when replying starts or stops, so a row does not
+// re-render on every streamed token.
+const botReplyingAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const shell = get(environmentThreadShells.threadShellAtom(parseThreadKey(key)));
+    return shell !== null && botShellIsReplying(shell.source);
+  }).pipe(Atom.withLabel(`web-bot-replying:${key}`)),
+);
+
+export function useBotReplying(ref: ScopedThreadRef): boolean {
+  return useAtomValue(botReplyingAtom(threadKey(ref)));
 }
 
 export type BotDialog =
