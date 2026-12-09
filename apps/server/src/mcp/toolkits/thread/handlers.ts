@@ -296,6 +296,17 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     ),
     writesThread((input) =>
       Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        // Questions in a session a bot started are the user's to answer, not the bot's.
+        if (
+          scope.botThread === true &&
+          (input.threadId ?? scope.thread?.threadId) !== scope.thread?.threadId
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "A bot cannot answer another thread's questions. Tell the user what it asks.",
+          });
+        }
         const requestId = yield* required(input.requestId, "requestId");
         const answers = yield* required(input.answers, "answers");
         const { threads, projection } = yield* readQuestion({

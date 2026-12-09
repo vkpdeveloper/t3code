@@ -35,6 +35,8 @@ import {
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  type ProjectId,
+  type RunId,
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
   type ThreadId,
@@ -49,6 +51,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
@@ -63,10 +66,12 @@ import {
 import { stageLocalFileAttachment } from "../assets/AttachmentUpload.ts";
 import {
   parseThreadSegmentFromAttachmentId,
+  resolveAttachmentPath,
   resolveAttachmentPathById,
   toSafeThreadAttachmentSegment,
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as Project from "../project/ProjectService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts";
@@ -94,6 +99,10 @@ const BOT_MESSAGE_MAX_LENGTH = 8_000;
 const BOT_MESSAGE_MAX_FILES = 8;
 // Long enough to notice in the sidebar, short enough that the status shows again soon.
 const BOT_REACTION_DURATION = "3 seconds";
+const SEEN_MESSAGES_KEPT = 5_000;
+// A T3 pull request watch wakes its thread with a message of this id.
+const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
+  message.role === "user" && message.id.startsWith("message:pr-watch:");
 // A bot's launch tool sends the opening prompt as it creates the thread.
 const LAUNCH_MESSAGE_WINDOW_MS = 60_000;
 // An answer is the receiving bot's whole reply; past this it is cut, with a note.
@@ -177,6 +186,17 @@ export class BotService extends Context.Service<
     readonly startMaker: (input: {
       readonly modelSelection: Bot["modelSelection"];
     }) => Effect.Effect<{ readonly threadId: ThreadId }, BotError>;
+    /** Logs that the bot whose thread is `botThreadId` stopped a session; others are ignored. */
+    readonly logSessionStop: (input: {
+      readonly botThreadId: ThreadId;
+      readonly threadId: ThreadId;
+    }) => Effect.Effect<void>;
+    /** Copies the files attached in a session into the bot's artifacts folder. */
+    readonly saveThreadFiles: (input: {
+      readonly bot: Bot;
+      readonly threadId: ThreadId;
+      readonly names?: ReadonlyArray<string>;
+    }) => Effect.Effect<ReadonlyArray<{ readonly name: string; readonly path: string }>, BotError>;
     /** Starts or stops waking `bot` when a thread finishes, fails or needs input. */
     readonly watchThread: (input: {
       readonly bot: Bot;
@@ -209,6 +229,8 @@ const make = Effect.gen(function* () {
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const pets = yield* BotPets.BotPets;
   const config = yield* ServerConfig.ServerConfig;
+  // Optional so a harness without projects still builds; the log then names the project by id.
+  const projects = yield* Effect.serviceOption(Project.ProjectService);
   // Sends and file staging run with the services they need, captured once here.
   const intakeContext = yield* Effect.context<
     | ThreadManagementService.ThreadManagementService
@@ -944,23 +966,47 @@ const make = Effect.gen(function* () {
       .getThreadShell(threadId)
       .pipe(Effect.mapError((cause) => botError("Could not read that thread.", undefined, cause)));
 
-  /** A thread a bot just started through its tools: an agent-made top-level thread it opened. */
-  const recordLaunch = Effect.fn("BotService.recordLaunch")(function* (
+  const projectName = (projectId: ProjectId) =>
+    Option.match(projects, {
+      onNone: () => Effect.succeed(String(projectId)),
+      onSome: (service) =>
+        service.getById(projectId).pipe(
+          Effect.map((project) =>
+            Option.match(project, { onNone: () => String(projectId), onSome: (p) => p.title }),
+          ),
+          Effect.orElseSucceed(() => String(projectId)),
+        ),
+    });
+
+  /** "Fix login" (thread …) in acme with gpt-5, for the activity log. */
+  const describeForLog = Effect.fnUntraced(function* (shell: OrchestrationV2ThreadShell) {
+    return `"${shell.title}" (thread ${shell.id}) in ${yield* projectName(shell.projectId)} with ${shell.modelSelection.model}`;
+  });
+
+  /**
+   * A message a bot's tools put in another thread: its launch, recorded as a watched session
+   * when it opened an agent-made top-level thread, or a follow-up. Either is logged.
+   */
+  const noteBotSend = Effect.fn("BotService.noteBotSend")(function* (
     botId: BotId,
     message: OrchestrationV2ConversationMessage,
   ) {
+    forgetOldSends();
     const shell = yield* describeSession(message.threadId);
-    if (
-      shell === null ||
-      shell.createdBy !== "agent" ||
-      shell.lineage.parentThreadId !== null ||
+    if (shell === null) return;
+    const launched =
+      shell.createdBy === "agent" &&
+      shell.lineage.parentThreadId === null &&
       // Its opening prompt, not a later follow-up to a thread someone else started.
       Math.abs(
         DateTime.toEpochMillis(message.createdAt) - DateTime.toEpochMillis(shell.createdAt),
-      ) > LAUNCH_MESSAGE_WINDOW_MS
-    ) {
-      return;
-    }
+      ) <= LAUNCH_MESSAGE_WINDOW_MS;
+    const described = yield* describeForLog(shell);
+    yield* store.logAction(
+      botId,
+      launched ? `Started the session ${described}.` : `Sent a follow-up to ${described}.`,
+    );
+    if (!launched) return;
     // Watched from the start: the bot is woken when it finishes without having to ask.
     yield* store.recordSession(botId, {
       threadId: shell.id,
@@ -969,6 +1015,68 @@ const make = Effect.gen(function* () {
       watching: true,
     });
     yield* reloadIndex;
+  });
+
+  const logSessionStop: BotService["Service"]["logSessionStop"] = Effect.fn(
+    "BotService.logSessionStop",
+  )(function* (input) {
+    const botId = (yield* Ref.get(index)).botThreads.get(input.botThreadId);
+    if (botId === undefined) return;
+    const shell = yield* describeSession(input.threadId).pipe(Effect.orElseSucceed(() => null));
+    if (shell === null) return;
+    yield* store
+      .logAction(botId, `Stopped the session ${yield* describeForLog(shell)}.`)
+      .pipe(Effect.ignore);
+  });
+
+  const saveThreadFiles: BotService["Service"]["saveThreadFiles"] = Effect.fn(
+    "BotService.saveThreadFiles",
+  )(function* (input) {
+    if (!(input.bot.sessions ?? []).some((session) => session.threadId === input.threadId))
+      return yield* botError(
+        "Only a session you started or watch here can be read. Use `bot_watch_thread` first.",
+        input.bot.id,
+      );
+    const records = yield* threads
+      .getThreadRecords(input.threadId, ["messages"])
+      .pipe(
+        Effect.mapError((cause) => botError("Could not read that thread.", input.bot.id, cause)),
+      );
+    const wanted = input.names === undefined ? null : new Set(input.names);
+    const attachments = records.messages
+      .flatMap((message) => message.attachments)
+      .filter((attachment) => wanted === null || wanted.has(attachment.name));
+    if (attachments.length === 0)
+      return yield* botError(
+        wanted === null
+          ? "That thread has no attached files. Generated images and workspace files are paths in `t3_thread_read`; copy those with your file tools."
+          : "No attached file in that thread has those names.",
+        input.bot.id,
+      );
+    const folder = path.join(
+      store.artifactsFolderFor(input.bot.id),
+      `from-${toSafeThreadAttachmentSegment(input.threadId) ?? "session"}`,
+    );
+    const ioError = (cause: unknown) =>
+      botError("Could not save the files into your artifacts.", input.bot.id, cause);
+    yield* fileSystem.makeDirectory(folder, { recursive: true }).pipe(Effect.mapError(ioError));
+    const taken = new Set<string>();
+    return yield* Effect.forEach(attachments, (attachment) =>
+      Effect.gen(function* () {
+        const source = resolveAttachmentPath({
+          attachmentsDir: config.attachmentsDir,
+          attachment,
+        });
+        if (source === null) return yield* botError(`${attachment.name} is not saved here.`);
+        const base = path.basename(attachment.name);
+        let name = base;
+        for (let copy = 2; taken.has(name); copy += 1) name = `${copy}-${base}`;
+        taken.add(name);
+        const target = path.join(folder, name);
+        yield* fileSystem.copyFile(source, target).pipe(Effect.mapError(ioError));
+        return { name, path: target };
+      }),
+    );
   });
 
   const watchThread: BotService["Service"]["watchThread"] = Effect.fn("BotService.watchThread")(
@@ -990,6 +1098,24 @@ const make = Effect.gen(function* () {
     },
   );
 
+  // Message updates repeat; each message is handled once. Bounded, as only recent ones repeat.
+  const seenBotSends = new Set<string>();
+  const forgetOldSends = () => {
+    if (seenBotSends.size > SEEN_MESSAGES_KEPT) seenBotSends.clear();
+  };
+  const followPullRequestWake = Effect.fn("BotService.followPullRequestWake")(function* (
+    botId: BotId,
+    runId: RunId,
+  ) {
+    forgetOldSends();
+    const bot = yield* store.get(botId);
+    if (bot === null) return;
+    const activityId = yield* store.startActivity({ botId, trigger: "pr", runId });
+    yield* watchUnattendedRun({ store, threads, bot, activityId, runId }).pipe(
+      Effect.forkIn(serviceScope),
+    );
+  });
+
   yield* reloadIndex;
   yield* store.changes.pipe(
     Stream.runForEach(() => reloadIndex),
@@ -998,18 +1124,27 @@ const make = Effect.gen(function* () {
   yield* Stream.runForEach(threads.streamDomainEvents, (event) =>
     Effect.gen(function* () {
       const current = yield* Ref.get(index);
+      if (event.type === "message.updated" && isPullRequestWake(event.payload)) {
+        const botId = current.botThreads.get(event.threadId);
+        const runId = event.payload.runId;
+        if (botId === undefined || runId === null || seenBotSends.has(event.payload.id)) return;
+        seenBotSends.add(event.payload.id);
+        yield* followPullRequestWake(botId, runId);
+        return;
+      }
       if (event.type === "message.updated") {
         const sender = event.payload.senderThreadId;
         const botId = sender === undefined ? undefined : current.botThreads.get(sender);
         if (
           botId === undefined ||
           event.payload.role !== "user" ||
-          current.botThreads.has(event.threadId) ||
-          (current.watches.get(event.threadId) ?? []).some((watch) => watch.botId === botId)
+          current.botThreads.has(event.threadId)
         ) {
           return;
         }
-        yield* recordLaunch(botId, event.payload);
+        if (seenBotSends.has(event.payload.id)) return;
+        seenBotSends.add(event.payload.id);
+        yield* noteBotSend(botId, event.payload);
         return;
       }
       if (
@@ -1102,6 +1237,8 @@ const make = Effect.gen(function* () {
     attachFiles,
     addAnswerFiles,
     watchThread,
+    logSessionStop,
+    saveThreadFiles,
     startMaker,
     stayQuiet,
     react,

@@ -33,7 +33,13 @@ export const BotDailyRunCap = Schema.Int.check(
 );
 
 /** What woke a bot when nobody was in its thread. */
-export const BotRunTrigger = Schema.Literals(["routine", "webhook", "bot_message", "session"]);
+export const BotRunTrigger = Schema.Literals([
+  "routine",
+  "webhook",
+  "bot_message",
+  "session",
+  "pr",
+]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
 export const BotRunOutcome = Schema.Literals([
@@ -41,6 +47,8 @@ export const BotRunOutcome = Schema.Literals([
   "replied",
   /** Done for another bot, whose thread got the reply. */
   "answered",
+  /** Not a run: something the bot did to a session, such as starting or stopping it. */
+  "acted",
   "stayed_quiet",
   "failed",
   "skipped",

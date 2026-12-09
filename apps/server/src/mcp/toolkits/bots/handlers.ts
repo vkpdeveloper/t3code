@@ -196,6 +196,19 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { attachments };
     }),
   ),
+  bot_save_thread_files: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      const saved = yield* bots
+        .saveThreadFiles({
+          bot,
+          threadId: input.threadId,
+          ...(input.names === undefined ? {} : { names: input.names }),
+        })
+        .pipe(Effect.mapError(botFailure));
+      return { saved };
+    }),
+  ),
   bot_react: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;

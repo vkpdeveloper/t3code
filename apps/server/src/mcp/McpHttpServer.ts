@@ -461,7 +461,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       bots,
       botThread,
       origin,
-      ...(forge === undefined ? {} : { forge }),
+      // A bot works on other projects' PRs from its own folder, which has no forge of its own.
+      ...(forge === undefined || botThread ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

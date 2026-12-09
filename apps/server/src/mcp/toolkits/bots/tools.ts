@@ -236,6 +236,22 @@ const BotAttachFilesTool = Tool.make("bot_attach_files", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotSaveThreadFilesTool = Tool.make("bot_save_thread_files", {
+  ...common,
+  description:
+    "Copy the files attached in a session you started or watch here into your artifacts folder, all or those named.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    names: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  }),
+  success: Schema.Struct({
+    saved: Schema.Array(Schema.Struct({ name: Schema.String, path: Schema.String })),
+  }),
+})
+  .annotate(Tool.Title, "Save a session's files")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotReactTool = Tool.make("bot_react", {
   ...common,
   description:
@@ -275,6 +291,7 @@ export const BotToolkit = Toolkit.make(
   BotSessionsTool,
   BotAnswerFilesTool,
   BotAttachFilesTool,
+  BotSaveThreadFilesTool,
   BotReactTool,
   BotPetLearnMotionTool,
 );

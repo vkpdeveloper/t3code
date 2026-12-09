@@ -29,6 +29,7 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { botPanelOpenAtom, type EnvironmentBot, openBotDialog } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
+import { threadEnvironment } from "../../state/threads";
 import { useQuietThreadShell, useQuietThreadVisibleTurnItems } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -468,11 +469,13 @@ function ActivityRow({
     webhook: gt({ context: "what started a bot's run" })`Webhook`,
     bot_message: gt({ context: "what started a bot's run" })`Bot message`,
     session: gt({ context: "what started a bot's run" })`Session update`,
+    pr: gt({ context: "what started a bot's run" })`Pull request`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,
     replied: gt({ context: "bot run outcome" })`Replied`,
     answered: gt({ context: "bot run outcome, a reply sent to another bot" })`Answered a bot`,
+    acted: gt({ context: "something a bot did to a session it manages" })`Session`,
     stayed_quiet: gt({ context: "bot run outcome" })`Stayed quiet`,
     failed: gt({ context: "bot run outcome" })`Failed`,
     skipped: gt({ context: "bot run outcome" })`Skipped`,
@@ -518,6 +521,19 @@ function BotSessionRow({
   const gt = useGT();
   const ref = scopeThreadRef(entry.environmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
+  const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
+  // Stopping needs the operate access the bot's own controls need.
+  const canStop = useAtomValue(serverEnvironment.setBotPaused.permissionAtom(entry.environmentId));
+  const [stopping, setStopping] = useState(false);
+  const running = shell?.runtime?.activeRunId != null;
+  const stop = async () => {
+    setStopping(true);
+    await interruptTurn({
+      environmentId: entry.environmentId,
+      input: { threadId: session.threadId },
+    });
+    setStopping(false);
+  };
   // A settled thread can leave the shell snapshot; it still opens from here.
   const status =
     shell === null
@@ -541,6 +557,17 @@ function BotSessionRow({
         {shell?.title ?? session.title}
       </Link>
       {status === null ? null : <span className="shrink-0 text-muted-foreground">{status}</span>}
+      {running ? (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          className="ms-auto"
+          disabled={stopping || !canStop}
+          onClick={() => void stop()}
+        >
+          <T context="verb, stops a running session">Stop</T>
+        </Button>
+      ) : null}
     </li>
   );
 }

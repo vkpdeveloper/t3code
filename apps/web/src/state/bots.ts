@@ -105,6 +105,48 @@ export function useBotReplying(ref: ScopedThreadRef): boolean {
   return useAtomValue(botReplyingAtom(threadKey(ref)));
 }
 
+// One atom per thread row, so a row re-renders only when its own owner changes.
+const botSessionOwnerAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const ref = parseThreadKey(key);
+    return (
+      get(environmentBotsAtom).find(
+        (entry) =>
+          entry.environmentId === ref.environmentId &&
+          (entry.bot.sessions ?? []).some((session) => session.threadId === ref.threadId),
+      ) ?? null
+    );
+  }).pipe(Atom.withLabel(`web-bot-session-owner:${key}`)),
+);
+
+/** The bot that started this thread, from the sessions its bot record lists. */
+export function useBotSessionOwner(ref: ScopedThreadRef | null): EnvironmentBot | null {
+  return useAtomValue(ref === null ? NO_BOT_ATOM : botSessionOwnerAtom(threadKey(ref)));
+}
+const NO_BOT_ATOM = Atom.make<EnvironmentBot | null>(null).pipe(Atom.withLabel("web-no-bot"));
+
+// True while a session the bot started waits on an approval or a question from the user.
+const botSessionsNeedYouAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const entry = get(environmentBotsAtom).find(
+      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
+    );
+    return (entry?.bot.sessions ?? []).some((session) => {
+      const shell = get(
+        environmentThreadShells.quietThreadShellAtom({
+          environmentId: entry!.environmentId,
+          threadId: session.threadId,
+        }),
+      );
+      return shell !== null && (shell.hasPendingApprovals || shell.hasPendingUserInput);
+    });
+  }).pipe(Atom.withLabel(`web-bot-sessions-need-you:${key}`)),
+);
+
+export function useBotSessionsNeedYou(entry: EnvironmentBot): boolean {
+  return useAtomValue(botSessionsNeedYouAtom(`${entry.environmentId}:${entry.bot.id}`));
+}
+
 export type BotDialog =
   | { readonly kind: "create" }
   | { readonly kind: "settings"; readonly environmentId: EnvironmentId; readonly botId: Bot["id"] };

@@ -207,6 +207,8 @@ export class BotStore extends Context.Service<
       noteId: BotMemoryNoteId,
     ) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
     readonly startActivity: (input: ActivityStart) => Effect.Effect<string, BotError>;
+    /** Logs something the bot did to a session, finished as it is written. */
+    readonly logAction: (botId: BotId, text: string) => Effect.Effect<void, BotError>;
     readonly finishActivity: (input: {
       readonly activityId: string;
       readonly outcome: Extract<BotRunOutcome, "replied" | "answered" | "failed" | "stayed_quiet">;
@@ -632,6 +634,19 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const logAction: BotStore["Service"]["logAction"] = Effect.fn("BotStore.logAction")(
+    function* (botId, text) {
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const at = yield* nowIso;
+      yield* sql`
+        INSERT INTO bot_activity (
+          activity_id, bot_id, trigger, outcome, started_at, finished_at, reason
+        ) VALUES (${id}, ${botId}, 'session', 'acted', ${at}, ${at}, ${text})
+      `.pipe(Effect.mapError((cause) => botError("Could not log the bot's action.", botId, cause)));
+      yield* notify;
+    },
+  );
+
   const finishActivity: BotStore["Service"]["finishActivity"] = Effect.fn(
     "BotStore.finishActivity",
   )(function* (input) {
@@ -755,7 +770,7 @@ const make = Effect.gen(function* () {
     const since = yield* startOfLocalDay;
     const [row] = yield* sql<{ count: number }>`
       SELECT COUNT(*) AS count FROM bot_activity
-      WHERE bot_id = ${botId} AND outcome <> 'skipped' AND started_at >= ${since}
+      WHERE bot_id = ${botId} AND outcome NOT IN ('skipped', 'acted') AND started_at >= ${since}
     `.pipe(
       NodeSqliteClient.readOnly,
       Effect.mapError((cause) => botError("Could not read the bot's activity.", botId, cause)),
@@ -836,6 +851,7 @@ const make = Effect.gen(function* () {
     updateMemory,
     deleteMemory,
     startActivity,
+    logAction,
     finishActivity,
     markQuiet,
     quietReason,

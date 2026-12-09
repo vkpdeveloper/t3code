@@ -8,7 +8,12 @@ import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useQuietThreadShell } from "../../state/entities";
-import { type EnvironmentBot, useBotReaction, useBotReplying } from "../../state/bots";
+import {
+  type EnvironmentBot,
+  useBotReaction,
+  useBotReplying,
+  useBotSessionsNeedYou,
+} from "../../state/bots";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { useBotPet } from "./petRegistry";
@@ -29,6 +34,7 @@ export function useBotPresence(
   const now = useNowMinute();
   const reaction = useBotReaction(entry);
   const replying = useBotReplying(ref);
+  const sessionsNeedYou = useBotSessionsNeedYou(entry);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const lastVisitedAt = resolveThreadLastVisitedAt(shell?.lastVisitedAt, localLastVisitedAt);
   // Without its shell there is no visit to count from; show nothing rather than every reply.
@@ -42,7 +48,12 @@ export function useBotPresence(
         });
   const lastActiveAt = shell?.latestRun?.completedAt ?? shell?.updatedAt ?? entry.bot.updatedAt;
   const status = resolveBotPetState({
-    status: shell === null ? "ready" : resolveThreadListRowStatus({ ...shell, lastVisitedAt }),
+    // A session it started waiting on the user needs them as much as its own thread would.
+    status: sessionsNeedYou
+      ? "approval"
+      : shell === null
+        ? "ready"
+        : resolveThreadListRowStatus({ ...shell, lastVisitedAt }),
     paused: entry.bot.paused,
     unreadCount,
     hovered: options.hovered,

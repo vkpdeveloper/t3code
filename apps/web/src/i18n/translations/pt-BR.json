@@ -9437,6 +9437,14 @@
   "2355f2efe1721d33": "Excluir bot",
   "be3a82583ff1cbfb": "Manter",
   "b90bdbf5c6672fec": "Excluir…",
+  "0374ce62c693d43a": ["Iniciado por ", ["name"]],
+  "4a15547f56722024": [
+    "Iniciado por ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "68305768199b2eb4": "Retomar bot",
   "b662bc75c0cd4757": "Pausar bot",
   "cf66bd0fb4f0d3fa": "Ensinar um movimento",
@@ -9457,9 +9465,11 @@
   "7d5f614ede1c840d": "Webhook",
   "1035d4648f145147": "Mensagem de bot",
   "00485b85b11a5522": "Atualização de sessão",
+  "5f21b3e7ff41abee": "Pull request",
   "f60414ca5dac99b1": "Em execução",
   "4ddd79c492f3872a": "Respondeu",
   "add6664d3c00a549": "Respondeu a um bot",
+  "eca125fa4b1a4d3c": "Sessão",
   "281c8991c54b4cba": "Ficou em silêncio",
   "373071f260b2e182": "Falhou",
   "12a6e70a0150562e": "Ignorado",
@@ -9474,6 +9484,7 @@
   "9ff0a9d59b025390": "Há mais arquivos na pasta.",
   "81942035bfac2bc8": "Nenhuma execução por conta própria ainda.",
   "8a005b58b67d13ff": "Nenhuma sessão. Peça ao bot para iniciar uma em um projeto.",
+  "d7beb99d3199eb75": "Parar",
   "cf8e1bd2e744d7e8": "Nenhuma rotina. Peça ao bot no chat ou adicione uma.",
   "989faae722ccb9f0": "Adicionar rotina",
   "d53a31df03a2d379": "Nenhum modelo está pronto nesta máquina.",
