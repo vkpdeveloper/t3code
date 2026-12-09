@@ -200,6 +200,12 @@ export class BotStore extends Context.Service<
     >;
     /** Unattended runs the bot started since its local day began. */
     readonly countRunsToday: (botId: BotId) => Effect.Effect<number, BotError>;
+    /** Runs of `trigger` the bot took or skipped since `since`. */
+    readonly countActivity: (input: {
+      readonly botId: BotId;
+      readonly trigger: BotRunTrigger;
+      readonly since: string;
+    }) => Effect.Effect<number, BotError>;
     /** Bot messages `toBotId` took since `since`, from `fromBotId` when given. */
     readonly countBotMessages: (input: {
       readonly toBotId: BotId;
@@ -652,6 +658,21 @@ const make = Effect.gen(function* () {
     return row?.count ?? 0;
   });
 
+  const countActivity: BotStore["Service"]["countActivity"] = Effect.fn("BotStore.countActivity")(
+    function* (input) {
+      const [row] = yield* sql<{ count: number }>`
+        SELECT COUNT(*) AS count FROM bot_activity
+        WHERE bot_id = ${input.botId} AND trigger = ${input.trigger} AND started_at >= ${input.since}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not read the bot's activity.", input.botId, cause),
+        ),
+      );
+      return row?.count ?? 0;
+    },
+  );
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -675,6 +696,7 @@ const make = Effect.gen(function* () {
     listRunningActivity,
     countRunsToday,
     countBotMessages,
+    countActivity,
   });
 });
 

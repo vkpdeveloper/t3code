@@ -3218,6 +3218,8 @@ export const layerWsRpc = (
         [WS_METHODS.botsArtifactsList]: (input) => bots.listArtifacts(input),
         [WS_METHODS.botsActivityList]: (input) => bots.listActivity(input),
         [WS_METHODS.botsStartMaker]: (input) => bots.startMaker(input),
+        [WS_METHODS.botsUiAction]: (input) => bots.sendUiAction(input).pipe(Effect.as({})),
+        [WS_METHODS.botsRemoveUi]: (input) => bots.removeUi(input).pipe(Effect.as({})),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),
