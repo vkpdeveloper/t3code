@@ -1,4 +1,5 @@
 import {
+  BOT_PET_CELL_SIZE,
   BOT_PET_BASE_STATES,
   BOT_PET_COLUMNS,
   BOT_PET_MAX_LEARNED_STATES,
@@ -260,12 +261,14 @@ const make = Effect.gen(function* () {
     readonly cwd: string;
     readonly rawPath: string;
     readonly grid: { readonly columns: number; readonly rows: number };
+    /** A learned motion matches the cells of the sheet it joins. */
+    readonly cellSize?: number;
   }) {
     for (let attempt = 1; ; attempt += 1) {
       const bytes = yield* input.generator.generate(input);
       yield* fileSystem.writeFile(input.rawPath, bytes).pipe(storage("write"));
       const frames = yield* decodePng(bytes).pipe(
-        Effect.flatMap((raw) => processRawGrid(raw, input.grid)),
+        Effect.flatMap((raw) => processRawGrid(raw, input.grid, input.cellSize)),
         Effect.result,
       );
       if (Result.isSuccess(frames)) return frames.success;
@@ -433,11 +436,13 @@ const make = Effect.gen(function* () {
   const learnedSheet = Effect.fn("BotPets.learnedSheet")(function* (petId: BotPetId) {
     const found = yield* readRecord(petId);
     if (found === null) {
-      return isBuiltInBotPetId(petId) ? { found, states: [], frames: [] } : null;
+      return isBuiltInBotPetId(petId)
+        ? { found, states: [], frames: [], cellSize: BOT_PET_CELL_SIZE }
+        : null;
     }
     const sheet = yield* readPng(path.join(found.directory, found.record.sheet));
     const frames = yield* sheetStates(sheet, found.record.states.length);
-    return { found, states: found.record.states, frames };
+    return { found, states: found.record.states, frames, cellSize: sheet.width / BOT_PET_COLUMNS };
   });
 
   const learnedCount = (petId: BotPetId, states: ReadonlyArray<string>) =>
@@ -533,6 +538,7 @@ const make = Effect.gen(function* () {
               cwd: stagingDir,
               rawPath: path.join(stagingDir, "raw.png"),
               grid: { columns: 2, rows: 2 },
+              cellSize: current.cellSize,
             });
             yield* updateJob(jobId, { status: "processing", progress: { done: 1, total: 1 } });
             return yield* petFiles.withPermits(1)(

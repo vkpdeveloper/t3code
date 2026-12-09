@@ -127,6 +127,31 @@ describe("PetSheet", () => {
     }),
   );
 
+  it.effect("stands every state on one ground line and keeps a hop inside a state", () =>
+    Effect.gen(function* () {
+      // State 0 drawn low in its cells; state 1 drawn higher, with its third frame mid-hop.
+      const frames = yield* processRawGrid(
+        grid(8, 1, 40, (_, column) =>
+          column < 4 ? [12, 16, 28, 36] : column === 6 ? [12, 2, 28, 14] : [12, 8, 28, 20],
+        ),
+        { columns: 8, rows: 1 },
+        32,
+      );
+      const ground = lowestOpaqueRow(frames[0]!);
+      expect(frames.map(lowestOpaqueRow)).toEqual([
+        ground,
+        ground,
+        ground,
+        ground,
+        ground,
+        ground,
+        lowestOpaqueRow(frames[6]!),
+        ground,
+      ]);
+      expect(lowestOpaqueRow(frames[6]!)).toBeLessThan(ground);
+    }),
+  );
+
   it.effect("measures each bundled sheet's resting body as the shared table records it", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

@@ -1,4 +1,9 @@
-import { BOT_PET_COLUMNS, BOT_PET_FRAMES_PER_STATE, locateBotPetState } from "@t3tools/contracts";
+import {
+  BOT_PET_COLUMNS,
+  BOT_PET_FRAME_MS,
+  botPetStateLoop,
+  locateBotPetState,
+} from "@t3tools/contracts";
 import { BOT_PET_MOVING_STATES } from "@t3tools/client-runtime/bots";
 import type { CSSProperties } from "react";
 
@@ -44,26 +49,34 @@ export function BotPetAvatar({
   if (frame === null) {
     return <span aria-hidden className={box} style={{ width, height: size }} />;
   }
+  // Whole pixels for the drawn frame and its offset keep every frame edge on a pixel boundary,
+  // so the browser's smoothing never reaches into the neighbouring frame.
+  const cell = Math.round(size * pet.fit.cell);
   const moving = animate || BOT_PET_MOVING_STATES.has(state);
   const rows = Math.ceil(frame.sheet.states.length / 2);
   const style = {
-    left: (width - size) / 2,
-    width: size,
-    height: size,
-    translate: `${pet.fit.x * size}px ${pet.fit.y * size}px`,
-    scale: pet.fit.scale,
+    left: Math.round(width / 2 + pet.fit.x * size - cell / 2),
+    top: Math.round(size / 2 + pet.fit.y * size - cell / 2),
+    width: cell,
+    height: cell,
     backgroundImage: `url(${JSON.stringify(frame.sheet.url)})`,
-    backgroundSize: `${BOT_PET_COLUMNS * size}px ${rows * size}px`,
-    backgroundPositionY: `${-frame.row * size}px`,
-    backgroundPositionX: `${-frame.column * size}px`,
-    "--pet-x": `${-frame.column * size}px`,
-    "--pet-run": `${BOT_PET_FRAMES_PER_STATE * size}px`,
-    "--pet-steps": BOT_PET_FRAMES_PER_STATE,
+    backgroundSize: `${BOT_PET_COLUMNS * cell}px ${rows * cell}px`,
+    backgroundPositionY: `${-frame.row * cell}px`,
+    backgroundPositionX: `${-frame.column * cell}px`,
+    "--pet-x": `${-frame.column * cell}px`,
+    "--pet-cell": `${cell}px`,
+    "--pet-frame-ms": `${BOT_PET_FRAME_MS}ms`,
   } as CSSProperties;
   return (
     <span aria-hidden className={box} style={{ width, height: size }}>
       <span
-        className={cn("absolute top-0 bg-no-repeat", moving && "t3-bot-pet-moving")}
+        className={cn(
+          "absolute bg-no-repeat",
+          moving &&
+            (botPetStateLoop(pet.id, state) === "cycle"
+              ? "t3-bot-pet-cycle"
+              : "t3-bot-pet-pingpong"),
+        )}
         style={style}
       />
     </span>

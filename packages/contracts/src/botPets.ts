@@ -10,8 +10,8 @@ import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchema
  */
 export const BOT_PET_COLUMNS = 8;
 export const BOT_PET_FRAMES_PER_STATE = 4;
-// Twice the largest pet drawn on screen (40px), so sheets stay sharp on 2x displays and small.
-export const BOT_PET_CELL_SIZE = 80;
+/** Pixels per frame of a newly made sheet. Older custom sheets have smaller cells. */
+export const BOT_PET_CELL_SIZE = 192;
 export const BOT_PET_MAX_LEARNED_STATES = 6;
 
 export const BOT_PET_BASE_STATES = [
@@ -40,8 +40,12 @@ export const BUILT_IN_BOT_PET_IDS = [
 ] as const;
 export type BuiltInBotPetId = (typeof BUILT_IN_BOT_PET_IDS)[number];
 
-/** A pet's resting body in its sheet: the idle frames' opaque bounds and mean opaque area, in cell pixels. */
+/**
+ * A pet's resting body in its sheet: the idle frames' opaque bounds and mean opaque area, in
+ * pixels of its `cell`-sized frames.
+ */
 export interface BotPetBody {
+  readonly cell: number;
   readonly left: number;
   readonly top: number;
   readonly right: number;
@@ -50,19 +54,19 @@ export interface BotPetBody {
 }
 
 /**
- * The bundled sheets' resting bodies. The sheet pipeline fits every frame of a pet into its cell,
- * so how much of the cell the resting body fills, and where, differs per pet. Checked against the
- * sheets in `PetSheet.test.ts`.
+ * The bundled sheets' resting bodies. How much of its cell a resting body fills differs per pet,
+ * since the sheet pipeline sizes a pet by its widest motion. Checked against the sheets in
+ * `PetSheet.test.ts`.
  */
 export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBody>> = {
-  cat: { left: 24, top: 20, right: 58, bottom: 76, area: 1311 },
-  dog: { left: 25, top: 27, right: 68, bottom: 76, area: 1246 },
-  "guinea-pig": { left: 8, top: 21, right: 71, bottom: 76, area: 2610 },
-  rabbit: { left: 24, top: 22, right: 66, bottom: 76, area: 1804 },
-  hamster: { left: 19, top: 18, right: 67, bottom: 76, area: 2154 },
-  mouse: { left: 19, top: 26, right: 65, bottom: 76, area: 1346 },
-  parrot: { left: 22, top: 14, right: 69, bottom: 76, area: 1851 },
-  goldfish: { left: 12, top: 11, right: 74, bottom: 76, area: 2197 },
+  cat: { cell: 192, left: 45, top: 16, right: 146, bottom: 182, area: 11160 },
+  dog: { cell: 192, left: 30, top: 32, right: 162, bottom: 182, area: 11595 },
+  "guinea-pig": { cell: 192, left: 15, top: 40, right: 177, bottom: 182, area: 17031 },
+  rabbit: { cell: 192, left: 45, top: 48, right: 146, bottom: 182, area: 10827 },
+  hamster: { cell: 192, left: 35, top: 32, right: 157, bottom: 182, area: 14233 },
+  mouse: { cell: 192, left: 34, top: 46, right: 157, bottom: 182, area: 9686 },
+  parrot: { cell: 192, left: 39, top: 29, right: 152, bottom: 182, area: 10952 },
+  goldfish: { cell: 192, left: 19, top: 21, right: 173, bottom: 182, area: 13321 },
 };
 
 // The share of an avatar's side a resting body's size takes, as `botPetFit` measures size.
@@ -70,25 +74,42 @@ const BOT_PET_BODY_SHARE = 0.64;
 
 /**
  * How to draw a pet so its resting body is centred in the avatar box at a consistent size, as
- * fractions of the box: scale about the centre, then translate. `width` is the body's drawn width.
- * Other states may draw past the box; that is expected, nothing clips them.
+ * fractions of the box side: the drawn cell's size, and where its centre sits from the box's
+ * centre. `width` is the resting body's drawn width. Other states may draw past the box.
  */
 export const botPetFit = (body: BotPetBody | null) => {
-  if (body === null) return { scale: 1, x: 0, y: 0, width: 1 };
+  if (body === null) return { cell: 1, x: 0, y: 0, width: 1 };
   const width = body.right - body.left;
   const height = body.bottom - body.top;
   // Between the bounds, which overstate fins and ears, and the opaque area, which understates them.
   const size = Math.sqrt(Math.sqrt(width * height) * Math.sqrt(body.area));
-  const scale = (BOT_PET_BODY_SHARE * BOT_PET_CELL_SIZE) / size;
-  const half = BOT_PET_CELL_SIZE / 2;
+  const cell = (BOT_PET_BODY_SHARE * body.cell) / size;
+  const half = body.cell / 2;
   return {
-    scale,
-    x: (scale * (half - (body.left + body.right) / 2)) / BOT_PET_CELL_SIZE,
-    y: (scale * (half - (body.top + body.bottom) / 2)) / BOT_PET_CELL_SIZE,
-    width: (scale * width) / BOT_PET_CELL_SIZE,
+    cell,
+    x: (cell * (half - (body.left + body.right) / 2)) / body.cell,
+    y: (cell * (half - (body.top + body.bottom) / 2)) / body.cell,
+    width: (cell * width) / body.cell,
   };
 };
 export type BotPetFit = ReturnType<typeof botPetFit>;
+
+/**
+ * How a state's 4 frames loop. Most generated motions end away from where they start, so they
+ * play forward and back (1 2 3 4 3 2) instead of popping from the last frame to the first; a
+ * true cycle, like the hamster's wheel, plays straight through.
+ */
+const BUILT_IN_BOT_PET_CYCLES: Readonly<Partial<Record<BuiltInBotPetId, ReadonlyArray<string>>>> = {
+  hamster: ["working"],
+};
+
+export const botPetStateLoop = (petId: string, state: string): "cycle" | "pingpong" =>
+  isBuiltInBotPetId(petId) && BUILT_IN_BOT_PET_CYCLES[petId]?.includes(state) === true
+    ? "cycle"
+    : "pingpong";
+
+/** Milliseconds each frame shows while a pet moves. */
+export const BOT_PET_FRAME_MS = 140;
 
 /** Where the web bundle serves a built-in pet's sheet. The server reads the same path for references. */
 export const builtInBotPetSheetPath = (petId: BuiltInBotPetId) => `/bots/pets/${petId}.png`;

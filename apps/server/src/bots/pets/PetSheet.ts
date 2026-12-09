@@ -163,49 +163,100 @@ const contentBox = (image: RgbaImage, cell: ReturnType<typeof cellBounds>) => {
   return { box: right < 0 ? null : { left, top, right, bottom }, filled, onBorder };
 };
 
-/** Area-averaging resample of `region` of `image` to `width` x `height`, in premultiplied alpha. */
-const resample = (image: RgbaImage, region: Box, width: number, height: number): RgbaImage => {
-  const weights = (sourceStart: number, sourceLength: number, targetLength: number) =>
-    Array.from({ length: targetLength }, (_, target) => {
-      const start = sourceStart + (target * sourceLength) / targetLength;
-      const end = sourceStart + ((target + 1) * sourceLength) / targetLength;
-      const taps: Array<readonly [number, number]> = [];
-      for (let source = Math.floor(start); source < Math.ceil(end); source += 1) {
-        const weight = Math.min(end, source + 1) - Math.max(start, source);
-        if (weight > 0) taps.push([source, weight]);
-      }
-      return { taps, total: end - start };
-    });
-  const xWeights = weights(region.left, region.right - region.left, width);
-  const yWeights = weights(region.top, region.bottom - region.top, height);
-  const out = blank(width, height);
-  for (let y = 0; y < height; y += 1) {
-    const yTap = yWeights[y]!;
+const LANCZOS_LOBES = 3;
+const sinc = (x: number) => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
+const lanczos = (x: number) =>
+  Math.abs(x) < LANCZOS_LOBES ? sinc(x) * sinc(x / LANCZOS_LOBES) : 0;
+
+/**
+ * Normalised Lanczos-3 taps mapping `length` target pixels onto `[start, start + sourceLength)`.
+ * Shrinking widens the kernel so every source pixel counts; taps stay inside `[min, max)`, the
+ * source cell, so a neighbouring frame never bleeds in.
+ */
+const lanczosTaps = (
+  start: number,
+  sourceLength: number,
+  length: number,
+  min: number,
+  max: number,
+) => {
+  const ratio = sourceLength / length;
+  const stretch = Math.max(1, ratio);
+  return Array.from({ length }, (_, target) => {
+    const center = start + (target + 0.5) * ratio;
+    const taps: Array<readonly [number, number]> = [];
+    let total = 0;
+    const from = Math.max(min, Math.floor(center - LANCZOS_LOBES * stretch));
+    const to = Math.min(max, Math.ceil(center + LANCZOS_LOBES * stretch));
+    for (let source = from; source < to; source += 1) {
+      const weight = lanczos((source + 0.5 - center) / stretch);
+      if (weight === 0) continue;
+      taps.push([source, weight]);
+      total += weight;
+    }
+    return taps.map(([source, weight]) => [source, weight / total] as const);
+  });
+};
+
+const clampByte = (value: number) => Math.min(255, Math.max(0, Math.round(value)));
+
+/**
+ * Lanczos-3 resample of `region` of `image` to `width` x `height`, in premultiplied alpha so
+ * transparent pixels add no colour fringe. Reads only pixels inside `clip`.
+ */
+const resample = (
+  image: RgbaImage,
+  region: Box,
+  width: number,
+  height: number,
+  clip: Box,
+): RgbaImage => {
+  const xTaps = lanczosTaps(region.left, region.right - region.left, width, clip.left, clip.right);
+  const yTaps = lanczosTaps(region.top, region.bottom - region.top, height, clip.top, clip.bottom);
+  // Horizontal pass over every source row of the clip, premultiplied.
+  const rows = clip.bottom - clip.top;
+  const horizontal = new Float64Array(rows * width * 4);
+  for (let row = 0; row < rows; row += 1) {
+    const sourceRow = (clip.top + row) * image.width;
     for (let x = 0; x < width; x += 1) {
-      const xTap = xWeights[x]!;
       let r = 0;
       let g = 0;
       let b = 0;
       let a = 0;
-      for (const [sourceY, weightY] of yTap.taps) {
-        for (const [sourceX, weightX] of xTap.taps) {
-          const offset = (sourceY * image.width + sourceX) * 4;
-          const weight = weightX * weightY;
-          const alpha = (image.data[offset + 3]! / 255) * weight;
-          r += image.data[offset]! * alpha;
-          g += image.data[offset + 1]! * alpha;
-          b += image.data[offset + 2]! * alpha;
-          a += alpha;
-        }
+      for (const [source, weight] of xTaps[x]!) {
+        const offset = (sourceRow + source) * 4;
+        const alpha = (image.data[offset + 3]! / 255) * weight;
+        r += image.data[offset]! * alpha;
+        g += image.data[offset + 1]! * alpha;
+        b += image.data[offset + 2]! * alpha;
+        a += alpha;
+      }
+      horizontal.set([r, g, b, a], (row * width + x) * 4);
+    }
+  }
+  const out = blank(width, height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (const [source, weight] of yTaps[y]!) {
+        const offset = ((source - clip.top) * width + x) * 4;
+        r += horizontal[offset]! * weight;
+        g += horizontal[offset + 1]! * weight;
+        b += horizontal[offset + 2]! * weight;
+        a += horizontal[offset + 3]! * weight;
       }
       const offset = (y * width + x) * 4;
-      const coverage = a / (xTap.total * yTap.total);
-      if (a > 0) {
-        out.data[offset] = Math.round(r / a);
-        out.data[offset + 1] = Math.round(g / a);
-        out.data[offset + 2] = Math.round(b / a);
+      // Lanczos rings past the edge of the art; clamp the alpha it overshoots or undershoots.
+      const alpha = Math.min(1, Math.max(0, a));
+      if (alpha > 0) {
+        out.data[offset] = clampByte(r / a);
+        out.data[offset + 1] = clampByte(g / a);
+        out.data[offset + 2] = clampByte(b / a);
       }
-      out.data[offset + 3] = Math.round(coverage * 255);
+      out.data[offset + 3] = clampByte(alpha * 255);
     }
   }
   return out;
@@ -221,11 +272,21 @@ const blit = (target: RgbaImage, source: RgbaImage, left: number, top: number) =
   }
 };
 
+const unionBox = (boxes: ReadonlyArray<Box>) =>
+  boxes.reduce<Box>(
+    (acc, box) => ({
+      left: Math.min(acc.left, box.left),
+      top: Math.min(acc.top, box.top),
+      right: Math.max(acc.right, box.right),
+      bottom: Math.max(acc.bottom, box.bottom),
+    }),
+    boxes[0]!,
+  );
+
 /**
- * Turns raw generated art laid out as a `columns` x `rows` grid into frames of `cellSize`
- * squares, read row by row. Every cell must hold a subject that stays clear of the cell edges.
- * All frames share one scale and baseline, taken from the union of every cell's content, so the
- * pet does not change size between frames.
+ * Splits raw art in a `columns` x `rows` grid into `cellSize` frames; each 4 in reading order are
+ * a state. One scale for every frame keeps the pet's size; each state's frames share one
+ * placement, centred on a common ground line, since the art draws states at different heights.
  */
 export const processRawGrid = Effect.fn("PetSheet.processRawGrid")(function* (
   raw: RgbaImage,
@@ -248,21 +309,26 @@ export const processRawGrid = Effect.fn("PetSheet.processRawGrid")(function* (
       cells.push({ bounds, box });
     }
   }
-  const union = cells.reduce<Box>(
-    (acc, { box }) => ({
-      left: Math.min(acc.left, box.left),
-      top: Math.min(acc.top, box.top),
-      right: Math.max(acc.right, box.right),
-      bottom: Math.max(acc.bottom, box.bottom),
-    }),
-    cells[0]!.box,
+  const states = Array.from(
+    { length: Math.ceil(cells.length / BOT_PET_FRAMES_PER_STATE) },
+    (_, index) =>
+      unionBox(
+        cells
+          .slice(index * BOT_PET_FRAMES_PER_STATE, (index + 1) * BOT_PET_FRAMES_PER_STATE)
+          .map(({ box }) => box),
+      ),
   );
   const padding = Math.round(cellSize * CELL_PADDING_FRACTION);
   const inner = cellSize - padding * 2;
-  const scale = Math.min(inner / (union.right - union.left), inner / (union.bottom - union.top));
-  const width = Math.max(1, Math.round((union.right - union.left) * scale));
-  const height = Math.max(1, Math.round((union.bottom - union.top) * scale));
-  return cells.map(({ bounds }) => {
+  const scale = Math.min(
+    ...states.map((union) =>
+      Math.min(inner / (union.right - union.left), inner / (union.bottom - union.top)),
+    ),
+  );
+  return cells.map(({ bounds }, index) => {
+    const union = states[Math.floor(index / BOT_PET_FRAMES_PER_STATE)]!;
+    const width = Math.max(1, Math.round((union.right - union.left) * scale));
+    const height = Math.max(1, Math.round((union.bottom - union.top) * scale));
     const frame = blank(cellSize, cellSize);
     const scaled = resample(
       keyed,
@@ -274,6 +340,12 @@ export const processRawGrid = Effect.fn("PetSheet.processRawGrid")(function* (
       },
       width,
       height,
+      {
+        left: bounds.left,
+        top: bounds.top,
+        right: bounds.left + bounds.width,
+        bottom: bounds.top + bounds.height,
+      },
     );
     blit(frame, scaled, Math.floor((cellSize - width) / 2), cellSize - padding - height);
     return frame;
@@ -283,7 +355,7 @@ export const processRawGrid = Effect.fn("PetSheet.processRawGrid")(function* (
 /** Lays out states of `BOT_PET_FRAMES_PER_STATE` frames each into a pet sheet, two per row. */
 export const assembleSheet = (
   states: ReadonlyArray<ReadonlyArray<RgbaImage>>,
-  cellSize = BOT_PET_CELL_SIZE,
+  cellSize = states[0]?.[0]?.width ?? BOT_PET_CELL_SIZE,
 ): RgbaImage => {
   const sheet = blank(BOT_PET_COLUMNS * cellSize, Math.ceil(states.length / 2) * cellSize);
   states.forEach((frames, stateIndex) => {
@@ -295,13 +367,18 @@ export const assembleSheet = (
   return sheet;
 };
 
-/** Reads `stateCount` states back out of a sheet made by `assembleSheet`. */
+/**
+ * Reads `stateCount` states back out of a sheet made by `assembleSheet`. The cell size comes from
+ * the sheet's width, since sheets made before full-resolution art have smaller cells.
+ */
 export const sheetStates = (
   sheet: RgbaImage,
   stateCount: number,
-  cellSize = BOT_PET_CELL_SIZE,
+  cellSize = sheet.width / BOT_PET_COLUMNS,
 ): Effect.Effect<ReadonlyArray<ReadonlyArray<RgbaImage>>, PetSheetInvalidError> =>
-  sheet.width !== BOT_PET_COLUMNS * cellSize || sheet.height < Math.ceil(stateCount / 2) * cellSize
+  !Number.isInteger(cellSize) ||
+  sheet.width !== BOT_PET_COLUMNS * cellSize ||
+  sheet.height < Math.ceil(stateCount / 2) * cellSize
     ? Effect.fail(new PetSheetInvalidError({ reason: "sheet-size" }))
     : Effect.succeed(
         Array.from({ length: stateCount }, (_, stateIndex) => {
@@ -321,7 +398,7 @@ export const sheetStates = (
 /** A sheet's resting body: the idle frames' opaque bounds and their mean opaque area. */
 export const measureBotPetBody = (
   sheet: RgbaImage,
-  cellSize = BOT_PET_CELL_SIZE,
+  cellSize = sheet.width / BOT_PET_COLUMNS,
 ): Effect.Effect<BotPetBody, PetSheetInvalidError> =>
   sheetStates(sheet, 1, cellSize).pipe(
     Effect.flatMap(([frames = []]) => {
@@ -331,6 +408,7 @@ export const measureBotPetBody = (
       if (boxes.length === 0)
         return Effect.fail(new PetSheetInvalidError({ reason: "empty-cell" }));
       return Effect.succeed({
+        cell: cellSize,
         left: Math.min(...boxes.map((box) => box.left)),
         top: Math.min(...boxes.map((box) => box.top)),
         right: Math.max(...boxes.map((box) => box.right)),
