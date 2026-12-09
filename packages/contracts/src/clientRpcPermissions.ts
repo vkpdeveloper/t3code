@@ -98,6 +98,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsMemoryUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsStartMaker]: AuthOrchestrationOperateScope,
+  // A press in a bot's page starts a run in its thread; removing the page deletes files.
+  [WS_METHODS.botsUiAction]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRemoveUi]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,

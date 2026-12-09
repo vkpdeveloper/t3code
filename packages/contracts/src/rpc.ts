@@ -509,6 +509,10 @@ import {
   BotStartMakerResult,
   BotSubscribeInput,
   BotUpdateInput,
+  BotUiActionInput,
+  BotUiActionResult,
+  BotRemoveUiInput,
+  BotRemoveUiResult,
 } from "./bot.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
@@ -740,6 +744,8 @@ export const WS_METHODS = {
   botsArtifactsList: "bots.artifactsList",
   botsActivityList: "bots.activityList",
   botsStartMaker: "bots.startMaker",
+  botsUiAction: "bots.uiAction",
+  botsRemoveUi: "bots.removeUi",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2736,6 +2742,17 @@ const WsBotsStartMakerRpc = Rpc.make(WS_METHODS.botsStartMaker, {
   error: botError,
 });
 
+const WsBotsUiActionRpc = Rpc.make(WS_METHODS.botsUiAction, {
+  payload: BotUiActionInput,
+  success: BotUiActionResult,
+  error: botError,
+});
+const WsBotsRemoveUiRpc = Rpc.make(WS_METHODS.botsRemoveUi, {
+  payload: BotRemoveUiInput,
+  success: BotRemoveUiResult,
+  error: botError,
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2907,6 +2924,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsArtifactsListRpc,
   WsBotsActivityListRpc,
   WsBotsStartMakerRpc,
+  WsBotsUiActionRpc,
+  WsBotsRemoveUiRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

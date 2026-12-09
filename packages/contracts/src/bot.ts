@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -50,8 +51,8 @@ export const BotDailyRunCap = Schema.Int.check(
   Schema.isLessThanOrEqualTo(BOT_DAILY_RUN_CAP_MAX),
 );
 
-/** What woke a bot when nobody was in its thread. */
-export const BotRunTrigger = Schema.Literals(["routine", "webhook", "bot_message"]);
+/** What woke a bot when nobody was in its thread. `ui`: the user used the bot's own page. */
+export const BotRunTrigger = Schema.Literals(["routine", "webhook", "bot_message", "ui"]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
 export const BotRunOutcome = Schema.Literals([
@@ -63,10 +64,13 @@ export const BotRunOutcome = Schema.Literals([
 ]);
 export type BotRunOutcome = typeof BotRunOutcome.Type;
 
-/** A finished unattended run that left a run in the thread, newest first. */
+/**
+ * An unattended run that left a run in the thread, newest first. `at` is when it finished, or
+ * when it started while it runs.
+ */
 export const BotRecentRun = Schema.Struct({
   runId: RunId,
-  outcome: Schema.Literals(["replied", "stayed_quiet", "failed"]),
+  outcome: Schema.Literals(["running", "replied", "stayed_quiet", "failed"]),
   at: IsoDateTime,
 });
 export type BotRecentRun = typeof BotRecentRun.Type;
@@ -87,6 +91,8 @@ export const Bot = Schema.Struct({
   /** Unattended runs allowed per local day. Null: no cap. */
   dailyRunCap: Schema.NullOr(BotDailyRunCap),
   paused: Schema.Boolean,
+  /** No notifications for its messages; requests that need the user still notify. */
+  muted: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
@@ -120,6 +126,7 @@ export const BotUpdateInput = Schema.Struct({
   antiJobs: Schema.optional(BotAntiJobs),
   routineModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   dailyRunCap: Schema.optional(Schema.NullOr(BotDailyRunCap)),
+  muted: Schema.optional(Schema.Boolean),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 
@@ -234,6 +241,30 @@ export type BotStartMakerInput = typeof BotStartMakerInput.Type;
 
 export const BotStartMakerResult = Schema.Struct({ threadId: ThreadId });
 export type BotStartMakerResult = typeof BotStartMakerResult.Type;
+
+const BOT_UI_ACTION_MAX_LENGTH = 100;
+/** The serialized `data` of one UI action. */
+export const BOT_UI_ACTION_DATA_MAX_CHARS = 4_000;
+/** Message ids of UI action prompts, which clients hide like routine prompts. */
+export const BOT_UI_ACTION_MESSAGE_ID_PREFIX = "bot-ui:";
+
+/** A press in the bot's own page (`ui/index.html`), delivered to the bot as an unattended run. */
+export const BotUiActionInput = Schema.Struct({
+  botId: BotId,
+  action: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_UI_ACTION_MAX_LENGTH)),
+  data: Schema.optional(Schema.Json),
+});
+export type BotUiActionInput = typeof BotUiActionInput.Type;
+
+export const BotUiActionResult = Schema.Struct({});
+export type BotUiActionResult = typeof BotUiActionResult.Type;
+
+/** Deletes the bot's `ui` folder. */
+export const BotRemoveUiInput = Schema.Struct({ botId: BotId });
+export type BotRemoveUiInput = typeof BotRemoveUiInput.Type;
+
+export const BotRemoveUiResult = Schema.Struct({});
+export type BotRemoveUiResult = typeof BotRemoveUiResult.Type;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,
