@@ -140,7 +140,12 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
       const sent = yield* bots
-        .sendBotMessage({ from: bot, to: input.to, text: input.text })
+        .sendBotMessage({
+          from: bot,
+          to: input.to,
+          text: input.text,
+          ...(input.files === undefined ? {} : { files: input.files }),
+        })
         .pipe(Effect.mapError(botFailure));
       return { deliveredTo: sent.bot.name };
     }),
@@ -173,6 +178,22 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         ),
       );
       return { sessions };
+    }),
+  ),
+  bot_answer_files: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      yield* bots.addAnswerFiles({ bot, files: input.files }).pipe(Effect.mapError(botFailure));
+      return { added: input.files.length };
+    }),
+  ),
+  bot_attach_files: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      const attachments = yield* bots
+        .attachFiles({ bot, files: input.files })
+        .pipe(Effect.mapError(botFailure));
+      return { attachments };
     }),
   ),
   bot_react: McpToolAccess.actsAsCaller((input) =>

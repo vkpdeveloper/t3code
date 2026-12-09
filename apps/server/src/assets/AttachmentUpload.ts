@@ -5,6 +5,11 @@ import {
   ATTACHMENT_UPLOAD_URL_TTL_MS,
   type AttachmentCreateUploadUrlInput,
   AttachmentUploadSigningKeyError,
+  type ChatFileAttachment,
+  type ChatImageAttachment,
+  isProviderSendTurnSupportedImageMimeType,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts";
 import { isSvgAttachment } from "@t3tools/shared/image";
 import * as Clock from "effect/Clock";
@@ -17,6 +22,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as Mime from "effect/http/Mime";
 
 import {
   attachmentFileExtension,
@@ -287,3 +293,64 @@ export const deletePendingAttachment = Effect.fn("AttachmentUpload.deletePending
   yield* fileSystem.remove(attachmentPath, { force: true }).pipe(Effect.orElseSucceed(() => {}));
   yield* fileSystem.remove(`${attachmentPath}.txt`, { force: true }).pipe(Effect.ignore);
 });
+
+export class AttachmentStageError extends Schema.TaggedError<AttachmentStageError>()(
+  "AttachmentStageError",
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {}
+
+const megabytes = (bytes: number) => `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+
+/**
+ * Stages a file on this machine as a pending upload, as if a client had posted its bytes, under
+ * the same type and size limits. A send then claims it like any other upload.
+ */
+export const stageLocalFileAttachment = Effect.fn("AttachmentUpload.stageLocalFile")(
+  function* (input: { readonly path: string; readonly name: string }) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const fail = (message: string, cause?: unknown) =>
+      Effect.fail(new AttachmentStageError({ message, ...(cause === undefined ? {} : { cause }) }));
+    const info = yield* fileSystem
+      .stat(input.path)
+      .pipe(Effect.catch((cause) => fail(`${input.name} was not found.`, cause)));
+    if (info.type !== "File") return yield* fail(`${input.name} is not a file.`);
+    const sizeBytes = Number(info.size);
+    if (sizeBytes === 0) return yield* fail(`${input.name} is empty.`);
+    const name = input.name.slice(0, 255);
+    const mimeType = Option.getOrElse(Mime.getType(name), () => "application/octet-stream")
+      .toLowerCase()
+      .slice(0, 100);
+    const image = isProviderSendTurnSupportedImageMimeType(mimeType);
+    const limit = image ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES : PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+    if (sizeBytes > limit) {
+      return yield* fail(
+        `${name} is ${megabytes(sizeBytes)}; ${image ? "an image" : "a file"} can be at most ${megabytes(limit)}.`,
+      );
+    }
+    const type = image ? ("image" as const) : ("file" as const);
+    const attachmentId = createPendingAttachmentId(
+      type === "file" ? attachmentFileExtension(name) : undefined,
+    );
+    const bytes = yield* fileSystem
+      .readFile(input.path)
+      .pipe(Effect.catch((cause) => fail(`${name} could not be read.`, cause)));
+    const stored = yield* storeAttachmentUpload(
+      {
+        version: 1,
+        kind: "attachment-upload",
+        type,
+        attachmentId,
+        name,
+        mimeType,
+        sizeBytes,
+        expiresAt: (yield* Clock.currentTimeMillis) + ATTACHMENT_UPLOAD_URL_TTL_MS,
+      },
+      bytes,
+    );
+    if (!stored.ok) return yield* fail(`${name} could not be attached: ${stored.detail}`);
+    const staged = { id: attachmentId, name, mimeType, sizeBytes };
+    return image
+      ? ({ type: "image", ...staged } satisfies ChatImageAttachment)
+      : ({ type: "file", ...staged } satisfies ChatFileAttachment);
+  },
+);

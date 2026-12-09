@@ -25,6 +25,9 @@ import {
   type BotSession,
   type BotSetPausedInput,
   type BotUpdateInput,
+  type ChatAttachment,
+  type ChatFileAttachment,
+  type ChatImageAttachment,
   CommandId,
   MessageId,
   type OrchestrationV2Actor,
@@ -57,11 +60,21 @@ import {
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
 
+import { stageLocalFileAttachment } from "../assets/AttachmentUpload.ts";
+import {
+  parseThreadSegmentFromAttachmentId,
+  resolveAttachmentPathById,
+  toSafeThreadAttachmentSegment,
+} from "../attachmentStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { botFileAccess } from "./botFiles.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
@@ -77,6 +90,8 @@ import { unattendedRunRefusal, watchUnattendedRun } from "./unattendedRun.ts";
 const ARTIFACT_LIST_LIMIT = 1_000;
 const ARTIFACT_MAX_DEPTH = 8;
 const BOT_MESSAGE_MAX_LENGTH = 8_000;
+// As many as one agent send may carry.
+const BOT_MESSAGE_MAX_FILES = 8;
 // Long enough to notice in the sidebar, short enough that the status shows again soon.
 const BOT_REACTION_DURATION = "3 seconds";
 // A bot's launch tool sends the opening prompt as it creates the thread.
@@ -145,7 +160,19 @@ export class BotService extends Context.Service<
       readonly from: Bot;
       readonly to: string;
       readonly text: string;
+      /** Paths in the sender's folder or its thread's attachments. */
+      readonly files?: ReadonlyArray<string>;
     }) => Effect.Effect<{ readonly bot: Bot }, BotError>;
+    /** Stages files the bot may send as pending uploads, for any send or launch here. */
+    readonly attachFiles: (input: {
+      readonly bot: Bot;
+      readonly files: ReadonlyArray<string>;
+    }) => Effect.Effect<ReadonlyArray<ChatImageAttachment | ChatFileAttachment>, BotError>;
+    /** Adds files to the answer of the bot's running run that another bot asked for. */
+    readonly addAnswerFiles: (input: {
+      readonly bot: Bot;
+      readonly files: ReadonlyArray<string>;
+    }) => Effect.Effect<void, BotError>;
     /** Launches a No project thread whose agent interviews the user and makes the bot. */
     readonly startMaker: (input: {
       readonly modelSelection: Bot["modelSelection"];
@@ -181,6 +208,16 @@ const make = Effect.gen(function* () {
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const pets = yield* BotPets.BotPets;
+  const config = yield* ServerConfig.ServerConfig;
+  // Sends and file staging run with the services they need, captured once here.
+  const intakeContext = yield* Effect.context<
+    | ThreadManagementService.ThreadManagementService
+    | ServerConfig.ServerConfig
+    | FileSystem.FileSystem
+    | Path.Path
+    | SecureRandom.SecureRandom
+    | DocumentText.DocumentText
+  >();
   const reactionsRef = yield* SubscriptionRef.make<ReadonlyArray<BotReaction>>([]);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -451,6 +488,7 @@ const make = Effect.gen(function* () {
     readonly from: Bot;
     readonly to: Bot;
     readonly text: string;
+    readonly attachments: ReadonlyArray<ChatAttachment>;
   }) {
     const { from, to } = input;
     if (to.paused) {
@@ -464,22 +502,29 @@ const make = Effect.gen(function* () {
       return yield* botError(`${to.name} is paused and did not get the message.`, to.id);
     }
     const id = yield* random.uuidV4().pipe(Effect.orDie);
-    const sent = yield* threads
-      .sendToThread({
-        projectId: to.projectId,
-        commandId: CommandId.make(`bot-message:${id}`),
-        threadId: to.threadId,
-        messageId: MessageId.make(`bot-message:${id}`),
-        senderThreadId: from.threadId,
-        text: formatBotMessage(input.kind, from.name, input.text),
-        attachments: [],
-        mode: "queue",
-        ...(to.routineModelSelection === null ? {} : { modelSelection: to.routineModelSelection }),
-        // From the sending bot's tool call: the receiver's timeline folds it as from that bot.
-        createdBy: "agent",
-        creationSource: "mcp",
-      })
-      .pipe(Effect.mapError((cause) => botError("Could not deliver the message.", to.id, cause)));
+    const sent = yield* ThreadMessageIntake.sendToThread({
+      projectId: to.projectId,
+      commandId: CommandId.make(`bot-message:${id}`),
+      threadId: to.threadId,
+      messageId: MessageId.make(`bot-message:${id}`),
+      senderThreadId: from.threadId,
+      text: formatBotMessage(input.kind, from.name, input.text),
+      attachments: input.attachments,
+      mode: "queue",
+      ...(to.routineModelSelection === null ? {} : { modelSelection: to.routineModelSelection }),
+      // From the sending bot's tool call: the receiver's timeline folds it as from that bot.
+      createdBy: "agent",
+      creationSource: "mcp",
+    }).pipe(
+      Effect.mapError((cause) =>
+        botError(
+          cause._tag === "AttachmentClaimError" ? cause.message : "Could not deliver the message.",
+          to.id,
+          cause,
+        ),
+      ),
+      Effect.provideContext(intakeContext),
+    );
     const activityId = yield* store.startActivity({
       botId: to.id,
       trigger: "bot_message",
@@ -501,13 +546,114 @@ const make = Effect.gen(function* () {
               previous: (yield* withThreadModel(to)).modelSelection,
             },
           }),
-      ...(input.kind === "request" ? { answer: answerBack(to, from.id) } : {}),
+      ...(input.kind === "request" ? { answer: answerBack(to, from.id, activityId) } : {}),
     }).pipe(Effect.forkIn(serviceScope));
+  });
+
+  /** A file the bot asked to send, checked to stay in what the bot may read, links resolved. */
+  const resolveBotFile = Effect.fn("BotService.resolveBotFile")(function* (
+    bot: Bot,
+    requested: string,
+  ) {
+    const segment = toSafeThreadAttachmentSegment(bot.threadId) ?? "";
+    const folder = path.resolve(bot.folder);
+    const attachmentsDir = path.resolve(config.attachmentsDir);
+    // An attachment id of the bot's own thread names its stored file.
+    const byId =
+      !/[\\/]/u.test(requested) && parseThreadSegmentFromAttachmentId(requested) === segment
+        ? resolveAttachmentPathById({ attachmentsDir, attachmentId: requested })
+        : null;
+    const target = byId ?? path.resolve(folder, requested);
+    const access = (file: string, root: string, attachments: string) =>
+      botFileAccess({
+        target: file,
+        botFolder: root,
+        attachmentsDir: attachments,
+        botThreadSegment: segment,
+        sep: path.sep,
+      });
+    const denied = botError(
+      `${requested} is outside your folder (${bot.folder}) and your thread's attachments.`,
+      bot.id,
+    );
+    if (access(target, folder, attachmentsDir) === null) return yield* denied;
+    const real = yield* fileSystem
+      .realPath(target)
+      .pipe(Effect.mapError((cause) => botError(`${requested} was not found.`, bot.id, cause)));
+    const realFolder = yield* fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
+    const realAttachments = yield* fileSystem
+      .realPath(attachmentsDir)
+      .pipe(Effect.orElseSucceed(() => attachmentsDir));
+    // Checked again after links resolve, so a link in the folder cannot reach outside it.
+    const kind = access(real, realFolder, realAttachments);
+    if (kind === null) return yield* denied;
+    const id = path.basename(real).split(".")[0];
+    const name =
+      kind === "attachment"
+        ? yield* threads.getThreadRecords(bot.threadId, ["messages"]).pipe(
+            Effect.map(
+              (records) =>
+                records.messages
+                  .flatMap((message) => message.attachments)
+                  .find((attachment) => attachment.id === id)?.name,
+            ),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
+    return { path: real, name: name ?? path.basename(real) };
+  });
+
+  const stageFiles = Effect.fn("BotService.stageFiles")(function* (
+    bot: Bot,
+    files: ReadonlyArray<string>,
+  ) {
+    if (files.length > BOT_MESSAGE_MAX_FILES)
+      return yield* botError(`Send at most ${BOT_MESSAGE_MAX_FILES} files at once.`, bot.id);
+    return yield* Effect.forEach(files, (file) =>
+      resolveBotFile(bot, file).pipe(
+        Effect.flatMap((resolved) =>
+          stageLocalFileAttachment(resolved).pipe(
+            Effect.mapError((error) => botError(error.message, bot.id, error)),
+            Effect.provideContext(intakeContext),
+          ),
+        ),
+      ),
+    );
+  });
+
+  const attachFiles: BotService["Service"]["attachFiles"] = Effect.fn("BotService.attachFiles")(
+    function* (input) {
+      return yield* stageFiles(input.bot, input.files);
+    },
+  );
+
+  const addAnswerFiles: BotService["Service"]["addAnswerFiles"] = Effect.fn(
+    "BotService.addAnswerFiles",
+  )(function* (input) {
+    const resolved = yield* Effect.forEach(input.files, (file) => resolveBotFile(input.bot, file));
+    const shell = yield* threads
+      .getThreadShell(input.bot.threadId)
+      .pipe(
+        Effect.mapError((cause) => botError("Could not read your thread.", input.bot.id, cause)),
+      );
+    const added =
+      shell?.activeRunId == null
+        ? false
+        : yield* store.addAnswerFiles(
+            input.bot.id,
+            shell.activeRunId,
+            resolved.map((file) => file.path),
+          );
+    if (!added)
+      return yield* botError(
+        "Only a run another bot asked for has an answer to add files to. Use `bot_message` with `files` to send files yourself.",
+        input.bot.id,
+      );
   });
 
   /** Sends the receiving bot's reply for a request back to the bot that asked. */
   const answerBack =
-    (receiver: Bot, askerId: BotId) =>
+    (receiver: Bot, askerId: BotId, activityId: string) =>
     (result: {
       readonly run: OrchestrationV2Run | null;
       readonly quietReason: string | null;
@@ -539,7 +685,24 @@ const make = Effect.gen(function* () {
                 ? `${reply.slice(0, BOT_ANSWER_MAX_LENGTH)}\n\n(The answer was cut here.)`
                 : reply
               : `${receiver.name} had nothing to report${result.quietReason === null ? "." : `: ${result.quietReason}`}`;
-        yield* deliverToBot({ kind: "answer", from: receiver, to: asker, text });
+        // A file that went missing or is too large must not cost the asker its answer.
+        const staged = yield* store.answerFiles(activityId).pipe(
+          Effect.flatMap((files) => stageFiles(receiver, files)),
+          Effect.map((attachments) => ({ attachments, note: "" })),
+          Effect.catch((error) =>
+            Effect.succeed({
+              attachments: [],
+              note: `\n\n(Its files could not be attached: ${error.message})`,
+            }),
+          ),
+        );
+        yield* deliverToBot({
+          kind: "answer",
+          from: receiver,
+          to: asker,
+          text: `${text}${staged.note}`,
+          attachments: staged.attachments,
+        });
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not send a bot's answer back", {
@@ -563,7 +726,8 @@ const make = Effect.gen(function* () {
         `A bot message needs between 1 and ${BOT_MESSAGE_MAX_LENGTH} characters.`,
         target.id,
       );
-    yield* deliverToBot({ kind: "request", from: input.from, to: target, text });
+    const attachments = yield* stageFiles(input.from, input.files ?? []);
+    yield* deliverToBot({ kind: "request", from: input.from, to: target, text, attachments });
     return { bot: target };
   });
 
@@ -909,7 +1073,7 @@ const make = Effect.gen(function* () {
                         runId: entry.runId,
                         ...(entry.answerToBotId === null
                           ? {}
-                          : { answer: answerBack(bot, entry.answerToBotId) }),
+                          : { answer: answerBack(bot, entry.answerToBotId, entry.id) }),
                       }).pipe(Effect.forkIn(serviceScope), Effect.asVoid),
                 ),
               ),
@@ -935,6 +1099,8 @@ const make = Effect.gen(function* () {
     listArtifacts,
     listActivity,
     sendBotMessage,
+    attachFiles,
+    addAnswerFiles,
     watchThread,
     startMaker,
     stayQuiet,

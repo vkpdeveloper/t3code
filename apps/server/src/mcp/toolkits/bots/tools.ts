@@ -24,6 +24,7 @@ import * as BotService from "../../../bots/BotService.ts";
 import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { McpAttachmentInput } from "../attachment/input.ts";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -36,6 +37,13 @@ const common = {
   failureMode: "return" as const,
   dependencies,
 };
+
+const BotFiles = Schema.Array(TrimmedNonEmptyString)
+  .check(Schema.isMinLength(1), Schema.isMaxLength(8))
+  .annotate({
+    description:
+      "Paths in your folder (relative to it or absolute), or attachments saved for your thread.",
+  });
 
 const CreateBotTool = Tool.make("create_bot", {
   ...common,
@@ -130,10 +138,11 @@ const BotStayQuietTool = Tool.make("bot_stay_quiet", {
 const BotMessageTool = Tool.make("bot_message", {
   ...common,
   description:
-    "Ask another bot on this machine to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. End your turn after sending.",
+    "Ask another bot on this machine to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. `files` go with it as attachments. End your turn after sending.",
   parameters: Schema.Struct({
     to: TrimmedNonEmptyString,
     text: TrimmedNonEmptyString,
+    files: Schema.optional(BotFiles),
   }),
   success: Schema.Struct({ deliveredTo: Schema.String }),
 })
@@ -205,6 +214,28 @@ const BotSessionsTool = Tool.make("bot_sessions", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotAnswerFilesTool = Tool.make("bot_answer_files", {
+  ...common,
+  description:
+    "In a run another bot asked for, add files to the answer it gets back when the run ends.",
+  parameters: Schema.Struct({ files: BotFiles }),
+  success: Schema.Struct({ added: Schema.Number }),
+})
+  .annotate(Tool.Title, "Add files to the answer")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotAttachFilesTool = Tool.make("bot_attach_files", {
+  ...common,
+  description:
+    "Turn files into `attachments` for `t3_thread_launch` or `t3_thread_send_attachments` on this machine. Use them within a day.",
+  parameters: Schema.Struct({ files: BotFiles }),
+  success: Schema.Struct({ attachments: Schema.Array(McpAttachmentInput) }),
+})
+  .annotate(Tool.Title, "Attach files")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotReactTool = Tool.make("bot_react", {
   ...common,
   description:
@@ -242,6 +273,8 @@ export const BotToolkit = Toolkit.make(
   BotListTool,
   BotWatchThreadTool,
   BotSessionsTool,
+  BotAnswerFilesTool,
+  BotAttachFilesTool,
   BotReactTool,
   BotPetLearnMotionTool,
 );

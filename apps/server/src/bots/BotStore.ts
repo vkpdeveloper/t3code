@@ -24,6 +24,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
@@ -126,6 +127,11 @@ export interface ActivityStart {
 }
 
 const ACTIVITY_KEPT_PER_BOT = 500;
+const AnswerFilesJson = Schema.fromJsonString(Schema.Array(Schema.String));
+const decodeAnswerFiles = Schema.decodeUnknownOption(AnswerFilesJson);
+const encodeAnswerFiles = Schema.encodeUnknownEffect(AnswerFilesJson);
+const readAnswerFiles = (json: string | null): ReadonlyArray<string> =>
+  json === null ? [] : Option.getOrElse(decodeAnswerFiles(json), () => []);
 // Enough for "what are you running"; older sessions are still normal threads.
 const SESSIONS_LISTED_PER_BOT = 20;
 const ModelSelectionJson = Schema.fromJsonString(ModelSelection);
@@ -213,6 +219,16 @@ export class BotStore extends Context.Service<
       reason: string,
     ) => Effect.Effect<boolean, BotError>;
     readonly quietReason: (activityId: string) => Effect.Effect<string | null, BotError>;
+    /**
+     * Files to send back with the answer of the bot's running run another bot asked for; false
+     * when that run is not one.
+     */
+    readonly addAnswerFiles: (
+      botId: BotId,
+      runId: RunId,
+      files: ReadonlyArray<string>,
+    ) => Effect.Effect<boolean, BotError>;
+    readonly answerFiles: (activityId: string) => Effect.Effect<ReadonlyArray<string>, BotError>;
     readonly listActivity: (
       botId: BotId,
       limit: number,
@@ -300,6 +316,9 @@ const make = Effect.gen(function* () {
   );
   if (!activityColumns.some((column) => column.name === "answer_to_bot_id")) {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN answer_to_bot_id TEXT`.pipe(Effect.orDie);
+  }
+  if (!activityColumns.some((column) => column.name === "answer_files_json")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN answer_files_json TEXT`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_sessions (
@@ -650,6 +669,39 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const addAnswerFiles: BotStore["Service"]["addAnswerFiles"] = Effect.fn(
+    "BotStore.addAnswerFiles",
+  )(
+    function* (botId, runId, files) {
+      const [row] = yield* sql<{ activity_id: string; answer_files_json: string | null }>`
+        SELECT activity_id, answer_files_json FROM bot_activity
+        WHERE bot_id = ${botId} AND run_id = ${runId} AND outcome = 'running'
+          AND answer_to_bot_id IS NOT NULL
+      `;
+      if (row === undefined) return false;
+      const merged = [...new Set([...readAnswerFiles(row.answer_files_json), ...files])];
+      yield* sql`
+        UPDATE bot_activity SET answer_files_json = ${yield* encodeAnswerFiles(merged)}
+        WHERE activity_id = ${row.activity_id}
+      `;
+      return true;
+    },
+    (effect, botId) =>
+      effect.pipe(
+        Effect.mapError((cause) => botError("Could not save the answer's files.", botId, cause)),
+      ),
+  );
+
+  const answerFiles: BotStore["Service"]["answerFiles"] = Effect.fn("BotStore.answerFiles")(
+    function* (activityId) {
+      const [row] = yield* sql<{ answer_files_json: string | null }>`
+        SELECT answer_files_json FROM bot_activity WHERE activity_id = ${activityId}
+      `.pipe(NodeSqliteClient.readOnly);
+      return readAnswerFiles(row?.answer_files_json ?? null);
+    },
+    Effect.mapError((cause) => botError("Could not read the answer's files.", undefined, cause)),
+  );
+
   const decodeActivityRow = (row: ActivityRow) =>
     decodeActivity({
       id: row.activity_id,
@@ -787,6 +839,8 @@ const make = Effect.gen(function* () {
     finishActivity,
     markQuiet,
     quietReason,
+    addAnswerFiles,
+    answerFiles,
     listActivity,
     listRunningActivity,
     countRunsToday,
