@@ -56,6 +56,7 @@ export function BotPetAvatar({
     "--pet-x": `${-frame.column * size}px`,
     "--pet-run": `${BOT_PET_FRAMES_PER_STATE * size}px`,
     "--pet-steps": BOT_PET_FRAMES_PER_STATE,
+    ...(pet.scale === 1 ? {} : { scale: pet.scale }),
   } as CSSProperties;
   return (
     <span

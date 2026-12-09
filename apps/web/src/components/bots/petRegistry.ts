@@ -9,6 +9,7 @@ import {
   type BuiltInBotPetId,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { BUILT_IN_BOT_PET_DISPLAY_SCALE } from "@t3tools/client-runtime/bots";
 import { AsyncResult, Atom } from "effect/reactivity";
 import type { Msg } from "gt-react";
 
@@ -34,6 +35,8 @@ export interface BotPet {
   readonly overlay: BotPetSheet | null;
   /** Motions it learned, which it can play and forget. */
   readonly learned: ReadonlyArray<string>;
+  /** Drawn size relative to the avatar box, evening out how much of its cell each pet fills. */
+  readonly scale: number;
 }
 
 export const BUILT_IN_PET_IDS = BUILT_IN_BOT_PET_IDS.map((id) => BotPetId.make(id));
@@ -73,6 +76,7 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
       base: { url: ownUrl, states: custom.states },
       overlay: null,
       learned: custom.states.slice(BOT_PET_BASE_STATES.length),
+      scale: 1,
     };
   }
   const builtIn = isBuiltInBotPetId(petId) ? petId : BUILT_IN_BOT_PET_IDS[0];
@@ -83,5 +87,6 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     base: { url: builtInSheetUrl(builtIn), states: BOT_PET_BASE_STATES },
     overlay: overlay === undefined ? null : { url: ownUrl, states: overlay.states },
     learned: overlay?.states ?? [],
+    scale: BUILT_IN_BOT_PET_DISPLAY_SCALE[builtIn],
   };
 }

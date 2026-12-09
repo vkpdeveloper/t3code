@@ -32,6 +32,23 @@ import {
   type ThreadListStatus,
 } from "./state/threadStatus.ts";
 
+/**
+ * How much to scale each built-in pet when drawn, so their resting bodies look the same size. The
+ * sheet pipeline fits every frame of a pet into its cell, so a pet whose motions span the cell
+ * (the dog jumps and sprawls) rests smaller; growing it in the sheet would crop those
+ * motions. Measured from each sheet's idle frame; drawing past the cell edge is expected.
+ */
+export const BUILT_IN_BOT_PET_DISPLAY_SCALE: Readonly<Record<BuiltInBotPetId, number>> = {
+  cat: 1.15,
+  dog: 1.25,
+  "guinea-pig": 0.92,
+  rabbit: 1.1,
+  hamster: 1,
+  mouse: 1.12,
+  parrot: 0.98,
+  goldfish: 0.9,
+};
+
 /** Base states that loop their frames; the rest hold a still frame unless hovered. */
 export const BOT_PET_MOVING_STATES: ReadonlySet<string> = new Set<BotPetBaseState>([
   "thinking",
