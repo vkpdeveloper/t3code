@@ -5,7 +5,7 @@ import { EnvironmentAuthorizationError } from "./auth.ts";
 import { BotId, IsoDateTime } from "./baseSchemas.ts";
 import { BotError } from "./bot.ts";
 
-export const BOT_SECRET_NAME_MAX_LENGTH = 64;
+const BOT_SECRET_NAME_MAX_LENGTH = 64;
 export const BOT_SECRET_VALUE_MAX_LENGTH = 8_000;
 export const BOT_SECRETS_MAX_COUNT = 32;
 

@@ -41,7 +41,7 @@ const envFileEntry = (botId: BotId) => `bot-env-${botId}`;
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /** The lines a POSIX shell sources to set the secrets. */
-export const botSecretsEnvFile = (secrets: Readonly<Record<string, string>>) =>
+const botSecretsEnvFile = (secrets: Readonly<Record<string, string>>) =>
   Object.entries(secrets)
     .map(([name, value]) => `export ${name}=${shellQuote(value)}\n`)
     .join("");

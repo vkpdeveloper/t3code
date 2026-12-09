@@ -1,7 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import { notificationForActivity, statusForPhase } from "@t3tools/shared/agentActivity";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
 
 import { type BotAwareness, botAwarenessState } from "./botAwareness.ts";
 

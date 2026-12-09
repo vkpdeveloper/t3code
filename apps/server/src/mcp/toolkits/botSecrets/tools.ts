@@ -4,6 +4,7 @@ import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as BotSecrets from "../../../bots/BotSecrets.ts";
 import * as BotService from "../../../bots/BotService.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -13,6 +14,7 @@ const common = {
   failureMode: "return" as const,
   dependencies: [
     McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
     BotService.BotService,
     BotSecrets.BotSecrets,
     SecretRequests.SecretRequests,
