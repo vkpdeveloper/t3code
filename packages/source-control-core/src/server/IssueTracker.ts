@@ -161,12 +161,28 @@ export interface IssueTrackerApi {
     },
   ) => Effect.Effect<IssueCreateResult, IssueTrackerError>;
 
-  /** Only called when `capabilities.comment` is true; an internal audience only with `internalComments`. */
+  /**
+   * Only called when `capabilities.comment` is true; an internal audience only with
+   * `internalComments`, a `parentId` only with `commentReplies`.
+   */
   readonly comment?: (
     input: IssueTarget & {
       readonly body: string;
       readonly audience?: IssueCommentAudience | undefined;
+      readonly parentId?: string | undefined;
     },
+  ) => Effect.Effect<void, IssueTrackerError>;
+
+  /**
+   * Rewrites or deletes one of this issue's comments. The id comes from a client, so the tracker
+   * proves the comment belongs to the issue; the tracker itself refuses a comment the viewer
+   * may not change.
+   */
+  readonly updateComment?: (
+    input: IssueTarget & { readonly commentId: string; readonly body: string },
+  ) => Effect.Effect<void, IssueTrackerError>;
+  readonly deleteComment?: (
+    input: IssueTarget & { readonly commentId: string },
   ) => Effect.Effect<void, IssueTrackerError>;
 
   /**

@@ -1206,6 +1206,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se editó ", ["count"], " comentario"],
+        "other": ["Se editaron ", ["count"], " comentarios"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se intentó editar ", ["count"], " comentario"],
+        "other": ["Se intentó editar ", ["count"], " comentarios"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se eliminó ", ["count"], " comentario"],
+        "other": ["Se eliminaron ", ["count"], " comentarios"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se intentó eliminar ", ["count"], " comentario"],
+        "other": ["Se intentó eliminar ", ["count"], " comentarios"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -12777,11 +12817,23 @@
   "c82c2e3732669c2f": "Los archivos adjuntos pueden sumar hasta 10 MB por mensaje.",
   "b8fa79bd3694a4d5": "Este archivo no se puede adjuntar. Las imágenes deben ser PNG, JPEG, GIF o WebP.",
   "4ac4425e9c5460e8": "No se pudo cargar este elemento.",
-  "bbb158c9f8808458": "No se pudo publicar el comentario",
+  "0ef3723cf80d8aa9": "No se pudo guardar el comentario",
   "c0a2d58ea50122a3": "El gestor de issues lo rechazó.",
+  "a6ca940483ea8cb2": "No se pudo eliminar el comentario",
+  "e6e624bd1ca20a98": "¿Eliminar este comentario?",
+  "39e1686dc3a77742": "Nota interna",
+  "142a2a550f7e1106": "editado",
+  "9a726dafca1759f6": "Responder",
+  "c8d12cc7e0c3a6f9": "Acciones del comentario",
+  "be53fcb88a74fd09": "Editar",
+  "dda0b75fc5854fda": "Eliminar",
+  "5c9d185d1bf7a872": "Editar comentario",
+  "bbb158c9f8808458": "No se pudo publicar el comentario",
+  "844f581f32518746": ["Respondiendo a ", ["name"]],
+  "3e9d5cc1cd940a27": "un comentario",
+  "a560d74e5ffb3793": "Escribe una respuesta",
   "687d9e0b04e5d23e": "Añadir un comentario",
   "c28af7f82321f337": "Deja un comentario",
-  "39e1686dc3a77742": "Nota interna",
   "bd9638c8c6126488": "Responder al cliente",
   "6a66deb361123960": "Publicando comentario",
   "75a44bdd14d5f8f2": "Comentar",
@@ -14698,7 +14750,6 @@
   ],
   "1968340fef77df87": "Resuelta",
   "4100e38c3ee5783a": "Abierta",
-  "5c9d185d1bf7a872": "Editar comentario",
   "a56008a20d8b5b26": "Cargar más comentarios",
   "6437de1d2ec3e1ec": "Responder",
   "e5cfa2ed817ba430": "Responder a esta conversación",
@@ -15051,7 +15102,6 @@
   "5a1271fb492ed596": "Comentó",
   "d68811ce81b1937b": "Pendiente",
   "bffbde386696893e": "No se pudo guardar la descripción",
-  "0ef3723cf80d8aa9": "No se pudo guardar el comentario",
   "ee7d53813ea9aa39": "Abrir el comentario en el host",
   "bc8ccbc339c3b31e": [
     [

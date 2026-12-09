@@ -5780,6 +5780,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Edited ", ["count"], " comment"],
+        "other": ["Edited ", ["count"], " comments"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to edit ", ["count"], " comment"],
+        "other": ["Tried to edit ", ["count"], " comments"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Deleted ", ["count"], " comment"],
+        "other": ["Deleted ", ["count"], " comments"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to delete ", ["count"], " comment"],
+        "other": ["Tried to delete ", ["count"], " comments"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",

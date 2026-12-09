@@ -1201,6 +1201,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Redigerade ", ["count"], " kommentar"],
+        "other": ["Redigerade ", ["count"], " kommentarer"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte redigera ", ["count"], " kommentar"],
+        "other": ["Försökte redigera ", ["count"], " kommentarer"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tog bort ", ["count"], " kommentar"],
+        "other": ["Tog bort ", ["count"], " kommentarer"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte ta bort ", ["count"], " kommentar"],
+        "other": ["Försökte ta bort ", ["count"], " kommentarer"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -12731,11 +12771,23 @@
   "c82c2e3732669c2f": "Bifogade filer får vara högst 10 MB totalt per meddelande.",
   "b8fa79bd3694a4d5": "Den här filen kan inte bifogas. Bilder måste vara PNG, JPEG, GIF eller WebP.",
   "4ac4425e9c5460e8": "Kunde inte läsa in det här objektet.",
-  "bbb158c9f8808458": "Kommentaren kunde inte publiceras",
+  "0ef3723cf80d8aa9": "Kunde inte spara kommentaren",
   "c0a2d58ea50122a3": "Ärendehanteraren nekade.",
+  "a6ca940483ea8cb2": "Det gick inte att ta bort kommentaren",
+  "e6e624bd1ca20a98": "Ta bort den här kommentaren?",
+  "39e1686dc3a77742": "Intern anteckning",
+  "142a2a550f7e1106": "redigerad",
+  "9a726dafca1759f6": "Svara",
+  "c8d12cc7e0c3a6f9": "Kommentarsåtgärder",
+  "be53fcb88a74fd09": "Redigera",
+  "dda0b75fc5854fda": "Ta bort",
+  "5c9d185d1bf7a872": "Redigera kommentar",
+  "bbb158c9f8808458": "Kommentaren kunde inte publiceras",
+  "844f581f32518746": ["Svarar ", ["name"]],
+  "3e9d5cc1cd940a27": "en kommentar",
+  "a560d74e5ffb3793": "Skriv ett svar",
   "687d9e0b04e5d23e": "Lägg till en kommentar",
   "c28af7f82321f337": "Lämna en kommentar",
-  "39e1686dc3a77742": "Intern anteckning",
   "bd9638c8c6126488": "Svara kunden",
   "6a66deb361123960": "Publicerar kommentar",
   "75a44bdd14d5f8f2": "Kommentera",
@@ -14635,7 +14687,6 @@
   ],
   "1968340fef77df87": "Löst",
   "4100e38c3ee5783a": "Öppen",
-  "5c9d185d1bf7a872": "Redigera kommentar",
   "a56008a20d8b5b26": "Läs in fler kommentarer",
   "6437de1d2ec3e1ec": "Svar",
   "e5cfa2ed817ba430": "Svara i den här konversationen",
@@ -14988,7 +15039,6 @@
   "5a1271fb492ed596": "Kommenterad",
   "d68811ce81b1937b": "Väntande",
   "bffbde386696893e": "Kunde inte spara beskrivningen",
-  "0ef3723cf80d8aa9": "Kunde inte spara kommentaren",
   "ee7d53813ea9aa39": "Öppna kommentaren på värden",
   "bc8ccbc339c3b31e": [
     [

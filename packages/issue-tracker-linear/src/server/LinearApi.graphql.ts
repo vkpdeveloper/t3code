@@ -108,6 +108,10 @@ export const LinearComment = Schema.Struct({
   body: Schema.String,
   /** The time at which the entity was created. */
   createdAt: Shared.DateTime,
+  /** The time the comment was last edited by its author. Null if the comment has not been edited since creation. */
+  editedAt: Schema.NullOr(Shared.DateTime),
+  /** The ID of the parent comment under which the current comment is nested. Null for top-level comments. */
+  parentId: Schema.NullOr(Schema.String),
   /** Comment's URL. */
   url: Schema.String,
   /** The user who wrote the comment. Null for comments created by integrations or bots without a user association. */
@@ -411,7 +415,7 @@ export const T3Issue = GraphQL.query("T3Issue", {
       { name: "LinearIssue", body: ["on Issue{id identifier number title url createdAt updatedAt completedAt canceledAt state{...LinearWorkflowState}team{key}creator{...LinearUser}botActor{...LinearBot}assignee{...LinearUser}labels{nodes{...LinearLabel}}}"] },
       { name: "LinearLabel", body: ["on IssueLabel{id name color}"] },
       { name: "LinearWorkflowState", body: ["on WorkflowState{id name type position}"] },
-      { name: "LinearComment", body: ["on Comment{id body createdAt url user{...LinearUser}botActor{...LinearBot}reactions{...LinearReaction}}"] },
+      { name: "LinearComment", body: ["on Comment{id body createdAt editedAt parentId url user{...LinearUser}botActor{...LinearBot}reactions{...LinearReaction}}"] },
       { name: "LinearPageInfo", body: ["on PageInfo{hasNextPage endCursor}"] },
       { name: "LinearReaction", body: ["on Reaction{id emoji user{...LinearUser}}"] },
       { name: "LinearUser", body: ["on User{id name displayName email avatarUrl}"] },
@@ -451,7 +455,7 @@ export const T3Comments = GraphQL.query("T3Comments", {
       { name: "issue", body: ["(id:$", "id", "){comments(first:$", "first", " after:$", "after", " orderBy:createdAt){nodes{...LinearComment}pageInfo{...LinearPageInfo}}}"] }
     ],
     fragments: [
-      { name: "LinearComment", body: ["on Comment{id body createdAt url user{...LinearUser}botActor{...LinearBot}reactions{...LinearReaction}}"] },
+      { name: "LinearComment", body: ["on Comment{id body createdAt editedAt parentId url user{...LinearUser}botActor{...LinearBot}reactions{...LinearReaction}}"] },
       { name: "LinearPageInfo", body: ["on PageInfo{hasNextPage endCursor}"] },
       { name: "LinearUser", body: ["on User{id name displayName email avatarUrl}"] },
       { name: "LinearBot", body: ["on ActorBot{name userDisplayName avatarUrl}"] },
@@ -678,6 +682,101 @@ export declare namespace T3CommentCreate {
   export type Result = typeof T3CommentCreate.result.Type
 }
 
+/** `mutation T3CommentUpdate` */
+export const T3CommentUpdate = GraphQL.mutation("T3CommentUpdate", {
+  document: {
+    variables: [
+      { name: "id", body: "String!" },
+      { name: "input", body: "CommentUpdateInput!" }
+    ],
+    selections: [
+      { name: "commentUpdate", body: ["(id:$", "id", " input:$", "input", "){success}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    id: Schema.String,
+    input: Shared.CommentUpdateInput
+  },
+  result: Schema.Struct({
+    /** Updates a comment. */
+    commentUpdate: CommentPayload
+  })
+})
+export declare namespace T3CommentUpdate {
+  export type Variables = typeof T3CommentUpdate.variables.Type
+  export type Result = typeof T3CommentUpdate.result.Type
+}
+
+/** A generic payload return from entity deletion mutations. */
+export const DeletePayload = Schema.Struct({
+  /** Whether the operation was successful. */
+  success: Schema.Boolean
+})
+export interface DeletePayload extends Schema.Struct.Type<typeof DeletePayload.fields> {}
+
+/** `mutation T3CommentDelete` */
+export const T3CommentDelete = GraphQL.mutation("T3CommentDelete", {
+  document: {
+    variables: [
+      { name: "id", body: "String!" }
+    ],
+    selections: [
+      { name: "commentDelete", body: ["(id:$", "id", "){success}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    id: Schema.String
+  },
+  result: Schema.Struct({
+    /** Deletes a comment. */
+    commentDelete: DeletePayload
+  })
+})
+export declare namespace T3CommentDelete {
+  export type Variables = typeof T3CommentDelete.variables.Type
+  export type Result = typeof T3CommentDelete.result.Type
+}
+
+/** An issue is the core work item in Linear. Issues belong to a team, have a workflow status, can be assigned to users, carry a priority level, and can be organized into projects and cycles. Issues support sub-issues (parent-child hierarchy up to 10 levels deep), labels, due dates, estimates, and SLA tracking. They can also be linked to other issues via relations, attached to releases, and tracked through their full history of changes. */
+export const CommentIssueIssue = Schema.Struct({
+  /** The unique identifier of the entity. */
+  id: Shared.ID
+})
+export interface CommentIssueIssue extends Schema.Struct.Type<typeof CommentIssueIssue.fields> {}
+
+/** A comment associated with an issue, project update, initiative update, document content, post, project, or initiative. Comments support rich text (ProseMirror), emoji reactions, and threaded replies via parentId. Comments can be created by workspace users or by external users through integrations (e.g., Slack, Intercom). Each comment belongs to exactly one parent entity. */
+export const T3CommentIssueCommentComment = Schema.Struct({
+  /** The issue that the comment is associated with. Null if the comment belongs to a different parent entity type. */
+  issue: Schema.NullOr(CommentIssueIssue)
+})
+export interface T3CommentIssueCommentComment extends Schema.Struct.Type<typeof T3CommentIssueCommentComment.fields> {}
+
+/** `query T3CommentIssue` */
+export const T3CommentIssue = GraphQL.query("T3CommentIssue", {
+  document: {
+    variables: [
+      { name: "id", body: "String!" }
+    ],
+    selections: [
+      { name: "comment", body: ["(id:$", "id", "){issue{id}}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    id: Schema.String
+  },
+  result: Schema.Struct({
+    /** A specific comment. */
+    comment: T3CommentIssueCommentComment
+  })
+})
+export declare namespace T3CommentIssue {
+  export type Variables = typeof T3CommentIssue.variables.Type
+  export type Result = typeof T3CommentIssue.result.Type
+}
+
 /** The result of a reaction mutation. */
 export const ReactionPayload = Schema.Struct({
   /** Whether the operation was successful. */
@@ -708,13 +807,6 @@ export declare namespace T3ReactionCreate {
   export type Variables = typeof T3ReactionCreate.variables.Type
   export type Result = typeof T3ReactionCreate.result.Type
 }
-
-/** A generic payload return from entity deletion mutations. */
-export const DeletePayload = Schema.Struct({
-  /** Whether the operation was successful. */
-  success: Schema.Boolean
-})
-export interface DeletePayload extends Schema.Struct.Type<typeof DeletePayload.fields> {}
 
 /** `mutation T3ReactionDelete` */
 export const T3ReactionDelete = GraphQL.mutation("T3ReactionDelete", {
@@ -774,21 +866,14 @@ export declare namespace T3IssueReactions {
   export type Result = typeof T3IssueReactions.result.Type
 }
 
-/** An issue is the core work item in Linear. Issues belong to a team, have a workflow status, can be assigned to users, carry a priority level, and can be organized into projects and cycles. Issues support sub-issues (parent-child hierarchy up to 10 levels deep), labels, due dates, estimates, and SLA tracking. They can also be linked to other issues via relations, attached to releases, and tracked through their full history of changes. */
-export const CommentIssueIssue = Schema.Struct({
-  /** The unique identifier of the entity. */
-  id: Shared.ID
-})
-export interface CommentIssueIssue extends Schema.Struct.Type<typeof CommentIssueIssue.fields> {}
-
 /** A comment associated with an issue, project update, initiative update, document content, post, project, or initiative. Comments support rich text (ProseMirror), emoji reactions, and threaded replies via parentId. Comments can be created by workspace users or by external users through integrations (e.g., Slack, Intercom). Each comment belongs to exactly one parent entity. */
-export const Comment = Schema.Struct({
+export const T3CommentReactionsCommentComment = Schema.Struct({
   /** The issue that the comment is associated with. Null if the comment belongs to a different parent entity type. */
   issue: Schema.NullOr(CommentIssueIssue),
   /** Reactions associated with the comment. */
   reactions: Schema.Array(LinearReaction)
 })
-export interface Comment extends Schema.Struct.Type<typeof Comment.fields> {}
+export interface T3CommentReactionsCommentComment extends Schema.Struct.Type<typeof T3CommentReactionsCommentComment.fields> {}
 
 /** `query T3CommentReactions` */
 export const T3CommentReactions = GraphQL.query("T3CommentReactions", {
@@ -809,7 +894,7 @@ export const T3CommentReactions = GraphQL.query("T3CommentReactions", {
   },
   result: Schema.Struct({
     /** A specific comment. */
-    comment: Comment
+    comment: T3CommentReactionsCommentComment
   })
 })
 export declare namespace T3CommentReactions {
@@ -818,4 +903,4 @@ export declare namespace T3CommentReactions {
 }
 
 /** Every operation in LinearApi.graphql. */
-export const LinearApiGraphQLGroup = GraphQLGroup.make(T3Viewer, T3Issues, T3Issue, T3Comments, T3Team, T3IssueCreate, T3IssueUpdate, T3CommentCreate, T3ReactionCreate, T3ReactionDelete, T3IssueReactions, T3CommentReactions)
+export const LinearApiGraphQLGroup = GraphQLGroup.make(T3Viewer, T3Issues, T3Issue, T3Comments, T3Team, T3IssueCreate, T3IssueUpdate, T3CommentCreate, T3CommentUpdate, T3CommentDelete, T3CommentIssue, T3ReactionCreate, T3ReactionDelete, T3IssueReactions, T3CommentReactions)

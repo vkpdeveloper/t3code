@@ -1206,6 +1206,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comentário editado"],
+        "other": [["count"], " comentários editados"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou editar ", ["count"], " comentário"],
+        "other": ["Tentou editar ", ["count"], " comentários"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comentário excluído"],
+        "other": [["count"], " comentários excluídos"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou excluir ", ["count"], " comentário"],
+        "other": ["Tentou excluir ", ["count"], " comentários"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -12819,11 +12859,23 @@
   "c82c2e3732669c2f": "Os arquivos anexados podem somar até 10 MB por mensagem.",
   "b8fa79bd3694a4d5": "Este arquivo não pode ser anexado. As imagens precisam ser PNG, JPEG, GIF ou WebP.",
   "4ac4425e9c5460e8": "Não foi possível carregar este item.",
-  "bbb158c9f8808458": "Não foi possível publicar o comentário",
+  "0ef3723cf80d8aa9": "Não foi possível salvar o comentário",
   "c0a2d58ea50122a3": "O rastreador recusou.",
+  "a6ca940483ea8cb2": "Não foi possível excluir o comentário",
+  "e6e624bd1ca20a98": "Excluir este comentário?",
+  "39e1686dc3a77742": "Nota interna",
+  "142a2a550f7e1106": "editado",
+  "9a726dafca1759f6": "Responder",
+  "c8d12cc7e0c3a6f9": "Ações do comentário",
+  "be53fcb88a74fd09": "Editar",
+  "dda0b75fc5854fda": "Excluir",
+  "5c9d185d1bf7a872": "Editar comentário",
+  "bbb158c9f8808458": "Não foi possível publicar o comentário",
+  "844f581f32518746": ["Respondendo a ", ["name"]],
+  "3e9d5cc1cd940a27": "um comentário",
+  "a560d74e5ffb3793": "Escreva uma resposta",
   "687d9e0b04e5d23e": "Adicionar um comentário",
   "c28af7f82321f337": "Deixe um comentário",
-  "39e1686dc3a77742": "Nota interna",
   "bd9638c8c6126488": "Responder ao cliente",
   "6a66deb361123960": "Publicando comentário",
   "75a44bdd14d5f8f2": "Comentar",
@@ -14741,7 +14793,6 @@
   ],
   "1968340fef77df87": "Resolvida",
   "4100e38c3ee5783a": "Aberta",
-  "5c9d185d1bf7a872": "Editar comentário",
   "a56008a20d8b5b26": "Carregar mais comentários",
   "6437de1d2ec3e1ec": "Resposta",
   "e5cfa2ed817ba430": "Responder a esta discussão",
@@ -15093,7 +15144,6 @@
   "5a1271fb492ed596": "Comentou",
   "d68811ce81b1937b": "Pendente",
   "bffbde386696893e": "Não foi possível salvar a descrição",
-  "0ef3723cf80d8aa9": "Não foi possível salvar o comentário",
   "ee7d53813ea9aa39": "Abrir o comentário no host",
   "bc8ccbc339c3b31e": [
     [

@@ -1176,6 +1176,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Edited ", ["count"], " comment"],
+        "other": ["Edited ", ["count"], " comments"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to edit ", ["count"], " comment"],
+        "other": ["Tried to edit ", ["count"], " comments"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Deleted ", ["count"], " comment"],
+        "other": ["Deleted ", ["count"], " comments"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to delete ", ["count"], " comment"],
+        "other": ["Tried to delete ", ["count"], " comments"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -12585,11 +12625,23 @@
   "c82c2e3732669c2f": "Attached files can total up to 10 MB per message.",
   "b8fa79bd3694a4d5": "This file cannot be attached. Images must be PNG, JPEG, GIF, or WebP.",
   "4ac4425e9c5460e8": "Could not load this item.",
-  "bbb158c9f8808458": "The comment could not be posted",
+  "0ef3723cf80d8aa9": "Could not save the comment",
   "c0a2d58ea50122a3": "The tracker refused it.",
+  "a6ca940483ea8cb2": "Could not delete the comment",
+  "e6e624bd1ca20a98": "Delete this comment?",
+  "39e1686dc3a77742": "Internal note",
+  "142a2a550f7e1106": "edited",
+  "9a726dafca1759f6": "Reply",
+  "c8d12cc7e0c3a6f9": "Comment actions",
+  "be53fcb88a74fd09": "Edit",
+  "dda0b75fc5854fda": "Delete",
+  "5c9d185d1bf7a872": "Edit comment",
+  "bbb158c9f8808458": "The comment could not be posted",
+  "844f581f32518746": ["Replying to ", ["name"]],
+  "3e9d5cc1cd940a27": "a comment",
+  "a560d74e5ffb3793": "Write a reply",
   "687d9e0b04e5d23e": "Add a comment",
   "c28af7f82321f337": "Leave a comment",
-  "39e1686dc3a77742": "Internal note",
   "bd9638c8c6126488": "Reply to customer",
   "6a66deb361123960": "Posting comment",
   "75a44bdd14d5f8f2": "Comment",
@@ -14512,7 +14564,6 @@
   ],
   "1968340fef77df87": "Resolved",
   "4100e38c3ee5783a": "Open",
-  "5c9d185d1bf7a872": "Edit comment",
   "a56008a20d8b5b26": "Load more comments",
   "6437de1d2ec3e1ec": "Reply",
   "e5cfa2ed817ba430": "Reply to this conversation",
@@ -14865,7 +14916,6 @@
   "5a1271fb492ed596": "Commented",
   "d68811ce81b1937b": "Pending",
   "bffbde386696893e": "Could not save the description",
-  "0ef3723cf80d8aa9": "Could not save the comment",
   "ee7d53813ea9aa39": "Open comment on host",
   "bc8ccbc339c3b31e": [
     [

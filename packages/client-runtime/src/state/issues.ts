@@ -402,6 +402,20 @@ export function createIssueEnvironmentAtoms<R, E>(
       concurrency: serialPerEnvironment,
       onSuccess: refreshDetail,
     }),
+    updateComment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:issues:update-comment",
+      tag: WS_METHODS.issuesUpdateComment,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSuccess: refreshDetail,
+    }),
+    deleteComment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:issues:delete-comment",
+      tag: WS_METHODS.issuesDeleteComment,
+      scheduler: commandScheduler,
+      concurrency: serialPerEnvironment,
+      onSuccess: refreshDetail,
+    }),
     update: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:issues:update",
       tag: WS_METHODS.issuesUpdate,

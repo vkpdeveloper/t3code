@@ -6185,6 +6185,54 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Edytowano ", ["count"], " komentarze"],
+        "many": ["Edytowano ", ["count"], " komentarzy"],
+        "one": ["Edytowano ", ["count"], " komentarz"],
+        "other": ["Edytowano ", ["count"], " komentarza"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano edytować ", ["count"], " komentarze"],
+        "many": ["Próbowano edytować ", ["count"], " komentarzy"],
+        "one": ["Próbowano edytować ", ["count"], " komentarz"],
+        "other": ["Próbowano edytować ", ["count"], " komentarza"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Usunięto ", ["count"], " komentarze"],
+        "many": ["Usunięto ", ["count"], " komentarzy"],
+        "one": ["Usunięto ", ["count"], " komentarz"],
+        "other": ["Usunięto ", ["count"], " komentarza"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano usunąć ", ["count"], " komentarze"],
+        "many": ["Próbowano usunąć ", ["count"], " komentarzy"],
+        "one": ["Próbowano usunąć ", ["count"], " komentarz"],
+        "other": ["Próbowano usunąć ", ["count"], " komentarza"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",

@@ -5874,6 +5874,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se editó ", ["count"], " comentario"],
+        "other": ["Se editaron ", ["count"], " comentarios"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se intentó editar ", ["count"], " comentario"],
+        "other": ["Se intentó editar ", ["count"], " comentarios"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se eliminó ", ["count"], " comentario"],
+        "other": ["Se eliminaron ", ["count"], " comentarios"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se intentó eliminar ", ["count"], " comentario"],
+        "other": ["Se intentó eliminar ", ["count"], " comentarios"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",

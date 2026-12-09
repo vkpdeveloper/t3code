@@ -1367,6 +1367,54 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Edytowano ", ["count"], " komentarze"],
+        "many": ["Edytowano ", ["count"], " komentarzy"],
+        "one": ["Edytowano ", ["count"], " komentarz"],
+        "other": ["Edytowano ", ["count"], " komentarza"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano edytować ", ["count"], " komentarze"],
+        "many": ["Próbowano edytować ", ["count"], " komentarzy"],
+        "one": ["Próbowano edytować ", ["count"], " komentarz"],
+        "other": ["Próbowano edytować ", ["count"], " komentarza"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Usunięto ", ["count"], " komentarze"],
+        "many": ["Usunięto ", ["count"], " komentarzy"],
+        "one": ["Usunięto ", ["count"], " komentarz"],
+        "other": ["Usunięto ", ["count"], " komentarza"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano usunąć ", ["count"], " komentarze"],
+        "many": ["Próbowano usunąć ", ["count"], " komentarzy"],
+        "one": ["Próbowano usunąć ", ["count"], " komentarz"],
+        "other": ["Próbowano usunąć ", ["count"], " komentarza"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -13863,11 +13911,23 @@
   "c82c2e3732669c2f": "Załączone pliki mogą łącznie mieć do 10 MB na wiadomość.",
   "b8fa79bd3694a4d5": "Tego pliku nie można załączyć. Obrazy muszą być w formacie PNG, JPEG, GIF lub WebP.",
   "4ac4425e9c5460e8": "Nie udało się wczytać tego elementu.",
-  "bbb158c9f8808458": "Nie udało się opublikować komentarza",
+  "0ef3723cf80d8aa9": "Nie udało się zapisać komentarza",
   "c0a2d58ea50122a3": "Tracker go odrzucił.",
+  "a6ca940483ea8cb2": "Nie udało się usunąć komentarza",
+  "e6e624bd1ca20a98": "Usunąć ten komentarz?",
+  "39e1686dc3a77742": "Notatka wewnętrzna",
+  "142a2a550f7e1106": "edytowano",
+  "9a726dafca1759f6": "Odpowiedz",
+  "c8d12cc7e0c3a6f9": "Działania komentarza",
+  "be53fcb88a74fd09": "Edytuj",
+  "dda0b75fc5854fda": "Usuń",
+  "5c9d185d1bf7a872": "Edytuj komentarz",
+  "bbb158c9f8808458": "Nie udało się opublikować komentarza",
+  "844f581f32518746": ["Odpowiedź dla ", ["name"]],
+  "3e9d5cc1cd940a27": "komentarz",
+  "a560d74e5ffb3793": "Napisz odpowiedź",
   "687d9e0b04e5d23e": "Dodaj komentarz",
   "c28af7f82321f337": "Zostaw komentarz",
-  "39e1686dc3a77742": "Notatka wewnętrzna",
   "bd9638c8c6126488": "Odpowiedz klientowi",
   "6a66deb361123960": "Publikowanie komentarza",
   "75a44bdd14d5f8f2": "Komentarz",
@@ -15898,7 +15958,6 @@
   ],
   "1968340fef77df87": "Rozwiązano",
   "4100e38c3ee5783a": "Otwarte",
-  "5c9d185d1bf7a872": "Edytuj komentarz",
   "a56008a20d8b5b26": "Wczytaj więcej komentarzy",
   "6437de1d2ec3e1ec": "Odpowiedz",
   "e5cfa2ed817ba430": "Odpowiedz na tę rozmowę",
@@ -16349,7 +16408,6 @@
   "5a1271fb492ed596": "Skomentowano",
   "d68811ce81b1937b": "Oczekujące",
   "bffbde386696893e": "Nie udało się zapisać opisu",
-  "0ef3723cf80d8aa9": "Nie udało się zapisać komentarza",
   "ee7d53813ea9aa39": "Otwórz komentarz na hoście",
   "bc8ccbc339c3b31e": [
     [

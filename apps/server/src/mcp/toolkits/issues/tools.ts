@@ -188,6 +188,10 @@ export const ReadIssueResult = Schema.Struct({
       createdAt: Schema.String,
       /** Hidden from the customer. */
       internal: Schema.optional(Schema.Boolean),
+      /** The id of the comment this one replies to. */
+      replyTo: Schema.optional(Schema.String),
+      /** You wrote it, so edit_issue_comment and delete_issue_comment accept it. */
+      yours: Schema.optional(Schema.Boolean),
     }),
   ),
   /** True when older comments remain or comments could not be read. */
@@ -329,6 +333,12 @@ const CommentOnIssueTool = Tool.make("comment_on_issue", {
           "Defaults to internal. public replies to the customer; set it only when the user asked to reply to them.",
       }),
     ),
+    replyTo: Schema.optional(
+      TrimmedNonEmptyString.annotate({
+        description:
+          "A comment id from read_issue to reply under, where capabilities.commentReplies is true. Name the top-level comment, not a reply.",
+      }),
+    ),
   }),
   success: IssueWriteResult,
   failure: IssueToolError,
@@ -338,6 +348,40 @@ const CommentOnIssueTool = Tool.make("comment_on_issue", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true);
+
+const CommentIdInput = TrimmedNonEmptyString.annotate({
+  description: "A comment id from read_issue marked yours.",
+});
+
+const EditIssueCommentTool = Tool.make("edit_issue_comment", {
+  description: "Rewrite one of your comments on an issue. The body replaces the whole comment.",
+  parameters: Schema.Struct({
+    ...IssueTargetInput.fields,
+    commentId: CommentIdInput,
+    body: Schema.String.check(Schema.isNonEmpty()).check(Schema.isMaxLength(65_536)),
+  }),
+  success: IssueWriteResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Edit issue comment")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true);
+
+const DeleteIssueCommentTool = Tool.make("delete_issue_comment", {
+  description: "Delete one of your comments on an issue. Only when the user asked for it.",
+  parameters: Schema.Struct({ ...IssueTargetInput.fields, commentId: CommentIdInput }),
+  success: IssueWriteResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Delete issue comment")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true);
 
 const SetIssueStateTool = Tool.make("set_issue_state", {
@@ -403,6 +447,8 @@ export const IssuesToolkit = Toolkit.make(
   ReadIssueTool,
   CreateIssueTool,
   CommentOnIssueTool,
+  EditIssueCommentTool,
+  DeleteIssueCommentTool,
   SetIssueStateTool,
   LinkIssueTool,
   UnlinkIssueTool,

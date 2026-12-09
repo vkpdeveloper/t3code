@@ -5897,6 +5897,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire modifié"],
+        "other": [["count"], " commentaires modifiés"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de modification de ", ["count"], " commentaire"],
+        "other": ["Tentative de modification de ", ["count"], " commentaires"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire supprimé"],
+        "other": [["count"], " commentaires supprimés"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de suppression de ", ["count"], " commentaire"],
+        "other": ["Tentative de suppression de ", ["count"], " commentaires"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",

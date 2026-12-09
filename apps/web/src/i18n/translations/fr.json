@@ -1211,6 +1211,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire modifié"],
+        "other": [["count"], " commentaires modifiés"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de modification de ", ["count"], " commentaire"],
+        "other": ["Tentative de modification de ", ["count"], " commentaires"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire supprimé"],
+        "other": [["count"], " commentaires supprimés"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de suppression de ", ["count"], " commentaire"],
+        "other": ["Tentative de suppression de ", ["count"], " commentaires"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -12857,11 +12897,23 @@
   "c82c2e3732669c2f": "Les fichiers joints peuvent totaliser jusqu’à 10 Mo par message.",
   "b8fa79bd3694a4d5": "Ce fichier ne peut pas être joint. Les images doivent être au format PNG, JPEG, GIF ou WebP.",
   "4ac4425e9c5460e8": "Impossible de charger cet élément.",
-  "bbb158c9f8808458": "Le commentaire n’a pas pu être publié",
+  "0ef3723cf80d8aa9": "Impossible d’enregistrer le commentaire",
   "c0a2d58ea50122a3": "Le gestionnaire de tickets l’a refusé.",
+  "a6ca940483ea8cb2": "Impossible de supprimer le commentaire",
+  "e6e624bd1ca20a98": "Supprimer ce commentaire ?",
+  "39e1686dc3a77742": "Note interne",
+  "142a2a550f7e1106": "modifié",
+  "9a726dafca1759f6": "Répondre",
+  "c8d12cc7e0c3a6f9": "Actions du commentaire",
+  "be53fcb88a74fd09": "Modifier",
+  "dda0b75fc5854fda": "Supprimer",
+  "5c9d185d1bf7a872": "Modifier le commentaire",
+  "bbb158c9f8808458": "Le commentaire n’a pas pu être publié",
+  "844f581f32518746": ["Réponse à ", ["name"]],
+  "3e9d5cc1cd940a27": "un commentaire",
+  "a560d74e5ffb3793": "Écrire une réponse",
   "687d9e0b04e5d23e": "Ajouter un commentaire",
   "c28af7f82321f337": "Laisser un commentaire",
-  "39e1686dc3a77742": "Note interne",
   "bd9638c8c6126488": "Répondre au client",
   "6a66deb361123960": "Publication du commentaire",
   "75a44bdd14d5f8f2": "Commenter",
@@ -14773,7 +14825,6 @@
   ],
   "1968340fef77df87": "Résolue",
   "4100e38c3ee5783a": "Ouverte",
-  "5c9d185d1bf7a872": "Modifier le commentaire",
   "a56008a20d8b5b26": "Charger plus de commentaires",
   "6437de1d2ec3e1ec": "Répondre",
   "e5cfa2ed817ba430": "Répondre à cette conversation",
@@ -15125,7 +15176,6 @@
   "5a1271fb492ed596": "Commentée",
   "d68811ce81b1937b": "En attente",
   "bffbde386696893e": "Impossible d’enregistrer la description",
-  "0ef3723cf80d8aa9": "Impossible d’enregistrer le commentaire",
   "ee7d53813ea9aa39": "Ouvrir le commentaire sur l’hôte",
   "bc8ccbc339c3b31e": [
     [

@@ -5853,6 +5853,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar bearbeitet"],
+        "other": [["count"], " Kommentare bearbeitet"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " Kommentar zu bearbeiten"],
+        "other": ["Versucht, ", ["count"], " Kommentare zu bearbeiten"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar gelöscht"],
+        "other": [["count"], " Kommentare gelöscht"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " Kommentar zu löschen"],
+        "other": ["Versucht, ", ["count"], " Kommentare zu löschen"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",

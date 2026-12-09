@@ -6,10 +6,15 @@ import {
   issueCommentDraftAtom,
 } from "@t3tools/client-runtime/state/issues";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, IssueCommentAudience, IssueRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  IssueComment,
+  IssueCommentAudience,
+  IssueRef,
+} from "@t3tools/contracts";
 import { msg, useGT } from "gt-react";
-import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
-import { useContext, useRef } from "react";
+import { ArrowUpIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { useContext, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { m } from "~/i18n/messages";
@@ -19,6 +24,10 @@ import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { ComposerSurface } from "../chat/ComposerSurface";
+import {
+  PullRequestMarkdownTextarea,
+  type PullRequestCompletionScope,
+} from "../pullRequest/PullRequestMarkdownTextarea";
 import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
 import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
@@ -32,6 +41,10 @@ export function IssueCommentComposer({
   issueUrl,
   blocked,
   audiences,
+  completionScope,
+  inputRef,
+  replyTo,
+  onCancelReply,
 }: {
   environmentId: EnvironmentId;
   reference: IssueRef;
@@ -40,13 +53,18 @@ export function IssueCommentComposer({
   blocked: string | null;
   /** Each comment is an internal note unless the viewer picks a reply to the customer. */
   audiences: boolean;
+  completionScope: PullRequestCompletionScope | null;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** The comment the next post answers, or null for a top-level comment. */
+  replyTo: IssueComment | null;
+  onCancelReply: () => void;
 }) {
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const draftAtom = issueCommentDraftAtom(environmentId, issueUrl);
   const { audience, body, posting: submitting } = useAtomValue(draftAtom);
   const setBody = (body: string) => editIssueCommentDraft(registry, draftAtom, { body });
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = inputRef;
   const comment = useAtomCommand(issueEnvironment.comment, { reportFailure: false });
   const locked = blocked !== null || submitting;
   const speech = useTextFieldSpeech({
@@ -61,6 +79,7 @@ export function IssueCommentComposer({
 
   const submit = async (text: string) => {
     if (blocked !== null) return;
+    const parentId = replyTo?.id;
     const pending = beginIssueCommentPost(registry, draftAtom, text);
     if (pending === null) return;
     const form = textareaRef.current?.form;
@@ -71,8 +90,10 @@ export function IssueCommentComposer({
         ...reference,
         body: pending.body,
         ...(audiences ? { audience: pending.audience } : {}),
+        ...(parentId === undefined ? {} : { parentId }),
       },
     });
+    if (result._tag === "Success" && parentId !== undefined) onCancelReply();
     flushSync(() =>
       finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success"),
     );
@@ -107,7 +128,28 @@ export function IssueCommentComposer({
               submitAfterDictation();
             }}
           >
-            <textarea
+            {replyTo !== null ? (
+              <div className="flex items-center gap-1 px-3.5 pt-2 text-xs text-muted-foreground">
+                <span className="min-w-0 truncate">
+                  {gt`Replying to ${{ name: replyTo.author?.name ?? replyTo.author?.login ?? gt`a comment` }}`}
+                </span>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt`Cancel reply`}
+                  onClick={() => {
+                    onCancelReply();
+                    textareaRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <XIcon aria-hidden className="size-3" />
+                </Button>
+              </div>
+            ) : null}
+            <PullRequestMarkdownTextarea
+              bare
+              completionScope={completionScope}
               ref={textareaRef}
               rows={2}
               className={cn(
@@ -115,15 +157,20 @@ export function IssueCommentComposer({
                 // Two full lines above the audience row; the padding counts against min-height.
                 audiences ? "min-h-[calc(2lh+1rem)]" : "min-h-[2lh]",
               )}
-              aria-label={gt`Add a comment`}
-              placeholder={blocked ?? gt`Leave a comment`}
+              aria-label={replyTo !== null ? gt`Write a reply` : gt`Add a comment`}
+              placeholder={blocked ?? (replyTo !== null ? gt`Write a reply` : gt`Leave a comment`)}
               value={body}
               // Lock while posting because success clears the draft.
               disabled={locked}
               readOnly={speech.freezesEditor}
-              onChange={(event) => setBody(event.target.value)}
+              onValueChange={setBody}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Escape" && replyTo !== null && body.length === 0) {
+                  event.preventDefault();
+                  onCancelReply();
+                  return;
+                }
                 if (
                   event.key === "Enter" &&
                   (event.metaKey || event.ctrlKey) &&

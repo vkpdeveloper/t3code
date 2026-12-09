@@ -171,6 +171,12 @@ export const IssueComment = Schema.Struct({
   reactions: Schema.optional(Schema.Array(IssueReaction)),
   /** Hidden from the customer: a Jira Service Management internal note. */
   internal: Schema.optional(Schema.Boolean),
+  /** The top-level comment this one answers, where the tracker threads replies. */
+  parentId: Schema.optional(TrimmedNonEmptyString),
+  /** When the comment was last rewritten, if it ever was. */
+  editedAt: Schema.optional(IsoDateTime),
+  /** The signed-in account may rewrite or delete this comment. */
+  viewerCanEdit: Schema.optional(Schema.Boolean),
 });
 export type IssueComment = typeof IssueComment.Type;
 
@@ -252,6 +258,10 @@ export const IssueCapabilities = Schema.Struct({
   search: Schema.Boolean,
   /** Some issues keep internal notes apart from customer replies; see `commentAudiences`. */
   internalComments: Schema.optional(Schema.Boolean),
+  /** A comment can answer a top-level comment, one level deep. */
+  commentReplies: Schema.optional(Schema.Boolean),
+  /** `@login` of an assignee candidate in a comment or body mentions them. */
+  mentions: Schema.optional(Schema.Boolean),
 });
 export type IssueCapabilities = typeof IssueCapabilities.Type;
 
@@ -423,8 +433,24 @@ export const IssueCommentInput = Schema.Struct({
   body: CommentBody,
   /** Internal unless public where the detail has `commentAudiences`; internal is refused elsewhere. */
   audience: Schema.optional(IssueCommentAudience),
+  /** A top-level comment to answer; only where `capabilities.commentReplies`. */
+  parentId: Schema.optional(TrimmedNonEmptyString),
 });
 export type IssueCommentInput = typeof IssueCommentInput.Type;
+
+/** Rewrites a comment the detail marked `viewerCanEdit`. */
+export const IssueCommentUpdateInput = Schema.Struct({
+  ...IssueRef.fields,
+  commentId: TrimmedNonEmptyString,
+  body: CommentBody,
+});
+export type IssueCommentUpdateInput = typeof IssueCommentUpdateInput.Type;
+
+export const IssueCommentDeleteInput = Schema.Struct({
+  ...IssueRef.fields,
+  commentId: TrimmedNonEmptyString,
+});
+export type IssueCommentDeleteInput = typeof IssueCommentDeleteInput.Type;
 
 /**
  * Rewrites the issue's own fields. Every field is optional and only the present ones are

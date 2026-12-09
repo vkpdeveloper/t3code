@@ -20,7 +20,12 @@ import type {
   TrackerIssueSummary,
 } from "@t3tools/source-control-core/server/IssueTracker";
 
-import { markdownToPlaneHtml, planeAssetIds, planeHtmlToMarkdown } from "./html.ts";
+import {
+  markdownToPlaneHtml,
+  planeAssetIds,
+  planeHtmlToMarkdown,
+  type PlaneMentionable,
+} from "./html.ts";
 import * as PlaneApi from "./PlaneApi.ts";
 
 const DESCRIPTOR: StandaloneIssueTrackerDescriptor = {
@@ -53,6 +58,8 @@ const CAPABILITIES: IssueCapabilities = {
   create: true,
   edit: true,
   comment: true,
+  commentReplies: true,
+  mentions: true,
   labels: true,
   assignees: true,
   reactions: false,
@@ -168,18 +175,41 @@ function toSummary(
   };
 }
 
-function toComment(
-  comment: PlaneApi.PlaneComment,
-  url: string,
-  signedUrls: ReadonlyMap<string, string>,
-): IssueComment {
-  return {
-    id: comment.id,
-    author: actorOf(comment.actor),
-    body: planeHtmlToMarkdown(comment.comment_html ?? "", signedUrls),
-    createdAt: comment.created_at,
-    url,
-  };
+/** Members by the display name a mention shows; one without a display name cannot be mentioned. */
+const mentionable = (members: ReadonlyArray<PlaneApi.PlaneMember>): PlaneMentionable[] =>
+  members.flatMap((member) => {
+    const handle = member.display_name?.trim();
+    return handle ? [{ id: member.id, handle }] : [];
+  });
+
+interface CommentContext {
+  readonly url: string;
+  readonly signedUrls: ReadonlyMap<string, string>;
+  readonly people: ReadonlyArray<PlaneMentionable>;
+  readonly viewerId: string | null;
+}
+
+/** A moderator's hidden comment still comes back with its body, so it is left out. */
+function toComments(
+  comments: ReadonlyArray<PlaneApi.PlaneComment>,
+  context: CommentContext,
+): IssueComment[] {
+  return comments.flatMap((comment): IssueComment[] => {
+    if (comment.hidden_at != null) return [];
+    const authorId = comment.actor?.id ?? null;
+    return [
+      {
+        id: comment.id,
+        author: actorOf(comment.actor),
+        body: planeHtmlToMarkdown(comment.comment_html ?? "", context.signedUrls, context.people),
+        createdAt: comment.created_at,
+        url: context.url,
+        ...(comment.parent_id == null ? {} : { parentId: comment.parent_id }),
+        ...(comment.edited_at == null ? {} : { editedAt: comment.edited_at }),
+        viewerCanEdit: authorId !== null && authorId === context.viewerId,
+      },
+    ];
+  });
 }
 
 /** Plane records each change as its own activity, naming states, labels and people. */
@@ -277,6 +307,13 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
           ),
         { concurrency: ASSET_CONCURRENCY },
       ).pipe(Effect.map((pairs) => new Map(pairs.flat())));
+
+    /** Without the member list a write keeps `@name` as text rather than failing. */
+    const mentionablePeople = (project: string) =>
+      plane.members(project).pipe(
+        Effect.map(({ members }) => mentionable(members)),
+        Effect.orElseSucceed((): PlaneMentionable[] => []),
+      );
 
     const memberIds = Effect.fn("PlaneIssueTracker.memberIds")(function* (
       operation: string,
@@ -391,7 +428,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
         const [workspace, item] = yield* Effect.all([plane.workspace, plane.getWorkItem(key)], {
           concurrency: 2,
         });
-        const [states, page, activities, attachments, me, people] = yield* Effect.all(
+        const [states, page, activities, attachments, me, people_] = yield* Effect.all(
           [
             plane.states(project),
             plane.comments({ project, id: item.id, limit: COMMENTS_PAGE }),
@@ -408,7 +445,14 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
           ...page.items.flatMap((comment) => planeAssetIds(comment.comment_html ?? "")),
           ...attachments.map((attachment) => attachment.id),
         ]);
-        const summary = toSummary(item, workspace, page.items.length);
+        const people = mentionable(people_.members);
+        const comments = toComments(page.items, {
+          url: issueUrl(workspace, key),
+          signedUrls,
+          people,
+          viewerId: me?.id ?? null,
+        });
+        const summary = toSummary(item, workspace, comments.length);
         const files = attachments.flatMap((attachment): IssueAttachment[] => {
           const url = signedUrls.get(attachment.id);
           return url === undefined
@@ -424,12 +468,12 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
         });
         return {
           ...summary,
-          author: actorOf(people.members.find((member) => member.id === item.created_by_id)),
-          body: planeHtmlToMarkdown(html, signedUrls),
+          author: actorOf(people_.members.find((member) => member.id === item.created_by_id)),
+          body: planeHtmlToMarkdown(html, signedUrls, people),
           viewer: me === null ? null : toActor(me).login,
           viewerPermissions: EVERYTHING,
           states: workflowOrder(states).map(toState),
-          comments: page.items.map((comment) => toComment(comment, summary.url, signedUrls)),
+          comments,
           commentsCursor: page.nextCursor,
           events: toEvents(activities, states),
           linkedPullRequests: [],
@@ -440,7 +484,15 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
       getComments: Effect.fn("PlaneIssueTracker.getComments")(function* (input) {
         const key = yield* requireKey("getComments", input.key);
         const project = key.slice(0, key.lastIndexOf("-"));
-        const [workspace, item] = yield* Effect.all([plane.workspace, plane.getWorkItem(key)]);
+        const [workspace, item, me, members] = yield* Effect.all(
+          [
+            plane.workspace,
+            plane.getWorkItem(key),
+            plane.me().pipe(Effect.orElseSucceed(() => null)),
+            plane.members(project).pipe(Effect.orElseSucceed(() => ({ members: [] }))),
+          ],
+          { concurrency: 4 },
+        );
         const page = yield* plane.comments({
           project,
           id: item.id,
@@ -451,23 +503,27 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
           page.items.flatMap((comment) => planeAssetIds(comment.comment_html ?? "")),
         );
         return {
-          comments: page.items.map((comment) =>
-            toComment(comment, issueUrl(workspace, key), signedUrls),
-          ),
+          comments: toComments(page.items, {
+            url: issueUrl(workspace, key),
+            signedUrls,
+            people: mentionable(members.members),
+            viewerId: me?.id ?? null,
+          }),
           nextCursor: page.nextCursor,
         };
       }),
 
       create: Effect.fn("PlaneIssueTracker.create")(function* (input) {
         const project = projectKey(input.scope);
-        const [workspace, labels, assignees] = yield* Effect.all([
+        const [workspace, labels, assignees, people] = yield* Effect.all([
           plane.workspace,
           labelIds("create", project, input.labels),
           memberIds("create", project, input.assignees),
+          mentionablePeople(project),
         ]);
         const created = yield* plane.createWorkItem(project, {
           name: input.title,
-          description_html: markdownToPlaneHtml(input.body),
+          description_html: markdownToPlaneHtml(input.body, people),
           ...(labels.length === 0 ? {} : { label_ids: labels }),
           ...(assignees.length === 0 ? {} : { assignee_ids: assignees }),
         });
@@ -477,22 +533,43 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, PlaneApi.Plan
 
       comment: Effect.fn("PlaneIssueTracker.comment")(function* (input) {
         const { project, item } = yield* requireProjectItem("comment", input);
-        yield* plane.addComment(project, item.id, markdownToPlaneHtml(input.body));
+        const people = yield* mentionablePeople(project);
+        yield* plane.addComment(project, item.id, {
+          html: markdownToPlaneHtml(input.body, people),
+          parentId: input.parentId,
+        });
+      }),
+
+      updateComment: Effect.fn("PlaneIssueTracker.updateComment")(function* (input) {
+        const { project, item } = yield* requireProjectItem("updateComment", input);
+        const people = yield* mentionablePeople(project);
+        yield* plane.updateComment(
+          project,
+          item.id,
+          input.commentId,
+          markdownToPlaneHtml(input.body, people),
+        );
+      }),
+
+      deleteComment: Effect.fn("PlaneIssueTracker.deleteComment")(function* (input) {
+        const { project, item } = yield* requireProjectItem("deleteComment", input);
+        yield* plane.deleteComment(project, item.id, input.commentId);
       }),
 
       update: Effect.fn("PlaneIssueTracker.update")(function* (input) {
         const { project, item } = yield* requireProjectItem("update", input);
-        const [labels, assignees] = yield* Effect.all([
+        const [labels, assignees, people] = yield* Effect.all([
           input.labels === undefined ? Effect.undefined : labelIds("update", project, input.labels),
           input.assignees === undefined
             ? Effect.undefined
             : memberIds("update", project, input.assignees),
+          input.body === undefined ? Effect.succeed([]) : mentionablePeople(project),
         ]);
         yield* plane.updateWorkItem(project, item.id, {
           ...(input.title === undefined ? {} : { name: input.title }),
           ...(input.body === undefined
             ? {}
-            : { description_html: markdownToPlaneHtml(input.body) }),
+            : { description_html: markdownToPlaneHtml(input.body, people) }),
           ...(labels === undefined ? {} : { label_ids: labels }),
           ...(assignees === undefined ? {} : { assignee_ids: assignees }),
         });

@@ -23,7 +23,6 @@ import type {
   IssueLabelCandidate,
   IssueLinkedPullRequest,
   IssueListEntry,
-  IssueReaction,
   IssueRef,
   PullRequestRef,
   ScopedThreadRef,
@@ -55,7 +54,6 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
-import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -65,7 +63,6 @@ import { PullRequestMetaRow, PullRequestSection } from "../pullRequest/PullReque
 import { holdScrollTop } from "../pullRequest/holdLinkedNodeInView";
 import { toastManager } from "../ui/toast";
 import { PullRequestCandidatePicker } from "../pullRequest/PullRequestCandidatePicker";
-import { PullRequestCommentBody } from "../pullRequest/PullRequestCommentBody";
 import { PullRequestDetailTitleRow } from "../pullRequest/PullRequestDetailLayout";
 import { PullRequestEditButton } from "../pullRequest/PullRequestEditButton";
 import {
@@ -73,6 +70,7 @@ import {
   PullRequestMarkdownPanelContext,
 } from "../pullRequest/PullRequestMarkdown";
 import { PullRequestMarkdownEditor } from "../pullRequest/PullRequestMarkdownEditor";
+import type { PullRequestCompletionScope } from "../pullRequest/PullRequestMarkdownTextarea";
 import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
 import { pullRequestLabelColor } from "../pullRequest/pullRequestList.logic";
 import {
@@ -81,12 +79,12 @@ import {
   PullRequestMetaLine,
   PullRequestStateGlyph,
 } from "../pullRequest/pullRequestPresentation";
+import { IssueCommentCard, IssueReactionBar } from "./IssueCommentCard";
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { IssueDetailGhost } from "./IssueDetailGhost";
 import { IssueStartThreadMenu } from "./IssueStartThreadMenu";
 import { IssueThreadLinks } from "./IssueThreadLinks";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
-import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import {
   IssuePriorityLabel,
@@ -94,40 +92,6 @@ import {
   issueTrackerPresentation,
   issueStatePresentation,
 } from "./issuePresentation";
-
-function IssueReactionBar({
-  reactions,
-  canReact,
-  subjectId,
-  environmentId,
-  reference,
-}: {
-  reactions: ReadonlyArray<IssueReaction>;
-  canReact: boolean;
-  subjectId?: string | undefined;
-  environmentId: EnvironmentId;
-  reference: IssueRef;
-}) {
-  const react = useAtomCommand(issueEnvironment.react, { reportFailure: false });
-  return (
-    <ReactionBar
-      reactions={reactions}
-      canReact={canReact}
-      onReact={async (content, reacted) => {
-        const result = await react({
-          environmentId,
-          input: {
-            ...reference,
-            ...(subjectId === undefined ? {} : { subjectId }),
-            content,
-            reacted,
-          },
-        });
-        return result._tag !== "Failure";
-      }}
-    />
-  );
-}
 
 function IssueLabelPicker({
   environmentId,
@@ -488,6 +452,8 @@ export function IssueDetailPanel({
   const [titleDraft, setTitleDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [changingState, setChangingState] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ url: string; comment: IssueComment } | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const listPanelRef = useContext(PullRequestMarkdownPanelContext);
   const panelRef = threadRef ?? listPanelRef;
   const scrollKey =
@@ -530,8 +496,22 @@ export function IssueDetailPanel({
     return <IssueDetailGhost seed={listEntry} />;
   }
 
+  // A reply sits under its parent; one whose parent is not loaded stays in the timeline.
+  const loadedIds = new Set(comments.map((c) => c.id));
+  const repliesByParent = new Map<string, IssueComment[]>();
+  const topLevel: IssueComment[] = [];
+  for (const c of comments) {
+    if (c.parentId === undefined || !loadedIds.has(c.parentId)) {
+      topLevel.push(c);
+      continue;
+    }
+    repliesByParent.set(c.parentId, [...(repliesByParent.get(c.parentId) ?? []), c]);
+  }
+  for (const replies of repliesByParent.values()) {
+    replies.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  }
   const timeline: ReadonlyArray<TimelineItem> = [
-    ...comments.map((c): TimelineItem => ({ kind: "comment", at: c.createdAt, comment: c })),
+    ...topLevel.map((c): TimelineItem => ({ kind: "comment", at: c.createdAt, comment: c })),
     ...detail.events.map((e): TimelineItem => ({ kind: "event", at: e.createdAt, event: e })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
@@ -543,6 +523,23 @@ export function IssueDetailPanel({
   const canAssign = access.assignees;
   const canReact = access.react;
   const otherStates = access.states;
+  const completionScope: PullRequestCompletionScope | null =
+    detail.capabilities.mentions === true
+      ? {
+          environmentId,
+          projectId: reference.projectId,
+          support: { mentions: true },
+          issue: reference,
+        }
+      : null;
+  const replyTarget =
+    replyTo !== null && replyTo.url === detail.url && loadedIds.has(replyTo.comment.id)
+      ? replyTo.comment
+      : null;
+  const startReply = (comment: IssueComment) => {
+    flushSync(() => setReplyTo({ url: detail.url, comment }));
+    composerInputRef.current?.focus();
+  };
   const tracker = issueTrackerPresentation(detail.tracker);
   const currentState = issueStatePresentation(detail.state);
   const dayRange = issueDayRange(detail.startDate, detail.dueDate);
@@ -932,7 +929,7 @@ export function IssueDetailPanel({
                 environmentId={environmentId}
                 threadRef={threadRef}
                 label={gt`Description`}
-                completionScope={null}
+                completionScope={completionScope}
                 saving={saving}
                 allowEmpty
                 onSave={(next) => void save({ body: next })}
@@ -1044,58 +1041,26 @@ export function IssueDetailPanel({
             ) : null}
             {timeline.map((item) =>
               item.kind === "comment" ? (
-                <article
+                <IssueCommentCard
                   key={`c:${item.comment.id}`}
-                  className={cn(
-                    "flex flex-col gap-2 rounded-lg border border-border/60 p-3",
-                    item.comment.internal && "border-warning/32 bg-warning-surface",
-                  )}
-                >
-                  <h3>
-                    <PullRequestMetaLine className="text-xs text-muted-foreground">
-                      <PullRequestActorLabel actor={item.comment.author} />
-                      {item.comment.internal ? (
-                        <Badge size="sm" variant="warning">
-                          {gt`Internal note`}
-                        </Badge>
-                      ) : null}
-                      {item.comment.url ? (
-                        <InlineButton
-                          tone="muted"
-                          render={
-                            <a href={item.comment.url} target="_blank" rel="noopener noreferrer" />
-                          }
-                          onClick={(event) => {
-                            event.preventDefault();
-                            void openLink(item.comment.url!, { event }).catch(console.error);
-                          }}
-                        >
-                          {formatRelativeTimeLabel(item.comment.createdAt, undefined, messages)}
-                        </InlineButton>
-                      ) : (
-                        <span>
-                          {formatRelativeTimeLabel(item.comment.createdAt, undefined, messages)}
-                        </span>
-                      )}
-                    </PullRequestMetaLine>
-                  </h3>
-                  <PullRequestCommentBody
-                    expandedKey={`${scrollKey}:${item.comment.id}`}
-                    text={item.comment.body}
-                    cwd={cwd}
-                    environmentId={environmentId}
-                    threadRef={threadRef}
-                  />
-                  {item.comment.reactions !== undefined ? (
-                    <IssueReactionBar
-                      reactions={item.comment.reactions}
-                      canReact={canReact}
-                      subjectId={item.comment.id}
-                      environmentId={environmentId}
-                      reference={reference}
-                    />
-                  ) : null}
-                </article>
+                  comment={item.comment}
+                  replies={repliesByParent.get(item.comment.id)}
+                  environmentId={environmentId}
+                  reference={reference}
+                  cwd={cwd}
+                  threadRef={threadRef ?? null}
+                  expandedKey={`${scrollKey}:${item.comment.id}`}
+                  canWrite={canComment}
+                  completionScope={completionScope}
+                  canReact={canReact}
+                  onReply={
+                    canComment &&
+                    detail.capabilities.commentReplies === true &&
+                    item.comment.parentId === undefined
+                      ? startReply
+                      : undefined
+                  }
+                />
               ) : (
                 <PullRequestMetaLine
                   key={`e:${item.event.id}`}
@@ -1122,6 +1087,10 @@ export function IssueDetailPanel({
           issueUrl={detail.url}
           blocked={canComment ? null : (blocked ?? gt`You cannot comment here.`)}
           audiences={detail.commentAudiences === true}
+          completionScope={completionScope}
+          inputRef={composerInputRef}
+          replyTo={replyTarget}
+          onCancelReply={() => setReplyTo(null)}
         />
       ) : null}
     </div>

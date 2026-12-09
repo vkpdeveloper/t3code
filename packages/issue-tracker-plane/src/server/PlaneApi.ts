@@ -88,6 +88,10 @@ const Comment = Schema.Struct({
   comment_html: Nullable(Schema.String),
   actor: Nullable(Member),
   created_at: Schema.String,
+  parent_id: Nullable(Schema.String),
+  edited_at: Nullable(Schema.String),
+  /** Set when a moderator hid the comment; the API still returns its body. */
+  hidden_at: Nullable(Schema.String),
 });
 export type PlaneComment = typeof Comment.Type;
 
@@ -272,7 +276,19 @@ export class PlaneApi extends Context.Service<
     readonly addComment: (
       project: string,
       id: string,
+      comment: { readonly html: string; readonly parentId?: string | undefined },
+    ) => Effect.Effect<void, IssueTrackerError>;
+    /** Plane answers 404 for a comment on another work item, which proves ownership. */
+    readonly updateComment: (
+      project: string,
+      id: string,
+      commentId: string,
       html: string,
+    ) => Effect.Effect<void, IssueTrackerError>;
+    readonly deleteComment: (
+      project: string,
+      id: string,
+      commentId: string,
     ) => Effect.Effect<void, IssueTrackerError>;
   }
 >()("@t3tools/issue-tracker-plane/server/PlaneApi") {}
@@ -333,7 +349,7 @@ export const make = Effect.gen(function* () {
     operation: string,
     schema: S,
     request: {
-      readonly method: "GET" | "POST" | "PATCH";
+      readonly method: "GET" | "POST" | "PATCH" | "DELETE";
       /** Under `/api/<version>/workspaces/<slug>`, unless `absolute`. */
       readonly path: string;
       readonly absolute?: boolean;
@@ -490,11 +506,30 @@ export const make = Effect.gen(function* () {
       body,
     }).pipe(Effect.asVoid);
 
-  const addComment: PlaneApi["Service"]["addComment"] = (identifier, id, html) =>
+  const addComment: PlaneApi["Service"]["addComment"] = (identifier, id, comment) =>
     send("addComment", Schema.Unknown, {
       method: "POST",
       path: `${item(identifier, id)}/comments/`,
+      body: {
+        comment_html: comment.html,
+        ...(comment.parentId === undefined ? {} : { parent_id: comment.parentId }),
+      },
+    }).pipe(Effect.asVoid);
+
+  const commentPath = (identifier: string, id: string, commentId: string) =>
+    `${item(identifier, id)}/comments/${encodeURIComponent(commentId)}/`;
+
+  const updateComment: PlaneApi["Service"]["updateComment"] = (identifier, id, commentId, html) =>
+    send("updateComment", Schema.Unknown, {
+      method: "PATCH",
+      path: commentPath(identifier, id, commentId),
       body: { comment_html: html },
+    }).pipe(Effect.asVoid);
+
+  const deleteComment: PlaneApi["Service"]["deleteComment"] = (identifier, id, commentId) =>
+    send("deleteComment", Schema.Unknown, {
+      method: "DELETE",
+      path: commentPath(identifier, id, commentId),
     }).pipe(Effect.asVoid);
 
   return PlaneApi.of({
@@ -513,5 +548,7 @@ export const make = Effect.gen(function* () {
     createWorkItem,
     updateWorkItem,
     addComment,
+    updateComment,
+    deleteComment,
   });
 });

@@ -222,6 +222,8 @@ const make = Effect.gen(function* () {
             body: comment.body,
             createdAt: comment.createdAt,
             ...(comment.internal === true ? { internal: true } : {}),
+            ...(comment.parentId === undefined ? {} : { replyTo: comment.parentId }),
+            ...(comment.viewerCanEdit === true ? { yours: true } : {}),
           })),
           commentsTruncated: detail.commentsCursor !== null || detail.commentsUnavailable === true,
           linkedPullRequests: detail.linkedPullRequests.map((pullRequest) => ({
@@ -263,7 +265,30 @@ const make = Effect.gen(function* () {
     comment_on_issue: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const target = yield* resolveTarget(input);
-        yield* issues.comment({ ...refOf(target), body: input.body, audience: input.audience });
+        yield* issues.comment({
+          ...refOf(target),
+          body: input.body,
+          audience: input.audience,
+          parentId: input.replyTo,
+        });
+        return identityOf(target);
+      }),
+    ),
+    edit_issue_comment: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const target = yield* resolveTarget(input);
+        yield* issues.updateComment({
+          ...refOf(target),
+          commentId: input.commentId,
+          body: input.body,
+        });
+        return identityOf(target);
+      }),
+    ),
+    delete_issue_comment: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const target = yield* resolveTarget(input);
+        yield* issues.deleteComment({ ...refOf(target), commentId: input.commentId });
         return identityOf(target);
       }),
     ),

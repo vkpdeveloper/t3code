@@ -1211,6 +1211,46 @@
       }
     ]
   ],
+  "d31f0d2c7884700f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar bearbeitet"],
+        "other": [["count"], " Kommentare bearbeitet"]
+      }
+    ]
+  ],
+  "7a220387e54cd1ab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " Kommentar zu bearbeiten"],
+        "other": ["Versucht, ", ["count"], " Kommentare zu bearbeiten"]
+      }
+    ]
+  ],
+  "9a1ec7a95345d144": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar gelöscht"],
+        "other": [["count"], " Kommentare gelöscht"]
+      }
+    ]
+  ],
+  "c116a665a0684583": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " Kommentar zu löschen"],
+        "other": ["Versucht, ", ["count"], " Kommentare zu löschen"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -12912,11 +12952,23 @@
   "c82c2e3732669c2f": "Angehängte Dateien dürfen insgesamt bis zu 10 MB pro Nachricht groß sein.",
   "b8fa79bd3694a4d5": "Diese Datei kann nicht angehängt werden. Bilder müssen PNG, JPEG, GIF oder WebP sein.",
   "4ac4425e9c5460e8": "Dieses Element konnte nicht geladen werden.",
-  "bbb158c9f8808458": "Der Kommentar konnte nicht gepostet werden",
+  "0ef3723cf80d8aa9": "Der Kommentar konnte nicht gespeichert werden",
   "c0a2d58ea50122a3": "Der Tracker hat es abgelehnt.",
+  "a6ca940483ea8cb2": "Der Kommentar konnte nicht gelöscht werden",
+  "e6e624bd1ca20a98": "Diesen Kommentar löschen?",
+  "39e1686dc3a77742": "Interne Notiz",
+  "142a2a550f7e1106": "bearbeitet",
+  "9a726dafca1759f6": "Antworten",
+  "c8d12cc7e0c3a6f9": "Kommentaraktionen",
+  "be53fcb88a74fd09": "Bearbeiten",
+  "dda0b75fc5854fda": "Löschen",
+  "5c9d185d1bf7a872": "Kommentar bearbeiten",
+  "bbb158c9f8808458": "Der Kommentar konnte nicht gepostet werden",
+  "844f581f32518746": ["Antwort an ", ["name"]],
+  "3e9d5cc1cd940a27": "einen Kommentar",
+  "a560d74e5ffb3793": "Antwort schreiben",
   "687d9e0b04e5d23e": "Kommentar hinzufügen",
   "c28af7f82321f337": "Kommentar hinterlassen",
-  "39e1686dc3a77742": "Interne Notiz",
   "bd9638c8c6126488": "Dem Kunden antworten",
   "6a66deb361123960": "Kommentar wird gepostet",
   "75a44bdd14d5f8f2": "Kommentieren",
@@ -14786,7 +14838,6 @@
   ],
   "1968340fef77df87": "Aufgelöst",
   "4100e38c3ee5783a": "Offen",
-  "5c9d185d1bf7a872": "Kommentar bearbeiten",
   "a56008a20d8b5b26": "Weitere Kommentare laden",
   "6437de1d2ec3e1ec": "Antwort",
   "e5cfa2ed817ba430": "Auf diese Unterhaltung antworten",
@@ -15132,7 +15183,6 @@
   "5a1271fb492ed596": "Kommentiert",
   "d68811ce81b1937b": "Ausstehend",
   "bffbde386696893e": "Die Beschreibung konnte nicht gespeichert werden",
-  "0ef3723cf80d8aa9": "Der Kommentar konnte nicht gespeichert werden",
   "ee7d53813ea9aa39": "Kommentar auf dem Host öffnen",
   "bc8ccbc339c3b31e": [
     [

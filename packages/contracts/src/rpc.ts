@@ -220,7 +220,9 @@ import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance
 import {
   IssueCandidates,
   IssueCandidatesInput,
+  IssueCommentDeleteInput,
   IssueCommentInput,
+  IssueCommentUpdateInput,
   IssueCommentsPage,
   IssueCommentsPageInput,
   IssueCreateInput,
@@ -752,6 +754,8 @@ export const WS_METHODS = {
   issuesCandidates: "issues.candidates",
   issuesCreate: "issues.create",
   issuesComment: "issues.comment",
+  issuesUpdateComment: "issues.updateComment",
+  issuesDeleteComment: "issues.deleteComment",
   issuesUpdate: "issues.update",
   issuesSetState: "issues.setState",
   issuesReact: "issues.react",
@@ -1618,6 +1622,18 @@ const WsIssuesCreateRpc = Rpc.make(WS_METHODS.issuesCreate, {
 
 const WsIssuesCommentRpc = Rpc.make(WS_METHODS.issuesComment, {
   payload: IssueCommentInput,
+  success: Schema.Void,
+  error: IssueRpcError,
+});
+
+const WsIssuesUpdateCommentRpc = Rpc.make(WS_METHODS.issuesUpdateComment, {
+  payload: IssueCommentUpdateInput,
+  success: Schema.Void,
+  error: IssueRpcError,
+});
+
+const WsIssuesDeleteCommentRpc = Rpc.make(WS_METHODS.issuesDeleteComment, {
+  payload: IssueCommentDeleteInput,
   success: Schema.Void,
   error: IssueRpcError,
 });
@@ -2705,6 +2721,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssuesLinkedThreadsRpc,
   WsIssuesCreateRpc,
   WsIssuesCommentRpc,
+  WsIssuesUpdateCommentRpc,
+  WsIssuesDeleteCommentRpc,
   WsIssuesUpdateRpc,
   WsIssuesSetStateRpc,
   WsIssuesReactRpc,
