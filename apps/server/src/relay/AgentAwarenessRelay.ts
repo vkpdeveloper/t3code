@@ -901,7 +901,7 @@ export const make = Effect.gen(function* () {
   });
 
   // Untraced: it runs inside publishThreadUnsafe's span. The reply is read only for a finished
-  // unattended run, the one case that shows it.
+  // run that alerts with it: the user's own, or an unattended one that replied.
   const readBotAwareness = Effect.fnUntraced(function* (thread: AgentAwarenessThread) {
     if (Option.isNone(bots)) return null;
     const bot = yield* bots.value.findByThreadId(thread.id).pipe(Effect.orElseSucceed(() => null));
@@ -911,7 +911,8 @@ export const make = Effect.gen(function* () {
       runId == null ? undefined : bot.recentRuns.find((run) => run.runId === runId)?.outcome;
     const reply =
       runId != null &&
-      (unattended === "running" || unattended === "replied") &&
+      !bot.muted &&
+      (unattended === undefined || unattended === "running" || unattended === "replied") &&
       (thread.activityRunStatus ?? thread.status) === "completed"
         ? yield* threads
             .getThreadRecords(thread.id, ["messages"], {
