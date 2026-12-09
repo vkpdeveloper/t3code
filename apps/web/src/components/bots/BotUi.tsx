@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botUiIndexPath, readBotUiAction } from "@t3tools/client-runtime/bots";
 import { deriveWorkspaceMutationId } from "@t3tools/client-runtime/state/threads";
 import type { AssetResource, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
@@ -14,7 +15,6 @@ import { useQuietThreadVisibleTurnItems } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
-import { readBotUiAction } from "./botUiAction";
 
 const WorkspaceBrowserPreview = lazy(() =>
   import("../files/FilePreviewPanel").then((module) => ({
@@ -34,8 +34,6 @@ const openBotUiAtom = Atom.make<string | null>(null).pipe(
 const botUiRemovalsAtom = Atom.make(0).pipe(Atom.keepAlive, Atom.withLabel("web-bot-ui-removals"));
 
 const botKey = (entry: EnvironmentBot) => `${entry.environmentId}:${entry.bot.id}`;
-const botUiPath = (entry: EnvironmentBot) =>
-  `${entry.bot.folder.replace(/[\\/]+$/, "")}/ui/index.html`;
 
 /**
  * The bot's page, `ui/index.html` in its folder, served through the same signed preview grant as
@@ -51,7 +49,7 @@ function useBotUi(entry: EnvironmentBot) {
     _tag: "workspace-file",
     threadId: entry.bot.threadId,
     // The path the preview below mints with, so both share one URL.
-    path: botUiPath(entry),
+    path: botUiIndexPath(entry.bot),
   };
   const url = useAssetUrlState(entry.environmentId, resource, revision);
   return { threadRef, revision, available: url._tag === "Success" };
@@ -138,7 +136,7 @@ function BotUiFrame({
           environmentId={entry.environmentId}
           threadRef={threadRef}
           draft={false}
-          absolutePath={botUiPath(entry)}
+          absolutePath={botUiIndexPath(entry.bot)}
           workspaceRoot={entry.bot.folder}
           title={gt`${{ name: entry.bot.name }} UI`}
           workspaceMutationId={revision}

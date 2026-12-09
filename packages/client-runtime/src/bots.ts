@@ -4,6 +4,7 @@ import {
   BUILT_IN_BOT_PET_IDS,
   isBuiltInBotPetId,
   type Bot,
+  BOT_UI_ACTION_DATA_MAX_CHARS,
   BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   type BotArtifactEntry,
   type BotPetBaseState,
@@ -15,8 +16,11 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type RunId,
+  BotUiActionInput,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import {
@@ -382,4 +386,30 @@ export function resolveBotPetSheets(
     states: BOT_PET_BASE_STATES,
     learned: overlay?.states ?? [],
   };
+}
+
+/** The bot's own page, `ui/index.html` in its folder. */
+export const botUiIndexPath = (bot: Pick<Bot, "folder">) =>
+  `${bot.folder.replace(/[\\/]+$/u, "")}/ui/index.html`;
+
+/** What a bot's page posts to wake the bot: `{ type: "t3-bot-action", action, data? }`. */
+const BotUiActionMessage = Schema.Struct({
+  type: Schema.Literal("t3-bot-action"),
+  action: BotUiActionInput.fields.action,
+  data: BotUiActionInput.fields.data,
+});
+const decodeBotUiActionMessage = Schema.decodeUnknownOption(BotUiActionMessage);
+
+/**
+ * The action a page message asks for, or null for any other message. The page is agent-written,
+ * so anything off-shape or over the size cap is dropped here; the server checks again.
+ */
+export function readBotUiAction(
+  message: unknown,
+): Pick<BotUiActionInput, "action" | "data"> | null {
+  const decoded = Option.getOrNull(decodeBotUiActionMessage(message));
+  if (decoded === null) return null;
+  if (decoded.data === undefined) return { action: decoded.action };
+  if (JSON.stringify(decoded.data, null, 2).length > BOT_UI_ACTION_DATA_MAX_CHARS) return null;
+  return { action: decoded.action, data: decoded.data };
 }
