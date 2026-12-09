@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botHiddenRunIds, isHiddenBotTurnItem } from "@t3tools/client-runtime/bots";
+import { botHiddenRunIds, visibleBotTurnItems } from "@t3tools/client-runtime/bots";
 import {
   buildThreadFeed,
   createThreadFeedCache,
@@ -46,17 +46,17 @@ export function useSelectedThreadFeed() {
   const turnItems = useSelectedThreadFeedTurnItems(
     AsyncResult.isSuccess(preferences) && preferences.value.toolCallVisibility === "zen",
   );
-  // In a bot's chat, routine prompts and the runs it kept quiet stay out of view.
+  // In a bot's chat, routine prompts and the runs it kept quiet stay out of view; a bot
+  // maker's chat opens on its first question.
   const bot = useBotForThread(
     selectedThread === null
       ? null
       : { environmentId: selectedThread.environmentId, threadId: selectedThread.id },
   );
-  const hiddenRunIds = bot === null ? null : botHiddenRunIds(bot.bot);
-  const visibleTurnItems =
-    hiddenRunIds === null
-      ? turnItems
-      : turnItems.filter(({ item }) => !isHiddenBotTurnItem(item, hiddenRunIds));
+  const visibleTurnItems = visibleBotTurnItems(
+    turnItems,
+    bot === null ? null : botHiddenRunIds(bot.bot),
+  );
   const acknowledgedMessages = useAtomValue(acknowledgedThreadMessagesAtom);
   const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const threadKey = selectedThread

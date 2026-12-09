@@ -1,4 +1,4 @@
-import { isHiddenBotTurnItem } from "@t3tools/client-runtime/bots";
+import { visibleBotTurnItems } from "@t3tools/client-runtime/bots";
 import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { type ComponentProps, useLayoutEffect } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
@@ -40,10 +40,7 @@ export function ThreadTimeline({
   botHiddenRunIds?: ReadonlySet<RunId>;
 }) {
   const allTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
-  const visibleTurnItems =
-    botHiddenRunIds === undefined
-      ? allTurnItems
-      : allTurnItems.filter(({ item }) => !isHiddenBotTurnItem(item, botHiddenRunIds));
+  const visibleTurnItems = visibleBotTurnItems(allTurnItems, botHiddenRunIds ?? null);
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
     activeThreadKey,

@@ -274,6 +274,8 @@ const BOT_UI_ACTION_MAX_LENGTH = 100;
 export const BOT_UI_ACTION_DATA_MAX_CHARS = 4_000;
 /** Message ids of UI action prompts, which clients hide like routine prompts. */
 export const BOT_UI_ACTION_MESSAGE_ID_PREFIX = "bot-ui:";
+/** The message id of a bot maker's opening brief, which clients hide: the model reads it. */
+export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
 
 /** A press in the bot's own page (`ui/index.html`), delivered to the bot as an unattended run. */
 export const BotUiActionInput = Schema.Struct({

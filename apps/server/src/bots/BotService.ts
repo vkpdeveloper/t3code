@@ -1,5 +1,6 @@
 import {
   BOT_UI_ACTION_MESSAGE_ID_PREFIX,
+  BOT_MAKER_MESSAGE_ID_PREFIX,
   type Bot,
   type BotActivityListInput,
   type BotActivityListResult,
@@ -944,7 +945,12 @@ const make = Effect.gen(function* () {
           runtimeMode: "full-access",
           interactionMode: "default",
           workspaceStrategy: { type: "root" },
-          initialMessage: { text: botMakerPrompt(customPets), attachments: [] },
+          initialMessage: {
+            // The prefix hides this brief in clients; the model still reads it.
+            messageId: MessageId.make(`${BOT_MAKER_MESSAGE_ID_PREFIX}${id}`),
+            text: botMakerPrompt(customPets),
+            attachments: [],
+          },
           createdBy: "agent",
           creationSource: "server",
         })

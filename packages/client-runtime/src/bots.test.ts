@@ -7,6 +7,7 @@ import {
   isHiddenBotTurnItem,
   readBotUiAction,
   resolveBotPetState,
+  visibleBotTurnItems,
 } from "./bots.ts";
 
 const quiet = RunId.make("run-quiet");
@@ -25,6 +26,19 @@ describe("bot timeline", () => {
     { item: { type: "assistant_message", runId: quiet }, hidden: true },
   ] as const)("hides routine and page prompts and quiet runs: $item.type in $item.runId", (row) => {
     expect(isHiddenBotTurnItem(row.item, new Set([quiet]))).toBe(row.hidden);
+  });
+
+  it("opens a bot maker's thread on its first question, and leaves other threads alone", () => {
+    const brief = {
+      item: { type: "user_message", runId: replied, messageId: "bot-maker:1" },
+    } as const;
+    const question = { item: { type: "assistant_message", runId: replied } } as const;
+    expect(visibleBotTurnItems([brief, question], null)).toEqual([question]);
+    const plain = [
+      { item: { type: "user_message", runId: replied, messageId: "m-1" } } as const,
+      question,
+    ];
+    expect(visibleBotTurnItems(plain, null)).toBe(plain);
   });
 });
 

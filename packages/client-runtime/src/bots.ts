@@ -6,6 +6,7 @@ import {
   type Bot,
   BOT_UI_ACTION_DATA_MAX_CHARS,
   BOT_UI_ACTION_MESSAGE_ID_PREFIX,
+  BOT_MAKER_MESSAGE_ID_PREFIX,
   type BotArtifactEntry,
   type BotPetBaseState,
   type BotPetListResult,
@@ -116,13 +117,7 @@ export function botHiddenRunIds(bot: Pick<Bot, "recentRuns">): ReadonlySet<RunId
  * A routine's or page action's prompt is the bot's to read, not the user's: only the reply shows.
  * A run the bot kept quiet, or has not settled yet, shows nothing at all.
  */
-export function isHiddenBotTurnItem(
-  item: Pick<OrchestrationV2TurnItem, "type" | "runId"> & {
-    readonly scheduledTaskId?: unknown;
-    readonly messageId?: string;
-  },
-  hiddenRunIds: ReadonlySet<RunId>,
-): boolean {
+export function isHiddenBotTurnItem(item: BotTurnItem, hiddenRunIds: ReadonlySet<RunId>): boolean {
   if (
     item.type === "user_message" &&
     (item.scheduledTaskId !== undefined ||
@@ -131,6 +126,29 @@ export function isHiddenBotTurnItem(
     return true;
   }
   return item.runId !== null && hiddenRunIds.has(item.runId);
+}
+
+type BotTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId"> & {
+  readonly scheduledTaskId?: unknown;
+  readonly messageId?: string;
+};
+
+const isBotMakerBrief = (item: BotTurnItem | undefined) =>
+  item?.type === "user_message" && item.messageId?.startsWith(BOT_MAKER_MESSAGE_ID_PREFIX) === true;
+
+/**
+ * The turn items a thread shows. In a bot's chat (`hiddenRunIds` set) see `isHiddenBotTurnItem`;
+ * in any other thread only a bot maker's opening brief, so it opens on the maker's first question.
+ * Returns `items` itself when nothing is hidden.
+ */
+export function visibleBotTurnItems<T extends { readonly item: BotTurnItem }>(
+  items: ReadonlyArray<T>,
+  hiddenRunIds: ReadonlySet<RunId> | null,
+): ReadonlyArray<T> {
+  if (hiddenRunIds !== null) {
+    return items.filter(({ item }) => !isHiddenBotTurnItem(item, hiddenRunIds));
+  }
+  return isBotMakerBrief(items[0]?.item) ? items.slice(1) : items;
 }
 
 /**
