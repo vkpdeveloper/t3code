@@ -177,6 +177,8 @@ export function resolveDraftProjectSelection(
     readonly pickerClosed: boolean;
     readonly useLastProject?: boolean | undefined;
     readonly lastProject?: ProjectRef | undefined;
+    /** Bots can take the share, so the picker lists them instead of choosing a project. */
+    readonly botsCanTakeShare?: boolean;
   },
 ): DraftProjectSelectionResolution {
   const hasExplicitProjectSelection =
@@ -192,7 +194,7 @@ export function resolveDraftProjectSelection(
     return { kind: "dismiss" };
   }
 
-  if (draft.incomingShareId === undefined) {
+  if (draft.incomingShareId === undefined || draft.botsCanTakeShare === true) {
     return { kind: "pick" };
   }
   const last =

@@ -45,9 +45,9 @@ import { useWorkspaceState } from "../../state/workspace";
 
 import type { HomeProjectScope } from "../home/homeThreadList";
 import { importIncomingShareIntoThread, useIncomingShare } from "../sharing/IncomingShareProvider";
-import { ShareBotDestinations } from "../sharing/ShareBotDestinations";
+import { ShareBotDestinations, useShareBots } from "../sharing/ShareBotDestinations";
 import { useOpenBotThread } from "../bots/botRoutes";
-import { useEnvironmentBots, type EnvironmentBot } from "../../state/bots";
+import type { EnvironmentBot } from "../../state/bots";
 import { useNewTaskFlow, useNewTaskProjectScopes } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
@@ -377,12 +377,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const isAndroid = Platform.OS === "android";
   const openBotThread = useOpenBotThread();
   const [isSharingToBot, setIsSharingToBot] = useState(false);
-  // A file needs its server's upload limits before it can join a draft, so only connected bots.
-  const environmentBots = useEnvironmentBots();
-  const shareBots =
-    isAndroid && incomingShare && reservedDestinationProject === null
-      ? environmentBots.filter((entry) => connectedEnvironmentIds.has(entry.environmentId))
-      : [];
+  const allShareBots = useShareBots();
+  const shareBots = incomingShare && reservedDestinationProject === null ? allShareBots : [];
 
   async function shareToBot(entry: EnvironmentBot): Promise<void> {
     if (!incomingShare || isSharingToBot) return;

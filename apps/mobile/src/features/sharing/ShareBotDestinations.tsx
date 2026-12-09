@@ -1,11 +1,20 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { NavigationRow } from "../../components/ui/NavigationRow";
-import type { EnvironmentBot } from "../../state/bots";
+import { useEnvironmentBots, type EnvironmentBot } from "../../state/bots";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
 import { useBotPet } from "../bots/petSprites";
 
-/** Bots that can take something shared into the app, listed in the share picker on Android. */
+/**
+ * Bots that can take something shared into the app, on Android. The saved list counts, so a share
+ * that launches the app offers bots before their machines connect.
+ */
+export function useShareBots(): ReadonlyArray<EnvironmentBot> {
+  const bots = useEnvironmentBots();
+  return Platform.OS === "android" ? bots : [];
+}
+
+/** The share picker's bot rows, listed ahead of projects. */
 export function ShareBotDestinations(props: {
   readonly bots: ReadonlyArray<EnvironmentBot>;
   readonly disabled: boolean;

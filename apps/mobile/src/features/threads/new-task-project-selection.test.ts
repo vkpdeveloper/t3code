@@ -119,6 +119,16 @@ describe("resolveDraftProjectSelection", () => {
     ).toEqual({ kind: "select", project: projects[0] });
   });
 
+  it("opens the picker for shared content when a bot can take it", () => {
+    expect(
+      resolveDraftProjectSelection(null, projects, [makeScope(projects)], {
+        ...draft,
+        incomingShareId: "share",
+        botsCanTakeShare: true,
+      }),
+    ).toEqual({ kind: "pick" });
+  });
+
   it("dismisses the draft when the first picker closes without a choice", () => {
     expect(
       resolveDraftProjectSelection(null, projects, [makeScope(projects)], {
