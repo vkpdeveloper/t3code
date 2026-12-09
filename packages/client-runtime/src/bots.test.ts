@@ -1,0 +1,76 @@
+import { RunId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { botUnreadCount, isHiddenBotTurnItem, resolveBotPetState } from "./bots.ts";
+
+const quiet = RunId.make("run-quiet");
+const replied = RunId.make("run-replied");
+const recentRuns = [
+  { runId: quiet, outcome: "stayed_quiet" as const, at: "2026-12-09T10:00:00.000Z" },
+  { runId: replied, outcome: "replied" as const, at: "2026-12-09T11:00:00.000Z" },
+];
+
+describe("bot timeline", () => {
+  it.each([
+    { item: { type: "user_message", runId: replied, scheduledTaskId: "task-1" }, hidden: true },
+    { item: { type: "user_message", runId: replied }, hidden: false },
+    { item: { type: "assistant_message", runId: replied }, hidden: false },
+    { item: { type: "assistant_message", runId: quiet }, hidden: true },
+  ] as const)("hides routine prompts and quiet runs: $item.type in $item.runId", (row) => {
+    expect(isHiddenBotTurnItem(row.item, new Set([quiet]))).toBe(row.hidden);
+  });
+});
+
+describe("botUnreadCount", () => {
+  it("counts replies since the visit and never quiet runs", () => {
+    expect(
+      botUnreadCount({ recentRuns, lastVisitedAt: "2026-12-09T09:00:00.000Z", latestRun: null }),
+    ).toBe(1);
+  });
+
+  it("counts the reply to the user's own message once", () => {
+    const own = {
+      runId: RunId.make("run-own"),
+      status: "completed",
+      completedAt: "2026-12-09T12:00:00.000Z",
+    };
+    expect(
+      botUnreadCount({ recentRuns, lastVisitedAt: "2026-12-09T11:30:00.000Z", latestRun: own }),
+    ).toBe(1);
+    // The latest run was the quiet routine: nothing new.
+    expect(
+      botUnreadCount({
+        recentRuns,
+        lastVisitedAt: "2026-12-09T09:00:00.000Z",
+        latestRun: { runId: quiet, status: "completed", completedAt: "2026-12-09T10:00:00.000Z" },
+      }),
+    ).toBe(1);
+  });
+});
+
+describe("resolveBotPetState", () => {
+  const base = {
+    status: "ready" as const,
+    paused: false,
+    unreadCount: 0,
+    hovered: false,
+    live: null,
+    lastActiveAtMs: 0,
+    nowMs: 60_000,
+  };
+  it.each([
+    [{ status: "approval" as const, hovered: true }, "needs-you"],
+    [{ status: "failed" as const }, "oops"],
+    [{ status: "working" as const, live: "reply" as const }, "talking"],
+    [{ status: "working" as const, live: "search" as const }, "searching"],
+    [{ status: "working" as const, live: "reasoning" as const }, "thinking"],
+    [{ status: "working" as const }, "working"],
+    [{ hovered: true, unreadCount: 2 }, "greeting"],
+    [{ unreadCount: 2 }, "happy"],
+    [{ paused: true }, "sleeping"],
+    [{ nowMs: 2 * 60 * 60 * 1_000 }, "sleeping"],
+    [{}, "idle"],
+  ] as const)("%o is %s", (overrides, state) => {
+    expect(resolveBotPetState({ ...base, ...overrides })).toBe(state);
+  });
+});
