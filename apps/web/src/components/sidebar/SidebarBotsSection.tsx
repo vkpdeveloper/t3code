@@ -144,11 +144,11 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
             : entry.bot.name
         }
         className={cn(
-          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground hover:bg-sidebar-row-hover",
+          "flex h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground hover:bg-sidebar-row-hover",
           active && "bg-sidebar-row-selected font-medium",
         )}
       >
-        <BotPetAvatar pet={pet} state={state} size={22} animate={hovered || reacting} />
+        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} />
         <span className="min-w-0 flex-1 truncate">
           <Var>{entry.bot.name}</Var>
         </span>
@@ -181,13 +181,13 @@ function BotChip({ entry }: { readonly entry: EnvironmentBot }) {
                   : entry.bot.name
               }
               className={cn(
-                "relative flex size-8 cursor-pointer items-center justify-center rounded-md hover:bg-sidebar-row-hover",
+                "relative flex size-10 cursor-pointer items-center justify-center rounded-md hover:bg-sidebar-row-hover",
                 active && "bg-sidebar-row-selected",
               )}
             />
           }
         >
-          <BotPetAvatar pet={pet} state={state} size={26} animate={hovered || reacting} />
+          <BotPetAvatar pet={pet} state={state} size={36} animate={hovered || reacting} />
           <UnreadBadge count={unreadCount} className="absolute -top-0.5 -right-0.5" />
         </TooltipTrigger>
         <TooltipPopup side="right">{entry.bot.name}</TooltipPopup>
