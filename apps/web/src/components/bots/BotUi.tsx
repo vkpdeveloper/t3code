@@ -65,7 +65,7 @@ export function BotUiToggle({ entry }: { readonly entry: EnvironmentBot }) {
     <Button
       size="icon-sm"
       variant="ghost-muted"
-      aria-label={open ? gt`Show chat` : gt`Show the bot's UI`}
+      aria-label={open ? gt`Show chat` : gt`Show page`}
       aria-pressed={open}
       onClick={() => appAtomRegistry.set(openBotUiAtom, open ? null : botKey(entry))}
     >
@@ -138,7 +138,7 @@ function BotUiFrame({
           draft={false}
           absolutePath={botUiIndexPath(entry.bot)}
           workspaceRoot={entry.bot.folder}
-          title={gt`${{ name: entry.bot.name }} UI`}
+          title={gt`${{ name: entry.bot.name }} page`}
           workspaceMutationId={revision}
         />
       </Suspense>
@@ -167,14 +167,14 @@ export function BotUiRemoveField({ entry }: { readonly entry: EnvironmentBot }) 
   if (!confirming) {
     return (
       <div className="flex items-center justify-between gap-2 text-sm">
-        <T>This bot has its own UI.</T>
+        <T>This bot has its own page.</T>
         <Button
           variant="outline"
           size="sm"
           disabled={!canOperate}
           onClick={() => setConfirming(true)}
         >
-          <T>Remove UI…</T>
+          <T>Remove page…</T>
         </Button>
       </div>
     );
@@ -182,7 +182,7 @@ export function BotUiRemoveField({ entry }: { readonly entry: EnvironmentBot }) 
   return (
     <div className="space-y-2 rounded-lg border border-destructive/30 p-3">
       <p className="text-sm">
-        <T>Delete the bot's ui folder? The bot can make a new one later.</T>
+        <T>Delete the bot's page? The bot can make a new one later.</T>
       </p>
       <div className="flex gap-2">
         <Button
@@ -202,7 +202,7 @@ export function BotUiRemoveField({ entry }: { readonly entry: EnvironmentBot }) 
             }
           }}
         >
-          <T>Remove UI</T>
+          <T>Remove page</T>
         </Button>
         <Button variant="outline" size="sm" onClick={() => setConfirming(false)}>
           <T>Keep it</T>
