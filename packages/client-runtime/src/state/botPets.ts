@@ -1,0 +1,63 @@
+import { BOT_PET_WS_METHODS, type BotPetJob } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { AsyncResult, Atom } from "effect/reactivity";
+
+import type { EnvironmentRegistry } from "../connection/registry.ts";
+import {
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentRpcSubscriptionAtomFamily,
+} from "./runtime.ts";
+
+const EMPTY_JOBS: ReadonlyArray<BotPetJob> = [];
+
+export function createBotPetEnvironmentAtoms<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
+) {
+  const jobs = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:bot-pets:jobs",
+    tag: BOT_PET_WS_METHODS.subscribeJobs,
+  });
+  const list = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bot-pets:list",
+    tag: BOT_PET_WS_METHODS.list,
+    // A finished job changes the pets, so the list reloads when one finishes.
+    refreshTrigger: ({ environmentId }) => {
+      const source = jobs({ environmentId, input: {} });
+      return Atom.make(
+        (get) =>
+          AsyncResult.getOrElse(get(source), () => EMPTY_JOBS).filter(
+            (job) => job.status === "ready",
+          ).length,
+      );
+    },
+  });
+  return {
+    jobs,
+    list,
+    create: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:bot-pets:create",
+      tag: BOT_PET_WS_METHODS.create,
+    }),
+    learnMotion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:bot-pets:learn-motion",
+      tag: BOT_PET_WS_METHODS.learnMotion,
+    }),
+    forgetMotion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:bot-pets:forget-motion",
+      tag: BOT_PET_WS_METHODS.forgetMotion,
+      onSuccess: (target, registry) =>
+        Effect.sync(() =>
+          registry.refresh(list({ environmentId: target.environmentId, input: {} })),
+        ),
+    }),
+    delete: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:bot-pets:delete",
+      tag: BOT_PET_WS_METHODS.delete,
+      onSuccess: (target, registry) =>
+        Effect.sync(() =>
+          registry.refresh(list({ environmentId: target.environmentId, input: {} })),
+        ),
+    }),
+  };
+}
