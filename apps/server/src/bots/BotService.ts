@@ -17,6 +17,11 @@ import {
   type BotMemoryNoteResult,
   type BotMemoryUpdateInput,
   type BotMutationResult,
+  type BotPetDeleteInput,
+  BotPetInUseError,
+  type BotPetNotFoundError,
+  BotPetStorageError,
+  type BotReaction,
   type BotSetPausedInput,
   type BotUpdateInput,
   CommandId,
@@ -26,6 +31,9 @@ import {
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
   type ThreadId,
+  botPetStates,
+  BUILT_IN_BOT_PET_IDS,
+  isBuiltInBotPetId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -35,6 +43,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -42,7 +51,8 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as BotStore from "./BotStore.ts";
-import { BOT_MAKER_PROMPT } from "./botMakerPrompt.ts";
+import { botMakerPrompt } from "./botMakerPrompt.ts";
+import * as BotPets from "./pets/BotPets.ts";
 import { watchUnattendedRun } from "./unattendedRun.ts";
 
 const ARTIFACT_LIST_LIMIT = 1_000;
@@ -52,6 +62,8 @@ const BOT_MESSAGE_MAX_LENGTH = 8_000;
 // messages and a bot may take a bounded number from all bots.
 export const BOT_MESSAGES_PER_PAIR_PER_HOUR = 4;
 export const BOT_MESSAGES_PER_BOT_PER_HOUR = 12;
+// Long enough to notice in the sidebar, short enough that the status shows again soon.
+const BOT_REACTION_DURATION = "3 seconds";
 
 export interface BotRoutineInput {
   readonly title: string;
@@ -132,6 +144,16 @@ export class BotService extends Context.Service<
     readonly startMaker: (input: {
       readonly modelSelection: Bot["modelSelection"];
     }) => Effect.Effect<{ readonly threadId: ThreadId }, BotError>;
+    /** Plays one of the bot's pet states on its avatar for a moment. */
+    readonly react: (input: {
+      readonly bot: Bot;
+      readonly stateId: string;
+    }) => Effect.Effect<void, BotError>;
+    readonly reactions: Stream.Stream<ReadonlyArray<BotReaction>>;
+    /** Deletes a pet, refusing a custom pet that a bot still uses. */
+    readonly deletePet: (
+      input: BotPetDeleteInput,
+    ) => Effect.Effect<void, BotPetInUseError | BotPetNotFoundError | BotPetStorageError>;
     /** Marks the bot's running unattended run as quiet. */
     readonly stayQuiet: (input: {
       readonly bot: Bot;
@@ -146,6 +168,8 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+  const pets = yield* BotPets.BotPets;
+  const reactionsRef = yield* SubscriptionRef.make<ReadonlyArray<BotReaction>>([]);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -178,6 +202,18 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => bot),
     );
 
+  const requirePet = Effect.fn("BotService.requirePet")(function* (petId: string) {
+    const listed = yield* pets.list.pipe(
+      Effect.mapError((cause) => botError("Could not read the pets.", undefined, cause)),
+    );
+    if (botPetStates(listed, petId) !== null) return;
+    const choices = [
+      ...BUILT_IN_BOT_PET_IDS,
+      ...listed.custom.map((pet) => `${pet.id} (${pet.label})`),
+    ];
+    return yield* botError(`There is no pet "${petId}". Pick one of: ${choices.join(", ")}.`);
+  });
+
   const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
     const bots = yield* store.list();
     return { bots: yield* Effect.forEach(bots, withThreadModel) };
@@ -198,6 +234,7 @@ const make = Effect.gen(function* () {
 
   const create: BotService["Service"]["create"] = Effect.fn("BotService.create")(function* (input) {
     yield* requireEnabled;
+    yield* requirePet(input.pet);
     const botId = BotIdSchema.make(`bot-${yield* random.uuidV4().pipe(Effect.orDie)}`);
     const { projectId } = yield* managedFolders.ensureScratchProject.pipe(
       Effect.mapError((cause) => botError("Could not prepare the bot's project.", botId, cause)),
@@ -289,6 +326,7 @@ const make = Effect.gen(function* () {
 
   const update: BotService["Service"]["update"] = Effect.fn("BotService.update")(function* (input) {
     const current = yield* requireBot(input.botId);
+    if (input.pet !== undefined && input.pet !== current.pet) yield* requirePet(input.pet);
     const bot = yield* store.update(input.botId, {
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.pet === undefined ? {} : { pet: input.pet }),
@@ -480,6 +518,10 @@ const make = Effect.gen(function* () {
         Effect.mapError((cause) => botError("Could not prepare the No project.", undefined, cause)),
       );
       const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const customPets = yield* pets.list.pipe(
+        Effect.map((listed) => listed.custom),
+        Effect.orElseSucceed(() => []),
+      );
       // Full access: `create_bot` is refused below the broadest mode, as bots run in it.
       const launched = yield* threadLaunch
         .launch({
@@ -491,7 +533,7 @@ const make = Effect.gen(function* () {
           runtimeMode: "full-access",
           interactionMode: "default",
           workspaceStrategy: { type: "root" },
-          initialMessage: { text: BOT_MAKER_PROMPT, attachments: [] },
+          initialMessage: { text: botMakerPrompt(customPets), attachments: [] },
           createdBy: "agent",
           creationSource: "server",
         })
@@ -519,6 +561,50 @@ const make = Effect.gen(function* () {
           "Only a run nobody asked for (a routine, a webhook or a bot message) can stay quiet. Reply to the user instead.",
           input.bot.id,
         );
+    },
+  );
+
+  const react: BotService["Service"]["react"] = Effect.fn("BotService.react")(function* (input) {
+    const listed = yield* pets.list.pipe(
+      Effect.mapError((cause) => botError("Could not read your pet.", input.bot.id, cause)),
+    );
+    const states = botPetStates(listed, input.bot.pet) ?? [];
+    if (!states.includes(input.stateId)) {
+      return yield* botError(
+        `Your pet has no "${input.stateId}" state. Pick one of: ${states.join(", ")}.`,
+        input.bot.id,
+      );
+    }
+    const reaction: BotReaction = { botId: input.bot.id, stateId: input.stateId };
+    yield* SubscriptionRef.update(reactionsRef, (current) => [
+      ...current.filter((entry) => entry.botId !== input.bot.id),
+      reaction,
+    ]);
+    yield* Effect.sleep(BOT_REACTION_DURATION).pipe(
+      Effect.andThen(
+        SubscriptionRef.update(reactionsRef, (current) =>
+          current.filter((entry) => entry !== reaction),
+        ),
+      ),
+      Effect.forkIn(serviceScope),
+    );
+  });
+
+  const deletePet: BotService["Service"]["deletePet"] = Effect.fn("BotService.deletePet")(
+    function* (input) {
+      if (!isBuiltInBotPetId(input.petId)) {
+        const users = yield* store.list().pipe(
+          Effect.map((bots) => bots.filter((bot) => bot.pet === input.petId)),
+          Effect.mapError((cause) => new BotPetStorageError({ operation: "read", cause })),
+        );
+        if (users.length > 0) {
+          return yield* new BotPetInUseError({
+            petId: input.petId,
+            botNames: users.map((bot) => bot.name),
+          });
+        }
+      }
+      yield* pets.delete(input);
     },
   );
 
@@ -593,6 +679,9 @@ const make = Effect.gen(function* () {
     sendBotMessage,
     startMaker,
     stayQuiet,
+    react,
+    reactions: SubscriptionRef.changes(reactionsRef),
+    deletePet,
   });
 });
 

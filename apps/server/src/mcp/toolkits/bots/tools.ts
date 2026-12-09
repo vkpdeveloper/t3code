@@ -8,6 +8,8 @@ import {
   BotMemoryNoteId,
   BotName,
   BotPetId,
+  BotPetJobStatus,
+  BotPetStateId,
   ModelSelection,
   OrchestratorMcpFailure,
   OrchestratorMcpSchedule,
@@ -19,6 +21,7 @@ import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as BotService from "../../../bots/BotService.ts";
+import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -26,6 +29,7 @@ const dependencies = [
   McpInvocationContext.McpInvocationContext,
   ThreadManagementService.ThreadManagementService,
   BotService.BotService,
+  BotPets.BotPets,
 ];
 const common = {
   failure: OrchestratorMcpFailure,
@@ -35,7 +39,7 @@ const common = {
 
 const CreateBotTool = Tool.make("create_bot", {
   ...common,
-  description: `Make a bot: a long-lived agent with one thread, memory and optional routines, on this machine. Only when the user asked for one. \`pet\`: ${BUILT_IN_BOT_PET_IDS.join(", ")}. \`model\` defaults to this thread's. Routines run in the bot's thread with nobody watching.`,
+  description: `Make a bot: a long-lived agent with one thread, memory and optional routines, on this machine. Only when the user asked for one. \`pet\`: ${BUILT_IN_BOT_PET_IDS.join(", ")}, or a custom pet's id. \`model\` defaults to this thread's. Routines run in the bot's thread with nobody watching.`,
   parameters: Schema.Struct({
     name: BotName,
     pet: BotPetId,
@@ -157,6 +161,33 @@ const BotListTool = Tool.make("bot_list", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotReactTool = Tool.make("bot_react", {
+  ...common,
+  description:
+    "Play a state of your pet avatar once, for a few seconds: idle, sleeping, greeting, thinking, working, searching, talking, happy, needs-you, oops, or a motion your pet learned.",
+  parameters: Schema.Struct({ state: BotPetStateId }),
+  success: Schema.Struct({ playing: Schema.String }),
+})
+  .annotate(Tool.Title, "React")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotPetLearnMotionTool = Tool.make("bot_pet_learn_motion", {
+  ...common,
+  description:
+    "Teach your pet avatar a new motion, only when the user asks. Codex draws it in the background in a few minutes; then `bot_react` can play it.",
+  parameters: Schema.Struct({
+    motion: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)).annotate({
+      description: 'A short motion or emotion, e.g. "stretching" or "zoomies".',
+    }),
+    petId: Schema.optional(BotPetId).annotate({ description: "Defaults to your own pet." }),
+  }),
+  success: Schema.Struct({ jobId: Schema.String, status: BotPetJobStatus }),
+})
+  .annotate(Tool.Title, "Teach a motion")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 export const BotToolkit = Toolkit.make(
   CreateBotTool,
   BotRememberTool,
@@ -165,4 +196,6 @@ export const BotToolkit = Toolkit.make(
   BotStayQuietTool,
   BotMessageTool,
   BotListTool,
+  BotReactTool,
+  BotPetLearnMotionTool,
 );

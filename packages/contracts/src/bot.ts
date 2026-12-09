@@ -12,7 +12,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { BotPetId } from "./botPets.ts";
+import { BotPetId, BotPetStateId } from "./botPets.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 export const BOT_NAME_MAX_LENGTH = 48;
@@ -74,6 +74,10 @@ export const Bot = Schema.Struct({
   recentRuns: ForwardCompatibleArray(BotRecentRun),
 });
 export type Bot = typeof Bot.Type;
+
+/** A bot playing one of its pet's states for a moment, after `bot_react`. Never persisted. */
+export const BotReaction = Schema.Struct({ botId: BotId, stateId: BotPetStateId });
+export type BotReaction = typeof BotReaction.Type;
 
 export const BotListResult = Schema.Struct({
   bots: ForwardCompatibleArray(Bot),

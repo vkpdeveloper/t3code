@@ -2676,7 +2676,7 @@ export const layerWsRpc = (
         [BOT_PET_WS_METHODS.create]: (input) => botPets.create(input),
         [BOT_PET_WS_METHODS.learnMotion]: (input) => botPets.learnMotion(input),
         [BOT_PET_WS_METHODS.forgetMotion]: (input) => botPets.forgetMotion(input),
-        [BOT_PET_WS_METHODS.delete]: (input) => botPets.delete(input),
+        [BOT_PET_WS_METHODS.delete]: (input) => bots.deletePet(input),
         [BOT_PET_WS_METHODS.subscribeJobs]: () => botPets.jobs,
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
@@ -3214,6 +3214,7 @@ export const layerWsRpc = (
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
         [WS_METHODS.botsSubscribe]: (_input) => bots.subscribe(),
+        [WS_METHODS.botsSubscribeReactions]: (_input) => bots.reactions,
         [WS_METHODS.botsCreate]: (input) =>
           bots
             .create({ ...input, origin: { createdBy: "user", creationSource: "web" } })

@@ -20,6 +20,7 @@ export function buildBotPersona(bot: Pick<Bot, "name" | "instructions" | "antiJo
     "Memory holds notes that outlast this conversation. Save facts you will need later with `bot_remember`, drop stale ones with `bot_forget`, and read them with `bot_memory_read`.",
     "Some turns start with nobody watching: a routine, a webhook, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply. Otherwise reply briefly.",
     "`bot_list` shows the other bots on this machine and `bot_message` sends one a message. Message another bot only when its job needs it.",
+    "Your pet avatar shows what you are doing. `bot_react` plays one of its states for a moment; use it sparingly, for a moment that earns it.",
     "</bot>",
   ].join("\n");
 }

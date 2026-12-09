@@ -504,6 +504,7 @@ import {
   BotMemoryNoteResult,
   BotMemoryUpdateInput,
   BotMutationResult,
+  BotReaction,
   BotSetPausedInput,
   BotStartMakerInput,
   BotStartMakerResult,
@@ -730,6 +731,7 @@ export const WS_METHODS = {
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
 
   botsSubscribe: "bots.subscribe",
+  botsSubscribeReactions: "bots.subscribeReactions",
   botsCreate: "bots.create",
   botsUpdate: "bots.update",
   botsSetPaused: "bots.setPaused",
@@ -2681,6 +2683,13 @@ const WsBotsSubscribeRpc = Rpc.make(WS_METHODS.botsSubscribe, {
   error: botError,
   stream: true,
 });
+// The reactions playing now; each emission replaces the last.
+const WsBotsSubscribeReactionsRpc = Rpc.make(WS_METHODS.botsSubscribeReactions, {
+  payload: BotSubscribeInput,
+  success: Schema.Array(BotReaction),
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
 const WsBotsCreateRpc = Rpc.make(WS_METHODS.botsCreate, {
   payload: BotCreateInput,
   success: BotMutationResult,
@@ -2897,6 +2906,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsBotsSubscribeRpc,
+  WsBotsSubscribeReactionsRpc,
   WsBotsCreateRpc,
   WsBotsUpdateRpc,
   WsBotsSetPausedRpc,

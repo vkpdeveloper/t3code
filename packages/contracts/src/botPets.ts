@@ -26,6 +26,7 @@ export const BOT_PET_BASE_STATES = [
   "needs-you",
   "oops",
 ] as const;
+export type BotPetBaseState = (typeof BOT_PET_BASE_STATES)[number];
 
 export const BUILT_IN_BOT_PET_IDS = [
   "cat",
@@ -220,8 +221,18 @@ export class BotPetStorageError extends Schema.TaggedError<BotPetStorageError>()
   }
 }
 
+export class BotPetInUseError extends Schema.TaggedError<BotPetInUseError>()("BotPetInUseError", {
+  petId: Schema.String,
+  botNames: Schema.Array(Schema.String),
+}) {
+  override get message(): string {
+    return `${this.botNames.join(", ")} still use this pet. Give them another pet first.`;
+  }
+}
+
 export const BotPetError = Schema.Union([
   ImageGenerationUnavailableError,
+  BotPetInUseError,
   BotPetNotFoundError,
   BotPetStateNotFoundError,
   BotPetLearnedStateLimitError,
@@ -294,6 +305,21 @@ export const locateBotPetState = (
   if (baseIndex >= 0) return { sheet: "base", ...botPetStateCell(baseIndex) };
   const overlayIndex = overlay?.states.indexOf(stateId) ?? -1;
   return overlayIndex >= 0 ? { sheet: "overlay", ...botPetStateCell(overlayIndex) } : null;
+};
+
+/**
+ * Every state a pet can play: a custom pet's own list, or a built-in pet's base states followed
+ * by its learned ones. Null for a pet that is neither built in nor in `list`.
+ */
+export const botPetStates = (
+  list: Pick<BotPetListResult, "custom" | "overlays">,
+  petId: string,
+): ReadonlyArray<string> | null => {
+  const custom = list.custom.find((pet) => pet.id === petId);
+  if (custom !== undefined) return custom.states;
+  if (!isBuiltInBotPetId(petId)) return null;
+  const overlay = list.overlays.find((entry) => entry.petId === petId);
+  return [...BOT_PET_BASE_STATES, ...(overlay?.states ?? [])];
 };
 
 /** A learned state's id from its description, unique among `taken`. */

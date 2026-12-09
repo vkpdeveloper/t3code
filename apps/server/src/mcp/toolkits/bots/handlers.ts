@@ -2,6 +2,7 @@ import { type BotError, OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as BotService from "../../../bots/BotService.ts";
+import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller } from "../../threadAccess.ts";
@@ -126,6 +127,36 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         .sendBotMessage({ from: bot, to: input.to, text: input.text })
         .pipe(Effect.mapError(botFailure));
       return { deliveredTo: sent.bot.name };
+    }),
+  ),
+  bot_react: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      yield* bots.react({ bot, stateId: input.state }).pipe(Effect.mapError(botFailure));
+      return { playing: input.state };
+    }),
+  ),
+  bot_pet_learn_motion: McpToolAccess.writes((input) =>
+    Effect.gen(function* () {
+      const { bot } = yield* callingBot;
+      const pets = yield* BotPets.BotPets;
+      const job = yield* pets
+        .learnMotion({ petId: input.petId ?? bot.pet, motion: input.motion.trim() })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({
+                code:
+                  error._tag === "ImageGenerationUnavailableError"
+                    ? "provider_unavailable"
+                    : error._tag === "BotPetStorageError"
+                      ? "orchestration_error"
+                      : "invalid_request",
+                message: error.message,
+              }),
+          ),
+        );
+      return { jobId: job.id, status: job.status };
     }),
   ),
   bot_list: McpToolAccess.readsAsCaller(() =>
