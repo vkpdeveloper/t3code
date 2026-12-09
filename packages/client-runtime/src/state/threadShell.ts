@@ -368,6 +368,8 @@ export function createEnvironmentThreadShellAtoms(input: {
   ) => Atom.Atom<ReadonlyArray<string> | null>;
   /** The environment's Thread groups setting. While off, its threads read as having no group. */
   readonly threadGroupsEnabledAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
+  /** Thread keys listed elsewhere, such as bots' threads, that thread lists leave out too. */
+  readonly listedElsewhereThreadKeysAtom?: Atom.Atom<ReadonlySet<string>>;
 }) {
   // Point reads and aggregate lists share values without keeping an atom alive
   // for every listed thread. Replaced source objects can be collected.
@@ -851,17 +853,22 @@ export function createEnvironmentThreadShellAtoms(input: {
         hiddenTags: get(input.hiddenThreadTagsAtom(environmentId)),
       }),
     );
+    const elsewhere =
+      input.listedElsewhereThreadKeysAtom === undefined
+        ? NO_HIDDEN_THREADS
+        : get(input.listedElsewhereThreadKeysAtom);
     // Read shells only while some environment hides tags, so streaming ticks cost nothing otherwise.
     if (!environments.some((environment) => environment.hiddenTags !== null)) {
-      previousHiddenThreadKeys = NO_HIDDEN_THREADS;
-      return NO_HIDDEN_THREADS;
+      previousHiddenThreadKeys = elsewhere;
+      return elsewhere;
     }
-    const next = hiddenThreadKeys(
+    const tagged = hiddenThreadKeys(
       environments.map((environment) => ({
         ...environment,
         threads: get(environmentThreadsAtom(environment.environmentId)),
       })),
     );
+    const next = elsewhere.size === 0 ? tagged : new Set([...tagged, ...elsewhere]);
     if (
       next.size === previousHiddenThreadKeys.size &&
       [...next].every((key) => previousHiddenThreadKeys.has(key))
