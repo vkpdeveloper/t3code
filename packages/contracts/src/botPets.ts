@@ -1,0 +1,314 @@
+import * as Schema from "effect/Schema";
+import * as Rpc from "effect/rpc/Rpc";
+
+import { EnvironmentAuthorizationError } from "./auth.ts";
+import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+/**
+ * A pet sheet is one PNG: 8 columns of square cells, each state 4 consecutive frames, two states
+ * per row. State `i` sits in row `floor(i / 2)`, columns `(i % 2) * 4` to `+ 3`.
+ */
+export const BOT_PET_COLUMNS = 8;
+export const BOT_PET_FRAMES_PER_STATE = 4;
+export const BOT_PET_CELL_SIZE = 128;
+export const BOT_PET_MAX_LEARNED_STATES = 6;
+
+export const BOT_PET_BASE_STATES = [
+  "idle",
+  "sleeping",
+  "greeting",
+  "thinking",
+  "working",
+  "searching",
+  "talking",
+  "happy",
+  "needs-you",
+  "oops",
+] as const;
+
+export const BUILT_IN_BOT_PET_IDS = [
+  "cat",
+  "dog",
+  "guinea-pig",
+  "rabbit",
+  "hamster",
+  "mouse",
+  "parrot",
+  "goldfish",
+] as const;
+export type BuiltInBotPetId = (typeof BUILT_IN_BOT_PET_IDS)[number];
+
+/** Where the web bundle serves a built-in pet's sheet. The server reads the same path for references. */
+export const builtInBotPetSheetPath = (petId: BuiltInBotPetId) => `/bots/pets/${petId}.png`;
+
+export const BOT_PET_SPECIES = [...BUILT_IN_BOT_PET_IDS, "other"] as const;
+export const BotPetSpecies = Schema.Literals(BOT_PET_SPECIES);
+export type BotPetSpecies = typeof BotPetSpecies.Type;
+
+export const BotPetId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/u)).pipe(
+  Schema.brand("BotPetId"),
+);
+export type BotPetId = typeof BotPetId.Type;
+
+export const BotPetStateId = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,31}$/u));
+export type BotPetStateId = typeof BotPetStateId.Type;
+
+export const isBuiltInBotPetId = (petId: string): petId is BuiltInBotPetId =>
+  (BUILT_IN_BOT_PET_IDS as ReadonlyArray<string>).includes(petId);
+
+/** A pet the user made from a photo. `sheet` is the file name inside the pet's directory. */
+export const CustomBotPet = Schema.Struct({
+  id: BotPetId,
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(40)),
+  species: BotPetSpecies,
+  sheet: TrimmedNonEmptyString,
+  columns: Schema.Literal(BOT_PET_COLUMNS),
+  states: Schema.Array(BotPetStateId),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type CustomBotPet = typeof CustomBotPet.Type;
+
+/** Motions learned by a built-in pet. `sheet` holds only the learned rows, in `states` order. */
+export const BotPetOverlay = Schema.Struct({
+  petId: BotPetId,
+  sheet: TrimmedNonEmptyString,
+  columns: Schema.Literal(BOT_PET_COLUMNS),
+  states: Schema.Array(BotPetStateId),
+  updatedAt: IsoDateTime,
+});
+export type BotPetOverlay = typeof BotPetOverlay.Type;
+
+export const BotPetListResult = Schema.Struct({
+  builtIn: Schema.Array(BotPetId),
+  custom: Schema.Array(CustomBotPet),
+  overlays: Schema.Array(BotPetOverlay),
+});
+export type BotPetListResult = typeof BotPetListResult.Type;
+
+export const BotPetJobStatus = Schema.Literals([
+  "queued",
+  "generating",
+  "processing",
+  "ready",
+  "failed",
+]);
+export type BotPetJobStatus = typeof BotPetJobStatus.Type;
+
+/** Why a job failed, for the client to explain in its own words. */
+export const BotPetJobFailure = Schema.Literals([
+  "image-generation-unavailable",
+  "image-generation-failed",
+  "invalid-art",
+  "learned-state-limit",
+  "pet-not-found",
+  "storage",
+  "interrupted",
+]);
+export type BotPetJobFailure = typeof BotPetJobFailure.Type;
+
+export const BotPetJob = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  kind: Schema.Literals(["create-pet", "learn-motion"]),
+  petId: BotPetId,
+  /** The pet's name for a new pet; the motion for a learned one. */
+  label: TrimmedNonEmptyString,
+  stateId: Schema.optionalKey(BotPetStateId),
+  status: BotPetJobStatus,
+  /** Images generated so far out of `total`, a determinate progress. */
+  progress: Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt }),
+  failure: Schema.optionalKey(BotPetJobFailure),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type BotPetJob = typeof BotPetJob.Type;
+
+export const BotPetCreateInput = Schema.Struct({
+  /** A pending image upload from `attachments.createUploadUrl`. */
+  photoAttachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(40)),
+  species: BotPetSpecies,
+});
+export type BotPetCreateInput = typeof BotPetCreateInput.Type;
+
+export const BotPetLearnMotionInput = Schema.Struct({
+  petId: BotPetId,
+  motion: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+});
+export type BotPetLearnMotionInput = typeof BotPetLearnMotionInput.Type;
+
+export const BotPetForgetMotionInput = Schema.Struct({
+  petId: BotPetId,
+  stateId: BotPetStateId,
+});
+export type BotPetForgetMotionInput = typeof BotPetForgetMotionInput.Type;
+
+export const BotPetDeleteInput = Schema.Struct({ petId: BotPetId });
+export type BotPetDeleteInput = typeof BotPetDeleteInput.Type;
+
+export class ImageGenerationUnavailableError extends Schema.TaggedError<ImageGenerationUnavailableError>()(
+  "ImageGenerationUnavailableError",
+  {},
+) {
+  override get message(): string {
+    return "Custom pets need Codex with image generation turned on.";
+  }
+}
+
+export class ImageGenerationFailedError extends Schema.TaggedError<ImageGenerationFailedError>()(
+  "ImageGenerationFailedError",
+  {
+    stage: Schema.Literals(["spawn", "exit", "timeout", "no-image", "read"]),
+    cause: Schema.optionalKey(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.stage === "no-image"
+      ? "Codex finished without generating an image."
+      : this.stage === "timeout"
+        ? "Codex took too long to generate the image."
+        : "Codex could not generate the image.";
+  }
+}
+
+export class BotPetNotFoundError extends Schema.TaggedError<BotPetNotFoundError>()(
+  "BotPetNotFoundError",
+  { petId: Schema.String },
+) {
+  override get message(): string {
+    return "That pet was not found.";
+  }
+}
+
+export class BotPetStateNotFoundError extends Schema.TaggedError<BotPetStateNotFoundError>()(
+  "BotPetStateNotFoundError",
+  { petId: Schema.String, stateId: Schema.String },
+) {
+  override get message(): string {
+    return "That pet has not learned this motion.";
+  }
+}
+
+export class BotPetLearnedStateLimitError extends Schema.TaggedError<BotPetLearnedStateLimitError>()(
+  "BotPetLearnedStateLimitError",
+  { petId: Schema.String, limit: Schema.Number },
+) {
+  override get message(): string {
+    return `A pet can learn at most ${this.limit} motions.`;
+  }
+}
+
+export class BotPetPhotoNotFoundError extends Schema.TaggedError<BotPetPhotoNotFoundError>()(
+  "BotPetPhotoNotFoundError",
+  {},
+) {
+  override get message(): string {
+    return "The uploaded photo was not found. Upload it again.";
+  }
+}
+
+export class BotPetStorageError extends Schema.TaggedError<BotPetStorageError>()(
+  "BotPetStorageError",
+  {
+    operation: Schema.Literals(["read", "write", "delete"]),
+    cause: Schema.Defect(),
+  },
+) {
+  override get message(): string {
+    return "Failed to update the pet files.";
+  }
+}
+
+export const BotPetError = Schema.Union([
+  ImageGenerationUnavailableError,
+  BotPetNotFoundError,
+  BotPetStateNotFoundError,
+  BotPetLearnedStateLimitError,
+  BotPetPhotoNotFoundError,
+  BotPetStorageError,
+]);
+export type BotPetError = typeof BotPetError.Type;
+
+export const BOT_PET_WS_METHODS = {
+  list: "botPets.list",
+  create: "botPets.create",
+  learnMotion: "botPets.learnMotion",
+  forgetMotion: "botPets.forgetMotion",
+  delete: "botPets.delete",
+  subscribeJobs: "botPets.subscribeJobs",
+} as const;
+
+const RpcError = Schema.Union([BotPetError, EnvironmentAuthorizationError]);
+
+export const BotPetRpcs = [
+  Rpc.make(BOT_PET_WS_METHODS.list, {
+    payload: Schema.Struct({}),
+    success: BotPetListResult,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.create, {
+    payload: BotPetCreateInput,
+    success: BotPetJob,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.learnMotion, {
+    payload: BotPetLearnMotionInput,
+    success: BotPetJob,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.forgetMotion, {
+    payload: BotPetForgetMotionInput,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.delete, {
+    payload: BotPetDeleteInput,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.subscribeJobs, {
+    payload: Schema.Struct({}),
+    success: Schema.Array(BotPetJob),
+    error: EnvironmentAuthorizationError,
+    stream: true,
+  }),
+] as const;
+
+/** Where a state's first frame sits on a sheet that holds `states` in order. */
+export const botPetStateCell = (stateIndex: number) => ({
+  row: Math.floor(stateIndex / 2),
+  column: (stateIndex % 2) * BOT_PET_FRAMES_PER_STATE,
+});
+
+export type BotPetSheetSource = "base" | "overlay";
+
+/**
+ * Finds a state's frames on a pet whose learned states may live on an overlay sheet. A custom pet
+ * has every state on its own sheet; a built-in pet keeps the base states on the bundled sheet.
+ */
+export const locateBotPetState = (
+  pet: { readonly states: ReadonlyArray<string> },
+  overlay: { readonly states: ReadonlyArray<string> } | undefined,
+  stateId: string,
+): { readonly sheet: BotPetSheetSource; readonly row: number; readonly column: number } | null => {
+  const baseIndex = pet.states.indexOf(stateId);
+  if (baseIndex >= 0) return { sheet: "base", ...botPetStateCell(baseIndex) };
+  const overlayIndex = overlay?.states.indexOf(stateId) ?? -1;
+  return overlayIndex >= 0 ? { sheet: "overlay", ...botPetStateCell(overlayIndex) } : null;
+};
+
+/** A learned state's id from its description, unique among `taken`. */
+export const botPetStateIdFromMotion = (motion: string, taken: ReadonlyArray<string>): string => {
+  const slug =
+    motion
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
+      .replace(/^[^a-z]+/u, "")
+      .slice(0, 24)
+      .replace(/-+$/u, "") || "motion";
+  if (!taken.includes(slug)) return slug;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${slug}-${suffix}`;
+    if (!taken.includes(candidate)) return candidate;
+  }
+};

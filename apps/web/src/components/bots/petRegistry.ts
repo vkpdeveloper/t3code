@@ -1,5 +1,5 @@
 import { BOT_PET_STATES, type BotPetState } from "@t3tools/client-runtime/bots";
-import { BOT_PET_SPECIES, type BotPetSpecies } from "@t3tools/contracts";
+import { BUILT_IN_BOT_PET_IDS, BotPetId, type BuiltInBotPetId } from "@t3tools/contracts";
 import { msg, type Msg } from "gt-react";
 
 /**
@@ -7,7 +7,7 @@ import { msg, type Msg } from "gt-react";
  * `framesPerState` frames, in `states` order, so a pet with more states has more rows.
  */
 export interface BotPet {
-  readonly id: string;
+  readonly id: BotPetId;
   readonly label: string | Msg;
   readonly sheetUrl: string;
   readonly grid: {
@@ -18,7 +18,7 @@ export interface BotPet {
   readonly states: ReadonlyArray<BotPetState>;
 }
 
-const SPECIES_LABELS: Record<BotPetSpecies, string | Msg> = {
+const SPECIES_LABELS: Record<BuiltInBotPetId, string | Msg> = {
   cat: msg({ context: "pet animal" })`Cat`,
   dog: msg({ context: "pet animal" })`Dog`,
   "guinea-pig": msg({ context: "pet animal" })`Guinea pig`,
@@ -31,8 +31,8 @@ const SPECIES_LABELS: Record<BotPetSpecies, string | Msg> = {
 
 const STANDARD_GRID = { columns: 8, rows: 5, framesPerState: 4 } as const;
 
-export const BUILT_IN_PETS: ReadonlyArray<BotPet> = BOT_PET_SPECIES.map((id) => ({
-  id,
+export const BUILT_IN_PETS: ReadonlyArray<BotPet> = BUILT_IN_BOT_PET_IDS.map((id) => ({
+  id: BotPetId.make(id),
   label: SPECIES_LABELS[id],
   sheetUrl: `${import.meta.env.BASE_URL.replace(/\/$/, "")}/pets/${id}.png`,
   grid: STANDARD_GRID,

@@ -1,4 +1,4 @@
-import { BOT_PET_SPECIES } from "@t3tools/contracts";
+import { BUILT_IN_BOT_PET_IDS } from "@t3tools/contracts";
 
 /** The first message of a "Create with chat" thread; its agent interviews the user, then makes the bot. */
 export const BOT_MAKER_PROMPT = [
@@ -9,7 +9,7 @@ export const BOT_MAKER_PROMPT = [
   "2. What voice should it have?",
   "3. What must it never do?",
   "4. Should it act on its own, on a schedule or on a webhook, and how often? None is fine.",
-  `5. Which pet: ${BOT_PET_SPECIES.join(", ")}?`,
+  `5. Which pet: ${BUILT_IN_BOT_PET_IDS.join(", ")}?`,
   "6. Which model? Offer this thread's model.",
   "",
   "Suggest a short name from my answers. Then call `create_bot` with the name, the pet, `instructions` (its job and voice), `antiJobs`, the model only if I picked another, and a routine for each schedule or webhook, whose prompt says what the bot does on that run.",

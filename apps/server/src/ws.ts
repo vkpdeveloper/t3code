@@ -136,6 +136,7 @@ import {
   type PullRequestRef,
   WS_METHODS,
   WsRpcGroup,
+  BOT_PET_WS_METHODS,
 } from "@t3tools/contracts";
 import {
   HttpRouter,
@@ -149,6 +150,7 @@ import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
+import * as BotPets from "./bots/pets/BotPets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -1214,6 +1216,7 @@ const SPLIT_WS_RPC_PREFIXES = [
   "issueTrackers",
   "provider",
   "orchestration",
+  "botPets",
 ] as const;
 type SplitWsRpc = Extract<
   ServerWsRpc,
@@ -2117,6 +2120,7 @@ export const layerWsRpc = (
       const keybindings = yield* Keybindings.Keybindings;
       const featureFlags = yield* FeatureFlags.FeatureFlags;
       const environmentTheme = yield* EnvironmentTheme.EnvironmentThemeService;
+      const botPets = yield* BotPets.BotPets;
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
@@ -2668,6 +2672,12 @@ export const layerWsRpc = (
       );
 
       const handlers = ServerWsRpcGroup.of({
+        [BOT_PET_WS_METHODS.list]: () => botPets.list,
+        [BOT_PET_WS_METHODS.create]: (input) => botPets.create(input),
+        [BOT_PET_WS_METHODS.learnMotion]: (input) => botPets.learnMotion(input),
+        [BOT_PET_WS_METHODS.forgetMotion]: (input) => botPets.forgetMotion(input),
+        [BOT_PET_WS_METHODS.delete]: (input) => botPets.delete(input),
+        [BOT_PET_WS_METHODS.subscribeJobs]: () => botPets.jobs,
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
         [WS_METHODS.issuesComments]: (input) => issues.comments(input),
@@ -4094,6 +4104,7 @@ export const layerWsRpc = (
               input.resource._tag === "attachment" ||
               input.resource._tag === "native-app-icon" ||
               input.resource._tag === "environment-theme-background" ||
+              input.resource._tag === "bot-pet-sheet" ||
               input.resource._tag === "tool-output-image" ||
               input.resource._tag === SOURCE_CONTROL_MEDIA_ASSET ||
               // A network path is served only from the thread's project, looked up below.

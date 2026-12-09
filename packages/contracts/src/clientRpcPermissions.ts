@@ -16,6 +16,7 @@ import {
 import { PeerLinkLinkPairingInput } from "./peerLink.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
+import { BOT_PET_WS_METHODS } from "./botPets.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
@@ -122,6 +123,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
+  // Generating art runs Codex on this environment's account, as a turn does.
+  [BOT_PET_WS_METHODS.create]: AuthOrchestrationOperateScope,
+  [BOT_PET_WS_METHODS.learnMotion]: AuthOrchestrationOperateScope,
+  [BOT_PET_WS_METHODS.forgetMotion]: AuthOrchestrationOperateScope,
+  [BOT_PET_WS_METHODS.delete]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

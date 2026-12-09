@@ -12,6 +12,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { BotPetId } from "./botPets.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 export const BOT_NAME_MAX_LENGTH = 48;
@@ -23,26 +24,7 @@ export const BOT_DAILY_RUN_CAP_MAX = 1_000;
 /** Recent unattended runs a bot summary carries, enough for an unread count and hiding quiet runs. */
 export const BOT_RECENT_RUNS_LIMIT = 100;
 
-/** Built-in pet species. Clients map each to its sprite sheet; custom pets use their own ids. */
-export const BOT_PET_SPECIES = [
-  "cat",
-  "dog",
-  "guinea-pig",
-  "rabbit",
-  "hamster",
-  "mouse",
-  "parrot",
-  "goldfish",
-] as const;
-export type BotPetSpecies = (typeof BOT_PET_SPECIES)[number];
-
 export const BotName = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH));
-/** A built-in species id such as `cat`, or a custom pet's id. */
-export const BotPetId = TrimmedNonEmptyString.check(
-  Schema.isMaxLength(64),
-  Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/),
-);
-export type BotPetId = typeof BotPetId.Type;
 export const BotInstructions = Schema.String.check(Schema.isMaxLength(BOT_INSTRUCTIONS_MAX_LENGTH));
 export const BotAntiJobs = Schema.String.check(Schema.isMaxLength(BOT_ANTI_JOBS_MAX_LENGTH));
 export const BotDailyRunCap = Schema.Int.check(

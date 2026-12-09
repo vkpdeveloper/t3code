@@ -272,6 +272,10 @@
       "types": "./src/state/assets.ts",
       "default": "./src/state/assets.ts"
     },
+    "./state/botPets": {
+      "types": "./src/state/botPets.ts",
+      "import": "./src/state/botPets.ts"
+    },
     "./state/attachments": {
       "types": "./src/state/attachments.ts",
       "default": "./src/state/attachments.ts"

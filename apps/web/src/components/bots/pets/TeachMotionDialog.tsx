@@ -1,0 +1,169 @@
+import { BOT_PET_MAX_LEARNED_STATES, type BotPetId, type EnvironmentId } from "@t3tools/contracts";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { T, useGT, useMessages, type Msg } from "gt-react";
+import { useId, useState } from "react";
+
+import { botPetEnvironment } from "../../../state/botPets";
+import { useAtomCommand } from "../../../state/use-atom-command";
+import { Button } from "../../ui/button";
+import {
+  Dialog,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../../ui/dialog";
+import { Input } from "../../ui/input";
+import { Label } from "../../ui/label";
+import { PET_FAILURE_MESSAGES, petRequestFailureMessage } from "./petCopy";
+import { PetFrames } from "./PetFrames";
+import { PetJobProgress } from "./PetJobProgress";
+import { usePetJob, usePetOwnSheet } from "./usePetJobs";
+
+/** Teaches a built-in or custom pet a new motion, and lets the user remove learned ones. */
+export function TeachMotionDialog({
+  environmentId,
+  petId,
+  open,
+  onOpenChange,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly petId: BotPetId;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open ? (
+        <TeachMotionDialogPopup
+          environmentId={environmentId}
+          petId={petId}
+          onClose={() => onOpenChange(false)}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+function TeachMotionDialogPopup({
+  environmentId,
+  petId,
+  onClose,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly petId: BotPetId;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const id = useId();
+  const [motion, setMotion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | Msg | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = usePetJob(environmentId, jobId);
+  const pet = usePetOwnSheet(environmentId, petId);
+  const learnMotion = useAtomCommand(botPetEnvironment.learnMotion, { reportFailure: false });
+  const forgetMotion = useAtomCommand(botPetEnvironment.forgetMotion, { reportFailure: false });
+  const atLimit = pet.learned.length >= BOT_PET_MAX_LEARNED_STATES;
+  const drawing = job !== null && job.status !== "ready" && job.status !== "failed";
+
+  const submit = async () => {
+    if (motion.trim() === "" || atLimit) return;
+    setBusy(true);
+    setError(null);
+    const result = await learnMotion({ environmentId, input: { petId, motion: motion.trim() } });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
+      return;
+    }
+    setMotion("");
+    setJobId(result.value.id);
+  };
+
+  const forget = async (stateId: string) => {
+    setBusy(true);
+    setError(null);
+    const result = await forgetMotion({ environmentId, input: { petId, stateId } });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
+    }
+  };
+
+  return (
+    <DialogPopup className="sm:max-w-md">
+      <form
+        className="flex min-h-0 flex-col"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            <T>Teach a motion</T>
+          </DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <div className="flex flex-col gap-4">
+            <Label className="flex flex-col items-stretch" htmlFor={`${id}-motion`}>
+              <T>Motion or feeling</T>
+              <Input
+                nativeInput
+                id={`${id}-motion`}
+                placeholder={gt`Stretching, zoomies, begging`}
+                maxLength={80}
+                value={motion}
+                disabled={busy || drawing || atLimit}
+                onChange={(event) => setMotion(event.target.value)}
+              />
+            </Label>
+            {atLimit ? (
+              <p className="text-sm text-muted-foreground">
+                {m(PET_FAILURE_MESSAGES["learned-state-limit"])}
+              </p>
+            ) : null}
+            {job === null ? null : <PetJobProgress job={job} />}
+            {job?.status === "ready" && job.stateId !== undefined ? (
+              <PetFrames environmentId={environmentId} petId={petId} stateId={job.stateId} />
+            ) : null}
+            {error === null ? null : (
+              <p role="alert" className="text-sm text-destructive">
+                {m(error)}
+              </p>
+            )}
+            {pet.learned.length === 0 ? null : (
+              <ul className="flex flex-col gap-1">
+                {pet.learned.map((stateId) => (
+                  <li key={stateId} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate">{stateId}</span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost-destructive"
+                      disabled={busy}
+                      onClick={() => void forget(stateId)}
+                    >
+                      <T>Remove</T>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </DialogPanel>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            <T>Close</T>
+          </Button>
+          <Button type="submit" disabled={busy || drawing || atLimit || motion.trim() === ""}>
+            <T>Teach</T>
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogPopup>
+  );
+}

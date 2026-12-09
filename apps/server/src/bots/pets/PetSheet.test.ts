@@ -1,0 +1,122 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+
+import {
+  assembleSheet,
+  keyMagenta,
+  processRawGrid,
+  sheetStates,
+  type RgbaImage,
+} from "./PetSheet.ts";
+
+type Rgb = readonly [number, number, number];
+const MAGENTA: Rgb = [255, 0, 255];
+
+const image = (width: number, height: number, paint: (x: number, y: number) => Rgb) => {
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      data.set([...paint(x, y), 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, data } satisfies RgbaImage;
+};
+
+const pixel = (source: RgbaImage, x: number, y: number) =>
+  Array.from(source.data.subarray((y * source.width + x) * 4, (y * source.width + x) * 4 + 4));
+
+/** A grid on magenta; `subject` gives each cell's filled box in cell coordinates, or null. */
+const grid = (
+  columns: number,
+  rows: number,
+  cell: number,
+  subject: (row: number, column: number) => readonly [number, number, number, number] | null,
+) =>
+  image(columns * cell, rows * cell, (x, y) => {
+    const box = subject(Math.floor(y / cell), Math.floor(x / cell));
+    const [left, top, right, bottom] = box ?? [0, 0, 0, 0];
+    const cx = x % cell;
+    const cy = y % cell;
+    return cx >= left && cx < right && cy >= top && cy < bottom ? [240, 240, 240] : MAGENTA;
+  });
+
+const lowestOpaqueRow = (frame: RgbaImage) => {
+  for (let y = frame.height - 1; y >= 0; y -= 1) {
+    for (let x = 0; x < frame.width; x += 1) {
+      if (frame.data[(y * frame.width + x) * 4 + 3]! > 128) return y;
+    }
+  }
+  return -1;
+};
+
+describe("PetSheet", () => {
+  it("keys magenta out with a soft edge that keeps no pink fringe", () => {
+    // A white square with a half-blended ring on magenta, and a pink patch well inside it.
+    const keyed = keyMagenta(
+      image(13, 13, (x, y) => {
+        const ring = Math.max(Math.abs(x - 6), Math.abs(y - 6));
+        if (ring <= 1) return [230, 150, 180];
+        if (ring <= 4) return [255, 255, 255];
+        if (ring === 5) return [255, 128, 255];
+        return MAGENTA;
+      }),
+    );
+    expect(pixel(keyed, 0, 0)[3]).toBe(0);
+    const [r, g, b, alpha] = pixel(keyed, 6, 1);
+    expect(alpha).toBeGreaterThan(120);
+    expect(alpha).toBeLessThan(136);
+    expect(Math.min(r!, g!, b!)).toBeGreaterThanOrEqual(250);
+    expect(pixel(keyed, 6, 6)).toEqual([230, 150, 180, 255]);
+  });
+
+  it.effect("rejects art whose frames are empty or cross a cell edge", () =>
+    Effect.gen(function* () {
+      const empty = yield* Effect.flip(
+        processRawGrid(
+          grid(2, 1, 40, (_, column) => (column === 0 ? [10, 10, 30, 36] : null)),
+          { columns: 2, rows: 1 },
+          16,
+        ),
+      );
+      expect(empty).toMatchObject({ reason: "empty-cell", row: 0, column: 1 });
+
+      const touching = yield* Effect.flip(
+        processRawGrid(
+          grid(2, 1, 40, (_, column) => (column === 0 ? [10, 10, 30, 36] : [10, 10, 40, 36])),
+          { columns: 2, rows: 1 },
+          16,
+        ),
+      );
+      expect(touching).toMatchObject({ reason: "touches-edge", row: 0, column: 1 });
+    }),
+  );
+
+  it.effect("keeps every frame on one scale and baseline", () =>
+    Effect.gen(function* () {
+      // A tall frame and a short one standing on the same ground line.
+      const frames = yield* processRawGrid(
+        grid(2, 1, 40, (_, column) => (column === 0 ? [10, 4, 30, 36] : [10, 24, 30, 36])),
+        { columns: 2, rows: 1 },
+        16,
+      );
+      expect(frames).toHaveLength(2);
+      expect(frames.every((frame) => frame.width === 16 && frame.height === 16)).toBe(true);
+      expect(lowestOpaqueRow(frames[0]!)).toBe(lowestOpaqueRow(frames[1]!));
+    }),
+  );
+
+  it.effect("appends a learned state as the next half row", () =>
+    Effect.gen(function* () {
+      const solid = (value: number) => image(4, 4, () => [value, value, value]);
+      const states = [10, 20, 30].map((value) => Array.from({ length: 4 }, () => solid(value)));
+      const sheet = assembleSheet(states, 4);
+      expect([sheet.width, sheet.height]).toEqual([32, 8]);
+      // State 2 starts row 2; the rest of that row stays empty until another state is learned.
+      expect(pixel(sheet, 0, 4)).toEqual([30, 30, 30, 255]);
+      expect(pixel(sheet, 16, 4)[3]).toBe(0);
+
+      const read = yield* sheetStates(sheet, 3, 4);
+      expect(read.map((frames) => pixel(frames[3]!, 0, 0)[0])).toEqual([10, 20, 30]);
+    }),
+  );
+});

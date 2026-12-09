@@ -1,5 +1,5 @@
 import {
-  BOT_PET_SPECIES,
+  BUILT_IN_BOT_PET_IDS,
   BotAntiJobs,
   BotDailyRunCap,
   BotId,
@@ -35,7 +35,7 @@ const common = {
 
 const CreateBotTool = Tool.make("create_bot", {
   ...common,
-  description: `Make a bot: a long-lived agent with one thread, memory and optional routines, on this machine. Only when the user asked for one. \`pet\`: ${BOT_PET_SPECIES.join(", ")}. \`model\` defaults to this thread's. Routines run in the bot's thread with nobody watching.`,
+  description: `Make a bot: a long-lived agent with one thread, memory and optional routines, on this machine. Only when the user asked for one. \`pet\`: ${BUILT_IN_BOT_PET_IDS.join(", ")}. \`model\` defaults to this thread's. Routines run in the bot's thread with nobody watching.`,
   parameters: Schema.Struct({
     name: BotName,
     pet: BotPetId,

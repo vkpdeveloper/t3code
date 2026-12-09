@@ -5,6 +5,7 @@ import {
   BOT_DAILY_RUN_CAP_MAX,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
+  type BotPetId,
   type EnvironmentId,
   type ModelSelection,
 } from "@t3tools/contracts";
@@ -97,7 +98,7 @@ function PetPicker({
   onChange,
 }: {
   readonly value: string;
-  readonly onChange: (pet: string) => void;
+  readonly onChange: (pet: BotPetId) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -145,7 +146,7 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
     environments.find((environment) => environment.environmentId === environmentId) ??
     environments[0];
   const [name, setName] = useState("");
-  const [pet, setPet] = useState(BUILT_IN_PETS[0]!.id);
+  const [pet, setPet] = useState<BotPetId>(BUILT_IN_PETS[0]!.id);
   const [model, setModel] = useState<ModelSelection | null>(null);
   const [instructions, setInstructions] = useState("");
   const [antiJobs, setAntiJobs] = useState("");
@@ -232,8 +233,8 @@ function BotCreateForm(props: {
   readonly onEnvironmentChange: (environmentId: EnvironmentId) => void;
   readonly name: string;
   readonly onNameChange: (name: string) => void;
-  readonly pet: string;
-  readonly onPetChange: (pet: string) => void;
+  readonly pet: BotPetId;
+  readonly onPetChange: (pet: BotPetId) => void;
   readonly model: ModelSelection | null;
   readonly onModelChange: (model: ModelSelection) => void;
   readonly instructions: string;
@@ -337,7 +338,7 @@ function BotSettingsDialog({
   const navigate = useNavigate();
   const { bot, environmentId } = entry;
   const [name, setName] = useState(bot.name);
-  const [pet, setPet] = useState<string>(bot.pet);
+  const [pet, setPet] = useState<BotPetId>(bot.pet);
   const [instructions, setInstructions] = useState(bot.instructions);
   const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
   const [routineModel, setRoutineModel] = useState<ModelSelection | null>(
