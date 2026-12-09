@@ -230,6 +230,19 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError((cause) => botError("Could not start the bot's thread.", botId, cause)),
       );
+    // A settled thread can leave the shell snapshot; a bot's thread stays in view.
+    yield* threads
+      .dispatch({
+        type: "thread.auto-settle.set",
+        commandId: CommandId.make(`bot-auto-settle:${botId}`),
+        threadId: launched.threadId,
+        enabled: false,
+      })
+      .pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not keep the bot's thread from settling", { botId, cause }),
+        ),
+      );
     const bot = yield* store.insert({
       id: botId,
       name: input.name,
