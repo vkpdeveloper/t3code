@@ -41,6 +41,7 @@ import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
 import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Input } from "../ui/input";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotSecretsSection } from "./BotSecretsSection";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotPresence } from "./useBotPresence";
 
@@ -145,6 +146,9 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
     >
       <PanelSection title={gt`Memory`}>
         <BotMemorySection entry={entry} />
+      </PanelSection>
+      <PanelSection title={gt`Secrets`}>
+        <BotSecretsSection entry={entry} />
       </PanelSection>
       <PanelSection title={gt`Artifacts`}>
         <BotArtifactsSection entry={entry} />
