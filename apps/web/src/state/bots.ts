@@ -19,7 +19,7 @@ const EMPTY_KEYS: ReadonlySet<string> = new Set();
 
 let previousBots: ReadonlyArray<EnvironmentBot> = EMPTY_BOTS;
 /** Bots from every connected environment whose Labs → Bots is on, oldest first. */
-export const environmentBotsAtom = Atom.make((get) => {
+const environmentBotsAtom = Atom.make((get) => {
   const next: Array<EnvironmentBot> = [];
   for (const environmentId of enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))) {
     // Off, or a server from before bots: no subscription at all.
@@ -58,19 +58,8 @@ export const botThreadKeysAtom = Atom.make((get) => {
   return previousKeys;
 }).pipe(Atom.withLabel("web-bot-thread-keys"));
 
-export const botsEnabledAnywhereAtom = Atom.make((get) => {
-  for (const environmentId of enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))) {
-    if (get(serverEnvironment.botsEnabledAtom(environmentId))) return true;
-  }
-  return false;
-}).pipe(Atom.withLabel("web-bots-enabled-anywhere"));
-
 export function useEnvironmentBots(): ReadonlyArray<EnvironmentBot> {
   return useAtomValue(environmentBotsAtom);
-}
-
-export function useBotsEnabledAnywhere(): boolean {
-  return useAtomValue(botsEnabledAnywhereAtom);
 }
 
 export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | null {

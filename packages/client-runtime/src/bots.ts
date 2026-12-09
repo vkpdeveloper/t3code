@@ -32,7 +32,7 @@ export const BOT_PET_MOVING_STATES: ReadonlySet<BotPetState> = new Set([
 export type BotLiveActivity = "reasoning" | "tool" | "search" | "reply";
 
 // A bot that has done nothing for this long dozes off.
-export const BOT_SLEEP_AFTER_MS = 30 * 60 * 1_000;
+const BOT_SLEEP_AFTER_MS = 30 * 60 * 1_000;
 
 type LiveTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId" | "toolSurface"> & {
   readonly streaming?: boolean;
