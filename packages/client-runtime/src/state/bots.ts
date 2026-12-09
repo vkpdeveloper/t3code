@@ -152,6 +152,19 @@ export function createEnvironmentBotAtoms<R, E>(
     ).pipe(Atom.withLabel(`environment-bot-for-thread:${key}`)),
   );
 
+  /** The bot that started a thread, from the sessions its bot record lists, by `threadKey`. */
+  const botSessionOwnerAtom = Atom.family((key: string) =>
+    Atom.make(
+      (get) =>
+        get(environmentBotsAtom).find((entry) =>
+          (entry.bot.sessions ?? []).some(
+            (session) =>
+              threadKey({ environmentId: entry.environmentId, threadId: session.threadId }) === key,
+          ),
+        ) ?? null,
+    ).pipe(Atom.withLabel(`environment-bot-session-owner:${key}`)),
+  );
+
   const environmentReactionsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) =>
       get(input.botsEnabledAtom(environmentId))
@@ -182,6 +195,7 @@ export function createEnvironmentBotAtoms<R, E>(
     botAtom,
     botThreadKeysAtom,
     botForThreadAtom,
+    botSessionOwnerAtom,
     botReactionAtom,
   };
 }

@@ -1,7 +1,12 @@
 import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { StaticScreenProps } from "@react-navigation/native";
-import { AuthOrchestrationOperateScope, type BotSession } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type BotSession,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { plural, part, useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
@@ -17,6 +22,7 @@ import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { BotPage } from "./BotPage";
 import { useOpenBotThread, type BotRouteParams } from "./botRoutes";
 
@@ -29,10 +35,21 @@ export function BotSessionsScreen(props: StaticScreenProps<BotRouteParams>) {
   );
 }
 
+// The newest few; the bot's chat shows every one.
+const SUBAGENTS_LISTED = 10;
+const ACTIVE_SUBAGENT_STATUSES: ReadonlySet<string> = new Set(["pending", "running", "waiting"]);
+
 function BotSessionsBody(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
-  const sessions = props.entry.bot.sessions ?? [];
-  if (sessions.length === 0) {
+  const { entry } = props;
+  const sessions = entry.bot.sessions ?? [];
+  const structure = useQuietThreadStructure(
+    scopeThreadRef(entry.environmentId, entry.bot.threadId),
+  );
+  const subagents = [...(structure?.projection.subagents ?? [])]
+    .sort((left, right) => right.updatedAt.epochMilliseconds - left.updatedAt.epochMilliseconds)
+    .slice(0, SUBAGENTS_LISTED);
+  if (sessions.length === 0 && subagents.length === 0) {
     return (
       <EmptyState
         variant="plain"
@@ -44,15 +61,34 @@ function BotSessionsBody(props: { readonly entry: EnvironmentBot }) {
   return (
     <ListSection>
       {sessions.map((session, index) => (
-        <SessionRow
-          key={session.threadId}
-          entry={props.entry}
-          session={session}
-          first={index === 0}
+        <SessionRow key={session.threadId} entry={entry} session={session} first={index === 0} />
+      ))}
+      {subagents.map((subagent, index) => (
+        <SubagentRow
+          key={subagent.id}
+          entry={entry}
+          subagent={subagent}
+          first={sessions.length === 0 && index === 0}
         />
       ))}
     </ListSection>
   );
+}
+
+type WorkStatus = "needs-input" | "working" | "done" | "stopped";
+
+function useWorkStatusLabel() {
+  const gt = useGT();
+  return (status: WorkStatus | null) =>
+    status === "needs-input"
+      ? gt({ context: "status of a session a bot started" })`Needs you`
+      : status === "working"
+        ? gt({ context: "status of a session a bot started" })`Working`
+        : status === "done"
+          ? gt({ context: "status of a session a bot started" })`Done`
+          : status === "stopped"
+            ? gt({ context: "status of a session a bot started" })`Stopped`
+            : null;
 }
 
 function SessionRow(props: {
@@ -67,40 +103,113 @@ function SessionRow(props: {
   const projects = useProjects();
   const openThread = useOpenBotThread();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot session stop");
-  const canStop = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const project = projects.find(
     (candidate) =>
       candidate.environmentId === entry.environmentId && candidate.id === session.projectId,
   );
   const status = shell === null ? null : botSessionStatus(shell);
-  const statusLabel =
-    status === "needs-input"
-      ? gt({ context: "status of a session a bot started" })`Needs you`
-      : status === "working"
-        ? gt({ context: "status of a session a bot started" })`Working`
-        : status === "done"
-          ? gt({ context: "status of a session a bot started" })`Done`
-          : status === "stopped"
-            ? gt({ context: "status of a session a bot started" })`Stopped`
-            : null;
   const helpers = shell?.runningSubagentCount ?? 0;
-  const title = shell?.title ?? session.title;
   const activeRunId = shell?.runtime?.activeRunId ?? null;
-  const details = [
-    project?.title,
-    shell?.modelSelection.model,
-    helpers > 0
-      ? gt`${plural({ count: helpers }, { one: part`${{ count: helpers }} helper`, other: part`${{ count: helpers }} helpers` })}`
-      : null,
-  ].filter((part): part is string => typeof part === "string" && part.length > 0);
+  return (
+    <WorkRow
+      entry={entry}
+      first={props.first}
+      kind={gt({ context: "a thread a bot started in a project" })`Session`}
+      title={shell?.title ?? session.title}
+      status={status}
+      details={[
+        project?.title,
+        shell?.modelSelection.model,
+        helpers > 0
+          ? gt`${plural({ count: helpers }, { one: part`${{ count: helpers }} helper`, other: part`${{ count: helpers }} helpers` })}`
+          : null,
+      ]}
+      startedAt={session.startedAt}
+      onOpen={() => openThread({ environmentId: entry.environmentId, threadId: session.threadId })}
+      onStop={
+        status === "working" && activeRunId !== null
+          ? () =>
+              void interrupt({
+                environmentId: entry.environmentId,
+                input: { threadId: session.threadId, runId: activeRunId },
+              })
+          : null
+      }
+    />
+  );
+}
+
+function SubagentRow(props: {
+  readonly entry: EnvironmentBot;
+  readonly subagent: OrchestrationV2Subagent;
+  readonly first: boolean;
+}) {
+  const gt = useGT();
+  const { entry, subagent } = props;
+  const openThread = useOpenBotThread();
+  const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot subagent stop");
+  const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
+  const status: WorkStatus | null = active
+    ? "working"
+    : subagent.status === "completed"
+      ? "done"
+      : subagent.status === "idle"
+        ? null
+        : "stopped";
+  // A provider's own subagent lives inside the bot's chat; a delegate has a thread of its own.
+  const childThreadId = subagent.childThreadId;
+  return (
+    <WorkRow
+      entry={entry}
+      first={props.first}
+      kind={gt({ context: "a child agent a bot handed work to" })`Subagent`}
+      title={subagent.title ?? gt({ context: "a child agent with no title" })`Subagent`}
+      status={status}
+      details={[subagent.executedModel ?? subagent.model]}
+      startedAt={subagent.startedAt === null ? null : DateTime.formatIso(subagent.startedAt)}
+      onOpen={() =>
+        openThread({
+          environmentId: entry.environmentId,
+          threadId: childThreadId ?? entry.bot.threadId,
+        })
+      }
+      onStop={
+        active
+          ? () =>
+              void interrupt({
+                environmentId: entry.environmentId,
+                input: { threadId: subagent.threadId, subagentId: subagent.id },
+              })
+          : null
+      }
+    />
+  );
+}
+
+function WorkRow(props: {
+  readonly entry: EnvironmentBot;
+  readonly first: boolean;
+  readonly kind: string;
+  readonly title: string;
+  readonly status: WorkStatus | null;
+  readonly details: ReadonlyArray<string | null | undefined>;
+  readonly startedAt: string | null;
+  readonly onOpen: () => void;
+  readonly onStop: (() => void) | null;
+}) {
+  const gt = useGT();
+  const statusLabel = useWorkStatusLabel()(props.status);
+  const canStop = useEnvironmentScope(props.entry.environmentId, AuthOrchestrationOperateScope);
+  const { status, title, onStop } = props;
+  const details = [props.kind, ...props.details].filter(
+    (part): part is string => typeof part === "string" && part.length > 0,
+  );
   return (
     <View className={cn("flex-row items-center", !props.first && "border-t border-border-subtle")}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[title, statusLabel].filter(Boolean).join(", ")}
-        onPress={() =>
-          openThread({ environmentId: entry.environmentId, threadId: session.threadId })
-        }
+        accessibilityLabel={[title, props.kind, statusLabel].filter(Boolean).join(", ")}
+        onPress={props.onOpen}
         className="min-w-0 flex-1 gap-1 px-4 py-3 active:opacity-70"
       >
         <View className="flex-row items-baseline gap-2">
@@ -123,11 +232,16 @@ function SessionRow(props: {
           )}
         </View>
         <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-          {details.length > 0 ? `${details.join(" · ")} · ` : ""}
-          <RelativeTime timestamp={session.startedAt} />
+          {details.join(" · ")}
+          {props.startedAt === null ? null : (
+            <>
+              {" · "}
+              <RelativeTime timestamp={props.startedAt} />
+            </>
+          )}
         </Text>
       </Pressable>
-      {status === "working" && activeRunId !== null ? (
+      {onStop === null ? null : (
         <View className="pr-3">
           <Button
             label={gt({ context: "verb, stops a running session" })`Stop`}
@@ -140,16 +254,12 @@ function SessionRow(props: {
                 message: title,
                 confirmText: gt({ context: "verb, confirm button" })`Stop`,
                 destructive: true,
-                onConfirm: () =>
-                  void interrupt({
-                    environmentId: entry.environmentId,
-                    input: { threadId: session.threadId, runId: activeRunId },
-                  }),
+                onConfirm: onStop,
               })
             }
           />
         </View>
-      ) : null}
+      )}
     </View>
   );
 }

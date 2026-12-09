@@ -40,3 +40,10 @@ export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | n
     ref === null ? NO_BOT_ATOM : environmentBots.botForThreadAtom(threadKey(ref)),
   );
 }
+
+/** The bot that started this thread, for the mark on its row. */
+export function useBotSessionOwner(ref: ScopedThreadRef | null): EnvironmentBot | null {
+  return useAtomValue(
+    ref === null ? NO_BOT_ATOM : environmentBots.botSessionOwnerAtom(threadKey(ref)),
+  );
+}
