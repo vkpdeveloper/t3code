@@ -50,6 +50,7 @@ import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
 import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Input } from "../ui/input";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotUiToggle } from "./BotUi";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotPresence } from "./useBotPresence";
 
@@ -131,6 +132,7 @@ export function BotThreadBar({ entry }: { readonly entry: EnvironmentBot }) {
       >
         <SettingsIcon />
       </Button>
+      <BotUiToggle entry={entry} />
       <Button
         size="icon-sm"
         variant="ghost-muted"
@@ -479,6 +481,7 @@ function ActivityRow({
     task: gt({ context: "what started a bot's run" })`Subagent result`,
     session: gt({ context: "what started a bot's run" })`Session update`,
     pr: gt({ context: "what started a bot's run" })`Pull request`,
+    ui: gt({ context: "what started a bot's run: a press in the bot's own page" })`UI`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,

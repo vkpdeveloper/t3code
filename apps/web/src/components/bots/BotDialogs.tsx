@@ -41,6 +41,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotUiRemoveField } from "./BotUi";
 import { BUILT_IN_PET_IDS, useBotPet, useBotPetList } from "./petRegistry";
 import { AddPetDialog } from "./pets/AddPetDialog";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
@@ -398,6 +399,7 @@ function BotSettingsDialog({
     bot.routineModelSelection,
   );
   const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
+  const [muted, setMuted] = useState(bot.muted);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [teaching, setTeaching] = useState(false);
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -424,6 +426,7 @@ function BotSettingsDialog({
         antiJobs: antiJobs.trim(),
         routineModelSelection: routineModel,
         dailyRunCap: parsedCap,
+        muted,
       },
     });
     setSaving(false);
@@ -517,6 +520,11 @@ function BotSettingsDialog({
                 onChange={(event) => setDailyCap(event.target.value)}
               />
             </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={muted} onCheckedChange={(checked) => setMuted(checked === true)} />
+              <T>Mute notifications for its messages</T>
+            </label>
+            <BotUiRemoveField entry={entry} />
             {confirmingDelete ? (
               <div className="space-y-2 rounded-lg border border-destructive/30 p-3">
                 <p className="text-sm">

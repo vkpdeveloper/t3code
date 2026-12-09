@@ -2620,6 +2620,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:start-maker",
       tag: WS_METHODS.botsStartMaker,
     }),
+    sendBotUiAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:ui-action",
+      tag: WS_METHODS.botsUiAction,
+    }),
+    removeBotUi: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:remove-ui",
+      tag: WS_METHODS.botsRemoveUi,
+    }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",
       tag: WS_METHODS.botsMemoryDelete,

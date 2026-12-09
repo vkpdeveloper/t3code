@@ -8,7 +8,7 @@ import {
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import type { Bot, EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
@@ -22,6 +22,7 @@ import {
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
+import { environmentBotsAtom } from "../state/bots";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -44,6 +45,13 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
+import {
+  botNotificationBody,
+  botRunOutcomes,
+  type BotRunOutcomes,
+  isUnattendedBotRun,
+  newBotReplies,
+} from "./botNotifications.logic";
 import { toastManager } from "./ui/toast";
 
 interface NotificationState extends ThreadNotificationObservation {
@@ -160,6 +168,8 @@ export function startThreadNotifications(
     environmentId: EnvironmentId,
     state: NotificationState,
     kind: ThreadNotificationKind,
+    /** A bot's own message: its name and the start of what it said. */
+    message?: { readonly title: string; readonly body: string },
   ) => {
     const { thread, status } = state;
     if (
@@ -171,17 +181,20 @@ export function startThreadNotifications(
     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
     const active = activeThread();
     const title =
-      kind === "completion"
-        ? m(msg("Thread completed"))
-        : status === "approval"
-          ? m(msg("Approval needed"))
-          : status === "limited"
-            ? m(msg("Usage limit reached"))
-            : status === "failed"
-              ? m(msg("Thread failed"))
-              : status === "request"
-                ? m(msg("Guest request"))
-                : m(msg("Input needed"));
+      message !== undefined
+        ? message.title
+        : kind === "completion"
+          ? m(msg("Thread completed"))
+          : status === "approval"
+            ? m(msg("Approval needed"))
+            : status === "limited"
+              ? m(msg("Usage limit reached"))
+              : status === "failed"
+                ? m(msg("Thread failed"))
+                : status === "request"
+                  ? m(msg("Guest request"))
+                  : m(msg("Input needed"));
+    const body = message?.body ?? thread.title;
     if (hasNotificationSound(mode)) {
       void playNotificationSound(kind, () =>
         hasNotificationSound(getClientSettings().notificationMode),
@@ -198,7 +211,7 @@ export function startThreadNotifications(
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
-        description: thread.title,
+        description: body,
         data: {
           hideCopyButton: true,
           leadingIcon:
@@ -239,7 +252,7 @@ export function startThreadNotifications(
     const tag = threadNotificationTag(environmentId, thread.id);
     try {
       const notification = new Notification(title, {
-        body: thread.title,
+        body,
         // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
         // trackNotification closes the thread's previous one instead.
         tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
@@ -262,6 +275,46 @@ export function startThreadNotifications(
     }
   };
 
+  const botsForEnvironment = (environmentId: EnvironmentId): ReadonlyMap<ThreadId, Bot> =>
+    new Map(
+      registry
+        .get(environmentBotsAtom)
+        .flatMap((entry) =>
+          entry.environmentId === environmentId ? [[entry.bot.threadId, entry.bot] as const] : [],
+        ),
+    );
+
+  // Each bot's unattended runs as last seen, by `environmentId:botId`.
+  const botRuns = new Map<string, BotRunOutcomes>();
+  const observeBots = () => {
+    const seen = new Set<string>();
+    for (const { environmentId, bot } of registry.get(environmentBotsAtom)) {
+      const key = `${environmentId}:${bot.id}`;
+      seen.add(key);
+      const next = botRunOutcomes(bot);
+      const replies = newBotReplies(botRuns.get(key), next);
+      botRuns.set(key, next);
+      if (replies.length === 0 || bot.muted) continue;
+      const state = watched.get(environmentId)?.previous.get(bot.threadId);
+      if (
+        state === undefined ||
+        state.thread.archivedAt !== null ||
+        isSnoozedForNotification(state.thread, state.completedAt, Date.now())
+      ) {
+        continue;
+      }
+      const latest = state.raw.latestVisibleMessage;
+      present(environmentId, state, "completion", {
+        title: bot.name,
+        body:
+          latest?.role === "assistant" && latest.text.trim() !== ""
+            ? botNotificationBody(latest.text)
+            : state.thread.title,
+      });
+    }
+    for (const key of botRuns.keys()) if (!seen.has(key)) botRuns.delete(key);
+  };
+
   const observeThreads = (
     environmentId: EnvironmentId,
     entry: WatchedEnvironment,
@@ -274,6 +327,7 @@ export function startThreadNotifications(
       environmentThreadShells.pendingSubagentRequestsAtom(environmentId),
     );
     const delegatedUnderParent = registry.get(environmentThreadShells.delegatedUnderParentAtom);
+    const bots = botsForEnvironment(environmentId);
     const changed: Array<[NotificationState | undefined, NotificationState]> = [];
     for (const rawThread of threads) {
       if (
@@ -298,11 +352,14 @@ export function startThreadNotifications(
       const thread = presentThreadShell(environmentId, rawThread, subagentRequest);
       let status = resolveThreadListStatus(thread);
       if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
+      const bot = bots.get(rawThread.id);
+      // A bot's run nobody asked for notifies only through its reply (see observeBots).
+      const unattended = bot !== undefined && isUnattendedBotRun(bot, rawThread.latestRunId);
       const needsAttention =
+        (status === "failed" && !unattended) ||
         status === "input" ||
         status === "request" ||
         status === "approval" ||
-        status === "failed" ||
         status === "limited";
       const requestId = needsAttention ? resolveBackgroundThreadRequest(thread).requestId : null;
       // Queued messages become the latest run while a request stays pending, so a request
@@ -336,9 +393,12 @@ export function startThreadNotifications(
     entry.gate.retain(new Set(next.keys()));
     const now = Date.now();
     for (const [prior, state] of changed) {
+      const bot = bots.get(state.thread.id);
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
-        quiet: state.raw.latestRunStopRequested === true,
+        quiet:
+          state.raw.latestRunStopRequested === true ||
+          (bot !== undefined && (bot.muted || isUnattendedBotRun(bot, state.raw.latestRunId))),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
@@ -471,6 +531,7 @@ export function startThreadNotifications(
     registry.subscribe(environmentThreadShells.threadRefsAtom, closeHiddenPending),
   ];
   const unsubscribeRoute = router.subscribe("onResolved", closeOpenedThreadToasts);
+  const unsubscribeBots = registry.subscribe(environmentBotsAtom, observeBots, { immediate: true });
   onSettings();
 
   return () => {
@@ -478,6 +539,7 @@ export function startThreadNotifications(
     unsubscribeEnvironmentIds();
     for (const unsubscribe of unsubscribeHidden) unsubscribe();
     unsubscribeRoute();
+    unsubscribeBots();
     for (const entry of watched.values()) entry.unsubscribe();
     watched.clear();
     stopModeListeners();

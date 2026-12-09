@@ -18,10 +18,11 @@ const recentRuns = [
 describe("bot timeline", () => {
   it.each([
     { item: { type: "user_message", runId: replied, scheduledTaskId: "task-1" }, hidden: true },
+    { item: { type: "user_message", runId: replied, messageId: "bot-ui:press-1" }, hidden: true },
     { item: { type: "user_message", runId: replied }, hidden: false },
     { item: { type: "assistant_message", runId: replied }, hidden: false },
     { item: { type: "assistant_message", runId: quiet }, hidden: true },
-  ] as const)("hides routine prompts and quiet runs: $item.type in $item.runId", (row) => {
+  ] as const)("hides routine and page prompts and quiet runs: $item.type in $item.runId", (row) => {
     expect(isHiddenBotTurnItem(row.item, new Set([quiet]))).toBe(row.hidden);
   });
 });

@@ -1,4 +1,5 @@
 import {
+  BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   type Bot,
   type BotActivityListInput,
   type BotActivityListResult,
@@ -24,6 +25,7 @@ import {
   type BotReaction,
   type BotSession,
   type BotSetPausedInput,
+  type BotUiActionInput,
   type BotUpdateInput,
   type ChatAttachment,
   type ChatFileAttachment,
@@ -83,6 +85,7 @@ import { botFileAccess } from "./botFiles.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
+import { botUiActionData, botUiActionPrompt, botUiActionRefusal } from "./botUi.ts";
 import * as BotPets from "./pets/BotPets.ts";
 import {
   type BotSessionWake,
@@ -213,6 +216,10 @@ export class BotService extends Context.Service<
     readonly deletePet: (
       input: BotPetDeleteInput,
     ) => Effect.Effect<void, BotPetInUseError | BotPetNotFoundError | BotPetStorageError>;
+    /** Wakes the bot with a press in its own page, within the page's rate limit. */
+    readonly sendUiAction: (input: BotUiActionInput) => Effect.Effect<void, BotError>;
+    /** Deletes the bot's page: its `ui` folder. */
+    readonly removeUi: (input: { readonly botId: BotId }) => Effect.Effect<void, BotError>;
     /** Marks the bot's running unattended run as quiet. */
     readonly stayQuiet: (input: {
       readonly bot: Bot;
@@ -407,6 +414,7 @@ const make = Effect.gen(function* () {
         ? {}
         : { routineModelSelection: input.routineModelSelection }),
       ...(input.dailyRunCap === undefined ? {} : { dailyRunCap: input.dailyRunCap }),
+      ...(input.muted === undefined ? {} : { muted: input.muted }),
     });
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
@@ -800,7 +808,7 @@ const make = Effect.gen(function* () {
         runId === null ? false : yield* store.markQuiet(input.bot.id, runId, input.reason);
       if (!marked)
         return yield* botError(
-          "Only a run nobody asked for (a routine, a webhook or a bot message) can stay quiet. Reply to the user instead.",
+          "Only a run nobody asked for (a routine, a webhook, a page action, a bot message, or news about a session, pull request or task) can stay quiet. Reply to the user instead.",
           input.bot.id,
         );
     },
@@ -1186,6 +1194,78 @@ const make = Effect.gen(function* () {
   yield* Effect.forEach([...(yield* Ref.get(index)).watches.keys()], checkWatchedThread, {
     discard: true,
   }).pipe(Effect.forkIn(serviceScope));
+  const sendUiAction: BotService["Service"]["sendUiAction"] = Effect.fn("BotService.sendUiAction")(
+    function* (input) {
+      yield* requireEnabled;
+      const bot = yield* requireBot(input.botId);
+      const data = botUiActionData(input.data);
+      const now = yield* DateTime.now;
+      const countSince = (since: DateTime.Utc) =>
+        store.countActivity({ botId: bot.id, trigger: "ui", since: DateTime.formatIso(since) });
+      const refusal = botUiActionRefusal({
+        dataChars: data?.length ?? 0,
+        lastMinute: yield* countSince(DateTime.subtract(now, { minutes: 1 })),
+        lastHour: yield* countSince(DateTime.subtract(now, { hours: 1 })),
+      });
+      if (refusal !== null) return yield* botError(refusal, bot.id);
+      const skipped = yield* unattendedRunRefusal(store, serverSettings, bot);
+      if (skipped !== null) {
+        yield* store.startActivity({ botId: bot.id, trigger: "ui", runId: null, skipped });
+        return yield* botError(skipped, bot.id);
+      }
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const sent = yield* threads
+        .sendToThread({
+          projectId: bot.projectId,
+          commandId: CommandId.make(`bot-ui:${id}`),
+          threadId: bot.threadId,
+          messageId: MessageId.make(`${BOT_UI_ACTION_MESSAGE_ID_PREFIX}${id}`),
+          text: botUiActionPrompt(input.action, data),
+          attachments: [],
+          mode: "queue",
+          ...(bot.routineModelSelection === null
+            ? {}
+            : { modelSelection: bot.routineModelSelection }),
+          // Not the user typing: the run stays an unattended one the bot may keep quiet.
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
+      const activityId = yield* store.startActivity({
+        botId: bot.id,
+        trigger: "ui",
+        runId: sent.run.id,
+      });
+      yield* watchUnattendedRun({
+        store,
+        threads,
+        bot,
+        activityId,
+        runId: sent.run.id,
+        ...(bot.routineModelSelection === null
+          ? {}
+          : {
+              routineModel: {
+                used: bot.routineModelSelection,
+                previous: (yield* withThreadModel(bot)).modelSelection,
+              },
+            }),
+      }).pipe(Effect.forkIn(serviceScope));
+    },
+  );
+
+  const removeUi: BotService["Service"]["removeUi"] = Effect.fn("BotService.removeUi")(
+    function* (input) {
+      yield* requireBot(input.botId);
+      yield* fileSystem
+        .remove(path.join(store.folderFor(input.botId), "ui"), { recursive: true, force: true })
+        .pipe(
+          Effect.mapError((cause) =>
+            botError("Could not remove the bot's page.", input.botId, cause),
+          ),
+        );
+    },
+  );
 
   const listMemory: BotService["Service"]["listMemory"] = Effect.fn("BotService.listMemory")(
     function* (input) {
@@ -1265,6 +1345,8 @@ const make = Effect.gen(function* () {
     logSessionStop,
     saveThreadFiles,
     startMaker,
+    sendUiAction,
+    removeUi,
     stayQuiet,
     react,
     reactions: SubscriptionRef.changes(reactionsRef),

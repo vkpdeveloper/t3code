@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -84,5 +85,50 @@ it("memory caps refuse an oversized note and a full memory with a reason", () =>
   ).toMatch(/at most/);
   expect(BotStore.updateMemoryNote(full, "missing" as never, "text", at)).toBe(
     "No note has that id.",
+  );
+});
+
+// The table an earlier build created, before bots could be muted.
+const legacyBotsTable = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      CREATE TABLE bots (
+        bot_id TEXT PRIMARY KEY, name TEXT NOT NULL, pet TEXT NOT NULL,
+        instructions TEXT NOT NULL, anti_jobs TEXT NOT NULL, thread_id TEXT NOT NULL UNIQUE,
+        project_id TEXT NOT NULL, model_selection_json TEXT NOT NULL,
+        routine_model_selection_json TEXT, daily_run_cap INTEGER,
+        paused INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )
+    `;
+    yield* sql`
+      INSERT INTO bots VALUES (
+        'bot-old', 'Old', 'cat', '', '', 'thread-old', 'project-scratch',
+        ${JSON.stringify(modelSelection)}, NULL, NULL, 0,
+        '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+      )
+    `;
+  }),
+);
+
+it.layer(
+  BotStore.layer.pipe(
+    Layer.provideMerge(legacyBotsTable),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        SqlitePersistence.layerMemory,
+        ServerConfig.layerTest(process.cwd(), { prefix: "bot-store-legacy-test-" }),
+      ),
+    ),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  ),
+)("BotStore on a table from an earlier build", (it) => {
+  it.effect("keeps its bots readable and lets them be muted", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const botId = BotId.make("bot-old");
+      expect((yield* store.get(botId))?.muted).toBe(false);
+      expect((yield* store.update(botId, { muted: true })).muted).toBe(true);
+    }),
   );
 });

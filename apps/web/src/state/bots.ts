@@ -21,7 +21,7 @@ const EMPTY_KEYS: ReadonlySet<string> = new Set();
 
 let previousBots: ReadonlyArray<EnvironmentBot> = EMPTY_BOTS;
 /** Bots from every connected environment whose Labs → Bots is on, oldest first. */
-const environmentBotsAtom = Atom.make((get) => {
+export const environmentBotsAtom = Atom.make((get) => {
   const next: Array<EnvironmentBot> = [];
   for (const environmentId of enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))) {
     // Off, or a server from before bots: no subscription at all.

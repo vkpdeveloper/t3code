@@ -52,6 +52,7 @@ interface BotRow {
   readonly routine_model_selection_json: string | null;
   readonly daily_run_cap: number | null;
   readonly paused: number;
+  readonly muted: number;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -111,6 +112,7 @@ export type BotRecordPatch = Partial<
     | "routineModelSelection"
     | "dailyRunCap"
     | "paused"
+    | "muted"
   >
 >;
 
@@ -265,6 +267,12 @@ export class BotStore extends Context.Service<
       threadId: ThreadId,
       key: string,
     ) => Effect.Effect<void, BotError>;
+    /** Runs of `trigger` the bot took or skipped since `since`. */
+    readonly countActivity: (input: {
+      readonly botId: BotId;
+      readonly trigger: BotRunTrigger;
+      readonly since: string;
+    }) => Effect.Effect<number, BotError>;
   }
 >()("t3/bots/BotStore") {}
 
@@ -300,6 +308,11 @@ const make = Effect.gen(function* () {
       updated_at TEXT NOT NULL
     )
   `.pipe(Effect.orDie);
+  // Columns added after the table first shipped, for tables an earlier build created.
+  const botColumns = yield* sql<{ name: string }>`PRAGMA table_info(bots)`.pipe(Effect.orDie);
+  if (!botColumns.some((column) => column.name === "muted")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`.pipe(Effect.orDie);
+  }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_activity (
       activity_id TEXT PRIMARY KEY,
@@ -373,6 +386,7 @@ const make = Effect.gen(function* () {
           : yield* decodeModelSelectionJson(row.routine_model_selection_json),
       dailyRunCap: row.daily_run_cap,
       paused: row.paused === 1,
+      muted: row.muted === 1,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       recentRuns: recent.map((run) => ({
@@ -481,6 +495,7 @@ const make = Effect.gen(function* () {
           routine_model_selection_json = ${next.routineModelSelection === null ? null : encodeModelSelectionJson(next.routineModelSelection)},
           daily_run_cap = ${next.dailyRunCap},
           paused = ${next.paused ? 1 : 0},
+          muted = ${next.muted ? 1 : 0},
           updated_at = ${at}
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
@@ -851,6 +866,21 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(sessionError(botId)));
   });
 
+  const countActivity: BotStore["Service"]["countActivity"] = Effect.fn("BotStore.countActivity")(
+    function* (input) {
+      const [row] = yield* sql<{ count: number }>`
+        SELECT COUNT(*) AS count FROM bot_activity
+        WHERE bot_id = ${input.botId} AND trigger = ${input.trigger} AND started_at >= ${input.since}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not read the bot's activity.", input.botId, cause),
+        ),
+      );
+      return row?.count ?? 0;
+    },
+  );
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -881,6 +911,7 @@ const make = Effect.gen(function* () {
     setWatching,
     listWatches,
     setLastWakeKey,
+    countActivity,
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   type Bot,
+  BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   type BotPetBaseState,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
@@ -93,16 +94,23 @@ export function botHiddenRunIds(bot: Pick<Bot, "recentRuns">): ReadonlySet<RunId
 }
 
 /**
- * A routine's prompt is the bot's to read, not the user's: only the reply shows. A run the bot
- * kept quiet, or has not settled yet, shows nothing at all.
+ * A routine's or page action's prompt is the bot's to read, not the user's: only the reply shows.
+ * A run the bot kept quiet, or has not settled yet, shows nothing at all.
  */
 export function isHiddenBotTurnItem(
   item: Pick<OrchestrationV2TurnItem, "type" | "runId"> & {
     readonly scheduledTaskId?: unknown;
+    readonly messageId?: string;
   },
   hiddenRunIds: ReadonlySet<RunId>,
 ): boolean {
-  if (item.type === "user_message" && item.scheduledTaskId !== undefined) return true;
+  if (
+    item.type === "user_message" &&
+    (item.scheduledTaskId !== undefined ||
+      item.messageId?.startsWith(BOT_UI_ACTION_MESSAGE_ID_PREFIX) === true)
+  ) {
+    return true;
+  }
   return item.runId !== null && hiddenRunIds.has(item.runId);
 }
 
