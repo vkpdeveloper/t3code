@@ -74,6 +74,30 @@ class T3AgentNotificationsModule : Module() {
       AgentNotifications.setThreadOnScreen(path)
     }
 
+    AsyncFunction("publishBots") { json: String ->
+      appContext.reactContext?.let { Bots.publish(it, json) }
+    }
+
+    Function("hasBotPetStill") { key: String ->
+      appContext.reactContext?.let { Bots.hasStill(it, key) } ?: false
+    }
+
+    AsyncFunction("cacheBotPetStill") { key: String, sheetUri: String, column: Int, row: Int ->
+      appContext.reactContext?.let { Bots.cacheStill(it, key, sheetUri, column, row) } ?: false
+    }
+
+    Function("pendingBotReplies") {
+      appContext.reactContext?.let { Bots.pendingRepliesJson(it) } ?: "[]"
+    }
+
+    Function("botReplyQueued") { id: String ->
+      appContext.reactContext?.let { Bots.replyQueued(it, id) }
+    }
+
+    Function("botReplyStatus") { path: String, status: String ->
+      appContext.reactContext?.let { Bots.replyStatus(it, path, status) }
+    }
+
     Function("openLiveUpdateSettings") {
       val context = appContext.reactContext
       if (context == null || Build.VERSION.SDK_INT < 36) {
