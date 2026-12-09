@@ -14,6 +14,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { buildBotMemory, buildBotPersona } from "../bots/botInstructions.ts";
+import * as BotStore from "../bots/BotStore.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -144,6 +146,19 @@ export const layerFromProjectStore: Layer.Layer<
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
+    // Optional so harnesses without bots build the policy unchanged.
+    const bots = yield* Effect.serviceOption(BotStore.BotStore);
+    // A bot thread's persona rides with its policy; no bot, a failed read, or the beta off adds none.
+    const botFor = Effect.fnUntraced(function* (threadId: ThreadId) {
+      if (bots._tag === "None") return undefined;
+      const settings = yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => null));
+      if (settings?.botsEnabled !== true) return undefined;
+      const bot = yield* bots.value.findByThreadId(threadId).pipe(Effect.orElseSucceed(() => null));
+      if (bot === null) return undefined;
+      const notes = yield* bots.value.listMemory(bot.id).pipe(Effect.orElseSucceed(() => []));
+      return { persona: buildBotPersona(bot), memory: buildBotMemory(notes) };
+    });
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
@@ -177,6 +192,7 @@ export const layerFromProjectStore: Layer.Layer<
               }),
             ),
           ));
+        const bot = yield* botFor(input.thread.id);
         // The turn can still run in its own cwd, as a single-folder thread does.
         const workspace = yield* workspaceFolders
           .forThread({
@@ -196,6 +212,7 @@ export const layerFromProjectStore: Layer.Layer<
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
+          ...(bot === undefined ? {} : { bot }),
         });
       }),
     });

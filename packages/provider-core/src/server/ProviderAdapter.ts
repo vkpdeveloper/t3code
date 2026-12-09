@@ -74,6 +74,11 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterV2RuntimeWorkspace),
+  /**
+   * A bot thread's persona and memory notes, for the runtime instructions. The persona changes
+   * only with the bot's settings; memory changes as the bot writes notes.
+   */
+  bot: Schema.optional(Schema.Struct({ persona: Schema.String, memory: Schema.String })),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 

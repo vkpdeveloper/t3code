@@ -160,6 +160,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
+import * as BotService from "./bots/BotService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -2064,6 +2065,7 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+      const bots = yield* BotService.BotService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3201,6 +3203,20 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
+        [WS_METHODS.botsSubscribe]: (_input) => bots.subscribe(),
+        [WS_METHODS.botsCreate]: (input) =>
+          bots
+            .create({ ...input, origin: { createdBy: "user", creationSource: "web" } })
+            .pipe(Effect.map(({ bot }) => ({ bot }))),
+        [WS_METHODS.botsUpdate]: (input) => bots.update(input),
+        [WS_METHODS.botsSetPaused]: (input) => bots.setPaused(input),
+        [WS_METHODS.botsDelete]: (input) => bots.delete(input),
+        [WS_METHODS.botsMemoryList]: (input) => bots.listMemory(input),
+        [WS_METHODS.botsMemoryAdd]: (input) => bots.addMemory(input),
+        [WS_METHODS.botsMemoryUpdate]: (input) => bots.updateMemory(input),
+        [WS_METHODS.botsMemoryDelete]: (input) => bots.deleteMemory(input),
+        [WS_METHODS.botsArtifactsList]: (input) => bots.listArtifacts(input),
+        [WS_METHODS.botsActivityList]: (input) => bots.listActivity(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),
