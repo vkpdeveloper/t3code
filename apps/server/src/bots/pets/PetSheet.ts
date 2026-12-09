@@ -1,0 +1,370 @@
+import {
+  BOT_PET_CELL_SIZE,
+  BOT_PET_COLUMNS,
+  BOT_PET_FRAMES_PER_STATE,
+  botPetStateCell,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { PNG } from "pngjs";
+
+/** Straight-alpha RGBA pixels, row-major. */
+export interface RgbaImage {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
+
+export class PetSheetInvalidError extends Schema.TaggedError<PetSheetInvalidError>()(
+  "PetSheetInvalidError",
+  {
+    reason: Schema.Literals(["decode", "empty-cell", "touches-edge", "sheet-size"]),
+    row: Schema.optionalKey(Schema.Number),
+    column: Schema.optionalKey(Schema.Number),
+  },
+) {
+  override get message(): string {
+    const cell =
+      this.row === undefined ? "" : ` (row ${this.row + 1}, column ${(this.column ?? 0) + 1})`;
+    switch (this.reason) {
+      case "decode":
+        return "The pet art is not a readable PNG.";
+      case "empty-cell":
+        return `A frame of the pet art is empty${cell}.`;
+      case "touches-edge":
+        return `A frame of the pet art touches its cell edge${cell}.`;
+      case "sheet-size":
+        return "The pet sheet does not have the expected size.";
+    }
+  }
+}
+
+const MAGENTA = [255, 0, 255] as const;
+// RGB distance below which a pixel is background; generated art adds noise to the flat key.
+const BACKGROUND_DISTANCE = 72;
+// Pixels this close to the background are an anti-aliased edge and get unmixed from it.
+const EDGE_RADIUS = 2;
+const OPAQUE_ALPHA = 24;
+const MIN_FILLED_FRACTION = 0.004;
+// Opaque pixels allowed on a cell's border: a whisker may cross it, a body may not.
+const EDGE_TOLERANCE_FRACTION = 0.01;
+const CELL_PADDING_FRACTION = 0.05;
+
+const blank = (width: number, height: number): RgbaImage => ({
+  width,
+  height,
+  data: new Uint8Array(width * height * 4),
+});
+
+/**
+ * Keys the flat magenta background out to transparency. Edge pixels are treated as a blend of
+ * the subject and magenta: their alpha is the smallest one that explains the blend, and the
+ * magenta is removed from their colour, so no pink fringe is left. Interior pinks stay opaque
+ * because only pixels next to the background are unmixed.
+ */
+export const keyMagenta = (image: RgbaImage): RgbaImage => {
+  const { width, height, data } = image;
+  const background = new Uint8Array(width * height);
+  for (let index = 0; index < width * height; index += 1) {
+    const offset = index * 4;
+    const dr = MAGENTA[0] - data[offset]!;
+    const dg = data[offset + 1]! - MAGENTA[1];
+    const db = MAGENTA[2] - data[offset + 2]!;
+    if (dr * dr + dg * dg + db * db < BACKGROUND_DISTANCE * BACKGROUND_DISTANCE) {
+      background[index] = 1;
+    }
+  }
+  const nearBackground = (x: number, y: number) => {
+    for (let dy = -EDGE_RADIUS; dy <= EDGE_RADIUS; dy += 1) {
+      const row = y + dy;
+      if (row < 0 || row >= height) continue;
+      for (let dx = -EDGE_RADIUS; dx <= EDGE_RADIUS; dx += 1) {
+        const column = x + dx;
+        if (column >= 0 && column < width && background[row * width + column] === 1) return true;
+      }
+    }
+    return false;
+  };
+  const out = new Uint8Array(data.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const offset = index * 4;
+      if (background[index] === 1) continue;
+      const r = data[offset]!;
+      const g = data[offset + 1]!;
+      const b = data[offset + 2]!;
+      const sourceAlpha = data[offset + 3]! / 255;
+      if (!nearBackground(x, y)) {
+        out.set([r, g, b, data[offset + 3]!], offset);
+        continue;
+      }
+      const alpha = Math.min(1, Math.max(g / 255, 1 - r / 255, 1 - b / 255));
+      if (alpha * sourceAlpha < 0.04) continue;
+      const unmix = (value: number, key: number) =>
+        Math.round(Math.min(255, Math.max(0, (value - (1 - alpha) * key) / alpha)));
+      out[offset] = unmix(r, MAGENTA[0]);
+      out[offset + 1] = unmix(g, MAGENTA[1]);
+      out[offset + 2] = unmix(b, MAGENTA[2]);
+      out[offset + 3] = Math.round(alpha * sourceAlpha * 255);
+    }
+  }
+  return { width, height, data: out };
+};
+
+interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+const cellBounds = (
+  image: RgbaImage,
+  columns: number,
+  rows: number,
+  row: number,
+  column: number,
+) => {
+  const left = Math.round((column * image.width) / columns);
+  const top = Math.round((row * image.height) / rows);
+  return {
+    left,
+    top,
+    width: Math.round(((column + 1) * image.width) / columns) - left,
+    height: Math.round(((row + 1) * image.height) / rows) - top,
+  };
+};
+
+/**
+ * Bounding box of opaque content relative to the cell, how many pixels are opaque, and how many
+ * of those sit on the cell's outermost rows and columns.
+ */
+const contentBox = (image: RgbaImage, cell: ReturnType<typeof cellBounds>) => {
+  let left = cell.width;
+  let top = cell.height;
+  let right = -1;
+  let bottom = -1;
+  let filled = 0;
+  let onBorder = 0;
+  for (let y = 0; y < cell.height; y += 1) {
+    for (let x = 0; x < cell.width; x += 1) {
+      const alpha = image.data[((cell.top + y) * image.width + cell.left + x) * 4 + 3]!;
+      if (alpha < OPAQUE_ALPHA) continue;
+      filled += 1;
+      if (x === 0 || y === 0 || x === cell.width - 1 || y === cell.height - 1) onBorder += 1;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x + 1);
+      bottom = Math.max(bottom, y + 1);
+    }
+  }
+  return { box: right < 0 ? null : { left, top, right, bottom }, filled, onBorder };
+};
+
+/** Area-averaging resample of `region` of `image` to `width` x `height`, in premultiplied alpha. */
+const resample = (image: RgbaImage, region: Box, width: number, height: number): RgbaImage => {
+  const weights = (sourceStart: number, sourceLength: number, targetLength: number) =>
+    Array.from({ length: targetLength }, (_, target) => {
+      const start = sourceStart + (target * sourceLength) / targetLength;
+      const end = sourceStart + ((target + 1) * sourceLength) / targetLength;
+      const taps: Array<readonly [number, number]> = [];
+      for (let source = Math.floor(start); source < Math.ceil(end); source += 1) {
+        const weight = Math.min(end, source + 1) - Math.max(start, source);
+        if (weight > 0) taps.push([source, weight]);
+      }
+      return { taps, total: end - start };
+    });
+  const xWeights = weights(region.left, region.right - region.left, width);
+  const yWeights = weights(region.top, region.bottom - region.top, height);
+  const out = blank(width, height);
+  for (let y = 0; y < height; y += 1) {
+    const yTap = yWeights[y]!;
+    for (let x = 0; x < width; x += 1) {
+      const xTap = xWeights[x]!;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (const [sourceY, weightY] of yTap.taps) {
+        for (const [sourceX, weightX] of xTap.taps) {
+          const offset = (sourceY * image.width + sourceX) * 4;
+          const weight = weightX * weightY;
+          const alpha = (image.data[offset + 3]! / 255) * weight;
+          r += image.data[offset]! * alpha;
+          g += image.data[offset + 1]! * alpha;
+          b += image.data[offset + 2]! * alpha;
+          a += alpha;
+        }
+      }
+      const offset = (y * width + x) * 4;
+      const coverage = a / (xTap.total * yTap.total);
+      if (a > 0) {
+        out.data[offset] = Math.round(r / a);
+        out.data[offset + 1] = Math.round(g / a);
+        out.data[offset + 2] = Math.round(b / a);
+      }
+      out.data[offset + 3] = Math.round(coverage * 255);
+    }
+  }
+  return out;
+};
+
+const blit = (target: RgbaImage, source: RgbaImage, left: number, top: number) => {
+  for (let y = 0; y < source.height; y += 1) {
+    const from = y * source.width * 4;
+    target.data.set(
+      source.data.subarray(from, from + source.width * 4),
+      ((top + y) * target.width + left) * 4,
+    );
+  }
+};
+
+/**
+ * Turns raw generated art laid out as a `columns` x `rows` grid into frames of `cellSize`
+ * squares, read row by row. Every cell must hold a subject that stays clear of the cell edges.
+ * All frames share one scale and baseline, taken from the union of every cell's content, so the
+ * pet does not change size between frames.
+ */
+export const processRawGrid = Effect.fn("PetSheet.processRawGrid")(function* (
+  raw: RgbaImage,
+  grid: { readonly columns: number; readonly rows: number },
+  cellSize: number = BOT_PET_CELL_SIZE,
+) {
+  const keyed = keyMagenta(raw);
+  const cells: Array<{ readonly bounds: ReturnType<typeof cellBounds>; readonly box: Box }> = [];
+  for (let row = 0; row < grid.rows; row += 1) {
+    for (let column = 0; column < grid.columns; column += 1) {
+      const bounds = cellBounds(keyed, grid.columns, grid.rows, row, column);
+      const { box, filled, onBorder } = contentBox(keyed, bounds);
+      if (box === null || filled < bounds.width * bounds.height * MIN_FILLED_FRACTION) {
+        return yield* new PetSheetInvalidError({ reason: "empty-cell", row, column });
+      }
+      const perimeter = 2 * (bounds.width + bounds.height);
+      if (onBorder > Math.max(2, perimeter * EDGE_TOLERANCE_FRACTION)) {
+        return yield* new PetSheetInvalidError({ reason: "touches-edge", row, column });
+      }
+      cells.push({ bounds, box });
+    }
+  }
+  const union = cells.reduce<Box>(
+    (acc, { box }) => ({
+      left: Math.min(acc.left, box.left),
+      top: Math.min(acc.top, box.top),
+      right: Math.max(acc.right, box.right),
+      bottom: Math.max(acc.bottom, box.bottom),
+    }),
+    cells[0]!.box,
+  );
+  const padding = Math.round(cellSize * CELL_PADDING_FRACTION);
+  const inner = cellSize - padding * 2;
+  const scale = Math.min(inner / (union.right - union.left), inner / (union.bottom - union.top));
+  const width = Math.max(1, Math.round((union.right - union.left) * scale));
+  const height = Math.max(1, Math.round((union.bottom - union.top) * scale));
+  return cells.map(({ bounds }) => {
+    const frame = blank(cellSize, cellSize);
+    const scaled = resample(
+      keyed,
+      {
+        left: bounds.left + union.left,
+        top: bounds.top + union.top,
+        right: bounds.left + union.right,
+        bottom: bounds.top + union.bottom,
+      },
+      width,
+      height,
+    );
+    blit(frame, scaled, Math.floor((cellSize - width) / 2), cellSize - padding - height);
+    return frame;
+  });
+});
+
+/** Lays out states of `BOT_PET_FRAMES_PER_STATE` frames each into a pet sheet, two per row. */
+export const assembleSheet = (
+  states: ReadonlyArray<ReadonlyArray<RgbaImage>>,
+  cellSize = BOT_PET_CELL_SIZE,
+): RgbaImage => {
+  const sheet = blank(BOT_PET_COLUMNS * cellSize, Math.ceil(states.length / 2) * cellSize);
+  states.forEach((frames, stateIndex) => {
+    const { row, column } = botPetStateCell(stateIndex);
+    frames.forEach((frame, frameIndex) => {
+      blit(sheet, frame, (column + frameIndex) * cellSize, row * cellSize);
+    });
+  });
+  return sheet;
+};
+
+/** Reads `stateCount` states back out of a sheet made by `assembleSheet`. */
+export const sheetStates = (
+  sheet: RgbaImage,
+  stateCount: number,
+  cellSize = BOT_PET_CELL_SIZE,
+): Effect.Effect<ReadonlyArray<ReadonlyArray<RgbaImage>>, PetSheetInvalidError> =>
+  sheet.width !== BOT_PET_COLUMNS * cellSize || sheet.height < Math.ceil(stateCount / 2) * cellSize
+    ? Effect.fail(new PetSheetInvalidError({ reason: "sheet-size" }))
+    : Effect.succeed(
+        Array.from({ length: stateCount }, (_, stateIndex) => {
+          const { row, column } = botPetStateCell(stateIndex);
+          return Array.from({ length: BOT_PET_FRAMES_PER_STATE }, (_, frameIndex) => {
+            const frame = blank(cellSize, cellSize);
+            for (let y = 0; y < cellSize; y += 1) {
+              const from =
+                ((row * cellSize + y) * sheet.width + (column + frameIndex) * cellSize) * 4;
+              frame.data.set(sheet.data.subarray(from, from + cellSize * 4), y * cellSize * 4);
+            }
+            return frame;
+          });
+        }),
+      );
+
+/** Flattens transparent art onto magenta, the form the image model is asked to draw. */
+export const onMagenta = (image: RgbaImage): RgbaImage => {
+  const out = blank(image.width, image.height);
+  for (let offset = 0; offset < image.data.length; offset += 4) {
+    const alpha = image.data[offset + 3]! / 255;
+    out.data[offset] = Math.round(image.data[offset]! * alpha + MAGENTA[0] * (1 - alpha));
+    out.data[offset + 1] = Math.round(image.data[offset + 1]! * alpha + MAGENTA[1] * (1 - alpha));
+    out.data[offset + 2] = Math.round(image.data[offset + 2]! * alpha + MAGENTA[2] * (1 - alpha));
+    out.data[offset + 3] = 255;
+  }
+  return out;
+};
+
+export const decodePng = (bytes: Uint8Array): Effect.Effect<RgbaImage, PetSheetInvalidError> =>
+  Effect.try({
+    try: () => {
+      const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+      return { width: png.width, height: png.height, data: new Uint8Array(png.data) };
+    },
+    catch: () => new PetSheetInvalidError({ reason: "decode" }),
+  });
+
+export const encodePng = (image: RgbaImage): Uint8Array => {
+  const png = new PNG({ width: image.width, height: image.height });
+  png.data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength);
+  return new Uint8Array(PNG.sync.write(png, { deflateLevel: 9 }));
+};
+
+/** Processes a raw full sheet (8 columns, one row per two states) into the optimized pet sheet. */
+export const processRawSheet = (
+  bytes: Uint8Array,
+  stateCount: number,
+  cellSize = BOT_PET_CELL_SIZE,
+): Effect.Effect<Uint8Array, PetSheetInvalidError> =>
+  decodePng(bytes).pipe(
+    Effect.flatMap((raw) =>
+      processRawGrid(raw, { columns: BOT_PET_COLUMNS, rows: Math.ceil(stateCount / 2) }, cellSize),
+    ),
+    Effect.map((frames) =>
+      encodePng(
+        assembleSheet(
+          Array.from({ length: stateCount }, (_, stateIndex) => {
+            const { row, column } = botPetStateCell(stateIndex);
+            const start = row * BOT_PET_COLUMNS + column;
+            return frames.slice(start, start + BOT_PET_FRAMES_PER_STATE);
+          }),
+          cellSize,
+        ),
+      ),
+    ),
+  );
