@@ -16,11 +16,12 @@ import type {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react-native";
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { Platform, Pressable, Share, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 
+import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { RelativeTime } from "../../components/RelativeTime";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
@@ -28,6 +29,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
+import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Menu } from "../../components/ui/Menu";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -365,35 +367,87 @@ function LinkedThreads(props: { readonly params: IssueParams; readonly host: str
   );
 }
 
-function IssueCommentCard(props: {
-  readonly params: IssueParams;
-  readonly comment: IssueComment;
+type IssueCommentActions = {
   readonly canReact: boolean;
-}) {
+  /** The viewer may comment here; a comment it wrote is then editable. */
+  readonly canWrite: boolean;
+  /** Null where the tracker does not thread, and on a reply, which is answered under its parent. */
+  readonly onReply: ((comment: IssueComment) => void) | null;
+  readonly onEdit: (comment: IssueComment) => void;
+  readonly onDelete: (comment: IssueComment) => void;
+};
+
+function IssueCommentContent(
+  props: IssueCommentActions & { readonly params: IssueParams; readonly comment: IssueComment },
+) {
   const gt = useGT();
   const messages = useMessages();
-  const { comment } = props;
+  const { comment, onReply } = props;
+  const editable = props.canWrite && comment.viewerCanEdit === true;
+  const actions = [
+    ...(onReply ? [{ id: "reply", title: gt`Reply`, image: "arrow.uturn.backward" }] : []),
+    ...(editable
+      ? [
+          { id: "edit", title: gt({ context: "verb, edit a comment" })`Edit`, image: "pencil" },
+          {
+            id: "delete",
+            title: gt({ context: "verb, delete a comment" })`Delete`,
+            image: "trash",
+            attributes: { destructive: true },
+          },
+        ]
+      : []),
+  ];
+  const act = (id: string) => {
+    if (id === "reply") onReply?.(comment);
+    else if (id === "edit") props.onEdit(comment);
+    else if (id === "delete") props.onDelete(comment);
+  };
   return (
-    <View
-      className={
-        comment.internal
-          ? "gap-3 rounded-2xl border border-warning-border bg-warning p-3"
-          : "gap-3 rounded-2xl bg-grouped-card p-3"
-      }
-    >
-      <View accessible accessibilityRole="header" className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={comment.author} size={22} />
-        <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
-          {comment.author?.login ?? gt`Unknown author`}
-        </Text>
-        {comment.internal ? (
-          <Text className="text-2xs font-t3-medium text-warning-foreground">
-            {gt`Internal note`}
+    <View className="gap-3">
+      <View className="flex-row items-center gap-2">
+        <View
+          accessible
+          accessibilityRole="header"
+          className="min-w-0 flex-1 flex-row items-center gap-2"
+        >
+          <PullRequestAvatar actor={comment.author} size={22} />
+          <Text className="min-w-0 shrink text-sm font-t3-medium" numberOfLines={1}>
+            {comment.author?.login ?? gt`Unknown author`}
           </Text>
+          {comment.internal ? (
+            <Text className="text-2xs font-t3-medium text-warning-foreground">
+              {gt`Internal note`}
+            </Text>
+          ) : null}
+          <Text className="ml-auto shrink-0 text-2xs text-foreground-tertiary" numberOfLines={1}>
+            {relativeTime(comment.createdAt, undefined, messages)}
+            {comment.editedAt !== undefined
+              ? ` · ${gt({ context: "a comment was rewritten" })`edited`}`
+              : ""}
+          </Text>
+        </View>
+        {actions.length > 0 ? (
+          <Menu
+            title={gt`Comment actions`}
+            actions={actions}
+            onPressAction={({ nativeEvent }) => act(nativeEvent.event)}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Comment actions`}
+              accessibilityActions={actions.map((action) => ({
+                name: action.id,
+                label: action.title,
+              }))}
+              onAccessibilityAction={(event) => act(event.nativeEvent.actionName)}
+              hitSlop={8}
+              className="h-6 w-6 items-center justify-center active:opacity-60"
+            >
+              <SymbolView name="ellipsis" size={14} tintColorClassName="accent-icon-muted" />
+            </Pressable>
+          </Menu>
         ) : null}
-        <Text className="text-2xs text-foreground-tertiary">
-          {relativeTime(comment.createdAt, undefined, messages)}
-        </Text>
       </View>
       <PullRequestMarkdown markdown={comment.body} />
       {comment.reactions !== undefined ? (
@@ -403,6 +457,34 @@ function IssueCommentCard(props: {
           canReact={props.canReact}
           subjectId={comment.id}
         />
+      ) : null}
+    </View>
+  );
+}
+
+function IssueCommentCard(
+  props: IssueCommentActions & {
+    readonly params: IssueParams;
+    readonly comment: IssueComment;
+    readonly replies: ReadonlyArray<IssueComment>;
+  },
+) {
+  const { replies, ...actions } = props;
+  return (
+    <View
+      className={
+        props.comment.internal
+          ? "gap-3 rounded-2xl border border-warning-border bg-warning p-3"
+          : "gap-3 rounded-2xl bg-grouped-card p-3"
+      }
+    >
+      <IssueCommentContent {...props} />
+      {replies.length > 0 ? (
+        <View className="gap-4 border-l-2 border-border pl-3">
+          {replies.map((reply) => (
+            <IssueCommentContent key={reply.id} {...actions} comment={reply} onReply={null} />
+          ))}
+        </View>
       ) : null}
     </View>
   );
@@ -544,19 +626,76 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
 
   const loadComments = useAtomCommand(issueEnvironment.comments, { reportFailure: false });
   const postComment = useAtomCommand(issueEnvironment.comment, { reportFailure: false });
+  const deleteComment = useAtomCommand(issueEnvironment.deleteComment, { reportFailure: false });
+  const [replyTo, setReplyTo] = useState<IssueComment | null>(null);
+  const composerEditorRef = useRef<ComposerEditorHandle>(null);
   const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
   const [busy, setBusy] = useState<"comment" | "state" | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [olderCommentsError, setOlderCommentsError] = useState<string | null>(null);
   const [composerHeight, setComposerHeight] = useState(0);
 
+  // A reply sits under its parent; one whose parent is on a page not yet loaded stands alone.
+  const loadedIds = new Set(comments.map((comment) => comment.id));
+  const repliesByParent = new Map<string, IssueComment[]>();
+  const topLevel: IssueComment[] = [];
+  for (const comment of comments) {
+    if (comment.parentId === undefined || !loadedIds.has(comment.parentId)) {
+      topLevel.push(comment);
+      continue;
+    }
+    repliesByParent.set(comment.parentId, [
+      ...(repliesByParent.get(comment.parentId) ?? []),
+      comment,
+    ]);
+  }
+  for (const replies of repliesByParent.values()) {
+    replies.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+  }
+  const replyTarget = replyTo !== null && loadedIds.has(replyTo.id) ? replyTo : null;
+  const canComment = access?.comment === true;
+  const startReply = (comment: IssueComment) => {
+    setReplyTo(comment);
+    composerEditorRef.current?.focus();
+  };
+  const confirmDelete = (comment: IssueComment) =>
+    Dialog.confirm({
+      title: gt`Delete this comment?`,
+      confirmText: gt({ context: "verb, delete a comment" })`Delete`,
+      destructive: true,
+      onConfirm: () =>
+        void run("comment", () =>
+          deleteComment({ ...target, input: { ...target.input, commentId: comment.id } }),
+        ).then((deleted) => {
+          if (deleted && replyTo?.id === comment.id) setReplyTo(null);
+        }),
+    });
+  const commentActions: IssueCommentActions = {
+    canReact: access?.react === true,
+    canWrite: canComment,
+    onReply: canComment && detail?.capabilities.commentReplies === true ? startReply : null,
+    onEdit: (comment) =>
+      navigation.navigate("IssueEdit", {
+        ...identity,
+        field: "comment",
+        comment: { id: comment.id, body: comment.body },
+      }),
+    onDelete: confirmDelete,
+  };
+
   const timeline = detail
     ? [
-        ...comments.map((comment) => ({
+        ...topLevel.map((comment) => ({
           key: `c:${comment.id}`,
           at: comment.createdAt,
           content: (
-            <IssueCommentCard params={params} comment={comment} canReact={access?.react === true} />
+            <IssueCommentCard
+              {...commentActions}
+              onReply={comment.parentId === undefined ? commentActions.onReply : null}
+              params={params}
+              comment={comment}
+              replies={repliesByParent.get(comment.id) ?? []}
+            />
           ),
         })),
         ...detail.events.map((event) => ({
@@ -589,10 +728,23 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
     });
     if (failure) setOlderCommentsError(gt`Older comments could not be read.`);
   };
-  const submitComment = (body: string, audience?: IssueCommentAudience) =>
-    access?.comment === true
-      ? run("comment", () => postComment({ ...target, input: { ...target.input, body, audience } }))
-      : Promise.resolve(false);
+  const submitComment = async (body: string, audience?: IssueCommentAudience) => {
+    if (!canComment) return false;
+    const parentId = replyTarget?.id;
+    const posted = await run("comment", () =>
+      postComment({
+        ...target,
+        input: {
+          ...target.input,
+          body,
+          audience,
+          ...(parentId === undefined ? {} : { parentId }),
+        },
+      }),
+    );
+    if (posted) setReplyTo(null);
+    return posted;
+  };
   const moveTo = (state: string) =>
     void run("state", () => setState({ ...target, input: { ...target.input, state } }));
 
@@ -825,6 +977,10 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                   issueUrl={detail.url}
                   label={issue?.displayKey ?? params.issueKey}
                   blocked={commentBlocked}
+                  editorRef={composerEditorRef}
+                  replyTo={replyTarget}
+                  onCancelReply={() => setReplyTo(null)}
+                  mentions={detail.capabilities.mentions === true ? target.input : null}
                   audiences={detail.commentAudiences === true}
                   bottomInset={composerBottomInset}
                   contentMaxWidth={contentMaxWidth}

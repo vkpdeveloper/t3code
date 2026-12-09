@@ -46,6 +46,8 @@ export interface ComposerEditorProps {
       Partial<Pick<ServerProviderSkill, "path">>
   >;
   readonly models?: ReadonlyArray<SelectableMarkdownModel>;
+  /** False keeps `@name` as plain text, for comments where `@` names a person, not a file. */
+  readonly fileMentions?: boolean;
   readonly selection?: ComposerEditorSelection;
   readonly placeholder?: string;
   readonly autoFocus?: boolean;

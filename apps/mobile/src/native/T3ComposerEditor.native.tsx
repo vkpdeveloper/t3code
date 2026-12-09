@@ -143,6 +143,7 @@ export function ComposerEditor({
   onContentSizeChange,
   onSubmit,
   contentInsetVertical = 0,
+  fileMentions = true,
   ...props
 }: ComposerEditorProps) {
   const messages = useMessages();
@@ -187,7 +188,12 @@ export function ComposerEditor({
   const chipTextColor = createNativeComposerTheme(theme).text;
   const tokensJson = useMemo(() => {
     return JSON.stringify(
-      composerContextEditorTokens(props.value, tokens, skillLabels, modelTokens).map((token) => {
+      composerContextEditorTokens(
+        props.value,
+        fileMentions ? tokens : tokens.filter((token) => token.type !== "mention"),
+        skillLabels,
+        modelTokens,
+      ).map((token) => {
         const model = token.type === "model" ? modelsBySource.get(token.source) : undefined;
         const record =
           token.type === "context"
@@ -232,6 +238,7 @@ export function ComposerEditor({
   }, [
     props.value,
     tokens,
+    fileMentions,
     props.context,
     skillLabels,
     modelsBySource,
