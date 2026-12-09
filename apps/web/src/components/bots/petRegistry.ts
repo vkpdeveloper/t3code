@@ -1,5 +1,10 @@
 import { BOT_PET_STATES, type BotPetState } from "@t3tools/client-runtime/bots";
-import { BUILT_IN_BOT_PET_IDS, BotPetId, type BuiltInBotPetId } from "@t3tools/contracts";
+import {
+  BUILT_IN_BOT_PET_IDS,
+  BotPetId,
+  builtInBotPetSheetPath,
+  type BuiltInBotPetId,
+} from "@t3tools/contracts";
 import { msg, type Msg } from "gt-react";
 
 /**
@@ -34,7 +39,7 @@ const STANDARD_GRID = { columns: 8, rows: 5, framesPerState: 4 } as const;
 export const BUILT_IN_PETS: ReadonlyArray<BotPet> = BUILT_IN_BOT_PET_IDS.map((id) => ({
   id: BotPetId.make(id),
   label: SPECIES_LABELS[id],
-  sheetUrl: `${import.meta.env.BASE_URL.replace(/\/$/, "")}/pets/${id}.png`,
+  sheetUrl: `${import.meta.env.BASE_URL.replace(/\/$/, "")}${builtInBotPetSheetPath(id)}`,
   grid: STANDARD_GRID,
   states: BOT_PET_STATES,
 }));

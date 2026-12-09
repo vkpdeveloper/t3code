@@ -10,7 +10,8 @@ import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchema
  */
 export const BOT_PET_COLUMNS = 8;
 export const BOT_PET_FRAMES_PER_STATE = 4;
-export const BOT_PET_CELL_SIZE = 128;
+// Twice the largest pet drawn on screen (40px), so sheets stay sharp on 2x displays and small.
+export const BOT_PET_CELL_SIZE = 80;
 export const BOT_PET_MAX_LEARNED_STATES = 6;
 
 export const BOT_PET_BASE_STATES = [
