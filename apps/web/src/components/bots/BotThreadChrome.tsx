@@ -30,6 +30,7 @@ import {
   TextSearchIcon,
   Trash2Icon,
   UserPlusIcon,
+  XIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -254,8 +255,21 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
     <aside
       aria-label={gt`Bot panel`}
       // Over the chat on a phone, beside it from the small breakpoint up.
-      className="absolute inset-y-0 end-0 z-20 flex w-full flex-col overflow-y-auto border-s border-border/60 bg-background px-2 py-2 sm:static sm:w-80 sm:shrink-0"
+      className="absolute inset-y-0 end-0 z-20 flex w-full flex-col overflow-y-auto border-s border-border/60 bg-background px-2 pb-2 sm:static sm:w-80 sm:shrink-0 sm:pt-2"
     >
+      <div className="sticky top-0 z-10 -mx-2 mb-1 flex items-center justify-between border-b border-border/60 bg-background py-1.5 ps-4 pe-2 sm:hidden">
+        <h2 className="text-sm font-medium">
+          <T context="title of a bot's side panel">Details</T>
+        </h2>
+        <Button
+          size="icon-sm"
+          variant="ghost-muted"
+          aria-label={gt`Close`}
+          onClick={() => appAtomRegistry.set(botPanelOpenAtom, false)}
+        >
+          <XIcon />
+        </Button>
+      </div>
       <PanelSection title={gt`Memory`}>
         <BotMemorySection entry={entry} />
       </PanelSection>
