@@ -200,6 +200,16 @@ export const ReadIssueResult = Schema.Struct({
       closesIssue: Schema.Boolean,
     }),
   ),
+  /** Files attached to the issue. A url may be signed and expire within the hour. */
+  attachments: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        url: Schema.String,
+        contentType: Schema.NullOr(Schema.String),
+      }),
+    ),
+  ),
 });
 export type ReadIssueResult = typeof ReadIssueResult.Type;
 

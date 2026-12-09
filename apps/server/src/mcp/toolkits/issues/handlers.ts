@@ -230,6 +230,15 @@ const make = Effect.gen(function* () {
             state: pullRequest.state,
             closesIssue: pullRequest.closesIssue,
           })),
+          ...(detail.attachments === undefined || detail.attachments.length === 0
+            ? {}
+            : {
+                attachments: detail.attachments.map(({ name, url, contentType }) => ({
+                  name,
+                  url,
+                  contentType,
+                })),
+              }),
         };
       }),
     ),

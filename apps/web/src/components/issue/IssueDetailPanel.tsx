@@ -29,9 +29,12 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
+  CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  FlagIcon,
+  PaperclipIcon,
   TagIcon,
   UserPlusIcon,
   UsersIcon,
@@ -80,11 +83,17 @@ import {
 } from "../pullRequest/pullRequestPresentation";
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { IssueDetailGhost } from "./IssueDetailGhost";
+import { IssueStartThreadMenu } from "./IssueStartThreadMenu";
 import { IssueThreadLinks } from "./IssueThreadLinks";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
-import { issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
+import {
+  IssuePriorityLabel,
+  issueDayRange,
+  issueTrackerPresentation,
+  issueStatePresentation,
+} from "./issuePresentation";
 
 function IssueReactionBar({
   reactions,
@@ -536,6 +545,7 @@ export function IssueDetailPanel({
   const otherStates = access.states;
   const tracker = issueTrackerPresentation(detail.tracker);
   const currentState = issueStatePresentation(detail.state);
+  const dayRange = issueDayRange(detail.startDate, detail.dueDate);
 
   const host = reference.host === undefined ? {} : { host: reference.host };
   const openEventSource = (source: IssueEventReference) => {
@@ -708,6 +718,11 @@ export function IssueDetailPanel({
             </InlineButton>
             <span className="flex-1" />
             {stateControl}
+            <IssueStartThreadMenu
+              environmentId={environmentId}
+              reference={{ ...reference, host: reference.host ?? detail.host }}
+              issue={detail}
+            />
             <IssueThreadLinks
               key={`${environmentId}:${detail.url}`}
               environmentId={environmentId}
@@ -881,6 +896,16 @@ export function IssueDetailPanel({
                 ) : null}
               </span>
             </PullRequestMetaRow>
+            {detail.priority === undefined ? null : (
+              <PullRequestMetaRow icon={<FlagIcon className="size-3.5" />} label={gt`Priority`}>
+                <IssuePriorityLabel priority={detail.priority} />
+              </PullRequestMetaRow>
+            )}
+            {dayRange === null ? null : (
+              <PullRequestMetaRow icon={<CalendarIcon className="size-3.5" />} label={gt`Dates`}>
+                <span>{dayRange}</span>
+              </PullRequestMetaRow>
+            )}
           </div>
         </div>
 
@@ -931,6 +956,32 @@ export function IssueDetailPanel({
             ) : null}
           </div>
         </PullRequestSection>
+
+        {detail.attachments !== undefined && detail.attachments.length > 0 ? (
+          <PullRequestSection
+            key={`attachments:${detail.url}`}
+            openKey={`${scrollKey}:attachments`}
+            title={gt`Attachments (${{ count: detail.attachments.length }})`}
+          >
+            <ul className="flex flex-col gap-1">
+              {detail.attachments.map((attachment) => (
+                <li key={attachment.url} className="flex min-w-0 items-center gap-2 text-sm">
+                  <PaperclipIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  <InlineButton
+                    className="min-w-0 truncate"
+                    render={<a href={attachment.url} target="_blank" rel="noopener noreferrer" />}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void openLink(attachment.url, { event }).catch(console.error);
+                    }}
+                  >
+                    {attachment.name}
+                  </InlineButton>
+                </li>
+              ))}
+            </ul>
+          </PullRequestSection>
+        ) : null}
 
         {detail.linkedPullRequests.length > 0 ? (
           <PullRequestSection

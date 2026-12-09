@@ -1,9 +1,19 @@
-import type { IssueState, IssueTrackerKind } from "@t3tools/contracts";
+import type { IssuePriority, IssueState, IssueTrackerKind } from "@t3tools/contracts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { CircleCheckIcon, CircleDotIcon, CircleSlashIcon, TicketIcon } from "lucide-react";
+import { useGT } from "gt-react";
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleDotIcon,
+  CircleSlashIcon,
+  SignalHighIcon,
+  SignalLowIcon,
+  SignalMediumIcon,
+  TicketIcon,
+} from "lucide-react";
 
 import { cn } from "~/lib/utils";
-import { JiraIcon, LinearIcon, type Icon } from "~/components/Icons";
+import { JiraIcon, LinearIcon, PlaneIcon, type Icon } from "~/components/Icons";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -15,6 +25,7 @@ export const IssueGlyph = { issue: CircleDotIcon } as const;
 const STANDALONE_TRACKERS: Partial<Record<string, { providerName: string; Icon: Icon }>> = {
   linear: { providerName: "Linear", Icon: LinearIcon },
   jira: { providerName: "Jira", Icon: JiraIcon },
+  plane: { providerName: "Plane", Icon: PlaneIcon },
 };
 
 /** A git host's tracker wears the host's own icon and name; a standalone tracker wears its kind. */
@@ -68,4 +79,53 @@ export function IssueStateGlyph({ state, className }: { state: IssueState; class
       <TooltipPopup>{presentation.label}</TooltipPopup>
     </Tooltip>
   );
+}
+
+const PRIORITY_ICONS = {
+  urgent: { Icon: CircleAlertIcon, toneClassName: "text-destructive" },
+  high: { Icon: SignalHighIcon, toneClassName: "text-warning" },
+  medium: { Icon: SignalMediumIcon, toneClassName: "text-muted-foreground" },
+  low: { Icon: SignalLowIcon, toneClassName: "text-muted-foreground" },
+} as const;
+
+export function IssuePriorityLabel({
+  priority,
+  className,
+}: {
+  priority: IssuePriority;
+  className?: string;
+}) {
+  const gt = useGT();
+  const { Icon, toneClassName } = PRIORITY_ICONS[priority];
+  const label = {
+    urgent: gt({ context: "issue priority" })`Urgent`,
+    high: gt({ context: "issue priority" })`High`,
+    medium: gt({ context: "issue priority" })`Medium`,
+    low: gt({ context: "issue priority" })`Low`,
+  }[priority];
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1", className)}>
+      <Icon aria-hidden className={cn("size-3.5 shrink-0", toneClassName)} />
+      {label}
+    </span>
+  );
+}
+
+// Calendar days carry no time zone, so they are read and shown as UTC to keep the same day.
+const DAY_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** `Dec 2 - Dec 3`, either end alone, or null when the issue is not planned on a calendar. */
+export function issueDayRange(start: string | undefined, due: string | undefined) {
+  const day = (value: string | undefined) => {
+    const time = value === undefined ? Number.NaN : Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
+    return Number.isNaN(time) ? null : DAY_FORMAT.format(time);
+  };
+  const from = day(start);
+  const to = day(due);
+  if (from !== null && to !== null) return from === to ? to : `${from} - ${to}`;
+  return to ?? from;
 }

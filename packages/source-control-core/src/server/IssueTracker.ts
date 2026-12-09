@@ -5,6 +5,7 @@
 import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
 import type {
+  IssueAttachment,
   IssueState,
   IssueCandidates,
   IssueCapabilities,
@@ -97,6 +98,7 @@ export interface TrackerIssueDetail extends TrackerIssueSummary {
   readonly commentsUnavailable?: boolean;
   readonly events: ReadonlyArray<IssueEvent>;
   readonly linkedPullRequests: ReadonlyArray<IssueLinkedPullRequest>;
+  readonly attachments?: ReadonlyArray<IssueAttachment> | undefined;
 }
 
 /**
