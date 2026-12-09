@@ -50,6 +50,7 @@ interface BotRow {
   readonly routine_model_selection_json: string | null;
   readonly daily_run_cap: number | null;
   readonly paused: number;
+  readonly muted: number;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -91,6 +92,7 @@ export type BotRecordPatch = Partial<
     | "routineModelSelection"
     | "dailyRunCap"
     | "paused"
+    | "muted"
   >
 >;
 
@@ -247,6 +249,11 @@ const make = Effect.gen(function* () {
       updated_at TEXT NOT NULL
     )
   `.pipe(Effect.orDie);
+  // Columns added after the table first shipped, for tables an earlier build created.
+  const botColumns = yield* sql<{ name: string }>`PRAGMA table_info(bots)`.pipe(Effect.orDie);
+  if (!botColumns.some((column) => column.name === "muted")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`.pipe(Effect.orDie);
+  }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_activity (
       activity_id TEXT PRIMARY KEY,
@@ -272,11 +279,12 @@ const make = Effect.gen(function* () {
 
   // Runs per row; list and lookup own the span.
   const decodeRow = Effect.fnUntraced(function* (row: BotRow) {
-    const recent = yield* sql<{ run_id: string; outcome: string; finished_at: string }>`
-      SELECT run_id, outcome, finished_at FROM bot_activity
-      WHERE bot_id = ${row.bot_id} AND run_id IS NOT NULL AND finished_at IS NOT NULL
-        AND outcome IN ('replied', 'stayed_quiet', 'failed')
-      ORDER BY finished_at DESC LIMIT ${BOT_RECENT_RUNS_LIMIT}
+    // Running ones too, so a client can tell an unattended run from the user's while it lasts.
+    const recent = yield* sql<{ run_id: string; outcome: string; at: string }>`
+      SELECT run_id, outcome, COALESCE(finished_at, started_at) AS at FROM bot_activity
+      WHERE bot_id = ${row.bot_id} AND run_id IS NOT NULL
+        AND outcome IN ('running', 'replied', 'stayed_quiet', 'failed')
+      ORDER BY at DESC LIMIT ${BOT_RECENT_RUNS_LIMIT}
     `.pipe(NodeSqliteClient.readOnly);
     return yield* decodeBot({
       id: row.bot_id,
@@ -294,12 +302,13 @@ const make = Effect.gen(function* () {
           : yield* decodeModelSelectionJson(row.routine_model_selection_json),
       dailyRunCap: row.daily_run_cap,
       paused: row.paused === 1,
+      muted: row.muted === 1,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       recentRuns: recent.map((run) => ({
         runId: run.run_id,
         outcome: run.outcome,
-        at: run.finished_at,
+        at: run.at,
       })),
     });
   });
@@ -395,6 +404,7 @@ const make = Effect.gen(function* () {
           routine_model_selection_json = ${next.routineModelSelection === null ? null : encodeModelSelectionJson(next.routineModelSelection)},
           daily_run_cap = ${next.dailyRunCap},
           paused = ${next.paused ? 1 : 0},
+          muted = ${next.muted ? 1 : 0},
           updated_at = ${at}
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));

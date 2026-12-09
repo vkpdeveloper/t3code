@@ -305,6 +305,7 @@ const make = Effect.gen(function* () {
         ? {}
         : { routineModelSelection: input.routineModelSelection }),
       ...(input.dailyRunCap === undefined ? {} : { dailyRunCap: input.dailyRunCap }),
+      ...(input.muted === undefined ? {} : { muted: input.muted }),
     });
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
