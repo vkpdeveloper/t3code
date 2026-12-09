@@ -33,12 +33,14 @@ export const BotDailyRunCap = Schema.Int.check(
 );
 
 /** What woke a bot when nobody was in its thread. */
-export const BotRunTrigger = Schema.Literals(["routine", "webhook", "bot_message"]);
+export const BotRunTrigger = Schema.Literals(["routine", "webhook", "bot_message", "session"]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
 export const BotRunOutcome = Schema.Literals([
   "running",
   "replied",
+  /** Done for another bot, whose thread got the reply. */
+  "answered",
   "stayed_quiet",
   "failed",
   "skipped",
@@ -51,10 +53,21 @@ export type BotRunOutcome = typeof BotRunOutcome.Type;
  */
 export const BotRecentRun = Schema.Struct({
   runId: RunId,
-  outcome: Schema.Literals(["running", "replied", "stayed_quiet", "failed"]),
+  outcome: Schema.Literals(["running", "replied", "answered", "stayed_quiet", "failed"]),
   at: IsoDateTime,
 });
 export type BotRecentRun = typeof BotRecentRun.Type;
+
+/** A thread the bot started, which it can keep managing. */
+export const BotSession = Schema.Struct({
+  threadId: ThreadId,
+  projectId: ProjectId,
+  title: Schema.String,
+  startedAt: IsoDateTime,
+  /** Whether the bot is woken when it finishes, fails or needs input. */
+  watching: Schema.Boolean,
+});
+export type BotSession = typeof BotSession.Type;
 
 export const Bot = Schema.Struct({
   id: BotId,
@@ -75,6 +88,8 @@ export const Bot = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
+  /** Threads the bot started in this environment, newest first. Absent from older servers. */
+  sessions: Schema.optional(ForwardCompatibleArray(BotSession)),
 });
 export type Bot = typeof Bot.Type;
 
@@ -224,11 +239,16 @@ export type BotStartMakerInput = typeof BotStartMakerInput.Type;
 export const BotStartMakerResult = Schema.Struct({ threadId: ThreadId });
 export type BotStartMakerResult = typeof BotStartMakerResult.Type;
 
-const BOT_MESSAGE_HEADER = /^Message from the bot [^\n]*:\n\n/u;
+const BOT_MESSAGE_HEADER = /^(?:Request|Answer) from the bot [^\n]*\n\n/u;
 
-/** A bot-to-bot message as the receiving agent reads it: who sent it, then the text. */
-export const formatBotMessage = (fromName: string, text: string) =>
-  `Message from the bot ${fromName}:\n\n${text}`;
+/**
+ * A bot-to-bot message as the receiving agent reads it. A request's reply goes back to the
+ * asker as an answer; an answer asks for nothing, so two bots never thank each other forever.
+ */
+export const formatBotMessage = (kind: "request" | "answer", fromName: string, text: string) =>
+  kind === "request"
+    ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.\n\n${text}`
+    : `Answer from the bot ${fromName} to your request. It needs no reply or acknowledgement.\n\n${text}`;
 
 /** The text of a message made by `formatBotMessage`, without its header. */
 export const botMessageBody = (message: string) => message.replace(BOT_MESSAGE_HEADER, "");

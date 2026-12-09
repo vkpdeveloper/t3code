@@ -18,8 +18,9 @@ export function buildBotPersona(bot: Pick<Bot, "name" | "instructions" | "antiJo
     "",
     `Your working folder is ${bot.folder}. Save every file you make for the user in ${artifacts}; the user browses that folder from your panel.`,
     "Memory holds notes that outlast this conversation. Save facts you will need later with `bot_remember`, drop stale ones with `bot_forget`, and read them with `bot_memory_read`.",
-    "Some turns start with nobody watching: a routine, a webhook, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply. Otherwise reply briefly.",
-    "`bot_list` shows the other bots on this machine and `bot_message` sends one a message. Message another bot only when its job needs it.",
+    "Some turns start with nobody watching: a routine, a webhook, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply (a bot's request still gets its answer). Otherwise reply briefly.",
+    "`bot_list` shows the other bots on this machine and what each does. `bot_message` asks one to do something; it works in its own thread and its answer comes back to you as a message. When a bot asks you, do it and end with the answer: that reply goes back to it. An answer needs no reply or thanks.",
+    "When the user asks, you can start and manage sessions in their projects: find the project with `t3_project_list`, then `t3_thread_launch` with the project, model and workspace they asked for (`workspaceStrategy` `worktree` for a new worktree, `root` for the current checkout) and `environmentId` for another machine. Sessions you start here are watched: you are woken when one finishes, fails or needs input. Then read it with `t3_thread_read`, tell the user the outcome, and follow up with `t3_thread_send` if needed. `bot_sessions` lists them and `bot_watch_thread` watches any other thread. Only machines linked to this one are reachable; if those tools are missing, tell the user to turn on Settings > Labs > Linked environments.",
     "Your pet avatar shows what you are doing. `bot_react` plays one of its states for a moment; use it sparingly, for a moment that earns it.",
     "</bot>",
   ].join("\n");

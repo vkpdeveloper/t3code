@@ -1,7 +1,13 @@
-import { type BotError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  type BotError,
+  type OrchestrationV2ThreadShell,
+  OrchestratorMcpFailure,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as BotService from "../../../bots/BotService.ts";
+import { botSessionWake } from "../../../bots/sessionWatch.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -42,9 +48,19 @@ const callingBot = Effect.gen(function* () {
   return { bot, bots };
 });
 
-const firstLine = (text: string) => {
-  const line = text.trim().split(/\r?\n/, 1)[0] ?? "";
-  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+// Enough of a bot's instructions for another bot to pick the right one.
+const JOB_SUMMARY_MAX_LENGTH = 300;
+const jobSummary = (text: string) => {
+  const summary = text.trim().replaceAll(/\s+/g, " ");
+  return summary.length > JOB_SUMMARY_MAX_LENGTH
+    ? `${summary.slice(0, JOB_SUMMARY_MAX_LENGTH - 1)}…`
+    : summary;
+};
+
+const sessionStatus = (shell: OrchestrationV2ThreadShell) => {
+  const wake = botSessionWake(shell);
+  if (wake !== null) return wake.kind;
+  return shell.activeRunId === null ? ("idle" as const) : ("working" as const);
 };
 
 export const layer = McpToolAccess.toLayer(BotToolkit, {
@@ -129,6 +145,36 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { deliveredTo: sent.bot.name };
     }),
   ),
+  bot_watch_thread: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      const session = yield* bots
+        .watchThread({ bot, threadId: input.threadId, watching: input.watch ?? true })
+        .pipe(Effect.mapError(botFailure));
+      return { threadId: session.threadId, title: session.title, watching: session.watching };
+    }),
+  ),
+  bot_sessions: McpToolAccess.readsAsCaller(() =>
+    Effect.gen(function* () {
+      const { bot } = yield* callingBot;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const sessions = yield* Effect.forEach(bot.sessions ?? [], (session) =>
+        threads.getThreadShell(session.threadId).pipe(
+          Effect.orElseSucceed(() => null),
+          Effect.map((shell) => ({
+            threadId: session.threadId,
+            title: shell?.title ?? session.title,
+            link: McpInvocationContext.threadLinkFor(scope, session.threadId, session.title),
+            status: shell === null ? ("gone" as const) : sessionStatus(shell),
+            watching: session.watching,
+            startedAt: session.startedAt,
+          })),
+        ),
+      );
+      return { sessions };
+    }),
+  ),
   bot_react: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
@@ -169,7 +215,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           .map((other) => ({
             id: other.id,
             name: other.name,
-            job: firstLine(other.instructions),
+            job: jobSummary(other.instructions),
             paused: other.paused,
           })),
       };

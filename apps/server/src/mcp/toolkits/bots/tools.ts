@@ -130,7 +130,7 @@ const BotStayQuietTool = Tool.make("bot_stay_quiet", {
 const BotMessageTool = Tool.make("bot_message", {
   ...common,
   description:
-    "Send a message to another bot on this machine, by name or id from `bot_list`. It arrives in that bot's thread as from you. A pair may exchange only a few per hour.",
+    "Ask another bot on this machine to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. End your turn after sending.",
   parameters: Schema.Struct({
     to: TrimmedNonEmptyString,
     text: TrimmedNonEmptyString,
@@ -144,7 +144,7 @@ const BotMessageTool = Tool.make("bot_message", {
 
 const BotListTool = Tool.make("bot_list", {
   ...common,
-  description: "List the other bots on this machine: id, name and one-line job.",
+  description: "List the other bots on this machine: id, name and what each one does.",
   success: Schema.Struct({
     bots: Schema.Array(
       Schema.Struct({
@@ -157,6 +157,50 @@ const BotListTool = Tool.make("bot_list", {
   }),
 })
   .annotate(Tool.Title, "List bots")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSessionStatus = Schema.Literals([
+  "working",
+  "needs-input",
+  "finished",
+  "failed",
+  "idle",
+  "gone",
+]);
+
+const BotWatchThreadTool = Tool.make("bot_watch_thread", {
+  ...common,
+  description:
+    "Be woken when a thread on this machine finishes, fails or needs input. Threads you start are watched already; `watch: false` stops.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    watch: Schema.optional(Schema.Boolean),
+  }),
+  success: Schema.Struct({ threadId: ThreadId, title: Schema.String, watching: Schema.Boolean }),
+})
+  .annotate(Tool.Title, "Watch a thread")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSessionsTool = Tool.make("bot_sessions", {
+  ...common,
+  description: "List the sessions you started or watch here, newest first, with their status.",
+  success: Schema.Struct({
+    sessions: Schema.Array(
+      Schema.Struct({
+        threadId: ThreadId,
+        title: Schema.String,
+        link: Schema.String,
+        status: BotSessionStatus,
+        watching: Schema.Boolean,
+        startedAt: Schema.String,
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Title, "List sessions")
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
@@ -196,6 +240,8 @@ export const BotToolkit = Toolkit.make(
   BotStayQuietTool,
   BotMessageTool,
   BotListTool,
+  BotWatchThreadTool,
+  BotSessionsTool,
   BotReactTool,
   BotPetLearnMotionTool,
 );

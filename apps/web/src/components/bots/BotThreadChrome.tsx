@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botLiveActivity, type BotLiveActivity } from "@t3tools/client-runtime/bots";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   BotActivityEntry,
   BotArtifactEntry,
   BotMemoryNote,
+  BotSession,
   ScheduledTask,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -18,6 +20,7 @@ import {
   PawPrintIcon,
   Trash2Icon,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
@@ -30,6 +33,7 @@ import { useQuietThreadShell, useQuietThreadVisibleTurnItems } from "../../state
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
@@ -150,6 +154,9 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
       </PanelSection>
       <PanelSection title={gt`Routines`}>
         <BotRoutinesSection entry={entry} />
+      </PanelSection>
+      <PanelSection title={gt`Sessions`}>
+        <BotSessionsSection entry={entry} />
       </PanelSection>
     </aside>
   );
@@ -460,10 +467,12 @@ function ActivityRow({
     routine: gt({ context: "what started a bot's run" })`Routine`,
     webhook: gt({ context: "what started a bot's run" })`Webhook`,
     bot_message: gt({ context: "what started a bot's run" })`Bot message`,
+    session: gt({ context: "what started a bot's run" })`Session update`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,
     replied: gt({ context: "bot run outcome" })`Replied`,
+    answered: gt({ context: "bot run outcome, a reply sent to another bot" })`Answered a bot`,
     stayed_quiet: gt({ context: "bot run outcome" })`Stayed quiet`,
     failed: gt({ context: "bot run outcome" })`Failed`,
     skipped: gt({ context: "bot run outcome" })`Skipped`,
@@ -477,6 +486,61 @@ function ActivityRow({
         </span>
       </div>
       {run.reason ? <p className="text-muted-foreground">{run.reason}</p> : null}
+    </li>
+  );
+}
+
+function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
+  const sessions = entry.bot.sessions ?? [];
+  if (sessions.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        <T>No sessions. Ask the bot to start one in a project.</T>
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-1">
+      {sessions.map((session) => (
+        <BotSessionRow key={session.threadId} entry={entry} session={session} />
+      ))}
+    </ul>
+  );
+}
+
+function BotSessionRow({
+  entry,
+  session,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly session: BotSession;
+}) {
+  const gt = useGT();
+  const ref = scopeThreadRef(entry.environmentId, session.threadId);
+  const shell = useQuietThreadShell(ref);
+  // A settled thread can leave the shell snapshot; it still opens from here.
+  const status =
+    shell === null
+      ? null
+      : shell.hasPendingApprovals || shell.hasPendingUserInput
+        ? gt({ context: "status of a session a bot started" })`Needs input`
+        : shell.runtime?.activeRunId != null
+          ? gt({ context: "status of a session a bot started" })`Working`
+          : shell.latestRun?.status === "completed"
+            ? gt({ context: "status of a session a bot started" })`Done`
+            : shell.latestRun === null
+              ? null
+              : gt({ context: "status of a session a bot started" })`Stopped`;
+  return (
+    <li className="flex items-baseline gap-1.5 text-xs">
+      <Link
+        to="/$environmentId/$threadId"
+        params={buildThreadRouteParams(ref)}
+        className="min-w-0 truncate hover:underline"
+      >
+        {shell?.title ?? session.title}
+      </Link>
+      {status === null ? null : <span className="shrink-0 text-muted-foreground">{status}</span>}
     </li>
   );
 }

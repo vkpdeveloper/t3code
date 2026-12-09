@@ -1,4 +1,10 @@
-import { type Bot, CommandId, type ModelSelection, type RunId } from "@t3tools/contracts";
+import {
+  type Bot,
+  CommandId,
+  type ModelSelection,
+  type OrchestrationV2Run,
+  type RunId,
+} from "@t3tools/contracts";
 import { modelSelectionCommandType, modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 
@@ -30,9 +36,9 @@ export const unattendedRunRefusal = Effect.fn("Bots.unattendedRunRefusal")(funct
 });
 
 /**
- * Logs an unattended run once its message is in the thread, then records how it ended:
- * a reply, a quiet run (the bot called `bot_stay_quiet`), or a failure. A run on the routine
- * model puts the thread back on the model it had, so the user's next message uses theirs.
+ * Logs an unattended run, then records how it ended: replied, quiet, failed, or `answered` for
+ * another bot, whose `answer` gets the result whatever the ending. A run on the routine model
+ * puts the thread back on the model it had.
  */
 export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function* (input: {
   readonly store: BotStore.BotStore["Service"];
@@ -41,6 +47,10 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
   readonly activityId: string;
   readonly runId: RunId;
   readonly routineModel?: { readonly used: ModelSelection; readonly previous: ModelSelection };
+  readonly answer?: (result: {
+    readonly run: OrchestrationV2Run | null;
+    readonly quietReason: string | null;
+  }) => Effect.Effect<void>;
 }) {
   const { store, threads, bot } = input;
   const waited = yield* threads
@@ -58,7 +68,8 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
   if (status === "completed") {
     yield* store.finishActivity({
       activityId: input.activityId,
-      outcome: quietReason === null ? "replied" : "stayed_quiet",
+      outcome:
+        quietReason !== null ? "stayed_quiet" : input.answer === undefined ? "replied" : "answered",
     });
   } else {
     yield* store.finishActivity({
@@ -70,6 +81,12 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
           : waited.success.timedOut
             ? "The run took too long to follow."
             : `The run ended as ${status ?? "unknown"}.`,
+    });
+  }
+  if (input.answer !== undefined) {
+    yield* input.answer({
+      run: waited._tag === "Success" ? waited.success.run : null,
+      quietReason,
     });
   }
   const routineModel = input.routineModel;
