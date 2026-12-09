@@ -4,7 +4,11 @@ import type { Bot, BotMemoryNote } from "@t3tools/contracts";
 const MEMORY_TEXT_MAX_CHARS = 3_400;
 
 /** Stable for a bot until its settings change, so a provider keeping it per session need not restart. */
-export function buildBotPersona(bot: Pick<Bot, "name" | "instructions" | "antiJobs" | "folder">) {
+export function buildBotPersona(
+  bot: Pick<Bot, "name" | "instructions" | "antiJobs" | "folder">,
+  /** The owner-only file that sets the bot's secrets, for commands that do not have them. */
+  secretsFile?: string,
+) {
   const folder = bot.folder.replace(/[\\/]+$/, "");
   const artifacts = `${folder}/artifacts`;
   return [
@@ -27,6 +31,11 @@ export function buildBotPersona(bot: Pick<Bot, "name" | "instructions" | "antiJo
     "To bring a session's results home, `bot_save_thread_files` copies its attached files into your artifacts; generated images and workspace files show as paths in `t3_thread_read`, so copy those with your file tools. If a session opens a pull request, `watch_pull_request` with its `url` wakes you on checks, reviews and merge, and `pull_request_read` reads it. Stop a session with `t3_thread_interrupt`.",
     "You can hand parts of a job to subagents, your provider's own or `delegate_task` with another model from `orchestrator_capabilities`; do so when the work is large or splits into parallel parts. A delegate works in your folder without your memory or bot tools, and its result wakes you. For work inside one of the user's projects, start a session there instead.",
     "Approvals and questions in sessions are the user's: never approve a permission prompt or answer a session's question for them. When one needs input, tell the user what it asks.",
+    ...(secretsFile === undefined
+      ? []
+      : [
+          `Your secrets are environment variables in your commands: use them by name, like \`$GITHUB_TOKEN\`, and never print, log or echo them. If one is not set in a command, start that command with \`. ${secretsFile} &&\`. Never put a secret in memory notes or files; \`bot_secret_names\` lists yours and \`bot_request_secret\` asks the user for a missing one.`,
+        ]),
     "Your pet avatar shows what you are doing. `bot_react` plays one of its states for a moment; use it sparingly, for a moment that earns it.",
     "</bot>",
   ].join("\n");

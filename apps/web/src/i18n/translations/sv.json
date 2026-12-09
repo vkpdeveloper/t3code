@@ -23087,5 +23087,23 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
+  "adf00fe3f467504d": "Hemlighetens namn",
+  "547e8338dcbcb86f": "NAMN, till exempel GITHUB_TOKEN",
+  "5df3ff22d75d2d30": "Hemlighetens värde",
+  "0ebb91a98dccccbc": ["Nytt värde för ", ["secretName"]],
+  "6d22e079012b0e8b": ["Ersätt ", ["secretName"]],
+  "e0fd9e8f44f5a382": ["Ta bort ", ["secretName"]],
+  "9db3bff38421e65c": "Inga hemligheter än. Boten använder dem med namn i sina kommandon.",
+  "f1a05ce8af5491f7": "Använd versaler, siffror och understreck, till exempel GITHUB_TOKEN, och inte ett namn som agenten själv använder.",
+  "5c46a49040e096a0": [
+    "Ta bort ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "e9efbbe654d02804": "Botens kommandon får den inte längre.",
+  "aba29e77e52bca46": "Ta bort"
 }

@@ -1,3 +1,4 @@
+import * as BotSecrets from "../bots/BotSecrets.ts";
 import * as BotService from "../bots/BotService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -103,6 +104,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(RemoteDelegation)({}),
   Layer.mock(ScheduledTaskService)({}),
   Layer.mock(BotService.BotService)({}),
+  Layer.mock(BotSecrets.BotSecrets)({ envFile: () => "" }),
   Layer.mock(SecretRequests)({}),
   Layer.mock(FeedbackStore)({}),
   NodeSqliteClient.layer({ filename: ":memory:" }),

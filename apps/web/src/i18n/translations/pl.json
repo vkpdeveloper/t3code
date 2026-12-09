@@ -24876,5 +24876,23 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+  "adf00fe3f467504d": "Nazwa sekretu",
+  "547e8338dcbcb86f": "NAZWA, np. GITHUB_TOKEN",
+  "5df3ff22d75d2d30": "Wartość sekretu",
+  "0ebb91a98dccccbc": ["Nowa wartość dla ", ["secretName"]],
+  "6d22e079012b0e8b": ["Zastąp ", ["secretName"]],
+  "e0fd9e8f44f5a382": ["Usuń ", ["secretName"]],
+  "9db3bff38421e65c": "Brak sekretów. Bot używa ich w poleceniach po nazwie.",
+  "f1a05ce8af5491f7": "Użyj wielkich liter, cyfr i podkreśleń, np. GITHUB_TOKEN, a nie nazwy, której używa sam agent.",
+  "5c46a49040e096a0": [
+    "Usunąć ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "e9efbbe654d02804": "Polecenia bota przestaną go dostawać.",
+  "aba29e77e52bca46": "Usuń"
 }

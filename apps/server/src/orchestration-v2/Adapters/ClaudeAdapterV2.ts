@@ -4383,12 +4383,21 @@ export function claudeEffectiveQueryPolicyKey(
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
   workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
-  // So is a bot's persona. Memory notes are left out: a new note must not restart the process.
-  botPersona?: string,
+  // So are a bot's persona and secrets, which are its process env. Memory notes are left out: a
+  // new note must not restart the process. Secrets enter only as a digest.
+  bot?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["bot"],
 ): string {
   return JSON.stringify({
     workspace,
-    botPersona,
+    botPersona: bot?.persona,
+    botEnv:
+      bot?.env === undefined
+        ? undefined
+        : NodeCrypto.createHash("sha256")
+            .update(
+              JSON.stringify(Object.entries(bot.env).toSorted(([a], [b]) => a.localeCompare(b))),
+            )
+            .digest("base64url"),
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
       ...(mcpOverrides.allowedTools === undefined
@@ -14911,7 +14920,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             queryPolicy,
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
-            turnInput.runtimePolicy.bot?.persona,
+            turnInput.runtimePolicy.bot,
           );
           const queryPolicyKeyWithoutWorkspace = claudeEffectiveQueryPolicyKey(
             queryPolicy,
@@ -15160,14 +15169,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             promptSuggestions:
               !isDelegatedAppThread(turnInput.appThread) && (yield* promptSuggestionsEnabled),
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
-            environment: claudeQueryEnvironment(
-              adapterOptions.environment,
-              turnInput.appThread,
-              turnInput.appThread.lineage.relationshipToParent === "subagent"
-                ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
-                : undefined,
-              shouldResume,
-            ),
+            environment: {
+              ...claudeQueryEnvironment(
+                adapterOptions.environment,
+                turnInput.appThread,
+                turnInput.appThread.lineage.relationshipToParent === "subagent"
+                  ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
+                  : undefined,
+                shouldResume,
+              ),
+              // A bot's secrets, for its commands. Their names cannot shadow Claude Code's own.
+              ...turnInput.runtimePolicy.bot?.env,
+            },
             tools: queryPolicy.tools ?? CLAUDE_CODE_PRESET_TOOLS,
             ...(mcpOverrides.allowedTools === undefined
               ? {}

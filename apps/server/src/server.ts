@@ -104,6 +104,8 @@ import * as ProviderHostPathWatcher from "./provider/ProviderHostPathWatcher.ts"
 import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
+import * as BotSecrets from "./bots/BotSecrets.ts";
+import * as BotStore from "./bots/BotStore.ts";
 import * as BotPets from "./bots/pets/BotPets.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
@@ -682,7 +684,11 @@ const layerTaskFolders = TaskFolders.layer.pipe(
   Layer.provide(layerGitWorkflow),
 );
 
+// Beneath the runtime: the runtime policy reads a bot's secrets, and RPCs and bots change them.
+const layerBotSecrets = BotSecrets.layer.pipe(Layer.provide(BotStore.layer));
+
 const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
+  Layer.provideMerge(layerBotSecrets),
   Layer.provide(
     WorkflowForge.layer.pipe(
       Layer.provide(layerIssueService),

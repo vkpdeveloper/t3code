@@ -23235,5 +23235,23 @@
   "8a7fde7c3ead39fc": "Guía de revisión lista",
   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
   "3c0251c48f1b09b1": "Abrir guía",
-  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión"
+  "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
+  "adf00fe3f467504d": "Nombre del secreto",
+  "547e8338dcbcb86f": "NOMBRE, como GITHUB_TOKEN",
+  "5df3ff22d75d2d30": "Valor del secreto",
+  "0ebb91a98dccccbc": ["Nuevo valor para ", ["secretName"]],
+  "6d22e079012b0e8b": ["Reemplazar ", ["secretName"]],
+  "e0fd9e8f44f5a382": ["Eliminar ", ["secretName"]],
+  "9db3bff38421e65c": "Aún no hay secretos. El bot los usa por su nombre en sus comandos.",
+  "f1a05ce8af5491f7": "Usa mayúsculas, dígitos y guiones bajos, como GITHUB_TOKEN, y no un nombre que use el propio agente.",
+  "5c46a49040e096a0": [
+    "¿Eliminar ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "e9efbbe654d02804": "Los comandos del bot dejarán de recibirlo.",
+  "aba29e77e52bca46": "Eliminar"
 }

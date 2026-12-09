@@ -23349,5 +23349,23 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "adf00fe3f467504d": "Nom du secret",
+  "547e8338dcbcb86f": "NOM, par exemple GITHUB_TOKEN",
+  "5df3ff22d75d2d30": "Valeur du secret",
+  "0ebb91a98dccccbc": ["Nouvelle valeur pour ", ["secretName"]],
+  "6d22e079012b0e8b": ["Remplacer ", ["secretName"]],
+  "e0fd9e8f44f5a382": ["Supprimer ", ["secretName"]],
+  "9db3bff38421e65c": "Aucun secret pour l'instant. Le bot les utilise par leur nom dans ses commandes.",
+  "f1a05ce8af5491f7": "Utilisez des majuscules, des chiffres et des tirets bas, comme GITHUB_TOKEN, et pas un nom que l'agent utilise lui-même.",
+  "5c46a49040e096a0": [
+    "Supprimer ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ?"
+  ],
+  "e9efbbe654d02804": "Les commandes du bot ne le recevront plus.",
+  "aba29e77e52bca46": "Supprimer"
 }

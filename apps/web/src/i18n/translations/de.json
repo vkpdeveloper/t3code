@@ -23316,5 +23316,22 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "adf00fe3f467504d": "Name des Geheimnisses",
+  "547e8338dcbcb86f": "NAME, z. B. GITHUB_TOKEN",
+  "5df3ff22d75d2d30": "Wert des Geheimnisses",
+  "0ebb91a98dccccbc": ["Neuer Wert für ", ["secretName"]],
+  "6d22e079012b0e8b": [["secretName"], " ersetzen"],
+  "e0fd9e8f44f5a382": [["secretName"], " löschen"],
+  "9db3bff38421e65c": "Noch keine Geheimnisse. Der Bot nutzt sie in seinen Befehlen über ihren Namen.",
+  "f1a05ce8af5491f7": "Nutze Großbuchstaben, Ziffern und Unterstriche, z. B. GITHUB_TOKEN, und keinen Namen, den der Agent selbst nutzt.",
+  "5c46a49040e096a0": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " löschen?"
+  ],
+  "e9efbbe654d02804": "Die Befehle des Bots erhalten es dann nicht mehr.",
+  "aba29e77e52bca46": "Löschen"
 }

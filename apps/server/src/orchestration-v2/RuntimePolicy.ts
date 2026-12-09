@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { buildBotMemory, buildBotPersona } from "../bots/botInstructions.ts";
+import * as BotSecrets from "../bots/BotSecrets.ts";
 import * as BotStore from "../bots/BotStore.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -149,6 +150,7 @@ export const layerFromProjectStore: Layer.Layer<
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     // Optional so harnesses without bots build the policy unchanged.
     const bots = yield* Effect.serviceOption(BotStore.BotStore);
+    const botSecrets = yield* Effect.serviceOption(BotSecrets.BotSecrets);
     // A bot thread's persona rides with its policy; no bot, a failed read, or the beta off adds none.
     const botFor = Effect.fnUntraced(function* (threadId: ThreadId) {
       if (bots._tag === "None") return undefined;
@@ -157,7 +159,15 @@ export const layerFromProjectStore: Layer.Layer<
       const bot = yield* bots.value.findByThreadId(threadId).pipe(Effect.orElseSucceed(() => null));
       if (bot === null) return undefined;
       const notes = yield* bots.value.listMemory(bot.id).pipe(Effect.orElseSucceed(() => []));
-      return { persona: buildBotPersona(bot), memory: buildBotMemory(notes) };
+      if (botSecrets._tag === "None") {
+        return { persona: buildBotPersona(bot), memory: buildBotMemory(notes) };
+      }
+      const env = yield* botSecrets.value.env(bot.id).pipe(Effect.orElseSucceed(() => ({})));
+      return {
+        persona: buildBotPersona(bot, botSecrets.value.envFile(bot.id)),
+        memory: buildBotMemory(notes),
+        ...(Object.keys(env).length === 0 ? {} : { env }),
+      };
     });
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {

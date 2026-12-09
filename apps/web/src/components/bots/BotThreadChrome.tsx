@@ -51,6 +51,7 @@ import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Input } from "../ui/input";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotUiToggle } from "./BotUi";
+import { BotSecretsSection } from "./BotSecretsSection";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotPresence } from "./useBotPresence";
 
@@ -160,14 +161,17 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
       <PanelSection title={gt`Artifacts`}>
         <BotArtifactsSection entry={entry} />
       </PanelSection>
+      <PanelSection title={gt`Sessions`}>
+        <BotSessionsSection entry={entry} />
+      </PanelSection>
       <PanelSection title={gt`Activity`}>
         <BotActivitySection entry={entry} />
       </PanelSection>
       <PanelSection title={gt`Routines`}>
         <BotRoutinesSection entry={entry} />
       </PanelSection>
-      <PanelSection title={gt`Sessions`}>
-        <BotSessionsSection entry={entry} />
+      <PanelSection title={gt`Secrets`}>
+        <BotSecretsSection entry={entry} />
       </PanelSection>
     </aside>
   );

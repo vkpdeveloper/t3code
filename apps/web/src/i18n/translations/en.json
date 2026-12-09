@@ -22949,5 +22949,23 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "adf00fe3f467504d": "Secret name",
+  "547e8338dcbcb86f": "NAME, like GITHUB_TOKEN",
+  "5df3ff22d75d2d30": "Secret value",
+  "0ebb91a98dccccbc": ["New value for ", ["secretName"]],
+  "6d22e079012b0e8b": ["Replace ", ["secretName"]],
+  "e0fd9e8f44f5a382": ["Delete ", ["secretName"]],
+  "9db3bff38421e65c": "No secrets yet. The bot uses them by name in its commands.",
+  "f1a05ce8af5491f7": "Use capitals, digits and underscores, like GITHUB_TOKEN, and not a name the agent uses itself.",
+  "5c46a49040e096a0": [
+    "Delete ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "e9efbbe654d02804": "The bot's commands stop getting it.",
+  "aba29e77e52bca46": "Delete"
 }

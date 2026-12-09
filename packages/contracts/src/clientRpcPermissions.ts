@@ -17,6 +17,7 @@ import { PeerLinkLinkPairingInput } from "./peerLink.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
 import { BOT_PET_WS_METHODS } from "./botPets.ts";
+import { BOT_SECRET_WS_METHODS } from "./botSecrets.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
@@ -131,6 +132,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [BOT_PET_WS_METHODS.learnMotion]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.forgetMotion]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.delete]: AuthOrchestrationOperateScope,
+  // A bot's commands read its secrets, so setting one changes what a full-access thread can do.
+  [BOT_SECRET_WS_METHODS.set]: AuthOrchestrationOperateScope,
+  [BOT_SECRET_WS_METHODS.delete]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

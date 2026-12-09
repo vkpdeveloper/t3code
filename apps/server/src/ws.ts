@@ -137,6 +137,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
   BOT_PET_WS_METHODS,
+  BOT_SECRET_WS_METHODS,
 } from "@t3tools/contracts";
 import {
   HttpRouter,
@@ -162,6 +163,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
+import * as BotSecrets from "./bots/BotSecrets.ts";
 import * as BotService from "./bots/BotService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
@@ -2121,6 +2123,7 @@ export const layerWsRpc = (
       const featureFlags = yield* FeatureFlags.FeatureFlags;
       const environmentTheme = yield* EnvironmentTheme.EnvironmentThemeService;
       const botPets = yield* BotPets.BotPets;
+      const botSecrets = yield* BotSecrets.BotSecrets;
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
@@ -2678,6 +2681,9 @@ export const layerWsRpc = (
         [BOT_PET_WS_METHODS.forgetMotion]: (input) => botPets.forgetMotion(input),
         [BOT_PET_WS_METHODS.delete]: (input) => bots.deletePet(input),
         [BOT_PET_WS_METHODS.subscribeJobs]: () => botPets.jobs,
+        [BOT_SECRET_WS_METHODS.list]: (input) => botSecrets.list(input.botId),
+        [BOT_SECRET_WS_METHODS.set]: (input) => botSecrets.set(input),
+        [BOT_SECRET_WS_METHODS.delete]: (input) => botSecrets.delete(input),
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
         [WS_METHODS.issuesComments]: (input) => issues.comments(input),
