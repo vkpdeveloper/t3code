@@ -9,6 +9,7 @@ import {
   PI_T3_MCP_EXTENSION_SOURCE,
   T3_MCP_BEARER_ENV,
   T3_MCP_BROWSER_TOOLS_ENV,
+  T3_PI_BOT_INSTRUCTIONS_ENV,
   T3_MCP_URL_ENV,
   T3_PI_RUNTIME_MODE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
@@ -264,6 +265,8 @@ export function buildPiRpcLaunch(input: {
   readonly disableExtensions?: boolean;
   readonly disableTools?: boolean;
   readonly runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
+  /** Appended to the system prompt by the T3 extension. */
+  readonly botInstructions?: string;
 }): {
   readonly args: ReadonlyArray<string>;
   readonly env: NodeJS.ProcessEnv;
@@ -303,6 +306,7 @@ export function buildPiRpcLaunch(input: {
   delete environment[T3_MCP_BEARER_ENV];
   delete environment[T3_MCP_BROWSER_TOOLS_ENV];
   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+  delete environment[T3_PI_BOT_INSTRUCTIONS_ENV];
 
   return {
     args,
@@ -310,6 +314,9 @@ export function buildPiRpcLaunch(input: {
       ...environment,
       ...(hasT3Extension && input.extensionPath !== undefined
         ? { [T3_PI_MCP_EXTENSION_PATH_ENV]: input.extensionPath }
+        : {}),
+      ...(hasT3Extension && input.botInstructions !== undefined
+        ? { [T3_PI_BOT_INSTRUCTIONS_ENV]: input.botInstructions }
         : {}),
       ...(hasT3Extension && input.runtimeMode !== undefined
         ? {
