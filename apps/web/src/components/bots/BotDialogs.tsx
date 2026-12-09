@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   BOT_ANTI_JOBS_MAX_LENGTH,
   BOT_DAILY_RUN_CAP_MAX,
@@ -92,7 +94,10 @@ function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
+      {/* Block-level, so the label sits above inline controls such as the model picker too. */}
+      <Label htmlFor={htmlFor} className="flex">
+        {label}
+      </Label>
       {children}
     </div>
   );
@@ -199,6 +204,8 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
   const [instructions, setInstructions] = useState("");
   const [antiJobs, setAntiJobs] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const m = useMessages();
   const createBot = useAtomCommand(serverEnvironment.createBot);
   const canCreate = useAtomValue(
     serverEnvironment.createBot.permissionAtom(
@@ -209,6 +216,7 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
   const submit = async (selection: ModelSelection | null) => {
     if (chosenEnvironment === undefined || selection === null || name.trim() === "") return;
     setSaving(true);
+    setError(null);
     const result = await createBot({
       environmentId: chosenEnvironment.environmentId,
       input: {
@@ -220,7 +228,12 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
       },
     });
     setSaving(false);
-    if (result._tag === "Failure") return;
+    if (result._tag === "Failure") {
+      setError(
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Could not create the bot.`,
+      );
+      return;
+    }
     onClose();
     void navigate({
       to: "/$environmentId/$threadId",
@@ -266,6 +279,7 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
             antiJobs={antiJobs}
             onAntiJobsChange={setAntiJobs}
             disabled={saving || !canCreate}
+            error={error}
             onCancel={onClose}
             onSubmit={submit}
             submitLabel={gt`Create bot`}
@@ -292,6 +306,7 @@ function BotCreateForm(props: {
   readonly antiJobs: string;
   readonly onAntiJobsChange: (value: string) => void;
   readonly disabled: boolean;
+  readonly error: string | null;
   readonly onCancel: () => void;
   readonly onSubmit: (model: ModelSelection | null) => void;
   readonly submitLabel: string;
@@ -362,6 +377,11 @@ function BotCreateForm(props: {
               onChange={(event) => props.onAntiJobsChange(event.target.value)}
             />
           </Field>
+          {props.error === null ? null : (
+            <p role="alert" className="text-sm text-destructive">
+              {props.error}
+            </p>
+          )}
         </div>
       </DialogPanel>
       <DialogFooter>
@@ -405,6 +425,8 @@ function BotSettingsDialog({
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const m = useMessages();
   const updateBot = useAtomCommand(serverEnvironment.updateBot);
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot);
   const canOperate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
@@ -416,6 +438,7 @@ function BotSettingsDialog({
   const save = async () => {
     if (name.trim() === "" || !capValid) return;
     setSaving(true);
+    setError(null);
     const result = await updateBot({
       environmentId,
       input: {
@@ -430,7 +453,13 @@ function BotSettingsDialog({
       },
     });
     setSaving(false);
-    if (result._tag === "Success") onClose();
+    if (result._tag === "Success") {
+      onClose();
+      return;
+    }
+    setError(
+      errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Could not save the bot.`,
+    );
   };
 
   const remove = async () => {
@@ -525,6 +554,11 @@ function BotSettingsDialog({
               <T>Mute notifications for its messages</T>
             </label>
             <BotUiRemoveField entry={entry} />
+            {error === null ? null : (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             {confirmingDelete ? (
               <div className="space-y-2 rounded-lg border border-destructive/30 p-3">
                 <p className="text-sm">

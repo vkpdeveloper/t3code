@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseBotDailyRunCap } from "@t3tools/client-runtime/bots";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   StackActions,
   useNavigation,
@@ -13,7 +15,7 @@ import {
   type BotPetId,
   type ModelSelection,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -54,6 +56,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
+  const m = useMessages();
   const updateBot = useAtomCommand(serverEnvironment.updateBot, "bot settings save");
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot, "bot delete");
   const canOperate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
@@ -103,7 +106,14 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
       },
     });
     setSaving(false);
-    if (result._tag !== "Success") return;
+    if (result._tag !== "Success") {
+      // Such as a name another bot already has; the form keeps the edits.
+      Dialog.alert(
+        gt`Could not save the bot`,
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? undefined,
+      );
+      return;
+    }
     leaving.current = true;
     if (navigation.canGoBack()) navigation.goBack();
   };

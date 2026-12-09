@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   BOT_ANTI_JOBS_MAX_LENGTH,
   BOT_INSTRUCTIONS_MAX_LENGTH,
@@ -115,6 +117,10 @@ function BotCreateFlow(props: {
   const chosenPet = pet ?? petIds[0] ?? null;
   const chosenModel = model ?? scheduledTaskDefaultModel(config, null);
 
+  const m = useMessages();
+  // The screen stays as it was, so the user can fix what the server refused and try again.
+  const alertFailure = (title: string, failure: Parameters<typeof squashAtomCommandFailure>[0]) =>
+    Dialog.alert(title, errorDisplayMessage(squashAtomCommandFailure(failure), m) ?? undefined);
   const finish = (threadId: string, botKey: string | null) => {
     if (botKey !== null) {
       appAtomRegistry.set(justCreatedBotKeyAtom, botKey);
@@ -142,7 +148,10 @@ function BotCreateFlow(props: {
       },
     });
     setSaving(false);
-    if (result._tag !== "Success") return;
+    if (result._tag !== "Success") {
+      alertFailure(gt`Could not create the bot`, result);
+      return;
+    }
     finish(result.value.bot.threadId, environmentBotKey(environmentId, result.value.bot.id));
   };
   const createWithChat = async () => {
@@ -154,6 +163,7 @@ function BotCreateFlow(props: {
     const result = await startMaker({ environmentId, input: { modelSelection: chosenModel } });
     setSaving(false);
     if (result._tag === "Success") finish(result.value.threadId, null);
+    else alertFailure(gt`Could not start the bot maker`, result);
   };
 
   if (props.step === "pet") {

@@ -1,4 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_SERVER_SETTINGS, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { msg } from "gt-react";
@@ -36,7 +38,17 @@ export function useStartBotMaker() {
       return;
     }
     const result = await startMaker({ environmentId, input: { modelSelection } });
-    if (result._tag === "Failure") return;
+    if (result._tag === "Failure") {
+      const description = errorDisplayMessage(squashAtomCommandFailure(result), m);
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: m(msg("Could not start the bot maker.")),
+          ...(description === null ? {} : { description }),
+        }),
+      );
+      return;
+    }
     void navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(scopeThreadRef(environmentId, result.value.threadId)),
