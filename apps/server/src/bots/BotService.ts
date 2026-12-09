@@ -316,6 +316,36 @@ const make = Effect.gen(function* () {
     return yield* botError(`There is no pet "${petId}". Pick one of: ${choices.join(", ")}.`);
   });
 
+  const requireFreeName = Effect.fn("BotService.requireFreeName")(function* (
+    name: string,
+    exceptBotId?: BotId,
+  ) {
+    const wanted = name.trim().toLowerCase();
+    const bots = yield* store.list();
+    const taken = bots.find(
+      (bot) => bot.id !== exceptBotId && bot.name.trim().toLowerCase() === wanted,
+    );
+    if (taken !== undefined) {
+      return yield* botError(`A bot named "${taken.name}" already exists. Pick another name.`);
+    }
+  });
+
+  // Bots live in the No project, which a T3 home inside a Git checkout cannot provide.
+  const scratchProject = (botId?: BotId) =>
+    managedFolders.ensureScratchProject.pipe(
+      Effect.mapError((cause) =>
+        cause._tag === "ScratchUnavailableError"
+          ? botError(
+              cause.repositoryRoot === undefined
+                ? "Bots can't be made on this machine because it can't hold threads without a project."
+                : `Bots can't be made on this machine because its T3 Code home (${cause.baseDir}) is inside the Git repository ${cause.repositoryRoot}. Move T3 Code's home out of that repository and restart T3 Code.`,
+              botId,
+              cause,
+            )
+          : botError("Could not prepare the folder for threads without a project.", botId, cause),
+      ),
+    );
+
   const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
     const bots = yield* store.list();
     return { bots: yield* Effect.forEach(bots, withThreadModel) };
@@ -337,10 +367,9 @@ const make = Effect.gen(function* () {
   const create: BotService["Service"]["create"] = Effect.fn("BotService.create")(function* (input) {
     yield* requireEnabled;
     yield* requirePet(input.pet);
+    yield* requireFreeName(input.name);
     const botId = BotIdSchema.make(`bot-${yield* random.uuidV4().pipe(Effect.orDie)}`);
-    const { projectId } = yield* managedFolders.ensureScratchProject.pipe(
-      Effect.mapError((cause) => botError("Could not prepare the bot's project.", botId, cause)),
-    );
+    const { projectId } = yield* scratchProject(botId);
     const folder = store.folderFor(botId);
     yield* fileSystem
       .makeDirectory(store.artifactsFolderFor(botId), { recursive: true })
@@ -429,6 +458,7 @@ const make = Effect.gen(function* () {
   const update: BotService["Service"]["update"] = Effect.fn("BotService.update")(function* (input) {
     const current = yield* requireBot(input.botId);
     if (input.pet !== undefined && input.pet !== current.pet) yield* requirePet(input.pet);
+    if (input.name !== undefined) yield* requireFreeName(input.name, current.id);
     const bot = yield* store.update(input.botId, {
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.pet === undefined ? {} : { pet: input.pet }),
@@ -926,14 +956,13 @@ const make = Effect.gen(function* () {
   const startMaker: BotService["Service"]["startMaker"] = Effect.fn("BotService.startMaker")(
     function* (input) {
       yield* requireEnabled;
-      const { projectId } = yield* managedFolders.ensureScratchProject.pipe(
-        Effect.mapError((cause) => botError("Could not prepare the No project.", undefined, cause)),
-      );
+      const { projectId } = yield* scratchProject();
       const id = yield* random.uuidV4().pipe(Effect.orDie);
       const customPets = yield* pets.list.pipe(
         Effect.map((listed) => listed.custom),
         Effect.orElseSucceed(() => []),
       );
+      const takenNames = (yield* store.list()).map((bot) => bot.name);
       // Full access: `create_bot` is refused below the broadest mode, as bots run in it.
       const launched = yield* threadLaunch
         .launch({
@@ -948,7 +977,7 @@ const make = Effect.gen(function* () {
           initialMessage: {
             // The prefix hides this brief in clients; the model still reads it.
             messageId: MessageId.make(`${BOT_MAKER_MESSAGE_ID_PREFIX}${id}`),
-            text: botMakerPrompt(customPets),
+            text: botMakerPrompt({ customPets, takenNames }),
             attachments: [],
           },
           createdBy: "agent",
