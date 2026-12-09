@@ -16,6 +16,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { codexAppServerEnvironment } from "../../provider/CodexProvider.ts";
 import {
+  codexEnabledMcpServers,
+  codexExecArgsWithMcpServersOff,
   codexExecLaunchArgs,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
@@ -142,13 +144,30 @@ export const makeCodexImageGeneration = Effect.fn("makeCodexImageGeneration")(fu
     return bytes;
   });
 
+  // The user's MCP servers could act on a prompt that only asks for an image, so they go off too.
+  const enabledMcpServers = (cwd: string) =>
+    run([...codexMcpListLaunchArgs(launchArgs), ...CODEX_QUIET_ARGS, "mcp", "list", "--json"], {
+      cwd,
+    }).pipe(
+      Effect.timeoutOption(FEATURES_TIMEOUT),
+      Effect.mapError((cause) => new ImageGenerationFailedError({ stage: "spawn", cause })),
+      Effect.flatMap((result) =>
+        Option.isSome(result) && result.value.exitCode === 0
+          ? codexEnabledMcpServers(result.value.stdout).pipe(
+              Effect.mapError((cause) => new ImageGenerationFailedError({ stage: "spawn", cause })),
+            )
+          : Effect.fail(new ImageGenerationFailedError({ stage: "spawn" })),
+      ),
+    );
+
   const generate: ProviderImageGeneration["generate"] = Effect.fn("CodexImageGeneration.generate")(
     function* (input) {
+      const mcpServers = yield* enabledMcpServers(input.cwd);
       const result = yield* run(
         [
           "exec",
           ...input.imagePaths.flatMap((imagePath) => ["--image", imagePath]),
-          ...codexExecLaunchArgs(launchArgs),
+          ...codexExecArgsWithMcpServersOff(codexExecLaunchArgs(launchArgs), mcpServers),
           ...CODEX_QUIET_ARGS,
           "--json",
           "--ephemeral",

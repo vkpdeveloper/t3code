@@ -20,6 +20,8 @@ import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
+  codexEnabledMcpServers,
+  codexExecArgsWithMcpServersOff,
   codexExecLaunchArgs,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
@@ -50,21 +52,6 @@ const CODEX_NO_PLUGIN_ARGS = [
   "--config",
   "features.apps=false",
 ] as const;
-const CodexMcpServers = Schema.fromJsonString(
-  Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
-);
-const decodeCodexMcpServers = Schema.decodeEffect(CodexMcpServers);
-
-// mcp_servers={} merges instead of replacing; disable named entries and quote dotted names.
-const codexMcpServersOff = (names: ReadonlyArray<string>): string | null =>
-  names.length === 0
-    ? null
-    : `mcp_servers={${names.map((name) => `${JSON.stringify(name)}={enabled=false}`).join(",")}}`;
-// Codex splits -c keys at the first "=" and on every dot, so only those names take a dotted flag.
-const codexMcpServerOffFlags = (names: ReadonlyArray<string>) =>
-  names
-    .filter((name) => !name.includes(".") && !name.includes("="))
-    .flatMap((name) => ["--config", `mcp_servers.${name}.enabled=false`]);
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 type CodexTextGenerationSnapshot = Pick<ServerProvider, "models" | "version" | "installedVersion">;
 // Codex's own snake_case feature names; Codex special-cases an ephemeral "thread_title".
@@ -247,10 +234,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     );
     if (Option.isNone(listed)) return yield* failed("timeout");
     if (listed.value.exitCode !== 0) return yield* failed("exit");
-    const servers = yield* decodeCodexMcpServers(listed.value.stdout).pipe(
+    return yield* codexEnabledMcpServers(listed.value.stdout).pipe(
       Effect.catch((cause) => failed("decode", cause)),
     );
-    return servers.filter((server) => server.enabled).map((server) => server.name);
   });
 
   const runCodexJson = Effect.fn("runCodexJson")(function* <S extends Schema.Top>({
@@ -334,22 +320,13 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         env,
         launchArgs: codexMcpListLaunchArgs(launchArgs),
       });
-      const mcpServersOff = codexMcpServersOff(enabledMcpServers);
-      const execLaunchArgs = codexExecLaunchArgs(launchArgs);
-      // A launch-arg mcp_servers={...} table replaces ours and can re-enable dotted names.
-      const launchArgsSetMcpTable = execLaunchArgs.some((arg) => /\bmcp_servers\s*=/.test(arg));
       const spawnCommand = yield* resolveSpawnCommand(
         binary,
         [
           "exec",
-          // Before launch args: a later table would replace servers their -c flags define.
-          ...(mcpServersOff ? ["--config", mcpServersOff] : []),
-          ...execLaunchArgs,
           // A user's MCP server could act on the text-generation prompt.
+          ...codexExecArgsWithMcpServersOff(codexExecLaunchArgs(launchArgs), enabledMcpServers),
           ...CODEX_NO_PLUGIN_ARGS,
-          ...(mcpServersOff && launchArgsSetMcpTable ? ["--config", mcpServersOff] : []),
-          // After launch args, so a launch arg's enabled=true cannot turn a server back on.
-          ...codexMcpServerOffFlags(enabledMcpServers),
           "--ephemeral",
           ...codexThreadSourceArgs(snapshot, operation),
           "--skip-git-repo-check",

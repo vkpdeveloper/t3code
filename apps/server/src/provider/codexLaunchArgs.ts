@@ -1,4 +1,6 @@
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 
 const T3CODE_CODEX_LAUNCH_ARGS_ENV = "T3CODE_CODEX_LAUNCH_ARGS";
@@ -89,3 +91,45 @@ export const codexExecLaunchArgs = (launchArgs?: string) =>
 
 export const codexMcpListLaunchArgs = (launchArgs?: string) =>
   omitFeatureEnables(filterLaunchArgs(launchArgs, MCP_LIST_FILTER), MCP_LIST_DISABLED_FEATURES);
+
+const CodexMcpServers = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
+);
+const decodeCodexMcpServers = Schema.decodeEffect(CodexMcpServers);
+
+/** The enabled servers in `codex mcp list --json` output. */
+export const codexEnabledMcpServers = (stdout: string) =>
+  decodeCodexMcpServers(stdout).pipe(
+    Effect.map((servers) =>
+      servers.filter((server) => server.enabled).map((server) => server.name),
+    ),
+  );
+
+// mcp_servers={} merges instead of replacing; disable named entries and quote dotted names.
+const codexMcpServersOff = (names: ReadonlyArray<string>): string | null =>
+  names.length === 0
+    ? null
+    : `mcp_servers={${names.map((name) => `${JSON.stringify(name)}={enabled=false}`).join(",")}}`;
+// Codex splits -c keys at the first "=" and on every dot, so only those names take a dotted flag.
+const codexMcpServerOffFlags = (names: ReadonlyArray<string>) =>
+  names
+    .filter((name) => !name.includes(".") && !name.includes("="))
+    .flatMap((name) => ["--config", `mcp_servers.${name}.enabled=false`]);
+
+/** `codex exec` launch args with `enabledMcpServers` turned off, whatever the launch args say. */
+export const codexExecArgsWithMcpServersOff = (
+  execLaunchArgs: ReadonlyArray<string>,
+  enabledMcpServers: ReadonlyArray<string>,
+) => {
+  const table = codexMcpServersOff(enabledMcpServers);
+  // A launch-arg mcp_servers={...} table replaces ours and can re-enable dotted names.
+  const launchArgsSetMcpTable = execLaunchArgs.some((arg) => /\bmcp_servers\s*=/.test(arg));
+  return [
+    // Before launch args: a later table would replace servers their -c flags define.
+    ...(table ? ["--config", table] : []),
+    ...execLaunchArgs,
+    ...(table && launchArgsSetMcpTable ? ["--config", table] : []),
+    // After launch args, so a launch arg's enabled=true cannot turn a server back on.
+    ...codexMcpServerOffFlags(enabledMcpServers),
+  ];
+};
