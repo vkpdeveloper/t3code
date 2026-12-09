@@ -1,9 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  AuthSettingsWriteScope,
+  LOCAL_MACHINE_CARD_ID,
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type MachineCard as AgentCard,
+  type MachineHistoryPoint,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, plural, part, useGT } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
 
 import { isElectron } from "../../env";
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
@@ -19,19 +27,37 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../../state/environments";
+import {
+  machinesEnvironment,
+  useEnvironmentMachineCards,
+  useOnlineSshMachineCount,
+} from "../../state/machines";
+import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { MachineLoadRows, useLiveMachineLoad } from "../chat/ThreadDetailsMachineLoad";
 import { UsageRow } from "../chat/ThreadDetailsUsage";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { AddSshMachineDialog } from "./AddSshMachineDialog";
+import { MachineAgentLoad, MachineAgentStatus, MachineTopProcesses } from "./MachineAgentRows";
 
 const isConnected = (environment: EnvironmentPresentation) =>
   environment.connection.phase === "connected";
@@ -52,7 +78,18 @@ export function MachinesPage() {
         Number(isConnected(right)) - Number(isConnected(left)) ||
         left.label.localeCompare(right.label),
     );
-  const online = machines.filter(isConnected).length;
+  const connected = machines.filter(isConnected);
+  const onlineSsh = useOnlineSshMachineCount(
+    documentVisible ? connected.map((environment) => environment.environmentId) : [],
+  );
+  const online = connected.length + onlineSsh;
+  const [addingSsh, setAddingSsh] = useState(false);
+  const primary = machines.find((environment) => environment.environmentId === primaryId);
+  // SSH machines belong to the server this app runs with.
+  const canAddSsh =
+    useEnvironmentScope(primaryId, AuthSettingsWriteScope) &&
+    primary !== undefined &&
+    isConnected(primary);
 
   return (
     <SidebarInset
@@ -73,14 +110,27 @@ export function MachinesPage() {
           </span>
           <div className="min-w-0 flex-1" />
           <div className="flex items-center [-webkit-app-region:no-drag]">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void navigate({ to: "/settings/connections" })}
-            >
-              <PlusIcon />
-              <T>Add machine</T>
-            </Button>
+            <Menu>
+              <MenuTrigger render={<Button size="sm" variant="outline" />}>
+                <PlusIcon />
+                <T>Add machine</T>
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuItem onClick={() => void navigate({ to: "/settings/connections" })}>
+                  <T>T3 Code server</T>
+                </MenuItem>
+                <MenuItem disabled={!canAddSsh} onClick={() => setAddingSsh(true)}>
+                  <T>SSH machine</T>
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+            {primaryId !== null ? (
+              <AddSshMachineDialog
+                open={addingSsh}
+                onOpenChange={setAddingSsh}
+                environmentId={primaryId}
+              />
+            ) : null}
           </div>
         </WorkspacePageHeader>
 
@@ -93,7 +143,7 @@ export function MachinesPage() {
             ) : (
               <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {machines.map((environment) => (
-                  <MachineCard
+                  <EnvironmentMachineCards
                     key={environment.environmentId}
                     environment={environment}
                     isThisComputer={environment.environmentId === primaryId}
@@ -110,33 +160,70 @@ export function MachinesPage() {
   );
 }
 
-function MachineCard({
-  environment,
-  isThisComputer,
-  machineKind,
-  live,
-}: {
+/** The environment's own card, then the SSH machines its server reports on. */
+function EnvironmentMachineCards(props: {
   readonly environment: EnvironmentPresentation;
   readonly isThisComputer: boolean;
   readonly machineKind: EnvironmentMachineKind;
   readonly live: boolean;
 }) {
+  const environmentId = props.environment.environmentId;
+  const agents = useEnvironmentMachineCards(
+    environmentId,
+    props.live && isConnected(props.environment),
+  );
+  const local = agents?.cards.find((card) => card.id === LOCAL_MACHINE_CARD_ID) ?? null;
+  return (
+    <>
+      <MachineCard
+        {...props}
+        agent={local?.status === "online" && local.snapshot !== null ? local : null}
+        history={agents?.history[LOCAL_MACHINE_CARD_ID] ?? []}
+      />
+      {agents?.cards
+        .filter((card) => card.kind === "ssh")
+        .map((card) => (
+          <SshMachineCard
+            key={card.id}
+            environmentId={environmentId}
+            card={card}
+            history={agents.history[card.id] ?? []}
+          />
+        ))}
+    </>
+  );
+}
+
+function MachineCard({
+  environment,
+  isThisComputer,
+  machineKind,
+  live,
+  agent,
+  history,
+}: {
+  readonly environment: EnvironmentPresentation;
+  readonly isThisComputer: boolean;
+  readonly machineKind: EnvironmentMachineKind;
+  readonly live: boolean;
+  /** The machine agent's card while it reports; the server's own sample is the fallback. */
+  readonly agent: AgentCard | null;
+  readonly history: ReadonlyArray<MachineHistoryPoint>;
+}) {
   const gt = useGT();
   const environmentId = environment.environmentId;
   const connected = isConnected(environment);
-  const load = useLiveMachineLoad(environmentId, live && connected);
+  const load = useLiveMachineLoad(environmentId, live && connected && agent === null);
   const sample = load?.sample ?? null;
-  const uptime =
-    sample?.uptimeSeconds === undefined
-      ? null
-      : formatElapsedDurationLabel(
-          new Date(sample.sampledAt - sample.uptimeSeconds * 1000).toISOString(),
-          sample.sampledAt,
-        );
+  const agentSnapshot = agent?.snapshot ?? null;
+  const uptimeSeconds = agentSnapshot?.uptimeSeconds ?? sample?.uptimeSeconds;
+  const sampledAt = agentSnapshot?.sampledAt ?? sample?.sampledAt ?? 0;
   const details = [
     isThisComputer ? gt`This computer` : null,
-    sample?.osName ?? null,
-    uptime === null ? null : gt`Up ${{ duration: uptime }}`,
+    agent?.osName ?? sample?.osName ?? null,
+    uptimeSeconds === undefined
+      ? null
+      : gt`Up ${{ duration: formatElapsedDurationLabel(new Date(sampledAt - uptimeSeconds * 1000).toISOString(), sampledAt) }}`,
   ].filter((detail) => detail !== null);
   const temperature = sample?.cpuTemperatureCelsius ?? null;
 
@@ -160,7 +247,12 @@ function MachineCard({
         </div>
       </div>
 
-      {sample !== null ? (
+      {agent !== null && agentSnapshot !== null ? (
+        <>
+          <MachineAgentLoad card={agent} snapshot={agentSnapshot} history={history} />
+          <MachineTopProcesses snapshot={agentSnapshot} />
+        </>
+      ) : sample !== null ? (
         <div className="-mx-2.5 grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
           <MachineLoadRows snapshot={sample} pressure={load?.pressure} />
           {temperature !== null ? (
@@ -251,5 +343,107 @@ function MachineAgents({ environmentId }: { readonly environmentId: EnvironmentI
         </SharedTooltipTrigger>
       ))}
     </span>
+  );
+}
+
+const AGENT_DOT_PHASE = {
+  online: "connected",
+  connecting: "connecting",
+  installing: "connecting",
+  offline: "offline",
+  unsupported: "unsupported",
+} as const;
+
+/** A machine without T3 Code that the environment's server reaches over SSH. */
+function SshMachineCard({
+  environmentId,
+  card,
+  history,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly card: AgentCard;
+  readonly history: ReadonlyArray<MachineHistoryPoint>;
+}) {
+  const gt = useGT();
+  const [removing, setRemoving] = useState(false);
+  const canRemove = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const remove = useAtomCommand(machinesEnvironment.remove);
+  const snapshot = card.status === "online" ? card.snapshot : null;
+  const details =
+    snapshot === null
+      ? []
+      : [
+          card.osName,
+          gt`Up ${{ duration: formatElapsedDurationLabel(new Date(snapshot.sampledAt - snapshot.uptimeSeconds * 1000).toISOString(), snapshot.sampledAt) }}`,
+          card.latencyMs === null ? null : gt`${{ latency: card.latencyMs }} ms`,
+        ].filter((detail) => detail !== null);
+
+  return (
+    <li className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-4 shadow-xs/5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">
+          <EnvironmentMachineIcon kind="server" className="size-5 text-muted-foreground" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h2 className="truncate text-sm font-medium">{card.label}</h2>
+            <ConnectionStatusDot
+              dotClassName={connectionPhaseDotClassName(AGENT_DOT_PHASE[card.status])}
+              tooltipText={card.status === "online" ? gt`Online` : gt`Offline`}
+            />
+          </div>
+          <p className="truncate text-xs text-muted-foreground">
+            {snapshot === null ? (
+              <MachineAgentStatus card={card} />
+            ) : (
+              [gt`SSH`, ...details].join(" · ")
+            )}
+          </p>
+        </div>
+        {canRemove ? (
+          <Menu>
+            <MenuTrigger
+              render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
+                <T>Remove</T>
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        ) : null}
+      </div>
+
+      {snapshot !== null ? (
+        <>
+          <MachineAgentLoad card={card} snapshot={snapshot} history={history} />
+          <MachineTopProcesses snapshot={snapshot} />
+        </>
+      ) : null}
+
+      <AlertDialog open={removing} onOpenChange={setRemoving}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{gt`Remove ${{ name: card.label }}?`}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              <T>Cancel</T>
+            </AlertDialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setRemoving(false);
+                void remove({ environmentId, input: { id: card.id } });
+              }}
+            >
+              <T>Remove</T>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </li>
   );
 }

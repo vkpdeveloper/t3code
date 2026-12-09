@@ -254,6 +254,13 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeDiscoveredLocalServers]: AuthOrchestrationReadScope,
   [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
   [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
+  [WS_METHODS.subscribeMachines]: AuthOrchestrationReadScope,
+  // Adding a machine runs commands on it over SSH and stores it in settings.
+  [WS_METHODS.machinesAdd]: AuthSettingsWriteScope,
+  [WS_METHODS.machinesRemove]: AuthSettingsWriteScope,
+  [WS_METHODS.machinesRefresh]: AuthOrchestrationReadScope,
+  // Ends processes, removes worktrees and restarts services on the machine.
+  [WS_METHODS.machinesAction]: AuthOrchestrationOperateScope,
   [WS_METHODS.deviceEasAccount]: AuthSettingsWriteScope,
   [WS_METHODS.deviceSimlockIdentity]: AuthSettingsWriteScope,
   [WS_METHODS.deviceList]: AuthOrchestrationReadScope,

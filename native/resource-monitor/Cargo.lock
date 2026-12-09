@@ -212,6 +212,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "t3-host-metrics"
+version = "0.1.0"
+
+[[package]]
 name = "t3-resource-monitor"
 version = "0.1.0"
 dependencies = [
@@ -219,6 +223,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo",
+ "t3-host-metrics",
  "windows",
 ]
 
