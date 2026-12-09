@@ -128,14 +128,18 @@ export function BotThreadHeader({
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
-        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} />
+        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} hugBody />
       </span>
-      <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>
-        {entry.bot.name}
-      </h2>
-      {statusLabel === null ? null : (
-        <span className="shrink-0 text-xs text-muted-foreground">{statusLabel}</span>
-      )}
+      <div className="flex min-w-0 items-baseline gap-2">
+        <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>
+          {entry.bot.name}
+        </h2>
+        {statusLabel === null ? null : (
+          <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+            {statusLabel}
+          </span>
+        )}
+      </div>
       <div className="ms-auto flex shrink-0 items-center gap-0.5">
         <GuestShareIndicator threadRef={ref} />
         <SharedTooltipTrigger

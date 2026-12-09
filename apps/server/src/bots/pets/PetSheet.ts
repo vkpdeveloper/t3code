@@ -3,6 +3,7 @@ import {
   BOT_PET_COLUMNS,
   BOT_PET_FRAMES_PER_STATE,
   botPetStateCell,
+  type BotPetBody,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -316,6 +317,30 @@ export const sheetStates = (
           });
         }),
       );
+
+/** A sheet's resting body: the idle frames' opaque bounds and their mean opaque area. */
+export const measureBotPetBody = (
+  sheet: RgbaImage,
+  cellSize = BOT_PET_CELL_SIZE,
+): Effect.Effect<BotPetBody, PetSheetInvalidError> =>
+  sheetStates(sheet, 1, cellSize).pipe(
+    Effect.flatMap(([frames = []]) => {
+      const whole = { left: 0, top: 0, width: cellSize, height: cellSize };
+      const measured = frames.map((frame) => contentBox(frame, whole));
+      const boxes = measured.flatMap(({ box }) => (box === null ? [] : [box]));
+      if (boxes.length === 0)
+        return Effect.fail(new PetSheetInvalidError({ reason: "empty-cell" }));
+      return Effect.succeed({
+        left: Math.min(...boxes.map((box) => box.left)),
+        top: Math.min(...boxes.map((box) => box.top)),
+        right: Math.max(...boxes.map((box) => box.right)),
+        bottom: Math.max(...boxes.map((box) => box.bottom)),
+        area: Math.round(
+          measured.reduce((total, { filled }) => total + filled, 0) / measured.length,
+        ),
+      });
+    }),
+  );
 
 /** Flattens transparent art onto magenta, the form the image model is asked to draw. */
 export const onMagenta = (image: RgbaImage): RgbaImage => {

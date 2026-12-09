@@ -40,6 +40,56 @@ export const BUILT_IN_BOT_PET_IDS = [
 ] as const;
 export type BuiltInBotPetId = (typeof BUILT_IN_BOT_PET_IDS)[number];
 
+/** A pet's resting body in its sheet: the idle frames' opaque bounds and mean opaque area, in cell pixels. */
+export interface BotPetBody {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly area: number;
+}
+
+/**
+ * The bundled sheets' resting bodies. The sheet pipeline fits every frame of a pet into its cell,
+ * so how much of the cell the resting body fills, and where, differs per pet. Checked against the
+ * sheets in `PetSheet.test.ts`.
+ */
+export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBody>> = {
+  cat: { left: 24, top: 20, right: 58, bottom: 76, area: 1311 },
+  dog: { left: 25, top: 27, right: 68, bottom: 76, area: 1246 },
+  "guinea-pig": { left: 8, top: 21, right: 71, bottom: 76, area: 2610 },
+  rabbit: { left: 24, top: 22, right: 66, bottom: 76, area: 1804 },
+  hamster: { left: 19, top: 18, right: 67, bottom: 76, area: 2154 },
+  mouse: { left: 19, top: 26, right: 65, bottom: 76, area: 1346 },
+  parrot: { left: 22, top: 14, right: 69, bottom: 76, area: 1851 },
+  goldfish: { left: 12, top: 11, right: 74, bottom: 76, area: 2197 },
+};
+
+// The share of an avatar's side a resting body's size takes, as `botPetFit` measures size.
+const BOT_PET_BODY_SHARE = 0.64;
+
+/**
+ * How to draw a pet so its resting body is centred in the avatar box at a consistent size, as
+ * fractions of the box: scale about the centre, then translate. `width` is the body's drawn width.
+ * Other states may draw past the box; that is expected, nothing clips them.
+ */
+export const botPetFit = (body: BotPetBody | null) => {
+  if (body === null) return { scale: 1, x: 0, y: 0, width: 1 };
+  const width = body.right - body.left;
+  const height = body.bottom - body.top;
+  // Between the bounds, which overstate fins and ears, and the opaque area, which understates them.
+  const size = Math.sqrt(Math.sqrt(width * height) * Math.sqrt(body.area));
+  const scale = (BOT_PET_BODY_SHARE * BOT_PET_CELL_SIZE) / size;
+  const half = BOT_PET_CELL_SIZE / 2;
+  return {
+    scale,
+    x: (scale * (half - (body.left + body.right) / 2)) / BOT_PET_CELL_SIZE,
+    y: (scale * (half - (body.top + body.bottom) / 2)) / BOT_PET_CELL_SIZE,
+    width: (scale * width) / BOT_PET_CELL_SIZE,
+  };
+};
+export type BotPetFit = ReturnType<typeof botPetFit>;
+
 /** Where the web bundle serves a built-in pet's sheet. The server reads the same path for references. */
 export const builtInBotPetSheetPath = (petId: BuiltInBotPetId) => `/bots/pets/${petId}.png`;
 

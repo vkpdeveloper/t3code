@@ -1,9 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { BUILT_IN_BOT_PET_BODIES, BUILT_IN_BOT_PET_IDS } from "@t3tools/contracts";
 
 import {
   assembleSheet,
+  decodePng,
   keyMagenta,
+  measureBotPetBody,
   processRawGrid,
   sheetStates,
   type RgbaImage,
@@ -118,5 +125,22 @@ describe("PetSheet", () => {
       const read = yield* sheetStates(sheet, 3, 4);
       expect(read.map((frames) => pixel(frames[3]!, 0, 0)[0])).toEqual([10, 20, 30]);
     }),
+  );
+
+  it.effect("measures each bundled sheet's resting body as the shared table records it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const sheets = path.resolve(import.meta.dirname, "../../../../web/public/bots/pets");
+      for (const petId of BUILT_IN_BOT_PET_IDS) {
+        const sheet = yield* decodePng(
+          yield* fileSystem.readFile(path.join(sheets, `${petId}.png`)),
+        );
+        expect({ petId, body: yield* measureBotPetBody(sheet) }).toEqual({
+          petId,
+          body: BUILT_IN_BOT_PET_BODIES[petId],
+        });
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });
