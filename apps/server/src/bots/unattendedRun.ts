@@ -106,3 +106,19 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
       ),
     );
 });
+
+/**
+ * What to do with an answer for another bot when one of the request's runs ends. Work the request
+ * started (delegates, the runs their results wake, watched sessions) holds the answer, so the
+ * reply of the run that ends with nothing left pending is the answer. A follow-up that stays quiet
+ * or fails sends what the bot said last, marked partial. A failed first run answers at once.
+ */
+export function answerStep(input: {
+  readonly ended: "replied" | "quiet" | "failed";
+  readonly followUp: boolean;
+  readonly workPending: boolean;
+}): "hold" | "deliver" | "partial" {
+  if (input.ended !== "failed" && input.workPending) return "hold";
+  if (!input.followUp || input.ended === "replied") return "deliver";
+  return "partial";
+}

@@ -46,6 +46,7 @@ import {
   BUILT_IN_BOT_PET_IDS,
   formatBotMessage,
   isBuiltInBotPetId,
+  isOrchestrationV2WorkActive,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -94,7 +95,7 @@ import {
   botSessionWakeText,
   shouldWakeBot,
 } from "./sessionWatch.ts";
-import { unattendedRunRefusal, watchUnattendedRun } from "./unattendedRun.ts";
+import { answerStep, unattendedRunRefusal, watchUnattendedRun } from "./unattendedRun.ts";
 
 const ARTIFACT_LIST_LIMIT = 1_000;
 const ARTIFACT_MAX_DEPTH = 8;
@@ -111,6 +112,26 @@ const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
 const LAUNCH_MESSAGE_WINDOW_MS = 60_000;
 // An answer is the receiving bot's whole reply; past this it is cut, with a note.
 const BOT_ANSWER_MAX_LENGTH = 40_000;
+// The longest an answer waits on work its request started; then it goes as it stands.
+const BOT_ANSWER_HOLD_MAX = "2 hours";
+
+/** Another bot's request, from its first run until its answer goes back. */
+interface AnswerTracker {
+  readonly receiver: Bot;
+  readonly askerId: BotId;
+  readonly firstRunId: RunId;
+  readonly startedAtMs: number;
+  /** The first run and the follow-ups its work woke; delegates of any of them hold the answer. */
+  readonly runIds: Set<RunId>;
+  readonly openFollowUps: Set<RunId>;
+  /** Their activity entries, whose answer files go with the answer. */
+  readonly activityIds: Array<string>;
+  /** The newest reply, sent marked partial when a later run adds nothing. */
+  lastReply: string;
+  firstEnded: boolean;
+  held: boolean;
+  done: boolean;
+}
 export interface BotRoutineInput {
   readonly title: string;
   readonly prompt: string;
@@ -566,6 +587,10 @@ const make = Effect.gen(function* () {
       fromBotId: from.id,
       ...(input.kind === "request" ? { answerToBotId: from.id } : {}),
     });
+    const tracker =
+      input.kind === "request"
+        ? yield* openAnswer(to, from.id, sent.run.id, activityId)
+        : undefined;
     yield* watchUnattendedRun({
       store,
       threads,
@@ -580,7 +605,7 @@ const make = Effect.gen(function* () {
               previous: (yield* withThreadModel(to)).modelSelection,
             },
           }),
-      ...(input.kind === "request" ? { answer: answerBack(to, from.id, activityId) } : {}),
+      ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, false) }),
     }).pipe(Effect.forkIn(serviceScope));
   });
 
@@ -685,67 +710,199 @@ const make = Effect.gen(function* () {
       );
   });
 
-  /** Sends the receiving bot's reply for a request back to the bot that asked. */
-  const answerBack =
-    (receiver: Bot, askerId: BotId, activityId: string) =>
+  // Requests this server's bots are answering, by their first run. Kept in memory: after a
+  // restart a follow-up still running answers alone, and a held answer with none running is lost.
+  const answerTrackers = new Map<RunId, AnswerTracker>();
+
+  const openAnswer = Effect.fnUntraced(function* (
+    receiver: Bot,
+    askerId: BotId,
+    runId: RunId,
+    activityId: string,
+  ) {
+    const tracker: AnswerTracker = {
+      receiver,
+      askerId,
+      firstRunId: runId,
+      startedAtMs: DateTime.toEpochMillis(yield* DateTime.now),
+      runIds: new Set([runId]),
+      openFollowUps: new Set(),
+      activityIds: [activityId],
+      lastReply: "",
+      firstEnded: false,
+      held: false,
+      done: false,
+    };
+    answerTrackers.set(runId, tracker);
+    return tracker;
+  });
+
+  const clipAnswer = (reply: string) =>
+    reply.length > BOT_ANSWER_MAX_LENGTH
+      ? `${reply.slice(0, BOT_ANSWER_MAX_LENGTH)}\n\n(The answer was cut here.)`
+      : reply;
+
+  // Untraced: it runs inside the answer's settling.
+  const runReply = Effect.fnUntraced(function* (receiver: Bot, run: OrchestrationV2Run) {
+    return yield* threads
+      .getThreadRecords(receiver.threadId, ["messages", "turnItems", "providerTurns"], {
+        messageRoles: ["assistant"],
+        messageRunIds: [run.id],
+        turnItemRunId: run.id,
+        turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
+        providerTurnAttemptIds: run.activeAttemptId === null ? [] : [run.activeAttemptId],
+      })
+      .pipe(
+        Effect.map((records) => subagentResultForRun(records, run).text.trim()),
+        Effect.orElseSucceed(() => ""),
+      );
+  });
+
+  /** Sends an answer, with the files the request's runs added to it, to the bot that asked. */
+  const sendAnswer = Effect.fn("BotService.sendAnswer")(
+    function* (tracker: AnswerTracker, text: string) {
+      const asker = yield* store.get(tracker.askerId);
+      if (asker === null) return;
+      // A file that went missing or is too large must not cost the asker its answer.
+      const staged = yield* Effect.forEach(tracker.activityIds, (id) => store.answerFiles(id)).pipe(
+        Effect.flatMap((files) => stageFiles(tracker.receiver, files.flat())),
+        Effect.map((attachments) => ({ attachments, note: "" })),
+        Effect.catch((error) =>
+          Effect.succeed({
+            attachments: [],
+            note: `\n\n(Its files could not be attached: ${error.message})`,
+          }),
+        ),
+      );
+      yield* deliverToBot({
+        kind: "answer",
+        from: tracker.receiver,
+        to: asker,
+        text: `${text}${staged.note}`,
+        attachments: staged.attachments,
+      });
+    },
+    (effect, tracker) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not send a bot's answer back", {
+            botId: tracker.receiver.id,
+            askerId: tracker.askerId,
+            cause,
+          }),
+        ),
+      ),
+  );
+
+  const partialAnswer = (tracker: AnswerTracker, why: string) =>
+    tracker.lastReply === ""
+      ? `${tracker.receiver.name} could not finish your request: ${why}.`
+      : `${clipAnswer(tracker.lastReply)}\n\n(This answer may be incomplete: ${why}.)`;
+
+  // Untraced: it runs inside the answer's settling.
+  const answerWorkPending = Effect.fnUntraced(function* (tracker: AnswerTracker) {
+    if (tracker.openFollowUps.size > 0) return true;
+    const delegates = yield* threads
+      .getThreadRecords(tracker.receiver.threadId, ["turnItems"], {
+        turnItemRunIds: [...tracker.runIds],
+        turnItemTypes: ["subagent"],
+      })
+      .pipe(
+        Effect.map((records) => records.turnItems),
+        Effect.orElseSucceed(() => []),
+      );
+    if (delegates.some((item) => isOrchestrationV2WorkActive(item.status))) return true;
+    const bot = yield* store.get(tracker.receiver.id).pipe(Effect.orElseSucceed(() => null));
+    for (const session of bot?.sessions ?? []) {
+      if (!session.watching || Date.parse(session.startedAt) < tracker.startedAtMs) continue;
+      const shell = yield* threads
+        .getThreadShell(session.threadId)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (shell?.activeRunId != null) return true;
+    }
+    return false;
+  });
+
+  /** Called as each of the request's runs ends; sends the answer once nothing holds it. */
+  const settleAnswer =
+    (tracker: AnswerTracker, followUp: boolean) =>
     (result: {
       readonly run: OrchestrationV2Run | null;
       readonly quietReason: string | null;
     }): Effect.Effect<void> =>
       Effect.gen(function* () {
-        const asker = yield* store.get(askerId);
-        if (asker === null) return;
         const run = result.run;
+        if (run !== null) tracker.openFollowUps.delete(run.id);
         const reply =
+          run !== null && run.status === "completed" && result.quietReason === null
+            ? yield* runReply(tracker.receiver, run)
+            : "";
+        if (reply !== "") tracker.lastReply = reply;
+        if (!followUp) tracker.firstEnded = true;
+        if (!tracker.firstEnded) return;
+        const ended =
           run === null || run.status !== "completed"
-            ? ""
-            : yield* threads
-                .getThreadRecords(receiver.threadId, ["messages", "turnItems", "providerTurns"], {
-                  messageRoles: ["assistant"],
-                  messageRunIds: [run.id],
-                  turnItemRunId: run.id,
-                  turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
-                  providerTurnAttemptIds: run.activeAttemptId === null ? [] : [run.activeAttemptId],
-                })
-                .pipe(
-                  Effect.map((records) => subagentResultForRun(records, run).text.trim()),
-                  Effect.orElseSucceed(() => ""),
-                );
-        const text =
-          run === null || run.status !== "completed"
-            ? `${receiver.name} could not finish your request: its run ended as ${run?.status ?? "unknown"}.`
-            : reply !== ""
-              ? reply.length > BOT_ANSWER_MAX_LENGTH
-                ? `${reply.slice(0, BOT_ANSWER_MAX_LENGTH)}\n\n(The answer was cut here.)`
-                : reply
-              : `${receiver.name} had nothing to report${result.quietReason === null ? "." : `: ${result.quietReason}`}`;
-        // A file that went missing or is too large must not cost the asker its answer.
-        const staged = yield* store.answerFiles(activityId).pipe(
-          Effect.flatMap((files) => stageFiles(receiver, files)),
-          Effect.map((attachments) => ({ attachments, note: "" })),
-          Effect.catch((error) =>
-            Effect.succeed({
-              attachments: [],
-              note: `\n\n(Its files could not be attached: ${error.message})`,
-            }),
-          ),
-        );
-        yield* deliverToBot({
-          kind: "answer",
-          from: receiver,
-          to: asker,
-          text: `${text}${staged.note}`,
-          attachments: staged.attachments,
+            ? "failed"
+            : reply === ""
+              ? "quiet"
+              : "replied";
+        const step = answerStep({
+          ended,
+          followUp,
+          workPending: yield* answerWorkPending(tracker),
         });
-      }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Could not send a bot's answer back", {
-            botId: receiver.id,
-            askerId,
-            cause,
-          }),
-        ),
-      );
+        if (step === "hold") {
+          if (tracker.held) return;
+          tracker.held = true;
+          yield* Effect.sleep(BOT_ANSWER_HOLD_MAX).pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                finishAnswer(tracker, partialAnswer(tracker, "the work it started took too long")),
+              ),
+            ),
+            Effect.forkIn(serviceScope),
+          );
+          return;
+        }
+        const text =
+          step === "partial"
+            ? partialAnswer(
+                tracker,
+                ended === "failed"
+                  ? `its last run ended as ${run?.status ?? "unknown"}`
+                  : "its last run had nothing to add",
+              )
+            : ended === "failed"
+              ? `${tracker.receiver.name} could not finish your request: its run ended as ${run?.status ?? "unknown"}.`
+              : reply !== ""
+                ? clipAnswer(reply)
+                : `${tracker.receiver.name} had nothing to report${result.quietReason === null ? "." : `: ${result.quietReason}`}`;
+        yield* finishAnswer(tracker, text);
+      });
+
+  // Checked and set with no yield between, so a hold's timeout and a run's end send one answer.
+  const finishAnswer = (tracker: AnswerTracker, text: string) =>
+    Effect.suspend(() => {
+      if (tracker.done) return Effect.void;
+      tracker.done = true;
+      answerTrackers.delete(tracker.firstRunId);
+      return sendAnswer(tracker, text);
+    });
+
+  /** The open request of `botId` a follow-up run belongs to, now counted among its runs. */
+  const joinAnswer = (
+    botId: BotId,
+    runId: RunId,
+    belongs: (tracker: AnswerTracker) => boolean,
+  ): AnswerTracker | undefined => {
+    for (const tracker of answerTrackers.values()) {
+      if (tracker.receiver.id !== botId || tracker.done || !belongs(tracker)) continue;
+      tracker.runIds.add(runId);
+      tracker.openFollowUps.add(runId);
+      return tracker;
+    }
+    return undefined;
+  };
 
   const sendBotMessage: BotService["Service"]["sendBotMessage"] = Effect.fn(
     "BotService.sendBotMessage",
@@ -923,17 +1080,26 @@ const make = Effect.gen(function* () {
         creationSource: "server",
       })
       .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
+    // A session started while the bot answers another bot is that request's work.
+    const tracker = joinAnswer(
+      bot.id,
+      sent.run.id,
+      (open) => DateTime.toEpochMillis(shell.createdAt) >= open.startedAtMs,
+    );
     const activityId = yield* store.startActivity({
       botId: bot.id,
       trigger: "session",
       runId: sent.run.id,
+      ...(tracker === undefined ? {} : { answerToBotId: tracker.askerId }),
     });
+    tracker?.activityIds.push(activityId);
     yield* watchUnattendedRun({
       store,
       threads,
       bot,
       activityId,
       runId: sent.run.id,
+      ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, true) }),
       ...(bot.routineModelSelection === null
         ? {}
         : {
@@ -1136,13 +1302,26 @@ const make = Effect.gen(function* () {
     parentRunId: RunId,
   ) {
     forgetOldSends();
-    if (!(yield* store.isUnattendedRun(botId, parentRunId))) return;
+    // Joined at once, so the request's run ending now sees this one coming.
+    const tracker = joinAnswer(botId, runId, (open) => open.runIds.has(parentRunId));
+    if (tracker === undefined && !(yield* store.isUnattendedRun(botId, parentRunId))) return;
     const bot = yield* store.get(botId);
     if (bot === null) return;
-    const activityId = yield* store.startActivity({ botId, trigger: "task", runId });
-    yield* watchUnattendedRun({ store, threads, bot, activityId, runId }).pipe(
-      Effect.forkIn(serviceScope),
-    );
+    const activityId = yield* store.startActivity({
+      botId,
+      trigger: "task",
+      runId,
+      ...(tracker === undefined ? {} : { answerToBotId: tracker.askerId }),
+    });
+    tracker?.activityIds.push(activityId);
+    yield* watchUnattendedRun({
+      store,
+      threads,
+      bot,
+      activityId,
+      runId,
+      ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, true) }),
+    }).pipe(Effect.forkIn(serviceScope));
   });
 
   yield* reloadIndex;
@@ -1298,32 +1477,26 @@ const make = Effect.gen(function* () {
   );
 
   // Runs a restart left unfinished are followed again; their turns recover with the thread.
-  yield* store.listRunningActivity().pipe(
-    Effect.flatMap((running) =>
-      Effect.forEach(
-        running,
-        (entry) =>
-          entry.runId === null
-            ? Effect.void
-            : store.get(entry.botId).pipe(
-                Effect.flatMap((bot) =>
-                  bot === null || entry.runId === null
-                    ? Effect.void
-                    : watchUnattendedRun({
-                        store,
-                        threads,
-                        bot,
-                        activityId: entry.id,
-                        runId: entry.runId,
-                        ...(entry.answerToBotId === null
-                          ? {}
-                          : { answer: answerBack(bot, entry.answerToBotId, entry.id) }),
-                      }).pipe(Effect.forkIn(serviceScope), Effect.asVoid),
-                ),
-              ),
-        { discard: true },
-      ),
-    ),
+  yield* Effect.gen(function* () {
+    for (const entry of yield* store.listRunningActivity()) {
+      const runId = entry.runId;
+      if (runId === null) continue;
+      const bot = yield* store.get(entry.botId);
+      if (bot === null) continue;
+      const tracker =
+        entry.answerToBotId === null
+          ? undefined
+          : yield* openAnswer(bot, entry.answerToBotId, runId, entry.id);
+      yield* watchUnattendedRun({
+        store,
+        threads,
+        bot,
+        activityId: entry.id,
+        runId,
+        ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, false) }),
+      }).pipe(Effect.forkIn(serviceScope));
+    }
+  }).pipe(
     Effect.catch((cause) => Effect.logWarning("Could not resume watching bot runs", { cause })),
   );
 
