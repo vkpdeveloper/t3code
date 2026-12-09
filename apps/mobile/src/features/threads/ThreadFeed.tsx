@@ -95,6 +95,7 @@ import {
   type RunId,
   type ScheduledTaskId,
   type ScopedThreadRef,
+  botMessageBody,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -346,6 +347,7 @@ import {
   useQuietThreadShell,
   useThreadChipIcons,
 } from "../../state/entities";
+import { useBotForThread } from "../../state/bots";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useEnvironmentQuery } from "../../state/query";
@@ -1774,11 +1776,16 @@ function AgentMessageFoldHeader(props: {
   readonly onToggle: () => void;
   readonly iconSubtleColor: ColorValue;
 }) {
-  const senderShell = useQuietThreadShell(
-    props.senderThreadId ? scopeThreadRef(props.environmentId, props.senderThreadId) : null,
-  );
+  const senderRef = props.senderThreadId
+    ? scopeThreadRef(props.environmentId, props.senderThreadId)
+    : null;
+  const senderShell = useQuietThreadShell(senderRef);
+  const senderBot = useBotForThread(senderRef);
   const gt = useGT();
-  const label = senderShell?.title.trim() || props.senderTitle?.trim() || gt`Agent`;
+  const label =
+    senderBot !== null
+      ? gt({ context: "a message sent by another bot" })`From ${{ name: senderBot.bot.name }}`
+      : senderShell?.title.trim() || props.senderTitle?.trim() || gt`Agent`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -2738,7 +2745,11 @@ function renderFeedEntry(
                   senderThreadId={senderRef?.threadId}
                   {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
                   summary={composerFileLinksToPlainText(
-                    replaceComposerContextReferences(presentation.text, (ref) => ref.label)
+                    // A bot's message opens with a header for the agent; the row shows its text.
+                    replaceComposerContextReferences(
+                      botMessageBody(presentation.text),
+                      (ref) => ref.label,
+                    )
                       .split(/\r?\n/)
                       .find((line) => line.trim().length > 0)
                       ?.trim() ?? "",

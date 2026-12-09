@@ -1,0 +1,239 @@
+import { groupBotArtifacts } from "@t3tools/client-runtime/bots";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import type { BotArtifactEntry } from "@t3tools/contracts";
+import { Image } from "expo-image";
+import { useGT } from "gt-react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { ListSection } from "../../components/ui/ListSection";
+import { Menu } from "../../components/ui/Menu";
+import { assetImageSource } from "../../lib/assetImageSource";
+import { useAssetUrlState } from "../../state/assets";
+import type { EnvironmentBot } from "../../state/bots";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { fileRoutePathSegments } from "../files/filePath";
+import { useFileChipShare } from "../threads/useFileChipShare";
+import { BotPage } from "./BotPage";
+import type { BotRouteParams } from "./botRoutes";
+
+const GRID_GAP = 6;
+const GRID_COLUMNS = 3;
+
+export function BotFilesScreen(props: StaticScreenProps<BotRouteParams>) {
+  const gt = useGT();
+  return (
+    <BotPage params={props.route.params} title={() => gt`Files`}>
+      {(entry) => <BotFilesBody entry={entry} />}
+    </BotPage>
+  );
+}
+
+type FileAction = "open" | "share" | "save";
+
+function useFileActions(entry: EnvironmentBot) {
+  const navigation = useNavigation();
+  const share = useFileChipShare(entry.environmentId, entry.bot.threadId, "bot-files");
+  return (action: FileAction, file: BotArtifactEntry) => {
+    if (action === "open") {
+      navigation.navigate("ThreadFile", {
+        environmentId: String(entry.environmentId),
+        threadId: String(entry.bot.threadId),
+        path: fileRoutePathSegments(file.absolutePath),
+      });
+      return;
+    }
+    share({ fullPath: file.absolutePath }, action === "save" ? "save-to-library" : "share");
+  };
+}
+
+function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const { entry } = props;
+  const artifacts = useEnvironmentQuery(
+    serverEnvironment.botArtifacts({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id },
+    }),
+  );
+  const run = useFileActions(entry);
+  const { width } = useWindowDimensions();
+  // The page pads 16 on each side.
+  const tile = Math.floor(
+    (Math.min(width, 720) - 32 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
+  );
+  if (artifacts.error !== null) {
+    return <Text className="px-1 text-sm text-danger-foreground">{artifacts.error}</Text>;
+  }
+  if (artifacts.data === null) return null;
+  const folders = groupBotArtifacts(artifacts.data.entries);
+  if (folders.length === 0) {
+    return (
+      <EmptyState
+        variant="plain"
+        title={gt`No files yet`}
+        detail={gt`Files the bot makes show up here.`}
+      />
+    );
+  }
+  return (
+    <>
+      {folders.map((folder) => (
+        <View key={folder.folder} className="gap-2">
+          {folder.folder === "" ? null : (
+            <View className="flex-row items-center gap-1.5 px-1">
+              <SymbolView
+                name="folder"
+                size={14}
+                tintColorClassName="accent-foreground-muted"
+                type="monochrome"
+              />
+              <Text className="text-xs font-t3-medium text-foreground-muted" numberOfLines={1}>
+                {folder.folder}
+              </Text>
+            </View>
+          )}
+          {folder.images.length > 0 ? (
+            <View className="flex-row flex-wrap" style={{ gap: GRID_GAP }}>
+              {folder.images.map((file) => (
+                <ImageTile key={file.path} entry={entry} file={file} size={tile} onAction={run} />
+              ))}
+            </View>
+          ) : null}
+          {folder.files.length > 0 ? (
+            <ListSection>
+              {folder.files.map((file, index) => (
+                <FileRow key={file.path} file={file} first={index === 0} onAction={run} />
+              ))}
+            </ListSection>
+          ) : null}
+        </View>
+      ))}
+      {artifacts.data.truncated ? (
+        <Text className="px-1 text-xs text-foreground-muted">{gt`More files are in the folder.`}</Text>
+      ) : null}
+    </>
+  );
+}
+
+function useFileMenu(image: boolean) {
+  const gt = useGT();
+  return [
+    { id: "open", title: gt({ context: "verb, opens a file" })`Open` },
+    { id: "share", title: gt({ context: "verb, shares a file" })`Share` },
+    // Only photos and videos have somewhere on the phone to be saved to.
+    ...(image
+      ? [{ id: "save", title: gt({ context: "verb, saves an image to the phone" })`Save` }]
+      : []),
+  ];
+}
+
+const fileName = (file: BotArtifactEntry) => file.path.split("/").at(-1) ?? file.path;
+
+function isFileAction(id: string): id is FileAction {
+  return id === "open" || id === "share" || id === "save";
+}
+
+function ImageTile(props: {
+  readonly entry: EnvironmentBot;
+  readonly file: BotArtifactEntry;
+  readonly size: number;
+  readonly onAction: (action: FileAction, file: BotArtifactEntry) => void;
+}) {
+  const menu = useFileMenu(true);
+  const resource = {
+    _tag: "media-file" as const,
+    threadId: props.entry.bot.threadId,
+    path: props.file.absolutePath,
+  };
+  const asset = useAssetUrlState(props.entry.environmentId, resource, props.file.modifiedAt);
+  return (
+    <Menu
+      actions={menu}
+      shouldOpenOnLongPress
+      onPressAction={({ nativeEvent }) => {
+        if (isFileAction(nativeEvent.event)) props.onAction(nativeEvent.event, props.file);
+      }}
+    >
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel={fileName(props.file)}
+        onPress={() => props.onAction("open", props.file)}
+        className="overflow-hidden rounded-xl bg-grouped-card"
+        style={{ width: props.size, height: props.size }}
+      >
+        {asset._tag === "Success" ? (
+          <Image
+            source={assetImageSource(
+              props.entry.environmentId,
+              resource,
+              asset.url,
+              asset.fileRevision,
+            )}
+            recyclingKey={props.file.path}
+            contentFit="cover"
+            style={{ width: props.size, height: props.size }}
+          />
+        ) : null}
+      </Pressable>
+    </Menu>
+  );
+}
+
+function FileRow(props: {
+  readonly file: BotArtifactEntry;
+  readonly first: boolean;
+  readonly onAction: (action: FileAction, file: BotArtifactEntry) => void;
+}) {
+  const gt = useGT();
+  const menu = useFileMenu(false);
+  const name = fileName(props.file);
+  return (
+    <View
+      className={
+        props.first
+          ? "flex-row items-center"
+          : "flex-row items-center border-t border-border-subtle"
+      }
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        onPress={() => props.onAction("open", props.file)}
+        className="min-h-14 min-w-0 flex-1 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
+      >
+        <SymbolView
+          name="doc"
+          size={20}
+          tintColorClassName="accent-foreground-muted"
+          type="monochrome"
+        />
+        <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
+          {name}
+        </Text>
+      </Pressable>
+      <Menu
+        actions={menu}
+        onPressAction={({ nativeEvent }) => {
+          if (isFileAction(nativeEvent.event)) props.onAction(nativeEvent.event, props.file);
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`More for ${{ name }}`}
+          className="h-14 w-12 items-center justify-center active:opacity-60"
+        >
+          <SymbolView
+            name="ellipsis"
+            size={18}
+            tintColorClassName="accent-foreground-muted"
+            type="monochrome"
+          />
+        </Pressable>
+      </Menu>
+    </View>
+  );
+}

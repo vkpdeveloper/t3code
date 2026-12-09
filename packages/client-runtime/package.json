@@ -280,6 +280,10 @@
       "types": "./src/state/botSecrets.ts",
       "import": "./src/state/botSecrets.ts"
     },
+    "./state/bots": {
+      "types": "./src/state/bots.ts",
+      "default": "./src/state/bots.ts"
+    },
     "./state/attachments": {
       "types": "./src/state/attachments.ts",
       "default": "./src/state/attachments.ts"

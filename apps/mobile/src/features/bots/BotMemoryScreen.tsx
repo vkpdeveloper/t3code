@@ -1,0 +1,220 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { StaticScreenProps } from "@react-navigation/native";
+import type { BotMemoryNote } from "@t3tools/contracts";
+import * as Haptics from "expo-haptics";
+import { useGT } from "gt-react-native";
+import { useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import ReanimatedSwipeable, {
+  type SwipeableMethods,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { RelativeTime } from "../../components/RelativeTime";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
+import { ListSection } from "../../components/ui/ListSection";
+import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { Toast } from "../../components/ui/Toast";
+import type { EnvironmentBot } from "../../state/bots";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { BotPage } from "./BotPage";
+import type { BotRouteParams } from "./botRoutes";
+
+const UNDO_MS = 5_000;
+
+export function BotMemoryScreen(props: StaticScreenProps<BotRouteParams>) {
+  const gt = useGT();
+  return (
+    <BotPage params={props.route.params} title={() => gt`Memory`} scrolls>
+      {(entry) => <BotMemoryBody entry={entry} />}
+    </BotPage>
+  );
+}
+
+function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const { entry } = props;
+  const insets = useSafeAreaInsets();
+  const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
+  const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
+  const canOperate = useAtomValue(
+    serverEnvironment.addBotMemory.permissionAtom(entry.environmentId),
+  );
+  const addNote = useAtomCommand(serverEnvironment.addBotMemory, "bot memory add");
+  const updateNote = useAtomCommand(serverEnvironment.updateBotMemory, "bot memory edit");
+  const deleteNote = useAtomCommand(serverEnvironment.deleteBotMemory, "bot memory delete");
+  const [removed, setRemoved] = useState<{ readonly text: string; readonly at: number } | null>(
+    null,
+  );
+
+  const add = (text: string) => {
+    const trimmed = text.trim();
+    if (trimmed === "") return;
+    void addNote({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, text: trimmed },
+    }).then((result) => {
+      if (result._tag === "Success") memory.refresh();
+    });
+  };
+  const promptAdd = () =>
+    Dialog.prompt({
+      title: gt`New note`,
+      placeholder: gt`Something it should remember`,
+      initialValue: "",
+      confirmText: gt`Add`,
+      onConfirm: add,
+    });
+  const edit = (note: BotMemoryNote) =>
+    Dialog.prompt({
+      title: gt`Edit note`,
+      initialValue: note.text,
+      confirmText: gt`Save`,
+      onConfirm: (text) => {
+        const trimmed = text.trim();
+        if (trimmed === "" || trimmed === note.text) return;
+        void updateNote({
+          environmentId: entry.environmentId,
+          input: { botId: entry.bot.id, noteId: note.id, text: trimmed },
+        }).then((result) => {
+          if (result._tag === "Success") memory.refresh();
+        });
+      },
+    });
+  const remove = async (note: BotMemoryNote) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const result = await deleteNote({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, noteId: note.id },
+    });
+    if (result._tag !== "Success") return;
+    memory.refresh();
+    const at = Date.now();
+    setRemoved({ text: note.text, at });
+    setTimeout(() => setRemoved((current) => (current?.at === at ? null : current)), UNDO_MS);
+  };
+
+  const notes = memory.data?.notes ?? [];
+  return (
+    <View className="flex-1">
+      <ScreenScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="gap-3 px-4 pt-3"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 112 }}
+      >
+        {memory.error !== null ? (
+          <Text className="px-1 text-sm text-danger-foreground">{memory.error}</Text>
+        ) : null}
+        {memory.data !== null && notes.length === 0 ? (
+          <EmptyState
+            variant="plain"
+            title={gt`No notes yet`}
+            detail={gt`What the bot remembers between chats shows up here.`}
+          />
+        ) : null}
+        {notes.length > 0 ? (
+          <ListSection footer={canOperate ? gt`Swipe a note left to delete it.` : undefined}>
+            {notes.map((note, index) => (
+              <MemoryNoteRow
+                key={note.id}
+                note={note}
+                first={index === 0}
+                canOperate={canOperate}
+                onEdit={() => edit(note)}
+                onDelete={() => void remove(note)}
+              />
+            ))}
+          </ListSection>
+        ) : null}
+      </ScreenScrollView>
+      {canOperate ? (
+        <FloatingActionButton
+          label={gt`Add note`}
+          icon="plus"
+          variant="large"
+          tone="primary"
+          className="absolute right-4"
+          style={{ bottom: insets.bottom + 16 }}
+          onPress={promptAdd}
+        />
+      ) : null}
+      {removed === null ? null : (
+        <View className="absolute inset-x-4" style={{ bottom: insets.bottom + 92 }}>
+          <Toast
+            message={gt`Note deleted`}
+            singleLine
+            action={{
+              label: gt`Undo`,
+              onPress: () => {
+                setRemoved(null);
+                add(removed.text);
+              },
+            }}
+            onDismiss={() => setRemoved(null)}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function MemoryNoteRow(props: {
+  readonly note: BotMemoryNote;
+  readonly first: boolean;
+  readonly canOperate: boolean;
+  readonly onEdit: () => void;
+  readonly onDelete: () => void;
+}) {
+  const gt = useGT();
+  const swipeable = useRef<SwipeableMethods>(null);
+  const row = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.note.text}
+      accessibilityHint={props.canOperate ? gt`Double tap to edit.` : undefined}
+      accessibilityActions={props.canOperate ? [{ name: "delete", label: gt`Delete` }] : []}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "delete") props.onDelete();
+      }}
+      disabled={!props.canOperate}
+      onPress={props.onEdit}
+      android_ripple={{ color: "rgba(127,127,127,0.15)" }}
+      className={
+        props.first
+          ? "gap-1 bg-grouped-card px-4 py-3"
+          : "gap-1 border-t border-border-subtle bg-grouped-card px-4 py-3"
+      }
+    >
+      <Text className="text-base text-foreground">{props.note.text}</Text>
+      <Text className="text-xs text-foreground-muted">
+        <RelativeTime timestamp={props.note.updatedAt} />
+      </Text>
+    </Pressable>
+  );
+  if (!props.canOperate) return row;
+  return (
+    <ReanimatedSwipeable
+      friction={1.4}
+      rightThreshold={72}
+      overshootRight={false}
+      renderRightActions={() => (
+        <View className="w-24 items-center justify-center bg-danger">
+          <SymbolView name="trash" size={20} tintColorClassName="accent-white" type="monochrome" />
+        </View>
+      )}
+      ref={swipeable}
+      onSwipeableOpen={() => {
+        swipeable.current?.close();
+        props.onDelete();
+      }}
+    >
+      {row}
+    </ReanimatedSwipeable>
+  );
+}
