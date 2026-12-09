@@ -91,29 +91,36 @@ export function resolveBotPetState(input: {
   return "idle";
 }
 
-export function botQuietRunIds(bot: Pick<Bot, "recentRuns">): ReadonlySet<RunId> {
+/**
+ * Unattended runs whose output stays out of the timeline: quiet ones, and running ones until
+ * they settle, since a run may still decide to stay quiet.
+ */
+export function botHiddenRunIds(bot: Pick<Bot, "recentRuns">): ReadonlySet<RunId> {
   return new Set(
-    bot.recentRuns.flatMap((run) => (run.outcome === "stayed_quiet" ? [run.runId] : [])),
+    bot.recentRuns.flatMap((run) =>
+      run.outcome === "stayed_quiet" || run.outcome === "running" ? [run.runId] : [],
+    ),
   );
 }
 
 /**
  * A routine's prompt is the bot's to read, not the user's: only the reply shows. A run the bot
- * kept quiet shows nothing at all.
+ * kept quiet, or has not settled yet, shows nothing at all.
  */
 export function isHiddenBotTurnItem(
   item: Pick<OrchestrationV2TurnItem, "type" | "runId"> & {
     readonly scheduledTaskId?: unknown;
   },
-  quietRunIds: ReadonlySet<RunId>,
+  hiddenRunIds: ReadonlySet<RunId>,
 ): boolean {
   if (item.type === "user_message" && item.scheduledTaskId !== undefined) return true;
-  return item.runId !== null && quietRunIds.has(item.runId);
+  return item.runId !== null && hiddenRunIds.has(item.runId);
 }
 
 /**
  * New bot messages since the user last opened the thread: replies to unattended runs, plus the
- * latest reply to the user's own message. Quiet and failed runs count for nothing.
+ * latest reply to the user's own message. Running, quiet and failed unattended runs count for
+ * nothing.
  */
 export function botUnreadCount(input: {
   readonly recentRuns: Bot["recentRuns"];

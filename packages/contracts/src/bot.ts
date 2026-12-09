@@ -45,10 +45,13 @@ export const BotRunOutcome = Schema.Literals([
 ]);
 export type BotRunOutcome = typeof BotRunOutcome.Type;
 
-/** A finished unattended run that left a run in the thread, newest first. */
+/**
+ * An unattended run that left a run in the thread, newest first. `at` is when it finished, or
+ * when it started while it is still running.
+ */
 export const BotRecentRun = Schema.Struct({
   runId: RunId,
-  outcome: Schema.Literals(["replied", "stayed_quiet", "failed"]),
+  outcome: Schema.Literals(["running", "replied", "stayed_quiet", "failed"]),
   at: IsoDateTime,
 });
 export type BotRecentRun = typeof BotRecentRun.Type;

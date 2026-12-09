@@ -465,7 +465,7 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
-import { botQuietRunIds } from "@t3tools/client-runtime/bots";
+import { botHiddenRunIds } from "@t3tools/client-runtime/bots";
 import { BotSidePanel, BotThreadBar } from "./bots/BotThreadChrome";
 import { botPanelOpenAtom, useBotForThread } from "../state/bots";
 
@@ -3971,7 +3971,9 @@ export default function ChatView(props: ChatViewProps) {
                   canOperateThread={canOperateThread}
                   threadDetailRef={routeThreadDetailRef}
                   entriesInput={timelineEntriesInput}
-                  {...(activeBot === null ? {} : { botQuietRunIds: botQuietRunIds(activeBot.bot) })}
+                  {...(activeBot === null
+                    ? {}
+                    : { botHiddenRunIds: botHiddenRunIds(activeBot.bot) })}
                   draftEntries={isServerThread ? null : draftTimelineEntries}
                   activeThreadKey={activeThreadKey}
                   syncing={threadSyncPhase !== null}

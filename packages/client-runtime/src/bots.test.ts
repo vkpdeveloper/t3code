@@ -1,7 +1,12 @@
 import { RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { botUnreadCount, isHiddenBotTurnItem, resolveBotPetState } from "./bots.ts";
+import {
+  botHiddenRunIds,
+  botUnreadCount,
+  isHiddenBotTurnItem,
+  resolveBotPetState,
+} from "./bots.ts";
 
 const quiet = RunId.make("run-quiet");
 const replied = RunId.make("run-replied");
@@ -18,6 +23,26 @@ describe("bot timeline", () => {
     { item: { type: "assistant_message", runId: quiet }, hidden: true },
   ] as const)("hides routine prompts and quiet runs: $item.type in $item.runId", (row) => {
     expect(isHiddenBotTurnItem(row.item, new Set([quiet]))).toBe(row.hidden);
+  });
+});
+
+describe("an unattended run in flight", () => {
+  it("stays out of the timeline and the unread count until it settles", () => {
+    const running = RunId.make("run-running");
+    const runs = [
+      { runId: running, outcome: "running" as const, at: "2026-12-09T11:45:00.000Z" },
+      ...recentRuns,
+    ];
+    const item = { type: "assistant_message", runId: running } as const;
+    expect(isHiddenBotTurnItem(item, botHiddenRunIds({ recentRuns: runs }))).toBe(true);
+    // Its turn completed before the bot's run log recorded how it ended.
+    expect(
+      botUnreadCount({
+        recentRuns: runs,
+        lastVisitedAt: "2026-12-09T11:30:00.000Z",
+        latestRun: { runId: running, status: "completed", completedAt: "2026-12-09T12:00:00.000Z" },
+      }),
+    ).toBe(0);
   });
 });
 

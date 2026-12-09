@@ -25,7 +25,7 @@ export function ThreadTimeline({
   activeThreadKey,
   syncing,
   detailLoading,
-  botQuietRunIds,
+  botHiddenRunIds,
   ...timelineProps
 }: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries"> & {
   /** Null until the thread's detail may load; see resolveThreadDetailRef. */
@@ -37,13 +37,13 @@ export function ThreadTimeline({
   syncing: boolean;
   detailLoading: boolean;
   /** Set in a bot's thread: its routine prompts and the runs it kept quiet stay out of view. */
-  botQuietRunIds?: ReadonlySet<RunId>;
+  botHiddenRunIds?: ReadonlySet<RunId>;
 }) {
   const allTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
   const visibleTurnItems =
-    botQuietRunIds === undefined
+    botHiddenRunIds === undefined
       ? allTurnItems
-      : allTurnItems.filter(({ item }) => !isHiddenBotTurnItem(item, botQuietRunIds));
+      : allTurnItems.filter(({ item }) => !isHiddenBotTurnItem(item, botHiddenRunIds));
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
     activeThreadKey,
