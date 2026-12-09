@@ -224,6 +224,15 @@ export type BotStartMakerInput = typeof BotStartMakerInput.Type;
 export const BotStartMakerResult = Schema.Struct({ threadId: ThreadId });
 export type BotStartMakerResult = typeof BotStartMakerResult.Type;
 
+const BOT_MESSAGE_HEADER = /^Message from the bot [^\n]*:\n\n/u;
+
+/** A bot-to-bot message as the receiving agent reads it: who sent it, then the text. */
+export const formatBotMessage = (fromName: string, text: string) =>
+  `Message from the bot ${fromName}:\n\n${text}`;
+
+/** The text of a message made by `formatBotMessage`, without its header. */
+export const botMessageBody = (message: string) => message.replace(BOT_MESSAGE_HEADER, "");
+
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,
   botId: Schema.optional(BotId),

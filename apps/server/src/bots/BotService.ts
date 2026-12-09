@@ -33,6 +33,7 @@ import {
   type ThreadId,
   botPetStates,
   BUILT_IN_BOT_PET_IDS,
+  formatBotMessage,
   isBuiltInBotPetId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -475,7 +476,7 @@ const make = Effect.gen(function* () {
         threadId: target.threadId,
         messageId: MessageId.make(`bot-message:${id}`),
         senderThreadId: input.from.threadId,
-        text: `Message from the bot ${input.from.name}:\n\n${text}`,
+        text: formatBotMessage(input.from.name, text),
         attachments: [],
         mode: "queue",
         ...(target.routineModelSelection === null
