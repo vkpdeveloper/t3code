@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { type EnvironmentBot, openBotDialog, useEnvironmentBots } from "../../state/bots";
@@ -74,14 +74,9 @@ export function SidebarBotsSection() {
           ))}
         </ul>
       ) : (
-        // Each pet tucks under the one to its left; the start padding offsets the first one's overlap.
-        <ul className="isolate flex flex-wrap gap-y-2 py-2 ps-4 pe-1.5">
-          {bots.map((entry, index) => (
-            <BotStackPet
-              key={`${entry.environmentId}:${entry.bot.id}`}
-              entry={entry}
-              layer={bots.length - index}
-            />
+        <ul className="flex flex-wrap gap-x-2 gap-y-2.5 px-2 py-2">
+          {bots.map((entry) => (
+            <BotStripPet key={`${entry.environmentId}:${entry.bot.id}`} entry={entry} />
           ))}
         </ul>
       )}
@@ -166,19 +161,15 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
   );
 }
 
-/** One pet in the collapsed stack: no tile behind it, a dot under the open bot. */
-function BotStackPet({ entry, layer }: { readonly entry: EnvironmentBot; readonly layer: number }) {
+/** One pet in the collapsed row: no tile behind it, a dot under the open bot. */
+function BotStripPet({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
   const { pet, state, reacting, unreadCount } = useBotPresence(entry, { hovered });
   const open = useOpenBot(entry);
   const active = useIsOpen(entry);
   return (
-    <li
-      // Earlier pets sit on top; the one under the pointer or focus rises above all of them.
-      className="relative -ms-2.5 flex z-(--stack-layer) hover:z-50 has-[:focus-visible]:z-50"
-      style={{ "--stack-layer": layer } as CSSProperties}
-    >
+    <li className="relative flex">
       <Tooltip>
         <TooltipTrigger
           render={
