@@ -61,5 +61,12 @@ export function useBotPresence(
     lastActiveAtMs: Date.parse(lastActiveAt),
     nowMs: Date.parse(`${now}Z`),
   });
-  return { ref, pet, state: reaction ?? status, reacting: reaction !== null, unreadCount };
+  return {
+    ref,
+    pet,
+    status,
+    state: reaction ?? status,
+    reacting: reaction !== null,
+    unreadCount,
+  };
 }

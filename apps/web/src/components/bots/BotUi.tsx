@@ -15,6 +15,7 @@ import { useQuietThreadVisibleTurnItems } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const WorkspaceBrowserPreview = lazy(() =>
   import("../files/FilePreviewPanel").then((module) => ({
@@ -61,16 +62,23 @@ export function BotUiToggle({ entry }: { readonly entry: EnvironmentBot }) {
   const { available } = useBotUi(entry);
   const open = useAtomValue(openBotUiAtom) === botKey(entry);
   if (!available) return null;
+  const label = open ? gt`Show chat` : gt`Show page`;
   return (
-    <Button
-      size="icon-sm"
-      variant="ghost-muted"
-      aria-label={open ? gt`Show chat` : gt`Show page`}
-      aria-pressed={open}
-      onClick={() => appAtomRegistry.set(openBotUiAtom, open ? null : botKey(entry))}
+    <SharedTooltipTrigger
+      render={
+        <Button
+          size="icon-sm"
+          variant="ghost-muted"
+          aria-label={label}
+          aria-pressed={open}
+          onClick={() => appAtomRegistry.set(openBotUiAtom, open ? null : botKey(entry))}
+        />
+      }
+      label={label}
+      side="bottom"
     >
       <AppWindowIcon />
-    </Button>
+    </SharedTooltipTrigger>
   );
 }
 

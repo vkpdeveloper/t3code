@@ -5,6 +5,7 @@ import type {
   BotActivityEntry,
   BotArtifactEntry,
   BotMemoryNote,
+  BotPetBaseState,
   BotSession,
   EnvironmentId,
   NodeId,
@@ -13,17 +14,22 @@ import type {
   ThreadId,
   ScheduledTask,
 } from "@t3tools/contracts";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   DownloadIcon,
+  EllipsisIcon,
   FileIcon,
   FolderIcon,
+  PanelBottomIcon,
   PanelRightIcon,
   PauseIcon,
   PlayIcon,
   SettingsIcon,
   PawPrintIcon,
+  SquareMenuIcon,
+  TextSearchIcon,
   Trash2Icon,
+  UserPlusIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -44,13 +50,20 @@ import { useEnvironmentQuery } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { textDirection } from "../../textDirection";
 import { formatShortTimestamp } from "../../timestampFormat";
+import { GuestShareIndicator } from "../chat/GuestShareControls";
+import { canShareWithGuestAtom } from "../chat/guestShareAvailability";
+import { openGuestShareDialog } from "../chat/guestShareDialogState";
+import type { PanelLayoutControlsProps } from "../chat/PanelLayoutControls";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
 import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Input } from "../ui/input";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuShortcut, MenuTrigger } from "../ui/menu";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotUiToggle } from "./BotUi";
 import { BotSecretsSection } from "./BotSecretsSection";
@@ -66,85 +79,171 @@ function useLiveActivity(entry: EnvironmentBot): BotLiveActivity | null {
   return botLiveActivity(items, shell?.runtime?.activeRunId ?? null);
 }
 
-/** The bot's name, reacting pet and controls, above its normal chat. */
-export function BotThreadBar({ entry }: { readonly entry: EnvironmentBot }) {
+const WORKING_STATES = new Set<BotPetBaseState>(["thinking", "working", "talking", "searching"]);
+
+/** A bot thread's header, in place of the normal thread header: its pet, name, status and controls. */
+export function BotThreadHeader({
+  entry,
+  panelControls,
+  onFindInThread,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly panelControls: PanelLayoutControlsProps;
+  readonly onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+}) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
   const live = useLiveActivity(entry);
-  const { pet, state, reacting } = useBotPresence(entry, { hovered, live });
+  const { ref, pet, status, state, reacting } = useBotPresence(entry, { hovered, live });
   const [teaching, setTeaching] = useState(false);
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(entry.environmentId));
+  const canShareWithGuest = useAtomValue(canShareWithGuestAtom(entry.environmentId));
   const panelOpen = useAtomValue(botPanelOpenAtom);
   const setPaused = useAtomCommand(serverEnvironment.setBotPaused);
   const canOperate = useAtomValue(
     serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
   );
+  const statusLabel =
+    status === "needs-you"
+      ? gt({ context: "a bot's status" })`Needs you`
+      : WORKING_STATES.has(status)
+        ? gt({ context: "a bot's status" })`Working`
+        : entry.bot.paused
+          ? gt({ context: "a bot's status" })`Paused`
+          : null;
+  const pauseLabel = entry.bot.paused ? gt`Resume bot` : gt`Pause bot`;
+  const panelLabel = panelOpen ? gt`Hide bot panel` : gt`Show bot panel`;
+  const {
+    terminalAvailable,
+    terminalShortcutLabel,
+    threadPanelShortcutLabel,
+    rightPanelAvailable,
+    rightPanelShortcutLabel,
+  } = panelControls;
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-1.5 sm:px-5">
-      <span onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
-        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">
-        <Var>{entry.bot.name}</Var>
-        {entry.bot.paused ? (
-          <span className="ms-2 text-xs font-normal text-muted-foreground">
-            <T>Paused</T>
-          </span>
-        ) : null}
-      </span>
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        disabled={!canOperate}
-        aria-label={entry.bot.paused ? gt`Resume bot` : gt`Pause bot`}
-        onClick={() =>
-          void setPaused({
-            environmentId: entry.environmentId,
-            input: { botId: entry.bot.id, paused: !entry.bot.paused },
-          })
-        }
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <span
+        className="flex shrink-0"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
       >
-        {entry.bot.paused ? <PlayIcon /> : <PauseIcon />}
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        disabled={!canTeach}
-        aria-label={gt`Teach a motion`}
-        onClick={() => setTeaching(true)}
-      >
-        <PawPrintIcon />
-      </Button>
+        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} />
+      </span>
+      <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>
+        {entry.bot.name}
+      </h2>
+      {statusLabel === null ? null : (
+        <span className="shrink-0 text-xs text-muted-foreground">{statusLabel}</span>
+      )}
+      <div className="ms-auto flex shrink-0 items-center gap-0.5">
+        <GuestShareIndicator threadRef={ref} />
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              disabled={!canOperate}
+              aria-label={pauseLabel}
+              onClick={() =>
+                void setPaused({
+                  environmentId: entry.environmentId,
+                  input: { botId: entry.bot.id, paused: !entry.bot.paused },
+                })
+              }
+            />
+          }
+          label={pauseLabel}
+          side="bottom"
+        >
+          {entry.bot.paused ? <PlayIcon /> : <PauseIcon />}
+        </SharedTooltipTrigger>
+        <BotUiToggle entry={entry} />
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={panelLabel}
+              aria-pressed={panelOpen}
+              onClick={() => appAtomRegistry.set(botPanelOpenAtom, !panelOpen)}
+            />
+          }
+          label={panelLabel}
+          side="bottom"
+        >
+          <PanelRightIcon />
+        </SharedTooltipTrigger>
+        <Menu>
+          <SharedTooltipTrigger
+            render={
+              <MenuTrigger
+                render={<Button size="icon-sm" variant="ghost-muted" aria-label={gt`More`} />}
+              />
+            }
+            label={gt`More`}
+            side="bottom"
+          >
+            <EllipsisIcon />
+          </SharedTooltipTrigger>
+          <MenuPopup align="end">
+            <MenuItem disabled={!canTeach} onClick={() => setTeaching(true)}>
+              <PawPrintIcon />
+              {gt`Teach a motion`}
+            </MenuItem>
+            <MenuItem
+              onClick={() =>
+                openBotDialog({
+                  kind: "settings",
+                  environmentId: entry.environmentId,
+                  botId: entry.bot.id,
+                })
+              }
+            >
+              <SettingsIcon />
+              {gt`Bot settings`}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem onClick={panelControls.onToggleThreadPanel}>
+              <SquareMenuIcon />
+              {gt`Toggle thread details`}
+              {threadPanelShortcutLabel ? (
+                <MenuShortcut>{threadPanelShortcutLabel}</MenuShortcut>
+              ) : null}
+            </MenuItem>
+            <MenuItem disabled={!terminalAvailable} onClick={panelControls.onToggleTerminal}>
+              <PanelBottomIcon />
+              {gt`Toggle terminal drawer`}
+              {terminalShortcutLabel ? <MenuShortcut>{terminalShortcutLabel}</MenuShortcut> : null}
+            </MenuItem>
+            <MenuItem disabled={!rightPanelAvailable} onClick={panelControls.onToggleRightPanel}>
+              <PanelRightIcon />
+              {gt`Toggle right panel`}
+              {rightPanelShortcutLabel ? (
+                <MenuShortcut>{rightPanelShortcutLabel}</MenuShortcut>
+              ) : null}
+            </MenuItem>
+            {onFindInThread === undefined && !canShareWithGuest ? null : <MenuSeparator />}
+            {onFindInThread === undefined ? null : (
+              <MenuItem onClick={() => onFindInThread(ref)}>
+                <TextSearchIcon />
+                {gt`Find in thread`}
+              </MenuItem>
+            )}
+            {canShareWithGuest ? (
+              <MenuItem onClick={() => openGuestShareDialog(ref)}>
+                <UserPlusIcon />
+                {gt`Share with guest`}
+              </MenuItem>
+            ) : null}
+          </MenuPopup>
+        </Menu>
+      </div>
       <TeachMotionDialog
         environmentId={entry.environmentId}
         petId={pet.id}
         open={teaching}
         onOpenChange={setTeaching}
       />
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={gt`Bot settings`}
-        onClick={() =>
-          openBotDialog({
-            kind: "settings",
-            environmentId: entry.environmentId,
-            botId: entry.bot.id,
-          })
-        }
-      >
-        <SettingsIcon />
-      </Button>
-      <BotUiToggle entry={entry} />
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={panelOpen ? gt`Hide bot panel` : gt`Show bot panel`}
-        aria-pressed={panelOpen}
-        onClick={() => appAtomRegistry.set(botPanelOpenAtom, !panelOpen)}
-      >
-        <PanelRightIcon />
-      </Button>
     </div>
   );
 }
