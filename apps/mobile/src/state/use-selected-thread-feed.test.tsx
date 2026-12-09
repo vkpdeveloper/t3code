@@ -52,6 +52,7 @@ vi.mock("./acknowledged-thread-messages", async () => {
   };
 });
 vi.mock("./use-thread-outbox", () => ({ useThreadOutboxMessages: () => ({}) }));
+vi.mock("./bots", () => ({ useBotForThread: () => null }));
 vi.mock("./preferences", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
   return { mobilePreferencesAtom: Atom.make(AsyncResult.success({})) };

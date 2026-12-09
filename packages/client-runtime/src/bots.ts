@@ -271,7 +271,7 @@ export function botSessionStatus(
 
 const BOT_ARTIFACT_IMAGE = /\.(png|jpe?g|gif|webp|avif|heic)$/iu;
 
-export const isBotArtifactImage = (path: string) => BOT_ARTIFACT_IMAGE.test(path);
+const isBotArtifactImage = (path: string) => BOT_ARTIFACT_IMAGE.test(path);
 
 export interface BotArtifactFolder {
   /** Relative to the artifacts folder; empty for its top level. */

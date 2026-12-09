@@ -68,7 +68,7 @@ function setup(cached: BotListResult | null) {
   };
   // The wire form of a bot list is plain JSON.
   if (cached !== null) records.set(`${environmentId}:bots:list`, JSON.stringify(cached));
-  const live = Atom.make(AsyncResult.initial<BotListResult>());
+  const live = Atom.make<AsyncResult.AsyncResult<BotListResult>>(AsyncResult.initial());
   const atoms = createEnvironmentBotAtoms(
     Atom.runtime(Layer.succeed(EnvironmentQueryStore, store)),
     {
