@@ -72,7 +72,7 @@ Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived ag
 - **Full access**: A bot's thread starts in **Full access**, so its routines never stop to wait for an approval. Pause a bot to stop its routines and webhooks until you resume it.
 - **Files**: A bot's folder is `bots/<bot id>` in the T3 Code home on its machine. Deleting a bot archives its thread and removes its routines; you choose whether its files go too.
 - **Its own page**: Ask a bot to make you a page, such as a dashboard or a form. Once it has one, the window button in its thread switches between the chat and the page, which reloads when the bot changes it. A button on the page can wake the bot: that run counts as one nobody watches, so pausing and the daily limit apply. Remove the page in the bot's settings.
-- **Notifications**: When a bot replies on its own, web and desktop notify you with its name and the start of its message, following your notification settings. A run where it stays quiet or fails never notifies. **Mute notifications** in a bot's settings silences its messages; a question or approval it needs still notifies.
+- **Notifications**: When a bot replies on its own, web and desktop notify you with its name and the start of its message, following your notification settings. A run where it stays quiet or fails never notifies. **Mute notifications for its messages** in a bot's settings silences them; a question or approval it needs still notifies.
 
 Mobile shows a bot's thread as a normal thread.
 
