@@ -1,3 +1,6 @@
+import { useBotEnvironments } from "./bots/BotDialogs";
+import { useStartBotMaker } from "./bots/useStartBotMaker";
+import { openBotDialog, useEnvironmentBots } from "../state/bots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -63,6 +66,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  BotIcon,
   ArrowLeftIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
@@ -465,6 +469,9 @@ function OpenCommandPaletteDialog(props: {
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
   const setEnvironmentPinned = useSetEnvironmentPinned();
+  const bots = useEnvironmentBots();
+  const botEnvironments = useBotEnvironments();
+  const startBotMaker = useStartBotMaker();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
   );
@@ -1565,6 +1572,57 @@ function OpenCommandPaletteDialog(props: {
       icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.newWithoutProject",
       run: () => startScratchThread(scratchTargetEnvironmentId),
+    });
+  }
+
+  const botMakerEnvironment = botEnvironments[0];
+  if (botMakerEnvironment !== undefined) {
+    actionItems.push({
+      kind: "action",
+      value: "action:new-bot",
+      searchTerms: ["new bot", "create bot", "agent", "pet"],
+      title: gt`New bot`,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openBotDialog({ kind: "create" });
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:new-bot-with-chat",
+      searchTerms: ["new bot", "create bot", "chat", "agent", "pet"],
+      title: gt`New bot with chat`,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      run: () => startBotMaker(botMakerEnvironment.environmentId),
+    });
+  }
+  if (bots.length > 0) {
+    actionItems.push({
+      kind: "submenu",
+      value: "action:go-to-bot",
+      searchTerms: ["bot", "bots", "go to", "open"],
+      title: gt`Go to bot...`,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      addonIcon: <BotIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "bots",
+          label: gt`Bots`,
+          items: bots.map(({ environmentId, bot }) => ({
+            kind: "action" as const,
+            value: `bot:${environmentId}:${bot.id}`,
+            searchTerms: [bot.name],
+            title: bot.name,
+            icon: <BotIcon className={ITEM_ICON_CLASS} />,
+            run: async () => {
+              await navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(scopeThreadRef(environmentId, bot.threadId)),
+              });
+            },
+          })),
+        },
+      ],
     });
   }
 

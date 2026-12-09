@@ -1,0 +1,45 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { DEFAULT_SERVER_SETTINGS, type EnvironmentId } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { msg } from "gt-react";
+
+import { m } from "~/i18n/messages";
+
+import { providerInstanceEntriesFor } from "../../providerInstances";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+
+/** "Create with chat": a thread on `environmentId` whose agent asks a few questions and makes the bot. */
+export function useStartBotMaker() {
+  const navigate = useNavigate();
+  const startMaker = useAtomCommand(serverEnvironment.startBotMaker);
+  return async (environmentId: EnvironmentId) => {
+    const settings =
+      appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)) ??
+      DEFAULT_SERVER_SETTINGS;
+    const providers =
+      appAtomRegistry.get(serverEnvironment.providersValueAtom(environmentId)) ??
+      EMPTY_SERVER_PROVIDERS;
+    const modelSelection = scheduledTaskDefaultModel(
+      settings,
+      null,
+      providerInstanceEntriesFor(providers, settings, null),
+    );
+    if (modelSelection === null) {
+      toastManager.add(
+        stackedThreadToast({ type: "error", title: m(msg("No model is ready on this machine.")) }),
+      );
+      return;
+    }
+    const result = await startMaker({ environmentId, input: { modelSelection } });
+    if (result._tag === "Failure") return;
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(scopeThreadRef(environmentId, result.value.threadId)),
+    });
+  };
+}

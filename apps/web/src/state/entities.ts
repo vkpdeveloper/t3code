@@ -124,7 +124,7 @@ export function useAnyEnvironmentHiding(): boolean {
   return useAtomValue(environmentThreadShells.anyEnvironmentHidingAtom);
 }
 
-/** Keys of threads the tag filter hides from display, by `threadKey`. */
+/** Keys of threads the tag filter hides from display, or a bot lists instead, by `threadKey`. */
 export function useHiddenThreadKeys(): ReadonlySet<string> {
   return useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
 }

@@ -95,6 +95,28 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* Steps a bot pet's sprite sheet through one state's frames. BotPetAvatar sets the start
+   (--pet-x), the run (--pet-run) and the frame count (--pet-steps), and adds the class only
+   while the bot works or is hovered. */
+@keyframes t3-bot-pet-frames {
+  from {
+    background-position-x: var(--pet-x);
+  }
+  to {
+    background-position-x: calc(var(--pet-x) - var(--pet-run));
+  }
+}
+
+.t3-bot-pet-moving {
+  animation: t3-bot-pet-frames calc(var(--pet-steps) * 160ms) steps(var(--pet-steps)) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t3-bot-pet-moving {
+    animation: none;
+  }
+}
+
 :root {
   --app-scrollbar-width: 6px;
   --appearance-contrast-base: 100%;

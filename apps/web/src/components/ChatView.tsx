@@ -465,6 +465,9 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import { botQuietRunIds } from "@t3tools/client-runtime/bots";
+import { BotSidePanel, BotThreadBar } from "./bots/BotThreadChrome";
+import { botPanelOpenAtom, useBotForThread } from "../state/bots";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -1221,6 +1224,8 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
+  const activeBot = useBotForThread(embedded ? null : activeThreadRef);
+  const botPanelOpen = useAtomValue(botPanelOpenAtom);
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
   );
@@ -3908,6 +3913,7 @@ export default function ChatView(props: ChatViewProps) {
             />
           </header>
         )}
+        {activeBot === null ? null : <BotThreadBar entry={activeBot} />}
 
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
@@ -3965,6 +3971,7 @@ export default function ChatView(props: ChatViewProps) {
                   canOperateThread={canOperateThread}
                   threadDetailRef={routeThreadDetailRef}
                   entriesInput={timelineEntriesInput}
+                  {...(activeBot === null ? {} : { botQuietRunIds: botQuietRunIds(activeBot.bot) })}
                   draftEntries={isServerThread ? null : draftTimelineEntries}
                   activeThreadKey={activeThreadKey}
                   syncing={threadSyncPhase !== null}
@@ -4533,6 +4540,7 @@ export default function ChatView(props: ChatViewProps) {
               </>
             )}
           </ThreadFindCanvas>
+          {activeBot !== null && botPanelOpen ? <BotSidePanel entry={activeBot} /> : null}
         </div>
 
         {embedded ? null : (
