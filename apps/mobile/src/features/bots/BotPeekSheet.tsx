@@ -11,6 +11,7 @@ import type { EnvironmentBot } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotMuteButton } from "./BotMuteButton";
 import { useBotPresence, useBotStatusText } from "./botPresence";
 import { botRouteParams, useOpenBotThread, useRouteBot, type BotRouteParams } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
@@ -83,6 +84,9 @@ function BotPeekBody(props: { readonly entry: EnvironmentBot }) {
               })
             }
           />
+        </View>
+        <View className="flex-1">
+          <BotMuteButton entry={entry} />
         </View>
         <View className="flex-1">
           <Button

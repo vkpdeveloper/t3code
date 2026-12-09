@@ -17,10 +17,14 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotPage } from "./BotPage";
+import { botSecretEnvironment } from "../../state/botSecrets";
+import { useQuietThreadStructure } from "../../state/use-thread-detail";
+import { BotMuteButton } from "./BotMuteButton";
 import { useBotLiveActivity, useBotPresence, useBotStatusText } from "./botPresence";
 import { useOpenBotPage, type BotPage as BotPageName, type BotRouteParams } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
+import { useBotUi } from "./botUi";
 import { useBotPet } from "./petSprites";
 import { PET_FRAME_MS } from "./petTicker";
 
@@ -117,11 +121,12 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
 function BotQuickActions(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const { entry } = props;
+  const openPage = useOpenBotPage();
+  const { available: hasUi } = useBotUi(entry);
   const setPaused = useAtomCommand(serverEnvironment.setBotPaused, "bot pause");
   const canOperate = useAtomValue(
     serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
   );
-  // Mute and the bot's own page join this row when they ship.
   return (
     <View className="flex-row gap-2">
       <View className="flex-1">
@@ -139,6 +144,21 @@ function BotQuickActions(props: { readonly entry: EnvironmentBot }) {
           }
         />
       </View>
+      <View className="flex-1">
+        <BotMuteButton entry={entry} />
+      </View>
+      {hasUi ? (
+        <View className="flex-1">
+          <Button
+            label={gt({ context: "a bot's own web page" })`Page`}
+            accessibilityLabel={gt`Open its page`}
+            icon="macwindow"
+            tone="secondary"
+            fullWidth
+            onPress={() => openPage("BotUi", entry)}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -159,6 +179,10 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: entry.environmentId, input: {} }),
   );
+  const secrets = useEnvironmentQuery(botSecretEnvironment.list(target));
+  const subagentCount =
+    useQuietThreadStructure({ environmentId: entry.environmentId, threadId: entry.bot.threadId })
+      ?.projection.subagents.length ?? 0;
   const fileCount = artifacts.data?.entries.filter((file) => file.kind === "file").length;
   const routineCount = tasks.data?.tasks.filter(
     (task) => task.threadId === entry.bot.threadId,
@@ -181,10 +205,10 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
       page: "BotSessions",
       icon: "terminal",
       title: gt`Sessions`,
-      count: entry.bot.sessions?.length ?? 0,
+      count: (entry.bot.sessions?.length ?? 0) + subagentCount,
     },
     { page: "BotRoutines", icon: "alarm", title: gt`Routines`, count: routineCount },
-    // Secrets joins this list when it ships.
+    { page: "BotSecrets", icon: "key", title: gt`Secrets`, count: secrets.data?.secrets.length },
   ];
   return (
     <>

@@ -17,6 +17,7 @@ import {
 } from "./botPresence";
 import { useOpenBotPage } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
+import { useBotUi } from "./botUi";
 import { useBotPet } from "./petSprites";
 
 const SETTLED_STATES: ReadonlySet<string> = new Set(["idle", "happy", "sleeping"]);
@@ -52,7 +53,18 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
       : seen.celebrate > 0 && seen.state === state
         ? "happy"
         : state;
+  const { available: hasUi } = useBotUi(entry);
   const openProfile = () => openPage("BotProfile", entry);
+  const profileAction: AppBarAction = {
+    accessibilityLabel: gt`Open bot`,
+    icon: "robot",
+    onPress: openProfile,
+  };
+  const pageAction: AppBarAction = {
+    accessibilityLabel: gt`Open its page`,
+    icon: "macwindow",
+    onPress: () => openPage("BotUi", entry),
+  };
   return {
     title: entry.bot.name,
     subtitle: status,
@@ -82,12 +94,6 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
         </View>
       </Pressable>
     ),
-    actions: [
-      {
-        accessibilityLabel: gt`Open bot`,
-        icon: "robot",
-        onPress: openProfile,
-      },
-    ],
+    actions: hasUi ? [pageAction, profileAction] : [profileAction],
   };
 }
