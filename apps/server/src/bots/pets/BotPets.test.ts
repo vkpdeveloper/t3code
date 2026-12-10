@@ -32,7 +32,7 @@ const gridArt = (columns: number, rows: number): Uint8Array => {
   return encodePng({ width: columns * cell, height: rows * cell, data } satisfies RgbaImage);
 };
 
-/** Draws learned motions as 2 x 2 grids and photo rows as 4 x 2; fails the call numbered `failOn`. */
+/** Draws every state as a 2 x 2 grid; fails the call numbered `failOn`. */
 const layerFakeCodex = (failOn?: number) =>
   Layer.effect(
     BotPets.BotPetImageGeneration,
@@ -41,14 +41,12 @@ const layerFakeCodex = (failOn?: number) =>
       return BotPets.BotPetImageGeneration.of({
         resolve: Effect.succeed({
           checkAvailable: Effect.void,
-          generate: ({ prompt }) =>
+          generate: () =>
             Ref.updateAndGet(calls, (count) => count + 1).pipe(
               Effect.flatMap((call) =>
                 call === failOn
                   ? Effect.fail(new ImageGenerationFailedError({ stage: "exit" }))
-                  : Effect.succeed(
-                      prompt.includes("2 columns and 2 rows") ? gridArt(2, 2) : gridArt(4, 2),
-                    ),
+                  : Effect.succeed(gridArt(2, 2)),
               ),
             ),
         }),
@@ -102,7 +100,7 @@ describe("BotPets", () => {
       });
       expect(yield* settled(pets, created.id)).toMatchObject({
         status: "ready",
-        progress: { done: 5, total: 5 },
+        progress: { done: 10, total: 10 },
       });
       const [pet] = (yield* pets.list).custom;
       expect(pet).toMatchObject({ id: created.petId, label: "Miso", states: BOT_PET_BASE_STATES });
@@ -141,7 +139,7 @@ describe("BotPets", () => {
       expect(yield* settled(pets, job.id)).toMatchObject({
         status: "failed",
         failure: "image-generation-failed",
-        progress: { done: 2, total: 5 },
+        progress: { done: 2, total: 10 },
       });
       expect((yield* pets.list).custom).toEqual([]);
       const path = yield* Path.Path;

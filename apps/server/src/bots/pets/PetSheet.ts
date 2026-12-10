@@ -216,22 +216,22 @@ const cellBounds = (
 };
 
 /**
- * Bounding box of opaque content relative to the cell, how many pixels are opaque, and how many
- * of those sit on the cell's outermost rows and columns.
+ * Bounding box of a frame's opaque content, how many pixels are opaque, and how many of those sit
+ * on its outermost rows and columns.
  */
-const contentBox = (image: RgbaImage, cell: ReturnType<typeof cellBounds>) => {
-  let left = cell.width;
-  let top = cell.height;
+const contentBox = (frame: RgbaImage) => {
+  let left = frame.width;
+  let top = frame.height;
   let right = -1;
   let bottom = -1;
   let filled = 0;
   let onBorder = 0;
-  for (let y = 0; y < cell.height; y += 1) {
-    for (let x = 0; x < cell.width; x += 1) {
-      const alpha = image.data[((cell.top + y) * image.width + cell.left + x) * 4 + 3]!;
+  for (let y = 0; y < frame.height; y += 1) {
+    for (let x = 0; x < frame.width; x += 1) {
+      const alpha = frame.data[(y * frame.width + x) * 4 + 3]!;
       if (alpha < OPAQUE_ALPHA) continue;
       filled += 1;
-      if (x === 0 || y === 0 || x === cell.width - 1 || y === cell.height - 1) onBorder += 1;
+      if (x === 0 || y === 0 || x === frame.width - 1 || y === frame.height - 1) onBorder += 1;
       left = Math.min(left, x);
       top = Math.min(top, y);
       right = Math.max(right, x + 1);
@@ -359,74 +359,107 @@ const unionBox = (boxes: ReadonlyArray<Box>) =>
     boxes[0]!,
   );
 
+/** Copies `bounds` of `image` into its own image. */
+const crop = (
+  image: RgbaImage,
+  bounds: { left: number; top: number; width: number; height: number },
+): RgbaImage => {
+  const out = blank(bounds.width, bounds.height);
+  for (let y = 0; y < bounds.height; y += 1) {
+    const from = ((bounds.top + y) * image.width + bounds.left) * 4;
+    out.data.set(image.data.subarray(from, from + bounds.width * 4), y * bounds.width * 4);
+  }
+  return out;
+};
+
 /**
- * Splits raw art in a `columns` x `rows` grid into `cellSize` frames; each 4 in reading order are
- * a state. One scale for every frame keeps the pet's size; each state's frames share one
- * placement, centred on a common ground line, since the art draws states at different heights.
+ * Keys art on magenta and cuts its `columns` x `rows` grid into frames, in reading order. Fails
+ * on an empty frame or one whose body crosses its cell edge.
  */
-export const processRawGrid = Effect.fn("PetSheet.processRawGrid")(function* (
+export const cutFrames = Effect.fn("PetSheet.cutFrames")(function* (
   raw: RgbaImage,
   grid: { readonly columns: number; readonly rows: number },
-  cellSize: number = BOT_PET_CELL_SIZE,
 ) {
   const keyed = keyMagenta(raw);
-  const cells: Array<{ readonly bounds: ReturnType<typeof cellBounds>; readonly box: Box }> = [];
+  const frames: Array<RgbaImage> = [];
   for (let row = 0; row < grid.rows; row += 1) {
     for (let column = 0; column < grid.columns; column += 1) {
-      const bounds = cellBounds(keyed, grid.columns, grid.rows, row, column);
-      const { box, filled, onBorder } = contentBox(keyed, bounds);
-      if (box === null || filled < bounds.width * bounds.height * MIN_FILLED_FRACTION) {
+      const frame = crop(keyed, cellBounds(keyed, grid.columns, grid.rows, row, column));
+      const { box, filled, onBorder } = contentBox(frame);
+      if (box === null || filled < frame.width * frame.height * MIN_FILLED_FRACTION) {
         return yield* new PetSheetInvalidError({ reason: "empty-cell", row, column });
       }
-      const perimeter = 2 * (bounds.width + bounds.height);
+      const perimeter = 2 * (frame.width + frame.height);
       if (onBorder > Math.max(2, perimeter * EDGE_TOLERANCE_FRACTION)) {
         return yield* new PetSheetInvalidError({ reason: "touches-edge", row, column });
       }
-      cells.push({ bounds, box });
+      frames.push(frame);
     }
   }
-  const states = Array.from(
-    { length: Math.ceil(cells.length / BOT_PET_FRAMES_PER_STATE) },
-    (_, index) =>
-      unionBox(
-        cells
-          .slice(index * BOT_PET_FRAMES_PER_STATE, (index + 1) * BOT_PET_FRAMES_PER_STATE)
-          .map(({ box }) => box),
-      ),
-  );
+  return frames;
+});
+
+/**
+ * A state's frames, and how many of their pixels make one unit of the pet's size. States cut
+ * from different images share a unit only when they draw the pet at the same size per unit.
+ */
+export interface StateFrames {
+  readonly frames: ReadonlyArray<RgbaImage>;
+  readonly unit: number;
+}
+
+/**
+ * Places states on `cellSize` frames at one scale for the whole pet, so no state resizes it: the
+ * largest state fills the cell. Each state's frames share one placement, centred on a common
+ * ground line, since art draws states at different heights; a hop inside a state still rises.
+ */
+export const layoutStates = (
+  states: ReadonlyArray<StateFrames>,
+  cellSize: number = BOT_PET_CELL_SIZE,
+): Array<Array<RgbaImage>> => {
+  const placed = states.map(({ frames, unit }) => {
+    const boxes = frames.flatMap((frame) => contentBox(frame).box ?? []);
+    return { frames, unit, union: boxes.length === 0 ? null : unionBox(boxes) };
+  });
   const padding = Math.round(cellSize * CELL_PADDING_FRACTION);
   const inner = cellSize - padding * 2;
+  // Output pixels per unit.
   const scale = Math.min(
-    ...states.map((union) =>
-      Math.min(inner / (union.right - union.left), inner / (union.bottom - union.top)),
+    ...placed.flatMap(({ unit, union }) =>
+      union === null
+        ? []
+        : [
+            (inner * unit) / (union.right - union.left),
+            (inner * unit) / (union.bottom - union.top),
+          ],
     ),
   );
-  return cells.map(({ bounds }, index) => {
-    const union = states[Math.floor(index / BOT_PET_FRAMES_PER_STATE)]!;
-    const width = Math.max(1, Math.round((union.right - union.left) * scale));
-    const height = Math.max(1, Math.round((union.bottom - union.top) * scale));
-    const frame = blank(cellSize, cellSize);
-    const scaled = resample(
-      keyed,
-      {
-        left: bounds.left + union.left,
-        top: bounds.top + union.top,
-        right: bounds.left + union.right,
-        bottom: bounds.top + union.bottom,
-      },
-      width,
-      height,
-      {
-        left: bounds.left,
-        top: bounds.top,
-        right: bounds.left + bounds.width,
-        bottom: bounds.top + bounds.height,
-      },
-    );
-    blit(frame, scaled, Math.floor((cellSize - width) / 2), cellSize - padding - height);
-    return frame;
-  });
-});
+  return placed.map(({ frames, unit, union }) =>
+    frames.map((source) => {
+      const frame = blank(cellSize, cellSize);
+      if (union === null) return frame;
+      const width = Math.max(1, Math.round(((union.right - union.left) * scale) / unit));
+      const height = Math.max(1, Math.round(((union.bottom - union.top) * scale) / unit));
+      const whole = { left: 0, top: 0, right: source.width, bottom: source.height };
+      const scaled = resample(source, union, width, height, whole);
+      blit(frame, scaled, Math.floor((cellSize - width) / 2), cellSize - padding - height);
+      return frame;
+    }),
+  );
+};
+
+/** The side of a square with the frame's opaque area, a size that does not depend on pose. */
+export const bodySize = (frame: RgbaImage) => {
+  let area = 0;
+  for (let offset = 3; offset < frame.data.length; offset += 4) area += frame.data[offset]! / 255;
+  return Math.sqrt(area);
+};
+
+/** Resamples a whole image to `width` x `height`. */
+export const resizeImage = (image: RgbaImage, width: number, height: number) => {
+  const whole = { left: 0, top: 0, right: image.width, bottom: image.height };
+  return resample(image, whole, width, height, whole);
+};
 
 /** Lays out states of `BOT_PET_FRAMES_PER_STATE` frames each into a pet sheet, two per row. */
 export const assembleSheet = (
@@ -459,15 +492,14 @@ export const sheetStates = (
     : Effect.succeed(
         Array.from({ length: stateCount }, (_, stateIndex) => {
           const { row, column } = botPetStateCell(stateIndex);
-          return Array.from({ length: BOT_PET_FRAMES_PER_STATE }, (_, frameIndex) => {
-            const frame = blank(cellSize, cellSize);
-            for (let y = 0; y < cellSize; y += 1) {
-              const from =
-                ((row * cellSize + y) * sheet.width + (column + frameIndex) * cellSize) * 4;
-              frame.data.set(sheet.data.subarray(from, from + cellSize * 4), y * cellSize * 4);
-            }
-            return frame;
-          });
+          return Array.from({ length: BOT_PET_FRAMES_PER_STATE }, (_, frameIndex) =>
+            crop(sheet, {
+              left: (column + frameIndex) * cellSize,
+              top: row * cellSize,
+              width: cellSize,
+              height: cellSize,
+            }),
+          );
         }),
       );
 
@@ -478,8 +510,7 @@ export const measureBotPetBody = (
 ): Effect.Effect<BotPetBody, PetSheetInvalidError> =>
   sheetStates(sheet, BOT_PET_BASE_STATES.length, cellSize).pipe(
     Effect.flatMap((states) => {
-      const whole = { left: 0, top: 0, width: cellSize, height: cellSize };
-      const measured = states.map((frames) => frames.map((frame) => contentBox(frame, whole)));
+      const measured = states.map((frames) => frames.map(contentBox));
       const idle = measured[0] ?? [];
       const restBoxes = idle.flatMap(({ box }) => (box === null ? [] : [box]));
       const reachBoxes = measured.flat().flatMap(({ box }) => (box === null ? [] : [box]));
@@ -529,27 +560,3 @@ export const encodePng = (image: RgbaImage): Uint8Array => {
   png.data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength);
   return new Uint8Array(PNG.sync.write(png, { deflateLevel: 9 }));
 };
-
-/** Processes a raw full sheet (8 columns, one row per two states) into the optimized pet sheet. */
-export const processRawSheet = (
-  bytes: Uint8Array,
-  stateCount: number,
-  cellSize = BOT_PET_CELL_SIZE,
-): Effect.Effect<Uint8Array, PetSheetInvalidError> =>
-  decodePng(bytes).pipe(
-    Effect.flatMap((raw) =>
-      processRawGrid(raw, { columns: BOT_PET_COLUMNS, rows: Math.ceil(stateCount / 2) }, cellSize),
-    ),
-    Effect.map((frames) =>
-      encodePng(
-        assembleSheet(
-          Array.from({ length: stateCount }, (_, stateIndex) => {
-            const { row, column } = botPetStateCell(stateIndex);
-            const start = row * BOT_PET_COLUMNS + column;
-            return frames.slice(start, start + BOT_PET_FRAMES_PER_STATE);
-          }),
-          cellSize,
-        ),
-      ),
-    ),
-  );

@@ -51,16 +51,18 @@ import {
 } from "../../attachmentStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
-import { PET_STATE_DESCRIPTIONS, learnMotionPrompt, photoPetRowsPrompt } from "./petPrompts.ts";
+import { PET_STATE_DESCRIPTIONS, learnMotionPrompt, photoPetStatePrompt } from "./petPrompts.ts";
 import {
   assembleSheet,
+  cutFrames,
   decodePng,
   encodePng,
+  layoutStates,
   onMagenta,
-  processRawGrid,
   sheetStates,
   type PetSheetInvalidError,
   type RgbaImage,
+  type StateFrames,
 } from "./PetSheet.ts";
 
 const STAGING_DIR = ".staging";
@@ -253,22 +255,19 @@ const make = Effect.gen(function* () {
     return null;
   });
 
-  /** Generates one grid image and splits it into frames, retrying once on malformed art. */
-  const generateFrames = Effect.fn("BotPets.generateFrames")(function* (input: {
+  /** Generates one state as a 2 x 2 grid and cuts its 4 frames, retrying once on malformed art. */
+  const generateState = Effect.fn("BotPets.generateState")(function* (input: {
     readonly generator: ProviderImageGeneration;
     readonly prompt: string;
     readonly imagePaths: ReadonlyArray<string>;
     readonly cwd: string;
     readonly rawPath: string;
-    readonly grid: { readonly columns: number; readonly rows: number };
-    /** A learned motion matches the cells of the sheet it joins. */
-    readonly cellSize?: number;
   }) {
     for (let attempt = 1; ; attempt += 1) {
       const bytes = yield* input.generator.generate(input);
       yield* fileSystem.writeFile(input.rawPath, bytes).pipe(storage("write"));
       const frames = yield* decodePng(bytes).pipe(
-        Effect.flatMap((raw) => processRawGrid(raw, input.grid, input.cellSize)),
+        Effect.flatMap((raw) => cutFrames(raw, { columns: 2, rows: 2 })),
         Effect.result,
       );
       if (Result.isSuccess(frames)) return frames.success;
@@ -367,41 +366,40 @@ const make = Effect.gen(function* () {
     }
     const petId = BotPetId.make(`custom-${yield* shortId}`);
     const photoName = `photo${attachmentFileExtension(photoPath)}`;
-    const rowPairs = Array.from({ length: BOT_PET_BASE_STATES.length / 2 }, (_, row) =>
-      BOT_PET_BASE_STATES.slice(row * 2, row * 2 + 2).map((id) => ({
-        id,
-        description: PET_STATE_DESCRIPTIONS[id] ?? id,
-      })),
-    );
+    const states = BOT_PET_BASE_STATES.map((id) => ({
+      id,
+      description: PET_STATE_DESCRIPTIONS[id] ?? id,
+    }));
     return yield* startJob(
-      { kind: "create-pet", petId, label: input.name, total: rowPairs.length },
+      { kind: "create-pet", petId, label: input.name, total: states.length },
       (jobId, stagingDir) =>
         Effect.gen(function* () {
           const petDir = path.join(stagingDir, petId);
           const rawDir = path.join(petDir, "raw");
           const photo = path.join(petDir, photoName);
-          const states: Array<ReadonlyArray<RgbaImage>> = [];
+          const drawn: Array<StateFrames> = [];
           yield* updateJob(jobId, { status: "generating" });
-          for (const [row, pair] of rowPairs.entries()) {
-            const firstRow = path.join(rawDir, "row-1.png");
-            const frames = yield* generateFrames({
+          for (const [index, state] of states.entries()) {
+            // Every state after the first is shown the first, so the pet keeps one look and size.
+            const first = path.join(rawDir, `${states[0]!.id}.png`);
+            const frames = yield* generateState({
               generator,
-              prompt: photoPetRowsPrompt({
+              prompt: photoPetStatePrompt({
                 species: input.species,
-                states: pair,
-                hasStyleReference: row > 0,
+                state,
+                hasStyleReference: index > 0,
               }),
-              imagePaths: row > 0 ? [photo, firstRow] : [photo],
+              imagePaths: index > 0 ? [photo, first] : [photo],
               cwd: stagingDir,
-              rawPath: path.join(rawDir, `row-${row + 1}.png`),
-              grid: { columns: 4, rows: 2 },
+              rawPath: path.join(rawDir, `${state.id}.png`),
             });
-            states.push(frames.slice(0, 4), frames.slice(4, 8));
-            yield* updateJob(jobId, { progress: { done: row + 1, total: rowPairs.length } });
+            // Each image draws the pet at the same share of its cells.
+            drawn.push({ frames, unit: frames[0]!.width });
+            yield* updateJob(jobId, { progress: { done: index + 1, total: states.length } });
           }
           yield* updateJob(jobId, { status: "processing" });
           const sheet = `sheet-${yield* shortId}.png`;
-          yield* writePng(path.join(petDir, sheet), assembleSheet(states));
+          yield* writePng(path.join(petDir, sheet), assembleSheet(layoutStates(drawn)));
           const createdAt = yield* now;
           const pet: CustomBotPet = {
             id: petId,
@@ -527,7 +525,7 @@ const make = Effect.gen(function* () {
                 : (yield* fileSystem.readDirectory(customDir).pipe(storage("read")))
                     .filter((name) => name.startsWith("photo"))
                     .map((name) => path.join(customDir, name))[0];
-            const frames = yield* generateFrames({
+            const cut = yield* generateState({
               generator,
               prompt: learnMotionPrompt({
                 species,
@@ -537,9 +535,9 @@ const make = Effect.gen(function* () {
               imagePaths: photo === undefined ? [reference] : [reference, photo],
               cwd: stagingDir,
               rawPath: path.join(stagingDir, "raw.png"),
-              grid: { columns: 2, rows: 2 },
-              cellSize: current.cellSize,
             });
+            // A learned motion matches the cells of the sheet it joins.
+            const frames = layoutStates([{ frames: cut, unit: 1 }], current.cellSize).flat();
             yield* updateJob(jobId, { status: "processing", progress: { done: 1, total: 1 } });
             return yield* petFiles.withPermits(1)(
               Effect.gen(function* () {

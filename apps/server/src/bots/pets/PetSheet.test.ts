@@ -8,10 +8,11 @@ import { BUILT_IN_BOT_PET_BODIES, BUILT_IN_BOT_PET_IDS } from "@t3tools/contract
 
 import {
   assembleSheet,
+  cutFrames,
   decodePng,
   keyMagenta,
+  layoutStates,
   measureBotPetBody,
-  processRawGrid,
   sheetStates,
   type RgbaImage,
 } from "./PetSheet.ts";
@@ -85,36 +86,58 @@ describe("PetSheet", () => {
   it.effect("rejects art whose frames are empty or cross a cell edge", () =>
     Effect.gen(function* () {
       const empty = yield* Effect.flip(
-        processRawGrid(
+        cutFrames(
           grid(2, 1, 40, (_, column) => (column === 0 ? [10, 10, 30, 36] : null)),
           { columns: 2, rows: 1 },
-          16,
         ),
       );
       expect(empty).toMatchObject({ reason: "empty-cell", row: 0, column: 1 });
 
       const touching = yield* Effect.flip(
-        processRawGrid(
+        cutFrames(
           grid(2, 1, 40, (_, column) => (column === 0 ? [10, 10, 30, 36] : [10, 10, 40, 36])),
           { columns: 2, rows: 1 },
-          16,
         ),
       );
       expect(touching).toMatchObject({ reason: "touches-edge", row: 0, column: 1 });
     }),
   );
 
-  it.effect("keeps every frame on one scale and baseline", () =>
+  it.effect("sizes states cut from different images on one scale per pet", () =>
     Effect.gen(function* () {
-      // A tall frame and a short one standing on the same ground line.
-      const frames = yield* processRawGrid(
-        grid(2, 1, 40, (_, column) => (column === 0 ? [10, 4, 30, 36] : [10, 24, 30, 36])),
-        { columns: 2, rows: 1 },
-        16,
+      // The same body drawn at twice the resolution in the second image, and a wider state that
+      // sets the pet's scale.
+      const small = yield* cutFrames(
+        grid(2, 2, 40, () => [10, 10, 30, 36]),
+        { columns: 2, rows: 2 },
       );
-      expect(frames).toHaveLength(2);
-      expect(frames.every((frame) => frame.width === 16 && frame.height === 16)).toBe(true);
-      expect(lowestOpaqueRow(frames[0]!)).toBe(lowestOpaqueRow(frames[1]!));
+      const large = yield* cutFrames(
+        grid(2, 2, 80, () => [20, 20, 60, 72]),
+        { columns: 2, rows: 2 },
+      );
+      const wide = yield* cutFrames(
+        grid(2, 2, 40, () => [2, 10, 38, 36]),
+        { columns: 2, rows: 2 },
+      );
+      const [smallFrames, largeFrames, wideFrames] = layoutStates(
+        [
+          { frames: small, unit: 40 },
+          { frames: large, unit: 80 },
+          { frames: wide, unit: 40 },
+        ],
+        64,
+      );
+      const width = (frame: RgbaImage) => {
+        const columns = Array.from({ length: frame.width }, (_, x) =>
+          Array.from({ length: frame.height }, (_, y) => pixel(frame, x, y)[3]!).some(
+            (alpha) => alpha > 128,
+          ),
+        );
+        return columns.filter(Boolean).length;
+      };
+      expect(width(largeFrames![0]!)).toBe(width(smallFrames![0]!));
+      expect(width(smallFrames![0]!)).toBeLessThan(width(wideFrames![0]!));
+      expect(lowestOpaqueRow(largeFrames![0]!)).toBe(lowestOpaqueRow(smallFrames![0]!));
     }),
   );
 
@@ -136,13 +159,19 @@ describe("PetSheet", () => {
   it.effect("stands every state on one ground line and keeps a hop inside a state", () =>
     Effect.gen(function* () {
       // State 0 drawn low in its cells; state 1 drawn higher, with its third frame mid-hop.
-      const frames = yield* processRawGrid(
+      const cut = yield* cutFrames(
         grid(8, 1, 40, (_, column) =>
           column < 4 ? [12, 16, 28, 36] : column === 6 ? [12, 2, 28, 14] : [12, 8, 28, 20],
         ),
         { columns: 8, rows: 1 },
-        32,
       );
+      const frames = layoutStates(
+        [
+          { frames: cut.slice(0, 4), unit: 1 },
+          { frames: cut.slice(4), unit: 1 },
+        ],
+        32,
+      ).flat();
       const ground = lowestOpaqueRow(frames[0]!);
       expect(frames.map(lowestOpaqueRow)).toEqual([
         ground,

@@ -8,23 +8,34 @@ const PET_HOUSE_STYLE = [
   "No clothing, accessories or props.",
   "Soft key light from the top left, gentle shadows on the body only, no cast shadow on the ground.",
   "Three-quarter front view at eye level. The whole body is in frame in every cell.",
+  "Fur, feathers, fins and whiskers are fully opaque, with no glow, and nothing on the animal is tinted or lit by the background.",
   "Flat pure magenta #FF00FF background filling every cell edge to edge, with no gradient, texture, floor or vignette.",
-  "An exact, even grid of equal cells with no gutters drawn, no borders, no frame lines, no labels and no text.",
-  "The animal has the same size, position and ground line in every cell, and never touches or crosses a cell edge.",
+].join(" ");
+
+/** The 2 x 2 frame grid every generated state is drawn as, and how its frames must move. */
+const PET_MOTION_GRID = [
+  "A square image split into an exact 2 by 2 grid of 4 equal square cells, with no gutters, borders, frame lines, labels or text.",
+  "Frame 1 is top left, frame 2 top right, frame 3 bottom left, frame 4 bottom right.",
+  "The 4 frames are one continuous small motion played 1, 2, 3, 4, 3, 2 as a loop: frame 1 is the rest pose, frames 2 and 3 move step by step, and frame 4 is the furthest point of the motion.",
+  "Neighbouring frames differ only a little: the same pose with small changes such as breathing, a blink, the mouth or beak opening in steps, a tail swaying or the head turning a few degrees. Never a different pose in each frame.",
+  "The animal has the same size, position and facing direction in every frame, and its feet or belly stay on the same ground line, unless the motion is a small hop that rises and comes back down across the frames.",
+  "The animal never touches or crosses a cell edge.",
 ].join(" ");
 
 /** What each base state looks like across its 4 frames. */
 export const PET_STATE_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  idle: "standing or sitting relaxed, breathing gently, a slow blink in one frame",
-  sleeping: "curled up asleep with eyes closed, body rising and falling slightly",
-  greeting: "looking at the viewer and greeting them with a small friendly gesture",
-  thinking: "head tilted, looking up and to the side, thoughtful",
+  idle: "standing or sitting relaxed, breathing gently, eyes closing into a slow blink by the last frame",
+  sleeping: "curled up asleep with eyes closed, body rising with a slow breath",
+  greeting:
+    "looking at the viewer and raising a paw, wing or fin a little higher each frame in a friendly wave",
+  thinking: "tilting the head a little further each frame, looking up and to the side, thoughtful",
   working: "focused and busy, pawing or pecking at something just out of frame below",
-  searching: "sniffing around and looking left and right, curious",
-  talking: "facing the viewer with mouth or beak opening and closing as if chatting",
-  happy: "delighted, bouncing slightly, eyes bright",
-  "needs-you": "looking straight at the viewer, alert and expectant, asking for attention",
-  oops: "startled and a little embarrassed, ears or feathers flattened, stepping back",
+  searching: "sniffing the air and turning the head from the viewer toward one side, curious",
+  talking: "facing the viewer with the mouth or beak opening wider each frame, as if chatting",
+  happy: "delighted, eyes bright, rising in a small hop that peaks in the last frame",
+  "needs-you":
+    "looking straight at the viewer, alert and expectant, leaning in a little more each frame",
+  oops: "startled and a little embarrassed, ears or feathers flattening as it leans back",
 };
 
 const PET_SPECIES_HINTS: Readonly<Record<BotPetSpecies, string>> = {
@@ -41,38 +52,31 @@ const PET_SPECIES_HINTS: Readonly<Record<BotPetSpecies, string>> = {
   other: "Keep the animal's natural posture, movement and anatomy.",
 };
 
-const statesLine = (states: ReadonlyArray<{ readonly id: string; readonly description: string }>) =>
-  states
-    .map(
-      (state, index) =>
-        `Row ${index + 1}: "${state.id}", ${state.description}. Its 4 frames, left to right, are a short loop.`,
-    )
-    .join(" ");
-
 const IMAGE_TOOL_ONLY =
   "Use your image generation tool to make exactly one image. Do not run commands, edit files or use any other tool. Reply only with DONE.";
 
-/** One image of `states.length` rows of 4 frames, for a pet made from the attached photo. */
-export const photoPetRowsPrompt = (input: {
+/** One image of one state's 4 frames, for a pet made from the attached photo. */
+export const photoPetStatePrompt = (input: {
   readonly species: BotPetSpecies;
-  readonly states: ReadonlyArray<{ readonly id: string; readonly description: string }>;
+  readonly state: { readonly id: string; readonly description: string };
   readonly hasStyleReference: boolean;
 }) =>
   [
     IMAGE_TOOL_ONLY,
-    `Draw an animation sprite sheet of the exact animal in the first attached photo: a grid of 4 columns and ${input.states.length} rows.`,
+    "Draw 4 animation frames of the exact animal in the first attached photo.",
     "Keep the same markings, colours, patterns, eye colour and coat as the photo in every frame, so the owner recognises their own pet.",
     input.hasStyleReference
-      ? "The second attached image shows this pet already drawn in the house style; match it exactly in look, scale and lighting."
+      ? "The second attached image shows this pet already drawn in the house style; match it exactly in look, size in the cell, ground line and lighting."
       : "",
     PET_SPECIES_HINTS[input.species],
-    statesLine(input.states),
+    `The motion, "${input.state.id}": ${input.state.description}.`,
+    PET_MOTION_GRID,
     PET_HOUSE_STYLE,
   ]
     .filter(Boolean)
     .join("\n\n");
 
-/** One image of a 2 x 2 grid: 4 frames of a new motion for the pet in the attached sheet. */
+/** One image of 4 frames of a new motion for the pet in the attached sheet. */
 export const learnMotionPrompt = (input: {
   readonly species: BotPetSpecies;
   readonly motion: string;
@@ -80,13 +84,14 @@ export const learnMotionPrompt = (input: {
 }) =>
   [
     IMAGE_TOOL_ONLY,
-    "The first attached image is a sprite sheet of a pet in its house style. Draw that same pet doing a new motion: a grid of 2 columns and 2 rows, 4 frames read left to right, top to bottom, forming a short loop.",
+    "The first attached image is a sprite sheet of a pet in its house style. Draw that same pet doing a new motion in 4 animation frames.",
     `The new motion: ${input.motion}.`,
     "Keep the pet identical to the sheet in look, markings, colours, scale and lighting.",
     input.hasPhoto
       ? "The second attached image is a photo of the real pet; keep its markings and colours."
       : "",
     PET_SPECIES_HINTS[input.species],
+    PET_MOTION_GRID,
     PET_HOUSE_STYLE,
   ]
     .filter(Boolean)
