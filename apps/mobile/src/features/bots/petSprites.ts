@@ -16,7 +16,7 @@ import { useAssetUrlState } from "../../state/assets";
 import { botPetEnvironment } from "../../state/bots";
 
 // The web app serves these sheets; Metro bundles the same files, so the art lives in one place.
-const BUILT_IN_SHEETS: Readonly<Record<BuiltInBotPetId, ImageRequireSource>> = {
+export const BUILT_IN_SHEETS: Readonly<Record<BuiltInBotPetId, ImageRequireSource>> = {
   cat: require("../../../../web/public/bots/pets/cat.png"),
   dog: require("../../../../web/public/bots/pets/dog.png"),
   "guinea-pig": require("../../../../web/public/bots/pets/guinea-pig.png"),

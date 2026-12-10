@@ -1,0 +1,6 @@
+<resources>
+    <string name="t3_bots_widget_label">봇</string>
+    <string name="t3_bots_widget_description">내 봇과 새 메시지</string>
+    <string name="t3_bots_widget_empty">아직 봇이 없습니다</string>
+    <string name="t3_bots_widget_create">봇 만들기</string>
+</resources>

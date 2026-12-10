@@ -1,0 +1,7 @@
+<resources>
+    <color name="t3_bots_widget_surface">#171717</color>
+    <color name="t3_bots_widget_text">#FAFAFA</color>
+    <color name="t3_bots_widget_muted">#262626</color>
+    <color name="t3_bots_widget_accent">#346BF1</color>
+    <color name="t3_bots_widget_on_accent">#FFFFFF</color>
+</resources>

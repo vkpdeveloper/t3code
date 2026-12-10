@@ -44,7 +44,10 @@ import type { MessageResolver } from "../../i18n/messages";
 import { useWorkspaceState } from "../../state/workspace";
 
 import type { HomeProjectScope } from "../home/homeThreadList";
-import { useIncomingShare } from "../sharing/IncomingShareProvider";
+import { importIncomingShareIntoThread, useIncomingShare } from "../sharing/IncomingShareProvider";
+import { ShareBotDestinations, useShareBots } from "../sharing/ShareBotDestinations";
+import { useOpenBotThread } from "../bots/botRoutes";
+import type { EnvironmentBot } from "../../state/bots";
 import { useNewTaskFlow, useNewTaskProjectScopes } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
@@ -372,6 +375,37 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   }, [incomingShare, isFocused, reservedDestinationProject, selectDetail]);
 
   const isAndroid = Platform.OS === "android";
+  const openBotThread = useOpenBotThread();
+  const [isSharingToBot, setIsSharingToBot] = useState(false);
+  const allShareBots = useShareBots();
+  const shareBots = incomingShare && reservedDestinationProject === null ? allShareBots : [];
+
+  async function shareToBot(entry: EnvironmentBot): Promise<void> {
+    if (!incomingShare || isSharingToBot) return;
+    cancelPendingScratch();
+    setIsSharingToBot(true);
+    const ref = { environmentId: entry.environmentId, threadId: entry.bot.threadId };
+    try {
+      await importIncomingShareIntoThread(incomingShare.id, ref);
+    } catch (error) {
+      setIsSharingToBot(false);
+      Dialog.alert(
+        gt`Could not import shared content`,
+        errorDisplayMessage(error, m) ?? gt`The shared content could not be saved.`,
+      );
+      return;
+    }
+    openBotThread(ref);
+  }
+
+  const botCard =
+    shareBots.length > 0 ? (
+      <ShareBotDestinations
+        bots={shareBots}
+        disabled={isSharingToBot}
+        onChoose={(entry) => void shareToBot(entry)}
+      />
+    ) : null;
   const scratchCard =
     scratchOption !== null && listScopes.length > 0 ? (
       Platform.OS === "android" ? (
@@ -436,7 +470,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     paddingTop: isAndroid ? 16 : 8,
   };
   const sectionGap = isAndroid ? 8 : 12;
-  const rowsDisabled = reservedDestinationProject !== null;
+  const rowsDisabled = reservedDestinationProject !== null || isSharingToBot;
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
@@ -469,7 +503,12 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             className="flex-1"
             contentContainerStyle={contentPadding}
             ListHeaderComponent={
-              scratchCard ? <View style={{ marginBottom: sectionGap }}>{scratchCard}</View> : null
+              botCard || scratchCard ? (
+                <View style={{ marginBottom: sectionGap, gap: sectionGap }}>
+                  {botCard}
+                  {scratchCard}
+                </View>
+              ) : null
             }
             renderItem={({ item: scope, index }) => (
               <ProjectScopeRow
@@ -499,6 +538,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               ...(isAndroid ? { flexGrow: 1, justifyContent: "center" as const } : {}),
             }}
           >
+            {botCard}
             {scratchCard}
             {listScopes.length === 0 ? (
               <View

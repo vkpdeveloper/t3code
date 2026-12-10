@@ -83,7 +83,14 @@ Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived ag
 
 In the mobile app, your bots sit in a strip at the top of the thread list, and their threads leave the list. **New** at the end of the strip makes one. Tap a pet to open its chat, or long-press it for a quick look with **Pause**, **Mute**, and **Open**. Tap the pet in a bot's chat for its profile: its memory, files, activity, sessions and subagents, routines, secrets, and settings. When a bot has its own page, **Page** on its profile and the window button in its chat open it, and a button on the page wakes the bot as it does on web. A thread a bot started shows the bot's pet before its title.
 
-Phone notifications for a bot use its name: a run it made on its own notifies only when it replies, with the start of its message. Muting a bot silences these too, and a bot that needs you notifies as any thread does.
+Phone notifications for a bot use its name and the start of its message. A run it made on its own notifies only when it replies. Muting a bot silences these too, and a bot that needs you notifies as any thread does.
+
+On Android:
+
+- **Notifications** arrive on their own **Bots** channel as a conversation with the bot's pet, so you can give them their own sound in the system settings.
+- **Reply** on a notification answers the bot without opening the app. If its machine cannot be reached, the notification says **Not sent yet** and the reply goes out the next time T3 Code connects. If the reply is refused, the notification says **Couldn't send** and your text waits in the bot's chat.
+- **Share** text, links, images, or files to T3 Code and your bots are listed above your projects. Pick one to open its chat with what you shared ready to send.
+- **The Bots widget** on your home screen shows your bots and their new messages as of the last time T3 Code was open. Tap a pet to open its chat.
 
 ### Group threads by project (beta)
 

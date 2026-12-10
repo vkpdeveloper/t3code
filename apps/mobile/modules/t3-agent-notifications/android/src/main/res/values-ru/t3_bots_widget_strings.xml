@@ -1,0 +1,6 @@
+<resources>
+    <string name="t3_bots_widget_label">Боты</string>
+    <string name="t3_bots_widget_description">Ваши боты и их новые сообщения</string>
+    <string name="t3_bots_widget_empty">Ботов пока нет</string>
+    <string name="t3_bots_widget_create">Создать бота</string>
+</resources>

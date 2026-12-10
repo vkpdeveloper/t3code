@@ -14131,5 +14131,10 @@
   "d8808841842a9f69": "Gestionó una sesión",
   "f4f5cf723bb8c421": "No se pudo crear el bot",
   "ece16457b869be9c": "No se pudo iniciar el creador de bots",
-  "32104f6bd1782675": "No se pudo guardar el bot"
+  "32104f6bd1782675": "No se pudo guardar el bot",
+  "b8a88e6340c7cc79": "Responder",
+  "1bf895212b86c680": "Aún no enviado",
+  "ba431ef94fb039b2": "No se pudo enviar",
+  "7548c32017003410": "Aún no hay bots",
+  "3888550b6f06a08c": "Crear un bot"
 }

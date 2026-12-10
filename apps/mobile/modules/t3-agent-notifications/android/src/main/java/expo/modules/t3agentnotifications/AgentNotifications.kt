@@ -90,6 +90,7 @@ object AgentNotifications {
     manager.activeNotifications.filter {
       it.tag == ACTIVITY_TAG || it.tag == ALERT_TAG ||
         it.tag?.startsWith(ALERT_THREAD_TAG) == true ||
+        it.tag?.startsWith(Bots.TAG) == true ||
         it.tag?.startsWith("$ALERT_TAG-summary:") == true
     }
       .forEach { manager.cancel(it.tag, it.id) }
@@ -210,29 +211,38 @@ object AgentNotifications {
       val visibleThread = threadOnScreen
       val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
       val current = advanceThreadAlert(prefs, data)
-      if (!onScreen && current) {
-        postAlert(context, scheme, data, alertId)
-      }
+      val channel = if (!onScreen && current) postAlert(context, scheme, data, alertId) else null
       prefs.edit().remove("seenAlerts").putString(
         "seenAlertsOrdered",
         (seen.takeLast(63) + alertId).joinToString("\n")
       ).apply()
       // Android drops posts to a blocked channel, so that alert shows nothing.
-      return !onScreen && current && (
-        Build.VERSION.SDK_INT < 26 ||
-          manager(context).getNotificationChannel(ALERT_CHANNEL)?.importance !=
+      return when (channel) {
+        null -> false
+        Bots.CHANNEL -> Bots.channelEnabled(context)
+        else -> Build.VERSION.SDK_INT < 26 ||
+          manager(context).getNotificationChannel(channel)?.importance !=
           NotificationManager.IMPORTANCE_NONE
-        )
+      }
     }
     return false
   }
 
+  /** The channel the alert went to, or null when a muted bot's message stays off the phone. */
   private fun postAlert(
     context: Context,
     scheme: String,
     data: Map<String, String>,
     alertId: String
-  ) {
+  ): String? {
+    // A bot's thread is its conversation, posted under its name and pet on its own channel.
+    val bot = data["alert_group"]?.takeIf { it.isNotBlank() }
+      ?.let { Bots.forPath(context, data["alert_path"]) }
+    if (bot != null) {
+      val at = data["updated_at"]?.toLongOrNull() ?: System.currentTimeMillis()
+      val body = data["alert_body"].orEmpty().take(608)
+      return if (Bots.postAlert(context, bot, body, at)) Bots.CHANNEL else null
+    }
     val title = data["alert_title"].orEmpty().take(120)
     // Grouped alerts list up to five 120-character thread titles.
     val body = data["alert_body"].orEmpty().take(608)
@@ -253,6 +263,7 @@ object AgentNotifications {
       .build()
     manager(context).notify(tag, id, notification)
     postGroupSummary(context, scheme, group, data)
+    return ALERT_CHANNEL
   }
 
   // updated_at is when the relay read the thread's current state, so unlike the turn's own

@@ -13916,5 +13916,10 @@
   "d8808841842a9f69": "Managed a session",
   "f4f5cf723bb8c421": "Could not create the bot",
   "ece16457b869be9c": "Could not start the bot maker",
-  "32104f6bd1782675": "Could not save the bot"
+  "32104f6bd1782675": "Could not save the bot",
+  "b8a88e6340c7cc79": "Reply",
+  "1bf895212b86c680": "Not sent yet",
+  "ba431ef94fb039b2": "Couldn't send",
+  "7548c32017003410": "No bots yet",
+  "3888550b6f06a08c": "Create a bot"
 }

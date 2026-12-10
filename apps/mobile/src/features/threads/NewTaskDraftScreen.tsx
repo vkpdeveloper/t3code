@@ -81,6 +81,7 @@ import {
   useRemoteEnvironmentRuntime,
 } from "../../state/use-remote-environment-registry";
 import { useNewTaskFlow } from "./new-task-flow-provider";
+import { useShareBots } from "../sharing/ShareBotDestinations";
 import {
   nextEnvironmentId,
   useHardwareKeyboardCommand,
@@ -246,6 +247,7 @@ export function NewTaskDraftScreen(props: {
   const [chrome] = useState(createDraftChrome);
   const projects = useProjects();
   const flow = useNewTaskFlow();
+  const hasShareBots = useShareBots().length > 0;
   const navigation = useNavigation();
   const isFocused = useIsFocusedOnReturn();
   const goBack = useWorkspaceBackNavigation();
@@ -585,6 +587,8 @@ export function NewTaskDraftScreen(props: {
         pickerClosed: initialPickerRef.current === "open" && isFocused,
         useLastProject: saved?.useLastProjectForNewThreads,
         lastProject: saved?.lastThreadProject,
+        // Only for the first picker: closing it falls back to choosing a project as before.
+        botsCanTakeShare: hasShareBots && initialPickerRef.current === null,
       },
     );
     if (selection.kind === "preserve") {
@@ -605,9 +609,12 @@ export function NewTaskDraftScreen(props: {
       return;
     }
     initialPickerRef.current = "open";
-    navigation.dispatch(CommonActions.navigate("NewTaskProject"));
+    navigation.dispatch(
+      CommonActions.navigate("NewTaskProject", { incomingShareId: props.incomingShareId }),
+    );
   }, [
     goBack,
+    hasShareBots,
     isFocused,
     projectScopes,
     projects,

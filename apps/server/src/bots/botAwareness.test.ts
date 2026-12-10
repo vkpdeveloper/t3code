@@ -42,6 +42,14 @@ describe("botAwarenessState", () => {
     });
   });
 
+  it("a reply to the user's own message alerts with the start of the reply", () => {
+    expect(alert(botAwarenessState(state("completed"), bot({ unattended: undefined })))).toEqual({
+      title: "Scout",
+      body: "Done: The build is green again.",
+      deepLink: "/env-1/thread-bot",
+    });
+  });
+
   it.each([
     ["a quiet run", bot({ unattended: "stayed_quiet" })],
     ["a failed run", bot({ unattended: "failed" })],

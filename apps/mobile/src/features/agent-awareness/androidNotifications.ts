@@ -15,7 +15,15 @@ interface AndroidAgentNotifications {
   isBackgroundConnectionRunning?(): boolean;
   isIgnoringBatteryOptimizations?(): boolean;
   requestIgnoreBatteryOptimizations?(): boolean;
+  publishBots?(json: string): Promise<void>;
+  hasBotPetStill?(key: string): boolean;
+  cacheBotPetStill?(key: string, sheetUri: string, column: number, row: number): Promise<boolean>;
+  pendingBotReplies?(): string;
+  botReplyQueued?(id: string): void;
+  botReplyStatus?(path: string, status: AndroidBotReplyStatus): void;
 }
+
+export type AndroidBotReplyStatus = "sent" | "queued" | "failed";
 
 const native =
   Platform.OS === "android"
@@ -103,4 +111,46 @@ export function isAndroidIgnoringBatteryOptimizations(): boolean {
 /** Opens Android's prompt to exempt the app from battery optimization, or the list where it can be. */
 export function requestAndroidIgnoreBatteryOptimizations(): boolean {
   return native?.requestIgnoreBatteryOptimizations?.() ?? false;
+}
+
+/** Builds that predate bot notifications lack these native methods. */
+export function supportsAndroidBots(): boolean {
+  return typeof native?.publishBots === "function";
+}
+
+/** Hands the bot list to native code, which reads it for pushes, replies and the Bots widget. */
+export function publishAndroidBots(published: {
+  readonly bots: ReadonlyArray<unknown>;
+  readonly copy: Readonly<Record<string, string>>;
+}): Promise<void> {
+  return (
+    native?.publishBots?.(JSON.stringify({ ...published, scheme: appScheme() })) ??
+    Promise.resolve()
+  );
+}
+
+export function hasAndroidBotPetStill(key: string): boolean {
+  return native?.hasBotPetStill?.(key) ?? false;
+}
+
+/** Crops the sheet cell at `column`, `row` into the still frame saved under `key`. */
+export function cacheAndroidBotPetStill(
+  key: string,
+  sheetUri: string,
+  cell: { readonly column: number; readonly row: number },
+): Promise<boolean> {
+  return native?.cacheBotPetStill?.(key, sheetUri, cell.column, cell.row) ?? Promise.resolve(false);
+}
+
+/** Replies typed into bot notifications that JS has not queued yet, as a JSON array. */
+export function pendingAndroidBotReplies(): string {
+  return native?.pendingBotReplies?.() ?? "[]";
+}
+
+export function markAndroidBotReplyQueued(id: string): void {
+  native?.botReplyQueued?.(id);
+}
+
+export function showAndroidBotReplyStatus(path: string, status: AndroidBotReplyStatus): void {
+  native?.botReplyStatus?.(path, status);
 }
