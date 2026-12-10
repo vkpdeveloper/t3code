@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolveBotPetSheets } from "@t3tools/client-runtime/bots";
 import {
+  botPetFit,
   BotPetId,
+  type BotPetFit,
   type BotPetListResult,
   type BotPetSpecies,
   type BuiltInBotPetId,
@@ -53,6 +55,8 @@ export interface BotPetSprite {
   readonly overlay: BotPetSheet | null;
   /** Motions it learned, which it can play. */
   readonly learned: ReadonlyArray<string>;
+  /** How to draw it in a square avatar, the same for every state. */
+  readonly fit: BotPetFit;
 }
 
 const NO_PET_LIST = Atom.make(AsyncResult.initial<BotPetListResult>()).pipe(
@@ -93,6 +97,7 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
       base: { source: ownSource, states: sheets.states },
       overlay: null,
       learned: sheets.learned,
+      fit: botPetFit(null),
     };
   }
   return {
@@ -102,5 +107,6 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     base: { source: BUILT_IN_SHEETS[sheets.builtIn], states: sheets.states },
     overlay: sheets.overlay === null ? null : { source: ownSource, states: sheets.overlay.states },
     learned: sheets.learned,
+    fit: botPetFit(sheets.builtIn),
   };
 }

@@ -1,5 +1,10 @@
 import { BOT_PET_MOVING_STATES, BOT_PET_ONE_SHOT_STATES } from "@t3tools/client-runtime/bots";
-import { BOT_PET_COLUMNS, BOT_PET_FRAMES_PER_STATE, locateBotPetState } from "@t3tools/contracts";
+import {
+  BOT_PET_COLUMNS,
+  BOT_PET_FRAMES_PER_STATE,
+  botPetStateLoop,
+  locateBotPetState,
+} from "@t3tools/contracts";
 import { Image } from "expo-image";
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -23,10 +28,10 @@ function petStateFrame(pet: BotPetSprite, state: string) {
 }
 
 /**
- * One cell of a pet's sheet. A busy state loops, a moment like "happy" plays once and rests on
- * its first frame, and anything else is a still frame. `motion="still"` (off screen, a blurred
- * screen, the app in the background) holds every pet still, so a resting pet costs nothing.
- * `loop` plays the state over and over, for a reaction or a tap; `replayKey` replays a one-shot.
+ * One cell of a pet's sheet in a `size` square, placed by the pet's fit. A busy state or `loop`
+ * plays its frames forward and back (straight round for a true cycle), a moment like "happy"
+ * plays once, anything else holds still. `motion="still"` holds every pet still; `replayKey`
+ * replays a one-shot.
  */
 export function BotPetAvatar(props: {
   readonly pet: BotPetSprite;
@@ -69,20 +74,30 @@ export function BotPetAvatar(props: {
   }, [playKey, playback, playing, startTick]);
 
   const size = props.size;
+  const fit = props.pet.fit;
+  // Whole points for the drawn cell keep every frame edge on a pixel boundary.
+  const cell = Math.round(size * fit.cell);
   const column = frame?.column ?? 0;
   const row = frame?.row ?? 0;
+  // 0 1 2 3 2 1 for a motion that ends away from where it starts; 0 1 2 3 for a true cycle.
+  const loopLength =
+    botPetStateLoop(props.pet.id, props.state) === "cycle"
+      ? BOT_PET_FRAMES_PER_STATE
+      : 2 * BOT_PET_FRAMES_PER_STATE - 2;
   const animatedStyle = useAnimatedStyle(() => {
     const elapsed = petTick.get() - startTick.get();
     const mode = playing.get();
+    const looped = ((elapsed % loopLength) + loopLength) % loopLength;
     const step =
       mode === "loop"
-        ? ((elapsed % BOT_PET_FRAMES_PER_STATE) + BOT_PET_FRAMES_PER_STATE) %
-          BOT_PET_FRAMES_PER_STATE
+        ? looped < BOT_PET_FRAMES_PER_STATE
+          ? looped
+          : loopLength - looped
         : mode === "once" && elapsed >= 0 && elapsed < BOT_PET_FRAMES_PER_STATE
           ? elapsed
           : 0;
     return {
-      transform: [{ translateX: -(column + step) * size }, { translateY: -row * size }],
+      transform: [{ translateX: -(column + step) * cell }, { translateY: -row * cell }],
     };
   });
 
@@ -90,26 +105,37 @@ export function BotPetAvatar(props: {
     return <View accessible={false} style={{ width: size, height: size }} />;
   }
   const sheetSize = {
-    width: BOT_PET_COLUMNS * size,
-    height: Math.ceil(frame.sheet.states.length / 2) * size,
+    width: BOT_PET_COLUMNS * cell,
+    height: Math.ceil(frame.sheet.states.length / 2) * cell,
   };
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, overflow: "hidden" }}
+      style={{ width: size, height: size }}
     >
-      <Animated.View style={[sheetSize, animatedStyle]}>
-        <Image
-          source={frame.source}
-          // One decode at the sheet's own size, shared by every avatar of the pet.
-          allowDownscaling={false}
-          cachePolicy="memory-disk"
-          contentFit="fill"
-          transition={null}
-          style={sheetSize}
-        />
-      </Animated.View>
+      <View
+        style={{
+          position: "absolute",
+          left: Math.round(fit.left * size),
+          top: Math.round(fit.top * size),
+          width: cell,
+          height: cell,
+          overflow: "hidden",
+        }}
+      >
+        <Animated.View style={[sheetSize, animatedStyle]}>
+          <Image
+            source={frame.source}
+            // One decode at the sheet's own size, shared by every avatar of the pet.
+            allowDownscaling={false}
+            cachePolicy="memory-disk"
+            contentFit="fill"
+            transition={null}
+            style={sheetSize}
+          />
+        </Animated.View>
+      </View>
     </View>
   );
 }

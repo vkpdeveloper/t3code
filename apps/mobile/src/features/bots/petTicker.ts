@@ -1,7 +1,7 @@
+import { BOT_PET_FRAME_MS } from "@t3tools/contracts";
 import { makeMutable } from "react-native-reanimated";
 
-/** About 7 frames a second: a 4-frame loop takes just over half a second. */
-export const PET_FRAME_MS = 140;
+export const PET_FRAME_MS = BOT_PET_FRAME_MS;
 
 /**
  * One clock for every moving pet. Each tick is one write to a shared value, which only the
