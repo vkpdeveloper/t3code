@@ -80,6 +80,7 @@ import { parseActiveThreadPath, type HardwareKeyboardCommand } from "./hardwareK
 import { threadJumpIndex } from "./threadKeyboardShortcuts";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { openSettings } from "../settings/settings-navigation";
+import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
@@ -239,6 +240,7 @@ export function CommandPalette(props: {
   const navigation = useNavigation();
   const gt = useGT();
   const selectTab = useSelectWorkspaceTab();
+  const machinesTabShown = useEnabledNavigationTabs().includes("machines");
   const { themeVariables } = useAppearancePreferences();
   const selectDetail = useSelectWorkspaceDetail();
   const runCommand = props.onCommand;
@@ -393,6 +395,15 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsArchive"),
       },
     ];
+    if (machinesTabShown) {
+      actions.push({
+        key: "machines",
+        kind: "action",
+        title: gt({ context: "command, opens the list of the user's computers" })`Machines`,
+        searchTerms: ["computers", "servers", "cpu", "memory", "ssh"],
+        run: () => selectTab("machines"),
+      });
+    }
     if (canTriage) {
       const triageEnvironmentLabel = savedConnectionsById[triageEnvironmentId]?.environmentLabel;
       actions.push({
@@ -550,6 +561,7 @@ export function CommandPalette(props: {
     return [...actions, ...projectItems, ...threadItems];
   }, [
     selectTab,
+    machinesTabShown,
     activeThread,
     activeThreadRef,
     environments.length,

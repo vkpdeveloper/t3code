@@ -262,6 +262,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
   [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
   [WS_METHODS.subscribeMachines]: AuthOrchestrationReadScope,
+  [WS_METHODS.subscribeLinkedMachines]: AuthOrchestrationReadScope,
   // Adding a machine runs commands on it over SSH and stores it in settings.
   [WS_METHODS.machinesAdd]: AuthSettingsWriteScope,
   [WS_METHODS.machinesRemove]: AuthSettingsWriteScope,

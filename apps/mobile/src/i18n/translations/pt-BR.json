@@ -14183,7 +14183,76 @@
     [
       "count",
       "plural",
-      { "one": ["Pulada ", ["count"], " vez"], "other": ["Pulada ", ["count"], " vezes"] }
+      {
+        "one": ["Pulada ", ["count"], " vez"],
+        "other": ["Pulada ", ["count"], " vezes"]
+      }
     ]
-  ]
+  ],
+  "1c3cd71fb56f3db8": "Máquina",
+  "054db5c3ef309e37": "Máquinas",
+  "d6b4f0f56a05d486": "Máquina não encontrada",
+  "79c8b9a324da9a80": "Ela pode ter sido removida ou o ambiente dela não está conectado.",
+  "08d6ab629f2cffa6": ["T3 Code ", ["version"]],
+  "8f5de263a926dc6d": ["Agente ", ["version"]],
+  "f477d9ba1d82bca1": ["Kernel ", ["version"]],
+  "0462710704f77d56": "Sistema",
+  "4629f99a86521394": "Tempo ligado",
+  "50f31841255def82": "Por meio de",
+  "1e9d9759f9b22c71": "Latência",
+  "76b9848c94b3f72c": [["milliseconds"], " ms"],
+  "f90ec78659bf0c6a": "Tailscale",
+  "f636a06002e8be68": "Direta",
+  "9e5b9ffb9b2bcbc2": "Retransmitida",
+  "b0fbcc2b77f3fe55": ["Retransmitida via ", ["region"]],
+  "721d311884d7a61e": "Atualizações",
+  "8c3256af7b73b2bb": [["count"], " disponíveis"],
+  "43fcfd1dcb02d09d": "Versões",
+  "f40ded1adf2f3f4d": "Carga",
+  "a249c54a2e2de3b4": "CPU",
+  "42b4fdba7b68d2d6": [["count"], " núcleos"],
+  "f8178632497d809c": [["percent"], "% de ", ["count"], " núcleos"],
+  "74e11fa4858279e7": "Memória",
+  "cdadc8b42abec02c": "Swap",
+  "c1e6a54d9e276a8f": [["size"], " livres de ", ["total"]],
+  "10c52f5cc632fdff": "Temperatura",
+  "cbc4d101ff58fd25": [["degrees"], " °C, deixando a CPU lenta"],
+  "632be467bf55be64": "Bateria",
+  "7ef53019ac6e7fec": [["percent"], "%, carregando"],
+  "c7d75b8c71771cfe": "Última hora",
+  "3a5e07e02808ac19": "Mais CPU",
+  "5007229c22d0bdbf": "Mais memória",
+  "6551928718db3001": ["Build do Cargo em ", ["name"]],
+  "5bb9ed594e165123": "Registro do Cargo",
+  "846d65b7edc5677a": "Serviços",
+  "976608f077d0449e": "Contêineres",
+  "60c7507efe7b9156": "Servidores de desenvolvimento",
+  "7cb91642672e85c2": [["unique"], " de ", ["total"]],
+  "e4e7c77a17ee9503": "Caches",
+  "8fd19150eaa4044e": [
+    "Pico ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
+  "385e47040650549a": [
+    "Alterado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a6e2268bde35356f": "Máquinas",
+  "9f9b3a28eac1a343": "Conecte um ambiente para ver suas máquinas.",
+  "4a597557f4e2eb2c": ["CPU ", ["percent"], "%"],
+  "f5e79b4ac5f28b27": ["RAM ", ["percent"], "%"],
+  "6b1c54bfcb3a44d3": ["Ligado há ", ["duration"]],
+  "b700919b0b439148": "Online",
+  "a0855be34702f2e9": "Instalando o agente da máquina…",
+  "2bf4a47937791d44": "Sem suporte",
+  "e3ba80eba92900e8": ["via ", ["name"]],
+  "52f05c5e935d5a6e": "Máquinas"
 }

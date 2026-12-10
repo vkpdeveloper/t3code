@@ -379,6 +379,7 @@ import { MachineHostConfig } from "./machineHosts.ts";
 import {
   MachineAgentError,
   MachinesActionInput,
+  LinkedMachinesStreamEvent,
   MachinesAddInput,
   MachinesRefreshInput,
   MachinesRemoveInput,
@@ -849,6 +850,7 @@ export const WS_METHODS = {
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
   subscribeMachines: "subscribeMachines",
+  subscribeLinkedMachines: "subscribeLinkedMachines",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
@@ -2377,6 +2379,13 @@ const WsSubscribeMachinesRpc = Rpc.make(WS_METHODS.subscribeMachines, {
   stream: true,
 });
 
+const WsSubscribeLinkedMachinesRpc = Rpc.make(WS_METHODS.subscribeLinkedMachines, {
+  payload: Schema.Struct({}),
+  success: LinkedMachinesStreamEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsMachinesAddRpc = Rpc.make(WS_METHODS.machinesAdd, {
   payload: MachinesAddInput,
   success: MachineHostConfig,
@@ -3149,6 +3158,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDeviceActionRpc,
   WsSubscribeDeviceStateRpc,
   WsSubscribeMachinesRpc,
+  WsSubscribeLinkedMachinesRpc,
   WsMachinesAddRpc,
   WsMachinesRemoveRpc,
   WsMachinesRefreshRpc,

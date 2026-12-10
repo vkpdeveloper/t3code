@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  NonNegativeInt,
+  PositiveInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { MachineHostConfig, MachineHostId } from "./machineHosts.ts";
 import { HostDiskSnapshot, HostPressure } from "./resourceTelemetry.ts";
 
@@ -246,6 +252,8 @@ export const MachineCard = Schema.Struct({
   id: TrimmedNonEmptyString,
   kind: Schema.Literals(["local", "ssh"]),
   label: TrimmedNonEmptyString,
+  /** The machine's own hostname, which tells the same machine apart across servers. Absent from older servers. */
+  hostname: Schema.optionalKey(Schema.NullOr(Schema.String)),
   status: MachineCardStatus,
   /** Why the card is offline or unsupported. */
   error: Schema.NullOr(Schema.String),
@@ -294,6 +302,32 @@ export const MachinesStreamEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("removed"), id: TrimmedNonEmptyString }),
 ]);
 export type MachinesStreamEvent = typeof MachinesStreamEvent.Type;
+
+/**
+ * Machines of the environments this server is linked to, relayed read-only so a client sees them
+ * without its own connection to each. A server relays only its links' own cards, never theirs.
+ */
+export const LinkedMachinesStreamEvent = Schema.Union([
+  /** Every link relayed, replacing the last list. */
+  Schema.Struct({
+    type: Schema.Literal("links"),
+    links: Schema.Array(
+      Schema.Struct({ environmentId: EnvironmentId, label: TrimmedNonEmptyString }),
+    ),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("machines"),
+    environmentId: EnvironmentId,
+    event: MachinesStreamEvent,
+  }),
+  /** The link stopped answering; its last cards no longer hold. */
+  Schema.Struct({
+    type: Schema.Literal("unreachable"),
+    environmentId: EnvironmentId,
+    message: Schema.String,
+  }),
+]);
+export type LinkedMachinesStreamEvent = typeof LinkedMachinesStreamEvent.Type;
 
 export const MachinesAddInput = Schema.Struct({
   target: MachineHostConfig.fields.target,

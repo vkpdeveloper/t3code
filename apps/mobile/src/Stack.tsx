@@ -123,6 +123,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   AddProject: msg("Add project"),
   ThreadFiles: msg("Files"),
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
+  Machine: msg({ context: "page title for one computer" })`Machine`,
   SettingsLegal: msg("Legal"),
   ConnectOnboarding: msg`Set up ${{ product: "T3 Connect" }}`,
   Connections: msg("Environments"),
@@ -1125,6 +1126,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
         ).WorkflowRunRouteScreen;
       },
       linking: { path: "workflows/:environmentId/:runId" },
+      options: pageRoute(),
+    }),
+    Machine: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/machines/MachineRouteScreen") as typeof import("./features/machines/MachineRouteScreen")
+        ).MachineRouteScreen;
+      },
+      linking: { path: "machines/:machineKey" },
       options: pageRoute(),
     }),
     WorkflowStep: createNativeStackScreen({

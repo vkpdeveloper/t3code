@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { MachineEntry } from "@t3tools/client-runtime/state/machines";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   AuthSettingsWriteScope,
@@ -30,7 +31,7 @@ import {
 import {
   machinesEnvironment,
   useEnvironmentMachineCards,
-  useOnlineSshMachineCount,
+  useMachineEntries,
 } from "../../state/machines";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
@@ -85,11 +86,23 @@ export function MachinesPage() {
         Number(isConnected(right)) - Number(isConnected(left)) ||
         left.label.localeCompare(right.label),
     );
-  const connected = machines.filter(isConnected);
-  const onlineSsh = useOnlineSshMachineCount(
-    documentVisible ? connected.map((environment) => environment.environmentId) : [],
+  const entries = useMachineEntries(
+    machines.map((environment) => ({
+      environmentId: environment.environmentId,
+      label: environment.label,
+      connected: isConnected(environment),
+    })),
+    documentVisible,
   );
-  const online = connected.length + onlineSsh;
+  // Environments this client reaches have their own cards; the rest come through their servers.
+  const listed = new Set(entries.map((entry) => entry.key));
+  const direct = machines.filter((environment) =>
+    listed.has(`environment:${environment.environmentId}`),
+  );
+  const reported = entries.filter((entry) => entry.kind === "ssh" || entry.via !== null);
+  const online =
+    direct.filter(isConnected).length +
+    reported.filter((entry) => entry.card?.status === "online").length;
   const [addingSsh, setAddingSsh] = useState(false);
   const primary = machines.find((environment) => environment.environmentId === primaryId);
   // SSH machines belong to the server this app runs with.
@@ -149,14 +162,17 @@ export function MachinesPage() {
               </p>
             ) : (
               <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {machines.map((environment) => (
-                  <EnvironmentMachineCards
+                {direct.map((environment) => (
+                  <EnvironmentMachineCard
                     key={environment.environmentId}
                     environment={environment}
                     isThisComputer={environment.environmentId === primaryId}
                     machineKind={machineById.get(environment.environmentId) ?? "server"}
                     live={documentVisible}
                   />
+                ))}
+                {reported.map((entry) => (
+                  <ReportedMachineCard key={entry.key} entry={entry} />
                 ))}
               </ul>
             )}
@@ -167,8 +183,7 @@ export function MachinesPage() {
   );
 }
 
-/** The environment's own card, then the SSH machines its server reports on. */
-function EnvironmentMachineCards(props: {
+function EnvironmentMachineCard(props: {
   readonly environment: EnvironmentPresentation;
   readonly isThisComputer: boolean;
   readonly machineKind: EnvironmentMachineKind;
@@ -181,23 +196,11 @@ function EnvironmentMachineCards(props: {
   );
   const local = agents?.cards.find((card) => card.id === LOCAL_MACHINE_CARD_ID) ?? null;
   return (
-    <>
-      <MachineCard
-        {...props}
-        agent={local?.status === "online" && local.snapshot !== null ? local : null}
-        history={agents?.history[LOCAL_MACHINE_CARD_ID] ?? []}
-      />
-      {agents?.cards
-        .filter((card) => card.kind === "ssh")
-        .map((card) => (
-          <SshMachineCard
-            key={card.id}
-            environmentId={environmentId}
-            card={card}
-            history={agents.history[card.id] ?? []}
-          />
-        ))}
-    </>
+    <MachineCard
+      {...props}
+      agent={local?.status === "online" && local.snapshot !== null ? local : null}
+      history={agents?.history[LOCAL_MACHINE_CARD_ID] ?? []}
+    />
   );
 }
 
@@ -402,30 +405,36 @@ const AGENT_DOT_PHASE = {
   unsupported: "unsupported",
 } as const;
 
-/** A machine without T3 Code that the environment's server reaches over SSH. */
-function SshMachineCard({
-  environmentId,
-  card,
-  history,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly card: AgentCard;
-  readonly history: ReadonlyArray<MachineHistoryPoint>;
-}) {
+/**
+ * A machine a connected environment's server reports: one it reaches over SSH, or an environment
+ * it is linked to. Relayed machines are read-only here, since their actions belong to that server.
+ */
+function ReportedMachineCard({ entry }: { readonly entry: MachineEntry }) {
   const gt = useGT();
+  const { environmentId, card, history, via } = entry;
   const [removing, setRemoving] = useState(false);
   const [showingDetails, setShowingDetails] = useState(false);
-  const canRemove = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const owned = entry.kind === "ssh" && via === null;
+  const canRemove = useEnvironmentScope(environmentId, AuthSettingsWriteScope) && owned;
   const remove = useAtomCommand(machinesEnvironment.remove);
-  const snapshot = card.status === "online" ? card.snapshot : null;
+  const snapshot = card?.status === "online" ? card.snapshot : null;
+  const showDetails = owned && snapshot !== null;
+  const status =
+    card === null ? (
+      (entry.error ?? gt`Offline`)
+    ) : snapshot === null ? (
+      <MachineAgentStatus card={card} />
+    ) : null;
   const details =
-    snapshot === null
+    card === null || snapshot === null
       ? []
       : [
+          entry.kind === "ssh" ? gt`SSH` : null,
           card.osName,
           gt`Up ${{ duration: formatElapsedDurationLabel(new Date(snapshot.sampledAt - snapshot.uptimeSeconds * 1000).toISOString(), snapshot.sampledAt) }}`,
           card.latencyMs === null ? null : gt`${{ latency: card.latencyMs }} ms`,
         ].filter((detail) => detail !== null);
+  const viaLabel = via === null ? null : gt`via ${{ name: via.label }}`;
 
   return (
     <li className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-4 shadow-xs/5">
@@ -435,21 +444,26 @@ function SshMachineCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-sm font-medium">{card.label}</h2>
+            <h2 className="truncate text-sm font-medium">{entry.label}</h2>
             <ConnectionStatusDot
-              dotClassName={connectionPhaseDotClassName(AGENT_DOT_PHASE[card.status])}
-              tooltipText={card.status === "online" ? gt`Online` : gt`Offline`}
+              dotClassName={connectionPhaseDotClassName(
+                card === null ? "offline" : AGENT_DOT_PHASE[card.status],
+              )}
+              tooltipText={card?.status === "online" ? gt`Online` : gt`Offline`}
             />
           </div>
           <p className="truncate text-xs text-muted-foreground">
-            {snapshot === null ? (
-              <MachineAgentStatus card={card} />
+            {status === null ? (
+              [...details, viaLabel].filter((detail) => detail !== null).join(" · ")
             ) : (
-              [gt`SSH`, ...details].join(" · ")
+              <>
+                {status}
+                {viaLabel === null ? null : ` · ${viaLabel}`}
+              </>
             )}
           </p>
         </div>
-        {canRemove || snapshot !== null ? (
+        {canRemove || showDetails ? (
           <Menu>
             <MenuTrigger
               render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
@@ -457,7 +471,7 @@ function SshMachineCard({
               <EllipsisIcon />
             </MenuTrigger>
             <MenuPopup align="end">
-              {snapshot !== null ? (
+              {showDetails ? (
                 <MenuItem onClick={() => setShowingDetails(true)}>
                   <T>Storage and processes</T>
                 </MenuItem>
@@ -472,7 +486,7 @@ function SshMachineCard({
         ) : null}
       </div>
 
-      {snapshot !== null ? (
+      {card !== null && snapshot !== null ? (
         <>
           <MachineAgentLoad card={card} snapshot={snapshot} history={history} />
           <MachineTopProcesses snapshot={snapshot} />
@@ -480,16 +494,18 @@ function SshMachineCard({
         </>
       ) : null}
 
-      <MachineDetailsDialog
-        open={showingDetails}
-        onOpenChange={setShowingDetails}
-        environmentId={environmentId}
-        card={card}
-      />
+      {showDetails && card !== null ? (
+        <MachineDetailsDialog
+          open={showingDetails}
+          onOpenChange={setShowingDetails}
+          environmentId={environmentId}
+          card={card}
+        />
+      ) : null}
       <AlertDialog open={removing} onOpenChange={setRemoving}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>{gt`Remove ${{ name: card.label }}?`}</AlertDialogTitle>
+            <AlertDialogTitle>{gt`Remove ${{ name: entry.label }}?`}</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogClose render={<Button variant="outline" />}>
@@ -499,7 +515,7 @@ function SshMachineCard({
               variant="destructive"
               onClick={() => {
                 setRemoving(false);
-                void remove({ environmentId, input: { id: card.id } });
+                if (card !== null) void remove({ environmentId, input: { id: card.id } });
               }}
             >
               <T>Remove</T>

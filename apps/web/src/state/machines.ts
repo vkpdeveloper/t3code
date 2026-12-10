@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   createMachinesEnvironmentAtoms,
+  mergeMachineSources,
+  type MachineEntry,
   type MachinesState,
 } from "@t3tools/client-runtime/state/machines";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -30,15 +32,38 @@ const machinesListsAtom = environmentAtomList("machines:lists", (environmentId) 
   machinesEnvironment.state({ environmentId, input: {} }),
 );
 
-/** Online SSH machines that these environments' servers report on. */
-export function useOnlineSshMachineCount(environmentIds: ReadonlyArray<EnvironmentId>): number {
-  const results = useAtomValue(machinesListsAtom(environmentIdsKey(environmentIds)));
-  let count = 0;
-  for (const result of results) {
-    if (!AsyncResult.isSuccess(result)) continue;
-    count += result.value.cards.filter(
-      (card) => card.kind === "ssh" && card.status === "online",
-    ).length;
-  }
-  return count;
+const linkedListsAtom = environmentAtomList("machines:linked", (environmentId) =>
+  machinesEnvironment.linked({ environmentId, input: {} }),
+);
+
+/**
+ * Every machine once, across these environments and the ones their servers are linked to.
+ * Only connected environments are subscribed; the rest still keep their own machine from showing
+ * again as an SSH machine.
+ */
+export function useMachineEntries(
+  environments: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+    readonly connected: boolean;
+  }>,
+  active: boolean,
+): ReadonlyArray<MachineEntry> {
+  const subscribed = active ? environments.filter((environment) => environment.connected) : [];
+  const key = environmentIdsKey(subscribed.map((environment) => environment.environmentId));
+  const machines = useAtomValue(machinesListsAtom(key));
+  const linked = useAtomValue(linkedListsAtom(key));
+  return mergeMachineSources(
+    environments.map((environment) => {
+      const index = subscribed.indexOf(environment);
+      const state = index === -1 ? undefined : machines[index];
+      const links = index === -1 ? undefined : linked[index];
+      return {
+        ...environment,
+        machines: state !== undefined && AsyncResult.isSuccess(state) ? state.value : null,
+        // An older server has no linked stream; it then relays no machines.
+        linked: links !== undefined && AsyncResult.isSuccess(links) ? links.value : [],
+      };
+    }),
+  );
 }

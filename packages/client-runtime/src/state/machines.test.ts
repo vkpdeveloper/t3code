@@ -1,7 +1,12 @@
-import type { MachineCard, MachineSnapshot } from "@t3tools/contracts";
+import { EnvironmentId, type MachineCard, type MachineSnapshot } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
-import { applyMachinesEvent, type MachinesState } from "./machines.ts";
+import {
+  applyMachinesEvent,
+  type MachineSource,
+  type MachinesState,
+  mergeMachineSources,
+} from "./machines.ts";
 
 const card = (id: string): MachineCard => ({
   id,
@@ -59,5 +64,76 @@ describe("applyMachinesEvent", () => {
     state = applyMachinesEvent(state, { type: "removed", id: "b" });
     expect(state?.cards.map((entry) => [entry.id, entry.status])).toEqual([["a", "offline"]]);
     expect(state?.history).toEqual({});
+  });
+});
+
+describe("mergeMachineSources", () => {
+  const miniId = EnvironmentId.make("mini");
+  const dellId = EnvironmentId.make("dell");
+  const local = (hostname: string): MachineCard => ({ ...card("local"), kind: "local", hostname });
+  const ssh = (id: string, hostname: string | null, status: MachineCard["status"] = "online") => ({
+    ...card(id),
+    hostname,
+    status,
+  });
+  const source = (
+    environmentId: EnvironmentId,
+    label: string,
+    cards: MachineCard[],
+    linked: MachineSource["linked"] = [],
+  ): MachineSource => ({
+    environmentId,
+    label,
+    connected: true,
+    machines: { cards, history: {} },
+    linked,
+  });
+  const keys = (sources: MachineSource[]) => mergeMachineSources(sources).map((entry) => entry.key);
+
+  it("lists a linked environment once, preferring a direct connection over the relay", () => {
+    const relayed = [
+      { environmentId: dellId, label: "dell", machines: null, error: null },
+    ] as const;
+    expect(keys([source(miniId, "Mac mini", [local("macmini")], relayed)])).toEqual([
+      "environment:mini",
+      "environment:dell",
+    ]);
+    const viaMini = mergeMachineSources([
+      source(miniId, "Mac mini", [local("macmini")], relayed),
+      source(dellId, "dell", [local("dell")]),
+    ]).find((entry) => entry.environmentId === dellId);
+    expect(viaMini?.via).toBeNull();
+  });
+
+  it("hides an SSH machine that is also an environment, even before that one reports", () => {
+    const offlineDell = { ...source(dellId, "dell", []), connected: false, machines: null };
+    expect(
+      keys([source(miniId, "Mac mini", [local("macmini"), ssh("box", "dell.local")]), offlineDell]),
+    ).toEqual(["environment:mini", "environment:dell"]);
+  });
+
+  it("shows an SSH machine two servers reach once, keeping the one that is online", () => {
+    const air = EnvironmentId.make("air");
+    expect(
+      keys([
+        source(miniId, "Mac mini", [ssh("msi", "msi", "offline")]),
+        source(air, "MacBook Air", [ssh("msi-box", "MSI")]),
+      ]),
+    ).toEqual(["environment:mini", "environment:air", "ssh:air:msi-box"]);
+  });
+
+  it("shows a machine two environments serve once, keeping the one that reports", () => {
+    const stale = EnvironmentId.make("stale");
+    const dev = EnvironmentId.make("dev");
+    const offlineStale = { ...source(stale, "macmini", []), connected: false, machines: null };
+    expect(keys([offlineStale, source(miniId, "Mac mini", [local("macmini")])])).toEqual([
+      "environment:mini",
+    ]);
+    expect(
+      keys([
+        source(miniId, "Mac mini", [local("macmini")]),
+        source(dev, "dev", [local("macmini")]),
+      ]),
+    ).toEqual(["environment:mini"]);
   });
 });
