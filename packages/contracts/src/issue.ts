@@ -97,6 +97,8 @@ export const IssueRef = Schema.Struct({
   host: Schema.optional(TrimmedNonEmptyString),
   scope: TrimmedNonEmptyString,
   key: TrimmedNonEmptyString,
+  /** A standalone tracker's account to read with when `projectId` binds none of it. */
+  accountId: Schema.optional(IssueTrackerAccountId),
 });
 export type IssueRef = typeof IssueRef.Type;
 
@@ -106,6 +108,7 @@ export const IssueScopeRef = Schema.Struct({
   tracker: IssueTrackerKind,
   host: Schema.optional(TrimmedNonEmptyString),
   scope: TrimmedNonEmptyString,
+  accountId: Schema.optional(IssueTrackerAccountId),
 });
 export type IssueScopeRef = typeof IssueScopeRef.Type;
 
@@ -342,6 +345,8 @@ export const IssueListInput = Schema.Struct({
   state: IssueListState,
   involvement: Schema.optional(IssueInvolvement),
   projectId: Schema.optional(ProjectId),
+  /** Reads this one scope, served as its single-issue reads are, instead of the projects' own. */
+  from: Schema.optional(IssueScopeRef),
   /** Projects left out of the listing, as the issues page hides them. */
   excludeProjectIds: Schema.optional(
     Schema.Array(ProjectId).check(Schema.isMaxLength(ISSUE_LIST_MAX_EXCLUDED_PROJECTS)),
