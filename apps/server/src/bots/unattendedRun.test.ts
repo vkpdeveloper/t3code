@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { answerStep } from "./unattendedRun.ts";
+import { answerStep, unattendedRunContext } from "./unattendedRun.ts";
 
 describe("answerStep", () => {
   it.each([
@@ -18,5 +18,15 @@ describe("answerStep", () => {
     [{ ended: "failed", followUp: true, workPending: true }, "partial"],
   ] as const)("%o: %s", (input, step) => {
     expect(answerStep(input)).toBe(step);
+  });
+});
+
+describe("unattendedRunContext", () => {
+  it("starts unattended runs as fresh side conversations unless the bot keeps its conversation", () => {
+    expect(unattendedRunContext({ rememberWholeConversation: false })).toEqual({
+      freshContext: true,
+      sideConversation: true,
+    });
+    expect(unattendedRunContext({ rememberWholeConversation: true })).toEqual({});
   });
 });
