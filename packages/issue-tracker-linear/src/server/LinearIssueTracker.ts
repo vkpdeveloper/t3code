@@ -57,6 +57,7 @@ const CAPABILITIES: IssueCapabilities = {
   linkedPullRequests: true,
   events: true,
   search: true,
+  commentReplies: true,
 };
 
 /** Everything granted: Linear's API reports no per-issue permissions and refuses with a message. */
@@ -214,6 +215,10 @@ function toComment(comment: LinearApi.LinearComment, viewerId: string | null): I
     createdAt: comment.createdAt,
     url: comment.url,
     reactions: toReactions(comment.reactions, viewerId),
+    ...(comment.parentId === null ? {} : { parentId: comment.parentId }),
+    ...(comment.editedAt === null ? {} : { editedAt: comment.editedAt }),
+    // A bot posted it through an integration, so only that integration can change it.
+    viewerCanEdit: comment.botActor === null && viewerId !== null && comment.user?.id === viewerId,
   };
 }
 
@@ -412,6 +417,18 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
       Effect.orElseSucceed(() => null),
     );
 
+    /** Comment ids are global: prove the comment belongs to this issue before writing. */
+    const requireOwnComment = Effect.fn("LinearIssueTracker.requireOwnComment")(function* (
+      operation: string,
+      input: { readonly scope: string; readonly key: string; readonly commentId: string },
+    ) {
+      const issue = yield* requireTeamIssue(operation, input);
+      const issueId = yield* linear.commentIssueId(input.commentId);
+      if (issueId !== issue.id) {
+        return yield* failed(operation, "The comment does not belong to the selected issue.");
+      }
+    });
+
     const api: StandaloneIssueTrackerApi = {
       kind: LinearApi.KIND,
       capabilities: CAPABILITIES,
@@ -530,7 +547,10 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
           first: COMMENTS_PAGE,
           after: input.cursor,
         });
-        const viewer = page.nodes.some((comment) => comment.reactions.length > 0)
+        // The viewer decides both reactions and which comments are theirs to edit.
+        const viewer = page.nodes.some(
+          (comment) => comment.reactions.length > 0 || comment.user !== null,
+        )
           ? yield* viewerId
           : null;
         return {
@@ -555,7 +575,21 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, LinearApi.Lin
 
       comment: Effect.fn("LinearIssueTracker.comment")(function* (input) {
         const issue = yield* requireTeamIssue("comment", input);
-        yield* linear.createComment({ issueId: issue.id, body: input.body });
+        yield* linear.createComment({
+          issueId: issue.id,
+          body: input.body,
+          ...(input.parentId === undefined ? {} : { parentId: input.parentId }),
+        });
+      }),
+
+      updateComment: Effect.fn("LinearIssueTracker.updateComment")(function* (input) {
+        yield* requireOwnComment("updateComment", input);
+        yield* linear.updateComment(input.commentId, { body: input.body });
+      }),
+
+      deleteComment: Effect.fn("LinearIssueTracker.deleteComment")(function* (input) {
+        yield* requireOwnComment("deleteComment", input);
+        yield* linear.deleteComment(input.commentId);
       }),
 
       update: Effect.fn("LinearIssueTracker.update")(function* (input) {

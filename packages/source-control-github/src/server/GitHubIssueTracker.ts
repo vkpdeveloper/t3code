@@ -41,6 +41,7 @@ const CAPABILITIES: IssueCapabilities = {
   create: true,
   edit: true,
   comment: true,
+  mentions: true,
   labels: true,
   assignees: true,
   reactions: true,
@@ -206,6 +207,26 @@ export const make = Effect.gen(function* () {
     const found = result.repository?.issue;
     if (found == null) return yield* notFound(operation);
     return { ...target, id: found.id, state: found.state, stateReason: found.stateReason };
+  });
+
+  /** Node ids are global: prove the comment belongs to this issue before writing. */
+  const requireIssueComment = Effect.fn("GitHubIssueTracker.requireIssueComment")(function* (
+    input: { readonly host: string; readonly scope: string; readonly key: string },
+    commentId: string,
+    operation: string,
+  ) {
+    const { owner, name, number } = yield* issue(input, operation);
+    const result = yield* client
+      .IssueCommentScope({ owner, name, number, commentId })
+      .pipe(graphql(input.host, operation));
+    const expected = result.repository?.issue?.id;
+    if (
+      expected === undefined ||
+      result.node?.__typename !== "IssueComment" ||
+      result.node.issue.id !== expected
+    ) {
+      return yield* invalid(operation, "The comment does not belong to the selected issue.");
+    }
   });
 
   /** The repository's statuses and the issue's, or null on a host without them. */
@@ -542,28 +563,27 @@ export const make = Effect.gen(function* () {
         .pipe(Effect.mapError(fail("setState")));
     }),
 
+    updateComment: Effect.fn("GitHubIssueTracker.updateComment")(function* (input) {
+      yield* requireIssueComment(input, input.commentId, "updateComment");
+      yield* client
+        .EditIssueComment({ id: input.commentId, body: input.body })
+        .pipe(graphql(input.host, "updateComment"));
+    }),
+
+    deleteComment: Effect.fn("GitHubIssueTracker.deleteComment")(function* (input) {
+      yield* requireIssueComment(input, input.commentId, "deleteComment");
+      yield* client
+        .RemoveIssueComment({ id: input.commentId })
+        .pipe(graphql(input.host, "deleteComment"));
+    }),
+
     setReaction: Effect.fn("GitHubIssueTracker.setReaction")(function* (input) {
       let subjectId: string;
       if (input.subjectId === undefined) {
         const target = yield* verifiedIssue(input, "setReaction");
         subjectId = target.id;
       } else {
-        const { owner, name, number } = yield* issue(input, "setReaction");
-        // Node ids are global: prove the comment belongs to this issue before writing.
-        const result = yield* client
-          .IssueCommentScope({ owner, name, number, commentId: input.subjectId })
-          .pipe(graphql(input.host, "setReaction"));
-        const expected = result.repository?.issue?.id;
-        if (
-          expected === undefined ||
-          result.node?.__typename !== "IssueComment" ||
-          result.node.issue.id !== expected
-        ) {
-          return yield* invalid(
-            "setReaction",
-            "The comment does not belong to the selected issue.",
-          );
-        }
+        yield* requireIssueComment(input, input.subjectId, "setReaction");
         subjectId = input.subjectId;
       }
       const variables = { subjectId, content: gitHubReactionContent(input.content) };

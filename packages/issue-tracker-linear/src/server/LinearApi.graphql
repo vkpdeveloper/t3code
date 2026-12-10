@@ -42,6 +42,8 @@ fragment LinearComment on Comment {
   id
   body
   createdAt
+  editedAt
+  parentId
   url
   user {
     ...LinearUser
@@ -274,6 +276,26 @@ mutation T3IssueUpdate($id: String!, $input: IssueUpdateInput!) {
 mutation T3CommentCreate($input: CommentCreateInput!) {
   commentCreate(input: $input) {
     success
+  }
+}
+
+mutation T3CommentUpdate($id: String!, $input: CommentUpdateInput!) {
+  commentUpdate(id: $id, input: $input) {
+    success
+  }
+}
+
+mutation T3CommentDelete($id: String!) {
+  commentDelete(id: $id) {
+    success
+  }
+}
+
+query T3CommentIssue($id: String!) {
+  comment(id: $id) {
+    issue {
+      id
+    }
   }
 }
 

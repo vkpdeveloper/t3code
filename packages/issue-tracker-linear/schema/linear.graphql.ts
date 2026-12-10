@@ -140,6 +140,25 @@ export const CommentCreateInput = Schema.Struct({
 })
 export interface CommentCreateInput extends Schema.Struct.Type<typeof CommentCreateInput.fields> {}
 
+/** Input for updating an existing comment. */
+export const CommentUpdateInput = Schema.Struct({
+  /** The comment content. */
+  body: Schema.optional(Schema.NullOr(Schema.String)),
+  /** [Internal] The comment content as a Prosemirror document. */
+  bodyData: Schema.optional(Schema.NullOr(JSON)),
+  /** [INTERNAL] Flag to prevent auto subscription to the issue the comment is updated on. */
+  doNotSubscribeToIssue: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  /** The text that this comment references. Only defined for inline comments. */
+  quotedText: Schema.optional(Schema.NullOr(Schema.String)),
+  /** [INTERNAL] The child comment that resolves this thread. */
+  resolvingCommentId: Schema.optional(Schema.NullOr(Schema.String)),
+  /** [INTERNAL] The user who resolved this thread. */
+  resolvingUserId: Schema.optional(Schema.NullOr(Schema.String)),
+  /** [INTERNAL] The identifiers of the users subscribing to this comment. */
+  subscriberIds: Schema.optional(Schema.NullOr(Schema.Array(Schema.String)))
+})
+export interface CommentUpdateInput extends Schema.Struct.Type<typeof CommentUpdateInput.fields> {}
+
 /** Input for creating a new issue. At minimum, a team must be specified. A title is required unless a template is provided. All other fields are optional and will use defaults from the team or template if not specified. */
 export const IssueCreateInput = Schema.Struct({
   /** The identifier of the user to assign the issue to. */

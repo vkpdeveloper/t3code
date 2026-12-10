@@ -183,6 +183,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.issuesLinkedThreads]: "issues",
   [WS_METHODS.issuesCreate]: "issues",
   [WS_METHODS.issuesComment]: "issues",
+  [WS_METHODS.issuesUpdateComment]: "issues",
+  [WS_METHODS.issuesDeleteComment]: "issues",
   [WS_METHODS.issuesUpdate]: "issues",
   [WS_METHODS.issuesSetState]: "issues",
   [WS_METHODS.issuesReact]: "issues",

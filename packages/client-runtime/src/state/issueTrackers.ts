@@ -24,7 +24,7 @@ import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as Persistence from "../platform/persistence.ts";
 
 /**
- * Standalone issue trackers (Linear, Jira) per environment: which are connected, as whom, which
+ * Standalone issue trackers (Linear, Jira, Plane) per environment: which are connected, as whom, which
  * scopes they reach, and which project is bound to which scope. One query carries all of it, and
  * every mutation refreshes that query, so the settings page never shows a stale status.
  */
@@ -142,6 +142,7 @@ export function issueTrackerSummary(
         [
           msg`Connected as ${{ account: tracker.account }} · no projects linked yet. Link one to a Linear team to list its issues.`,
           msg`Connected as ${{ account: tracker.account }} · no projects linked yet. Link one to a Jira project to list its issues.`,
+          msg`Connected as ${{ account: tracker.account }} · no projects linked yet. Link one to a Plane project to list its issues.`,
         ],
         resolve,
       )

@@ -282,6 +282,8 @@ describe("LinearIssueTracker", () => {
                   id: "cmt_1",
                   body: "hi",
                   createdAt: "2026-07-02T01:00:00.000Z",
+                  editedAt: null,
+                  parentId: null,
                   url: "https://linear.app/acme/issue/ENG-7#comment-cmt_1",
                   user: THEO,
                   botActor: null,

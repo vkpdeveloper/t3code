@@ -60,8 +60,14 @@ export const IssueState = Schema.Struct({
   name: TrimmedNonEmptyString,
   /** How a closed state ended, where the tracker says: `completed`, or its word for not done. */
   closeReason: Schema.optional(TrimmedNonEmptyString),
+  /** The tracker's own colour for the state, as a CSS hex, where it keeps one. */
+  color: Schema.optional(TrimmedNonEmptyString),
 });
 export type IssueState = typeof IssueState.Type;
+
+/** How urgent an issue is, where the tracker keeps a priority. Absent means none set. */
+export const IssuePriority = Schema.Literals(["urgent", "high", "medium", "low"]);
+export type IssuePriority = typeof IssuePriority.Type;
 
 /** What a listing asks for: either category, or both. */
 export const IssueListState = Schema.Literals(["all", "open", "closed"]);
@@ -132,8 +138,21 @@ export const IssueSummary = Schema.Struct({
   assignees: Schema.Array(IssueActor),
   labels: Schema.Array(IssueLabel),
   commentCount: NonNegativeInt,
+  priority: Schema.optional(IssuePriority),
+  /** Calendar days (`YYYY-MM-DD`) the work is planned between, where the tracker plans it. */
+  startDate: Schema.optional(TrimmedNonEmptyString),
+  dueDate: Schema.optional(TrimmedNonEmptyString),
 });
 export type IssueSummary = typeof IssueSummary.Type;
+
+/** A file attached to an issue. `url` may be signed and expire, so it is read with the issue. */
+export const IssueAttachment = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  url: TrimmedNonEmptyString,
+  contentType: Schema.NullOr(TrimmedNonEmptyString),
+  size: Schema.NullOr(NonNegativeInt),
+});
+export type IssueAttachment = typeof IssueAttachment.Type;
 
 export const IssueListEntry = Schema.Struct({
   ...IssueSummary.fields,
@@ -152,6 +171,12 @@ export const IssueComment = Schema.Struct({
   reactions: Schema.optional(Schema.Array(IssueReaction)),
   /** Hidden from the customer: a Jira Service Management internal note. */
   internal: Schema.optional(Schema.Boolean),
+  /** The top-level comment this one answers, where the tracker threads replies. */
+  parentId: Schema.optional(TrimmedNonEmptyString),
+  /** When the comment was last rewritten, if it ever was. */
+  editedAt: Schema.optional(IsoDateTime),
+  /** The signed-in account may rewrite or delete this comment. */
+  viewerCanEdit: Schema.optional(Schema.Boolean),
 });
 export type IssueComment = typeof IssueComment.Type;
 
@@ -233,6 +258,10 @@ export const IssueCapabilities = Schema.Struct({
   search: Schema.Boolean,
   /** Some issues keep internal notes apart from customer replies; see `commentAudiences`. */
   internalComments: Schema.optional(Schema.Boolean),
+  /** A comment can answer a top-level comment, one level deep. */
+  commentReplies: Schema.optional(Schema.Boolean),
+  /** `@login` of an assignee candidate in a comment or body mentions them. */
+  mentions: Schema.optional(Schema.Boolean),
 });
 export type IssueCapabilities = typeof IssueCapabilities.Type;
 
@@ -276,6 +305,7 @@ export const IssueDetail = Schema.Struct({
   commentsUnavailable: Schema.optionalKey(Schema.Boolean),
   events: Schema.Array(IssueEvent),
   linkedPullRequests: Schema.Array(IssueLinkedPullRequest),
+  attachments: Schema.optional(Schema.Array(IssueAttachment)),
 });
 export type IssueDetail = typeof IssueDetail.Type;
 
@@ -403,8 +433,24 @@ export const IssueCommentInput = Schema.Struct({
   body: CommentBody,
   /** Internal unless public where the detail has `commentAudiences`; internal is refused elsewhere. */
   audience: Schema.optional(IssueCommentAudience),
+  /** A top-level comment to answer; only where `capabilities.commentReplies`. */
+  parentId: Schema.optional(TrimmedNonEmptyString),
 });
 export type IssueCommentInput = typeof IssueCommentInput.Type;
+
+/** Rewrites a comment the detail marked `viewerCanEdit`. */
+export const IssueCommentUpdateInput = Schema.Struct({
+  ...IssueRef.fields,
+  commentId: TrimmedNonEmptyString,
+  body: CommentBody,
+});
+export type IssueCommentUpdateInput = typeof IssueCommentUpdateInput.Type;
+
+export const IssueCommentDeleteInput = Schema.Struct({
+  ...IssueRef.fields,
+  commentId: TrimmedNonEmptyString,
+});
+export type IssueCommentDeleteInput = typeof IssueCommentDeleteInput.Type;
 
 /**
  * Rewrites the issue's own fields. Every field is optional and only the present ones are
@@ -492,6 +538,8 @@ export const IssueCandidates = Schema.Struct({
   assigneeSearch: Schema.optional(Schema.Boolean),
   /** The tracker has more than were read, so somebody missing is not necessarily ineligible. */
   truncated: Schema.Boolean,
+  /** Every state of the scope in workflow order, where the tracker has one workflow per scope. */
+  states: Schema.optional(Schema.Array(IssueState)),
 });
 export type IssueCandidates = typeof IssueCandidates.Type;
 

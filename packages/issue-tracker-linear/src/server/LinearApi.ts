@@ -24,6 +24,7 @@ import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrac
 
 import type {
   CommentCreateInput,
+  CommentUpdateInput,
   IssueCreateInput,
   IssueFilter,
   IssueUpdateInput,
@@ -138,6 +139,13 @@ export class LinearApi extends Context.Service<
       input: IssueUpdateInput,
     ) => Effect.Effect<void, IssueTrackerError>;
     readonly createComment: (input: CommentCreateInput) => Effect.Effect<void, IssueTrackerError>;
+    readonly updateComment: (
+      id: string,
+      input: CommentUpdateInput,
+    ) => Effect.Effect<void, IssueTrackerError>;
+    readonly deleteComment: (id: string) => Effect.Effect<void, IssueTrackerError>;
+    /** The issue a comment hangs off, null when Linear has no such comment. */
+    readonly commentIssueId: (id: string) => Effect.Effect<string | null, IssueTrackerError>;
     readonly createReaction: (input: {
       readonly issueId?: string | undefined;
       readonly commentId?: string | undefined;
@@ -390,6 +398,21 @@ export const make = Effect.gen(function* () {
       Effect.flatMap(({ commentCreate }) => applied("createComment", commentCreate)),
     );
 
+  const updateComment: LinearApi["Service"]["updateComment"] = (id, input) =>
+    call("updateComment", (linear) => linear.T3CommentUpdate({ id, input })).pipe(
+      Effect.flatMap(({ commentUpdate }) => applied("updateComment", commentUpdate)),
+    );
+
+  const deleteComment: LinearApi["Service"]["deleteComment"] = (id) =>
+    call("deleteComment", (linear) => linear.T3CommentDelete({ id })).pipe(
+      Effect.flatMap(({ commentDelete }) => applied("deleteComment", commentDelete)),
+    );
+
+  const commentIssueId: LinearApi["Service"]["commentIssueId"] = (id) =>
+    call("commentIssueId", (linear) => linear.T3CommentIssue({ id })).pipe(
+      Effect.map((data) => data.comment.issue?.id ?? null),
+    );
+
   const createReaction: LinearApi["Service"]["createReaction"] = (input) =>
     call("createReaction", (linear) =>
       linear.T3ReactionCreate({
@@ -433,6 +456,9 @@ export const make = Effect.gen(function* () {
     createIssue,
     updateIssue,
     createComment,
+    updateComment,
+    deleteComment,
+    commentIssueId,
     createReaction,
     deleteReaction,
     listReactions,

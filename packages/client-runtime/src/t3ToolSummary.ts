@@ -992,6 +992,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "edit-issue-comment": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Edited ${{ count }} comment`,
+                other: part`Edited ${{ count }} comments`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to edit ${{ count }} comment`,
+                other: part`Tried to edit ${{ count }} comments`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "delete-issue-comment": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Deleted ${{ count }} comment`,
+                other: part`Deleted ${{ count }} comments`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to delete ${{ count }} comment`,
+                other: part`Tried to delete ${{ count }} comments`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "set-issue-state": {
       const count = selected.length;
       label = done
