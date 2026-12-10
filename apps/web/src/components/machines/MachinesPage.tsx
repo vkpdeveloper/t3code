@@ -57,6 +57,7 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { AddSshMachineDialog } from "./AddSshMachineDialog";
+import { MachineDetailsDialog } from "./MachineDetailsDialog";
 import {
   MachineAgentLoad,
   MachineAgentStatus,
@@ -235,6 +236,7 @@ function MachineCard({
       : gt`Up ${{ duration: formatElapsedDurationLabel(new Date(sampledAt - uptimeSeconds * 1000).toISOString(), sampledAt) }}`,
   ].filter((detail) => detail !== null);
   const temperature = sample?.cpuTemperatureCelsius ?? null;
+  const [showingDetails, setShowingDetails] = useState(false);
 
   return (
     <li className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-4 shadow-xs/5">
@@ -254,6 +256,28 @@ function MachineCard({
             {connected ? details.join(" · ") : gt`Offline`}
           </p>
         </div>
+        {agent !== null ? (
+          <>
+            <Menu>
+              <MenuTrigger
+                render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
+              >
+                <EllipsisIcon />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuItem onClick={() => setShowingDetails(true)}>
+                  <T>Storage and processes</T>
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+            <MachineDetailsDialog
+              open={showingDetails}
+              onOpenChange={setShowingDetails}
+              environmentId={environmentId}
+              card={agent}
+            />
+          </>
+        ) : null}
       </div>
 
       {agent !== null && agentSnapshot !== null ? (
@@ -390,6 +414,7 @@ function SshMachineCard({
 }) {
   const gt = useGT();
   const [removing, setRemoving] = useState(false);
+  const [showingDetails, setShowingDetails] = useState(false);
   const canRemove = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const remove = useAtomCommand(machinesEnvironment.remove);
   const snapshot = card.status === "online" ? card.snapshot : null;
@@ -424,7 +449,7 @@ function SshMachineCard({
             )}
           </p>
         </div>
-        {canRemove ? (
+        {canRemove || snapshot !== null ? (
           <Menu>
             <MenuTrigger
               render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
@@ -432,9 +457,16 @@ function SshMachineCard({
               <EllipsisIcon />
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
-                <T>Remove</T>
-              </MenuItem>
+              {snapshot !== null ? (
+                <MenuItem onClick={() => setShowingDetails(true)}>
+                  <T>Storage and processes</T>
+                </MenuItem>
+              ) : null}
+              {canRemove ? (
+                <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
+                  <T>Remove</T>
+                </MenuItem>
+              ) : null}
             </MenuPopup>
           </Menu>
         ) : null}
@@ -448,6 +480,12 @@ function SshMachineCard({
         </>
       ) : null}
 
+      <MachineDetailsDialog
+        open={showingDetails}
+        onOpenChange={setShowingDetails}
+        environmentId={environmentId}
+        card={card}
+      />
       <AlertDialog open={removing} onOpenChange={setRemoving}>
         <AlertDialogPopup>
           <AlertDialogHeader>

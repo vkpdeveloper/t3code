@@ -88,10 +88,13 @@ pub fn delete_worktree(config: &Config, path: &str) -> Result<(), String> {
         "remove".as_ref(),
         path.as_os_str(),
     ])?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
     if output.status.success() {
         Ok(())
+    } else if stderr.contains("modified or untracked files") {
+        Err("It has uncommitted changes, so git kept it.".into())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        Err(stderr.trim().to_string())
     }
 }
 
