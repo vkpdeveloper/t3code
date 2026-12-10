@@ -11,6 +11,7 @@ import {
   type IssueListEntry,
   type IssueState,
   type IssueTrackerConnection,
+  type IssueTrackerConnectionList,
   type ProjectId,
 } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -110,16 +111,17 @@ export function TasksPage() {
       : issueTrackerEnvironment.connections({ environmentId, input: {} }),
   );
   const list = connections.data;
-  const accounts = [...(list?.trackers ?? []), ...(list?.accounts ?? [])].filter(
-    (connection) => connection.tracker === PLANE && connection.account !== null,
-  );
+  const accounts = planeAccounts(list);
   const account =
     accounts.find((candidate) => (candidate.accountId ?? "") === (search.account ?? "")) ??
     accounts[0] ??
     null;
   const bindings = issueTrackerBindings(list);
-  const projects = useProjects()
-    .filter((project) => project.environmentId === environmentId && project.isScratch !== true)
+  const environmentProjects = useProjects().filter(
+    (project) => project.environmentId === environmentId,
+  );
+  const projects = environmentProjects
+    .filter((project) => project.isScratch !== true)
     .toSorted((a, b) => a.title.localeCompare(b.title));
   const boundScopes = (projectId: ProjectId) =>
     account === null ? [] : boundIssueTrackerScopes(account, bindings[projectId]);
@@ -131,30 +133,40 @@ export function TasksPage() {
     null;
   const linked =
     scope === null ? [] : projects.filter((project) => boundScopes(project.id).includes(scope.key));
-  // Any linked project reads the board; they all reach the same Plane project.
-  const reader = linked[0] ?? null;
+  // Linking is optional: without one, a project with no Plane binding (the No project first)
+  // carries the reads, and the account named on each read serves them.
+  const reader =
+    linked[0] ??
+    environmentProjects
+      .toSorted((a, b) => Number(b.isScratch === true) - Number(a.isScratch === true))
+      .find((project) => bindings[project.id]?.tracker !== PLANE) ??
+    null;
+  const from =
+    reader === null || scope === null || account === null
+      ? null
+      : {
+          projectId: reader.id,
+          tracker: PLANE,
+          host: PLANE_HOST,
+          scope: scope.key,
+          ...(account.accountId === undefined ? {} : { accountId: account.accountId }),
+        };
 
   const issues = useIssueList(
-    environmentId === null || reader === null
+    environmentId === null || from === null
       ? []
       : [
+          { environmentId, input: { state: "open", from, host: PLANE_HOST, limit: OPEN_LIMIT } },
           {
             environmentId,
-            input: { state: "open", projectId: reader.id, host: PLANE_HOST, limit: OPEN_LIMIT },
-          },
-          {
-            environmentId,
-            input: { state: "closed", projectId: reader.id, host: PLANE_HOST, limit: CLOSED_LIMIT },
+            input: { state: "closed", from, host: PLANE_HOST, limit: CLOSED_LIMIT },
           },
         ],
   );
   const candidates = useEnvironmentQuery(
-    environmentId === null || reader === null || scope === null
+    environmentId === null || from === null
       ? null
-      : issueEnvironment.candidates({
-          environmentId,
-          input: { projectId: reader.id, tracker: PLANE, host: PLANE_HOST, scope: scope.key },
-        }),
+      : issueEnvironment.candidates({ environmentId, input: from }),
   );
 
   const entries = new Map<string, IssueListEntry>();
@@ -182,18 +194,12 @@ export function TasksPage() {
   const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
   const [moving, setMoving] = useState<string | null>(null);
   const moveTask = async (entry: IssueListEntry, state: string) => {
-    if (environmentId === null || entry.state.name === state || moving !== null) return;
+    if (environmentId === null || from === null || entry.state.name === state || moving !== null)
+      return;
     setMoving(entry.key);
     const result = await setState({
       environmentId,
-      input: {
-        projectId: entry.projectId,
-        tracker: entry.tracker,
-        host: entry.host,
-        scope: entry.scope,
-        key: entry.key,
-        state,
-      },
+      input: { ...from, key: entry.key, state },
     });
     setMoving(null);
     if (result._tag === "Failure") {
@@ -264,6 +270,7 @@ export function TasksPage() {
             </T>
           </span>
           <LinkedProjectsMenu
+            environments={capable}
             environmentId={environmentId}
             account={account}
             scope={scope.key}
@@ -301,7 +308,7 @@ export function TasksPage() {
     );
   })();
 
-  const panelOpen = search.task !== undefined && reader !== null && scope !== null;
+  const panelOpen = search.task !== undefined && from !== null && scope !== null;
 
   return (
     <SidebarInset
@@ -323,7 +330,7 @@ export function TasksPage() {
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
             <div className="min-w-0 flex-1" />
-            {reader !== null ? (
+            {from !== null ? (
               <div className="flex items-center [-webkit-app-region:no-drag]">
                 <Button
                   size="icon-sm"
@@ -390,6 +397,7 @@ export function TasksPage() {
               ) : null}
               {account !== null && scope !== null && reader !== null ? (
                 <LinkedProjectsMenu
+                  environments={capable}
                   environmentId={environmentId}
                   account={account}
                   scope={scope.key}
@@ -429,13 +437,7 @@ export function TasksPage() {
                   key={`${environmentId}:${search.task}`}
                   environmentId={environmentId}
                   listEntry={selected}
-                  reference={{
-                    projectId: reader.id,
-                    tracker: PLANE,
-                    host: PLANE_HOST,
-                    scope: scope.key,
-                    key: search.task,
-                  }}
+                  reference={{ ...from, key: search.task }}
                 />
               </PullRequestMarkdownPanelContext>
             </div>
@@ -494,19 +496,127 @@ function Picker({
   );
 }
 
+/** The signed-in Plane accounts a server holds. */
+function planeAccounts(list: IssueTrackerConnectionList | null | undefined) {
+  return [...(list?.trackers ?? []), ...(list?.accounts ?? [])].filter(
+    (connection) => connection.tracker === PLANE && connection.account !== null,
+  );
+}
+
 /**
- * Which T3 projects read this Plane project. One Plane project can feed several T3 projects, and
- * a T3 project can read several Plane projects of the same account.
+ * Which T3 projects read this Plane project, on every connected server. One Plane project can
+ * feed several T3 projects, and a T3 project can read several Plane projects of the same account.
  */
 function LinkedProjectsMenu({
+  environments,
   environmentId,
   account,
   scope,
   projects,
   bindings,
 }: {
+  environments: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly label: string }>;
   environmentId: EnvironmentId;
   account: IssueTrackerConnection;
+  scope: string;
+  projects: ReadonlyArray<{ readonly id: ProjectId; readonly title: string }>;
+  bindings: ReturnType<typeof issueTrackerBindings>;
+}) {
+  const gt = useGT();
+  const linkedCount = projects.filter((project) =>
+    boundIssueTrackerScopes(account, bindings[project.id]).includes(scope),
+  ).length;
+  const others = environments.filter((candidate) => candidate.environmentId !== environmentId);
+  const current = environments.find((candidate) => candidate.environmentId === environmentId);
+
+  return (
+    <Menu>
+      <MenuTrigger aria-label={gt`Linked projects`} render={<Button size="sm" variant="outline" />}>
+        <Link2Icon aria-hidden className="size-3.5" />
+        {/* The count covers this server only, so it is left out once other servers are listed. */}
+        {others.length > 0
+          ? gt`Linked projects`
+          : linkedCount === 0
+            ? gt`Link a project`
+            : gt`${{ count: linkedCount }} linked`}
+        <ChevronDownIcon aria-hidden className="size-3.5 opacity-60" />
+      </MenuTrigger>
+      <MenuPopup align="start" className="max-h-80">
+        <LinkedProjectItems
+          label={
+            others.length === 0 || current === undefined
+              ? gt`Projects that show these tasks`
+              : current.label
+          }
+          environmentId={environmentId}
+          account={account}
+          scope={scope}
+          projects={projects}
+          bindings={bindings}
+        />
+        {others.map((other) => (
+          <MachineLinkedProjectItems
+            key={other.environmentId}
+            environmentId={other.environmentId}
+            label={other.label}
+            workspace={account.workspace}
+            scope={scope}
+          />
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** Another server links its own projects, reading the Plane project with its own account. */
+function MachineLinkedProjectItems({
+  environmentId,
+  label,
+  workspace,
+  scope,
+}: {
+  environmentId: EnvironmentId;
+  label: string;
+  workspace: string | undefined;
+  scope: string;
+}) {
+  const connections = useEnvironmentQuery(
+    issueTrackerEnvironment.connections({ environmentId, input: {} }),
+  );
+  const projects = useProjects()
+    .filter((project) => project.environmentId === environmentId && project.isScratch !== true)
+    .toSorted((a, b) => a.title.localeCompare(b.title));
+  if (projects.length === 0) return null;
+  const account =
+    planeAccounts(connections.data).find(
+      (candidate) =>
+        (candidate.workspace ?? "").toLowerCase() === (workspace ?? "").toLowerCase() &&
+        candidate.scopes.some((known) => known.key === scope),
+    ) ?? null;
+  return (
+    <LinkedProjectItems
+      label={label}
+      environmentId={environmentId}
+      account={account}
+      scope={scope}
+      projects={projects}
+      bindings={issueTrackerBindings(connections.data)}
+    />
+  );
+}
+
+function LinkedProjectItems({
+  label,
+  environmentId,
+  account,
+  scope,
+  projects,
+  bindings,
+}: {
+  label: string;
+  environmentId: EnvironmentId;
+  /** Null where the server has no account that reaches this Plane project. */
+  account: IssueTrackerConnection | null;
   scope: string;
   projects: ReadonlyArray<{ readonly id: ProjectId; readonly title: string }>;
   bindings: ReturnType<typeof issueTrackerBindings>;
@@ -520,14 +630,14 @@ function LinkedProjectsMenu({
     Partial<Record<ProjectId, { readonly over: string; readonly scopes: ReadonlyArray<string> }>>
   >({});
   const scopesOf = (projectId: ProjectId) => {
+    if (account === null) return [];
     const listed = boundIssueTrackerScopes(account, bindings[projectId]);
     const write = written[projectId];
     return write !== undefined && write.over === JSON.stringify(listed) ? write.scopes : listed;
   };
-  const linkedCount = projects.filter((project) => scopesOf(project.id).includes(scope)).length;
 
   const toggle = async (projectId: ProjectId, link: boolean) => {
-    if (pending) return;
+    if (pending || account === null) return;
     const current = scopesOf(projectId);
     const next = link ? [...current, scope] : current.filter((key) => key !== scope);
     setPending(true);
@@ -557,40 +667,33 @@ function LinkedProjectsMenu({
   };
 
   return (
-    <Menu>
-      <MenuTrigger
-        aria-label={gt`Linked projects`}
-        render={<Button size="sm" variant="outline" disabled={pending} />}
-      >
-        <Link2Icon aria-hidden className="size-3.5" />
-        {linkedCount === 0 ? gt`Link a project` : gt`${{ count: linkedCount }} linked`}
-        <ChevronDownIcon aria-hidden className="size-3.5 opacity-60" />
-      </MenuTrigger>
-      <MenuPopup align="start" className="max-h-80">
-        <MenuGroup>
-          <MenuGroupLabel>{gt`Projects that show these tasks`}</MenuGroupLabel>
-          {projects.map((project) => {
-            const binding = bindings[project.id];
-            const checked = scopesOf(project.id).includes(scope);
-            // A project reads one tracker account; another one's binding is changed in Settings.
-            const elsewhere =
-              binding !== undefined &&
-              (binding.tracker !== account.tracker || binding.accountId !== account.accountId);
-            return (
-              <MenuCheckboxItem
-                key={project.id}
-                checked={checked}
-                disabled={elsewhere}
-                closeOnClick={false}
-                onCheckedChange={(next) => void toggle(project.id, next)}
-              >
-                <span className="min-w-0 truncate">{project.title}</span>
-              </MenuCheckboxItem>
-            );
-          })}
-        </MenuGroup>
-      </MenuPopup>
-    </Menu>
+    <MenuGroup>
+      <MenuGroupLabel>
+        {label}
+        {account === null ? (
+          <span className="font-normal"> · {gt`not connected to Plane`}</span>
+        ) : null}
+      </MenuGroupLabel>
+      {projects.map((project) => {
+        const binding = bindings[project.id];
+        // A project reads one tracker account; another one's binding is changed in Settings.
+        const elsewhere =
+          account === null ||
+          (binding !== undefined &&
+            (binding.tracker !== account.tracker || binding.accountId !== account.accountId));
+        return (
+          <MenuCheckboxItem
+            key={project.id}
+            checked={scopesOf(project.id).includes(scope)}
+            disabled={elsewhere}
+            closeOnClick={false}
+            onCheckedChange={(next) => void toggle(project.id, next)}
+          >
+            <span className="min-w-0 truncate">{project.title}</span>
+          </MenuCheckboxItem>
+        );
+      })}
+    </MenuGroup>
   );
 }
 

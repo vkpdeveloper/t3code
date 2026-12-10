@@ -504,6 +504,41 @@ describe("IssueService", () => {
 });
 
 describe("IssueService with a standalone tracker", () => {
+  it.effect("reads a scope no project links with the account the read names", () =>
+    Effect.gen(function* () {
+      const asWhom = Effect.map(IssueTrackerAccount, (account) => account ?? "first");
+      const calls: string[] = [];
+      const service = yield* makeService({
+        projects: [project({ id: "notes" })],
+        trackers: [
+          fakeStandaloneTracker({
+            listIssues: (input) =>
+              Effect.map(asWhom, (account) => {
+                calls.push(`${account} ${input.scope}`);
+                return { items: [issue("OPS-1")], nextCursor: null };
+              }),
+            getIssue: (input) =>
+              Effect.map(asWhom, (account) => ({ ...issue(input.key), title: account })),
+          }),
+        ],
+      });
+      const from = {
+        projectId: "notes" as ProjectId,
+        tracker: LINEAR,
+        scope: "OPS",
+        accountId: IssueTrackerAccountId.make("second"),
+      };
+
+      const listed = yield* service.list({ state: "open", from });
+      expect(calls).toEqual(["second OPS"]);
+      expect(listed.entries).toMatchObject([{ key: "OPS-1", scope: "OPS", projectId: "notes" }]);
+      expect(yield* service.detail({ ...from, key: "OPS-1" })).toMatchObject({
+        title: "second",
+        writable: true,
+      });
+    }),
+  );
+
   it.effect("reads each project's team as the account it is bound with", () =>
     Effect.gen(function* () {
       const asWhom = Effect.map(IssueTrackerAccount, (account) => account ?? "first");

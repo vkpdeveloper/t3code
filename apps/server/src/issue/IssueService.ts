@@ -378,7 +378,8 @@ const make = Effect.gen(function* () {
 
   /**
    * A project with no binding for a standalone tracker, the No project included, serves its
-   * references with the environment's credential. The tracker decides what the account may change.
+   * references with the environment's credential: the reference's account, else the tracker's
+   * first. The tracker decides what the account may change.
    */
   const requireStandaloneProject = (
     ref: IssueScopeRef,
@@ -403,9 +404,8 @@ const make = Effect.gen(function* () {
           onSome: (project) =>
             Effect.succeed({
               project,
-              api,
-              // No binding names an account, so the tracker's first one serves.
-              accountId: null,
+              api: asIssueTrackerAccount(api, ref.accountId ?? null),
+              accountId: ref.accountId ?? null,
               tracker: ref.tracker,
               host: api.standalone.host,
               scope: ref.scope.trim(),
@@ -461,10 +461,16 @@ const make = Effect.gen(function* () {
   const list: IssueService["Service"]["list"] = Effect.fn("IssueService.list")(function* (input) {
     // Trackers name every host so a client narrowed to one can switch to another; only the
     // narrowed host's scopes are read.
-    const { supported, unimplemented } = yield* listProjects({
-      projectId: input.projectId,
-      excludeProjectIds: input.excludeProjectIds,
-    });
+    const { supported, unimplemented } =
+      input.from === undefined
+        ? yield* listProjects({
+            projectId: input.projectId,
+            excludeProjectIds: input.excludeProjectIds,
+          })
+        : {
+            supported: [yield* requireProject(input.from)],
+            unimplemented: new Map<string, never>(),
+          };
     const host = input.host?.trim().toLowerCase();
     const limit = input.limit ?? DEFAULT_LIST_LIMIT;
     // Worktrees of one repository are separate projects, and every repository of an Azure
