@@ -29,6 +29,7 @@ import {
   type BotSetPausedInput,
   type BotStopWatchingInput,
   type BotUpdateInput,
+  type BotWatchThreadInput,
   type ChatAttachment,
   type ChatFileAttachment,
   type ChatImageAttachment,
@@ -84,7 +85,9 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
+import { makeBotRequests, pendingSecretWakeNote } from "./botRequests.ts";
 import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch } from "./BotStore.ts";
@@ -94,6 +97,7 @@ import {
   type BotSessionWake,
   botSessionWake,
   botSessionWakeText,
+  goalWakeStep,
   shouldWakeBot,
 } from "./sessionWatch.ts";
 import {
@@ -244,7 +248,11 @@ export class BotService extends Context.Service<
       readonly bot: Bot;
       readonly threadId: ThreadId;
       readonly watching: boolean;
-    }) => Effect.Effect<BotSession, BotError>;
+      /** Undefined keeps the goal set before; null or blank clears it. */
+      readonly goal?: string | null | undefined;
+    }) => Effect.Effect<Omit<BotSession, "goal" | "followUpsToday" | "startedByBot">, BotError>;
+    /** The user's way to start, stop or change a watch, with its goal. */
+    readonly setWatch: (input: BotWatchThreadInput) => Effect.Effect<BotMutationResult, BotError>;
     /** The user's way out of a watch: the bot is no longer woken for that session. */
     readonly stopWatching: (
       input: BotStopWatchingInput,
@@ -264,6 +272,10 @@ export class BotService extends Context.Service<
       readonly bot: Bot;
       readonly reason: string;
     }) => Effect.Effect<void, BotError>;
+    /** Answers an approval or question a session the bot watches waits on, and logs it. */
+    readonly answerRequest: ReturnType<typeof makeBotRequests>["answerRequest"];
+    /** Fills a watched session's secret card with the bot's stored secrets, by name. */
+    readonly giveSecret: ReturnType<typeof makeBotRequests>["giveSecret"];
   }
 >()("t3/bots/BotService") {}
 
@@ -276,6 +288,12 @@ const make = Effect.gen(function* () {
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const pets = yield* BotPets.BotPets;
   const config = yield* ServerConfig.ServerConfig;
+  const requests = makeBotRequests({
+    store,
+    threads,
+    secrets,
+    secretRequests: yield* SecretRequests.SecretRequests,
+  });
   // Optional so a harness without projects still builds; the log then names the project by id.
   const projects = yield* Effect.serviceOption(Project.ProjectService);
   // Sends and file staging run with the services they need, captured once here.
@@ -1197,6 +1215,11 @@ const make = Effect.gen(function* () {
     yield* store.setLastWakeKey(watch.botId, watch.threadId, wake.key);
     const bot = yield* store.get(watch.botId);
     if (bot === null) return;
+    const budget =
+      watch.goal === null
+        ? null
+        : goalWakeStep(watch.followUps, DateTime.toEpochMillis(yield* DateTime.now));
+    if (budget?.step === "skip") return;
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
     if (refusal !== null) {
       yield* store.startActivity({
@@ -1207,6 +1230,8 @@ const make = Effect.gen(function* () {
       });
       return;
     }
+    if (budget !== null) yield* store.setFollowUps(bot.id, watch.threadId, budget.followUps);
+    const limitReached = budget?.step === "limit-reached";
     const id = yield* random.uuidV4().pipe(Effect.orDie);
     const sent = yield* threads
       .sendToThread({
@@ -1214,7 +1239,14 @@ const make = Effect.gen(function* () {
         commandId: CommandId.make(`bot-session:${id}`),
         threadId: bot.threadId,
         messageId: MessageId.make(`${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}${id}`),
-        text: botSessionWakeText({ wake, title: shell.title, threadId: shell.id }),
+        text:
+          botSessionWakeText({
+            wake,
+            title: shell.title,
+            threadId: shell.id,
+            goal: watch.goal,
+            limitReached,
+          }) + (yield* pendingSecretWakeNote(threads, shell)),
         attachments: [],
         mode: "queue",
         ...unattendedRunContext(bot),
@@ -1244,6 +1276,13 @@ const make = Effect.gen(function* () {
       bot,
       activityId,
       runId: sent.run.id,
+      ...(watch.goal === null
+        ? {}
+        : {
+            label: limitReached
+              ? `Stopped following up on "${shell.title}": daily limit reached.`
+              : `Checked "${shell.title}" against its goal.`,
+          }),
       ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, true) }),
       ...(bot.routineModelSelection === null
         ? {}
@@ -1414,10 +1453,22 @@ const make = Effect.gen(function* () {
         title: shell.title,
         watching: input.watching,
       };
-      // A thread that already finished is not news; only its next transition wakes the bot.
-      yield* store.setWatching(input.bot.id, session, botSessionWake(shell)?.key ?? null);
+      const goal = input.goal === undefined ? undefined : input.goal?.trim() || null;
+      // A thread that already finished is not news, unless a new goal makes its state worth checking.
+      const checkNow = input.watching && typeof goal === "string";
+      yield* store.setWatching(input.bot.id, session, botSessionWake(shell)?.key ?? null, goal);
+      if (checkNow) yield* store.setLastWakeKey(input.bot.id, shell.id, null);
       yield* reloadIndex;
+      if (checkNow) yield* checkWatchedThread(shell.id);
       return { ...session, startedAt: DateTime.formatIso(shell.createdAt) };
+    },
+  );
+
+  const setWatch: BotService["Service"]["setWatch"] = Effect.fn("BotService.setWatch")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      yield* watchThread({ bot, ...input });
+      return { bot: yield* withThreadModel(yield* requireBot(bot.id)) };
     },
   );
 
@@ -1521,7 +1572,10 @@ const make = Effect.gen(function* () {
         return;
       }
       if (
-        (event.type === "run.updated" || event.type === "runtime-request.updated") &&
+        (event.type === "run.updated" ||
+          event.type === "runtime-request.updated" ||
+          // A secret card is a turn item, not a runtime request.
+          (event.type === "turn-item.updated" && event.payload.type === "secret_request")) &&
         current.watches.has(event.threadId)
       ) {
         yield* checkWatchedThread(event.threadId);
@@ -1604,6 +1658,7 @@ const make = Effect.gen(function* () {
     attachFiles,
     addAnswerFiles,
     watchThread,
+    setWatch,
     stopWatching,
     logSessionStop,
     saveThreadFiles,
@@ -1612,6 +1667,7 @@ const make = Effect.gen(function* () {
     react,
     reactions: SubscriptionRef.changes(reactionsRef),
     deletePet,
+    ...requests,
   });
 });
 

@@ -364,6 +364,7 @@ const layerBotServiceProvided = BotService.layer.pipe(
       layerThreadManagementProvided,
       layerManagedProjectFoldersProvided,
       layerScheduledTaskProvided,
+      layerSecretRequestsProvided,
       BotStore.layer,
     ),
   ),

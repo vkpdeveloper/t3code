@@ -174,6 +174,7 @@ export function createEnvironmentBotAtoms<R, E>(
         get(environmentBotsAtom).find((entry) =>
           (entry.bot.sessions ?? []).some(
             (session) =>
+              (session.startedByBot || session.watching) &&
               threadKey({ environmentId: entry.environmentId, threadId: session.threadId }) === key,
           ),
         ) ?? null,

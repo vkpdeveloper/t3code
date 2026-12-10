@@ -164,7 +164,7 @@ function TeachMotionDialogPopup({
                 {m(PET_FAILURE_MESSAGES["learned-state-limit"])}
               </p>
             ) : null}
-            {job === null ? null : <PetJobProgress job={job} />}
+            {job === null ? null : <PetJobProgress environmentId={environmentId} job={job} />}
             {job?.status === "ready" && job.stateId !== undefined ? (
               <PetFrames environmentId={environmentId} petId={petId} stateId={job.stateId} />
             ) : null}

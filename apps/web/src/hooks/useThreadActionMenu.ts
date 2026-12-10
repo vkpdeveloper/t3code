@@ -40,6 +40,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
+import { openBotDialog, readCanWatchWithBot } from "../state/bots";
 import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
@@ -164,6 +165,7 @@ export function useThreadActionMenu(input: {
       supports,
       snoozePresets,
       canShareWithGuest,
+      canWatchWithBot: readCanWatchWithBot(threadRef),
       canMoveWorkspace:
         thread.lineage.relationshipToParent !== "subagent" &&
         threadCanStartHandoff(thread.handoff) &&
@@ -309,6 +311,9 @@ export function useThreadActionMenu(input: {
           return;
         case "share-guest":
           openGuestShareDialog(threadRef);
+          return;
+        case "watch-with-bot":
+          openBotDialog({ kind: "watch", threadRef });
           return;
         case "turn-into-project": {
           const result = await turnThreadIntoProject(threadRef);

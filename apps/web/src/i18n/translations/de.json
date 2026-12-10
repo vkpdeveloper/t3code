@@ -8749,6 +8749,7 @@
   "3c857a9759c68dc6": "Wird neu erzeugt…",
   "a63790d180d14271": "Titel neu erzeugen",
   "9d28d58651b90271": "Als ungelesen markieren",
+  "87c8d6144b9b83e6": "Mit einem Bot beobachten…",
   "37217296b2d03faf": "In ein Projekt verschieben…",
   "73b1134b02efda15": "Auf einem anderen Rechner fortsetzen…",
   "c3f232dde5df8094": "Alle Projekte anzeigen",
@@ -9558,9 +9559,22 @@
   ],
   "e9efbbe654d02804": "Die Befehle des Bots erhalten es dann nicht mehr.",
   "aba29e77e52bca46": "Löschen",
+  "41ba2dcd26818206": "Beobachtung konnte nicht beendet werden",
+  "2340157dca00dc14": "Beobachtungsaktionen",
+  "8deb437239aaf7dc": "Kein Ziel. Er hakt nach, wenn die Sitzung stoppt oder eine Eingabe braucht.",
+  "844cea36721e694a": "Ziel bearbeiten",
+  "37cf0f199f9afac1": "Beobachtung beenden",
+  "b7d8c63c01a657f3": ["Beobachtet von ", ["name"]],
   "0374ce62c693d43a": ["Gestartet von ", ["name"]],
   "4a15547f56722024": [
     "Gestartet von ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "064d69e23ad3a47f": [
+    "Beobachtet von ",
     {
       "i": 1,
       "v": "v"
@@ -9623,12 +9637,20 @@
     ]
   ],
   "352caaed8376354f": "Konnte nicht gestoppt werden",
-  "37cf0f199f9afac1": "Beobachtung beenden",
-  "41ba2dcd26818206": "Beobachtung konnte nicht beendet werden",
   "3d408e9c5ecdccfb": "Braucht Eingabe",
   "5110b5bfe0c5610e": "Läuft",
   "241a116365776348": "Fertig",
   "1164d705f572395c": "Gestoppt",
+  "ed5a45c65726a200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Nachfrage heute"],
+        "other": [["count"], " Nachfragen heute"]
+      }
+    ]
+  ],
   "70973bf124c626b7": "Sitzung",
   "f275f874ab8d71c1": "Subagent",
   "7a0309d603afeebf": "Subagent",
@@ -9653,6 +9675,16 @@
       "i": 1
     }
   ],
+  "bfaf4b7779461821": "Beobachtung konnte nicht gestartet werden",
+  "4a354b47c4976a45": "Ziel konnte nicht gespeichert werden",
+  "fdb07d6509f37d90": "Bot",
+  "8b5a0d3dcb414dc1": "Weitermachen, bis jede Quelle bei 99 % ist",
+  "ecc7b78000a69be4": "Mit einem Bot beobachten",
+  "94dcd1f14fd55e1f": "Ziel bearbeiten",
+  "2c9c0c722efb51b2": "Keine Bots auf diesem Rechner.",
+  "6db6491ad27026c9": "Ziel",
+  "f400b5ddd0bf618b": "Beobachten",
+  "1f6744d45c94ea36": "Speichern",
   "d53a31df03a2d379": "Auf diesem Rechner ist kein Modell bereit.",
   "27218f6728f6bd8d": "Der Bot-Assistent konnte nicht gestartet werden.",
   "4ece402ab42212cd": [["seconds"], " s"],
@@ -23340,11 +23372,14 @@
   "8e4683697896abd8": "Wähle ein Foto unter 10 MB.",
   "e5138ebaed715a2f": "Das Foto konnte nicht hochgeladen werden. Versuche es erneut.",
   "7c57deacf3361621": "Foto deines Haustiers",
+  "f9492d9050c73d33": ["Nur Bots auf ", ["machine"], " können dieses Haustier nutzen."],
   "a58944c567c90566": "Foto auswählen",
   "918e4a68bab531b1": "Anderes Foto auswählen",
   "5534d030f1920cfe": "Tierart",
+  "0f90528cd25e12c5": "Gezeichnet auf",
   "5472aa9b3f29b88e": "Mein Haustier erstellen",
   "12c5f7b15ce570de": "Bilder der neuen Bewegung",
+  "d0dc7eda9c85c25d": [["machine"], " · gestartet ", ["time"]],
   "bd7453d5ab778e6b": "Abbrechen",
   "bddfd0fa9033a1bc": ["+", ["count"]],
   "6828396ec97ab9aa": "Haustier-Zeichnungen",
@@ -23375,15 +23410,21 @@
   "a8d61b28f92d8d81": "Der Foto-Upload ist abgelaufen. Wähle das Foto erneut.",
   "efdf5958b7e7a10a": [["names"], " nutzen dieses Haustier noch. Gib ihnen zuerst ein anderes."],
   "a8b855170eba3f22": "Warte, bis eine andere Zeichnung fertig ist.",
-  "aa2b43a82bc2295e": [
+  "e6b6160c0fed226c": "Zeichnet. Das kann ein paar Minuten dauern.",
+  "f995b56548950051": [
     "Zeichnung ",
     ["done"],
     " von ",
     ["total"],
-    ". Das dauert ein paar Minuten."
+    ". Jede kann ein paar Minuten dauern."
   ],
   "6ebe50ab1d9c37d0": "Wird abgeschlossen.",
   "1ef11c36a378e309": "Fertig.",
+  "1cb2184ff4c206ed": [
+    "Codex hat für eine Zeichnung über ",
+    ["minutes"],
+    " Minuten gebraucht. Versuch es noch einmal."
+  ],
   "b786b82fbc5b6269": ["Wartet darauf, ", ["motion"], " zu lernen"],
   "eec90b833640cca5": ["Lernt ", ["motion"]],
   "767dab7753cec1f6": [["motion"], " gelernt"],
@@ -23392,6 +23433,9 @@
   "fcc9f6e56b65679e": ["Zeichnet ", ["name"]],
   "2bbdc1915deb2857": [["name"], " ist fertig"],
   "22019cdb41edecfc": [["name"], " konnte nicht gezeichnet werden"],
+  "c2953dc4a1be5172": "Braucht Codex",
+  "1850302c2524b599": "Codex ist abgemeldet",
+  "d0977581438076b0": "Bildgenerierung ist in Codex aus",
   "b10c32722fb81062": ["Folie ", ["number"]],
   "d27c0abf15356201": "Dieser Browser kann keine Folien darstellen.",
   "687612b219717474": "Vorschau nur für Präsentationen mit 1 bis 500 Folien.",

@@ -167,7 +167,12 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
       const session = yield* bots
-        .watchThread({ bot, threadId: input.threadId, watching: input.watch ?? true })
+        .watchThread({
+          bot,
+          threadId: input.threadId,
+          watching: input.watch ?? true,
+          ...(input.goal === undefined ? {} : { goal: input.goal }),
+        })
         .pipe(Effect.mapError(botFailure));
       return { threadId: session.threadId, title: session.title, watching: session.watching };
     }),
@@ -221,6 +226,22 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         .pipe(Effect.mapError(botFailure));
       return { saved };
     }),
+  ),
+  bot_answer_request: McpToolAccess.writesThreads(
+    (input) => [input.threadId],
+    (input) =>
+      Effect.gen(function* () {
+        const { bot, bots } = yield* callingBot;
+        return yield* bots.answerRequest({ bot, ...input }).pipe(Effect.mapError(botFailure));
+      }),
+  ),
+  bot_give_secret: McpToolAccess.writesThreads(
+    (input) => [input.threadId],
+    (input) =>
+      Effect.gen(function* () {
+        const { bot, bots } = yield* callingBot;
+        return yield* bots.giveSecret({ bot, ...input }).pipe(Effect.mapError(botFailure));
+      }),
   ),
   bot_react: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {

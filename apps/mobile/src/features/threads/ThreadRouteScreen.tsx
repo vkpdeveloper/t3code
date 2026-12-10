@@ -154,6 +154,7 @@ import {
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
 import { useBotThreadHeader } from "../bots/BotThreadHeader";
+import { useBotWatchMenu } from "../bots/botWatchMenu";
 import { useBotForFormerThread, useBotForThread, type EnvironmentBot } from "../../state/bots";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
@@ -753,6 +754,7 @@ function BotThreadRouteHeader(
 
 function PlainThreadRouteHeader(props: ComponentProps<typeof ThreadRouteHeader>) {
   const projects = useProjects();
+  const watchMenu = useBotWatchMenu(props.threadRef);
   const projectGroupingSettings = useMobileProjectGroupingSettings();
   const {
     threadRef: _threadRef,
@@ -771,6 +773,7 @@ function PlainThreadRouteHeader(props: ComponentProps<typeof ThreadRouteHeader>)
   return (
     <ThreadHeader
       {...headerProps}
+      leadingMenus={watchMenu === null ? undefined : [watchMenu]}
       subtitle={subtitle}
       subtitleAccent={statusLabel !== null && statusAccent}
     />

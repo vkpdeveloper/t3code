@@ -2,7 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import { botShellIsReplying } from "@t3tools/client-runtime/bots";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { Bot, BotReaction, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  Bot,
+  BotReaction,
+  BotSession,
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -126,21 +133,34 @@ export function useBotReplying(ref: ScopedThreadRef): boolean {
   return useAtomValue(botReplyingAtom(threadKey(ref)));
 }
 
+export function botSessionFor(entry: EnvironmentBot, threadId: ThreadId): BotSession | null {
+  return (entry.bot.sessions ?? []).find((session) => session.threadId === threadId) ?? null;
+}
+
+/** A bot's tag belongs on a thread it started or watches, not one it only watched once. */
+const ownsThread = (session: BotSession | null) =>
+  session !== null && (session.startedByBot || session.watching);
+
 // One atom per thread row, so a row re-renders only when its own owner changes.
 const botSessionOwnerAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const ref = parseThreadKey(key);
+    const owners = get(environmentBotsAtom).filter(
+      (entry) =>
+        entry.environmentId === ref.environmentId && ownsThread(botSessionFor(entry, ref.threadId)),
+    );
     return (
-      get(environmentBotsAtom).find(
-        (entry) =>
-          entry.environmentId === ref.environmentId &&
-          (entry.bot.sessions ?? []).some((session) => session.threadId === ref.threadId),
-      ) ?? null
+      owners.find((entry) => botSessionFor(entry, ref.threadId)?.watching === true) ??
+      owners[0] ??
+      null
     );
   }).pipe(Atom.withLabel(`web-bot-session-owner:${key}`)),
 );
 
-/** The bot that started this thread, from the sessions its bot record lists. */
+/**
+ * The bot that started or watches this thread, from the sessions its bot record lists. A bot
+ * watching it wins, so its tag can always stop the watch.
+ */
 export function useBotSessionOwner(ref: ScopedThreadRef | null): EnvironmentBot | null {
   return useAtomValue(ref === null ? NO_BOT_ATOM : botSessionOwnerAtom(threadKey(ref)));
 }
@@ -170,7 +190,9 @@ export function useBotSessionsNeedYou(entry: EnvironmentBot): boolean {
 
 export type BotDialog =
   | { readonly kind: "create" }
-  | { readonly kind: "settings"; readonly environmentId: EnvironmentId; readonly botId: Bot["id"] };
+  | { readonly kind: "settings"; readonly environmentId: EnvironmentId; readonly botId: Bot["id"] }
+  /** Hands a thread to a bot; with `botId`, edits the goal of that bot's watch. */
+  | { readonly kind: "watch"; readonly threadRef: ScopedThreadRef; readonly botId?: Bot["id"] };
 
 /** The open bot dialog. The sidebar, the bot header and the command palette all open it. */
 export const botDialogAtom = Atom.make<BotDialog | null>(null).pipe(
@@ -180,6 +202,17 @@ export const botDialogAtom = Atom.make<BotDialog | null>(null).pipe(
 
 export function openBotDialog(dialog: BotDialog | null): void {
   appAtomRegistry.set(botDialogAtom, dialog);
+}
+
+/** Whether a bot on the thread's machine can be handed this thread, which is not a bot's own. */
+export function readCanWatchWithBot(ref: ScopedThreadRef): boolean {
+  if (!appAtomRegistry.get(serverEnvironment.watchBotThread.permissionAtom(ref.environmentId))) {
+    return false;
+  }
+  const local = appAtomRegistry
+    .get(environmentBotsAtom)
+    .filter((entry) => entry.environmentId === ref.environmentId);
+  return local.length > 0 && local.every((entry) => entry.bot.threadId !== ref.threadId);
 }
 
 /** Whether the bot side panel is open in bot threads. */

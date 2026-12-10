@@ -524,6 +524,7 @@ import {
   BotStopWatchingInput,
   BotSubscribeInput,
   BotUpdateInput,
+  BotWatchThreadInput,
 } from "./bot.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
@@ -758,6 +759,7 @@ export const WS_METHODS = {
   botsDelete: "bots.delete",
   botsClearChat: "bots.clearChat",
   botsStopWatching: "bots.stopWatching",
+  botsWatchThread: "bots.watchThread",
   botsMemoryList: "bots.memoryList",
   botsMemoryAdd: "bots.memoryAdd",
   botsMemoryUpdate: "bots.memoryUpdate",
@@ -2793,6 +2795,11 @@ const WsBotsStopWatchingRpc = Rpc.make(WS_METHODS.botsStopWatching, {
   success: BotMutationResult,
   error: botError,
 });
+const WsBotsWatchThreadRpc = Rpc.make(WS_METHODS.botsWatchThread, {
+  payload: BotWatchThreadInput,
+  success: BotMutationResult,
+  error: botError,
+});
 const WsBotsMemoryListRpc = Rpc.make(WS_METHODS.botsMemoryList, {
   payload: BotMemoryListInput,
   success: BotMemoryListResult,
@@ -2997,6 +3004,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSetPausedRpc,
   WsBotsClearChatRpc,
   WsBotsStopWatchingRpc,
+  WsBotsWatchThreadRpc,
   WsBotsDeleteRpc,
   WsBotsMemoryListRpc,
   WsBotsMemoryAddRpc,

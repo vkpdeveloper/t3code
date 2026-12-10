@@ -25,10 +25,15 @@ export const BOT_MEMORY_MAX_NOTES = 100;
 export const BOT_DAILY_RUN_CAP_MAX = 1_000;
 /** Recent unattended runs a bot summary carries, enough for an unread count and hiding quiet runs. */
 export const BOT_RECENT_RUNS_LIMIT = 100;
+export const BOT_WATCH_GOAL_MAX_LENGTH = 2_000;
+/** Goal follow-ups one watched session gets in a day before the bot stops and tells the user. */
+export const BOT_WATCH_DAILY_FOLLOW_UP_LIMIT = 40;
 
 export const BotName = TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_NAME_MAX_LENGTH));
 export const BotInstructions = Schema.String.check(Schema.isMaxLength(BOT_INSTRUCTIONS_MAX_LENGTH));
 export const BotAntiJobs = Schema.String.check(Schema.isMaxLength(BOT_ANTI_JOBS_MAX_LENGTH));
+/** What the bot follows a watched session up toward each time it stops. */
+export const BotWatchGoal = Schema.String.check(Schema.isMaxLength(BOT_WATCH_GOAL_MAX_LENGTH));
 export const BotDailyRunCap = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(1),
   Schema.isLessThanOrEqualTo(BOT_DAILY_RUN_CAP_MAX),
@@ -80,6 +85,12 @@ export const BotSession = Schema.Struct({
   startedAt: IsoDateTime,
   /** Whether the bot is woken when it finishes, fails or needs input. */
   watching: Schema.Boolean,
+  /** False for a thread someone else started that the bot only watches. */
+  startedByBot: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Each time it stops, the bot checks it against this and follows up until it is met. */
+  goal: Schema.NullOr(BotWatchGoal).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Goal follow-ups in the last day, up to `BOT_WATCH_DAILY_FOLLOW_UP_LIMIT`. */
+  followUpsToday: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
 });
 export type BotSession = typeof BotSession.Type;
 
@@ -177,6 +188,15 @@ export type BotClearChatInput = typeof BotClearChatInput.Type;
 /** Stops waking the bot for one of its sessions; the bot can watch it again. */
 export const BotStopWatchingInput = Schema.Struct({ botId: BotId, threadId: ThreadId });
 export type BotStopWatchingInput = typeof BotStopWatchingInput.Type;
+
+/** Starts or stops waking the bot for any thread here. `goal` omitted keeps it; null or "" clears. */
+export const BotWatchThreadInput = Schema.Struct({
+  botId: BotId,
+  threadId: ThreadId,
+  watching: Schema.Boolean,
+  goal: Schema.optional(Schema.NullOr(BotWatchGoal)),
+});
+export type BotWatchThreadInput = typeof BotWatchThreadInput.Type;
 
 export const BotMemoryNote = Schema.Struct({
   id: BotMemoryNoteId,

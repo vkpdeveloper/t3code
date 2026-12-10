@@ -20,6 +20,7 @@ import {
   isBuiltInBotPetId,
   type BotPetCreateInput,
   type BotPetDeleteInput,
+  type BotPetDrawingAvailability,
   type BotPetForgetMotionInput,
   type BotPetJob,
   type BotPetJobFailure,
@@ -86,27 +87,48 @@ const decodePetId = Schema.decodeOption(BotPetId);
 /** Finds which Codex instance can draw. Codex is the only provider with image generation. */
 export class BotPetImageGeneration extends Context.Service<
   BotPetImageGeneration,
-  { readonly resolve: Effect.Effect<ProviderImageGeneration, ImageGenerationUnavailableError> }
+  {
+    readonly resolve: Effect.Effect<ProviderImageGeneration, ImageGenerationUnavailableError>;
+    readonly availability: Effect.Effect<BotPetDrawingAvailability>;
+  }
 >()("t3/bots/pets/BotPets/BotPetImageGeneration") {}
 
 export const layerImageGenerationFromProviders = Layer.effect(
   BotPetImageGeneration,
   Effect.gen(function* () {
     const providers = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
-    return BotPetImageGeneration.of({
-      resolve: Effect.gen(function* () {
-        for (const instance of yield* providers.listInstances) {
-          if (!instance.enabled || instance.imageGeneration === undefined) continue;
-          const snapshot = yield* instance.snapshot.getSnapshot;
-          if (!snapshot.installed || snapshot.auth.status !== "authenticated") continue;
-          const available = yield* instance.imageGeneration.checkAvailable.pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
-          );
-          if (available) return instance.imageGeneration;
+    // A drawing Codex, or the closest any instance came: set up, then signed in, then image tool on.
+    const find = Effect.gen(function* () {
+      let closest: Exclude<BotPetDrawingAvailability, "available"> = "no-codex";
+      for (const instance of yield* providers.listInstances) {
+        if (!instance.enabled || instance.imageGeneration === undefined) continue;
+        const snapshot = yield* instance.snapshot.getSnapshot;
+        if (!snapshot.installed) continue;
+        if (snapshot.auth.status !== "authenticated") {
+          if (closest === "no-codex") closest = "signed-out";
+          continue;
         }
-        return yield* new ImageGenerationUnavailableError();
-      }).pipe(Effect.withSpan("BotPetImageGeneration.resolve")),
+        const available = yield* instance.imageGeneration.checkAvailable.pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        );
+        if (available) return instance.imageGeneration;
+        closest = "image-generation-off";
+      }
+      return closest;
+    });
+    return BotPetImageGeneration.of({
+      resolve: find.pipe(
+        Effect.filterOrFail(
+          (found): found is ProviderImageGeneration => typeof found !== "string",
+          () => new ImageGenerationUnavailableError(),
+        ),
+        Effect.withSpan("BotPetImageGeneration.resolve"),
+      ),
+      availability: find.pipe(
+        Effect.map((found) => (typeof found === "string" ? found : "available")),
+        Effect.withSpan("BotPetImageGeneration.availability"),
+      ),
     });
   }),
 );
@@ -211,6 +233,7 @@ export class BotPets extends Context.Service<
       match: { readonly jobId: string } | { readonly petId: BotPetId },
     ) => Effect.Effect<ReadonlyArray<BotPetJob>, BotPetJobNotFoundError>;
     readonly jobs: Stream.Stream<ReadonlyArray<BotPetJob>>;
+    readonly drawingAvailability: Effect.Effect<BotPetDrawingAvailability>;
   }
 >()("t3/bots/pets/BotPets") {}
 
@@ -318,26 +341,29 @@ const make = Effect.gen(function* () {
     yield* SubscriptionRef.update(jobs, (list) => [queued, ...list].slice(0, KEPT_JOBS));
     const removeStaging = fileSystem.remove(stagingDir, { recursive: true }).pipe(Effect.ignore);
     // Staged files go before the status changes, so a failed job has left nothing behind.
-    const attempt = run(id, stagingDir).pipe(
+    const attempt = Effect.flatMap(now, (startedAt) =>
+      updateJob(id, { status: "generating", startedAt }),
+    ).pipe(
+      Effect.andThen(run(id, stagingDir)),
       Effect.ensuring(removeStaging),
       Effect.flatMap((patch) => updateJob(id, { ...patch, status: "ready" })),
-      Effect.catchCause((cause) =>
-        updateJob(id, {
+      Effect.catchCause((cause) => {
+        const interrupted = Cause.hasInterruptsOnly(cause);
+        const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+        return updateJob(id, {
           status: "failed",
-          failure: Cause.hasInterruptsOnly(cause)
-            ? "interrupted"
-            : Option.match(Cause.findErrorOption(cause), {
-                onNone: () => "storage" as const,
-                onSome: failureOf,
-              }),
+          failure: interrupted ? "interrupted" : error === undefined ? "storage" : failureOf(error),
+          ...(error?._tag === "ImageGenerationFailedError" && error.stage === "timeout"
+            ? { timedOut: true }
+            : {}),
         }).pipe(
           Effect.andThen(
-            Cause.hasInterruptsOnly(cause)
+            interrupted
               ? Effect.void
               : Effect.logWarning("Bot pet job failed", { jobId: id, cause }),
           ),
-        ),
-      ),
+        );
+      }),
     );
     const task = Effect.gen(function* () {
       // A job cancelled while it waited in line never starts.
@@ -407,7 +433,6 @@ const make = Effect.gen(function* () {
           const rawDir = path.join(petDir, "raw");
           const photo = path.join(petDir, photoName);
           const drawn: Array<StateFrames> = [];
-          yield* updateJob(jobId, { status: "generating" });
           for (const [index, state] of states.entries()) {
             // Every state after the first is shown the first, so the pet keeps one look and size.
             const first = path.join(rawDir, `${states[0]!.id}.png`);
@@ -545,7 +570,6 @@ const make = Effect.gen(function* () {
         { kind: "learn-motion", petId: input.petId, label: input.motion, total: 1 },
         (jobId, stagingDir) =>
           Effect.gen(function* () {
-            yield* updateJob(jobId, { status: "generating" });
             const reference = path.join(stagingDir, "reference.png");
             const customDir = current.found?.kind === "custom" ? current.found.directory : null;
             const photo =
@@ -703,6 +727,7 @@ const make = Effect.gen(function* () {
     delete: remove,
     cancelJobs,
     jobs: SubscriptionRef.changes(jobs),
+    drawingAvailability: imageGeneration.availability,
   });
 });
 

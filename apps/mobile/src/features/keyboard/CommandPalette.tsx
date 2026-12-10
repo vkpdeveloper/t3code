@@ -55,6 +55,7 @@ import {
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
+import { useCanWatchWithBot } from "../../state/bots";
 import { useCanMoveThreads } from "../../state/threadHandoff";
 import { useCanMoveThreadWorkspace } from "../threads/useThreadWorkspace";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -308,6 +309,7 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
+  const canWatchWithBot = useCanWatchWithBot(activeThreadRef);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = useMemo(
@@ -470,6 +472,15 @@ export function CommandPalette(props: {
           run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
         });
       }
+      if (canWatchWithBot) {
+        actions.push({
+          key: "watchWithBot",
+          kind: "action",
+          title: gt`Watch with a bot`,
+          searchTerms: ["bot", "watch", "goal", "overnight", "follow up"],
+          run: () => navigation.navigate("BotWatch", activeThreadRef),
+        });
+      }
       if (
         canMoveWorkspace &&
         activeThread != null &&
@@ -567,6 +578,7 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
+    canWatchWithBot,
     canMoveThreads,
     canMoveWorkspace,
     navigation,

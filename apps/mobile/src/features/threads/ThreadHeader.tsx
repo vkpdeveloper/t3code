@@ -31,6 +31,8 @@ export function ThreadHeader(props: {
   readonly titleContent?: ReactNode;
   /** Shown before the thread's own actions. */
   readonly leadingActions?: ReadonlyArray<AppBarAction>;
+  /** Shown before the thread's own menus, such as the bot watching it. */
+  readonly leadingMenus?: ReadonlyArray<AppBarMenu>;
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
@@ -87,9 +89,11 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const menus = [repositoryControls ? gitMenu : null, terminalMenu].filter(
-    (menu): menu is AppBarMenu => menu !== null,
-  );
+  const menus = [
+    ...(props.leadingMenus ?? []),
+    repositoryControls ? gitMenu : null,
+    terminalMenu,
+  ].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (
     <AppBar

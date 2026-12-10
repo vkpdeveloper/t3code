@@ -35,7 +35,7 @@ const gridArt = (columns: number, rows: number): Uint8Array => {
 };
 
 /**
- * Draws every state as a 2 x 2 grid. Fails the call numbered `failOn`; with `stopped`, the first
+ * Draws every state as a 2 x 2 grid. Times out on the call numbered `failOn`; with `stopped`, the first
  * call never finishes and completes `stopped` when it is interrupted.
  */
 const layerFakeCodex = (options: {
@@ -49,6 +49,7 @@ const layerFakeCodex = (options: {
       const calls = options.calls ?? (yield* Ref.make(0));
       const { failOn, stopped } = options;
       return BotPets.BotPetImageGeneration.of({
+        availability: Effect.succeed("available"),
         resolve: Effect.succeed({
           checkAvailable: Effect.void,
           generate: () =>
@@ -59,7 +60,7 @@ const layerFakeCodex = (options: {
                       Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
                     )
                   : call === failOn
-                    ? Effect.fail(new ImageGenerationFailedError({ stage: "exit" }))
+                    ? Effect.fail(new ImageGenerationFailedError({ stage: "timeout" }))
                     : Effect.succeed(gridArt(2, 2)),
               ),
             ),
@@ -142,7 +143,7 @@ describe("BotPets", () => {
     }).pipe(Effect.provide(layerPets())),
   );
 
-  it.effect("a failed generation leaves no pet and no staged files behind", () =>
+  it.effect("a timed out generation fails the job and leaves no pet or staged files", () =>
     Effect.gen(function* () {
       const pets = yield* BotPets.BotPets;
       const job = yield* pets.create({
@@ -153,6 +154,8 @@ describe("BotPets", () => {
       expect(yield* settled(pets, job.id)).toMatchObject({
         status: "failed",
         failure: "image-generation-failed",
+        timedOut: true,
+        startedAt: expect.any(String),
         progress: { done: 2, total: 10 },
       });
       expect((yield* pets.list).custom).toEqual([]);

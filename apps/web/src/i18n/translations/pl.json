@@ -9605,6 +9605,7 @@
   "3c857a9759c68dc6": "Ponowne generowanie…",
   "a63790d180d14271": "Wygeneruj ponownie tytuł",
   "9d28d58651b90271": "Oznacz jako nieprzeczytane",
+  "87c8d6144b9b83e6": "Obserwuj z botem…",
   "37217296b2d03faf": "Przenieś do projektu…",
   "73b1134b02efda15": "Kontynuuj na innym komputerze…",
   "c3f232dde5df8094": "Pokaż wszystkie projekty",
@@ -10434,9 +10435,22 @@
   ],
   "e9efbbe654d02804": "Polecenia bota przestaną go dostawać.",
   "aba29e77e52bca46": "Usuń",
+  "41ba2dcd26818206": "Nie udało się przestać obserwować",
+  "2340157dca00dc14": "Działania obserwacji",
+  "8deb437239aaf7dc": "Brak celu. Reaguje, gdy sesja się zatrzyma lub będzie potrzebować odpowiedzi.",
+  "844cea36721e694a": "Edytuj cel",
+  "37cf0f199f9afac1": "Przestań obserwować",
+  "b7d8c63c01a657f3": ["Obserwowane przez ", ["name"]],
   "0374ce62c693d43a": ["Uruchomione przez ", ["name"]],
   "4a15547f56722024": [
     "Uruchomione przez ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "064d69e23ad3a47f": [
+    "Obserwowane przez ",
     {
       "i": 1,
       "v": "v"
@@ -10501,12 +10515,22 @@
     ]
   ],
   "352caaed8376354f": "Nie udało się zatrzymać",
-  "37cf0f199f9afac1": "Przestań obserwować",
-  "41ba2dcd26818206": "Nie udało się przestać obserwować",
   "3d408e9c5ecdccfb": "Wymaga odpowiedzi",
   "5110b5bfe0c5610e": "W toku",
   "241a116365776348": "Gotowe",
   "1164d705f572395c": "Zatrzymana",
+  "ed5a45c65726a200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " przypomnienie dzisiaj"],
+        "few": [["count"], " przypomnienia dzisiaj"],
+        "many": [["count"], " przypomnień dzisiaj"],
+        "other": [["count"], " przypomnienia dzisiaj"]
+      }
+    ]
+  ],
   "70973bf124c626b7": "Sesja",
   "f275f874ab8d71c1": "Podagent",
   "7a0309d603afeebf": "Podagent",
@@ -10531,6 +10555,16 @@
       "i": 1
     }
   ],
+  "bfaf4b7779461821": "Nie udało się rozpocząć obserwacji",
+  "4a354b47c4976a45": "Nie udało się zapisać celu",
+  "fdb07d6509f37d90": "Bot",
+  "8b5a0d3dcb414dc1": "Kontynuuj, aż każde źródło osiągnie 99%",
+  "ecc7b78000a69be4": "Obserwuj z botem",
+  "94dcd1f14fd55e1f": "Edytuj cel",
+  "2c9c0c722efb51b2": "Brak botów na tym komputerze.",
+  "6db6491ad27026c9": "Cel",
+  "f400b5ddd0bf618b": "Obserwuj",
+  "1f6744d45c94ea36": "Zapisz",
   "d53a31df03a2d379": "Na tej maszynie nie ma gotowego modelu.",
   "27218f6728f6bd8d": "Nie udało się uruchomić kreatora bota.",
   "4ece402ab42212cd": [["seconds"], "s"],
@@ -24906,11 +24940,14 @@
   "8e4683697896abd8": "Wybierz zdjęcie mniejsze niż 10 MB.",
   "e5138ebaed715a2f": "Nie udało się przesłać zdjęcia. Spróbuj ponownie.",
   "7c57deacf3361621": "Zdjęcie twojego zwierzaka",
+  "f9492d9050c73d33": ["Tylko boty na ", ["machine"], " mogą używać tego zwierzaka."],
   "a58944c567c90566": "Wybierz zdjęcie",
   "918e4a68bab531b1": "Wybierz inne zdjęcie",
   "5534d030f1920cfe": "Gatunek",
+  "0f90528cd25e12c5": "Rysowane na",
   "5472aa9b3f29b88e": "Stwórz mojego zwierzaka",
   "12c5f7b15ce570de": "Klatki nowego ruchu",
+  "d0dc7eda9c85c25d": [["machine"], " · rozpoczęto ", ["time"]],
   "bd7453d5ab778e6b": "Anuluj",
   "bddfd0fa9033a1bc": ["+", ["count"]],
   "6828396ec97ab9aa": "Rysunki zwierzaka",
@@ -24941,9 +24978,17 @@
   "a8d61b28f92d8d81": "Przesyłanie zdjęcia wygasło. Wybierz je ponownie.",
   "efdf5958b7e7a10a": [["names"], " nadal używają tego zwierzaka. Najpierw daj im innego."],
   "a8b855170eba3f22": "Czekam na zakończenie innego rysunku.",
-  "aa2b43a82bc2295e": ["Rysowanie ", ["done"], " z ", ["total"], ". To potrwa kilka minut."],
+  "e6b6160c0fed226c": "Rysowanie. To może potrwać kilka minut.",
+  "f995b56548950051": [
+    "Rysowanie ",
+    ["done"],
+    " z ",
+    ["total"],
+    ". Każdy może potrwać kilka minut."
+  ],
   "6ebe50ab1d9c37d0": "Kończenie.",
   "1ef11c36a378e309": "Gotowe.",
+  "1cb2184ff4c206ed": ["Codex rysował jeden obraz ponad ", ["minutes"], " min. Spróbuj ponownie."],
   "b786b82fbc5b6269": ["Czeka na naukę: ", ["motion"]],
   "eec90b833640cca5": ["Uczy się: ", ["motion"]],
   "767dab7753cec1f6": ["Nauczył się: ", ["motion"]],
@@ -24952,6 +24997,9 @@
   "fcc9f6e56b65679e": ["Rysuje: ", ["name"]],
   "2bbdc1915deb2857": [["name"], " jest gotowy"],
   "22019cdb41edecfc": ["Nie udało się narysować: ", ["name"]],
+  "c2953dc4a1be5172": "Wymaga Codex",
+  "1850302c2524b599": "Codex jest wylogowany",
+  "d0977581438076b0": "Generowanie obrazów jest wyłączone w Codex",
   "b10c32722fb81062": ["Slajd ", ["number"]],
   "d27c0abf15356201": "Ta przeglądarka nie potrafi rysować slajdów.",
   "687612b219717474": "Podgląd ograniczony do prezentacji od 1 do 500 slajdów.",

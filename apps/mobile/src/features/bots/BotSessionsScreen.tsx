@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
-import type { StaticScreenProps } from "@react-navigation/native";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
   AuthOrchestrationOperateScope,
   type BotSession,
@@ -114,6 +114,10 @@ function SessionRow(props: {
   const canStopWatching = useAtomValue(
     serverEnvironment.stopBotWatching.permissionAtom(entry.environmentId),
   );
+  const canEditGoal = useAtomValue(
+    serverEnvironment.watchBotThread.permissionAtom(entry.environmentId),
+  );
+  const navigation = useNavigation();
   const project = projects.find(
     (candidate) =>
       candidate.environmentId === entry.environmentId && candidate.id === session.projectId,
@@ -141,6 +145,18 @@ function SessionRow(props: {
           ? gt`${plural({ count: helpers }, { one: part`${{ count: helpers }} helper`, other: part`${{ count: helpers }} helpers` })}`
           : null,
       ]}
+      goalLine={
+        session.watching
+          ? [
+              session.goal,
+              session.followUpsToday > 0
+                ? gt`${plural({ count: session.followUpsToday }, { one: part`${{ count: session.followUpsToday }} follow-up today`, other: part`${{ count: session.followUpsToday }} follow-ups today` })}`
+                : null,
+            ]
+              .filter((line): line is string => typeof line === "string" && line.length > 0)
+              .join(" · ")
+          : ""
+      }
       startedAt={session.startedAt}
       onOpen={() => openThread({ environmentId: entry.environmentId, threadId: session.threadId })}
       onStop={
@@ -156,6 +172,13 @@ function SessionRow(props: {
         session.watching
           ? {
               disabled: !canStopWatching,
+              editDisabled: !canEditGoal,
+              onEditGoal: () =>
+                navigation.navigate("BotWatch", {
+                  environmentId: entry.environmentId,
+                  threadId: session.threadId,
+                  botId: entry.bot.id,
+                }),
               onStop: () =>
                 void stopWatching({
                   environmentId: entry.environmentId,
@@ -215,6 +238,7 @@ function SubagentRow(props: {
       title={subagent.title ?? gt({ context: "a child agent with no title" })`Subagent`}
       status={status}
       details={[model]}
+      goalLine=""
       startedAt={subagent.startedAt === null ? null : DateTime.formatIso(subagent.startedAt)}
       onOpen={() =>
         openThread({
@@ -243,10 +267,17 @@ function WorkRow(props: {
   readonly title: string;
   readonly status: WorkStatus | null;
   readonly details: ReadonlyArray<string | null | undefined>;
+  /** A watch's goal and follow-ups; empty for none. */
+  readonly goalLine: string;
   readonly startedAt: string | null;
   readonly onOpen: () => void;
   readonly onStop: (() => void) | null;
-  readonly watch: { readonly onStop: () => void; readonly disabled: boolean } | null;
+  readonly watch: {
+    readonly onStop: () => void;
+    readonly onEditGoal: () => void;
+    readonly disabled: boolean;
+    readonly editDisabled: boolean;
+  } | null;
 }) {
   const gt = useGT();
   const statusLabel = useWorkStatusLabel()(props.status);
@@ -295,7 +326,20 @@ function WorkRow(props: {
             </>
           )}
         </Text>
+        {props.goalLine === "" ? null : (
+          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+            {props.goalLine}
+          </Text>
+        )}
       </Pressable>
+      {props.watch === null ? null : (
+        <IconButton
+          icon="pencil"
+          accessibilityLabel={gt`Edit goal`}
+          disabled={props.watch.editDisabled}
+          onPress={props.watch.onEditGoal}
+        />
+      )}
       {props.watch === null ? null : (
         <IconButton
           icon="eye.slash"

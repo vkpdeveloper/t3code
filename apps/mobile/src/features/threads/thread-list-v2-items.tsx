@@ -32,6 +32,7 @@ import {
 } from "@t3tools/client-runtime/state/models";
 import { type EnvironmentId, type EnvironmentMachineKind, type ThreadId } from "@t3tools/contracts";
 import { BotStartedByMark } from "../bots/BotStartedByMark";
+import { useCanWatchWithBot } from "../../state/bots";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
@@ -1320,6 +1321,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
   const { canOperateThread, triageOnly, canShareWithGuest } = props;
   const canContinueElsewhere = props.canMoveThreads && threadCanStartHandoff(thread.handoff);
+  const canWatchWithBot = useCanWatchWithBot({
+    environmentId: thread.environmentId,
+    threadId: thread.id,
+  });
   const canMoveWorkspace =
     useCanMoveThreadWorkspace(thread.environmentId) &&
     thread.lineage.relationshipToParent !== "subagent" &&
@@ -1542,6 +1547,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt`Share with guest`, image: "person.badge.plus" }]
         : []),
+      ...(canWatchWithBot
+        ? [{ id: "watch-with-bot", title: gt`Watch with a bot`, image: "eye" }]
+        : []),
       ...(canMoveWorkspace
         ? [
             {
@@ -1643,6 +1651,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   }, [
     autoSettleMenuItems,
     canShareWithGuest,
+    canWatchWithBot,
     canContinueElsewhere,
     canMoveWorkspace,
     onStartMultiSelect,
@@ -1702,6 +1711,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "share-guest") {
         navigation.navigate("ThreadGuestShare", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
+      }
+      if (nativeEvent.event === "watch-with-bot") {
+        navigation.navigate("BotWatch", {
           environmentId: thread.environmentId,
           threadId: thread.id,
         });

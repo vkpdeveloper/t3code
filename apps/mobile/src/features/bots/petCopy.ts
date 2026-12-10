@@ -1,5 +1,5 @@
-import type { BotPetJob, BotPetJobFailure } from "@t3tools/contracts";
-import { BOT_PET_MAX_LEARNED_STATES } from "@t3tools/contracts";
+import type { BotPetDrawingAvailability, BotPetJob, BotPetJobFailure } from "@t3tools/contracts";
+import { BOT_PET_IMAGE_TIMEOUT_MINUTES, BOT_PET_MAX_LEARNED_STATES } from "@t3tools/contracts";
 import { msg, type Msg } from "gt-react-native";
 
 const PET_FAILURE_MESSAGES: Readonly<Record<BotPetJobFailure, string | Msg>> = {
@@ -41,13 +41,17 @@ export function petJobProgressMessage(job: BotPetJob): string | Msg {
     case "queued":
       return msg("Waiting for another drawing to finish.");
     case "generating":
-      return msg`Drawing ${{ done: Math.min(job.progress.done + 1, job.progress.total) }} of ${{ total: job.progress.total }}. This takes a few minutes.`;
+      return job.progress.total === 1
+        ? msg("Drawing. This can take a few minutes.")
+        : msg`Drawing ${{ done: Math.min(job.progress.done + 1, job.progress.total) }} of ${{ total: job.progress.total }}. Each one can take a few minutes.`;
     case "processing":
       return msg("Finishing up.");
     case "ready":
       return msg("Ready.");
     case "failed":
-      return PET_FAILURE_MESSAGES[job.failure ?? "storage"];
+      return job.timedOut === true
+        ? msg`Codex took over ${{ minutes: BOT_PET_IMAGE_TIMEOUT_MINUTES }} minutes on one drawing. Try again.`
+        : PET_FAILURE_MESSAGES[job.failure ?? "storage"];
   }
 }
 
@@ -80,3 +84,12 @@ export function petJobSummary(job: BotPetJob): string | Msg {
       return msg`Could not draw ${{ name }}`;
   }
 }
+
+/** Why a machine cannot draw pets, beside its name in the machine picker. */
+export const PET_DRAWING_UNAVAILABLE: Readonly<
+  Record<Exclude<BotPetDrawingAvailability, "available">, string | Msg>
+> = {
+  "no-codex": msg("Needs Codex"),
+  "signed-out": msg("Codex is signed out"),
+  "image-generation-off": msg("Image generation is off in Codex"),
+};

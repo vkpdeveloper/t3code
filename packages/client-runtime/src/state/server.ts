@@ -2616,6 +2616,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:stop-watching",
       tag: WS_METHODS.botsStopWatching,
     }),
+    watchBotThread: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:watch-thread",
+      tag: WS_METHODS.botsWatchThread,
+    }),
     addBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-add",
       tag: WS_METHODS.botsMemoryAdd,

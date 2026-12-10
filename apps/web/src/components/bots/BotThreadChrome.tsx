@@ -29,6 +29,7 @@ import {
   PlayIcon,
   SettingsIcon,
   PawPrintIcon,
+  PencilIcon,
   TextSearchIcon,
   Trash2Icon,
   UserPlusIcon,
@@ -727,64 +728,97 @@ function SessionListRow(props: {
   readonly status: string | null;
   readonly onStop: (() => void) | null;
   readonly stopDisabled: boolean;
-  readonly watch: { readonly onStop: () => void; readonly disabled: boolean } | null;
+  readonly watch: {
+    readonly onStop: () => void;
+    readonly onEditGoal: () => void;
+    readonly disabled: boolean;
+    readonly editDisabled: boolean;
+  } | null;
+  /** A second, muted line, such as a watch's goal. */
+  readonly detail?: string | null;
 }) {
   const gt = useGT();
   const stopWatchingLabel = gt`Stop watching`;
+  const editGoalLabel = gt`Edit goal`;
   return (
-    <li className="flex items-baseline gap-1.5 text-xs">
-      <span className="shrink-0 text-muted-foreground">{props.kind}</span>
-      {props.open === null ? (
-        <span className="min-w-0 truncate">{props.title}</span>
-      ) : (
-        <Link
-          to="/$environmentId/$threadId"
-          params={buildThreadRouteParams(props.open)}
-          className="min-w-0 truncate hover:underline"
-        >
-          {props.title}
-        </Link>
-      )}
-      {props.model === null ? null : (
-        <span className="shrink-0 text-muted-foreground">{props.model}</span>
-      )}
-      {props.status === null ? null : (
-        <span className="shrink-0 text-muted-foreground">{props.status}</span>
-      )}
-      {props.watch === null ? null : (
-        <>
-          <span className="inline-flex shrink-0 items-center gap-1 self-center text-muted-foreground">
-            <EyeIcon className="size-3" />
-            <T context="a bot is woken when this session changes">Watching</T>
-          </span>
-          <SharedTooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                className="ms-auto self-center"
-                disabled={props.watch.disabled}
-                aria-label={stopWatchingLabel}
-                onClick={props.watch.onStop}
-              />
-            }
-            label={stopWatchingLabel}
+    <li className="text-xs">
+      <div className="flex items-baseline gap-1.5">
+        <span className="shrink-0 text-muted-foreground">{props.kind}</span>
+        {props.open === null ? (
+          <span className="min-w-0 truncate">{props.title}</span>
+        ) : (
+          <Link
+            to="/$environmentId/$threadId"
+            params={buildThreadRouteParams(props.open)}
+            className="min-w-0 truncate hover:underline"
           >
-            <EyeOffIcon />
-          </SharedTooltipTrigger>
-        </>
-      )}
-      {props.onStop === null ? null : (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          className={props.watch === null ? "ms-auto" : undefined}
-          disabled={props.stopDisabled}
-          onClick={props.onStop}
+            {props.title}
+          </Link>
+        )}
+        {props.model === null ? null : (
+          <span className="shrink-0 text-muted-foreground">{props.model}</span>
+        )}
+        {props.status === null ? null : (
+          <span className="shrink-0 text-muted-foreground">{props.status}</span>
+        )}
+        {props.watch === null ? null : (
+          <>
+            <span className="inline-flex shrink-0 items-center gap-1 self-center text-muted-foreground">
+              <EyeIcon className="size-3" />
+              <T context="a bot is woken when this session changes">Watching</T>
+            </span>
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  className="ms-auto self-center"
+                  disabled={props.watch.editDisabled}
+                  aria-label={editGoalLabel}
+                  onClick={props.watch.onEditGoal}
+                />
+              }
+              label={editGoalLabel}
+            >
+              <PencilIcon />
+            </SharedTooltipTrigger>
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  className="self-center"
+                  disabled={props.watch.disabled}
+                  aria-label={stopWatchingLabel}
+                  onClick={props.watch.onStop}
+                />
+              }
+              label={stopWatchingLabel}
+            >
+              <EyeOffIcon />
+            </SharedTooltipTrigger>
+          </>
+        )}
+        {props.onStop === null ? null : (
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className={props.watch === null ? "ms-auto" : undefined}
+            disabled={props.stopDisabled}
+            onClick={props.onStop}
+          >
+            <T context="verb, stops a running session">Stop</T>
+          </Button>
+        )}
+      </div>
+      {props.detail ? (
+        <SharedTooltipTrigger
+          render={<p className="truncate text-muted-foreground" />}
+          label={props.detail}
         >
-          <T context="verb, stops a running session">Stop</T>
-        </Button>
-      )}
+          {props.detail}
+        </SharedTooltipTrigger>
+      ) : null}
     </li>
   );
 }
@@ -818,6 +852,9 @@ function BotSessionRow({
   const canStopWatching = useAtomValue(
     serverEnvironment.stopBotWatching.permissionAtom(entry.environmentId),
   );
+  const canEditGoal = useAtomValue(
+    serverEnvironment.watchBotThread.permissionAtom(entry.environmentId),
+  );
   const [unwatching, setUnwatching] = useState(false);
   const onStopWatching = async () => {
     setUnwatching(true);
@@ -847,6 +884,17 @@ function BotSessionRow({
             : shell.latestRun === null
               ? null
               : gt({ context: "status of a session a bot started" })`Stopped`;
+  const followUps = session.followUpsToday;
+  const watchDetail = session.watching
+    ? [
+        session.goal,
+        followUps > 0
+          ? gt`${plural({ count: followUps }, { one: part`${{ count: followUps }} follow-up today`, other: part`${{ count: followUps }} follow-ups today` })}`
+          : null,
+      ]
+        .filter((part): part is string => typeof part === "string" && part.length > 0)
+        .join(" · ")
+    : null;
   return (
     <SessionListRow
       kind={gt({ context: "a thread a bot started in a project" })`Session`}
@@ -860,9 +908,16 @@ function BotSessionRow({
       stopDisabled={disabled}
       watch={
         session.watching
-          ? { onStop: () => void onStopWatching(), disabled: unwatching || !canStopWatching }
+          ? {
+              onStop: () => void onStopWatching(),
+              onEditGoal: () =>
+                openBotDialog({ kind: "watch", threadRef: ref, botId: entry.bot.id }),
+              disabled: unwatching || !canStopWatching,
+              editDisabled: !canEditGoal,
+            }
           : null
       }
+      detail={watchDetail}
     />
   );
 }

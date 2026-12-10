@@ -25,6 +25,7 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "mark-unread"
   | "share-guest"
+  | "watch-with-bot"
   | "move-workspace"
   | "continue-elsewhere"
   | "copy"
@@ -134,6 +135,8 @@ export interface ThreadActionMenuState {
   readonly snoozePresets: ReadonlyArray<SnoozePreset>;
   /** Guest links need their own grant, so the caller checks it instead of `canOperate`. */
   readonly canShareWithGuest?: boolean;
+  /** A bot on the thread's machine can watch it, and it is not a bot's own chat. */
+  readonly canWatchWithBot?: boolean;
   /** The thread's machine offers links, this client may move threads, and no move is under way. */
   readonly canContinueElsewhere?: boolean;
   readonly canMoveWorkspace?: boolean;
@@ -309,6 +312,9 @@ export function buildThreadActionMenuItems(
       : []),
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
+      : []),
+    ...(state.canWatchWithBot
+      ? [{ id: "watch-with-bot" as const, label: resolve(msg("Watch with a bot…")), icon: "eye" }]
       : []),
     ...(state.canMoveWorkspace
       ? [

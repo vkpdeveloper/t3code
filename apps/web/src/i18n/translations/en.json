@@ -8544,6 +8544,7 @@
   "3c857a9759c68dc6": "Regenerating…",
   "a63790d180d14271": "Regenerate title",
   "9d28d58651b90271": "Mark unread",
+  "87c8d6144b9b83e6": "Watch with a bot…",
   "37217296b2d03faf": "Move to project…",
   "73b1134b02efda15": "Continue on another machine…",
   "c3f232dde5df8094": "Show all projects",
@@ -9326,9 +9327,22 @@
   ],
   "e9efbbe654d02804": "The bot's commands stop getting it.",
   "aba29e77e52bca46": "Delete",
+  "41ba2dcd26818206": "Could not stop watching",
+  "2340157dca00dc14": "Watch actions",
+  "8deb437239aaf7dc": "No goal. It follows up when the session stops or needs input.",
+  "844cea36721e694a": "Edit goal",
+  "37cf0f199f9afac1": "Stop watching",
+  "b7d8c63c01a657f3": ["Watched by ", ["name"]],
   "0374ce62c693d43a": ["Started by ", ["name"]],
   "4a15547f56722024": [
     "Started by ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "064d69e23ad3a47f": [
+    "Watched by ",
     {
       "i": 1,
       "v": "v"
@@ -9391,12 +9405,20 @@
     ]
   ],
   "352caaed8376354f": "Could not stop it",
-  "37cf0f199f9afac1": "Stop watching",
-  "41ba2dcd26818206": "Could not stop watching",
   "3d408e9c5ecdccfb": "Needs input",
   "5110b5bfe0c5610e": "Working",
   "241a116365776348": "Done",
   "1164d705f572395c": "Stopped",
+  "ed5a45c65726a200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " follow-up today"],
+        "other": [["count"], " follow-ups today"]
+      }
+    ]
+  ],
   "70973bf124c626b7": "Session",
   "f275f874ab8d71c1": "Subagent",
   "7a0309d603afeebf": "Subagent",
@@ -9421,6 +9443,16 @@
       "i": 1
     }
   ],
+  "bfaf4b7779461821": "Could not start watching",
+  "4a354b47c4976a45": "Could not save the goal",
+  "fdb07d6509f37d90": "Bot",
+  "8b5a0d3dcb414dc1": "Keep going until every source is at 99%",
+  "ecc7b78000a69be4": "Watch with a bot",
+  "94dcd1f14fd55e1f": "Edit goal",
+  "2c9c0c722efb51b2": "No bots on this machine.",
+  "6db6491ad27026c9": "Goal",
+  "f400b5ddd0bf618b": "Watch",
+  "1f6744d45c94ea36": "Save",
   "d53a31df03a2d379": "No model is ready on this machine.",
   "27218f6728f6bd8d": "Could not start the bot maker.",
   "4ece402ab42212cd": [["seconds"], "s"],
@@ -22975,11 +23007,14 @@
   "8e4683697896abd8": "Choose a photo under 10 MB.",
   "e5138ebaed715a2f": "The photo could not be uploaded. Try again.",
   "7c57deacf3361621": "Photo of your pet",
+  "f9492d9050c73d33": ["Only bots on ", ["machine"], " can use this pet."],
   "a58944c567c90566": "Choose a photo",
   "918e4a68bab531b1": "Choose another photo",
   "5534d030f1920cfe": "Species",
+  "0f90528cd25e12c5": "Drawn on",
   "5472aa9b3f29b88e": "Make my pet",
   "12c5f7b15ce570de": "New motion frames",
+  "d0dc7eda9c85c25d": [["machine"], " · started ", ["time"]],
   "bd7453d5ab778e6b": "Cancel",
   "bddfd0fa9033a1bc": ["+", ["count"]],
   "6828396ec97ab9aa": "Pet drawings",
@@ -23010,9 +23045,17 @@
   "a8d61b28f92d8d81": "The photo upload expired. Choose it again.",
   "efdf5958b7e7a10a": [["names"], " still use this pet. Give them another pet first."],
   "a8b855170eba3f22": "Waiting for another drawing to finish.",
-  "aa2b43a82bc2295e": ["Drawing ", ["done"], " of ", ["total"], ". This takes a few minutes."],
+  "e6b6160c0fed226c": "Drawing. This can take a few minutes.",
+  "f995b56548950051": [
+    "Drawing ",
+    ["done"],
+    " of ",
+    ["total"],
+    ". Each one can take a few minutes."
+  ],
   "6ebe50ab1d9c37d0": "Finishing up.",
   "1ef11c36a378e309": "Ready.",
+  "1cb2184ff4c206ed": ["Codex took over ", ["minutes"], " minutes on one drawing. Try again."],
   "b786b82fbc5b6269": ["Waiting to learn ", ["motion"]],
   "eec90b833640cca5": ["Learning ", ["motion"]],
   "767dab7753cec1f6": ["Learned ", ["motion"]],
@@ -23021,6 +23064,9 @@
   "fcc9f6e56b65679e": ["Drawing ", ["name"]],
   "2bbdc1915deb2857": [["name"], " is ready"],
   "22019cdb41edecfc": ["Could not draw ", ["name"]],
+  "c2953dc4a1be5172": "Needs Codex",
+  "1850302c2524b599": "Codex is signed out",
+  "d0977581438076b0": "Image generation is off in Codex",
   "b10c32722fb81062": ["Slide ", ["number"]],
   "d27c0abf15356201": "This browser cannot draw slides.",
   "687612b219717474": "Preview limited to presentations with 1 to 500 slides.",

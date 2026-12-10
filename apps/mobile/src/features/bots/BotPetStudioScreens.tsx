@@ -26,6 +26,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
+import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListSection } from "../../components/ui/ListSection";
 import { Menu } from "../../components/ui/Menu";
@@ -36,10 +37,15 @@ import { pickComposerImages, type DraftComposerImageAttachment } from "../../lib
 import { botPetEnvironment } from "../../state/bots";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
-import { useBotPetJobs } from "./BotPetJobs";
+import { PetJobMachine, useBotPetJobs } from "./BotPetJobs";
 import { BotTextField } from "./BotFormFields";
+import { useBotEnvironments, type BotEnvironment } from "./botPresence";
 import { useBotScreenActive } from "./BotsStrip";
-import { petJobProgressMessage, petRequestFailureMessage } from "./petCopy";
+import {
+  PET_DRAWING_UNAVAILABLE,
+  petJobProgressMessage,
+  petRequestFailureMessage,
+} from "./petCopy";
 import { PET_SPECIES_LABELS, useBotPet } from "./petSprites";
 
 type AddPetParams = { readonly environmentId: string };
@@ -76,8 +82,38 @@ function StudioPage(props: { readonly title: string; readonly children: ReactNod
   );
 }
 
+/** Null while it is asked, or when the machine's server is too old to say. */
+function useDrawingUnavailable(environmentId: EnvironmentId) {
+  const availability = AsyncResult.getOrElse(
+    useAtomValue(botPetEnvironment.drawingAvailability({ environmentId, input: {} })),
+    () => null,
+  );
+  return availability === null || availability === "available" ? null : availability;
+}
+
+function MachineRow(props: {
+  readonly machine: BotEnvironment;
+  readonly selected: boolean;
+  readonly separated: boolean;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}) {
+  const m = useMessages();
+  const unavailable = useDrawingUnavailable(props.machine.environmentId);
+  return (
+    <ListChoiceRow
+      label={props.machine.label}
+      {...(unavailable === null ? {} : { description: m(PET_DRAWING_UNAVAILABLE[unavailable]) })}
+      selected={props.selected}
+      separated={props.separated}
+      disabled={props.disabled || unavailable !== null}
+      onPress={props.onPress}
+    />
+  );
+}
+
 /** Where a drawing is: its words and a bar that fills as images come in. */
-function PetJobProgress(props: { readonly job: BotPetJob }) {
+function PetJobProgress(props: { readonly environmentId: EnvironmentId; readonly job: BotPetJob }) {
   const m = useMessages();
   const { job } = props;
   const fraction =
@@ -95,6 +131,7 @@ function PetJobProgress(props: { readonly job: BotPetJob }) {
       >
         {m(petJobProgressMessage(job))}
       </Text>
+      <PetJobMachine environmentId={props.environmentId} job={job} />
       {job.status === "failed" ? null : <Progress value={fraction} />}
     </View>
   );
@@ -106,16 +143,24 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
   const m = useMessages();
   const navigation = useNavigation();
   const environmentId = EnvironmentId.make(props.route.params.environmentId);
+  const machines = useBotEnvironments();
+  const [machineId, setMachineId] = useState(environmentId);
   const [photo, setPhoto] = useState<DraftComposerImageAttachment | null>(null);
   const [name, setName] = useState("");
   const [species, setSpecies] = useState<BotPetSpecies>("other");
   const [uploading, setUploading] = useState<number | null>(null);
   const [error, setError] = useState<string | Msg | null>(null);
-  const [jobId, setJobId] = useState<string | null>(null);
-  const job = usePetJob(environmentId, jobId);
+  const [started, setStarted] = useState<{
+    readonly environmentId: EnvironmentId;
+    readonly jobId: string;
+  } | null>(null);
+  const job = usePetJob(started?.environmentId ?? machineId, started?.jobId ?? null);
   const create = useAtomCommand(botPetEnvironment.create, { reportFailure: false });
-  const canCreate = useAtomValue(botPetEnvironment.create.permissionAtom(environmentId));
+  const canCreate = useAtomValue(botPetEnvironment.create.permissionAtom(machineId));
+  const unavailable = useDrawingUnavailable(machineId);
   const drawing = job !== null && job.status !== "failed";
+  const machineLabel =
+    machines.find((machine) => machine.environmentId === machineId)?.label ?? null;
 
   const choose = async () => {
     const result = await pickComposerImages({
@@ -133,7 +178,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
     setError(null);
     setUploading(0);
     const uploaded = await Effect.runPromiseExit(
-      uploadComposerAttachment(environmentId, photo, (progress) => setUploading(progress)),
+      uploadComposerAttachment(machineId, photo, (progress) => setUploading(progress)),
     );
     if (Exit.isFailure(uploaded)) {
       setUploading(null);
@@ -141,7 +186,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
       return;
     }
     const result = await create({
-      environmentId,
+      environmentId: machineId,
       input: { photoAttachmentId: uploaded.value, name: name.trim(), species },
     });
     setUploading(null);
@@ -149,7 +194,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
       setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
       return;
     }
-    setJobId(result.value.id);
+    setStarted({ environmentId: machineId, jobId: result.value.id });
   };
 
   return (
@@ -211,6 +256,25 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
           </Pressable>
         </Menu>
       </ListSection>
+      <ListSection
+        title={gt`Drawn on`}
+        footer={
+          machineId !== environmentId && machineLabel !== null
+            ? gt`Only bots on ${{ machine: machineLabel }} can use this pet.`
+            : undefined
+        }
+      >
+        {machines.map((machine, index) => (
+          <MachineRow
+            key={machine.environmentId}
+            machine={machine}
+            selected={machine.environmentId === machineId}
+            separated={index > 0}
+            disabled={drawing || uploading !== null}
+            onPress={() => setMachineId(machine.environmentId)}
+          />
+        ))}
+      </ListSection>
       {error === null ? null : (
         <Text className="px-1 text-sm text-danger-foreground">{m(error)}</Text>
       )}
@@ -220,7 +284,9 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
           <Progress value={uploading} />
         </View>
       )}
-      {job === null ? null : <PetJobProgress job={job} />}
+      {job === null ? null : (
+        <PetJobProgress environmentId={started?.environmentId ?? machineId} job={job} />
+      )}
       {job?.status === "ready" ? (
         <Button label={gt`Done`} tone="primary" fullWidth onPress={() => navigation.goBack()} />
       ) : (
@@ -228,7 +294,9 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
           label={gt`Draw my pet`}
           tone="primary"
           fullWidth
-          disabled={!canCreate || photo === null || name.trim() === "" || drawing}
+          disabled={
+            !canCreate || unavailable !== null || photo === null || name.trim() === "" || drawing
+          }
           loading={uploading !== null}
           onPress={() => void submit()}
         />
@@ -348,7 +416,7 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
       {error === null ? null : (
         <Text className="px-1 text-sm text-danger-foreground">{m(error)}</Text>
       )}
-      {job === null ? null : <PetJobProgress job={job} />}
+      {job === null ? null : <PetJobProgress environmentId={environmentId} job={job} />}
       <Button
         label={gt`Teach it`}
         tone="primary"
