@@ -709,6 +709,7 @@ function BotThreadRouteHeader(
       title={header.title}
       titleContent={statusLabel === null ? header.titleContent : undefined}
       leadingActions={header.actions}
+      repositoryControls={false}
       subtitle={statusLabel ?? header.subtitle}
       subtitleAccent={statusLabel !== null && statusAccent}
     />
