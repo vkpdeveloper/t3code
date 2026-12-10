@@ -1,9 +1,10 @@
+use host_metrics::{memory_pressure_level, truncate_utf8, unix_time_ms};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, BufRead, BufWriter, Write};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use sysinfo::{
     MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind,
 };
@@ -1011,31 +1012,12 @@ fn select_tracked_pids(rows: &[(u32, u32, u64)], roots: &HashSet<u32>) -> HashSe
     tracked
 }
 
-fn truncate_utf8(mut value: String, max_bytes: usize) -> String {
-    if value.len() <= max_bytes {
-        return value;
-    }
-    let mut boundary = max_bytes;
-    while !value.is_char_boundary(boundary) {
-        boundary = boundary.saturating_sub(1);
-    }
-    value.truncate(boundary);
-    value
-}
-
 fn io_semantics() -> IoSemantics {
     if cfg!(target_os = "windows") {
         IoSemantics::AllIo
     } else {
         IoSemantics::Storage
     }
-}
-
-fn unix_time_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 fn clamp_sample_interval(sample_interval_ms: u64) -> Option<Duration> {
@@ -1089,39 +1071,6 @@ fn sample_now_deadline(
     now: Instant,
 ) -> Option<Instant> {
     current.or_else(|| interval.map(|duration| now + duration))
-}
-
-// A syscall, not a spawned `sysctl`: under memory pressure a new process may not start at all.
-#[cfg(target_os = "macos")]
-fn memory_pressure_level() -> Option<u32> {
-    use std::ffi::{c_char, c_int, c_void};
-    unsafe extern "C" {
-        fn sysctlbyname(
-            name: *const c_char,
-            oldp: *mut c_void,
-            oldlenp: *mut usize,
-            newp: *mut c_void,
-            newlen: usize,
-        ) -> c_int;
-    }
-    let mut level: c_int = 0;
-    let mut size = std::mem::size_of::<c_int>();
-    // SAFETY: the name is NUL-terminated and `level` is an int buffer of `size` bytes.
-    let status = unsafe {
-        sysctlbyname(
-            c"kern.memorystatus_vm_pressure_level".as_ptr(),
-            (&raw mut level).cast(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    (status == 0 && level > 0).then_some(level as u32)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn memory_pressure_level() -> Option<u32> {
-    None
 }
 
 fn write_event<T: Serialize>(writer: &mut impl Write, event: &T) -> io::Result<()> {

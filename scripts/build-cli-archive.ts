@@ -432,7 +432,9 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
         entry.endsWith(".node") ||
         entry.endsWith(".dylib") ||
         entry.endsWith("spawn-helper") ||
-        entry.endsWith("t3-resource-monitor"),
+        entry.endsWith("t3-resource-monitor") ||
+        // The Linux agents beside these are ELF files codesign rejects.
+        entry.endsWith(path.join("apple-darwin", "t3-machine-agent")),
     )
     .map((entry) => path.join(input.contentDir, entry));
 
@@ -636,6 +638,11 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   yield* fs.copyFile(builtExecutable, path.join(contentDir, executableName));
   yield* stageWebClient(webClient, path.join(contentDir, "client"));
   yield* fs.copy(resourceMonitorDir, path.join(contentDir, "resource-monitor"));
+  // Release builds download every agent target here; a local archive works without it.
+  const machineAgentDir = path.join(serverDir, "dist/machine-agent");
+  if (yield* fs.exists(machineAgentDir)) {
+    yield* fs.copy(machineAgentDir, path.join(contentDir, "machine-agent"));
+  }
   yield* stageRuntimeExternals({
     repoRoot,
     stageDir: contentDir,
