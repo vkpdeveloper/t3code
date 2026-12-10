@@ -952,6 +952,11 @@ export const OrchestrationV2Run = Schema.Struct({
   workspacePreparation: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
   /** Starts a new provider conversation; earlier runs stay visible but never reach the provider. */
   freshContext: Schema.optional(Schema.Boolean),
+  /**
+   * A fresh run that is a side conversation, as a schedule's fresh run is: the thread's own
+   * conversation continues past it instead of starting from it.
+   */
+  sideConversation: Schema.optional(Schema.Literal(true)),
   /** The JSON Schema of the result this run was asked to return as data. */
   outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   /**
@@ -3989,6 +3994,8 @@ export const OrchestrationV2Command = Schema.Union([
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     /** Start a new provider session without the thread's earlier context. Never steers. */
     freshContext: Schema.optional(Schema.Boolean),
+    /** With `freshContext`: the run is a side conversation, like a schedule's fresh run. */
+    sideConversation: Schema.optional(Schema.Literal(true)),
     /** Asks the run for a result as data matching this JSON Schema. Never steers. */
     outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
     commandId: CommandId,
@@ -4311,6 +4318,8 @@ const OrchestrationV2InternalCommand = Schema.Union([
         includesRemarks: Schema.optional(Schema.Boolean),
         /** With `others`, each pull request's own part, in the same order. */
         sections: Schema.optional(Schema.Array(PullRequestWakeSection)),
+        /** The wake runs as a fresh side conversation, as a bot's unattended runs do. */
+        sideConversation: Schema.optional(Schema.Literal(true)),
       }),
     ),
   }),

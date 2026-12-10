@@ -59,7 +59,8 @@ import * as EventSink from "./EventSink.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
-import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
+import { contextBoundaryOrdinal, isSideFreshRun } from "./contextBoundary.ts";
+import { renderSideContext, sideContextPlan } from "./sideConversation.ts";
 import {
   DEFAULT_HANDOFF_TOKEN_CAP,
   handoffTokenCapConfig,
@@ -855,7 +856,7 @@ export const layer: Layer.Layer<
       if (
         carriedSideChatHandoffs.length > 0 &&
         run.freshContext === true &&
-        !isScheduledFreshRun(run, projection.turnItems)
+        !isSideFreshRun(run, projection.turnItems)
       ) {
         const updatedAt = yield* DateTime.now;
         const retired = yield* eventSink.writeIfRunCurrent({
@@ -1495,7 +1496,30 @@ export const layer: Layer.Layer<
                 { subagentRunIds: stoppedRunIds },
               )).subagents,
             });
+      const sidePlan = sideContextPlan({
+        run,
+        runs: projection.runs,
+        providerThreads: projection.providerThreads,
+        slashCommandMessageIds,
+        contextBoundary,
+      });
+      // A read failure only costs the note; the turn still has its own conversation.
+      const sideContext =
+        sidePlan === null || slashCommand
+          ? ""
+          : renderSideContext(
+              sidePlan,
+              yield* projectionStore.getTurnStartHistory(input.threadId, sidePlan.runIds).pipe(
+                Effect.catch((cause) =>
+                  Effect.logWarning("Could not read the side conversation's context", {
+                    runId,
+                    cause,
+                  }).pipe(Effect.as([])),
+                ),
+              ),
+            );
       const restartNote = [
+        sideContext,
         restartCancelledWork.length === 0
           ? ""
           : restartCancelledBackgroundWorkNote(restartCancelledWork),

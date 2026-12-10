@@ -4997,6 +4997,102 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
+  it.live(
+    "starts a bot's side run from the recent exchanges and tells the user's conversation after",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* checkpointWorkspace("side-conversation");
+        const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
+          makeTestAdapter({
+            instanceId: CLAUDE_MODEL_SELECTION.instanceId,
+            driver: CLAUDE_DRIVER,
+            capabilities: ClaudeProviderCapabilitiesV2,
+            modelSelection: CLAUDE_MODEL_SELECTION,
+            responseByRunOrdinal: { 3: "Side reply about the build" },
+            capturedTurns,
+            nativeThreadGeneration: yield* Ref.make(0),
+          }),
+        ]);
+        const threadId = ThreadId.make("thread:side-conversation");
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          // The command a bot's unattended wake sends (`unattendedRunContext`).
+          const send = (name: string, side: boolean) =>
+            orchestrator.dispatch({
+              type: "message.dispatch",
+              createdBy: side ? "agent" : "user",
+              creationSource: side ? "server" : "web",
+              commandId: CommandId.make(`command:side-conversation:${name}`),
+              threadId,
+              messageId: MessageId.make(`message:side-conversation:${name}`),
+              text: name,
+              attachments: [],
+              modelSelection: CLAUDE_MODEL_SELECTION,
+              dispatchMode: { type: "queue_after_active" },
+              ...(side ? { freshContext: true, sideConversation: true as const } : {}),
+            });
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("command:side-conversation:create"),
+            threadId,
+            projectId: ProjectId.make("project:side-conversation"),
+            title: "Bot thread",
+            modelSelection: CLAUDE_MODEL_SELECTION,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+          });
+          for (const [name, side] of [
+            ["user-first", false],
+            ["user-second", false],
+            ["wake", true],
+            ["user-third", false],
+            ["user-fourth", false],
+          ] as const) {
+            yield* send(name, side);
+            yield* worker.drain();
+            yield* waitForIdle(threadId);
+          }
+          const turns = yield* Ref.get(capturedTurns);
+          const turnFor = (name: string) => turns.find((turn) => turn.text.endsWith(name))!;
+          const wake = turnFor("wake");
+          assert.notEqual(wake.nativeThreadId, turnFor("user-first").nativeThreadId);
+          // The wake reads the latest exchanges, not the provider's whole conversation.
+          assert.include(wake.text, "<recent_conversation>");
+          assert.include(wake.text, "[User] user-second");
+          // The user's conversation continues, told what the side run said.
+          const third = turnFor("user-third");
+          assert.equal(third.nativeThreadId, turnFor("user-first").nativeThreadId);
+          assert.include(third.text, "<while_you_were_away>");
+          assert.include(third.text, "[You] Side reply about the build");
+          assert.notInclude(turnFor("user-fourth").text, "<while_you_were_away>");
+        }).pipe(
+          Effect.provide(
+            ProviderReplayHarness.layerWithRegistry(
+              {
+                name: "side-conversation",
+                runtimePolicyOverride: {
+                  cwd,
+                  approvalPolicy: "never",
+                  sandboxPolicy: {
+                    type: "readOnly",
+                    access: { type: "fullAccess" },
+                    networkAccess: false,
+                  },
+                },
+              },
+              layerRegistry,
+            ),
+          ),
+        );
+      }),
+  );
+
   // regression: #50736 a follow-up in a thread a fresh-session schedule launched went to its first run's session;
   // a user who chatted in the launch session before the schedule went fresh keeps that session.
   it.live.each([

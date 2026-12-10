@@ -6,12 +6,18 @@ import type {
 
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 
-/** A fresh-session schedule run starts a side conversation; the thread's own one continues past it. */
-export function isScheduledFreshRun(
-  run: Pick<OrchestrationV2Run, "id" | "freshContext" | "userMessageId">,
+/**
+ * A fresh run that a schedule sent, or one sent as a side conversation (a bot's unattended
+ * wake), starts a side conversation; the thread's own one continues past it.
+ */
+export function isSideFreshRun(
+  run: Pick<OrchestrationV2Run, "id" | "freshContext" | "sideConversation" | "userMessageId">,
   turnItems: OrchestrationV2ThreadProjection["turnItems"],
 ): boolean {
-  return run.freshContext === true && scheduledRunTaskId(run, turnItems) !== undefined;
+  return (
+    run.freshContext === true &&
+    (run.sideConversation === true || scheduledRunTaskId(run, turnItems) !== undefined)
+  );
 }
 
 /** The schedule that sent the run's prompt, when one did. */
@@ -44,7 +50,7 @@ export function contextBoundaryOrdinal(
       run.status !== "queued" &&
       !cancelledBeforeStart(run) &&
       run.ordinal > boundary &&
-      !isScheduledFreshRun(run, projection.turnItems)
+      !isSideFreshRun(run, projection.turnItems)
     ) {
       boundary = run.ordinal;
     }

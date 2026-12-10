@@ -97,7 +97,7 @@ import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCi
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
   contextBoundaryOrdinal,
-  isScheduledFreshRun,
+  isSideFreshRun,
   scheduledRunTaskId,
   turnItemsSinceContextBoundary,
 } from "./contextBoundary.ts";
@@ -1635,7 +1635,7 @@ function conversationProviderThread(
         (run) =>
           run.status !== "queued" &&
           !cancelledBeforeStart(run) &&
-          isScheduledFreshRun(run, projection.turnItems),
+          isSideFreshRun(run, projection.turnItems),
       )
       .map((run) => scheduledRunTaskId(run, projection.turnItems)),
   );
@@ -1645,7 +1645,7 @@ function conversationProviderThread(
     projection.runs.some(
       (run) =>
         run.ordinal === providerThread.firstRunOrdinal &&
-        (isScheduledFreshRun(run, projection.turnItems) ||
+        (isSideFreshRun(run, projection.turnItems) ||
           (run.ordinal === 1 &&
             providerThread.lastRunOrdinal === run.ordinal &&
             freshScheduleIds.has(scheduledRunTaskId(run, projection.turnItems)))),
@@ -2946,11 +2946,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       const followsCurrent = followsCurrentConversation(queuedMessage);
       const freshContext = queuedRun.freshContext === true;
-      // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
+      // A side conversation (a schedule's or a bot's fresh run) must not drop the fork's context.
+      const sideFresh =
+        freshContext &&
+        (queuedMessage.scheduledTaskId !== undefined || queuedRun.sideConversation === true);
       const supersededForkTransfer =
-        freshContext && queuedMessage.scheduledTaskId === undefined
-          ? pendingForkTransferForThread(projection)
-          : undefined;
+        freshContext && !sideFresh ? pendingForkTransferForThread(projection) : undefined;
       const activeProviderThread = dispatchProviderThread(projection, queuedMessage, freshContext);
       const contextBoundary = freshContext ? ordinal : contextBoundaryOrdinal(projection);
       // A run queued before a fresh run started is bound to the conversation that run left behind.
@@ -3055,7 +3056,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ]);
       // A busy session left behind by a user's fresh run would wake on its background work and
       // take turns outside the new conversation, so it ends; its release reports that work.
-      const endsBusySessions = freshContext && queuedMessage.scheduledTaskId === undefined;
+      const endsBusySessions = freshContext && !sideFresh;
       const busySessionIds = new Set<ProviderSessionId>();
       for (const session of endsBusySessions ? [] : releasableSessions) {
         if (yield* sessionHasBackgroundWork(session, projection.providerThreads)) {
@@ -4603,7 +4604,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchThreadMutation(mutation, events, effects);
       }
       if (wake === undefined || outdated[0]) return;
-      const { sections, ...wakeMessage } = wake;
+      const { sections, sideConversation, ...wakeMessage } = wake;
       const stamps = entries.map(({ entry, key }, index) => ({
         ...key,
         watchStartedAt: entry.startedAt,
@@ -4631,6 +4632,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   }
                 : wake.notification.source,
           },
+          ...(sideConversation === true ? { freshContext: true, sideConversation } : {}),
           attachments: [],
           dispatchMode: { type: "queue_after_active" },
           createdBy: "agent",
@@ -8928,6 +8930,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
+        ...(freshContext && command.sideConversation === true
+          ? { sideConversation: true as const }
+          : {}),
         ...output,
       };
       const attempt: OrchestrationV2RunAttempt = {
@@ -9102,8 +9107,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       return;
     }
-    // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
-    const supersedesForkTransfer = freshContext && command.scheduledTaskId === undefined;
+    // A side conversation (a schedule's or a bot's fresh run) must not drop the fork's context.
+    const sideFresh =
+      freshContext && (command.scheduledTaskId !== undefined || command.sideConversation === true);
+    const supersedesForkTransfer = freshContext && !sideFresh;
     const pendingForkTransfer = supersedesForkTransfer
       ? undefined
       : pendingForkTransferForThread(projection);
@@ -9207,7 +9214,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     for (const detaching of releasableSessions) {
       if (yield* sessionHasBackgroundWork(detaching, projection.providerThreads)) {
         // A schedule has nobody to wait or press Stop; like a queued fresh start, leave it running.
-        if (freshContext && command.scheduledTaskId !== undefined) continue;
+        if (sideFresh) continue;
         // A handoff starts its own session, so the busy one stays up, as for a queued handoff.
         if (!freshContext && providerSwitchPlan?.transition.type !== "restart_and_resume") {
           continue;
@@ -9359,6 +9366,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...wakeWorkStartedAt(projection, command),
         ...(freshContext ? { freshContext: true } : {}),
+        ...(freshContext && command.sideConversation === true
+          ? { sideConversation: true as const }
+          : {}),
         ...output,
       };
       const attempt: OrchestrationV2RunAttempt = {
