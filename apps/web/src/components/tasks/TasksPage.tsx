@@ -57,6 +57,7 @@ import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { issueTrackerEnvironment } from "~/state/issueTrackers";
 import { issueEnvironment, refreshIssueLists, useIssueList } from "~/state/issues";
+import { useIssueStateOf, useMoveIssue } from "~/state/issueMoves";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 
@@ -180,6 +181,7 @@ export function TasksPage() {
       if (more) capped.add(entry.state.category);
     }
   }
+  const stateOf = useIssueStateOf(environmentId);
   const tasks = [...entries.values()];
   // A project Plane refused (a rate limit, say) still answers, with the reason in `errors`.
   const listError =
@@ -191,29 +193,19 @@ export function TasksPage() {
   const columns = boardColumns(candidates.data?.states, tasks);
   const selected = search.task === undefined ? null : (entries.get(search.task) ?? null);
 
-  const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
-  const [moving, setMoving] = useState<string | null>(null);
-  const moveTask = async (entry: IssueListEntry, state: string) => {
-    if (environmentId === null || from === null || entry.state.name === state || moving !== null)
-      return;
-    setMoving(entry.key);
-    const result = await setState({
-      environmentId,
-      input: { ...from, key: entry.key, state },
+  const move = useMoveIssue(environmentId);
+  const moveTask = async (entry: IssueListEntry, state: IssueState) => {
+    if (from === null || stateOf(entry).name === state.name) return;
+    const result = await move({ ...from, key: entry.key }, entry, state);
+    if (result?._tag !== "Failure") return;
+    toastManager.add({
+      type: "error",
+      title: m(msg("The task could not be moved")),
+      description: readableFailure(
+        squashAtomCommandFailure(result),
+        m(msg("The tracker refused it.")),
+      ),
     });
-    setMoving(null);
-    if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("The task could not be moved")),
-        description: readableFailure(
-          squashAtomCommandFailure(result),
-          m(msg("The tracker refused it.")),
-        ),
-      });
-      return;
-    }
-    refreshIssueLists(environmentId);
   };
 
   const body = (() => {
@@ -293,14 +285,13 @@ export function TasksPage() {
           <BoardColumn
             key={state.name}
             state={state}
-            tasks={tasks.filter((task) => task.state.name === state.name)}
+            tasks={tasks.filter((task) => stateOf(task).name === state.name)}
             capped={capped.has(state.category)}
             selectedKey={selected?.key ?? search.task ?? null}
-            movingKey={moving}
             onOpen={(task) => updateSearch({ task: task.key })}
             onDrop={(key) => {
               const task = entries.get(key);
-              if (task !== undefined) void moveTask(task, state.name);
+              if (task !== undefined) void moveTask(task, state);
             }}
           />
         ))}
@@ -702,7 +693,6 @@ function BoardColumn({
   tasks,
   capped,
   selectedKey,
-  movingKey,
   onOpen,
   onDrop,
 }: {
@@ -711,7 +701,6 @@ function BoardColumn({
   /** Only the newest tasks of this column were read. */
   capped: boolean;
   selectedKey: string | null;
-  movingKey: string | null;
   onOpen: (task: IssueListEntry) => void;
   onDrop: (key: string) => void;
 }) {
@@ -759,12 +748,7 @@ function BoardColumn({
       <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {tasks.map((task) => (
           <li key={task.key}>
-            <TaskCard
-              task={task}
-              selected={task.key === selectedKey}
-              moving={task.key === movingKey}
-              onOpen={() => onOpen(task)}
-            />
+            <TaskCard task={task} selected={task.key === selectedKey} onOpen={() => onOpen(task)} />
           </li>
         ))}
       </ol>
@@ -775,12 +759,10 @@ function BoardColumn({
 function TaskCard({
   task,
   selected,
-  moving,
   onOpen,
 }: {
   task: IssueListEntry;
   selected: boolean;
-  moving: boolean;
   onOpen: () => void;
 }) {
   const days = issueDayRange(task.startDate, task.dueDate);
@@ -797,7 +779,6 @@ function TaskCard({
       className={cn(
         "flex w-full flex-col gap-2 rounded-lg border border-border bg-card p-3 text-left shadow-xs/5 outline-none transition-colors hover:border-ring/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         selected && "border-ring/60 bg-accent/40",
-        moving && "opacity-50",
       )}
     >
       <span className="font-mono text-xs text-muted-foreground">{task.displayKey}</span>

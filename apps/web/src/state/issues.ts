@@ -106,7 +106,7 @@ export function useIssueList(targets: ReadonlyArray<IssueListTarget>): MergedIss
 
 /** After a write made beside the list, such as a state change in the detail panel. */
 export function refreshIssueLists(environmentId: EnvironmentId) {
-  mergedIssueLists.refreshEnvironment(appAtomRegistry, environmentId);
+  return mergedIssueLists.refreshEnvironment(appAtomRegistry, environmentId);
 }
 
 const mergedIssueCandidates = createMergedIssueCandidatesAtoms(

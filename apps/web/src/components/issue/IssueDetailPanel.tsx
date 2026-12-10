@@ -24,6 +24,7 @@ import type {
   IssueLinkedPullRequest,
   IssueListEntry,
   IssueRef,
+  IssueState,
   PullRequestRef,
   ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -31,6 +32,8 @@ import {
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
+  CircleDotIcon,
+  CopyIcon,
   ExternalLinkIcon,
   FlagIcon,
   PaperclipIcon,
@@ -46,6 +49,8 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { preloadPullRequestDetailPanel } from "~/components/chat/rightPanelSurfacePreload";
 import { m } from "~/i18n/messages";
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
+import { useIssueStateOf, useMoveIssue } from "~/state/issueMoves";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
@@ -446,12 +451,13 @@ export function IssueDetailPanel({
 
   const loadComments = useAtomCommand(issueEnvironment.comments, { reportFailure: false });
   const update = useAtomCommand(issueEnvironment.update, { reportFailure: false });
-  const setState = useAtomCommand(issueEnvironment.setState, { reportFailure: false });
+  const stateOf = useIssueStateOf(environmentId);
+  const move = useMoveIssue(environmentId);
+  const { copyToClipboard, isCopied } = useCopyToClipboard({ timeout: 1500 });
   const openLink = useOpenLink(threadRef);
   const [editing, setEditing] = useState<"title" | "body" | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  const [changingState, setChangingState] = useState(false);
   const [replyTo, setReplyTo] = useState<{ url: string; comment: IssueComment } | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const listPanelRef = useContext(PullRequestMarkdownPanelContext);
@@ -522,7 +528,12 @@ export function IssueDetailPanel({
   const canLabel = access.labels;
   const canAssign = access.assignees;
   const canReact = access.react;
-  const otherStates = access.states;
+  const shownState = stateOf(detail);
+  // A move still in flight shows as the current state, so it is left out of the choices.
+  const otherStates =
+    access.states.length === 0
+      ? []
+      : detail.states.filter((state) => state.name !== shownState.name);
   const completionScope: PullRequestCompletionScope | null =
     detail.capabilities.mentions === true
       ? {
@@ -541,7 +552,7 @@ export function IssueDetailPanel({
     composerInputRef.current?.focus();
   };
   const tracker = issueTrackerPresentation(detail.tracker);
-  const currentState = issueStatePresentation(detail.state);
+  const currentState = issueStatePresentation(shownState);
   const dayRange = issueDayRange(detail.startDate, detail.dueDate);
 
   const host = reference.host === undefined ? {} : { host: reference.host };
@@ -609,26 +620,17 @@ export function IssueDetailPanel({
     else setEditing(null);
   };
 
-  const moveTo = async (state: string) => {
-    if (changingState) return;
-    setChangingState(true);
-    const result = await setState({
-      environmentId,
-      input: { ...reference, state },
+  const moveTo = async (state: IssueState) => {
+    const result = await move(reference, detail, state);
+    if (result?._tag !== "Failure") return;
+    toastManager.add({
+      type: "error",
+      title: m(msg("The state could not be changed")),
+      description: readableFailure(
+        squashAtomCommandFailure(result),
+        m(msg("The tracker refused it.")),
+      ),
     });
-    setChangingState(false);
-    if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("The state could not be changed")),
-        description: readableFailure(
-          squashAtomCommandFailure(result),
-          m(msg("The tracker refused it.")),
-        ),
-      });
-      return;
-    }
-    refreshIssueLists(environmentId);
   };
 
   const currentStateIcon = (
@@ -644,9 +646,9 @@ export function IssueDetailPanel({
           render={
             <Button
               size="xs"
-              variant="outline"
+              variant="ghost"
+              className="-ml-2"
               aria-label={gt`Issue state, ${{ state: currentState.label }}`}
-              disabled={changingState}
             />
           }
         >
@@ -654,11 +656,11 @@ export function IssueDetailPanel({
           {currentState.label}
           <ChevronDownIcon aria-hidden className="size-3" />
         </MenuTrigger>
-        <MenuPopup align="end">
+        <MenuPopup align="start">
           {otherStates.map((state) => {
             const presentation = issueStatePresentation(state);
             return (
-              <MenuItem key={state.name} onClick={() => void moveTo(state.name)}>
+              <MenuItem key={state.name} onClick={() => void moveTo(state)}>
                 <presentation.Icon
                   aria-hidden
                   className={cn("size-3.5 shrink-0", presentation.toneClassName)}
@@ -670,7 +672,7 @@ export function IssueDetailPanel({
         </MenuPopup>
       </Menu>
     ) : (
-      <span className="flex shrink-0 items-center gap-1 font-medium">
+      <span className="flex shrink-0 items-center gap-1">
         {currentStateIcon}
         {currentState.label}
       </span>
@@ -698,9 +700,12 @@ export function IssueDetailPanel({
       >
         <div className="px-4 pb-1">
           <PullRequestDetailTitleRow className="h-7 gap-1 text-sm sm:text-xs">
-            <span className="min-w-0 truncate font-medium text-muted-foreground">
-              {detail.scope}
-            </span>
+            {/* Plane keys and the like already start with the project, which would read twice. */}
+            {detail.displayKey.toLowerCase().startsWith(detail.scope.toLowerCase()) ? null : (
+              <span className="min-w-0 truncate font-medium text-muted-foreground">
+                {detail.scope}
+              </span>
+            )}
             <InlineButton
               className={cn("shrink-0 font-medium", currentState.toneClassName)}
               aria-label={gt`Open ${{ issue: detail.displayKey }} on ${{ provider: tracker.providerName }}`}
@@ -714,7 +719,6 @@ export function IssueDetailPanel({
               <ExternalLinkIcon aria-hidden className="size-2.5" />
             </InlineButton>
             <span className="flex-1" />
-            {stateControl}
             <IssueStartThreadMenu
               environmentId={environmentId}
               reference={{ ...reference, host: reference.host ?? detail.host }}
@@ -840,6 +844,12 @@ export function IssueDetailPanel({
           />
 
           <div className="mt-4 space-y-2">
+            <PullRequestMetaRow
+              icon={<CircleDotIcon className="size-3.5" />}
+              label={gt({ context: "issue status, such as Backlog or Done" })`State`}
+            >
+              {stateControl}
+            </PullRequestMetaRow>
             <PullRequestMetaRow icon={<TagIcon className="size-3.5" />} label={gt`Labels`}>
               <span className="flex min-w-0 flex-wrap items-center gap-1">
                 {detail.labels.length === 0 ? (
@@ -912,13 +922,27 @@ export function IssueDetailPanel({
           title={gt`Description`}
           keepMounted
           actions={
-            canEdit && editing !== "body" ? (
-              <PullRequestEditButton
-                ref={editDescriptionButtonRef}
-                aria-label={gt`Edit description`}
-                onClick={() => setEditing("body")}
-              />
-            ) : null
+            editing === "body" ? null : (
+              <>
+                {detail.body.trim().length > 0 ? (
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={gt`Copy description`}
+                    onClick={() => copyToClipboard(detail.body, undefined)}
+                  >
+                    {isCopied ? <CheckIcon /> : <CopyIcon />}
+                  </Button>
+                ) : null}
+                {canEdit ? (
+                  <PullRequestEditButton
+                    ref={editDescriptionButtonRef}
+                    aria-label={gt`Edit description`}
+                    onClick={() => setEditing("body")}
+                  />
+                ) : null}
+              </>
+            )
           }
         >
           <div className="flex flex-col gap-2">
