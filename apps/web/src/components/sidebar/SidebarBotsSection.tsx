@@ -151,7 +151,7 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
             : "hover:bg-sidebar-row-hover",
         )}
       >
-        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} hugBody />
+        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} />
         <span className="min-w-0 flex-1 truncate">
           <Var>{entry.bot.name}</Var>
         </span>

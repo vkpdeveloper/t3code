@@ -152,7 +152,7 @@ describe("PetSheet", () => {
     }),
   );
 
-  it.effect("measures each bundled sheet's resting body as the shared table records it", () =>
+  it.effect("measures each bundled sheet's body as the shared table records it", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;

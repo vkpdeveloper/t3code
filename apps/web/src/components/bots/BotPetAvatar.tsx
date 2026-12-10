@@ -23,31 +23,28 @@ function petStateFrame(pet: BotPet, state: string) {
 }
 
 /**
- * One frame of a pet's sheet, stepping through the state's frames only while the bot is busy or
- * `animate` asks (on hover or a reaction); a resting pet holds a still frame and costs no repaints.
- * The pet is drawn by its fit, so its resting body sits centred in the box. `hugBody` narrows the
- * box to that body's width, so text beside it lines up with the animal rather than its cell.
+ * One frame of a pet's sheet in a `size` square, stepping through the state's frames only while
+ * the bot is busy or `animate` asks (on hover or a reaction); a resting pet holds a still frame
+ * and costs no repaints. The pet's fit places it the same way in every state, so avatars of any
+ * pet line up beside text and with each other.
  */
 export function BotPetAvatar({
   pet,
   state,
   size,
   animate = false,
-  hugBody = false,
   className,
 }: {
   readonly pet: BotPet;
   readonly state: string;
   readonly size: number;
   readonly animate?: boolean;
-  readonly hugBody?: boolean;
   readonly className?: string;
 }) {
   const frame = petStateFrame(pet, state);
-  const width = hugBody ? Math.round(size * pet.fit.width) : size;
   const box = cn("relative inline-block shrink-0", className);
   if (frame === null) {
-    return <span aria-hidden className={box} style={{ width, height: size }} />;
+    return <span aria-hidden className={box} style={{ width: size, height: size }} />;
   }
   // Whole pixels for the drawn frame and its offset keep every frame edge on a pixel boundary,
   // so the browser's smoothing never reaches into the neighbouring frame.
@@ -55,8 +52,8 @@ export function BotPetAvatar({
   const moving = animate || BOT_PET_MOVING_STATES.has(state);
   const rows = Math.ceil(frame.sheet.states.length / 2);
   const style = {
-    left: Math.round(width / 2 + pet.fit.x * size - cell / 2),
-    top: Math.round(size / 2 + pet.fit.y * size - cell / 2),
+    left: Math.round(pet.fit.left * size),
+    top: Math.round(pet.fit.top * size),
     width: cell,
     height: cell,
     backgroundImage: `url(${JSON.stringify(frame.sheet.url)})`,
@@ -68,10 +65,10 @@ export function BotPetAvatar({
     "--pet-frame-ms": `${BOT_PET_FRAME_MS}ms`,
   } as CSSProperties;
   return (
-    <span aria-hidden className={box} style={{ width, height: size }}>
+    <span aria-hidden className={box} style={{ width: size, height: size }}>
       <span
         className={cn(
-          "absolute bg-no-repeat",
+          "pointer-events-none absolute bg-no-repeat",
           moving &&
             (botPetStateLoop(pet.id, state) === "cycle"
               ? "t3-bot-pet-cycle"

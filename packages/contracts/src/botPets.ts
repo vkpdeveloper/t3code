@@ -40,56 +40,103 @@ export const BUILT_IN_BOT_PET_IDS = [
 ] as const;
 export type BuiltInBotPetId = (typeof BUILT_IN_BOT_PET_IDS)[number];
 
-/**
- * A pet's resting body in its sheet: the idle frames' opaque bounds and mean opaque area, in
- * pixels of its `cell`-sized frames.
- */
-export interface BotPetBody {
-  readonly cell: number;
+export interface BotPetBounds {
   readonly left: number;
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
-  readonly area: number;
+}
+
+/** Where a pet's art sits in its sheet, in pixels of its `cell`-sized frames. */
+export interface BotPetBody {
+  readonly cell: number;
+  /** The idle frames' opaque bounds and mean opaque area: the resting body. */
+  readonly rest: BotPetBounds & { readonly area: number };
+  /** The opaque bounds of every frame of every base state, such as a sleeping curl or a wheel. */
+  readonly reach: BotPetBounds;
 }
 
 /**
- * The bundled sheets' resting bodies. How much of its cell a resting body fills differs per pet,
- * since the sheet pipeline sizes a pet by its widest motion. Checked against the sheets in
+ * The bundled sheets' bodies. How much of its cell a resting body fills differs per pet, since
+ * the sheet pipeline sizes a pet by its widest motion. Checked against the sheets in
  * `PetSheet.test.ts`.
  */
 export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBody>> = {
-  cat: { cell: 192, left: 45, top: 16, right: 146, bottom: 182, area: 11160 },
-  dog: { cell: 192, left: 30, top: 32, right: 162, bottom: 182, area: 11595 },
-  "guinea-pig": { cell: 192, left: 15, top: 40, right: 177, bottom: 182, area: 17031 },
-  rabbit: { cell: 192, left: 45, top: 48, right: 146, bottom: 182, area: 10827 },
-  hamster: { cell: 192, left: 35, top: 32, right: 157, bottom: 182, area: 14233 },
-  mouse: { cell: 192, left: 34, top: 46, right: 157, bottom: 182, area: 9686 },
-  parrot: { cell: 192, left: 39, top: 29, right: 152, bottom: 182, area: 10952 },
-  goldfish: { cell: 192, left: 19, top: 21, right: 173, bottom: 182, area: 13321 },
+  cat: {
+    cell: 192,
+    rest: { left: 45, top: 16, right: 146, bottom: 182, area: 11160 },
+    reach: { left: 32, top: 10, right: 159, bottom: 182 },
+  },
+  dog: {
+    cell: 192,
+    rest: { left: 30, top: 32, right: 162, bottom: 182, area: 11595 },
+    reach: { left: 10, top: 21, right: 182, bottom: 182 },
+  },
+  "guinea-pig": {
+    cell: 192,
+    rest: { left: 15, top: 40, right: 177, bottom: 182, area: 17031 },
+    reach: { left: 12, top: 10, right: 179, bottom: 182 },
+  },
+  rabbit: {
+    cell: 192,
+    rest: { left: 45, top: 48, right: 146, bottom: 182, area: 10827 },
+    reach: { left: 17, top: 10, right: 175, bottom: 182 },
+  },
+  hamster: {
+    cell: 192,
+    rest: { left: 35, top: 32, right: 157, bottom: 182, area: 14233 },
+    reach: { left: 13, top: 10, right: 179, bottom: 182 },
+  },
+  mouse: {
+    cell: 192,
+    rest: { left: 34, top: 46, right: 157, bottom: 182, area: 9686 },
+    reach: { left: 26, top: 10, right: 165, bottom: 182 },
+  },
+  parrot: {
+    cell: 192,
+    rest: { left: 39, top: 29, right: 152, bottom: 182, area: 10952 },
+    reach: { left: 10, top: 12, right: 182, bottom: 182 },
+  },
+  goldfish: {
+    cell: 192,
+    rest: { left: 19, top: 21, right: 173, bottom: 182, area: 13321 },
+    reach: { left: 10, top: 18, right: 182, bottom: 182 },
+  },
 };
+
+/** Pets that swim or hover, drawn centred in the avatar instead of standing on its baseline. */
+const FLOATING_BOT_PET_IDS: ReadonlyArray<BuiltInBotPetId> = ["goldfish"];
 
 // The share of an avatar's side a resting body's size takes, as `botPetFit` measures size.
 const BOT_PET_BODY_SHARE = 0.64;
+// Where a standing pet's feet rest, as a share of the avatar's side from its top.
+const BOT_PET_BASELINE = 0.94;
 
 /**
- * How to draw a pet so its resting body is centred in the avatar box at a consistent size, as
- * fractions of the box side: the drawn cell's size, and where its centre sits from the box's
- * centre. `width` is the resting body's drawn width. Other states may draw past the box.
+ * A pet's drawn cell size and top-left corner in a square avatar, as fractions of its side. One
+ * scale per pet, so states never resize it: resting bodies match across pets, shrunk where needed
+ * to fit every base state. Pets stand centred on one baseline; a swimmer floats centred.
  */
-export const botPetFit = (body: BotPetBody | null) => {
-  if (body === null) return { cell: 1, x: 0, y: 0, width: 1 };
-  const width = body.right - body.left;
-  const height = body.bottom - body.top;
+export const botPetFit = (petId: BuiltInBotPetId | null) => {
+  if (petId === null) return { cell: 1, left: 0, top: 0 };
+  const { cell, rest, reach } = BUILT_IN_BOT_PET_BODIES[petId];
+  const floats = FLOATING_BOT_PET_IDS.includes(petId);
   // Between the bounds, which overstate fins and ears, and the opaque area, which understates them.
-  const size = Math.sqrt(Math.sqrt(width * height) * Math.sqrt(body.area));
-  const cell = (BOT_PET_BODY_SHARE * body.cell) / size;
-  const half = body.cell / 2;
+  const restSize = Math.sqrt(
+    Math.sqrt((rest.right - rest.left) * (rest.bottom - rest.top)) * Math.sqrt(rest.area),
+  );
+  const reachHeight = reach.bottom - reach.top;
+  const scale = Math.min(
+    BOT_PET_BODY_SHARE / restSize,
+    1 / (reach.right - reach.left),
+    (floats ? 1 : BOT_PET_BASELINE) / reachHeight,
+  );
   return {
-    cell,
-    x: (cell * (half - (body.left + body.right) / 2)) / body.cell,
-    y: (cell * (half - (body.top + body.bottom) / 2)) / body.cell,
-    width: (cell * width) / body.cell,
+    cell: scale * cell,
+    left: 0.5 - (scale * (reach.left + reach.right)) / 2,
+    top: floats
+      ? 0.5 - (scale * (reach.top + reach.bottom)) / 2
+      : BOT_PET_BASELINE - scale * reach.bottom,
   };
 };
 export type BotPetFit = ReturnType<typeof botPetFit>;

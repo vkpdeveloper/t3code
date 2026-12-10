@@ -123,7 +123,7 @@ export function BotThreadHeader({
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
-        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} hugBody />
+        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} />
       </span>
       <div className="flex min-w-0 items-baseline gap-2">
         <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>

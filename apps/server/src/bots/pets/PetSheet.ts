@@ -1,4 +1,5 @@
 import {
+  BOT_PET_BASE_STATES,
   BOT_PET_CELL_SIZE,
   BOT_PET_COLUMNS,
   BOT_PET_FRAMES_PER_STATE,
@@ -395,27 +396,33 @@ export const sheetStates = (
         }),
       );
 
-/** A sheet's resting body: the idle frames' opaque bounds and their mean opaque area. */
+/** A sheet's body: its idle frames' bounds and mean area, and the bounds of every base state. */
 export const measureBotPetBody = (
   sheet: RgbaImage,
   cellSize = sheet.width / BOT_PET_COLUMNS,
 ): Effect.Effect<BotPetBody, PetSheetInvalidError> =>
-  sheetStates(sheet, 1, cellSize).pipe(
-    Effect.flatMap(([frames = []]) => {
+  sheetStates(sheet, BOT_PET_BASE_STATES.length, cellSize).pipe(
+    Effect.flatMap((states) => {
       const whole = { left: 0, top: 0, width: cellSize, height: cellSize };
-      const measured = frames.map((frame) => contentBox(frame, whole));
-      const boxes = measured.flatMap(({ box }) => (box === null ? [] : [box]));
-      if (boxes.length === 0)
+      const measured = states.map((frames) => frames.map((frame) => contentBox(frame, whole)));
+      const idle = measured[0] ?? [];
+      const restBoxes = idle.flatMap(({ box }) => (box === null ? [] : [box]));
+      const reachBoxes = measured.flat().flatMap(({ box }) => (box === null ? [] : [box]));
+      if (restBoxes.length === 0)
         return Effect.fail(new PetSheetInvalidError({ reason: "empty-cell" }));
-      return Effect.succeed({
-        cell: cellSize,
+      const bounds = (boxes: typeof restBoxes) => ({
         left: Math.min(...boxes.map((box) => box.left)),
         top: Math.min(...boxes.map((box) => box.top)),
         right: Math.max(...boxes.map((box) => box.right)),
         bottom: Math.max(...boxes.map((box) => box.bottom)),
-        area: Math.round(
-          measured.reduce((total, { filled }) => total + filled, 0) / measured.length,
-        ),
+      });
+      return Effect.succeed({
+        cell: cellSize,
+        rest: {
+          ...bounds(restBoxes),
+          area: Math.round(idle.reduce((total, { filled }) => total + filled, 0) / idle.length),
+        },
+        reach: bounds(reachBoxes),
       });
     }),
   );

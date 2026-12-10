@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   BOT_PET_BASE_STATES,
-  BUILT_IN_BOT_PET_BODIES,
   BUILT_IN_BOT_PET_IDS,
   botPetFit,
   BotPetId,
@@ -37,7 +36,7 @@ export interface BotPet {
   readonly overlay: BotPetSheet | null;
   /** Motions it learned, which it can play and forget. */
   readonly learned: ReadonlyArray<string>;
-  /** How to draw it so its resting body is centred and sized like every other pet's. */
+  /** How to draw it in a square avatar, the same for every state. */
   readonly fit: BotPetFit;
 }
 
@@ -89,6 +88,6 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     base: { url: builtInSheetUrl(builtIn), states: BOT_PET_BASE_STATES },
     overlay: overlay === undefined ? null : { url: ownUrl, states: overlay.states },
     learned: overlay?.states ?? [],
-    fit: botPetFit(BUILT_IN_BOT_PET_BODIES[builtIn]),
+    fit: botPetFit(builtIn),
   };
 }
