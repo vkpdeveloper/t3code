@@ -15,6 +15,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+import { useClearedThreadSuccessor } from "../state/bots";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -94,6 +95,7 @@ export function ThreadRouteView({
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
+  const clearedThreadSuccessor = useClearedThreadSuccessor(serverThreadRef);
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
@@ -239,6 +241,15 @@ export function ThreadRouteView({
     } else {
       redirect = <Navigate to="/" replace />;
     }
+  } else if (clearedThreadSuccessor !== null) {
+    // The bot's chat was cleared onto a new thread; this one is going away.
+    redirect = (
+      <Navigate
+        to="/$environmentId/$threadId"
+        params={buildThreadRouteParams(clearedThreadSuccessor)}
+        replace
+      />
+    );
   } else if (renderState === "unreachable") {
     view = <UnreachableEnvironmentState />;
   } else if (hiddenByTagFilter) {

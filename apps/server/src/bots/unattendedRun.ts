@@ -92,7 +92,8 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
           ? "The run could not be followed."
           : waited.success.timedOut
             ? "The run took too long to follow."
-            : `The run ended as ${status ?? "unknown"}.`,
+            : // People read this in the activity log: "rolled back", not "rolled_back".
+              `The run ended as ${(status ?? "unknown").replaceAll("_", " ")}.`,
     });
   }
   if (input.answer !== undefined) {

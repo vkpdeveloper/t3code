@@ -1,14 +1,7 @@
-import { BOT_UI_ACTION_DATA_MAX_CHARS, RunId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  botHiddenRuns,
-  botUnreadCount,
-  isHiddenBotTurnItem,
-  readBotUiAction,
-  resolveBotPetState,
-  visibleBotTurnItems,
-} from "./bots.ts";
+import { botHiddenRuns, botUnreadCount, resolveBotPetState, visibleBotTurnItems } from "./bots.ts";
 
 const quiet = RunId.make("run-quiet");
 const replied = RunId.make("run-replied");
@@ -22,7 +15,6 @@ const recentRuns = [
 describe("bot timeline", () => {
   it.each([
     { item: { type: "user_message", runId: replied, scheduledTaskId: "task-1" }, hidden: true },
-    { item: { type: "user_message", runId: replied, messageId: "bot-ui:press-1" }, hidden: true },
     { item: { type: "user_message", runId: replied, messageId: "bot-session:1" }, hidden: true },
     {
       item: { type: "user_message", runId: replied, messageId: "message:pr-watch:1" },
@@ -46,7 +38,24 @@ describe("bot timeline", () => {
         at: "2026-12-09T11:10:00.000Z",
       },
     ];
-    expect(isHiddenBotTurnItem(row.item, botHiddenRuns({ recentRuns: runs }))).toBe(row.hidden);
+    const rows = [{ item: row.item }];
+    expect(visibleBotTurnItems(rows, botHiddenRuns({ recentRuns: runs })).length === 0).toBe(
+      row.hidden,
+    );
+  });
+
+  it("keeps a run the user wrote into, even when it ended quiet", () => {
+    const typed = {
+      item: { type: "user_message", runId: quiet, messageId: "m-4", createdBy: "user" },
+    } as const;
+    const reply = { item: { type: "assistant_message", runId: quiet } } as const;
+    const wake = {
+      item: { type: "user_message", runId: quiet, scheduledTaskId: "task-1" },
+    } as const;
+    expect(visibleBotTurnItems([wake, typed, reply], botHiddenRuns({ recentRuns }))).toEqual([
+      typed,
+      reply,
+    ]);
   });
 
   it("opens a bot maker's thread on its first question, and leaves other threads alone", () => {
@@ -64,14 +73,17 @@ describe("bot timeline", () => {
 });
 
 describe("an unattended run in flight", () => {
-  it("stays out of the timeline and the unread count until it settles", () => {
+  it("shows its live work, and stays out of the unread count until it settles", () => {
     const running = RunId.make("run-running");
     const runs = [
       { runId: running, outcome: "running" as const, at: "2026-12-09T11:45:00.000Z" },
       ...recentRuns,
     ];
-    const item = { type: "assistant_message", runId: running } as const;
-    expect(isHiddenBotTurnItem(item, botHiddenRuns({ recentRuns: runs }))).toBe(true);
+    const work = [
+      { item: { type: "command_execution", runId: running } },
+      { item: { type: "subagent", runId: running } },
+    ] as const;
+    expect(visibleBotTurnItems(work, botHiddenRuns({ recentRuns: runs }))).toEqual(work);
     // Its turn completed before the bot's run log recorded how it ended.
     expect(
       botUnreadCount({
@@ -134,34 +146,5 @@ describe("resolveBotPetState", () => {
     [{}, "idle"],
   ] as const)("%o is %s", (overrides, state) => {
     expect(resolveBotPetState({ ...base, ...overrides })).toBe(state);
-  });
-});
-
-describe("readBotUiAction", () => {
-  it("reads an action with JSON data", () => {
-    expect(
-      readBotUiAction({ type: "t3-bot-action", action: "approve", data: { id: 3, ok: true } }),
-    ).toEqual({ action: "approve", data: { id: 3, ok: true } });
-    expect(readBotUiAction({ type: "t3-bot-action", action: "refresh" })).toEqual({
-      action: "refresh",
-    });
-  });
-
-  it.each([
-    { name: "another frame message", message: { type: "t3-html-render-height", height: 4 } },
-    { name: "an empty action", message: { type: "t3-bot-action", action: "  " } },
-    { name: "a long action", message: { type: "t3-bot-action", action: "a".repeat(101) } },
-    { name: "a non-string action", message: { type: "t3-bot-action", action: 7 } },
-    {
-      name: "data over the cap",
-      message: {
-        type: "t3-bot-action",
-        action: "save",
-        data: "x".repeat(BOT_UI_ACTION_DATA_MAX_CHARS),
-      },
-    },
-    { name: "data that is not JSON", message: { type: "t3-bot-action", action: "a", data: 1n } },
-  ])("drops $name", ({ message }) => {
-    expect(readBotUiAction(message)).toBeNull();
   });
 });

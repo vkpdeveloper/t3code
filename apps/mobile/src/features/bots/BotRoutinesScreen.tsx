@@ -1,19 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import type { ScheduledTask } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
+import * as Dialog from "../../components/ui/Dialog";
 import { ListSection } from "../../components/ui/ListSection";
+import { Menu } from "../../components/ui/Menu";
 import { NavigationRow } from "../../components/ui/NavigationRow";
+import { useNowMinuteMs } from "../../lib/clock";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { useSavedEnvironmentLabels } from "../../state/use-remote-environment-registry";
 import { startScheduledTaskEditor } from "../settings/scheduled-task-editor-state";
 import { createDraft, editDraft, moveDraftToThread } from "../settings/scheduledTaskDraft";
+import { formatNextScheduledTaskRun } from "../settings/scheduledTaskPresentation";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 import { useBotEnvironments } from "./botPresence";
@@ -32,9 +39,11 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
   const navigation = useNavigation();
   const environments = useBotEnvironments();
+  const savedLabels = useSavedEnvironmentLabels();
   const environmentLabel =
     environments.find((environment) => environment.environmentId === entry.environmentId)?.label ??
-    String(entry.environmentId);
+    savedLabels.get(entry.environmentId) ??
+    gt`Machine`;
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId: entry.environmentId, input: {} }),
   );
@@ -76,12 +85,12 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
       {routines.length > 0 ? (
         <ListSection>
           {routines.map((task, index) => (
-            <NavigationRow
+            <RoutineRow
               key={task.id}
-              title={task.title}
-              subtitle={task.enabled ? null : gt({ context: "status of a routine" })`Paused`}
-              className={index === 0 ? undefined : "border-t border-border-subtle"}
-              onPress={() => open(task)}
+              entry={entry}
+              task={task}
+              first={index === 0}
+              onOpen={() => open(task)}
             />
           ))}
         </ListSection>
@@ -96,5 +105,65 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
         />
       </View>
     </>
+  );
+}
+
+/** A routine: when it runs next, opens its editor, and deletes from a long press. */
+function RoutineRow(props: {
+  readonly entry: EnvironmentBot;
+  readonly task: ScheduledTask;
+  readonly first: boolean;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const nowMs = useNowMinuteMs();
+  const { entry, task } = props;
+  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, "bot routine delete");
+  const canDelete = useAtomValue(
+    serverEnvironment.deleteScheduledTask.permissionAtom(entry.environmentId),
+  );
+  const confirmDelete = () =>
+    Dialog.confirm({
+      title: gt`Delete this routine?`,
+      message: task.title,
+      confirmText: gt({ context: "verb, confirm button" })`Delete`,
+      destructive: true,
+      onConfirm: () =>
+        void remove({ environmentId: entry.environmentId, input: { id: task.id } }).then((result) =>
+          alertBotFailure(gt`Could not delete the routine`, result, m),
+        ),
+    });
+  return (
+    <Menu
+      actions={[
+        {
+          id: "delete",
+          title: gt`Delete`,
+          attributes: { destructive: true, disabled: !canDelete },
+        },
+      ]}
+      shouldOpenOnLongPress
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "delete") confirmDelete();
+      }}
+    >
+      <NavigationRow
+        title={task.title}
+        subtitle={
+          !task.enabled
+            ? gt({ context: "status of a routine" })`Paused`
+            : task.nextRunAt === null
+              ? null
+              : formatNextScheduledTaskRun(task.nextRunAt, nowMs, m)
+        }
+        className={props.first ? undefined : "border-t border-border-subtle"}
+        accessibilityActions={canDelete ? [{ name: "delete", label: gt`Delete` }] : []}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "delete") confirmDelete();
+        }}
+        onPress={props.onOpen}
+      />
+    </Menu>
   );
 }

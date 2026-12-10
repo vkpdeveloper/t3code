@@ -3,9 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   BOT_PET_BASE_STATES,
   BOT_PET_CELL_SIZE,
+  BotPetId,
   ImageGenerationFailedError,
   type BotPetJob,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -32,21 +34,33 @@ const gridArt = (columns: number, rows: number): Uint8Array => {
   return encodePng({ width: columns * cell, height: rows * cell, data } satisfies RgbaImage);
 };
 
-/** Draws every state as a 2 x 2 grid; fails the call numbered `failOn`. */
-const layerFakeCodex = (failOn?: number) =>
+/**
+ * Draws every state as a 2 x 2 grid. Fails the call numbered `failOn`; with `stopped`, the first
+ * call never finishes and completes `stopped` when it is interrupted.
+ */
+const layerFakeCodex = (options: {
+  readonly failOn?: number;
+  readonly stopped?: Deferred.Deferred<void>;
+  readonly calls?: Ref.Ref<number>;
+}) =>
   Layer.effect(
     BotPets.BotPetImageGeneration,
     Effect.gen(function* () {
-      const calls = yield* Ref.make(0);
+      const calls = options.calls ?? (yield* Ref.make(0));
+      const { failOn, stopped } = options;
       return BotPets.BotPetImageGeneration.of({
         resolve: Effect.succeed({
           checkAvailable: Effect.void,
           generate: () =>
             Ref.updateAndGet(calls, (count) => count + 1).pipe(
               Effect.flatMap((call) =>
-                call === failOn
-                  ? Effect.fail(new ImageGenerationFailedError({ stage: "exit" }))
-                  : Effect.succeed(gridArt(2, 2)),
+                call === 1 && stopped !== undefined
+                  ? Effect.never.pipe(
+                      Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+                    )
+                  : call === failOn
+                    ? Effect.fail(new ImageGenerationFailedError({ stage: "exit" }))
+                    : Effect.succeed(gridArt(2, 2)),
               ),
             ),
         }),
@@ -54,9 +68,9 @@ const layerFakeCodex = (failOn?: number) =>
     }),
   );
 
-const layerPets = (failOn?: number) =>
+const layerPets = (options: Parameters<typeof layerFakeCodex>[0] = {}) =>
   BotPets.layer.pipe(
-    Layer.provideMerge(layerFakeCodex(failOn)),
+    Layer.provideMerge(layerFakeCodex(options)),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-bot-pets-" })),
     Layer.provideMerge(NodeServices.layer),
   );
@@ -145,6 +159,39 @@ describe("BotPets", () => {
       const path = yield* Path.Path;
       const petsDir = BotPets.botPetsDir(yield* ServerConfig.ServerConfig, path);
       expect(yield* listTree(petsDir)).toEqual([".staging"]);
-    }).pipe(Effect.provide(layerPets(3))),
+    }).pipe(Effect.provide(layerPets({ failOn: 3 }))),
   );
+
+  it.effect("cancelling stops the drawing run, skips the queued job, and learns nothing", () => {
+    const stopped = Deferred.makeUnsafe<void>();
+    const calls = Ref.makeUnsafe(0);
+    return Effect.gen(function* () {
+      const pets = yield* BotPets.BotPets;
+      const petId = BotPetId.make("cat");
+      const drawing = yield* pets.learnMotion({ petId, motion: "zoomies" });
+      const queued = yield* pets.learnMotion({ petId, motion: "begging" });
+      yield* pets.jobs.pipe(
+        Stream.filter((jobs) => jobs.some((job) => job.status === "generating")),
+        Stream.runHead,
+      );
+
+      const cancelled = yield* pets.cancelJobs({ petId });
+      expect(cancelled.map((job) => job.id).toSorted()).toEqual([drawing.id, queued.id].toSorted());
+      yield* Deferred.await(stopped);
+      expect(yield* pets.cancelJobs({ jobId: queued.id }).pipe(Effect.flip)).toMatchObject({
+        _tag: "BotPetJobNotFoundError",
+      });
+
+      const next = yield* pets.learnMotion({ petId, motion: "stretching" });
+      expect(yield* settled(pets, next.id)).toMatchObject({ status: "ready" });
+      // The cancelled queued job never reached Codex.
+      expect(yield* Ref.get(calls)).toBe(2);
+      expect((yield* pets.list).overlays.map((overlay) => overlay.states)).toEqual([
+        ["stretching"],
+      ]);
+      const path = yield* Path.Path;
+      const petsDir = BotPets.botPetsDir(yield* ServerConfig.ServerConfig, path);
+      expect((yield* listTree(path.join(petsDir, ".staging"))).length).toBe(0);
+    }).pipe(Effect.provide(layerPets({ stopped, calls })));
+  });
 });

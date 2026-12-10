@@ -5,6 +5,7 @@ import {
   BOT_PET_MAX_LEARNED_STATES,
   BUILT_IN_BOT_PET_IDS,
   BotPetId,
+  BotPetJobNotFoundError,
   BotPetLearnedStateLimitError,
   BotPetNotFoundError,
   BotPetOverlay,
@@ -15,6 +16,7 @@ import {
   ImageGenerationUnavailableError,
   botPetStateIdFromMotion,
   builtInBotPetSheetPath,
+  isBotPetJobCancellable,
   isBuiltInBotPetId,
   type BotPetCreateInput,
   type BotPetDeleteInput,
@@ -31,6 +33,7 @@ import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -199,6 +202,14 @@ export class BotPets extends Context.Service<
     readonly delete: (
       input: BotPetDeleteInput,
     ) => Effect.Effect<void, BotPetNotFoundError | BotPetStorageError>;
+    /**
+     * Stops queued or drawing jobs, by id or every one for a pet, and drops them from the list.
+     * A drawing job's Codex run is killed. One that is finishing up is past stopping. Fails when
+     * nothing matched.
+     */
+    readonly cancelJobs: (
+      match: { readonly jobId: string } | { readonly petId: BotPetId },
+    ) => Effect.Effect<ReadonlyArray<BotPetJob>, BotPetJobNotFoundError>;
     readonly jobs: Stream.Stream<ReadonlyArray<BotPetJob>>;
   }
 >()("t3/bots/pets/BotPets") {}
@@ -212,6 +223,8 @@ const make = Effect.gen(function* () {
   const stagingRoot = path.join(petsDir, STAGING_DIR);
   const jobs = yield* SubscriptionRef.make<ReadonlyArray<BotPetJob>>([]);
   const queue = yield* Queue.unbounded<Effect.Effect<void>>();
+  // Completing a job's signal stops it, whether it still waits in line or is drawing.
+  const cancelSignals = new Map<string, Deferred.Deferred<void>>();
   // Every change to a pet's files holds this, so a forget cannot interleave with a learn's commit.
   const petFiles = yield* Semaphore.make(1);
   const context = yield* Effect.context<FileServices>();
@@ -300,10 +313,13 @@ const make = Effect.gen(function* () {
       createdAt,
       updatedAt: createdAt,
     };
+    const cancelled = yield* Deferred.make<void>();
+    cancelSignals.set(id, cancelled);
     yield* SubscriptionRef.update(jobs, (list) => [queued, ...list].slice(0, KEPT_JOBS));
+    const removeStaging = fileSystem.remove(stagingDir, { recursive: true }).pipe(Effect.ignore);
     // Staged files go before the status changes, so a failed job has left nothing behind.
-    const task = run(id, stagingDir).pipe(
-      Effect.ensuring(fileSystem.remove(stagingDir, { recursive: true }).pipe(Effect.ignore)),
+    const attempt = run(id, stagingDir).pipe(
+      Effect.ensuring(removeStaging),
       Effect.flatMap((patch) => updateJob(id, { ...patch, status: "ready" })),
       Effect.catchCause((cause) =>
         updateJob(id, {
@@ -320,6 +336,19 @@ const make = Effect.gen(function* () {
               ? Effect.void
               : Effect.logWarning("Bot pet job failed", { jobId: id, cause }),
           ),
+        ),
+      ),
+    );
+    const task = Effect.gen(function* () {
+      // A job cancelled while it waited in line never starts.
+      if (yield* Deferred.isDone(cancelled)) return;
+      // The race waits for the interrupted run's finalizers, so the Codex child is gone after it.
+      yield* Effect.raceFirst(attempt, Deferred.await(cancelled));
+    }).pipe(
+      Effect.ensuring(
+        Effect.andThen(
+          removeStaging,
+          Effect.sync(() => cancelSignals.delete(id)),
         ),
       ),
       provide,
@@ -539,6 +568,7 @@ const make = Effect.gen(function* () {
             // A learned motion matches the cells of the sheet it joins.
             const frames = layoutStates([{ frames: cut, unit: 1 }], current.cellSize).flat();
             yield* updateJob(jobId, { status: "processing", progress: { done: 1, total: 1 } });
+            // A cancel never lands mid-commit, so no motion is half written.
             return yield* petFiles.withPermits(1)(
               Effect.gen(function* () {
                 // Read again: the pet may have changed while the image was drawn.
@@ -571,7 +601,7 @@ const make = Effect.gen(function* () {
                     Effect.ignore,
                   );
                 return { stateId };
-              }),
+              }).pipe(Effect.uninterruptible),
             );
           }),
         (stagingDir) =>
@@ -646,6 +676,23 @@ const make = Effect.gen(function* () {
     );
   }, provide);
 
+  const cancelJobs = Effect.fn("BotPets.cancelJobs")(function* (
+    match: { readonly jobId: string } | { readonly petId: BotPetId },
+  ) {
+    const matches = (job: BotPetJob) =>
+      isBotPetJobCancellable(job) &&
+      ("jobId" in match ? job.id === match.jobId : job.petId === match.petId);
+    const cancelled = (yield* SubscriptionRef.get(jobs)).filter(matches);
+    if (cancelled.length === 0) return yield* new BotPetJobNotFoundError();
+    // Dropped from the list first, so the interrupted run's "failed" update finds nothing.
+    yield* SubscriptionRef.update(jobs, (list) => list.filter((job) => !matches(job)));
+    for (const job of cancelled) {
+      const signal = cancelSignals.get(job.id);
+      if (signal !== undefined) yield* Deferred.succeed(signal, undefined);
+    }
+    return cancelled;
+  });
+
   yield* Queue.take(queue).pipe(Effect.flatten, Effect.forever, Effect.forkScoped);
 
   return BotPets.of({
@@ -654,6 +701,7 @@ const make = Effect.gen(function* () {
     learnMotion,
     forgetMotion,
     delete: remove,
+    cancelJobs,
     jobs: SubscriptionRef.changes(jobs),
   });
 });

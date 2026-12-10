@@ -1077,57 +1077,6 @@ describe("AssetAccess", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect.skipIf(!symlinksSupported)(
-    "a bot's page loads the files beside it in ui/ and nothing else in the bot's folder",
-    () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        // The bot's thread works in its folder, so the page is a workspace file below `ui/`.
-        const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-bot-" });
-        const ui = path.join(folder, "ui");
-        yield* fileSystem.makeDirectory(path.join(ui, "img"), { recursive: true });
-        yield* fileSystem.makeDirectory(path.join(folder, "artifacts"));
-        yield* fileSystem.writeFileString(path.join(ui, "index.html"), '<script src="data.js">');
-        yield* fileSystem.writeFileString(path.join(ui, "data.js"), "window.BOT_DATA = {};");
-        yield* fileSystem.writeFileString(path.join(ui, "img", "logo.png"), "png");
-        yield* fileSystem.writeFileString(path.join(folder, "memory.json"), "[]");
-        yield* fileSystem.writeFileString(path.join(folder, "artifacts", "chart.png"), "png");
-        yield* fileSystem.symlink(
-          path.join(folder, "artifacts", "chart.png"),
-          path.join(ui, "leak.png"),
-        );
-        yield* fileSystem.symlink(path.join(folder, "memory.json"), path.join(ui, "memory.js"));
-
-        const result = yield* issueAssetUrl({
-          resource: {
-            _tag: "workspace-file",
-            threadId: ThreadId.make("thread-bot"),
-            path: "ui/index.html",
-          },
-          workspaceRoot: folder,
-        });
-        const suffix = result.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
-        const token = suffix.slice(0, suffix.indexOf("/"));
-
-        for (const name of ["index.html", "data.js", "img/logo.png"]) {
-          expect(yield* resolveAsset(token, encodeURIComponent(name))).toMatchObject({
-            kind: "file",
-            path: yield* fileSystem.realPath(path.join(ui, name)),
-          });
-        }
-        for (const name of [
-          "../artifacts/chart.png",
-          "%2e%2e%2fartifacts%2fchart.png",
-          "img/../../memory.json",
-          "leak.png",
-          "memory.js",
-        ]) {
-          expect(yield* resolveAsset(token, name)).toBeNull();
-        }
-      }).pipe(Effect.provide(layerTest)),
-  );
-
   it.effect("moves an HTML preview's revision only for the page and the files it requested", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

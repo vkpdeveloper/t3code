@@ -152,6 +152,21 @@ export function createEnvironmentBotAtoms<R, E>(
     ).pipe(Atom.withLabel(`environment-bot-for-thread:${key}`)),
   );
 
+  /** The bot whose chat was cleared away from a thread, by that thread's `threadKey`. */
+  const botForFormerThreadAtom = Atom.family((key: string) =>
+    Atom.make(
+      (get) =>
+        get(environmentBotsAtom).find(
+          (entry) =>
+            entry.bot.formerThreadId !== undefined &&
+            threadKey({
+              environmentId: entry.environmentId,
+              threadId: entry.bot.formerThreadId,
+            }) === key,
+        ) ?? null,
+    ).pipe(Atom.withLabel(`environment-bot-for-former-thread:${key}`)),
+  );
+
   /** The bot that started a thread, from the sessions its bot record lists, by `threadKey`. */
   const botSessionOwnerAtom = Atom.family((key: string) =>
     Atom.make(
@@ -195,6 +210,7 @@ export function createEnvironmentBotAtoms<R, E>(
     botAtom,
     botThreadKeysAtom,
     botForThreadAtom,
+    botForFormerThreadAtom,
     botSessionOwnerAtom,
     botReactionAtom,
   };

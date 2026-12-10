@@ -39,7 +39,6 @@ export type BotPage =
   | "BotSessions"
   | "BotRoutines"
   | "BotSecrets"
-  | "BotUi"
   | "BotSettings";
 
 export function useOpenBotPage() {

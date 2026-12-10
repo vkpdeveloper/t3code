@@ -62,3 +62,33 @@ export const petJobProgressMessage = (job: BotPetJob): string | Msg => {
       return PET_FAILURE_MESSAGES[job.failure ?? "storage"];
   }
 };
+
+/** A job in a few words, with the motion or pet it is for. */
+export const petJobSummary = (job: BotPetJob): string | Msg => {
+  const motion = job.label;
+  const name = job.label;
+  if (job.kind === "learn-motion") {
+    switch (job.status) {
+      case "queued":
+        return msg`Waiting to learn ${{ motion }}`;
+      case "generating":
+      case "processing":
+        return msg`Learning ${{ motion }}`;
+      case "ready":
+        return msg`Learned ${{ motion }}`;
+      case "failed":
+        return msg`Could not learn ${{ motion }}`;
+    }
+  }
+  switch (job.status) {
+    case "queued":
+      return msg`Waiting to draw ${{ name }}`;
+    case "generating":
+    case "processing":
+      return msg`Drawing ${{ name }}`;
+    case "ready":
+      return msg`${{ name }} is ready`;
+    case "failed":
+      return msg`Could not draw ${{ name }}`;
+  }
+};

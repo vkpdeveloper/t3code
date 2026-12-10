@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { BOT_PET_MOVING_STATES } from "@t3tools/client-runtime/bots";
-import { useGT } from "gt-react-native";
+import { leadBotPetJob } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -8,6 +9,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import type { EnvironmentBot } from "../../state/bots";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { useBotPetJobs } from "./BotPetJobs";
+import { petJobSummary } from "./petCopy";
 import {
   botEntryKey,
   justCreatedBotKeyAtom,
@@ -17,11 +20,9 @@ import {
 } from "./botPresence";
 import { useOpenBotPage } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
-import { useBotUi } from "./botUi";
 import { useBotPet } from "./petSprites";
 
 const SETTLED_STATES: ReadonlySet<string> = new Set(["idle", "happy", "sleeping"]);
-
 /**
  * What a bot's chat shows in its bar: the pet reacting live, the name and how it is doing. A run
  * that finishes while the chat is open ends on a happy hop, and a bot made a moment ago waves.
@@ -37,7 +38,12 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
   const active = useBotScreenActive();
   const live = useBotLiveActivity(entry);
   const { state, reacting, statusLine } = useBotPresence(entry, { live });
-  const status = useBotStatusText(entry, statusLine);
+  const botStatus = useBotStatusText(entry, statusLine);
+  const m = useMessages();
+  // One job fits here; the bot's profile lists them all.
+  const petJob = leadBotPetJob(useBotPetJobs(entry.environmentId, entry.bot.pet));
+  // The job leads, so a long status cannot push it out of the one-line subtitle.
+  const status = petJob === undefined ? botStatus : `${m(petJobSummary(petJob))} · ${botStatus}`;
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const key = botEntryKey(entry);
   const justCreated = useAtomValue(justCreatedBotKeyAtom) === key;
@@ -53,17 +59,11 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
       : seen.celebrate > 0 && seen.state === state
         ? "happy"
         : state;
-  const { available: hasUi } = useBotUi(entry);
   const openProfile = () => openPage("BotProfile", entry);
   const profileAction: AppBarAction = {
     accessibilityLabel: gt`Open bot`,
     icon: "robot",
     onPress: openProfile,
-  };
-  const pageAction: AppBarAction = {
-    accessibilityLabel: gt`Open its page`,
-    icon: "macwindow",
-    onPress: () => openPage("BotUi", entry),
   };
   return {
     title: entry.bot.name,
@@ -94,6 +94,6 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
         </View>
       </Pressable>
     ),
-    actions: hasUi ? [pageAction, profileAction] : [profileAction],
+    actions: [profileAction],
   };
 }

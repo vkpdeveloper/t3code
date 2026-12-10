@@ -76,6 +76,7 @@ import {
   useRemoteConnections,
   useRemoteConnectionStatus,
   useRemoteEnvironmentRuntime,
+  useSavedEnvironmentLabels,
 } from "../../state/use-remote-environment-registry";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
@@ -153,7 +154,7 @@ import {
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
 import { useBotThreadHeader } from "../bots/BotThreadHeader";
-import { useBotForThread, type EnvironmentBot } from "../../state/bots";
+import { useBotForFormerThread, useBotForThread, type EnvironmentBot } from "../../state/bots";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -433,6 +434,26 @@ function UnavailableThreadDraftRedirect(props: { readonly environmentId: Environ
   return <OpeningThreadLoadingScreen />;
 }
 
+/** A bot's chat was cleared onto a new thread and this one is going away: open the new one. */
+function ClearedBotThreadFollow(props: { readonly bot: EnvironmentBot }) {
+  const navigation = useNavigation();
+  const isFocused = useIsFocused();
+  const follow = useEffectEvent(() => {
+    if (!navigation.isFocused()) return;
+    navigation.dispatch(
+      StackActions.replace("Thread", {
+        environmentId: String(props.bot.environmentId),
+        threadId: String(props.bot.bot.threadId),
+      }),
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- replaces this route with the bot's new chat once it is focused
+  useEffect(() => {
+    if (isFocused) follow();
+  }, [isFocused]);
+  return <OpeningThreadLoadingScreen />;
+}
+
 /**
  * A chat the workspace reopened by itself and that is archived or deleted: back to the list, for
  * good. Render it only for the focused route: going back acts on the page in front.
@@ -471,6 +492,7 @@ export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
 function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   const gt = useGT();
   useAndroidWorkspaceBack();
+  const savedEnvironmentLabels = useSavedEnvironmentLabels();
   const connectionsReady = useConnectionsReady();
   const { connectedEnvironments, connectionState } = useRemoteConnectionStatus();
   const { selectedThread, selectedThreadListed } = useThreadSelection();
@@ -537,6 +559,11 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     setShownThreadKey(nextShownThreadKey);
   }
   const [unreachableThreadKey, setUnreachableThreadKey] = useState<string | null>(null);
+  const clearedBot = useBotForFormerThread(
+    environmentId === null || threadIdRaw === null
+      ? null
+      : { environmentId, threadId: ThreadId.make(threadIdRaw) },
+  );
   const attemptWait = routeThreadShown
     ? null
     : threadRouteConnectionWait({
@@ -579,6 +606,9 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   if (environmentId === null || threadIdRaw === null) {
     return withInspectorHeader(<OpeningThreadLoadingScreen />);
   }
+  if (clearedBot !== null && routeName === "Thread" && !props.inspectorPresentation) {
+    return <ClearedBotThreadFollow bot={clearedBot} />;
+  }
 
   const detailHasError = threadDetailErrorIsCurrent({
     connectionState: routeConnectionState,
@@ -614,6 +644,11 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     );
   }
 
+  const routeEnvironmentName =
+    routeEnvironment?.environmentLabel ??
+    (environmentId ? savedEnvironmentLabels.get(environmentId) : undefined) ??
+    gt`Machine`;
+
   const stillHydrating = threadRouteIsHydrating({
     isLoadingConnections: !connectionsReady,
     environmentRegistered: routeEnvironmentRuntime !== null,
@@ -629,7 +664,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   if (connectionWait === "unreachable" || (connectionWait === "connecting" && waitedBefore)) {
     return withInspectorHeader(
       <ThreadConnectionWaitScreen
-        environment={routeEnvironment?.environmentLabel ?? environmentId}
+        environment={routeEnvironmentName}
         connecting={connectionWait === "connecting"}
         onRetry={() => onReconnectEnvironment(environmentId)}
         onOpenConnections={() => {
@@ -661,7 +696,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
         environmentEnabled: routeEnvironment?.isEnabled !== false,
         connectionState: routeConnectionState,
       })}
-      environment={routeEnvironment?.environmentLabel ?? environmentId}
+      environment={routeEnvironmentName}
       onReconnect={() => onReconnectEnvironment(environmentId)}
       onOpenConnections={() => {
         void navigation.navigate("Connections");

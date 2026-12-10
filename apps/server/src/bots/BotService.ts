@@ -1,5 +1,4 @@
 import {
-  BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
@@ -28,7 +27,7 @@ import {
   type BotReaction,
   type BotSession,
   type BotSetPausedInput,
-  type BotUiActionInput,
+  type BotStopWatchingInput,
   type BotUpdateInput,
   type ChatAttachment,
   type ChatFileAttachment,
@@ -90,7 +89,6 @@ import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
-import { botUiActionData, botUiActionPrompt, botUiActionRefusal } from "./botUi.ts";
 import * as BotPets from "./pets/BotPets.ts";
 import {
   type BotSessionWake,
@@ -121,6 +119,8 @@ const LAUNCH_MESSAGE_WINDOW_MS = 60_000;
 const BOT_ANSWER_MAX_LENGTH = 40_000;
 // The longest an answer waits on work its request started; then it goes as it stands.
 const BOT_ANSWER_HOLD_MAX = "2 hours";
+// A clear the bot asked for waits this long for its turn; then the deletion stops that turn.
+const CLEAR_CHAT_WAIT_MS = 2 * 60 * 60 * 1000;
 
 /** Another bot's request, from its first run until its answer goes back. */
 interface AnswerTracker {
@@ -177,6 +177,16 @@ export class BotService extends Context.Service<
     readonly update: (input: BotUpdateInput) => Effect.Effect<BotMutationResult, BotError>;
     readonly setPaused: (input: BotSetPausedInput) => Effect.Effect<BotMutationResult, BotError>;
     readonly delete: (input: BotDeleteInput) => Effect.Effect<BotDeleteResult, BotError>;
+    /**
+     * Gives the bot a blank chat: a new thread, so no history, provider session or side context
+     * carries over. Its settings, routines, memory and files stay; the old thread is deleted.
+     * `afterCurrentTurn` (the bot asking from its own turn) clears once that turn ends.
+     */
+    readonly clearChat: (input: {
+      readonly botId: BotId;
+      readonly origin: BotOrigin;
+      readonly afterCurrentTurn?: boolean;
+    }) => Effect.Effect<BotMutationResult, BotError>;
     readonly listMemory: (input: {
       readonly botId: BotId;
     }) => Effect.Effect<BotMemoryListResult, BotError>;
@@ -235,6 +245,10 @@ export class BotService extends Context.Service<
       readonly threadId: ThreadId;
       readonly watching: boolean;
     }) => Effect.Effect<BotSession, BotError>;
+    /** The user's way out of a watch: the bot is no longer woken for that session. */
+    readonly stopWatching: (
+      input: BotStopWatchingInput,
+    ) => Effect.Effect<BotMutationResult, BotError>;
     /** Plays one of the bot's pet states on its avatar for a moment. */
     readonly react: (input: {
       readonly bot: Bot;
@@ -245,10 +259,6 @@ export class BotService extends Context.Service<
     readonly deletePet: (
       input: BotPetDeleteInput,
     ) => Effect.Effect<void, BotPetInUseError | BotPetNotFoundError | BotPetStorageError>;
-    /** Wakes the bot with a press in its own page, within the page's rate limit. */
-    readonly sendUiAction: (input: BotUiActionInput) => Effect.Effect<void, BotError>;
-    /** Deletes the bot's page: its `ui` folder. */
-    readonly removeUi: (input: { readonly botId: BotId }) => Effect.Effect<void, BotError>;
     /** Marks the bot's running unattended run as quiet. */
     readonly stayQuiet: (input: {
       readonly bot: Bot;
@@ -370,6 +380,21 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // A settled thread can leave the shell snapshot; a bot's thread stays in view.
+  const keepInView = (botId: BotId, threadId: ThreadId, commandId: string) =>
+    threads
+      .dispatch({
+        type: "thread.auto-settle.set",
+        commandId: CommandId.make(commandId),
+        threadId,
+        enabled: false,
+      })
+      .pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not keep the bot's thread from settling", { botId, cause }),
+        ),
+      );
+
   const create: BotService["Service"]["create"] = Effect.fn("BotService.create")(function* (input) {
     yield* requireEnabled;
     yield* requirePet(input.pet);
@@ -404,19 +429,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError((cause) => botError("Could not start the bot's thread.", botId, cause)),
       );
-    // A settled thread can leave the shell snapshot; a bot's thread stays in view.
-    yield* threads
-      .dispatch({
-        type: "thread.auto-settle.set",
-        commandId: CommandId.make(`bot-auto-settle:${botId}`),
-        threadId: launched.threadId,
-        enabled: false,
-      })
-      .pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("Could not keep the bot's thread from settling", { botId, cause }),
-        ),
-      );
+    yield* keepInView(botId, launched.threadId, `bot-auto-settle:${botId}`);
     const bot = yield* store.insert({
       id: botId,
       name: input.name,
@@ -536,6 +549,92 @@ const make = Effect.gen(function* () {
     }
     return { botId: bot.id };
   });
+
+  /** Moves the bot onto a new thread, unless it already left `fromThreadId`. */
+  const replaceThread = Effect.fn("BotService.replaceThread")(function* (
+    botId: BotId,
+    fromThreadId: ThreadId,
+    origin: BotOrigin,
+  ) {
+    const bot = yield* withThreadModel(yield* requireBot(botId));
+    if (bot.threadId !== fromThreadId) return { bot };
+    const id = yield* random.uuidV4().pipe(Effect.orDie);
+    const launched = yield* threadLaunch
+      .launch({
+        commandId: CommandId.make(`bot-clear:${bot.id}:${id}`),
+        projectId: bot.projectId,
+        title: bot.name,
+        titleRenamed: true,
+        modelSelection: bot.modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        workspaceStrategy: { type: "existing_worktree", worktreePath: bot.folder },
+        createdBy: origin.createdBy,
+        creationSource: origin.creationSource,
+      })
+      .pipe(
+        Effect.mapError((cause) => botError("Could not start the bot's new chat.", bot.id, cause)),
+      );
+    yield* keepInView(bot.id, launched.threadId, `bot-clear-auto-settle:${bot.id}:${id}`);
+    // Routines move before the old thread goes: deleting it deletes the tasks still bound to it.
+    const moveRoutines = (fromThreadId: ThreadId, toThreadId: ThreadId) =>
+      scheduledTasks
+        .moveTasksToThread({ fromThreadId, toThreadId })
+        .pipe(
+          Effect.mapError((cause) => botError("Could not move the bot's routines.", bot.id, cause)),
+        );
+    yield* moveRoutines(bot.threadId, launched.threadId);
+    const moved = yield* store
+      .moveThread(bot.id, launched.threadId)
+      .pipe(
+        Effect.tapError(() => moveRoutines(launched.threadId, bot.threadId).pipe(Effect.ignore)),
+      );
+    yield* threads
+      .dispatch({
+        type: "thread.delete",
+        commandId: CommandId.make(`bot-clear-delete:${bot.id}:${id}`),
+        threadId: bot.threadId,
+      })
+      .pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not delete the bot's old chat", { botId: bot.id, cause }),
+        ),
+      );
+    return { bot: yield* withThreadModel(moved) };
+  });
+
+  const clearChat: BotService["Service"]["clearChat"] = Effect.fn("BotService.clearChat")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      if (input.afterCurrentTurn !== true) {
+        return yield* replaceThread(bot.id, bot.threadId, input.origin);
+      }
+      const shell = yield* threads
+        .getThreadShell(bot.threadId)
+        .pipe(Effect.mapError((cause) => botError("Could not read your thread.", bot.id, cause)));
+      const runId = shell?.activeRunId ?? null;
+      const turnEnds =
+        runId === null
+          ? Effect.void
+          : threads
+              .waitForThread({
+                projectId: bot.projectId,
+                threadId: bot.threadId,
+                runId,
+                timeoutMs: CLEAR_CHAT_WAIT_MS,
+              })
+              .pipe(Effect.ignore);
+      // Not kept across a restart: the bot is told it clears when the turn ends, and can retry.
+      yield* turnEnds.pipe(
+        Effect.andThen(replaceThread(bot.id, bot.threadId, input.origin)),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not clear the bot's chat", { botId: bot.id, cause }),
+        ),
+        Effect.forkIn(serviceScope),
+      );
+      return { bot };
+    },
+  );
 
   const listArtifacts: BotService["Service"]["listArtifacts"] = Effect.fn(
     "BotService.listArtifacts",
@@ -1202,9 +1301,9 @@ const make = Effect.gen(function* () {
         ),
     });
 
-  /** "Fix login" (thread …) in acme with gpt-5, for the activity log. */
+  /** "Fix login" in acme, for the activity log people read: no thread id or model slug. */
   const describeForLog = Effect.fnUntraced(function* (shell: OrchestrationV2ThreadShell) {
-    return `"${shell.title}" (thread ${shell.id}) in ${yield* projectName(shell.projectId)} with ${shell.modelSelection.model}`;
+    return `"${shell.title}" in ${yield* projectName(shell.projectId)}`;
   });
 
   /**
@@ -1322,6 +1421,18 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const stopWatching: BotService["Service"]["stopWatching"] = Effect.fn("BotService.stopWatching")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      const session = bot.sessions?.find((candidate) => candidate.threadId === input.threadId);
+      if (session === undefined) return yield* botError("That session is not listed.", bot.id);
+      yield* store.setWatching(bot.id, { ...session, watching: false }, null);
+      yield* reloadIndex;
+      const updated = yield* requireBot(bot.id);
+      return { bot: yield* withThreadModel(updated) };
+    },
+  );
+
   // Message updates repeat; each message is handled once. Bounded, as only recent ones repeat.
   const seenBotSends = new Set<string>();
   const forgetOldSends = () => {
@@ -1423,80 +1534,6 @@ const make = Effect.gen(function* () {
   yield* Effect.forEach([...(yield* Ref.get(index)).watches.keys()], checkWatchedThread, {
     discard: true,
   }).pipe(Effect.forkIn(serviceScope));
-  const sendUiAction: BotService["Service"]["sendUiAction"] = Effect.fn("BotService.sendUiAction")(
-    function* (input) {
-      yield* requireEnabled;
-      const bot = yield* requireBot(input.botId);
-      const data = botUiActionData(input.data);
-      const now = yield* DateTime.now;
-      const countSince = (since: DateTime.Utc) =>
-        store.countActivity({ botId: bot.id, trigger: "ui", since: DateTime.formatIso(since) });
-      const refusal = botUiActionRefusal({
-        dataChars: data?.length ?? 0,
-        lastMinute: yield* countSince(DateTime.subtract(now, { minutes: 1 })),
-        lastHour: yield* countSince(DateTime.subtract(now, { hours: 1 })),
-      });
-      if (refusal !== null) return yield* botError(refusal, bot.id);
-      const skipped = yield* unattendedRunRefusal(store, serverSettings, bot);
-      if (skipped !== null) {
-        yield* store.startActivity({ botId: bot.id, trigger: "ui", runId: null, skipped });
-        return yield* botError(skipped, bot.id);
-      }
-      const id = yield* random.uuidV4().pipe(Effect.orDie);
-      const sent = yield* threads
-        .sendToThread({
-          projectId: bot.projectId,
-          commandId: CommandId.make(`bot-ui:${id}`),
-          threadId: bot.threadId,
-          messageId: MessageId.make(`${BOT_UI_ACTION_MESSAGE_ID_PREFIX}${id}`),
-          text: botUiActionPrompt(input.action, data),
-          attachments: [],
-          mode: "queue",
-          ...unattendedRunContext(bot),
-          ...(bot.routineModelSelection === null
-            ? {}
-            : { modelSelection: bot.routineModelSelection }),
-          // Not the user typing: the run stays an unattended one the bot may keep quiet.
-          createdBy: "agent",
-          creationSource: "server",
-        })
-        .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
-      const activityId = yield* store.startActivity({
-        botId: bot.id,
-        trigger: "ui",
-        runId: sent.run.id,
-      });
-      yield* watchUnattendedRun({
-        store,
-        threads,
-        bot,
-        activityId,
-        runId: sent.run.id,
-        ...(bot.routineModelSelection === null
-          ? {}
-          : {
-              routineModel: {
-                used: bot.routineModelSelection,
-                previous: (yield* withThreadModel(bot)).modelSelection,
-              },
-            }),
-      }).pipe(Effect.forkIn(serviceScope));
-    },
-  );
-
-  const removeUi: BotService["Service"]["removeUi"] = Effect.fn("BotService.removeUi")(
-    function* (input) {
-      yield* requireBot(input.botId);
-      yield* fileSystem
-        .remove(path.join(store.folderFor(input.botId), "ui"), { recursive: true, force: true })
-        .pipe(
-          Effect.mapError((cause) =>
-            botError("Could not remove the bot's page.", input.botId, cause),
-          ),
-        );
-    },
-  );
-
   const listMemory: BotService["Service"]["listMemory"] = Effect.fn("BotService.listMemory")(
     function* (input) {
       return { notes: yield* store.listMemory(input.botId) };
@@ -1556,6 +1593,7 @@ const make = Effect.gen(function* () {
     update,
     setPaused,
     delete: remove,
+    clearChat,
     listMemory,
     addMemory,
     updateMemory,
@@ -1566,11 +1604,10 @@ const make = Effect.gen(function* () {
     attachFiles,
     addAnswerFiles,
     watchThread,
+    stopWatching,
     logSessionStop,
     saveThreadFiles,
     startMaker,
-    sendUiAction,
-    removeUi,
     stayQuiet,
     react,
     reactions: SubscriptionRef.changes(reactionsRef),

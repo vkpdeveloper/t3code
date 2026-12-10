@@ -119,7 +119,12 @@ function ActivityRow(props: { readonly run: BotActivityEntry; readonly first: bo
               })`${plural({ count: run.skipCount }, { one: part`Skipped ${{ count: run.skipCount }} time`, other: part`Skipped ${{ count: run.skipCount }} times` })}`}
         </Text>
         <Text className="min-w-0 flex-1 text-sm text-foreground-muted" numberOfLines={1}>
-          {asker === null ? m(BOT_RUN_TRIGGER_LABELS[run.trigger]) : asker.bot.name}
+          {/* An action on a session is the bot's own doing; nothing woke it. */}
+          {run.outcome === "acted"
+            ? null
+            : asker === null
+              ? m(BOT_RUN_TRIGGER_LABELS[run.trigger])
+              : asker.bot.name}
         </Text>
         <Text className="text-xs tabular-nums text-foreground-muted">
           {run.skipCount !== undefined && run.finishedAt !== null

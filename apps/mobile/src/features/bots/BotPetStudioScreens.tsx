@@ -7,6 +7,8 @@ import {
   BotPetId,
   EnvironmentId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  botPetMotionLabel,
+  isBotPetJobActive,
   type BotPetJob,
   type BotPetSpecies,
 } from "@t3tools/contracts";
@@ -34,6 +36,7 @@ import { pickComposerImages, type DraftComposerImageAttachment } from "../../lib
 import { botPetEnvironment } from "../../state/bots";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { useBotPetJobs } from "./BotPetJobs";
 import { BotTextField } from "./BotFormFields";
 import { useBotScreenActive } from "./BotsStrip";
 import { petJobProgressMessage, petRequestFailureMessage } from "./petCopy";
@@ -249,7 +252,14 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
   const [playing, setPlaying] = useState<{ readonly state: string; readonly key: number } | null>(
     null,
   );
-  const job = usePetJob(environmentId, jobId);
+  const pending = useBotPetJobs(environmentId, petId).find(
+    (candidate) =>
+      candidate.kind === "learn-motion" &&
+      candidate.petId === petId &&
+      isBotPetJobActive(candidate),
+  );
+  // A motion the bot asked for in chat shows here too, not only one taught from this screen.
+  const job = usePetJob(environmentId, jobId) ?? pending ?? null;
   const learn = useAtomCommand(botPetEnvironment.learnMotion, { reportFailure: false });
   const forget = useAtomCommand(botPetEnvironment.forgetMotion, { reportFailure: false });
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -272,7 +282,7 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
   const remove = (stateId: string) =>
     Dialog.confirm({
       title: gt`Forget this motion?`,
-      message: stateId.replaceAll("-", " "),
+      message: botPetMotionLabel(stateId),
       confirmText: gt`Forget`,
       destructive: true,
       onConfirm: () =>
@@ -308,7 +318,7 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
                 onPressAction={() => remove(stateId)}
               >
                 <Chip
-                  label={stateId.replaceAll("-", " ")}
+                  label={botPetMotionLabel(stateId)}
                   selected={playing?.state === stateId}
                   onPress={() =>
                     setPlaying((current) => ({ state: stateId, key: (current?.key ?? 0) + 1 }))

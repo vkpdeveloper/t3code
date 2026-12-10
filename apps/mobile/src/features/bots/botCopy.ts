@@ -51,7 +51,6 @@ export const BOT_RUN_TRIGGER_LABELS: Readonly<Record<BotActivityEntry["trigger"]
   routine: msg({ context: "what started a bot's run" })`Routine`,
   webhook: msg({ context: "what started a bot's run" })`Webhook`,
   bot_message: msg({ context: "what started a bot's run" })`Another bot asked`,
-  ui: msg({ context: "what started a bot's run: a press in the bot's own page" })`Its page`,
   session: msg({ context: "what started a bot's run" })`A session it watches`,
   pr: msg({ context: "what started a bot's run" })`A pull request`,
   task: msg({ context: "what started a bot's run" })`A helper finished`,

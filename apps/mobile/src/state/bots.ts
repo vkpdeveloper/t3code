@@ -41,6 +41,13 @@ export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | n
   );
 }
 
+/** The bot whose chat was cleared away from this thread; its `threadId` is the new chat. */
+export function useBotForFormerThread(ref: ScopedThreadRef | null): EnvironmentBot | null {
+  return useAtomValue(
+    ref === null ? NO_BOT_ATOM : environmentBots.botForFormerThreadAtom(threadKey(ref)),
+  );
+}
+
 /** The bot that started this thread, for the mark on its row. */
 export function useBotSessionOwner(ref: ScopedThreadRef | null): EnvironmentBot | null {
   return useAtomValue(
