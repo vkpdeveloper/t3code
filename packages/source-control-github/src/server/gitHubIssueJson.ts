@@ -243,6 +243,8 @@ function toComments(
         createdAt: comment.createdAt,
         url: trimmed(comment.url),
         reactions: toReactions(comment.reactionGroups, viewer),
+        ...(comment.lastEditedAt == null ? {} : { editedAt: comment.lastEditedAt }),
+        viewerCanEdit: comment.viewerCanUpdate === true,
       },
     ];
   });

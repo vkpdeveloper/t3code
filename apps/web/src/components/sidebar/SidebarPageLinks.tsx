@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { CalendarClockIcon, MonitorIcon } from "lucide-react";
+import { CalendarClockIcon, MonitorIcon, SquareKanbanIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebarMobile } from "../ui/sidebar";
@@ -8,6 +8,9 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebarMobile } fro
 export function SidebarPageLinks() {
   return (
     <SidebarMenu>
+      <PageLink to="/tasks" icon={<SquareKanbanIcon />}>
+        <T context="sidebar link to the board of Plane work items">Tasks</T>
+      </PageLink>
       <PageLink to="/automations" icon={<CalendarClockIcon />}>
         <T context="sidebar link to scheduled and webhook tasks">Automations</T>
       </PageLink>
@@ -23,7 +26,7 @@ function PageLink({
   icon,
   children,
 }: {
-  readonly to: "/automations" | "/machines";
+  readonly to: "/tasks" | "/automations" | "/machines";
   readonly icon: ReactNode;
   readonly children: ReactNode;
 }) {

@@ -1,5 +1,6 @@
 import type {
   EnvironmentId,
+  IssueCandidatesInput,
   ProjectId,
   PullRequestDetailView,
   PullRequestRef,
@@ -17,11 +18,13 @@ import {
 } from "@t3tools/shared/pullRequestComposerTrigger";
 import { msg, useMessages } from "gt-react";
 import { CircleCheckIcon, CircleDotIcon } from "lucide-react";
-import { useId, useState, type Ref } from "react";
+import { useId, useState, type ComponentProps, type Ref } from "react";
 import { flushSync } from "react-dom";
 
 import { cn } from "~/lib/utils";
+import { issueEnvironment } from "~/state/issues";
 import { usePullRequestFilterOptions } from "~/state/pullRequests";
+import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
 import { markdownProseDirection } from "~/textDirection";
 
@@ -35,6 +38,8 @@ export interface PullRequestCompletionScope {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly support: PullRequestCompletionSupport;
+  /** `@` completes this tracker scope's assignable people instead of the repository's users. */
+  readonly issue?: IssueCandidatesInput;
 }
 
 /** Null on hosts that complete nothing, so no sigil opens a list that cannot fill. */
@@ -69,8 +74,14 @@ function useCompletions(
   const sentKey = useDebouncedValue(key, COMPLETION_SEARCH_DEBOUNCE_MS);
   const sent =
     trigger === null ? undefined : debouncedPullRequestCompletionSearch(trigger, sentKey);
+  const issue = scope?.issue;
+  const people = useEnvironmentQuery(
+    scope !== null && issue !== undefined && trigger !== null
+      ? issueEnvironment.candidates({ environmentId: scope.environmentId, input: issue })
+      : null,
+  );
   const hosted = usePullRequestFilterOptions(
-    scope === null || trigger === null
+    scope === null || trigger === null || issue !== undefined
       ? []
       : [
           {
@@ -87,6 +98,18 @@ function useCompletions(
           },
         ],
   );
+  if (issue !== undefined) {
+    const authors = people.data?.assignees ?? [];
+    return {
+      completions: pullRequestCompletions(
+        trigger,
+        { authors, references: [] },
+        COMPLETION_SUGGESTION_LIMIT,
+      ),
+      isPending: people.isPending && people.data === null,
+      failed: people.data === null && people.error !== null,
+    };
+  }
   // Older answers stay useful while the debounced search catches up, narrowed to what is typed now.
   const completions = pullRequestCompletions(trigger, hosted, COMPLETION_SUGGESTION_LIMIT);
   return {
@@ -170,6 +193,9 @@ export function PullRequestMarkdownTextarea({
   value,
   onValueChange,
   completionScope,
+  bare = false,
+  size,
+  unstyled,
   onKeyDown,
   onSelect,
   onFocus,
@@ -179,6 +205,8 @@ export function PullRequestMarkdownTextarea({
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   readonly completionScope: PullRequestCompletionScope | null;
+  /** A plain textarea, for a surface that draws its own field. */
+  readonly bare?: boolean;
 }) {
   const m = useMessages();
   const listId = useId();
@@ -218,71 +246,81 @@ export function PullRequestMarkdownTextarea({
     setCaret(next.cursor);
   };
 
+  const field = {
+    dir: markdownProseDirection(value),
+    ...props,
+    ref: (node) => {
+      setElement(node);
+      assignRef(ref, node);
+    },
+    value,
+    role: completionScope === null ? undefined : "combobox",
+    "aria-autocomplete": completionScope === null ? undefined : "list",
+    "aria-expanded": completionScope === null ? undefined : open,
+    "aria-controls": open && candidates.length > 0 ? listId : undefined,
+    "aria-activedescendant": active ? optionId(active.token) : undefined,
+    onChange: (event) => {
+      onValueChange(event.target.value);
+      syncCaret(event.target);
+      setDismissedAt(null);
+    },
+    onSelect: (event) => {
+      syncCaret(event.currentTarget);
+      onSelect?.(event);
+    },
+    onFocus: (event) => {
+      syncCaret(event.currentTarget);
+      onFocus?.(event);
+    },
+    onBlur: (event) => {
+      setCaret(null);
+      onBlur?.(event);
+    },
+    onKeyDown: (event) => {
+      // Some IMEs confirm a composition with an Enter that reports keyCode 229 but not isComposing.
+      if (open && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+        const handled = (() => {
+          if (event.key === "Escape") {
+            setDismissedAt(trigger.rangeStart);
+            return true;
+          }
+          if (candidates.length === 0) return false;
+          const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && plain) {
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            setHighlight({
+              query: trigger.query,
+              index: (activeIndex + step + candidates.length) % candidates.length,
+            });
+            return true;
+          }
+          if ((event.key === "Enter" || event.key === "Tab") && plain && active) {
+            select(active);
+            return true;
+          }
+          return false;
+        })();
+        if (handled) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+      onKeyDown?.(event);
+    },
+  } satisfies ComponentProps<"textarea">;
+
   return (
     <>
-      <Textarea
-        dir={markdownProseDirection(value)}
-        {...props}
-        ref={(node) => {
-          setElement(node);
-          assignRef(ref, node);
-        }}
-        value={value}
-        role={completionScope === null ? undefined : "combobox"}
-        aria-autocomplete={completionScope === null ? undefined : "list"}
-        aria-expanded={completionScope === null ? undefined : open}
-        aria-controls={open && candidates.length > 0 ? listId : undefined}
-        aria-activedescendant={active ? optionId(active.token) : undefined}
-        onChange={(event) => {
-          onValueChange(event.target.value);
-          syncCaret(event.target);
-          setDismissedAt(null);
-        }}
-        onSelect={(event) => {
-          syncCaret(event.currentTarget);
-          onSelect?.(event);
-        }}
-        onFocus={(event) => {
-          syncCaret(event.currentTarget);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setCaret(null);
-          onBlur?.(event);
-        }}
-        onKeyDown={(event) => {
-          // Some IMEs confirm a composition with an Enter that reports keyCode 229 but not isComposing.
-          if (open && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
-            const handled = (() => {
-              if (event.key === "Escape") {
-                setDismissedAt(trigger.rangeStart);
-                return true;
-              }
-              if (candidates.length === 0) return false;
-              const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
-              if ((event.key === "ArrowDown" || event.key === "ArrowUp") && plain) {
-                const step = event.key === "ArrowDown" ? 1 : -1;
-                setHighlight({
-                  query: trigger.query,
-                  index: (activeIndex + step + candidates.length) % candidates.length,
-                });
-                return true;
-              }
-              if ((event.key === "Enter" || event.key === "Tab") && plain && active) {
-                select(active);
-                return true;
-              }
-              return false;
-            })();
-            if (handled) {
-              event.preventDefault();
-              event.stopPropagation();
-              return;
-            }
-          }
-          onKeyDown?.(event);
-        }}
-      />
+      {bare ? (
+        <textarea {...field} />
+      ) : (
+        <Textarea
+          {...(size === undefined ? {} : { size })}
+          {...(unstyled === undefined ? {} : { unstyled })}
+          {...field}
+        />
+      )}
       <Popover
         open={open}
         modal={false}

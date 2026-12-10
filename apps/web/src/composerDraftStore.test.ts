@@ -21,6 +21,7 @@ import {
   defaultInstanceIdForDriver,
   DEFAULT_MODEL_BY_PROVIDER,
   EnvironmentId,
+  IssueTrackerKind,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -1760,6 +1761,50 @@ describe("composerDraftStore attachment references", () => {
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`see and ${fileLink} ok`);
     store.removeFile(threadRef, "file-1");
     expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("see and ok");
+  });
+});
+
+describe("composerDraftStore issue link", () => {
+  beforeEach(() => {
+    resetComposerDraftStore();
+  });
+
+  it("keeps a draft's issue link across a reload", () => {
+    const projectId = ProjectId.make("project-issue");
+    const draftId = DraftId.make("draft-issue");
+    const link = {
+      tracker: IssueTrackerKind.make("plane"),
+      host: "app.plane.so",
+      scope: "ENG",
+      key: "ENG-12",
+      projectId,
+      url: "https://app.plane.so/acme/browse/ENG-12/",
+      displayKey: "ENG-12",
+      title: "Fix the login loop",
+    };
+    const store = useComposerDraftStore.getState();
+    store.setProjectDraftThreadId(scopeProjectRef(TEST_ENVIRONMENT_ID, projectId), draftId, {
+      threadId: ThreadId.make("thread-issue"),
+    });
+    store.setDraftThreadContext(draftId, { issueLink: link });
+
+    const persistApi = useComposerDraftStore.persist as unknown as {
+      getOptions: () => {
+        merge: (
+          persistedState: unknown,
+          currentState: ReturnType<typeof useComposerDraftStore.getState>,
+        ) => ReturnType<typeof useComposerDraftStore.getState>;
+      };
+    };
+    const persisted = JSON.parse(
+      JSON.stringify(partializeComposerDraftStoreState(useComposerDraftStore.getState())),
+    );
+    resetComposerDraftStore();
+    useComposerDraftStore.setState(
+      persistApi.getOptions().merge(persisted, useComposerDraftStore.getState()),
+    );
+
+    expect(useComposerDraftStore.getState().getDraftSession(draftId)?.issueLink).toEqual(link);
   });
 });
 

@@ -5,10 +5,15 @@ import {
   finishIssueCommentPost,
   issueCommentDraftAtom,
 } from "@t3tools/client-runtime/state/issues";
-import type { EnvironmentId, IssueCommentAudience } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  IssueCandidatesInput,
+  IssueComment,
+  IssueCommentAudience,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { useContext, useRef, useState } from "react";
-import { Platform, View } from "react-native";
+import { useContext, useRef, useState, type RefObject } from "react";
+import { Platform, Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import {
@@ -29,8 +34,11 @@ import {
   ComposerInlineControl,
   ComposerToolbarRow,
 } from "../../components/ComposerToolbar";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
+import { PullRequestCompletionSuggestions } from "../pull-requests/PullRequestCompletionSuggestions";
+import { usePullRequestCompletions } from "../pull-requests/usePullRequestCompletions";
 import { useComposerTextRole } from "../settings/appearance/useScaledTextRole";
 import {
   ComposerDictationCancelAction,
@@ -60,6 +68,13 @@ export function IssueCommentComposer(props: {
   readonly issueUrl: string;
   readonly label: string;
   readonly blocked: string | null;
+  /** The screen focuses it to start a reply. */
+  readonly editorRef: RefObject<ComposerEditorHandle | null>;
+  /** The comment this one answers; the screen sends it as the parent. */
+  readonly replyTo: IssueComment | null;
+  readonly onCancelReply: () => void;
+  /** The issue whose people `@` completes, where its tracker turns `@login` into a mention. */
+  readonly mentions: IssueCandidatesInput | null;
   /** Each comment is an internal note unless the viewer picks a reply to the customer. */
   readonly audiences: boolean;
   readonly bottomInset: number;
@@ -73,9 +88,17 @@ export function IssueCommentComposer(props: {
   const registry = useContext(RegistryContext);
   const draftAtom = issueCommentDraftAtom(props.environmentId, props.issueUrl);
   const { audience, body: draft, posting } = useAtomValue(draftAtom);
-  const editorRef = useRef<ComposerEditorHandle>(null);
+  const { editorRef } = props;
   const changeDraft = (body: string) => editIssueCommentDraft(registry, draftAtom, { body });
   const [selection, setSelection] = useState<ComposerEditorSelection>({ start: 0, end: 0 });
+  const completions = usePullRequestCompletions({
+    environmentId: props.environmentId,
+    projectId: props.mentions?.projectId ?? "",
+    value: draft,
+    onChangeValue: changeDraft,
+    support: props.mentions === null ? null : { mentions: true },
+    ...(props.mentions === null ? {} : { issue: props.mentions }),
+  });
   const bodyText = useComposerTextRole();
   const textStyle = useComposerTextStyle(bodyText);
   const chrome = useComposerChrome();
@@ -141,20 +164,25 @@ export function IssueCommentComposer(props: {
     <ComposerEditor
       ref={editorRef}
       multiline
+      fileMentions={false}
       value={draft}
       readOnly={locked}
       selection={selection}
       onChangeText={(text) => {
         if (!locked) changeDraft(text);
       }}
-      onSelectionChange={setSelection}
-      placeholder={gt`Leave a comment`}
+      onSelectionChange={(next) => {
+        setSelection(next);
+        completions.onSelection(next);
+      }}
+      placeholder={props.replyTo === null ? gt`Leave a comment` : gt`Write a reply`}
       onFocus={() => {
         setFocused(true);
         props.onFocusChange(true);
       }}
       onBlur={() => {
         setFocused(false);
+        completions.onBlur();
         props.onFocusChange(false);
       }}
       onSubmit={() => void send()}
@@ -229,7 +257,19 @@ export function IssueCommentComposer(props: {
         }
         pointerEvents="none"
       />
-      <View className="w-full self-center" style={{ maxWidth: props.contentMaxWidth }}>
+      <View className="w-full gap-2 self-center" style={{ maxWidth: props.contentMaxWidth }}>
+        {props.blocked === null ? (
+          <PullRequestCompletionSuggestions
+            completions={{
+              ...completions,
+              select: (completion) => {
+                const caret = completions.select(completion);
+                if (caret !== null) setSelection(caret);
+                return caret;
+              },
+            }}
+          />
+        ) : null}
         <ComposerSurface
           animateLayout={false}
           tone={props.audiences && audience === "internal" ? "warning" : undefined}
@@ -254,6 +294,31 @@ export function IssueCommentComposer(props: {
             </View>
           ) : (
             <>
+              {props.replyTo !== null ? (
+                <View
+                  className="flex-row items-center gap-1.5 pr-1.5"
+                  style={{ paddingLeft: EDITOR_LEADING_INSET }}
+                >
+                  <SymbolView
+                    name="arrow.uturn.backward"
+                    size={11}
+                    tintColorClassName="accent-icon-muted"
+                  />
+                  <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
+                    {gt`Replying to ${{ name: props.replyTo.author?.login ?? gt`Unknown author` }}`}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={gt`Cancel reply`}
+                    hitSlop={8}
+                    disabled={locked}
+                    onPress={props.onCancelReply}
+                    className="h-6 w-6 items-center justify-center active:opacity-60"
+                  >
+                    <SymbolView name="xmark" size={10} tintColorClassName="accent-icon-muted" />
+                  </Pressable>
+                </View>
+              ) : null}
               <ComposerDictationError
                 error={voiceInput.state.phase === "error" ? voiceInput.state.error : null}
                 onDismiss={voiceInput.cancel}

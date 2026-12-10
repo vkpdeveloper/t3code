@@ -18,7 +18,9 @@ import {
   SourceControlProviderKind,
   type IssueCandidates,
   type IssueCandidatesInput,
+  type IssueCommentDeleteInput,
   type IssueCommentInput,
+  type IssueCommentUpdateInput,
   type IssueCommentsPage,
   type IssueCommentsPageInput,
   type IssueCreateInput,
@@ -208,6 +210,8 @@ export class IssueService extends Context.Service<
     ) => Effect.Effect<IssueCandidates, IssueError>;
     readonly create: (input: IssueCreateInput) => Effect.Effect<IssueCreateResult, IssueError>;
     readonly comment: (input: IssueCommentInput) => Effect.Effect<void, IssueError>;
+    readonly updateComment: (input: IssueCommentUpdateInput) => Effect.Effect<void, IssueError>;
+    readonly deleteComment: (input: IssueCommentDeleteInput) => Effect.Effect<void, IssueError>;
     readonly update: (input: IssueUpdateInput) => Effect.Effect<void, IssueError>;
     readonly setState: (input: IssueSetStateInput) => Effect.Effect<void, IssueError>;
     readonly react: (input: IssueReactionInput) => Effect.Effect<void, IssueError>;
@@ -765,6 +769,9 @@ const make = Effect.gen(function* () {
         if (input.audience === "internal" && project.api.capabilities.internalComments !== true) {
           return Effect.fail(unsupported("comment", "internal notes"));
         }
+        if (input.parentId !== undefined && project.api.capabilities.commentReplies !== true) {
+          return Effect.fail(unsupported("comment", "replies"));
+        }
         return project.api.comment === undefined || !project.api.capabilities.comment
           ? Effect.fail(unsupported("comment", "comments"))
           : project.api
@@ -775,12 +782,62 @@ const make = Effect.gen(function* () {
                 key: input.key,
                 body: input.body,
                 audience: input.audience,
+                parentId: input.parentId,
               })
               .pipe(
                 Effect.mapError(toIssueError("comment")),
                 Effect.ensuring(invalidateDetail(project, input.key)),
               );
       }),
+    );
+
+  const updateComment: IssueService["Service"]["updateComment"] = (input) =>
+    requireWritable(input, "updateComment").pipe(
+      Effect.flatMap((project) => {
+        if (input.body.trim().length === 0) {
+          return Effect.fail(
+            new IssueOperationError({
+              operation: "updateComment",
+              detail: "A comment needs some text.",
+            }),
+          );
+        }
+        return project.api.updateComment === undefined
+          ? Effect.fail(unsupported("updateComment", "editing comments"))
+          : project.api
+              .updateComment({
+                cwd: project.project.workspaceRoot,
+                host: project.host,
+                scope: project.scope,
+                key: input.key,
+                commentId: input.commentId,
+                body: input.body,
+              })
+              .pipe(
+                Effect.mapError(toIssueError("updateComment")),
+                Effect.ensuring(invalidateDetail(project, input.key)),
+              );
+      }),
+    );
+
+  const deleteComment: IssueService["Service"]["deleteComment"] = (input) =>
+    requireWritable(input, "deleteComment").pipe(
+      Effect.flatMap((project) =>
+        project.api.deleteComment === undefined
+          ? Effect.fail(unsupported("deleteComment", "deleting comments"))
+          : project.api
+              .deleteComment({
+                cwd: project.project.workspaceRoot,
+                host: project.host,
+                scope: project.scope,
+                key: input.key,
+                commentId: input.commentId,
+              })
+              .pipe(
+                Effect.mapError(toIssueError("deleteComment")),
+                Effect.ensuring(invalidateDetail(project, input.key)),
+              ),
+      ),
     );
 
   const update: IssueService["Service"]["update"] = (input) =>
@@ -1054,6 +1111,8 @@ const make = Effect.gen(function* () {
     candidates: interactive(traced("candidates", candidates)),
     create: interactive(traced("create", create)),
     comment: interactive(traced("comment", comment)),
+    updateComment: interactive(traced("updateComment", updateComment)),
+    deleteComment: interactive(traced("deleteComment", deleteComment)),
     update: interactive(traced("update", update)),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
