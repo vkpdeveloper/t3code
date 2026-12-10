@@ -9,6 +9,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { useBotEnvironments } from "../bots/BotDialogs";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
+import { BotPetJobMark } from "../bots/pets/PetJobStatus";
 import { useBotPresence } from "../bots/useBotPresence";
 import { useStartBotMaker } from "../bots/useStartBotMaker";
 import { Button } from "../ui/button";
@@ -155,6 +156,7 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
         <span className="min-w-0 flex-1 truncate">
           <Var>{entry.bot.name}</Var>
         </span>
+        <BotPetJobMark environmentId={entry.environmentId} petId={entry.bot.pet} />
         <UnreadBadge count={unreadCount} />
       </button>
     </li>

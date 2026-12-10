@@ -90,6 +90,18 @@ it.layer(layer)("BotStore memory", (it) => {
       expect(entries).toHaveLength(4);
     }),
   );
+
+  it.effect("a cleared chat moves the bot to its new thread and keeps the old one to follow", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-clear");
+      const moved = yield* store.moveThread(bot.id, ThreadId.make("thread-bot-clear-2"));
+      expect(moved.threadId).toBe("thread-bot-clear-2");
+      expect(moved.formerThreadId).toBe(bot.threadId);
+      expect(yield* store.findByThreadId(bot.threadId)).toBeNull();
+      expect((yield* store.findByThreadId(moved.threadId))?.id).toBe(bot.id);
+    }),
+  );
 });
 
 it("memory caps refuse an oversized note and a full memory with a reason", () => {

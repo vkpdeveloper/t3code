@@ -123,6 +123,19 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { remaining: notes.length };
     }),
   ),
+  bot_clear_chat: McpToolAccess.actsAsCaller(() =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      yield* bots
+        .clearChat({
+          botId: bot.id,
+          origin: { createdBy: "agent", creationSource: "mcp" },
+          afterCurrentTurn: true,
+        })
+        .pipe(Effect.mapError(botFailure));
+      return { clearsAfterThisTurn: true as const };
+    }),
+  ),
   bot_memory_read: McpToolAccess.readsAsCaller(() =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
@@ -237,6 +250,21 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           ),
         );
       return { jobId: job.id, status: job.status };
+    }),
+  ),
+  bot_pet_cancel_motion: McpToolAccess.writes((input) =>
+    Effect.gen(function* () {
+      const { bot } = yield* callingBot;
+      const pets = yield* BotPets.BotPets;
+      const cancelled = yield* pets
+        .cancelJobs(input.jobId === undefined ? { petId: bot.pet } : { jobId: input.jobId })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+          ),
+        );
+      return { cancelled: cancelled.map((job) => ({ jobId: job.id, motion: job.label })) };
     }),
   ),
   bot_list: McpToolAccess.readsAsCaller(() =>

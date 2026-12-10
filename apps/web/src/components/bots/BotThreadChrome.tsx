@@ -14,10 +14,13 @@ import type {
   ThreadId,
   ScheduledTask,
 } from "@t3tools/contracts";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   DownloadIcon,
   EllipsisIcon,
+  EraserIcon,
+  EyeIcon,
+  EyeOffIcon,
   FileIcon,
   FolderIcon,
   PanelBottomIcon,
@@ -35,10 +38,16 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
+import { requestConfirmDialog } from "../../confirmDialog";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { botPanelOpenAtom, type EnvironmentBot, openBotDialog } from "../../state/bots";
+import {
+  botPanelOpenAtom,
+  type EnvironmentBot,
+  openBotDialog,
+  useEnvironmentBots,
+} from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
 import { threadEnvironment } from "../../state/threads";
 import {
@@ -47,7 +56,6 @@ import {
   useQuietThreadVisibleTurnItems,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironments } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -56,18 +64,20 @@ import { formatShortTimestamp } from "../../timestampFormat";
 import { GuestShareIndicator } from "../chat/GuestShareControls";
 import { canShareWithGuestAtom } from "../chat/guestShareAvailability";
 import { openGuestShareDialog } from "../chat/guestShareDialogState";
-import type { PanelLayoutControlsProps } from "../chat/PanelLayoutControls";
+import { PanelLayoutControls, type PanelLayoutControlsProps } from "../chat/PanelLayoutControls";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
 import { SettingsScopeProvider } from "../settings/SettingsScopeContext";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuShortcut, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { toastBotFailure } from "./botFailureToast";
 import { BotPetAvatar } from "./BotPetAvatar";
-import { BotUiToggle } from "./BotUi";
 import { BotSecretsSection } from "./BotSecretsSection";
+import { BotPetJobLine, BotPetJobsSection } from "./pets/PetJobStatus";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotPresence } from "./useBotPresence";
 
@@ -104,6 +114,22 @@ export function BotThreadHeader({
   const canOperate = useAtomValue(
     serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
   );
+  const m = useMessages();
+  const clearChat = useAtomCommand(serverEnvironment.clearBotChat);
+  const canClearChat = useAtomValue(
+    serverEnvironment.clearBotChat.permissionAtom(entry.environmentId),
+  );
+  const onClearChat = async () => {
+    const message = gt`Clear ${{ name: entry.bot.name }}'s chat? The whole conversation is deleted and it starts fresh. Its settings, routines, files and memory stay.`;
+    const confirmed =
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
+    if (!confirmed) return;
+    const result = await clearChat({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id },
+    });
+    toastBotFailure(gt`Could not clear the chat`, result, m);
+  };
   const statusLabel =
     status === "needs-you"
       ? gt({ context: "a bot's status" })`Needs you`
@@ -134,6 +160,7 @@ export function BotThreadHeader({
             {statusLabel}
           </span>
         )}
+        <BotPetJobLine environmentId={entry.environmentId} petId={entry.bot.pet} />
       </div>
       <div className="ms-auto flex shrink-0 items-center gap-0.5">
         <GuestShareIndicator threadRef={ref} />
@@ -157,7 +184,11 @@ export function BotThreadHeader({
         >
           {entry.bot.paused ? <PlayIcon /> : <PauseIcon />}
         </SharedTooltipTrigger>
-        <BotUiToggle entry={entry} />
+        <PanelLayoutControls
+          {...panelControls}
+          showTerminalControl={false}
+          showRightPanelControl={false}
+        />
         <SharedTooltipTrigger
           render={
             <Button
@@ -201,6 +232,10 @@ export function BotThreadHeader({
             >
               <SettingsIcon />
               {gt`Bot settings`}
+            </MenuItem>
+            <MenuItem disabled={!canClearChat} onClick={() => void onClearChat()}>
+              <EraserIcon />
+              {gt`Clear chat`}
             </MenuItem>
             <MenuSeparator />
             <MenuItem disabled={!terminalAvailable} onClick={panelControls.onToggleTerminal}>
@@ -262,7 +297,7 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
           <XIcon />
         </Button>
       </div>
-      <BotMachineLine entry={entry} />
+      <BotPetJobsSection environmentId={entry.environmentId} petId={entry.bot.pet} />
       <PanelSection title={gt`Memory`}>
         <BotMemorySection entry={entry} />
       </PanelSection>
@@ -282,25 +317,6 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
         <BotSecretsSection entry={entry} />
       </PanelSection>
     </aside>
-  );
-}
-
-/** Which machine the bot runs on, worth a line only when there is more than one. */
-function BotMachineLine({ entry }: { readonly entry: EnvironmentBot }) {
-  const { environments } = useEnvironments();
-  const connected = environments.filter(
-    (environment) => environment.connection.phase === "connected",
-  );
-  const label = environments.find(
-    (environment) => environment.environmentId === entry.environmentId,
-  )?.label;
-  if (connected.length < 2 || label === undefined) return null;
-  return (
-    <p className="truncate px-2 pt-1 pb-2 text-xs text-muted-foreground">
-      <T>
-        Runs on <Var>{label}</Var>
-      </T>
-    </p>
   );
 }
 
@@ -328,6 +344,7 @@ function PanelSection({
 
 function BotMemorySection({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
+  const m = useMessages();
   const input = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
   const memory = useEnvironmentQuery(serverEnvironment.botMemory(input));
   const addNote = useAtomCommand(serverEnvironment.addBotMemory);
@@ -342,6 +359,8 @@ function BotMemorySection({ entry }: { readonly entry: EnvironmentBot }) {
     if (result._tag === "Success") {
       setDraft("");
       memory.refresh();
+    } else {
+      toastBotFailure(gt`Could not add the note`, result, m);
     }
   };
   return (
@@ -399,6 +418,7 @@ function MemoryNoteRow({
   readonly onChanged: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [editing, setEditing] = useState<string | null>(null);
   const updateNote = useAtomCommand(serverEnvironment.updateBotMemory);
   const deleteNote = useAtomCommand(serverEnvironment.deleteBotMemory);
@@ -417,6 +437,8 @@ function MemoryNoteRow({
             if (result._tag === "Success") {
               setEditing(null);
               onChanged();
+            } else {
+              toastBotFailure(gt`Could not save the note`, result, m);
             }
           }}
         >
@@ -454,6 +476,7 @@ function MemoryNoteRow({
               input: { botId: entry.bot.id, noteId: note.id },
             });
             if (result._tag === "Success") onChanged();
+            else toastBotFailure(gt`Could not delete the note`, result, m);
           }}
         >
           <Trash2Icon />
@@ -609,6 +632,10 @@ function ActivityRow({
   readonly timestamp: string;
 }) {
   const gt = useGT();
+  const bots = useEnvironmentBots();
+  // Another bot's request names that bot, as long as it still exists.
+  const asker =
+    run.fromBotId === null ? undefined : bots.find((entry) => entry.bot.id === run.fromBotId);
   const trigger = {
     routine: gt({ context: "what started a bot's run" })`Routine`,
     webhook: gt({ context: "what started a bot's run" })`Webhook`,
@@ -616,13 +643,12 @@ function ActivityRow({
     task: gt({ context: "what started a bot's run" })`Subagent result`,
     session: gt({ context: "what started a bot's run" })`Session update`,
     pr: gt({ context: "what started a bot's run" })`Pull request`,
-    ui: gt({ context: "what started a bot's run: a press in the bot's own page" })`UI`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,
     replied: gt({ context: "bot run outcome" })`Replied`,
     answered: gt({ context: "bot run outcome, a reply sent to another bot" })`Answered a bot`,
-    acted: gt({ context: "something a bot did to a session it manages" })`Session`,
+    acted: gt({ context: "something a bot did to a session it manages" })`Managed a session`,
     stayed_quiet: gt({ context: "bot run outcome" })`Stayed quiet`,
     failed: gt({ context: "bot run outcome" })`Failed`,
     skipped:
@@ -637,7 +663,8 @@ function ActivityRow({
       <div className="flex items-baseline gap-1.5">
         <span className="font-medium">{outcome}</span>
         <span className="text-muted-foreground">
-          {trigger} · {timestamp}
+          {/* An action on a session is the bot's own doing; nothing woke it. */}
+          {run.outcome === "acted" ? timestamp : `${asker?.bot.name ?? trigger} · ${timestamp}`}
         </span>
       </div>
       {run.reason ? <p className="text-muted-foreground">{run.reason}</p> : null}
@@ -677,14 +704,17 @@ function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
 }
 
 function useStopTurn(entry: EnvironmentBot) {
+  const gt = useGT();
+  const m = useMessages();
   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
   // Stopping needs the operate access the bot's own controls need.
   const canStop = useAtomValue(serverEnvironment.setBotPaused.permissionAtom(entry.environmentId));
   const [stopping, setStopping] = useState(false);
   const stop = async (input: { readonly threadId: ThreadId; readonly subagentId?: NodeId }) => {
     setStopping(true);
-    await interruptTurn({ environmentId: entry.environmentId, input });
+    const result = await interruptTurn({ environmentId: entry.environmentId, input });
     setStopping(false);
+    toastBotFailure(gt`Could not stop it`, result, m);
   };
   return { stop, disabled: stopping || !canStop };
 }
@@ -697,7 +727,10 @@ function SessionListRow(props: {
   readonly status: string | null;
   readonly onStop: (() => void) | null;
   readonly stopDisabled: boolean;
+  readonly watch: { readonly onStop: () => void; readonly disabled: boolean } | null;
 }) {
+  const gt = useGT();
+  const stopWatchingLabel = gt`Stop watching`;
   return (
     <li className="flex items-baseline gap-1.5 text-xs">
       <span className="shrink-0 text-muted-foreground">{props.kind}</span>
@@ -718,11 +751,34 @@ function SessionListRow(props: {
       {props.status === null ? null : (
         <span className="shrink-0 text-muted-foreground">{props.status}</span>
       )}
+      {props.watch === null ? null : (
+        <>
+          <span className="inline-flex shrink-0 items-center gap-1 self-center text-muted-foreground">
+            <EyeIcon className="size-3" />
+            <T context="a bot is woken when this session changes">Watching</T>
+          </span>
+          <SharedTooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                className="ms-auto self-center"
+                disabled={props.watch.disabled}
+                aria-label={stopWatchingLabel}
+                onClick={props.watch.onStop}
+              />
+            }
+            label={stopWatchingLabel}
+          >
+            <EyeOffIcon />
+          </SharedTooltipTrigger>
+        </>
+      )}
       {props.onStop === null ? null : (
         <Button
           size="xs"
           variant="ghost-muted"
-          className="ms-auto"
+          className={props.watch === null ? "ms-auto" : undefined}
           disabled={props.stopDisabled}
           onClick={props.onStop}
         >
@@ -754,9 +810,24 @@ function BotSessionRow({
   readonly session: BotSession;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const ref = scopeThreadRef(entry.environmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
   const { stop, disabled } = useStopTurn(entry);
+  const stopWatching = useAtomCommand(serverEnvironment.stopBotWatching);
+  const canStopWatching = useAtomValue(
+    serverEnvironment.stopBotWatching.permissionAtom(entry.environmentId),
+  );
+  const [unwatching, setUnwatching] = useState(false);
+  const onStopWatching = async () => {
+    setUnwatching(true);
+    const result = await stopWatching({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, threadId: session.threadId },
+    });
+    setUnwatching(false);
+    toastBotFailure(gt`Could not stop watching`, result, m);
+  };
   const model = useModelLabel(
     entry.environmentId,
     shell === null
@@ -787,6 +858,11 @@ function BotSessionRow({
         shell?.runtime?.activeRunId != null ? () => void stop({ threadId: session.threadId }) : null
       }
       stopDisabled={disabled}
+      watch={
+        session.watching
+          ? { onStop: () => void onStopWatching(), disabled: unwatching || !canStopWatching }
+          : null
+      }
     />
   );
 }
@@ -829,6 +905,7 @@ function BotSubagentRow({
         active ? () => void stop({ threadId: subagent.threadId, subagentId: subagent.id }) : null
       }
       stopDisabled={disabled}
+      watch={null}
     />
   );
 }
@@ -857,20 +934,12 @@ function BotRoutinesSection({ entry }: { readonly entry: EnvironmentBot }) {
       ) : (
         <ul className="space-y-1">
           {routines.map((task) => (
-            <li key={task.id} className="text-xs">
-              <button
-                type="button"
-                className="cursor-pointer text-start hover:underline"
-                onClick={() => setEditing({ task })}
-              >
-                {task.title}
-              </button>
-              {task.enabled ? null : (
-                <span className="ms-1.5 text-muted-foreground">
-                  <T>Paused</T>
-                </span>
-              )}
-            </li>
+            <BotRoutineRow
+              key={task.id}
+              entry={entry}
+              task={task}
+              onEdit={() => setEditing({ task })}
+            />
           ))}
         </ul>
       )}
@@ -893,5 +962,65 @@ function BotRoutinesSection({ entry }: { readonly entry: EnvironmentBot }) {
         </SettingsScopeProvider>
       )}
     </div>
+  );
+}
+
+function BotRoutineRow({
+  entry,
+  task,
+  onEdit,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly task: ScheduledTask;
+  readonly onEdit: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask);
+  const canDelete = useAtomValue(
+    serverEnvironment.deleteScheduledTask.permissionAtom(entry.environmentId),
+  );
+  const [deleting, setDeleting] = useState(false);
+  const confirmDelete = async () => {
+    const message = gt`Delete the routine "${{ title: task.title }}"?`;
+    const confirmed =
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
+    if (!confirmed) return;
+    setDeleting(true);
+    const result = await remove({ environmentId: entry.environmentId, input: { id: task.id } });
+    setDeleting(false);
+    toastBotFailure(gt`Could not delete the routine`, result, m);
+  };
+  return (
+    <li className="flex items-baseline gap-1.5 text-xs">
+      <button
+        type="button"
+        className="min-w-0 cursor-pointer truncate text-start hover:underline"
+        onClick={onEdit}
+      >
+        {task.title}
+      </button>
+      <span className="shrink-0 text-muted-foreground">
+        {!task.enabled ? (
+          <T>Paused</T>
+        ) : task.nextRunAt === null ? null : (
+          <T>
+            Next run <ScheduledRelativeLabel value={task.nextRunAt} />
+          </T>
+        )}
+      </span>
+      {canDelete ? (
+        <Button
+          size="icon-xs"
+          variant="ghost-destructive"
+          className="ms-auto self-center"
+          aria-label={gt`Delete ${{ title: task.title }}`}
+          disabled={deleting}
+          onClick={() => void confirmDelete()}
+        >
+          <Trash2Icon />
+        </Button>
+      ) : null}
+    </li>
   );
 }

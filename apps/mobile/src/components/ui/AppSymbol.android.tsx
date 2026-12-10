@@ -22,7 +22,6 @@ import IconArrowUpRightCircle from "@tabler/icons-react-native/IconArrowUpRightC
 import IconArrowsLeftRight from "@tabler/icons-react-native/IconArrowsLeftRight";
 import IconArrowsDiagonal2 from "@tabler/icons-react-native/IconArrowsDiagonal2";
 import IconArrowsMinimize from "@tabler/icons-react-native/IconArrowsMinimize";
-import IconAppWindow from "@tabler/icons-react-native/IconAppWindow";
 import IconBan from "@tabler/icons-react-native/IconBan";
 import IconBell from "@tabler/icons-react-native/IconBell";
 import IconBellOff from "@tabler/icons-react-native/IconBellOff";
@@ -250,7 +249,6 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "line.3.horizontal.decrease": IconFilter,
   "line.3.horizontal.decrease.circle": IconFilter,
   "line.3.horizontal.decrease.circle.fill": IconFilterFilled,
-  macwindow: IconAppWindow,
   macmini: IconServer,
   macstudio: IconDeviceDesktop,
   magnifyingglass: IconSearch,

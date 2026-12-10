@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import { BOT_PET_FRAMES_PER_STATE } from "@t3tools/contracts";
+import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -17,6 +17,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotPage } from "./BotPage";
+import { BotPetJobs } from "./BotPetJobs";
 import { botSecretEnvironment } from "../../state/botSecrets";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { BotMuteButton } from "./BotMuteButton";
@@ -24,7 +25,6 @@ import { useBotLiveActivity, useBotPresence, useBotStatusText } from "./botPrese
 import { useOpenBotPage, type BotPage as BotPageName, type BotRouteParams } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
-import { useBotUi } from "./botUi";
 import { useBotPet } from "./petSprites";
 import { PET_FRAME_MS } from "./petTicker";
 
@@ -42,6 +42,7 @@ function BotProfileBody(props: { readonly entry: EnvironmentBot }) {
   return (
     <>
       <BotProfileHero entry={entry} />
+      <BotPetJobs environmentId={entry.environmentId} petId={entry.bot.pet} />
       <BotQuickActions entry={entry} />
       <BotProfileRows entry={entry} />
     </>
@@ -96,7 +97,7 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
             <Chip
               key={motion}
               size="small"
-              label={motion.replaceAll("-", " ")}
+              label={botPetMotionLabel(motion)}
               selected={played?.state === motion}
               onPress={() => play(motion)}
             />
@@ -121,8 +122,6 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
 function BotQuickActions(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const { entry } = props;
-  const openPage = useOpenBotPage();
-  const { available: hasUi } = useBotUi(entry);
   const setPaused = useAtomCommand(serverEnvironment.setBotPaused, "bot pause");
   const canOperate = useAtomValue(
     serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
@@ -147,18 +146,6 @@ function BotQuickActions(props: { readonly entry: EnvironmentBot }) {
       <View className="flex-1">
         <BotMuteButton entry={entry} />
       </View>
-      {hasUi ? (
-        <View className="flex-1">
-          <Button
-            label={gt({ context: "a bot's own web page" })`Page`}
-            accessibilityLabel={gt`Open its page`}
-            icon="macwindow"
-            tone="secondary"
-            fullWidth
-            onPress={() => openPage("BotUi", entry)}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }

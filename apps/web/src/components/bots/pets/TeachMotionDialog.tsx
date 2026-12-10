@@ -1,4 +1,10 @@
-import { BOT_PET_MAX_LEARNED_STATES, type BotPetId, type EnvironmentId } from "@t3tools/contracts";
+import {
+  BOT_PET_MAX_LEARNED_STATES,
+  botPetMotionLabel,
+  isBotPetJobActive,
+  type BotPetId,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, type Msg } from "gt-react";
 import { useId, useState } from "react";
@@ -21,7 +27,7 @@ import { useBotPet } from "../petRegistry";
 import { PET_FAILURE_MESSAGES, petRequestFailureMessage } from "./petCopy";
 import { PetFrames } from "./PetFrames";
 import { PetJobProgress } from "./PetJobProgress";
-import { usePetJob } from "./usePetJobs";
+import { useBotPetJobs, usePetJob } from "./usePetJobs";
 
 /** Teaches a built-in or custom pet a new motion, and lets the user remove learned ones. */
 export function TeachMotionDialog({
@@ -65,7 +71,14 @@ function TeachMotionDialogPopup({
   const [error, setError] = useState<string | Msg | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<string | null>(null);
-  const job = usePetJob(environmentId, jobId);
+  const pending = useBotPetJobs(environmentId, petId).find(
+    (candidate) =>
+      candidate.kind === "learn-motion" &&
+      candidate.petId === petId &&
+      isBotPetJobActive(candidate),
+  );
+  // A motion the bot asked for in chat shows here too, not only one taught from this dialog.
+  const job = usePetJob(environmentId, jobId) ?? pending ?? null;
   const pet = useBotPet(environmentId, petId);
   const learnMotion = useAtomCommand(botPetEnvironment.learnMotion, { reportFailure: false });
   const forgetMotion = useAtomCommand(botPetEnvironment.forgetMotion, { reportFailure: false });
@@ -168,7 +181,7 @@ function TeachMotionDialogPopup({
                     className="flex items-center justify-between gap-2 rounded-md px-1 text-sm hover:bg-accent"
                     onPointerEnter={() => setPreviewing(stateId)}
                   >
-                    <span className="min-w-0 truncate">{stateId}</span>
+                    <span className="min-w-0 truncate">{botPetMotionLabel(stateId)}</span>
                     <Button
                       type="button"
                       size="xs"

@@ -1,10 +1,11 @@
-import type {
-  EditorId,
-  EnvironmentId,
-  ProjectId,
-  ProjectScript,
-  ResolvedKeybindingsConfig,
-  ThreadId,
+import {
+  resolveEnvironmentMachineKind,
+  type EditorId,
+  type EnvironmentId,
+  type ProjectId,
+  type ProjectScript,
+  type ResolvedKeybindingsConfig,
+  type ThreadId,
 } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -38,6 +39,8 @@ import {
   resolveThreadDetailsVisibility,
   THREAD_DETAILS_ITEMS,
   type ThreadDetailsBlockId,
+  type ThreadDetailsItemId,
+  type ThreadDetailsVisibility,
 } from "./threadDetailsItems";
 import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -51,8 +54,42 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
+  THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
 } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { useEnvironment } from "../../state/environments";
+
+// A bot is not a coding session: its card shows where it runs and the agents it started.
+const BOT_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
+  "environment",
+  "lineage",
+  "sideChats",
+]);
+
+function botVisibility(visible: ThreadDetailsVisibility): ThreadDetailsVisibility {
+  return Object.fromEntries(
+    THREAD_DETAILS_ITEMS.map((item) => [item.id, BOT_ITEMS.has(item.id) && visible[item.id]]),
+  ) as Record<ThreadDetailsItemId, boolean>;
+}
+
+/** Which machine a bot runs on, by name; nothing while that machine is unknown. */
+function ThreadDetailsMachineRow({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const environment = useEnvironment(environmentId);
+  if (environment === null) return null;
+  return (
+    <span className={cn("inline-flex items-center", THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS)}>
+      <EnvironmentMachineIcon
+        kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+        // Wide machine glyphs need a little more box to match the square row icons.
+        className={cn(THREAD_DETAILS_PANEL_ICON_CLASS, "-mx-px size-4.5")}
+      />
+      <span className={cn("min-w-0 flex-1 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+        {environment.label}
+      </span>
+    </span>
+  );
+}
 
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
@@ -98,10 +135,12 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
+  bot?: boolean;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
-  const visible = useClientSettings(resolveThreadDetailsVisibility);
+  const settingsVisible = useClientSettings(resolveThreadDetailsVisibility);
+  const visible = props.bot ? botVisibility(settingsVisible) : settingsVisible;
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
@@ -115,7 +154,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
     // Asked whatever the project tracks now: a thread keeps its task folder when that changes.
-    props.isServerThread && props.worktreePath !== null
+    !props.bot && props.isServerThread && props.worktreePath !== null
       ? filesystemEnvironment.taskFolder({
           environmentId: props.environmentId,
           input: { worktreePath: props.worktreePath },
@@ -204,7 +243,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           repositories: offersGit && density !== "essential" && visible.repositories,
         };
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
-          environment: show.environment ? (
+          environment: !show.environment ? null : props.bot ? (
+            <ThreadDetailsMachineRow environmentId={props.environmentId} />
+          ) : (
             <BranchToolbar
               layout="panel"
               panelSection="workspace"
@@ -218,7 +259,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               // Workspace modes follow the composer's rule, not this folder's own status.
               showGitControls={props.offersWorkspaceModes}
             />
-          ) : null,
+          ),
           openIn: show.openIn ? (
             <OpenInPicker
               keybindings={props.keybindings}

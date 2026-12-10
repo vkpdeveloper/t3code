@@ -116,15 +116,15 @@ let previousEnvironments: ReadonlyArray<BotEnvironment> = [];
 /** Connected environments whose Labs → Bots is on, where a bot can be made. */
 export const botEnvironmentsAtom = Atom.make((get) => {
   const labels = get(savedEnvironmentLabelsAtom);
-  const next = get(connectedEnvironmentIdsAtom)
-    .filter((environmentId) => get(serverEnvironment.botsEnabledAtom(environmentId)))
-    .map((environmentId) => ({
-      environmentId,
-      label:
-        get(serverEnvironment.configValueAtom(environmentId))?.environment.label ??
-        labels.get(environmentId) ??
-        environmentId,
-    }));
+  // Every connected environment is saved, so it always has the machine name it was saved under.
+  const next = get(connectedEnvironmentIdsAtom).flatMap((environmentId) => {
+    const label =
+      get(serverEnvironment.configValueAtom(environmentId))?.environment.label ??
+      labels.get(environmentId);
+    return label !== undefined && get(serverEnvironment.botsEnabledAtom(environmentId))
+      ? [{ environmentId, label }]
+      : [];
+  });
   if (
     next.length === previousEnvironments.length &&
     next.every(

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type BotSecretSummary, botSecretNameProblem } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -21,10 +21,12 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { toastBotFailure } from "./botFailureToast";
 
 /** A bot's secrets by name. Values go in and never come back out. */
 export function BotSecretsSection({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
+  const m = useMessages();
   const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
   const secrets = useEnvironmentQuery(botSecretEnvironment.list(target));
   const setSecret = useAtomCommand(botSecretEnvironment.set);
@@ -41,6 +43,8 @@ export function BotSecretsSection({ entry }: { readonly entry: EnvironmentBot })
     if (result._tag === "Success") {
       setName("");
       setValue("");
+    } else {
+      toastBotFailure(gt`Could not save the secret`, result, m);
     }
   };
   return (
@@ -115,6 +119,7 @@ function SecretRow({
   readonly canOperate: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const setSecret = useAtomCommand(botSecretEnvironment.set);
   const deleteSecret = useAtomCommand(botSecretEnvironment.delete);
@@ -135,6 +140,7 @@ function SecretRow({
               input: { botId: entry.bot.id, name: secret.name, value: replacing },
             });
             if (result._tag === "Success") setReplacing(null);
+            else toastBotFailure(gt`Could not save the secret`, result, m);
           }}
         >
           <Input
@@ -205,6 +211,7 @@ function SecretRow({
                       input: { botId: entry.bot.id, name: secret.name },
                     });
                     if (result._tag === "Success") setConfirmingDelete(false);
+                    else toastBotFailure(gt`Could not delete the secret`, result, m);
                   }}
                 >
                   <T>Delete</T>

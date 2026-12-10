@@ -102,13 +102,13 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsSetPaused]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsClearChat]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsStopWatching]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryAdd]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsStartMaker]: AuthOrchestrationOperateScope,
   // A press in a bot's page starts a run in its thread; removing the page deletes files.
-  [WS_METHODS.botsUiAction]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botsRemoveUi]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,
@@ -138,6 +138,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [BOT_PET_WS_METHODS.learnMotion]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.forgetMotion]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.delete]: AuthOrchestrationOperateScope,
+  [BOT_PET_WS_METHODS.cancelJob]: AuthOrchestrationOperateScope,
   // A bot's commands read its secrets, so setting one changes what a full-access thread can do.
   [BOT_SECRET_WS_METHODS.set]: AuthOrchestrationOperateScope,
   [BOT_SECRET_WS_METHODS.delete]: AuthOrchestrationOperateScope,

@@ -133,6 +133,10 @@ vi.mock(import("~/state/session"), async (importOriginal) => {
     },
   };
 });
+vi.mock(import("~/state/environments"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironment: () => ({ label: "aws", serverConfig: null }) as never,
+}));
 // Neither folder is a repository by default, which is what the server reports for both.
 vi.mock(import("~/state/vcs"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -264,6 +268,7 @@ function Panel({
   forceNewWorktree = false,
   onMachines = false,
   withScripts = false,
+  bot = false,
 }: {
   fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
@@ -275,6 +280,7 @@ function Panel({
   forceNewWorktree?: boolean;
   onMachines?: boolean;
   withScripts?: boolean;
+  bot?: boolean;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -333,6 +339,7 @@ function Panel({
         onDeleteProjectScript={scriptResult}
         usage={{} as never}
         taskList={null}
+        bot={bot}
       />
     </ChatCanvasContext>
   );
@@ -406,4 +413,25 @@ it("names the Changes row's line counts in words for screen readers", async () =
 
   const changes = page.getByRole("button", { name: /^Changes/ });
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);
+});
+
+it("shows a bot only the machine it runs on, by name, and none of the coding controls", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/repo",
+    folder: "/work/repo",
+    repo: {
+      currentBranch: "feature",
+      refs: [{ name: "feature", current: true, isDefault: false, worktreePath: "/work/repo" }],
+    },
+    workingTree: { insertions: 1, deletions: 0 },
+  });
+
+  await using screen = await render(
+    <Panel fixture={fixture} isGitRepo withScripts onMachines bot />,
+  );
+
+  await expect.element(page.getByText("aws", { exact: true })).toBeVisible();
+  const card = screen.container;
+  expect(card.textContent).not.toMatch(/Changes|Version Control|feature|Add action/);
+  expect(page.getByRole("combobox", { name: /^Branch:/ }).query()).toBeNull();
 });

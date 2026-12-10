@@ -39,8 +39,6 @@ export const BotRunTrigger = Schema.Literals([
   "routine",
   "webhook",
   "bot_message",
-  /** The user pressed something in the bot's own page. */
-  "ui",
   "session",
   "pr",
   /** A delegated task finished for a run nobody was watching. */
@@ -113,6 +111,8 @@ export const Bot = Schema.Struct({
   recentRuns: ForwardCompatibleArray(BotRecentRun),
   /** Threads the bot started in this environment, newest first. Absent from older servers. */
   sessions: Schema.optional(ForwardCompatibleArray(BotSession)),
+  /** The chat its last clear replaced; a client still showing it moves to `threadId`. */
+  formerThreadId: Schema.optional(ThreadId),
 });
 export type Bot = typeof Bot.Type;
 
@@ -170,6 +170,13 @@ export type BotDeleteInput = typeof BotDeleteInput.Type;
 
 export const BotDeleteResult = Schema.Struct({ botId: BotId });
 export type BotDeleteResult = typeof BotDeleteResult.Type;
+
+export const BotClearChatInput = Schema.Struct({ botId: BotId });
+export type BotClearChatInput = typeof BotClearChatInput.Type;
+
+/** Stops waking the bot for one of its sessions; the bot can watch it again. */
+export const BotStopWatchingInput = Schema.Struct({ botId: BotId, threadId: ThreadId });
+export type BotStopWatchingInput = typeof BotStopWatchingInput.Type;
 
 export const BotMemoryNote = Schema.Struct({
   id: BotMemoryNoteId,
@@ -283,33 +290,10 @@ export const formatBotMessage = (kind: "request" | "answer", fromName: string, t
 /** The text of a message made by `formatBotMessage`, without its header. */
 export const botMessageBody = (message: string) => message.replace(BOT_MESSAGE_HEADER, "");
 
-const BOT_UI_ACTION_MAX_LENGTH = 100;
-/** The serialized `data` of one UI action. */
-export const BOT_UI_ACTION_DATA_MAX_CHARS = 4_000;
-/** Message ids of UI action prompts, which clients hide like routine prompts. */
-export const BOT_UI_ACTION_MESSAGE_ID_PREFIX = "bot-ui:";
 /** Message ids of the prompts that wake a bot when a session it watches changes. */
 export const BOT_SESSION_WAKE_MESSAGE_ID_PREFIX = "bot-session:";
 /** The message id of a bot maker's opening brief, which clients hide: the model reads it. */
 export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
-
-/** A press in the bot's own page (`ui/index.html`), delivered to the bot as an unattended run. */
-export const BotUiActionInput = Schema.Struct({
-  botId: BotId,
-  action: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_UI_ACTION_MAX_LENGTH)),
-  data: Schema.optional(Schema.Json),
-});
-export type BotUiActionInput = typeof BotUiActionInput.Type;
-
-export const BotUiActionResult = Schema.Struct({});
-export type BotUiActionResult = typeof BotUiActionResult.Type;
-
-/** Deletes the bot's `ui` folder. */
-export const BotRemoveUiInput = Schema.Struct({ botId: BotId });
-export type BotRemoveUiInput = typeof BotRemoveUiInput.Type;
-
-export const BotRemoveUiResult = Schema.Struct({});
-export type BotRemoveUiResult = typeof BotRemoveUiResult.Type;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,

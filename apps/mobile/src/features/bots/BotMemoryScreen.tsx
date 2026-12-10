@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
 import type { BotMemoryNote } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import ReanimatedSwipeable, {
@@ -23,6 +23,7 @@ import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
@@ -39,6 +40,7 @@ export function BotMemoryScreen(props: StaticScreenProps<BotRouteParams>) {
 
 function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
+  const m = useMessages();
   const { entry } = props;
   const insets = useSafeAreaInsets();
   const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
@@ -61,6 +63,7 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
       input: { botId: entry.bot.id, text: trimmed },
     }).then((result) => {
       if (result._tag === "Success") memory.refresh();
+      else alertBotFailure(gt`Could not add the note`, result, m);
     });
   };
   const promptAdd = () =>
@@ -84,6 +87,7 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
           input: { botId: entry.bot.id, noteId: note.id, text: trimmed },
         }).then((result) => {
           if (result._tag === "Success") memory.refresh();
+          else alertBotFailure(gt`Could not save the note`, result, m);
         });
       },
     });
@@ -93,7 +97,10 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
       environmentId: entry.environmentId,
       input: { botId: entry.bot.id, noteId: note.id },
     });
-    if (result._tag !== "Success") return;
+    if (result._tag !== "Success") {
+      alertBotFailure(gt`Could not delete the note`, result, m);
+      return;
+    }
     memory.refresh();
     const at = Date.now();
     setRemoved({ text: note.text, at });

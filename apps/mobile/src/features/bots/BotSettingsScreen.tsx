@@ -29,6 +29,7 @@ import { botPetEnvironment, type EnvironmentBot } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotModelRow, BotPetGrid, BotTextField } from "./BotFormFields";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
@@ -62,6 +63,8 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const m = useMessages();
   const updateBot = useAtomCommand(serverEnvironment.updateBot, "bot settings save");
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot, "bot delete");
+  const clearChat = useAtomCommand(serverEnvironment.clearBotChat, "bot clear chat");
+  const canClearChat = useAtomValue(serverEnvironment.clearBotChat.permissionAtom(environmentId));
   const canOperate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
   const canAddPet = useAtomValue(botPetEnvironment.create.permissionAtom(environmentId));
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -123,6 +126,22 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     if (navigation.canGoBack()) navigation.goBack();
   };
 
+  const clear = () =>
+    Dialog.confirm({
+      title: gt`Clear ${{ name: bot.name }}'s chat?`,
+      message: gt`The whole conversation is deleted and it starts fresh. Its settings, routines, files and memory stay.`,
+      confirmText: gt`Clear chat`,
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          setSaving(true);
+          const result = await clearChat({ environmentId, input: { botId: bot.id } });
+          setSaving(false);
+          if (result._tag !== "Success") alertBotFailure(gt`Could not clear the chat`, result, m);
+        })();
+      },
+    });
+
   const remove = () =>
     Dialog.confirm({
       title: gt`Delete ${{ name: bot.name }}?`,
@@ -136,7 +155,10 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           setSaving(true);
           const result = await deleteBot({ environmentId, input: { botId: bot.id, deleteFiles } });
           setSaving(false);
-          if (result._tag !== "Success") return;
+          if (result._tag !== "Success") {
+            alertBotFailure(gt`Could not delete the bot`, result, m);
+            return;
+          }
           leaving.current = true;
           navigation.dispatch(StackActions.popToTop());
         })();
@@ -240,6 +262,13 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         disabled={!canSave}
         loading={saving}
         onPress={() => void save()}
+      />
+      <Button
+        label={gt`Clear chat`}
+        tone="danger"
+        fullWidth
+        disabled={!canClearChat || saving}
+        onPress={clear}
       />
       <ListSection title={gt`Delete`}>
         <ListToggleRow

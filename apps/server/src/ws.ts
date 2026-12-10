@@ -2684,6 +2684,7 @@ export const layerWsRpc = (
         [BOT_PET_WS_METHODS.learnMotion]: (input) => botPets.learnMotion(input),
         [BOT_PET_WS_METHODS.forgetMotion]: (input) => botPets.forgetMotion(input),
         [BOT_PET_WS_METHODS.delete]: (input) => bots.deletePet(input),
+        [BOT_PET_WS_METHODS.cancelJob]: (input) => Effect.asVoid(botPets.cancelJobs(input)),
         [BOT_PET_WS_METHODS.subscribeJobs]: () => botPets.jobs,
         [BOT_SECRET_WS_METHODS.list]: (input) => botSecrets.list(input.botId),
         [BOT_SECRET_WS_METHODS.set]: (input) => botSecrets.set(input),
@@ -3234,6 +3235,9 @@ export const layerWsRpc = (
         [WS_METHODS.botsUpdate]: (input) => bots.update(input),
         [WS_METHODS.botsSetPaused]: (input) => bots.setPaused(input),
         [WS_METHODS.botsDelete]: (input) => bots.delete(input),
+        [WS_METHODS.botsClearChat]: (input) =>
+          bots.clearChat({ ...input, origin: { createdBy: "user", creationSource: "web" } }),
+        [WS_METHODS.botsStopWatching]: (input) => bots.stopWatching(input),
         [WS_METHODS.botsMemoryList]: (input) => bots.listMemory(input),
         [WS_METHODS.botsMemoryAdd]: (input) => bots.addMemory(input),
         [WS_METHODS.botsMemoryUpdate]: (input) => bots.updateMemory(input),
@@ -3241,8 +3245,6 @@ export const layerWsRpc = (
         [WS_METHODS.botsArtifactsList]: (input) => bots.listArtifacts(input),
         [WS_METHODS.botsActivityList]: (input) => bots.listActivity(input),
         [WS_METHODS.botsStartMaker]: (input) => bots.startMaker(input),
-        [WS_METHODS.botsUiAction]: (input) => bots.sendUiAction(input).pipe(Effect.as({})),
-        [WS_METHODS.botsRemoveUi]: (input) => bots.removeUi(input).pipe(Effect.as({})),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

@@ -110,6 +110,16 @@ const BotForgetTool = Tool.make("bot_forget", {
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotClearChatTool = Tool.make("bot_clear_chat", {
+  ...common,
+  description:
+    "Clear your whole chat when the user asks you to forget everything or start over. It clears after this turn; memory notes stay.",
+  success: Schema.Struct({ clearsAfterThisTurn: Schema.Literal(true) }),
+})
+  .annotate(Tool.Title, "Clear chat")
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotMemoryReadTool = Tool.make("bot_memory_read", {
   ...common,
   description: "Read every note in your bot memory, oldest first.",
@@ -279,10 +289,24 @@ const BotPetLearnMotionTool = Tool.make("bot_pet_learn_motion", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotPetCancelMotionTool = Tool.make("bot_pet_cancel_motion", {
+  ...common,
+  description:
+    "Stop your pet's queued or drawing motions when the user asks. A `jobId` from `bot_pet_learn_motion` stops just that one.",
+  parameters: Schema.Struct({ jobId: Schema.optional(Schema.String) }),
+  success: Schema.Struct({
+    cancelled: Schema.Array(Schema.Struct({ jobId: Schema.String, motion: Schema.String })),
+  }),
+})
+  .annotate(Tool.Title, "Stop learning a motion")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 export const BotToolkit = Toolkit.make(
   CreateBotTool,
   BotRememberTool,
   BotForgetTool,
+  BotClearChatTool,
   BotMemoryReadTool,
   BotStayQuietTool,
   BotMessageTool,
@@ -294,4 +318,5 @@ export const BotToolkit = Toolkit.make(
   BotSaveThreadFilesTool,
   BotReactTool,
   BotPetLearnMotionTool,
+  BotPetCancelMotionTool,
 );

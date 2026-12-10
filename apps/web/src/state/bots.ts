@@ -74,6 +74,27 @@ export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | n
   );
 }
 
+const clearedThreadSuccessorAtom = Atom.family((key: string) =>
+  Atom.make((get): ScopedThreadRef | null => {
+    const ref = parseThreadKey(key);
+    const entry = get(environmentBotsAtom).find(
+      ({ environmentId, bot }) =>
+        environmentId === ref.environmentId && bot.formerThreadId === ref.threadId,
+    );
+    return entry === undefined
+      ? null
+      : { environmentId: entry.environmentId, threadId: entry.bot.threadId };
+  }).pipe(Atom.withLabel(`web-bot-cleared-thread:${key}`)),
+);
+const NO_SUCCESSOR_ATOM = Atom.make((): ScopedThreadRef | null => null);
+
+/** The new chat of a bot whose chat was cleared away from this thread, so a view on it can follow. */
+export function useClearedThreadSuccessor(ref: ScopedThreadRef | null): ScopedThreadRef | null {
+  return useAtomValue(
+    ref === null ? NO_SUCCESSOR_ATOM : clearedThreadSuccessorAtom(threadKey(ref)),
+  );
+}
+
 const EMPTY_REACTIONS: ReadonlyArray<BotReaction> = [];
 const botReactionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) =>

@@ -2608,6 +2608,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:delete",
       tag: WS_METHODS.botsDelete,
     }),
+    clearBotChat: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:clear-chat",
+      tag: WS_METHODS.botsClearChat,
+    }),
+    stopBotWatching: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:stop-watching",
+      tag: WS_METHODS.botsStopWatching,
+    }),
     addBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-add",
       tag: WS_METHODS.botsMemoryAdd,
@@ -2619,14 +2627,6 @@ export function createServerEnvironmentAtoms<R, E>(
     startBotMaker: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:start-maker",
       tag: WS_METHODS.botsStartMaker,
-    }),
-    sendBotUiAction: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:bots:ui-action",
-      tag: WS_METHODS.botsUiAction,
-    }),
-    removeBotUi: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:bots:remove-ui",
-      tag: WS_METHODS.botsRemoveUi,
     }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",

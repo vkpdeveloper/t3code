@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
@@ -9,7 +10,7 @@ import {
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { plural, part, useGT } from "gt-react-native";
+import { plural, part, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { RelativeTime } from "../../components/RelativeTime";
@@ -17,14 +18,17 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { IconButton } from "../../components/ui/IconButton";
 import { ListSection } from "../../components/ui/ListSection";
 import { cn } from "../../lib/cn";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
 import { useOpenBotThread, type BotRouteParams } from "./botRoutes";
 
@@ -104,7 +108,12 @@ function SessionRow(props: {
   const shell = useQuietThreadShell(ref);
   const projects = useProjects();
   const openThread = useOpenBotThread();
+  const m = useMessages();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot session stop");
+  const stopWatching = useAtomCommand(serverEnvironment.stopBotWatching, "bot stop watching");
+  const canStopWatching = useAtomValue(
+    serverEnvironment.stopBotWatching.permissionAtom(entry.environmentId),
+  );
   const project = projects.find(
     (candidate) =>
       candidate.environmentId === entry.environmentId && candidate.id === session.projectId,
@@ -140,7 +149,19 @@ function SessionRow(props: {
               void interrupt({
                 environmentId: entry.environmentId,
                 input: { threadId: session.threadId, runId: activeRunId },
-              })
+              }).then((result) => alertBotFailure(gt`Could not stop it`, result, m))
+          : null
+      }
+      watch={
+        session.watching
+          ? {
+              disabled: !canStopWatching,
+              onStop: () =>
+                void stopWatching({
+                  environmentId: entry.environmentId,
+                  input: { botId: entry.bot.id, threadId: session.threadId },
+                }).then((result) => alertBotFailure(gt`Could not stop watching`, result, m)),
+            }
           : null
       }
     />
@@ -169,6 +190,7 @@ function SubagentRow(props: {
   const gt = useGT();
   const { entry, subagent } = props;
   const openThread = useOpenBotThread();
+  const m = useMessages();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot subagent stop");
   const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
   const slug = subagent.executedModel ?? subagent.model;
@@ -206,9 +228,10 @@ function SubagentRow(props: {
               void interrupt({
                 environmentId: entry.environmentId,
                 input: { threadId: subagent.threadId, subagentId: subagent.id },
-              })
+              }).then((result) => alertBotFailure(gt`Could not stop it`, result, m))
           : null
       }
+      watch={null}
     />
   );
 }
@@ -223,14 +246,19 @@ function WorkRow(props: {
   readonly startedAt: string | null;
   readonly onOpen: () => void;
   readonly onStop: (() => void) | null;
+  readonly watch: { readonly onStop: () => void; readonly disabled: boolean } | null;
 }) {
   const gt = useGT();
   const statusLabel = useWorkStatusLabel()(props.status);
   const canStop = useEnvironmentScope(props.entry.environmentId, AuthOrchestrationOperateScope);
   const { status, title, onStop } = props;
-  const details = [props.kind, ...props.details].filter(
-    (part): part is string => typeof part === "string" && part.length > 0,
-  );
+  const details = [
+    props.kind,
+    props.watch === null
+      ? null
+      : gt({ context: "a bot is woken when this session changes" })`Watching`,
+    ...props.details,
+  ].filter((part): part is string => typeof part === "string" && part.length > 0);
   return (
     <View className={cn("flex-row items-center", !props.first && "border-t border-border-subtle")}>
       <Pressable
@@ -268,6 +296,14 @@ function WorkRow(props: {
           )}
         </Text>
       </Pressable>
+      {props.watch === null ? null : (
+        <IconButton
+          icon="eye.slash"
+          accessibilityLabel={gt`Stop watching`}
+          disabled={props.watch.disabled}
+          onPress={props.watch.onStop}
+        />
+      )}
       {onStop === null ? null : (
         <View className="pr-3">
           <Button

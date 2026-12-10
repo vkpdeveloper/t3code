@@ -244,6 +244,62 @@ export const BotPetJob = Schema.Struct({
 });
 export type BotPetJob = typeof BotPetJob.Type;
 
+export const isBotPetJobActive = (job: BotPetJob) =>
+  job.status !== "ready" && job.status !== "failed";
+
+/** A job finishing up is about to commit its files, so only waiting and drawing ones can stop. */
+export const isBotPetJobCancellable = (job: BotPetJob) =>
+  job.status === "queued" || job.status === "generating";
+
+/** How long a finished job stays listed, so a failure or a new motion is still seen later. */
+export const BOT_PET_FINISHED_JOB_LISTED_MS = 60 * 60 * 1000;
+
+/**
+ * The jobs a bot shows, newest first as the server keeps them: its pet's motions and every new
+ * pet, while they run and for a while after they finish (at or after `finishedSince`, epoch ms).
+ */
+export const botPetJobsForPet = (
+  jobs: ReadonlyArray<BotPetJob>,
+  petId: string,
+  finishedSince: number,
+) =>
+  jobs.filter(
+    (job) =>
+      (job.kind === "create-pet" || job.petId === petId) &&
+      (isBotPetJobActive(job) || Date.parse(job.updatedAt) >= finishedSince),
+  );
+
+const BOT_PET_JOB_LEAD_ORDER: Readonly<Record<BotPetJobStatus, number>> = {
+  generating: 0,
+  processing: 0,
+  queued: 1,
+  failed: 2,
+  ready: 3,
+};
+
+/** The job to show where there is room for one: drawing, then waiting, then failed, then done. */
+export const leadBotPetJob = (jobs: ReadonlyArray<BotPetJob>): BotPetJob | undefined =>
+  [...jobs].sort(
+    (left, right) => BOT_PET_JOB_LEAD_ORDER[left.status] - BOT_PET_JOB_LEAD_ORDER[right.status],
+  )[0];
+
+const RETRYABLE_BOT_PET_JOB_FAILURES: ReadonlyArray<BotPetJobFailure> = [
+  "image-generation-failed",
+  "invalid-art",
+  "storage",
+  "interrupted",
+];
+
+/**
+ * A failed motion can be asked for again from its label. A new pet cannot: its photo upload is
+ * gone once the job ends.
+ */
+export const canRetryBotPetJob = (job: BotPetJob) =>
+  job.kind === "learn-motion" &&
+  job.status === "failed" &&
+  job.failure !== undefined &&
+  RETRYABLE_BOT_PET_JOB_FAILURES.includes(job.failure);
+
 export const BotPetCreateInput = Schema.Struct({
   /** A pending image upload from `attachments.createUploadUrl`. */
   photoAttachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
@@ -266,6 +322,9 @@ export type BotPetForgetMotionInput = typeof BotPetForgetMotionInput.Type;
 
 export const BotPetDeleteInput = Schema.Struct({ petId: BotPetId });
 export type BotPetDeleteInput = typeof BotPetDeleteInput.Type;
+
+export const BotPetCancelJobInput = Schema.Struct({ jobId: TrimmedNonEmptyString });
+export type BotPetCancelJobInput = typeof BotPetCancelJobInput.Type;
 
 export class ImageGenerationUnavailableError extends Schema.TaggedError<ImageGenerationUnavailableError>()(
   "ImageGenerationUnavailableError",
@@ -340,6 +399,15 @@ export class BotPetStorageError extends Schema.TaggedError<BotPetStorageError>()
   }
 }
 
+export class BotPetJobNotFoundError extends Schema.TaggedError<BotPetJobNotFoundError>()(
+  "BotPetJobNotFoundError",
+  {},
+) {
+  override get message(): string {
+    return "No queued or drawing pet job matches.";
+  }
+}
+
 export class BotPetInUseError extends Schema.TaggedError<BotPetInUseError>()("BotPetInUseError", {
   petId: Schema.String,
   botNames: Schema.Array(Schema.String),
@@ -357,6 +425,7 @@ export const BotPetError = Schema.Union([
   BotPetLearnedStateLimitError,
   BotPetPhotoNotFoundError,
   BotPetStorageError,
+  BotPetJobNotFoundError,
 ]);
 export type BotPetError = typeof BotPetError.Type;
 
@@ -366,6 +435,7 @@ export const BOT_PET_WS_METHODS = {
   learnMotion: "botPets.learnMotion",
   forgetMotion: "botPets.forgetMotion",
   delete: "botPets.delete",
+  cancelJob: "botPets.cancelJob",
   subscribeJobs: "botPets.subscribeJobs",
 } as const;
 
@@ -393,6 +463,10 @@ export const BotPetRpcs = [
   }),
   Rpc.make(BOT_PET_WS_METHODS.delete, {
     payload: BotPetDeleteInput,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.cancelJob, {
+    payload: BotPetCancelJobInput,
     error: RpcError,
   }),
   Rpc.make(BOT_PET_WS_METHODS.subscribeJobs, {
@@ -458,3 +532,9 @@ export const botPetStateIdFromMotion = (motion: string, taken: ReadonlyArray<str
     if (!taken.includes(candidate)) return candidate;
   }
 };
+
+/**
+ * A learned motion's name to show. Only its state id is kept once the job is gone, so this reads
+ * the words back out of the slug `botPetStateIdFromMotion` made.
+ */
+export const botPetMotionLabel = (stateId: string) => stateId.replaceAll("-", " ");

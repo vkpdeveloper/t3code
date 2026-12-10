@@ -506,6 +506,7 @@ import {
   BotArtifactsListResult,
   BotCreateInput,
   BotDeleteInput,
+  BotClearChatInput,
   BotDeleteResult,
   BotError,
   BotListResult,
@@ -520,12 +521,9 @@ import {
   BotSetPausedInput,
   BotStartMakerInput,
   BotStartMakerResult,
+  BotStopWatchingInput,
   BotSubscribeInput,
   BotUpdateInput,
-  BotUiActionInput,
-  BotUiActionResult,
-  BotRemoveUiInput,
-  BotRemoveUiResult,
 } from "./bot.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
@@ -758,6 +756,8 @@ export const WS_METHODS = {
   botsUpdate: "bots.update",
   botsSetPaused: "bots.setPaused",
   botsDelete: "bots.delete",
+  botsClearChat: "bots.clearChat",
+  botsStopWatching: "bots.stopWatching",
   botsMemoryList: "bots.memoryList",
   botsMemoryAdd: "bots.memoryAdd",
   botsMemoryUpdate: "bots.memoryUpdate",
@@ -765,8 +765,6 @@ export const WS_METHODS = {
   botsArtifactsList: "bots.artifactsList",
   botsActivityList: "bots.activityList",
   botsStartMaker: "bots.startMaker",
-  botsUiAction: "bots.uiAction",
-  botsRemoveUi: "bots.removeUi",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2785,6 +2783,16 @@ const WsBotsDeleteRpc = Rpc.make(WS_METHODS.botsDelete, {
   success: BotDeleteResult,
   error: botError,
 });
+const WsBotsClearChatRpc = Rpc.make(WS_METHODS.botsClearChat, {
+  payload: BotClearChatInput,
+  success: BotMutationResult,
+  error: botError,
+});
+const WsBotsStopWatchingRpc = Rpc.make(WS_METHODS.botsStopWatching, {
+  payload: BotStopWatchingInput,
+  success: BotMutationResult,
+  error: botError,
+});
 const WsBotsMemoryListRpc = Rpc.make(WS_METHODS.botsMemoryList, {
   payload: BotMemoryListInput,
   success: BotMemoryListResult,
@@ -2818,17 +2826,6 @@ const WsBotsActivityListRpc = Rpc.make(WS_METHODS.botsActivityList, {
 const WsBotsStartMakerRpc = Rpc.make(WS_METHODS.botsStartMaker, {
   payload: BotStartMakerInput,
   success: BotStartMakerResult,
-  error: botError,
-});
-
-const WsBotsUiActionRpc = Rpc.make(WS_METHODS.botsUiAction, {
-  payload: BotUiActionInput,
-  success: BotUiActionResult,
-  error: botError,
-});
-const WsBotsRemoveUiRpc = Rpc.make(WS_METHODS.botsRemoveUi, {
-  payload: BotRemoveUiInput,
-  success: BotRemoveUiResult,
   error: botError,
 });
 
@@ -2998,6 +2995,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsCreateRpc,
   WsBotsUpdateRpc,
   WsBotsSetPausedRpc,
+  WsBotsClearChatRpc,
+  WsBotsStopWatchingRpc,
   WsBotsDeleteRpc,
   WsBotsMemoryListRpc,
   WsBotsMemoryAddRpc,
@@ -3006,8 +3005,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsArtifactsListRpc,
   WsBotsActivityListRpc,
   WsBotsStartMakerRpc,
-  WsBotsUiActionRpc,
-  WsBotsRemoveUiRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

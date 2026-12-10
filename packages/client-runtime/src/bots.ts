@@ -4,8 +4,6 @@ import {
   BUILT_IN_BOT_PET_IDS,
   isBuiltInBotPetId,
   type Bot,
-  BOT_UI_ACTION_DATA_MAX_CHARS,
-  BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
@@ -19,11 +17,8 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type RunId,
-  BotUiActionInput,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import {
@@ -105,7 +100,10 @@ export function resolveBotPetState(input: {
 
 /** What a bot's chat leaves out, from its recent unattended runs. */
 export interface BotHiddenRuns {
-  /** Quiet runs, and running ones until they settle, since a run may still decide to stay quiet. */
+  /**
+   * Runs that ended quiet. A running one shows its live work like any turn, and goes once it
+   * ends quiet.
+   */
   readonly whole: ReadonlySet<RunId>;
   /** Runs a delegated task's result started while nobody watched: only the reply shows. */
   readonly prompts: ReadonlySet<RunId>;
@@ -115,7 +113,7 @@ export function botHiddenRuns(bot: Pick<Bot, "recentRuns">): BotHiddenRuns {
   const whole = new Set<RunId>();
   const prompts = new Set<RunId>();
   for (const run of bot.recentRuns) {
-    if (run.outcome === "stayed_quiet" || run.outcome === "running") whole.add(run.runId);
+    if (run.outcome === "stayed_quiet") whole.add(run.runId);
     if (run.trigger === "task") prompts.add(run.runId);
   }
   return { whole, prompts };
@@ -123,34 +121,42 @@ export function botHiddenRuns(bot: Pick<Bot, "recentRuns">): BotHiddenRuns {
 
 // Every prompt in a bot's thread that wakes it with nobody there carries one of these ids.
 const WAKE_MESSAGE_ID_PREFIXES = [
-  BOT_UI_ACTION_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
 ];
 
-/**
- * A prompt that woke the bot with nobody there (a routine, a page action, a watched session or
- * pull request, or a delegated task's result) is the bot's to read: only the reply shows. A run
- * the bot kept quiet, or has not settled yet, shows nothing at all.
- */
-export function isHiddenBotTurnItem(item: BotTurnItem, hidden: BotHiddenRuns): boolean {
-  if (item.type === "user_message") {
-    const messageId = item.messageId ?? "";
-    if (
-      item.scheduledTaskId !== undefined ||
-      WAKE_MESSAGE_ID_PREFIXES.some((prefix) => messageId.startsWith(prefix)) ||
-      (item.runId !== null && hidden.prompts.has(item.runId))
-    ) {
-      return true;
-    }
-  }
-  return item.runId !== null && hidden.whole.has(item.runId);
-}
-
 type BotTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId"> & {
   readonly scheduledTaskId?: unknown;
   readonly messageId?: string;
+  readonly createdBy?: string;
 };
+
+const isWakePrompt = (item: BotTurnItem) =>
+  item.type === "user_message" &&
+  (item.scheduledTaskId !== undefined ||
+    WAKE_MESSAGE_ID_PREFIXES.some((prefix) => item.messageId?.startsWith(prefix) === true));
+
+/** Something the user typed into the bot's chat, possibly steered into a run something else woke. */
+const isUserPrompt = (item: BotTurnItem) =>
+  item.type === "user_message" && item.createdBy === "user" && !isWakePrompt(item);
+
+/**
+ * A prompt that woke the bot with nobody there (a routine, a watched session or pull request,
+ * or a delegated task's result) is the bot's to read: only the reply shows. A run
+ * that ended quiet shows nothing at all, unless the user wrote into it (`userRunIds`).
+ */
+function isHiddenBotTurnItem(
+  item: BotTurnItem,
+  hidden: BotHiddenRuns,
+  userRunIds: ReadonlySet<RunId>,
+): boolean {
+  if (isWakePrompt(item)) return true;
+  if (isUserPrompt(item)) return false;
+  if (item.type === "user_message" && item.runId !== null && hidden.prompts.has(item.runId)) {
+    return true;
+  }
+  return item.runId !== null && hidden.whole.has(item.runId) && !userRunIds.has(item.runId);
+}
 
 const isBotMakerBrief = (item: BotTurnItem | undefined) =>
   item?.type === "user_message" && item.messageId?.startsWith(BOT_MAKER_MESSAGE_ID_PREFIX) === true;
@@ -165,7 +171,10 @@ export function visibleBotTurnItems<T extends { readonly item: BotTurnItem }>(
   hidden: BotHiddenRuns | null,
 ): ReadonlyArray<T> {
   if (hidden !== null) {
-    return items.filter(({ item }) => !isHiddenBotTurnItem(item, hidden));
+    const userRunIds = new Set(
+      items.flatMap(({ item }) => (isUserPrompt(item) && item.runId !== null ? [item.runId] : [])),
+    );
+    return items.filter(({ item }) => !isHiddenBotTurnItem(item, hidden, userRunIds));
   }
   return isBotMakerBrief(items[0]?.item) ? items.slice(1) : items;
 }
@@ -435,30 +444,4 @@ export function resolveBotPetSheets(
     states: BOT_PET_BASE_STATES,
     learned: overlay?.states ?? [],
   };
-}
-
-/** The bot's own page, `ui/index.html` in its folder. */
-export const botUiIndexPath = (bot: Pick<Bot, "folder">) =>
-  `${bot.folder.replace(/[\\/]+$/u, "")}/ui/index.html`;
-
-/** What a bot's page posts to wake the bot: `{ type: "t3-bot-action", action, data? }`. */
-const BotUiActionMessage = Schema.Struct({
-  type: Schema.Literal("t3-bot-action"),
-  action: BotUiActionInput.fields.action,
-  data: BotUiActionInput.fields.data,
-});
-const decodeBotUiActionMessage = Schema.decodeUnknownOption(BotUiActionMessage);
-
-/**
- * The action a page message asks for, or null for any other message. The page is agent-written,
- * so anything off-shape or over the size cap is dropped here; the server checks again.
- */
-export function readBotUiAction(
-  message: unknown,
-): Pick<BotUiActionInput, "action" | "data"> | null {
-  const decoded = Option.getOrNull(decodeBotUiActionMessage(message));
-  if (decoded === null) return null;
-  if (decoded.data === undefined) return { action: decoded.action };
-  if (JSON.stringify(decoded.data, null, 2).length > BOT_UI_ACTION_DATA_MAX_CHARS) return null;
-  return { action: decoded.action, data: decoded.data };
 }

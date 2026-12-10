@@ -43,6 +43,10 @@ export function createBotPetEnvironmentAtoms<R, E>(
       label: "environment-command:bot-pets:learn-motion",
       tag: BOT_PET_WS_METHODS.learnMotion,
     }),
+    cancelJob: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:bot-pets:cancel-job",
+      tag: BOT_PET_WS_METHODS.cancelJob,
+    }),
     forgetMotion: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:bot-pets:forget-motion",
       tag: BOT_PET_WS_METHODS.forgetMotion,

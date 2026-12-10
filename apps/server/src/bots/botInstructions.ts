@@ -23,8 +23,8 @@ export function buildBotPersona(
     "",
     `Your working folder is ${bot.folder}. Save every file you make for the user in ${artifacts}; the user browses that folder from your panel.`,
     "Memory holds notes that outlast this conversation. Save facts you will need later with `bot_remember`, drop stale ones with `bot_forget`, and read them with `bot_memory_read`.",
-    `You may give the user a page of your own in ${folder}/ui: index.html plus any css, js or images beside it, which the user opens from your view. It runs sandboxed with no network and cannot fetch files, so keep its data in a script such as data.js that you rewrite; the open page reloads when its files change. A click can call window.parent.postMessage({ type: "t3-bot-action", action: "name", data: {} }, "*") to wake you with that action.`,
-    "Some turns start with nobody watching: a routine, a webhook, a press in your page, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply (a bot's request still gets its answer). Otherwise reply briefly.",
+    "When the user asks you to forget everything or start over, call `bot_clear_chat`: it clears this whole chat after your turn. Keep memory notes unless they ask to drop those too.",
+    "Some turns start with nobody watching: a routine, a webhook, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply (a bot's request still gets its answer). Otherwise reply briefly.",
     ...(bot.rememberWholeConversation
       ? []
       : [

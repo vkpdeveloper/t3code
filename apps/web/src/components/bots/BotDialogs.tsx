@@ -43,7 +43,6 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
-import { BotUiRemoveField } from "./BotUi";
 import { BUILT_IN_PET_IDS, useBotPet, useBotPetList } from "./petRegistry";
 import { AddPetDialog } from "./pets/AddPetDialog";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
@@ -337,6 +336,12 @@ function BotCreateForm(props: {
             <Field label={gt`Machine`}>
               <Select
                 value={props.environmentId}
+                items={Object.fromEntries(
+                  props.environments.map((environment) => [
+                    environment.environmentId,
+                    environment.label,
+                  ]),
+                )}
                 onValueChange={(value) => props.onEnvironmentChange(value as EnvironmentId)}
               >
                 <SelectTrigger aria-label={gt`Machine`}>
@@ -470,7 +475,12 @@ function BotSettingsDialog({
     setSaving(true);
     const result = await deleteBot({ environmentId, input: { botId: bot.id, deleteFiles } });
     setSaving(false);
-    if (result._tag === "Failure") return;
+    if (result._tag === "Failure") {
+      setError(
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Could not delete the bot.`,
+      );
+      return;
+    }
     onClose();
     void navigate({ to: "/" });
   };
@@ -564,7 +574,6 @@ function BotSettingsDialog({
               />
               <T>Remember the whole conversation on its own runs</T>
             </label>
-            <BotUiRemoveField entry={entry} />
             {error === null ? null : (
               <p role="alert" className="text-sm text-destructive">
                 {error}

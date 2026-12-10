@@ -10,7 +10,7 @@ import {
   BotMemoryNote,
   BotMemoryNoteId,
   type BotRunOutcome,
-  type BotRunTrigger,
+  BotRunTrigger,
   ModelSelection,
   type RunId,
   type ScheduledTaskId,
@@ -54,6 +54,7 @@ interface BotRow {
   readonly paused: number;
   readonly muted: number;
   readonly remember_whole_conversation: number;
+  readonly former_thread_id: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -144,6 +145,9 @@ const decodeModelSelectionJson = Schema.decodeUnknownEffect(ModelSelectionJson);
 const encodeModelSelectionJson = Schema.encodeSync(ModelSelectionJson);
 const decodeBot = Schema.decodeUnknownEffect(Bot);
 const decodeActivity = Schema.decodeUnknownEffect(BotActivityEntry);
+// Rows of a trigger since removed (`ui`, a bot's former page) stay stored but are not listed.
+const isBotRunTrigger = Schema.is(BotRunTrigger);
+const hasKnownTrigger = (row: { readonly trigger: string }) => isBotRunTrigger(row.trigger);
 const MemoryFile = Schema.fromJsonString(Schema.Array(Schema.Unknown));
 const decodeMemoryFile = Schema.decodeUnknownOption(MemoryFile);
 const decodeMemoryNote = Schema.decodeUnknownOption(BotMemoryNote);
@@ -198,6 +202,8 @@ export class BotStore extends Context.Service<
     readonly insert: (input: BotRecordInput) => Effect.Effect<Bot, BotError>;
     readonly update: (botId: BotId, patch: BotRecordPatch) => Effect.Effect<Bot, BotError>;
     readonly remove: (botId: BotId) => Effect.Effect<void, BotError>;
+    /** Points the bot at a new thread, keeping the one it replaces as `formerThreadId`. */
+    readonly moveThread: (botId: BotId, threadId: ThreadId) => Effect.Effect<Bot, BotError>;
     /** Fires after any bot or activity change; subscribers re-read. */
     readonly changes: Stream.Stream<void>;
     readonly listMemory: (botId: BotId) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
@@ -270,12 +276,6 @@ export class BotStore extends Context.Service<
       threadId: ThreadId,
       key: string,
     ) => Effect.Effect<void, BotError>;
-    /** Runs of `trigger` the bot took or skipped since `since`. */
-    readonly countActivity: (input: {
-      readonly botId: BotId;
-      readonly trigger: BotRunTrigger;
-      readonly since: string;
-    }) => Effect.Effect<number, BotError>;
   }
 >()("t3/bots/BotStore") {}
 
@@ -320,6 +320,9 @@ const make = Effect.gen(function* () {
     yield* sql`ALTER TABLE bots ADD COLUMN remember_whole_conversation INTEGER NOT NULL DEFAULT 0`.pipe(
       Effect.orDie,
     );
+  }
+  if (!botColumns.some((column) => column.name === "former_thread_id")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN former_thread_id TEXT`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_activity (
@@ -399,6 +402,7 @@ const make = Effect.gen(function* () {
       paused: row.paused === 1,
       muted: row.muted === 1,
       rememberWholeConversation: row.remember_whole_conversation === 1,
+      ...(row.former_thread_id === null ? {} : { formerThreadId: row.former_thread_id }),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       recentRuns: recent.map((run) => ({
@@ -511,6 +515,18 @@ const make = Effect.gen(function* () {
           muted = ${next.muted ? 1 : 0},
           remember_whole_conversation = ${next.rememberWholeConversation ? 1 : 0},
           updated_at = ${at}
+        WHERE bot_id = ${botId}
+      `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
+      yield* notify;
+      return yield* requireBot(botId);
+    },
+  );
+
+  const moveThread: BotStore["Service"]["moveThread"] = Effect.fn("BotStore.moveThread")(
+    function* (botId, threadId) {
+      const at = yield* nowIso;
+      yield* sql`
+        UPDATE bots SET former_thread_id = thread_id, thread_id = ${threadId}, updated_at = ${at}
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
       yield* notify;
@@ -804,7 +820,7 @@ const make = Effect.gen(function* () {
         SELECT * FROM bot_activity WHERE bot_id = ${botId}
         ORDER BY started_at DESC LIMIT ${limit}
       `.pipe(NodeSqliteClient.readOnly);
-      return yield* Effect.forEach(rows, decodeActivityRow);
+      return yield* Effect.forEach(rows.filter(hasKnownTrigger), decodeActivityRow);
     },
     (effect, botId) =>
       effect.pipe(
@@ -819,7 +835,7 @@ const make = Effect.gen(function* () {
       const rows = yield* sql<ActivityRow>`
         SELECT * FROM bot_activity WHERE outcome = 'running'
       `.pipe(NodeSqliteClient.readOnly);
-      return yield* Effect.forEach(rows, (row) =>
+      return yield* Effect.forEach(rows.filter(hasKnownTrigger), (row) =>
         decodeActivityRow(row).pipe(
           Effect.map((entry) => ({
             ...entry,
@@ -903,21 +919,6 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(sessionError(botId)));
   });
 
-  const countActivity: BotStore["Service"]["countActivity"] = Effect.fn("BotStore.countActivity")(
-    function* (input) {
-      const [row] = yield* sql<{ count: number }>`
-        SELECT COUNT(*) AS count FROM bot_activity
-        WHERE bot_id = ${input.botId} AND trigger = ${input.trigger} AND started_at >= ${input.since}
-      `.pipe(
-        NodeSqliteClient.readOnly,
-        Effect.mapError((cause) =>
-          botError("Could not read the bot's activity.", input.botId, cause),
-        ),
-      );
-      return row?.count ?? 0;
-    },
-  );
-
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -928,6 +929,7 @@ const make = Effect.gen(function* () {
     insert,
     update,
     remove,
+    moveThread,
     changes: Stream.fromPubSub(changesPubSub),
     listMemory,
     addMemory,
@@ -948,7 +950,6 @@ const make = Effect.gen(function* () {
     setWatching,
     listWatches,
     setLastWakeKey,
-    countActivity,
   });
 });
 
