@@ -231,6 +231,19 @@ type BotPresenceShell = ThreadListRowStatusInput &
   Pick<EnvironmentThreadShell, "latestRun" | "updatedAt">;
 
 /**
+ * When the bot last did anything, for dozing off. A change to the bot itself counts, so it is
+ * awake right after Resume.
+ */
+export function botLastActiveAtMs(
+  bot: Pick<Bot, "updatedAt">,
+  shell: Pick<EnvironmentThreadShell, "latestRun" | "updatedAt"> | null,
+): number {
+  const threadActiveAt = shell?.latestRun?.completedAt ?? shell?.updatedAt;
+  const botMs = Date.parse(bot.updatedAt);
+  return threadActiveAt == null ? botMs : Math.max(botMs, Date.parse(threadActiveAt));
+}
+
+/**
  * Everything a bot's avatar and status line show, from the bot and its thread's shell. A
  * `bot_react` reaction plays over the status-driven state until the server clears it.
  */
@@ -258,14 +271,13 @@ export function resolveBotPresence(input: {
     shell === null
       ? "ready"
       : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
-  const lastActiveAt = shell?.latestRun?.completedAt ?? shell?.updatedAt ?? bot.updatedAt;
   const state = resolveBotPetState({
     status,
     paused: bot.paused,
     unreadCount,
     hovered: input.greeting === true,
     live: input.live ?? (input.replying ? "reply" : null),
-    lastActiveAtMs: Date.parse(lastActiveAt),
+    lastActiveAtMs: botLastActiveAtMs(bot, shell),
     nowMs: input.nowMs,
   });
   return { state: input.reaction ?? state, reacting: input.reaction !== null, unreadCount };

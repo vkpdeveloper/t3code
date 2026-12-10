@@ -1,5 +1,6 @@
 import {
   type BotLiveActivity,
+  botLastActiveAtMs,
   botUnreadCount,
   resolveBotPetState,
 } from "@t3tools/client-runtime/bots";
@@ -46,7 +47,6 @@ export function useBotPresence(
           lastVisitedAt,
           latestRun: shell.latestRun,
         });
-  const lastActiveAt = shell?.latestRun?.completedAt ?? shell?.updatedAt ?? entry.bot.updatedAt;
   const status = resolveBotPetState({
     // A session it started waiting on the user needs them as much as its own thread would.
     status: sessionsNeedYou
@@ -58,7 +58,7 @@ export function useBotPresence(
     unreadCount,
     hovered: options.hovered,
     live: options.live ?? (replying ? "reply" : null),
-    lastActiveAtMs: Date.parse(lastActiveAt),
+    lastActiveAtMs: botLastActiveAtMs(entry.bot, shell),
     nowMs: Date.parse(`${now}Z`),
   });
   return {
