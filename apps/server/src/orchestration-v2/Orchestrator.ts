@@ -1622,7 +1622,7 @@ function appendContextHandoffId(
   return handoffId === null ? handoffIds : Array.from(new Set([...handoffIds, handoffId]));
 }
 
-/** The provider thread a message continues: the active one, unless a fresh-session schedule run started it or it predates the latest fresh start. */
+/** The provider thread a message continues: the active one, unless a side conversation started it or it predates the latest fresh start. */
 function conversationProviderThread(
   projection: Pick<
     OrchestrationV2ThreadProjection,
@@ -1637,19 +1637,23 @@ function conversationProviderThread(
           !cancelledBeforeStart(run) &&
           isSideFreshRun(run, projection.turnItems),
       )
-      .map((run) => scheduledRunTaskId(run, projection.turnItems)),
+      .flatMap((run) => scheduledRunTaskId(run, projection.turnItems) ?? []),
   );
   // A fresh-session schedule that launched the thread sent its first run without freshContext;
-  // once another run continued that session, it is the thread's conversation.
+  // once another run continued that session, it is the thread's conversation. A first run no
+  // schedule sent (a user's, before a bot's side wake) is always the thread's conversation.
   const startedByScheduledFreshRun = (providerThread: OrchestrationV2ProviderThread) =>
-    projection.runs.some(
-      (run) =>
-        run.ordinal === providerThread.firstRunOrdinal &&
-        (isSideFreshRun(run, projection.turnItems) ||
-          (run.ordinal === 1 &&
-            providerThread.lastRunOrdinal === run.ordinal &&
-            freshScheduleIds.has(scheduledRunTaskId(run, projection.turnItems)))),
-    );
+    projection.runs.some((run) => {
+      if (run.ordinal !== providerThread.firstRunOrdinal) return false;
+      if (isSideFreshRun(run, projection.turnItems)) return true;
+      const launchingScheduleId = scheduledRunTaskId(run, projection.turnItems);
+      return (
+        run.ordinal === 1 &&
+        providerThread.lastRunOrdinal === run.ordinal &&
+        launchingScheduleId !== undefined &&
+        freshScheduleIds.has(launchingScheduleId)
+      );
+    });
   const active = projection.providerThreads.find(
     (candidate) => candidate.id === projection.thread.activeProviderThreadId,
   );

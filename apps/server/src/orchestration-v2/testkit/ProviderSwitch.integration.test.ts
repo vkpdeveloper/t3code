@@ -5009,7 +5009,7 @@ describe("orchestration v2 provider switching", () => {
             driver: CLAUDE_DRIVER,
             capabilities: ClaudeProviderCapabilitiesV2,
             modelSelection: CLAUDE_MODEL_SELECTION,
-            responseByRunOrdinal: { 3: "Side reply about the build" },
+            responseByRunOrdinal: { 2: "Side reply about the build" },
             capturedTurns,
             nativeThreadGeneration: yield* Ref.make(0),
           }),
@@ -5047,12 +5047,12 @@ describe("orchestration v2 provider switching", () => {
             branch: null,
             worktreePath: cwd,
           });
+          // The wake follows the thread's first run, whose provider thread has had one run so far.
           for (const [name, side] of [
             ["user-first", false],
-            ["user-second", false],
             ["wake", true],
+            ["user-second", false],
             ["user-third", false],
-            ["user-fourth", false],
           ] as const) {
             yield* send(name, side);
             yield* worker.drain();
@@ -5064,13 +5064,13 @@ describe("orchestration v2 provider switching", () => {
           assert.notEqual(wake.nativeThreadId, turnFor("user-first").nativeThreadId);
           // The wake reads the latest exchanges, not the provider's whole conversation.
           assert.include(wake.text, "<recent_conversation>");
-          assert.include(wake.text, "[User] user-second");
+          assert.include(wake.text, "[User] user-first");
           // The user's conversation continues, told what the side run said.
-          const third = turnFor("user-third");
-          assert.equal(third.nativeThreadId, turnFor("user-first").nativeThreadId);
-          assert.include(third.text, "<while_you_were_away>");
-          assert.include(third.text, "[You] Side reply about the build");
-          assert.notInclude(turnFor("user-fourth").text, "<while_you_were_away>");
+          const second = turnFor("user-second");
+          assert.equal(second.nativeThreadId, turnFor("user-first").nativeThreadId);
+          assert.include(second.text, "<while_you_were_away>");
+          assert.include(second.text, "[You] Side reply about the build");
+          assert.notInclude(turnFor("user-third").text, "<while_you_were_away>");
         }).pipe(
           Effect.provide(
             ProviderReplayHarness.layerWithRegistry(
