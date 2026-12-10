@@ -64,43 +64,43 @@ export interface BotPetBody {
 export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBody>> = {
   cat: {
     cell: 192,
-    rest: { left: 45, top: 16, right: 146, bottom: 182, area: 11171 },
-    reach: { left: 32, top: 10, right: 159, bottom: 182 },
+    rest: { left: 39, top: 16, right: 153, bottom: 182, area: 11202 },
+    reach: { left: 19, top: 10, right: 172, bottom: 182 },
   },
   dog: {
     cell: 192,
-    rest: { left: 30, top: 32, right: 162, bottom: 182, area: 11619 },
-    reach: { left: 10, top: 21, right: 182, bottom: 182 },
+    rest: { left: 32, top: 14, right: 159, bottom: 182, area: 12887 },
+    reach: { left: 10, top: 11, right: 182, bottom: 182 },
   },
   "guinea-pig": {
     cell: 192,
-    rest: { left: 15, top: 40, right: 177, bottom: 182, area: 17043 },
-    reach: { left: 12, top: 10, right: 179, bottom: 182 },
+    rest: { left: 10, top: 43, right: 182, bottom: 182, area: 16585 },
+    reach: { left: 10, top: 40, right: 182, bottom: 182 },
   },
   rabbit: {
     cell: 192,
-    rest: { left: 45, top: 48, right: 146, bottom: 182, area: 10833 },
-    reach: { left: 17, top: 10, right: 175, bottom: 182 },
+    rest: { left: 23, top: 24, right: 168, bottom: 182, area: 15595 },
+    reach: { left: 10, top: 14, right: 182, bottom: 182 },
   },
   hamster: {
     cell: 192,
-    rest: { left: 35, top: 32, right: 157, bottom: 182, area: 14233 },
-    reach: { left: 13, top: 10, right: 179, bottom: 182 },
+    rest: { left: 23, top: 17, right: 168, bottom: 182, area: 15719 },
+    reach: { left: 17, top: 10, right: 174, bottom: 182 },
   },
   mouse: {
     cell: 192,
-    rest: { left: 34, top: 46, right: 157, bottom: 182, area: 9725 },
-    reach: { left: 26, top: 10, right: 165, bottom: 182 },
+    rest: { left: 13, top: 25, right: 179, bottom: 182, area: 13039 },
+    reach: { left: 10, top: 10, right: 182, bottom: 182 },
   },
   parrot: {
     cell: 192,
-    rest: { left: 39, top: 29, right: 152, bottom: 182, area: 10965 },
-    reach: { left: 10, top: 12, right: 182, bottom: 182 },
+    rest: { left: 30, top: 17, right: 161, bottom: 182, area: 11384 },
+    reach: { left: 22, top: 10, right: 170, bottom: 182 },
   },
   goldfish: {
     cell: 192,
-    rest: { left: 19, top: 21, right: 173, bottom: 182, area: 13341 },
-    reach: { left: 10, top: 18, right: 182, bottom: 182 },
+    rest: { left: 11, top: 14, right: 180, bottom: 182, area: 16671 },
+    reach: { left: 10, top: 12, right: 182, bottom: 182 },
   },
 };
 
