@@ -70,6 +70,7 @@ interface ActivityRow {
   readonly scheduled_task_id: string | null;
   readonly from_bot_id: string | null;
   readonly answer_to_bot_id: string | null;
+  readonly skip_count: number | null;
 }
 
 interface SessionRow {
@@ -343,6 +344,9 @@ const make = Effect.gen(function* () {
   }
   if (!activityColumns.some((column) => column.name === "answer_files_json")) {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN answer_files_json TEXT`.pipe(Effect.orDie);
+  }
+  if (!activityColumns.some((column) => column.name === "skip_count")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN skip_count INTEGER`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_sessions (
@@ -633,6 +637,28 @@ const make = Effect.gen(function* () {
       return yield* sql
         .withTransaction(
           Effect.gen(function* () {
+            // A paused bot's routine fires on; the same skip, with nothing run since, adds to
+            // one row (a count and its first and last time) instead of a row per fire.
+            if (input.skipped !== undefined) {
+              const [repeated] = yield* sql<{ activity_id: string }>`
+                UPDATE bot_activity SET skip_count = COALESCE(skip_count, 1) + 1, finished_at = ${at}
+                WHERE activity_id = (
+                  SELECT skip.activity_id FROM bot_activity AS skip
+                  WHERE skip.bot_id = ${input.botId} AND skip.outcome = 'skipped'
+                    AND skip.trigger = ${input.trigger} AND skip.reason IS ${input.skipped}
+                    AND skip.scheduled_task_id IS ${input.scheduledTaskId ?? null}
+                    AND skip.from_bot_id IS ${input.fromBotId ?? null}
+                    AND NOT EXISTS (
+                      SELECT 1 FROM bot_activity AS later
+                      WHERE later.bot_id = skip.bot_id AND later.outcome <> 'skipped'
+                        AND later.started_at >= skip.started_at
+                    )
+                  ORDER BY skip.started_at DESC LIMIT 1
+                )
+                RETURNING activity_id
+              `;
+              if (repeated !== undefined) return repeated.activity_id;
+            }
             yield* sql`
               INSERT INTO bot_activity (
                 activity_id, bot_id, trigger, outcome, started_at, finished_at, reason,
@@ -769,6 +795,7 @@ const make = Effect.gen(function* () {
       runId: row.run_id,
       scheduledTaskId: row.scheduled_task_id,
       fromBotId: row.from_bot_id,
+      ...(row.skip_count === null ? {} : { skipCount: row.skip_count }),
     });
 
   const listActivity: BotStore["Service"]["listActivity"] = Effect.fn("BotStore.listActivity")(

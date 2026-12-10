@@ -23452,5 +23452,12 @@
   "6c9f378878c7f510": "Reiniciar",
   "ae8b9faad5345a68": ["Reiniciar ", ["name"], "?"],
   "518684dfb5fba43e": "Armazenamento e processos",
-  "82f1073b8018be9c": "Lembrar a conversa inteira nas próprias execuções"
+  "82f1073b8018be9c": "Lembrar a conversa inteira nas próprias execuções",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": ["Pulada ", ["count"], " vez"], "other": ["Pulada ", ["count"], " vezes"] }
+    ]
+  ]
 }

@@ -23146,5 +23146,12 @@
   "6c9f378878c7f510": "Restart",
   "ae8b9faad5345a68": ["Restart ", ["name"], "?"],
   "518684dfb5fba43e": "Storage and processes",
-  "82f1073b8018be9c": "Remember the whole conversation on its own runs"
+  "82f1073b8018be9c": "Remember the whole conversation on its own runs",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": ["Skipped ", ["count"], " time"], "other": ["Skipped ", ["count"], " times"] }
+    ]
+  ]
 }

@@ -1,6 +1,6 @@
 import type { StaticScreenProps } from "@react-navigation/native";
 import type { BotActivityEntry } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react-native";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -89,6 +89,7 @@ function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
 }
 
 function ActivityRow(props: { readonly run: BotActivityEntry; readonly first: boolean }) {
+  const gt = useGT();
   const m = useMessages();
   const formatTime = useMessageTimeFormatter();
   const bots = useEnvironmentBots();
@@ -111,13 +112,19 @@ function ActivityRow(props: { readonly run: BotActivityEntry; readonly first: bo
             run.outcome === "failed" ? "text-danger-foreground" : "text-foreground",
           )}
         >
-          {m(BOT_RUN_OUTCOME_LABELS[run.outcome])}
+          {run.skipCount === undefined
+            ? m(BOT_RUN_OUTCOME_LABELS[run.outcome])
+            : gt({
+                context: "bot run outcome",
+              })`${plural({ count: run.skipCount }, { one: part`Skipped ${{ count: run.skipCount }} time`, other: part`Skipped ${{ count: run.skipCount }} times` })}`}
         </Text>
         <Text className="min-w-0 flex-1 text-sm text-foreground-muted" numberOfLines={1}>
           {asker === null ? m(BOT_RUN_TRIGGER_LABELS[run.trigger]) : asker.bot.name}
         </Text>
         <Text className="text-xs tabular-nums text-foreground-muted">
-          {formatTime(run.startedAt)}
+          {run.skipCount !== undefined && run.finishedAt !== null
+            ? `${formatTime(run.startedAt)} - ${formatTime(run.finishedAt)}`
+            : formatTime(run.startedAt)}
         </Text>
       </View>
       {run.reason ? <Text className="text-sm text-foreground-secondary">{run.reason}</Text> : null}

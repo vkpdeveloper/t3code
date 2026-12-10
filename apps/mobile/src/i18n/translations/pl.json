@@ -15289,5 +15289,17 @@
   "24acaf6376f08666": ["Motyw ", ["theme"]],
   "fc81bc22e1922b68": ["Wygląd ", ["mode"]],
   "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "4c0d67106e19f867": "Pamiętaj całą rozmowę przy własnych uruchomieniach"
+  "4c0d67106e19f867": "Pamiętaj całą rozmowę przy własnych uruchomieniach",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pominięte ", ["count"], " raz"],
+        "few": ["Pominięte ", ["count"], " razy"],
+        "many": ["Pominięte ", ["count"], " razy"],
+        "other": ["Pominięte ", ["count"], " razy"]
+      }
+    ]
+  ]
 }

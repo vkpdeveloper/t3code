@@ -69,6 +69,27 @@ it.layer(layer)("BotStore memory", (it) => {
       expect(JSON.parse(raw)).toHaveLength(8);
     }),
   );
+
+  it.effect("repeated skips with nothing run between share one row with a count", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-skips");
+      const skip = (reason: string) =>
+        store.startActivity({ botId: bot.id, trigger: "routine", runId: null, skipped: reason });
+      const first = yield* skip("The bot is paused.");
+      expect(yield* skip("The bot is paused.")).toBe(first);
+      expect(yield* skip("The bot is paused.")).toBe(first);
+      // Another reason, or a run in between, starts a new row.
+      yield* skip("The bot reached its limit.");
+      yield* store.startActivity({ botId: bot.id, trigger: "routine", runId: null });
+      const after = yield* skip("The bot is paused.");
+      expect(after).not.toBe(first);
+      const entries = yield* store.listActivity(bot.id, 10);
+      expect(entries.find((entry) => entry.id === first)?.skipCount).toBe(3);
+      expect(entries.find((entry) => entry.id === after)?.skipCount).toBeUndefined();
+      expect(entries).toHaveLength(4);
+    }),
+  );
 });
 
 it("memory caps refuse an oversized note and a full memory with a reason", () => {

@@ -23550,5 +23550,12 @@
   "6c9f378878c7f510": "Redémarrer",
   "ae8b9faad5345a68": ["Redémarrer ", ["name"], " ?"],
   "518684dfb5fba43e": "Stockage et processus",
-  "82f1073b8018be9c": "Se souvenir de toute la conversation lors de ses propres exécutions"
+  "82f1073b8018be9c": "Se souvenir de toute la conversation lors de ses propres exécutions",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": ["Ignorée ", ["count"], " fois"], "other": ["Ignorée ", ["count"], " fois"] }
+    ]
+  ]
 }

@@ -14,7 +14,7 @@ import type {
   ThreadId,
   ScheduledTask,
 } from "@t3tools/contracts";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   DownloadIcon,
   EllipsisIcon,
@@ -590,7 +590,11 @@ function BotActivitySection({ entry }: { readonly entry: EnvironmentBot }) {
         <ActivityRow
           key={run.id}
           run={run}
-          timestamp={formatShortTimestamp(run.startedAt, timestampFormat)}
+          timestamp={
+            run.skipCount !== undefined && run.finishedAt !== null
+              ? `${formatShortTimestamp(run.startedAt, timestampFormat)} - ${formatShortTimestamp(run.finishedAt, timestampFormat)}`
+              : formatShortTimestamp(run.startedAt, timestampFormat)
+          }
         />
       ))}
     </ul>
@@ -621,7 +625,12 @@ function ActivityRow({
     acted: gt({ context: "something a bot did to a session it manages" })`Session`,
     stayed_quiet: gt({ context: "bot run outcome" })`Stayed quiet`,
     failed: gt({ context: "bot run outcome" })`Failed`,
-    skipped: gt({ context: "bot run outcome" })`Skipped`,
+    skipped:
+      run.skipCount === undefined
+        ? gt({ context: "bot run outcome" })`Skipped`
+        : gt({
+            context: "bot run outcome",
+          })`${plural({ count: run.skipCount }, { one: part`Skipped ${{ count: run.skipCount }} time`, other: part`Skipped ${{ count: run.skipCount }} times` })}`,
   }[run.outcome];
   return (
     <li className="text-xs">

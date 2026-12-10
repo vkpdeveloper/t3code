@@ -14178,5 +14178,12 @@
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Aparência ", ["mode"]],
   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "4c0d67106e19f867": "Lembrar a conversa inteira nas próprias execuções"
+  "4c0d67106e19f867": "Lembrar a conversa inteira nas próprias execuções",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": ["Pulada ", ["count"], " vez"], "other": ["Pulada ", ["count"], " vezes"] }
+    ]
+  ]
 }

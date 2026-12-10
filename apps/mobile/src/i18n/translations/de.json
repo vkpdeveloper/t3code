@@ -14234,5 +14234,12 @@
   "24acaf6376f08666": ["Design ", ["theme"]],
   "fc81bc22e1922b68": ["Darstellung ", ["mode"]],
   "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "4c0d67106e19f867": "Bei eigenen Läufen das ganze Gespräch behalten"
+  "4c0d67106e19f867": "Bei eigenen Läufen das ganze Gespräch behalten",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Mal übersprungen"], "other": [["count"], " Mal übersprungen"] }
+    ]
+  ]
 }

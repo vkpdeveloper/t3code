@@ -23516,5 +23516,12 @@
   "6c9f378878c7f510": "Neu starten",
   "ae8b9faad5345a68": [["name"], " neu starten?"],
   "518684dfb5fba43e": "Speicher und Prozesse",
-  "82f1073b8018be9c": "Bei eigenen Läufen das ganze Gespräch behalten"
+  "82f1073b8018be9c": "Bei eigenen Läufen das ganze Gespräch behalten",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Mal übersprungen"], "other": [["count"], " Mal übersprungen"] }
+    ]
+  ]
 }

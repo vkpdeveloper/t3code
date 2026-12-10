@@ -23436,5 +23436,12 @@
   "6c9f378878c7f510": "Reiniciar",
   "ae8b9faad5345a68": ["¿Reiniciar ", ["name"], "?"],
   "518684dfb5fba43e": "Almacenamiento y procesos",
-  "82f1073b8018be9c": "Recordar toda la conversación en sus propias ejecuciones"
+  "82f1073b8018be9c": "Recordar toda la conversación en sus propias ejecuciones",
+  "c974a0d760f95bcc": [
+    [
+      "count",
+      "plural",
+      { "one": ["Omitida ", ["count"], " vez"], "other": ["Omitida ", ["count"], " veces"] }
+    ]
+  ]
 }

@@ -7,6 +7,7 @@ import {
   ForwardCompatibleArray,
   IsoDateTime,
   NonNegativeInt,
+  PositiveInt,
   ProjectId,
   RunId,
   ScheduledTaskId,
@@ -240,6 +241,11 @@ export const BotActivityEntry = Schema.Struct({
   runId: Schema.NullOr(RunId),
   scheduledTaskId: Schema.NullOr(ScheduledTaskId),
   fromBotId: Schema.NullOr(BotId),
+  /**
+   * The same skip repeated with nothing run between: how many, from `startedAt` to `finishedAt`.
+   * Absent for a single entry.
+   */
+  skipCount: Schema.optional(PositiveInt),
 });
 export type BotActivityEntry = typeof BotActivityEntry.Type;
 
