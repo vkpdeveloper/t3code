@@ -58,21 +58,36 @@ const blank = (width: number, height: number): RgbaImage => ({
   data: new Uint8Array(width * height * 4),
 });
 
+const clampByte = (value: number) => Math.min(255, Math.max(0, Math.round(value)));
+
+// How far an edge pixel looks for the opaque colour it was blended from.
+const FOREGROUND_RADIUS = 4;
+// Below this distance from magenta a foreground colour cannot tell blend from subject apart.
+const MIN_FOREGROUND_CONTRAST = 64;
+// How much more magenta than its neighbour an edge pixel may stay, for a pink nose on the rim.
+const SPILL_MARGIN = 16;
+
+const magentaDistanceSquared = (data: Uint8Array, offset: number) => {
+  const dr = MAGENTA[0] - data[offset]!;
+  const dg = data[offset + 1]! - MAGENTA[1];
+  const db = MAGENTA[2] - data[offset + 2]!;
+  return dr * dr + dg * dg + db * db;
+};
+
+/** Green minus the mean of red and blue: magenta lowers it, over-removing magenta raises it. */
+const greenExcess = (r: number, g: number, b: number) => g - (r + b) / 2;
+
 /**
- * Keys the flat magenta background out to transparency. Edge pixels are treated as a blend of
- * the subject and magenta: their alpha is the smallest one that explains the blend, and the
- * magenta is removed from their colour, so no pink fringe is left. Interior pinks stay opaque
- * because only pixels next to the background are unmixed.
+ * Keys the flat magenta background out. An edge pixel is a blend of magenta and the opaque colour
+ * next to it: alpha is how far along that blend it sits, and its magenta share becomes that
+ * colour (unmixing toward channel extremes turns mid-tone fur green). Only pixels next to the
+ * background are unmixed, so interior pinks stay opaque.
  */
 export const keyMagenta = (image: RgbaImage): RgbaImage => {
   const { width, height, data } = image;
   const background = new Uint8Array(width * height);
   for (let index = 0; index < width * height; index += 1) {
-    const offset = index * 4;
-    const dr = MAGENTA[0] - data[offset]!;
-    const dg = data[offset + 1]! - MAGENTA[1];
-    const db = MAGENTA[2] - data[offset + 2]!;
-    if (dr * dr + dg * dg + db * db < BACKGROUND_DISTANCE * BACKGROUND_DISTANCE) {
+    if (magentaDistanceSquared(data, index * 4) < BACKGROUND_DISTANCE * BACKGROUND_DISTANCE) {
       background[index] = 1;
     }
   }
@@ -87,6 +102,51 @@ export const keyMagenta = (image: RgbaImage): RgbaImage => {
     }
     return false;
   };
+  const edge = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (background[y * width + x] === 0 && nearBackground(x, y)) edge[y * width + x] = 1;
+    }
+  }
+  /**
+   * The mean opaque colour around an edge pixel; a thin tail or whisker has no opaque interior,
+   * so it falls back to the nearby pixel least like magenta.
+   */
+  const foreground = (x: number, y: number): readonly [number, number, number] => {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let count = 0;
+    let farthest = (y * width + x) * 4;
+    let farthestDistance = -1;
+    for (let row = Math.max(0, y - FOREGROUND_RADIUS); row <= y + FOREGROUND_RADIUS; row += 1) {
+      if (row >= height) break;
+      for (
+        let column = Math.max(0, x - FOREGROUND_RADIUS);
+        column <= Math.min(width - 1, x + FOREGROUND_RADIUS);
+        column += 1
+      ) {
+        const index = row * width + column;
+        if (background[index] === 1) continue;
+        const offset = index * 4;
+        if (edge[index] === 0) {
+          r += data[offset]!;
+          g += data[offset + 1]!;
+          b += data[offset + 2]!;
+          count += 1;
+        } else if (count === 0) {
+          const distance = magentaDistanceSquared(data, offset);
+          if (distance > farthestDistance) {
+            farthestDistance = distance;
+            farthest = offset;
+          }
+        }
+      }
+    }
+    return count > 0
+      ? [r / count, g / count, b / count]
+      : [data[farthest]!, data[farthest + 1]!, data[farthest + 2]!];
+  };
   const out = new Uint8Array(data.length);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -96,19 +156,36 @@ export const keyMagenta = (image: RgbaImage): RgbaImage => {
       const r = data[offset]!;
       const g = data[offset + 1]!;
       const b = data[offset + 2]!;
-      const sourceAlpha = data[offset + 3]! / 255;
-      if (!nearBackground(x, y)) {
+      if (edge[index] === 0) {
         out.set([r, g, b, data[offset + 3]!], offset);
         continue;
       }
-      const alpha = Math.min(1, Math.max(g / 255, 1 - r / 255, 1 - b / 255));
+      const [fr, fg, fb] = foreground(x, y);
+      // The smallest alpha any blend with magenta allows; a dark outline is at least this opaque.
+      const minimum = Math.max(g / 255, 1 - r / 255, 1 - b / 255);
+      const kr = fr - MAGENTA[0];
+      const kg = fg - MAGENTA[1];
+      const kb = fb - MAGENTA[2];
+      const contrast = kr * kr + kg * kg + kb * kb;
+      const along =
+        contrast < MIN_FOREGROUND_CONTRAST * MIN_FOREGROUND_CONTRAST
+          ? 0
+          : ((r - MAGENTA[0]) * kr + (g - MAGENTA[1]) * kg + (b - MAGENTA[2]) * kb) / contrast;
+      const alpha = Math.min(1, Math.max(minimum, along));
+      const sourceAlpha = data[offset + 3]! / 255;
       if (alpha * sourceAlpha < 0.04) continue;
-      const unmix = (value: number, key: number) =>
-        Math.round(Math.min(255, Math.max(0, (value - (1 - alpha) * key) / alpha)));
-      out[offset] = unmix(r, MAGENTA[0]);
-      out[offset + 1] = unmix(g, MAGENTA[1]);
-      out[offset + 2] = unmix(b, MAGENTA[2]);
-      out[offset + 3] = Math.round(alpha * sourceAlpha * 255);
+      const red = clampByte(r + (1 - alpha) * kr);
+      const blue = clampByte(b + (1 - alpha) * kb);
+      // Despill: an edge pixel keeps the green-magenta balance of the colour next to it, within a
+      // margin, so neither leftover magenta nor an over-correction to green tints the rim.
+      const balance = greenExcess(fr, fg, fb);
+      const green = clampByte(
+        Math.min(
+          Math.max(g + (1 - alpha) * kg, (red + blue) / 2 + balance - SPILL_MARGIN),
+          (red + blue) / 2 + Math.max(greenExcess(r, g, b), balance),
+        ),
+      );
+      out.set([red, green, blue, Math.round(alpha * sourceAlpha * 255)], offset);
     }
   }
   return { width, height, data: out };
@@ -198,8 +275,6 @@ const lanczosTaps = (
     return taps.map(([source, weight]) => [source, weight / total] as const);
   });
 };
-
-const clampByte = (value: number) => Math.min(255, Math.max(0, Math.round(value)));
 
 /**
  * Lanczos-3 resample of `region` of `image` to `width` x `height`, in premultiplied alpha so

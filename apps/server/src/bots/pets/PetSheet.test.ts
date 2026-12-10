@@ -57,14 +57,16 @@ const lowestOpaqueRow = (frame: RgbaImage) => {
 };
 
 describe("PetSheet", () => {
-  it("keys magenta out with a soft edge that keeps no pink fringe", () => {
-    // A white square with a half-blended ring on magenta, and a pink patch well inside it.
+  it("keys magenta out with a soft edge in the colour of the fur next to it", () => {
+    // Brown fur with a half-blended ring on magenta, and a pink spot well inside it. Unmixing
+    // toward channel extremes turned this ring yellow-green.
+    const fur: Rgb = [200, 150, 110];
     const keyed = keyMagenta(
       image(13, 13, (x, y) => {
         const ring = Math.max(Math.abs(x - 6), Math.abs(y - 6));
-        if (ring <= 1) return [230, 150, 180];
-        if (ring <= 4) return [255, 255, 255];
-        if (ring === 5) return [255, 128, 255];
+        if (ring === 0) return [230, 150, 180];
+        if (ring <= 4) return fur;
+        if (ring === 5) return [228, 75, 183];
         return MAGENTA;
       }),
     );
@@ -72,7 +74,11 @@ describe("PetSheet", () => {
     const [r, g, b, alpha] = pixel(keyed, 6, 1);
     expect(alpha).toBeGreaterThan(120);
     expect(alpha).toBeLessThan(136);
-    expect(Math.min(r!, g!, b!)).toBeGreaterThanOrEqual(250);
+    expect([r, g, b].map((value, index) => Math.abs(value! - fur[index]!) <= 4)).toEqual([
+      true,
+      true,
+      true,
+    ]);
     expect(pixel(keyed, 6, 6)).toEqual([230, 150, 180, 255]);
   });
 
