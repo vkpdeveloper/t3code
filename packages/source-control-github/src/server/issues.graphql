@@ -88,6 +88,8 @@ fragment IssueDetailFields on Issue {
       }
       body
       createdAt
+      lastEditedAt
+      viewerCanUpdate
       url
       ...Reactions
     }
@@ -267,6 +269,8 @@ query IssueComments($owner: String!, $name: String!, $number: Int!, $cursor: Str
           }
           body
           createdAt
+          lastEditedAt
+          viewerCanUpdate
           url
           ...Reactions
         }
@@ -514,6 +518,18 @@ query IssueStatuses($owner: String!, $name: String!, $number: Int!) {
         ...PlanningStatusFields
       }
     }
+  }
+}
+
+mutation EditIssueComment($id: ID!, $body: String!) {
+  updateIssueComment(input: { id: $id, body: $body }) {
+    clientMutationId
+  }
+}
+
+mutation RemoveIssueComment($id: ID!) {
+  deleteIssueComment(input: { id: $id }) {
+    clientMutationId
   }
 }
 

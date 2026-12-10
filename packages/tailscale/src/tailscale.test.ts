@@ -14,6 +14,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 
 import {
+  parseTailscalePeerPath,
   ensureTailscaleServe,
   manageTailscaleServe,
   parseTailscaleServeRootHolders,
@@ -485,6 +486,31 @@ describe("tailscale", () => {
       yield* Fiber.join(fiber);
       assert.equal(state.currentRoot, "http://127.0.0.1:3773");
       yield* Scope.close(scope, Exit.void);
+    }),
+  );
+
+  it.effect("finds the peer an SSH host names and whether it is relayed", () =>
+    Effect.gen(function* () {
+      const status = JSON.stringify({
+        Peer: {
+          a: {
+            HostName: "dell",
+            DNSName: "dell.tail1.ts.net.",
+            CurAddr: "lan:41641",
+            Relay: "bom",
+          },
+          b: { HostName: "Office Mac", DNSName: "macair.tail1.ts.net.", CurAddr: "", Relay: "fra" },
+        },
+      });
+      assert.deepStrictEqual(yield* parseTailscalePeerPath(status, "dell"), {
+        direct: true,
+        relay: null,
+      });
+      assert.deepStrictEqual(yield* parseTailscalePeerPath(status, "macair.tail1.ts.net"), {
+        direct: false,
+        relay: "fra",
+      });
+      assert.isNull(yield* parseTailscalePeerPath(status, "erp"));
     }),
   );
 });

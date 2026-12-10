@@ -28,6 +28,7 @@ import { draftSendGroup } from "../../lib/draftThreadGroup";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
+import { draftIssueLink, linkStartedThreadIssue } from "../issue/pendingThreadIssueLinks";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   boundAttachmentIds,
@@ -123,6 +124,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     readonly draftChangedDuringPreparation: () => boolean;
   }) => {
     const { attachments: attachmentsSnapshot } = sendSnapshot;
+    const issueLink = draftIssueLink(draftId);
     const failedSelections: ModelSelection[] = [];
     let clearedDraft = false;
     let releasedComposer = false;
@@ -226,8 +228,12 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                 params: buildThreadRouteParams(scopeThreadRef(environmentId, threadId)),
               }),
           });
-          if (started) startedCount += 1;
-          else failedSelections.push(target.selection);
+          if (started === null) {
+            failedSelections.push(target.selection);
+            return;
+          }
+          startedCount += 1;
+          if (issueLink) linkStartedThreadIssue(environmentId, started, issueLink);
         }),
       );
       sendInFlightRef.current = false;

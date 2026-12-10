@@ -361,6 +361,64 @@ export const readTailscaleExitNode = readTailscaleOutput("status", ["status", "-
   Effect.flatMap(parseTailscaleExitNode),
 );
 
+const TailscalePeersJson = Schema.Struct({
+  Peer: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        HostName: Schema.optional(Schema.Unknown),
+        DNSName: Schema.optional(Schema.Unknown),
+        TailscaleIPs: Schema.optional(Schema.Unknown),
+        CurAddr: Schema.optional(Schema.Unknown),
+        Relay: Schema.optional(Schema.Unknown),
+      }),
+    ),
+  ),
+});
+
+const decodeTailscalePeersJson = Schema.decodeEffect(Schema.fromJsonString(TailscalePeersJson));
+
+export interface TailscalePeerPath {
+  /** Packets go straight to the peer rather than through a DERP relay. */
+  readonly direct: boolean;
+  /** The DERP region relaying traffic, when not direct. */
+  readonly relay: string | null;
+}
+
+/** How this node reaches the peer that `host` (a MagicDNS name, machine name or tailnet IP) names. */
+export const parseTailscalePeerPath = (
+  rawStatusJson: string,
+  host: string,
+): Effect.Effect<TailscalePeerPath | null, TailscaleStatusParseError> =>
+  decodeTailscalePeersJson(rawStatusJson).pipe(
+    Effect.mapError((cause) => new TailscaleStatusParseError({ cause })),
+    Effect.map((parsed) => {
+      const wanted = host.trim().toLowerCase().replace(/\.$/, "");
+      const peer = Object.values(parsed.Peer ?? {}).find((candidate) => {
+        const dnsName =
+          typeof candidate.DNSName === "string"
+            ? candidate.DNSName.toLowerCase().replace(/\.$/, "")
+            : "";
+        const names = [
+          dnsName,
+          dnsName.split(".")[0] ?? "",
+          typeof candidate.HostName === "string" ? candidate.HostName.toLowerCase() : "",
+          ...(Array.isArray(candidate.TailscaleIPs) ? candidate.TailscaleIPs : []),
+        ];
+        return wanted !== "" && names.includes(wanted);
+      });
+      if (peer === undefined) return null;
+      const direct = typeof peer.CurAddr === "string" && peer.CurAddr !== "";
+      const relay = typeof peer.Relay === "string" && peer.Relay !== "" ? peer.Relay : null;
+      return { direct, relay: direct ? null : relay };
+    }),
+  );
+
+export const readTailscalePeerPath = (host: string) =>
+  readTailscaleOutput("status", ["status", "--json"]).pipe(
+    Effect.flatMap((raw) => parseTailscalePeerPath(raw, host)),
+  );
+
 const TailscalePrefsJson = Schema.Struct({
   RunSSH: Schema.optional(Schema.Unknown),
   WantRunning: Schema.optional(Schema.Unknown),

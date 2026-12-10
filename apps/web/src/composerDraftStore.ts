@@ -25,6 +25,8 @@ import {
   RuntimeMode,
   ThreadContextRecord,
   ThreadGroup,
+  ThreadIssueKey,
+  TrimmedNonEmptyString,
   EnvironmentContextRecord,
   type ServerProvider,
   type ScopedProjectRef,
@@ -404,6 +406,16 @@ type LegacyPersistedComposerDraftStoreState = PersistedComposerDraftStoreState &
   LegacyStickyModelFields &
   LegacyV2StoreFields;
 
+/** The issue a draft was opened from; its thread links it once the first send starts it. */
+export const DraftIssueLink = Schema.Struct({
+  ...ThreadIssueKey.fields,
+  projectId: ProjectId,
+  url: TrimmedNonEmptyString,
+  displayKey: TrimmedNonEmptyString,
+  title: TrimmedNonEmptyString,
+});
+export type DraftIssueLink = typeof DraftIssueLink.Type;
+
 const PersistedDraftThreadState = Schema.Struct({
   threadId: ThreadId,
   environmentId: Schema.String,
@@ -424,6 +436,7 @@ const PersistedDraftThreadState = Schema.Struct({
   ),
   worktreeRepositories: Schema.optionalKey(Schema.Array(Schema.String)),
   group: Schema.optionalKey(ThreadGroup),
+  issueLink: Schema.optionalKey(DraftIssueLink),
   promotedTo: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -534,6 +547,8 @@ export interface DraftSessionState {
    * own draft for the project: it is never the one an ordinary New thread opens.
    */
   group?: ThreadGroup;
+  /** Stays with its environment: the issue is read through one of that environment's projects. */
+  issueLink?: DraftIssueLink;
   promotedTo?: ScopedThreadRef | null;
 }
 
@@ -649,6 +664,7 @@ interface ComposerDraftStoreState {
       loadBalancedEnvironmentId?: EnvironmentId | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
       worktreeRepositories?: ReadonlyArray<string> | null;
+      issueLink?: DraftIssueLink | null;
     },
   ) => void;
   clearProjectDraftThreadId: (projectRef: ScopedProjectRef) => void;
@@ -1833,6 +1849,9 @@ function createDraftThreadState(
       ? { worktreeRepositories: existingThread.worktreeRepositories }
       : {}),
     ...(group ? { group } : {}),
+    ...(existingThread?.issueLink && existingThread.environmentId === projectRef.environmentId
+      ? { issueLink: existingThread.issueLink }
+      : {}),
     promotedTo: null,
   };
 }
@@ -1898,6 +1917,8 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
     left.group?.id === right.group?.id &&
     left.group?.name === right.group?.name &&
+    left.issueLink?.url === right.issueLink?.url &&
+    left.issueLink?.projectId === right.issueLink?.projectId &&
     scopedThreadRefsEqual(left.promotedTo, right.promotedTo)
   );
 }
@@ -1947,6 +1968,8 @@ function normalizePersistedCheckoutPullRequest(value: unknown): DraftCheckoutPul
     ? { url, branch }
     : null;
 }
+
+const decodePersistedIssueLink = Schema.decodeUnknownOption(DraftIssueLink);
 
 function normalizePersistedDraftThreads(
   rawDraftThreadsByThreadId: unknown,
@@ -2013,6 +2036,9 @@ function normalizePersistedDraftThreads(
       const checkoutPullRequest = normalizePersistedCheckoutPullRequest(
         candidateDraftThread.checkoutPullRequest,
       );
+      const issueLink = Option.getOrUndefined(
+        decodePersistedIssueLink(candidateDraftThread.issueLink),
+      );
       const promotedToCandidate = candidateDraftThread.promotedTo;
       const promotedToRecord =
         promotedToCandidate && typeof promotedToCandidate === "object"
@@ -2072,6 +2098,7 @@ function normalizePersistedDraftThreads(
             ? { loadBalancedEnvironmentId: null }
             : {}),
         ...(checkoutPullRequest ? { checkoutPullRequest } : {}),
+        ...(issueLink ? { issueLink } : {}),
         ...(Array.isArray(candidateDraftThread.worktreeRepositories)
           ? {
               worktreeRepositories: candidateDraftThread.worktreeRepositories.filter(
@@ -2871,6 +2898,7 @@ function toHydratedDraftThreadState(
       ? { worktreeRepositories: persistedDraftThread.worktreeRepositories }
       : {}),
     ...(persistedDraftThread.group ? { group: persistedDraftThread.group } : {}),
+    ...(persistedDraftThread.issueLink ? { issueLink: persistedDraftThread.issueLink } : {}),
     promotedTo: persistedDraftThread.promotedTo
       ? scopeThreadRef(
           persistedDraftThread.promotedTo.environmentId as EnvironmentId,
@@ -3142,6 +3170,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   ? undefined
                   : existing.worktreeRepositories
                 : (options.worktreeRepositories ?? undefined);
+            const issueLink =
+              options.issueLink === undefined
+                ? nextProjectRef.environmentId === existing.environmentId
+                  ? existing.issueLink
+                  : undefined
+                : (options.issueLink ?? undefined);
             const nextDraftThread: DraftThreadState = {
               threadId: existing.threadId,
               environmentId: nextProjectRef.environmentId,
@@ -3171,6 +3205,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ...(checkoutPullRequest ? { checkoutPullRequest } : {}),
               ...(worktreeRepositories ? { worktreeRepositories } : {}),
               ...(existing.group ? { group: existing.group } : {}),
+              ...(issueLink ? { issueLink } : {}),
               promotedTo: existing.promotedTo ?? null,
             };
             const isUnchanged =
@@ -3195,6 +3230,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 nextDraftThread.worktreeRepositories,
                 existing.worktreeRepositories,
               ) &&
+              nextDraftThread.issueLink === existing.issueLink &&
               scopedThreadRefsEqual(nextDraftThread.promotedTo, existing.promotedTo);
             if (isUnchanged) {
               return state;

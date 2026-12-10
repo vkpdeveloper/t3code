@@ -1,4 +1,5 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import type { IssueComment } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 
@@ -7,11 +8,21 @@ import { Button } from "../../components/ui/Button";
 import { issueEnvironment, refreshIssueLists } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { PullRequestCompletionSuggestions } from "../pull-requests/PullRequestCompletionSuggestions";
 import { PullRequestSheetContent } from "../pull-requests/PullRequestSheetContent";
+import { usePullRequestCompletions } from "../pull-requests/usePullRequestCompletions";
 import { issueTarget, type IssueParams } from "./issueParams";
 import { issueCommandError, useIssueAccess } from "./issuePresentation";
 
-type IssueEditParams = IssueParams & { readonly field: "title" | "body" };
+export type IssueEditParams = IssueParams &
+  (
+    | { readonly field: "title" | "body" }
+    | {
+        readonly field: "comment";
+        /** Carried along because a comment loaded page by page is not in the cached detail. */
+        readonly comment: Pick<IssueComment, "id" | "body">;
+      }
+  );
 
 export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
   const params = route.params;
@@ -22,26 +33,48 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
   const detail = detailQuery.data;
   const access = useIssueAccess(params, detail);
   const update = useAtomCommand(issueEnvironment.update, { reportFailure: false });
+  const updateComment = useAtomCommand(issueEnvironment.updateComment, { reportFailure: false });
   const isTitle = params.field === "title";
-  const original = detail ? (isTitle ? detail.title : detail.body) : null;
+  const isComment = params.field === "comment";
+  const original =
+    params.field === "comment"
+      ? params.comment.body
+      : detail
+        ? isTitle
+          ? detail.title
+          : detail.body
+        : null;
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? original ?? "";
+  const completions = usePullRequestCompletions({
+    environmentId: params.environmentId,
+    projectId: params.projectId,
+    value,
+    onChangeValue: setDraft,
+    support: !isTitle && detail?.capabilities.mentions === true ? { mentions: true } : null,
+    issue: target.input,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
-  const allowed = access?.edit === true;
+  const allowed = isComment ? access?.comment === true : access?.edit === true;
   const unchanged = draft === null || draft === original;
-  const invalid = isTitle && value.trim().length === 0;
+  const invalid = (isTitle || isComment) && value.trim().length === 0;
   const save = async () => {
     if (!allowed || unchanged || invalid || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
     const failure = issueCommandError(
-      await update({
-        ...target,
-        input: { ...target.input, ...(isTitle ? { title: value.trim() } : { body: value }) },
-      }),
+      params.field === "comment"
+        ? await updateComment({
+            ...target,
+            input: { ...target.input, commentId: params.comment.id, body: value },
+          })
+        : await update({
+            ...target,
+            input: { ...target.input, ...(isTitle ? { title: value.trim() } : { body: value }) },
+          }),
     );
     inFlight.current = false;
     setBusy(false);
@@ -55,7 +88,7 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
   return (
     <PullRequestSheetContent
       busy={busy}
-      title={isTitle ? gt`Edit title` : gt`Edit description`}
+      title={isTitle ? gt`Edit title` : isComment ? gt`Edit comment` : gt`Edit description`}
       subtitle={`${detail?.displayKey ?? params.issueKey} · ${params.scope}`}
       footer={
         <Button
@@ -68,11 +101,21 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
         />
       }
     >
+      <PullRequestCompletionSuggestions completions={completions} />
       <TextInput
         multiline={!isTitle}
+        selection={completions.selection}
+        onSelectionChange={completions.onSelectionChange}
+        onBlur={completions.onBlur}
         editable={!busy && original !== null}
         autoFocus
-        accessibilityLabel={isTitle ? gt`Issue title` : gt`Issue description`}
+        accessibilityLabel={
+          isTitle
+            ? gt`Issue title`
+            : isComment
+              ? gt({ context: "noun, field label" })`Comment`
+              : gt`Issue description`
+        }
         placeholder={isTitle ? gt({ context: "issue title field" })`Title` : gt`Write in Markdown…`}
         placeholderTextColorClassName="accent-foreground-muted"
         maxLength={isTitle ? 1024 : 65536}
@@ -89,7 +132,8 @@ export function IssueEditScreen({ route }: StaticScreenProps<IssueEditParams>) {
       />
       {detail && !allowed ? (
         <Text className="text-xs text-foreground-muted">
-          {access?.blocked ?? gt`You can't edit this issue.`}
+          {access?.blocked ??
+            (isComment ? gt`You can't edit this comment.` : gt`You can't edit this issue.`)}
         </Text>
       ) : null}
       {error || detailQuery.error ? (

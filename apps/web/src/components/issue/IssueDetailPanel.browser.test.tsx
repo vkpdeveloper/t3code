@@ -104,6 +104,37 @@ vi.mock(import("~/state/issues"), async (original) => {
       url: "https://example.atlassian.net/browse/SUP-13",
     }),
   );
+  const author = (login: string) => ({ login, name: null, avatarUrl: null });
+  const threadedAtom = Atom.make(
+    AsyncResult.success({
+      ...serviceDeskDetail,
+      tracker: "plane",
+      scope: "APP",
+      key: "APP-1",
+      displayKey: "APP-1",
+      url: "https://plane.example/app/APP-1",
+      commentAudiences: false,
+      capabilities: { ...serviceDeskDetail.capabilities, commentReplies: true, mentions: true },
+      commentCount: 2,
+      comments: [
+        {
+          id: "c1",
+          author: author("bob"),
+          body: "Can someone check the logs?",
+          createdAt: "2026-01-02T00:00:00.000Z",
+          url: null,
+        },
+        {
+          id: "c2",
+          author: author("alice"),
+          body: "Checked, it was a timeout.",
+          createdAt: "2026-01-03T00:00:00.000Z",
+          url: null,
+          parentId: "c1",
+        },
+      ],
+    }),
+  );
   const candidatesAtom = Atom.make(
     AsyncResult.success({
       labels: [
@@ -127,7 +158,9 @@ vi.mock(import("~/state/issues"), async (original) => {
           ? serviceDeskAtom
           : input.key === "SUP-13"
             ? otherIssueAtom
-            : detailAtom) as never,
+            : input.key === "APP-1"
+              ? threadedAtom
+              : detailAtom) as never,
       candidates: (() => candidatesAtom) as never,
       comment: { ...actual.issueEnvironment.comment, permissionAtom: () => allowed },
     },
@@ -236,6 +269,45 @@ describe("IssueDetailPanel", () => {
     await expect.element(internal).toBeInTheDocument();
     expect(state.comment).toHaveBeenLastCalledWith(
       expect.objectContaining({ input: expect.objectContaining({ body, audience: "public" }) }),
+    );
+  });
+
+  it("nests a reply under its comment and answers that comment with a mention", async () => {
+    state.comment.mockClear();
+    await using screen = await render(
+      <IssueDetailPanel
+        environmentId={EnvironmentId.make("reply-env")}
+        reference={{ ...reference, tracker: "plane" as never, scope: "APP", key: "APP-1" }}
+      />,
+    );
+    const parent = screen.getByText("Can someone check the logs?");
+    const reply = screen.getByText("Checked, it was a timeout.");
+    await expect.element(reply).toBeInTheDocument();
+    expect(reply.element().closest("article")).toBe(parent.element().closest("article"));
+    // Replies go one level deep, so only the top-level comment offers Reply.
+    await expect
+      .element(screen.getByRole("button", { name: "Reply", exact: true }))
+      .toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reply", exact: true }).elements()).toHaveLength(1);
+
+    await screen.getByRole("button", { name: "Reply", exact: true }).click();
+    const field = screen.getByRole("combobox", { name: "Write a reply" });
+    await expect.element(field).toHaveFocus();
+    await userEvent.type(field, "@ali");
+    await page.getByRole("option", { name: "alice" }).click();
+    await userEvent.type(field, "can you share the trace?");
+    await screen.getByRole("button", { name: "Comment", exact: true }).click();
+
+    await expect
+      .element(screen.getByRole("combobox", { name: "Add a comment" }))
+      .toBeInTheDocument();
+    expect(state.comment).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          parentId: "c1",
+          body: expect.stringMatching(/^@alice\s+can you share the trace\?$/),
+        }),
+      }),
     );
   });
 });

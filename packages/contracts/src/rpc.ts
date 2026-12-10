@@ -220,7 +220,9 @@ import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance
 import {
   IssueCandidates,
   IssueCandidatesInput,
+  IssueCommentDeleteInput,
   IssueCommentInput,
+  IssueCommentUpdateInput,
   IssueCommentsPage,
   IssueCommentsPageInput,
   IssueCreateInput,
@@ -373,6 +375,15 @@ import {
   PreviewAdjustInput,
   PreviewSessionSnapshot,
 } from "./preview.ts";
+import { MachineHostConfig } from "./machineHosts.ts";
+import {
+  MachineAgentError,
+  MachinesActionInput,
+  MachinesAddInput,
+  MachinesRefreshInput,
+  MachinesRemoveInput,
+  MachinesStreamEvent,
+} from "./machineAgent.ts";
 import {
   DeviceActionInput,
   DeviceCloseInput,
@@ -652,6 +663,11 @@ export const WS_METHODS = {
   deviceDetail: "device.detail",
   deviceAction: "device.action",
 
+  machinesAdd: "machines.add",
+  machinesRemove: "machines.remove",
+  machinesRefresh: "machines.refresh",
+  machinesAction: "machines.action",
+
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
   serverGetNpmRelease: "server.getNpmRelease",
@@ -798,6 +814,8 @@ export const WS_METHODS = {
   issuesCandidates: "issues.candidates",
   issuesCreate: "issues.create",
   issuesComment: "issues.comment",
+  issuesUpdateComment: "issues.updateComment",
+  issuesDeleteComment: "issues.deleteComment",
   issuesUpdate: "issues.update",
   issuesSetState: "issues.setState",
   issuesReact: "issues.react",
@@ -830,6 +848,7 @@ export const WS_METHODS = {
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
+  subscribeMachines: "subscribeMachines",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
@@ -1668,6 +1687,18 @@ const WsIssuesCommentRpc = Rpc.make(WS_METHODS.issuesComment, {
   error: IssueRpcError,
 });
 
+const WsIssuesUpdateCommentRpc = Rpc.make(WS_METHODS.issuesUpdateComment, {
+  payload: IssueCommentUpdateInput,
+  success: Schema.Void,
+  error: IssueRpcError,
+});
+
+const WsIssuesDeleteCommentRpc = Rpc.make(WS_METHODS.issuesDeleteComment, {
+  payload: IssueCommentDeleteInput,
+  success: Schema.Void,
+  error: IssueRpcError,
+});
+
 const WsIssuesUpdateRpc = Rpc.make(WS_METHODS.issuesUpdate, {
   payload: IssueUpdateInput,
   success: Schema.Void,
@@ -2339,6 +2370,34 @@ const WsDeviceActionRpc = Rpc.make(WS_METHODS.deviceAction, {
   error: Schema.Union([DeviceError, EnvironmentAuthorizationError]),
 });
 
+const WsSubscribeMachinesRpc = Rpc.make(WS_METHODS.subscribeMachines, {
+  payload: Schema.Struct({}),
+  success: MachinesStreamEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsMachinesAddRpc = Rpc.make(WS_METHODS.machinesAdd, {
+  payload: MachinesAddInput,
+  success: MachineHostConfig,
+  error: Schema.Union([MachineAgentError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesRemoveRpc = Rpc.make(WS_METHODS.machinesRemove, {
+  payload: MachinesRemoveInput,
+  error: Schema.Union([MachineAgentError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesRefreshRpc = Rpc.make(WS_METHODS.machinesRefresh, {
+  payload: MachinesRefreshInput,
+  error: Schema.Union([MachineAgentError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesActionRpc = Rpc.make(WS_METHODS.machinesAction, {
+  payload: MachinesActionInput,
+  error: Schema.Union([MachineAgentError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   payload: Schema.Struct({}),
   success: DeviceServiceState,
@@ -2833,6 +2892,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssuesLinkedThreadsRpc,
   WsIssuesCreateRpc,
   WsIssuesCommentRpc,
+  WsIssuesUpdateCommentRpc,
+  WsIssuesDeleteCommentRpc,
   WsIssuesUpdateRpc,
   WsIssuesSetStateRpc,
   WsIssuesReactRpc,
@@ -3087,6 +3148,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsDeviceDetailRpc,
   WsDeviceActionRpc,
   WsSubscribeDeviceStateRpc,
+  WsSubscribeMachinesRpc,
+  WsMachinesAddRpc,
+  WsMachinesRemoveRpc,
+  WsMachinesRefreshRpc,
+  WsMachinesActionRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,

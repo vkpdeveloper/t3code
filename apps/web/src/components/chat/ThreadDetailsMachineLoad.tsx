@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, plural, part } from "gt-react";
-import { use, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
 import { formatBytes } from "../../lib/formatBytes";
@@ -188,9 +188,11 @@ export function ThreadDetailsMachineLoad({
 export function MachineLoadRows({
   snapshot,
   pressure,
+  afterCpu,
 }: {
   readonly snapshot: HostResourcesSnapshot;
   readonly pressure: HostPressure | undefined;
+  readonly afterCpu?: ReactNode;
 }) {
   const gt = useGT();
   const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
@@ -226,6 +228,7 @@ export function MachineLoadRows({
           </span>
         }
       />
+      {afterCpu}
       <UsageRow
         label={gt({ context: "machine load row label" })`Memory`}
         fill={

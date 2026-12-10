@@ -47,6 +47,8 @@ const DETAIL_RESPONSE = JSON.stringify({
               author: { __typename: "User", login: "julius", avatarUrl: "https://avatars/julius" },
               body: "Repro attached.",
               createdAt: "2026-07-02T00:00:00Z",
+              lastEditedAt: null,
+              viewerCanUpdate: false,
               url: "https://github.com/acme/web/issues/42#issuecomment-1",
               reactionGroups: [
                 {
@@ -405,6 +407,9 @@ describe("GitHubIssueTracker", () => {
           }),
         ),
       ).toMatchObject({ operation: "setReaction", reason: "failed" });
+      expect(
+        yield* Effect.flip(api.deleteComment!({ ...target, commentId: "IC_other" })),
+      ).toMatchObject({ operation: "deleteComment", reason: "failed" });
 
       expect(writes).toEqual([
         [
