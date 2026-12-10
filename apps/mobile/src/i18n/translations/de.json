@@ -14239,7 +14239,76 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " Mal übersprungen"], "other": [["count"], " Mal übersprungen"] }
+      {
+        "one": [["count"], " Mal übersprungen"],
+        "other": [["count"], " Mal übersprungen"]
+      }
     ]
-  ]
+  ],
+  "1c3cd71fb56f3db8": "Rechner",
+  "054db5c3ef309e37": "Rechner",
+  "d6b4f0f56a05d486": "Rechner nicht gefunden",
+  "79c8b9a324da9a80": "Er wurde möglicherweise entfernt, oder seine Umgebung ist nicht verbunden.",
+  "08d6ab629f2cffa6": ["T3 Code ", ["version"]],
+  "8f5de263a926dc6d": ["Agent ", ["version"]],
+  "f477d9ba1d82bca1": ["Kernel ", ["version"]],
+  "0462710704f77d56": "System",
+  "4629f99a86521394": "Laufzeit",
+  "50f31841255def82": "Über",
+  "1e9d9759f9b22c71": "Latenz",
+  "76b9848c94b3f72c": [["milliseconds"], " ms"],
+  "f90ec78659bf0c6a": "Tailscale",
+  "f636a06002e8be68": "Direkt",
+  "9e5b9ffb9b2bcbc2": "Weitergeleitet",
+  "b0fbcc2b77f3fe55": ["Weitergeleitet über ", ["region"]],
+  "721d311884d7a61e": "Updates",
+  "8c3256af7b73b2bb": [["count"], " verfügbar"],
+  "43fcfd1dcb02d09d": "Versionen",
+  "f40ded1adf2f3f4d": "Auslastung",
+  "a249c54a2e2de3b4": "CPU",
+  "42b4fdba7b68d2d6": [["count"], " Kerne"],
+  "f8178632497d809c": [["percent"], " % von ", ["count"], " Kernen"],
+  "74e11fa4858279e7": "Arbeitsspeicher",
+  "cdadc8b42abec02c": "Auslagerung",
+  "c1e6a54d9e276a8f": [["size"], " frei von ", ["total"]],
+  "10c52f5cc632fdff": "Temperatur",
+  "cbc4d101ff58fd25": [["degrees"], " °C, bremst die CPU"],
+  "632be467bf55be64": "Akku",
+  "7ef53019ac6e7fec": [["percent"], " %, wird geladen"],
+  "c7d75b8c71771cfe": "Letzte Stunde",
+  "3a5e07e02808ac19": "Höchste CPU-Last",
+  "5007229c22d0bdbf": "Höchster Speicherbedarf",
+  "6551928718db3001": ["Cargo-Build in ", ["name"]],
+  "5bb9ed594e165123": "Cargo-Registry",
+  "846d65b7edc5677a": "Dienste",
+  "976608f077d0449e": "Container",
+  "60c7507efe7b9156": "Entwicklungsserver",
+  "7cb91642672e85c2": [["unique"], " von ", ["total"]],
+  "e4e7c77a17ee9503": "Caches",
+  "8fd19150eaa4044e": [
+    "Spitze ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " %"
+  ],
+  "385e47040650549a": [
+    "Geändert",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a6e2268bde35356f": "Rechner",
+  "9f9b3a28eac1a343": "Verbinde eine Umgebung, um deine Rechner zu sehen.",
+  "4a597557f4e2eb2c": ["CPU ", ["percent"], " %"],
+  "f5e79b4ac5f28b27": ["RAM ", ["percent"], " %"],
+  "6b1c54bfcb3a44d3": ["Läuft seit ", ["duration"]],
+  "b700919b0b439148": "Online",
+  "a0855be34702f2e9": "Rechner-Agent wird installiert…",
+  "2bf4a47937791d44": "Nicht unterstützt",
+  "e3ba80eba92900e8": ["über ", ["name"]],
+  "52f05c5e935d5a6e": "Rechner"
 }

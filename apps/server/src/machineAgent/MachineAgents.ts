@@ -113,6 +113,7 @@ const emptyCard = (entry: Entry): MachineCard => ({
   id: entry.id,
   kind: entry.kind,
   label: entry.label,
+  hostname: entry.kind === "local" ? NodeOS.hostname() : null,
   status: "connecting",
   error: null,
   agentVersion: null,
@@ -409,6 +410,7 @@ const make = Effect.gen(function* () {
               error: null,
               label:
                 entry.kind === "local" ? (hello.hostname ?? state.card.label) : state.card.label,
+              hostname: hello.hostname ?? state.card.hostname ?? null,
               agentVersion: hello.agentVersion,
               osName: hello.osName,
               kernel: hello.kernel,

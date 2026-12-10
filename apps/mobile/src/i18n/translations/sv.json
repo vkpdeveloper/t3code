@@ -14048,7 +14048,76 @@
     [
       "count",
       "plural",
-      { "one": ["Överhoppad ", ["count"], " gång"], "other": ["Överhoppad ", ["count"], " gånger"] }
+      {
+        "one": ["Överhoppad ", ["count"], " gång"],
+        "other": ["Överhoppad ", ["count"], " gånger"]
+      }
     ]
-  ]
+  ],
+  "1c3cd71fb56f3db8": "Dator",
+  "054db5c3ef309e37": "Datorer",
+  "d6b4f0f56a05d486": "Datorn hittades inte",
+  "79c8b9a324da9a80": "Den kan ha tagits bort, eller så är dess miljö inte ansluten.",
+  "08d6ab629f2cffa6": ["T3 Code ", ["version"]],
+  "8f5de263a926dc6d": ["Agent ", ["version"]],
+  "f477d9ba1d82bca1": ["Kärna ", ["version"]],
+  "0462710704f77d56": "System",
+  "4629f99a86521394": "Drifttid",
+  "50f31841255def82": "Via",
+  "1e9d9759f9b22c71": "Latens",
+  "76b9848c94b3f72c": [["milliseconds"], " ms"],
+  "f90ec78659bf0c6a": "Tailscale",
+  "f636a06002e8be68": "Direkt",
+  "9e5b9ffb9b2bcbc2": "Vidarebefordrad",
+  "b0fbcc2b77f3fe55": ["Vidarebefordrad via ", ["region"]],
+  "721d311884d7a61e": "Uppdateringar",
+  "8c3256af7b73b2bb": [["count"], " tillgängliga"],
+  "43fcfd1dcb02d09d": "Versioner",
+  "f40ded1adf2f3f4d": "Belastning",
+  "a249c54a2e2de3b4": "CPU",
+  "42b4fdba7b68d2d6": [["count"], " kärnor"],
+  "f8178632497d809c": [["percent"], " % av ", ["count"], " kärnor"],
+  "74e11fa4858279e7": "Minne",
+  "cdadc8b42abec02c": "Växlingsutrymme",
+  "c1e6a54d9e276a8f": [["size"], " ledigt av ", ["total"]],
+  "10c52f5cc632fdff": "Temperatur",
+  "cbc4d101ff58fd25": [["degrees"], " °C, CPU:n saktas ned"],
+  "632be467bf55be64": "Batteri",
+  "7ef53019ac6e7fec": [["percent"], " %, laddar"],
+  "c7d75b8c71771cfe": "Senaste timmen",
+  "3a5e07e02808ac19": "Mest CPU",
+  "5007229c22d0bdbf": "Mest minne",
+  "6551928718db3001": ["Cargo-bygge i ", ["name"]],
+  "5bb9ed594e165123": "Cargo-register",
+  "846d65b7edc5677a": "Tjänster",
+  "976608f077d0449e": "Containrar",
+  "60c7507efe7b9156": "Utvecklingsservrar",
+  "7cb91642672e85c2": [["unique"], " av ", ["total"]],
+  "e4e7c77a17ee9503": "Cacheminnen",
+  "8fd19150eaa4044e": [
+    "Topp ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " %"
+  ],
+  "385e47040650549a": [
+    "Ändrad",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a6e2268bde35356f": "Datorer",
+  "9f9b3a28eac1a343": "Anslut en miljö för att se dina datorer.",
+  "4a597557f4e2eb2c": ["CPU ", ["percent"], " %"],
+  "f5e79b4ac5f28b27": ["RAM ", ["percent"], " %"],
+  "6b1c54bfcb3a44d3": ["Igång ", ["duration"]],
+  "b700919b0b439148": "Online",
+  "a0855be34702f2e9": "Installerar datoragenten…",
+  "2bf4a47937791d44": "Stöds inte",
+  "e3ba80eba92900e8": ["via ", ["name"]],
+  "52f05c5e935d5a6e": "Datorer"
 }

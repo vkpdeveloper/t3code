@@ -18,9 +18,17 @@ export type WorkspaceTab = NavigationTab;
 export type WorkspaceSearchTab = WorkspaceTab | "settings";
 export type WorkspaceSearchMode = "resting" | "active" | "expanded";
 
+const WORKSPACE_PAGE_TABS = ["usage", "workflows", "machines"] as const;
+export type WorkspacePageTab = (typeof WORKSPACE_PAGE_TABS)[number];
+
+/** Tabs that are one page, with no search and no detail column. */
+export function isWorkspacePageTab(tab: string): tab is WorkspacePageTab {
+  return WORKSPACE_PAGE_TABS.some((page) => page === tab);
+}
+
 /** Settings, Chats, pull requests and issues pair a list with a detail column; the others are one page. */
 export function workspaceUsesColumns(tab: WorkspaceTab, settingsOpen = false) {
-  return settingsOpen || (tab !== "usage" && tab !== "workflows");
+  return settingsOpen || !isWorkspacePageTab(tab);
 }
 
 export interface WorkspaceTabState {
@@ -69,6 +77,7 @@ export function initialWorkspaceTabsState(
       issues: emptyTab(),
       workflows: emptyTab(),
       usage: emptyTab(),
+      machines: emptyTab(),
       settings: emptyTab(),
     },
   };
@@ -89,7 +98,7 @@ export function workspaceTabsReducer(
   if (action.type === "select")
     return action.tab === state.selectedTab ? state : { ...state, selectedTab: action.tab };
   const tab = action.tab ?? state.selectedTab;
-  if (tab === "usage" || tab === "workflows") return state;
+  if (isWorkspacePageTab(tab)) return state;
   const current = state.tabs[tab];
   let next: WorkspaceTabState;
   switch (action.type) {

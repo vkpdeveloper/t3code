@@ -298,6 +298,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.previewStopLocalServer]: "preview",
   [WS_METHODS.deviceConfigure]: "device",
   [WS_METHODS.subscribeMachines]: "server",
+  [WS_METHODS.subscribeLinkedMachines]: "server",
   [WS_METHODS.machinesAdd]: "server",
   [WS_METHODS.machinesRemove]: "server",
   [WS_METHODS.machinesRefresh]: "server",
