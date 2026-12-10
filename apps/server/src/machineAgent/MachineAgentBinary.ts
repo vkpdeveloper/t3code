@@ -35,7 +35,9 @@ function localTarget(
   architecture: NodeJS.Architecture,
 ): MachineAgentTarget | null {
   const system = platform === "linux" ? "Linux" : platform === "darwin" ? "Darwin" : null;
-  return system === null ? null : machineAgentTargetFromUname(`${system} ${architecture}`);
+  // Node says `x64` where `uname -m` says `x86_64`.
+  const machine = architecture === "x64" ? "x86_64" : architecture;
+  return system === null ? null : machineAgentTargetFromUname(`${system} ${machine}`);
 }
 
 export class MachineAgentBinaryNotFound extends Schema.TaggedError<MachineAgentBinaryNotFound>()(
