@@ -23451,5 +23451,6 @@
   "05f1d6ff9bb32073": "Pede que ele seja fechado. O trabalho não salvo será perdido.",
   "6c9f378878c7f510": "Reiniciar",
   "ae8b9faad5345a68": ["Reiniciar ", ["name"], "?"],
-  "518684dfb5fba43e": "Armazenamento e processos"
+  "518684dfb5fba43e": "Armazenamento e processos",
+  "82f1073b8018be9c": "Lembrar a conversa inteira nas próprias execuções"
 }

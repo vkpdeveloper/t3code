@@ -42,6 +42,7 @@ import {
   type ProviderChangeRequestWatchFingerprint,
   PullRequestProviderError,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
+import * as BotStore from "../bots/BotStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -250,6 +251,22 @@ export const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const random = yield* SecureRandom.SecureRandom;
+  // Optional: without bots, wakes continue the thread's conversation as before.
+  const bots = yield* Effect.serviceOption(BotStore.BotStore);
+  // A bot's wake runs as its unattended runs do (`unattendedRunContext`); a failed read keeps it plain.
+  const wakeContext = (threadId: ThreadId) =>
+    Option.match(bots, {
+      onNone: () => Effect.succeed({}),
+      onSome: (store) =>
+        store.findByThreadId(threadId).pipe(
+          Effect.map((bot) =>
+            bot === null || bot.rememberWholeConversation
+              ? {}
+              : { sideConversation: true as const },
+          ),
+          Effect.orElseSucceed(() => ({})),
+        ),
+    });
   const bootedAt = yield* Clock.currentTimeMillis;
   const lives = new Map<string, WatchLife>();
 
@@ -359,6 +376,7 @@ export const make = Effect.gen(function* () {
         : {
             wake: {
               ...wake,
+              ...(yield* wakeContext(target.thread.id)),
               messageId: MessageId.make(`${PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX}${uuid}`),
             },
           }),
@@ -527,6 +545,7 @@ export const make = Effect.gen(function* () {
           outcome: wake.notification.outcome,
           summary: wake.notification.summary,
         })),
+        ...(yield* wakeContext(first.target.thread.id)),
         messageId: MessageId.make(`${PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX}${uuid}`),
       },
     });

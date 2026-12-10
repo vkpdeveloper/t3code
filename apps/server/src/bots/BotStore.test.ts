@@ -34,27 +34,28 @@ const modelSelection = Schema.decodeSync(ModelSelection)({
   model: "gpt-5",
 });
 
-const insertBot = Effect.gen(function* () {
-  const store = yield* BotStore.BotStore;
-  return yield* store.insert({
-    id: BotId.make("bot-1"),
-    name: "Scout",
-    pet: "cat",
-    instructions: "Watch the build.",
-    antiJobs: "",
-    threadId: ThreadId.make("thread-bot-1"),
-    projectId: ProjectId.make("project-scratch"),
-    modelSelection,
-    routineModelSelection: null,
-    dailyRunCap: null,
+const insertBot = (id = "bot-1") =>
+  Effect.gen(function* () {
+    const store = yield* BotStore.BotStore;
+    return yield* store.insert({
+      id: BotId.make(id),
+      name: "Scout",
+      pet: "cat",
+      instructions: "Watch the build.",
+      antiJobs: "",
+      threadId: ThreadId.make(`thread-${id}`),
+      projectId: ProjectId.make("project-scratch"),
+      modelSelection,
+      routineModelSelection: null,
+      dailyRunCap: null,
+    });
   });
-});
 
 it.layer(layer)("BotStore memory", (it) => {
   it.effect("concurrent notes all land and the file stays readable JSON", () =>
     Effect.gen(function* () {
       const store = yield* BotStore.BotStore;
-      const bot = yield* insertBot;
+      const bot = yield* insertBot();
       yield* Effect.all(
         Array.from({ length: 8 }, (_, index) => store.addMemory(bot.id, `fact ${index}`)),
         { concurrency: "unbounded" },
@@ -88,7 +89,7 @@ it("memory caps refuse an oversized note and a full memory with a reason", () =>
   );
 });
 
-// The table an earlier build created, before bots could be muted.
+// The table an earlier build created, before bots could be muted or keep their whole conversation.
 const legacyBotsTable = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -123,12 +124,16 @@ it.layer(
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   ),
 )("BotStore on a table from an earlier build", (it) => {
-  it.effect("keeps its bots readable and lets them be muted", () =>
+  it.effect("keeps its bots readable and adds the later settings", () =>
     Effect.gen(function* () {
       const store = yield* BotStore.BotStore;
       const botId = BotId.make("bot-old");
       expect((yield* store.get(botId))?.muted).toBe(false);
       expect((yield* store.update(botId, { muted: true })).muted).toBe(true);
+      expect((yield* store.get(botId))?.rememberWholeConversation).toBe(false);
+      expect(
+        (yield* store.update(botId, { rememberWholeConversation: true })).rememberWholeConversation,
+      ).toBe(true);
     }),
   );
 });

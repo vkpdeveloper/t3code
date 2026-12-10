@@ -102,6 +102,11 @@ export const Bot = Schema.Struct({
   paused: Schema.Boolean,
   /** No notifications for its messages; requests that need the user still notify. */
   muted: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /**
+   * Its unattended runs continue its whole conversation. Off: each starts a fresh session from
+   * its memory and recent messages, so its cost does not grow with the bot's age.
+   */
+  rememberWholeConversation: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
@@ -142,6 +147,7 @@ export const BotUpdateInput = Schema.Struct({
   routineModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   dailyRunCap: Schema.optional(Schema.NullOr(BotDailyRunCap)),
   muted: Schema.optional(Schema.Boolean),
+  rememberWholeConversation: Schema.optional(Schema.Boolean),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 

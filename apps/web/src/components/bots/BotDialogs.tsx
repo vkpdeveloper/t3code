@@ -420,6 +420,9 @@ function BotSettingsDialog({
   );
   const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
   const [muted, setMuted] = useState(bot.muted);
+  const [rememberWholeConversation, setRememberWholeConversation] = useState(
+    bot.rememberWholeConversation,
+  );
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [teaching, setTeaching] = useState(false);
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -450,6 +453,7 @@ function BotSettingsDialog({
         routineModelSelection: routineModel,
         dailyRunCap: parsedCap,
         muted,
+        rememberWholeConversation,
       },
     });
     setSaving(false);
@@ -552,6 +556,13 @@ function BotSettingsDialog({
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={muted} onCheckedChange={(checked) => setMuted(checked === true)} />
               <T>Mute notifications for its messages</T>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={rememberWholeConversation}
+                onCheckedChange={(checked) => setRememberWholeConversation(checked === true)}
+              />
+              <T>Remember the whole conversation on its own runs</T>
             </label>
             <BotUiRemoveField entry={entry} />
             {error === null ? null : (

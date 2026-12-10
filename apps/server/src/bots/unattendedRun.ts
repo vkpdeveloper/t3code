@@ -36,6 +36,18 @@ export const unattendedRunRefusal = Effect.fn("Bots.unattendedRunRefusal")(funct
 });
 
 /**
+ * How an unattended run is sent. It starts a fresh side session from the bot's memory and its
+ * thread's recent exchanges, so it costs the same however old the bot is; the bot's own
+ * conversation carries on past it and hears what it said on the next turn. A bot that keeps its
+ * whole conversation runs in it, as the user's messages do.
+ */
+export function unattendedRunContext(bot: Pick<Bot, "rememberWholeConversation">) {
+  return bot.rememberWholeConversation
+    ? {}
+    : { freshContext: true, sideConversation: true as const };
+}
+
+/**
  * Logs an unattended run, then records how it ended: replied, quiet, failed, or `answered` for
  * another bot, whose `answer` gets the result whatever the ending. A run on the routine model
  * puts the thread back on the model it had.

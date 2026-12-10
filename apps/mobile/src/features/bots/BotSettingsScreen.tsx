@@ -53,6 +53,9 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     bot.routineModelSelection,
   );
   const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
+  const [rememberWholeConversation, setRememberWholeConversation] = useState(
+    bot.rememberWholeConversation,
+  );
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
@@ -69,7 +72,8 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     instructions.trim() !== bot.instructions ||
     antiJobs.trim() !== bot.antiJobs ||
     JSON.stringify(routineModel) !== JSON.stringify(bot.routineModelSelection) ||
-    (cap.valid ? cap.value : NaN) !== bot.dailyRunCap;
+    (cap.valid ? cap.value : NaN) !== bot.dailyRunCap ||
+    rememberWholeConversation !== bot.rememberWholeConversation;
   const canSave = canOperate && dirty && !saving && name.trim() !== "" && cap.valid;
 
   usePreventRemove(dirty, ({ data }) => {
@@ -103,6 +107,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         antiJobs: antiJobs.trim(),
         routineModelSelection: routineModel,
         dailyRunCap: cap.value,
+        rememberWholeConversation,
       },
     });
     setSaving(false);
@@ -217,6 +222,14 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
             placeholder={gt`No limit`}
             readOnly={!canOperate}
             className="min-w-20 text-right font-sans text-base text-foreground"
+          />
+        </View>
+        <View className="border-t border-border-subtle">
+          <ListToggleRow
+            label={gt`Remember the whole conversation on its own runs`}
+            value={rememberWholeConversation}
+            onValueChange={setRememberWholeConversation}
+            disabled={!canOperate}
           />
         </View>
       </ListSection>

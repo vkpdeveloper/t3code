@@ -98,7 +98,12 @@ import {
   botSessionWakeText,
   shouldWakeBot,
 } from "./sessionWatch.ts";
-import { answerStep, unattendedRunRefusal, watchUnattendedRun } from "./unattendedRun.ts";
+import {
+  answerStep,
+  unattendedRunContext,
+  unattendedRunRefusal,
+  watchUnattendedRun,
+} from "./unattendedRun.ts";
 
 const ARTIFACT_LIST_LIMIT = 1_000;
 const ARTIFACT_MAX_DEPTH = 8;
@@ -470,6 +475,9 @@ const make = Effect.gen(function* () {
         : { routineModelSelection: input.routineModelSelection }),
       ...(input.dailyRunCap === undefined ? {} : { dailyRunCap: input.dailyRunCap }),
       ...(input.muted === undefined ? {} : { muted: input.muted }),
+      ...(input.rememberWholeConversation === undefined
+        ? {}
+        : { rememberWholeConversation: input.rememberWholeConversation }),
     });
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
@@ -598,6 +606,7 @@ const make = Effect.gen(function* () {
       text: formatBotMessage(input.kind, from.name, input.text),
       attachments: input.attachments,
       mode: "queue",
+      ...unattendedRunContext(to),
       ...(to.routineModelSelection === null ? {} : { modelSelection: to.routineModelSelection }),
       // From the sending bot's tool call: the receiver's timeline folds it as from that bot.
       createdBy: "agent",
@@ -1109,6 +1118,7 @@ const make = Effect.gen(function* () {
         text: botSessionWakeText({ wake, title: shell.title, threadId: shell.id }),
         attachments: [],
         mode: "queue",
+        ...unattendedRunContext(bot),
         ...(bot.routineModelSelection === null
           ? {}
           : { modelSelection: bot.routineModelSelection }),
@@ -1442,6 +1452,7 @@ const make = Effect.gen(function* () {
           text: botUiActionPrompt(input.action, data),
           attachments: [],
           mode: "queue",
+          ...unattendedRunContext(bot),
           ...(bot.routineModelSelection === null
             ? {}
             : { modelSelection: bot.routineModelSelection }),

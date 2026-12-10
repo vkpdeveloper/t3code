@@ -53,6 +53,7 @@ interface BotRow {
   readonly daily_run_cap: number | null;
   readonly paused: number;
   readonly muted: number;
+  readonly remember_whole_conversation: number;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -113,6 +114,7 @@ export type BotRecordPatch = Partial<
     | "dailyRunCap"
     | "paused"
     | "muted"
+    | "rememberWholeConversation"
   >
 >;
 
@@ -313,6 +315,11 @@ const make = Effect.gen(function* () {
   if (!botColumns.some((column) => column.name === "muted")) {
     yield* sql`ALTER TABLE bots ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`.pipe(Effect.orDie);
   }
+  if (!botColumns.some((column) => column.name === "remember_whole_conversation")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN remember_whole_conversation INTEGER NOT NULL DEFAULT 0`.pipe(
+      Effect.orDie,
+    );
+  }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_activity (
       activity_id TEXT PRIMARY KEY,
@@ -387,6 +394,7 @@ const make = Effect.gen(function* () {
       dailyRunCap: row.daily_run_cap,
       paused: row.paused === 1,
       muted: row.muted === 1,
+      rememberWholeConversation: row.remember_whole_conversation === 1,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       recentRuns: recent.map((run) => ({
@@ -497,6 +505,7 @@ const make = Effect.gen(function* () {
           daily_run_cap = ${next.dailyRunCap},
           paused = ${next.paused ? 1 : 0},
           muted = ${next.muted ? 1 : 0},
+          remember_whole_conversation = ${next.rememberWholeConversation ? 1 : 0},
           updated_at = ${at}
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
@@ -621,7 +630,7 @@ const make = Effect.gen(function* () {
     function* (input) {
       const id = yield* random.uuidV4().pipe(Effect.orDie);
       const at = yield* nowIso;
-      yield* sql
+      return yield* sql
         .withTransaction(
           Effect.gen(function* () {
             yield* sql`
@@ -642,13 +651,13 @@ const make = Effect.gen(function* () {
                 ORDER BY started_at DESC LIMIT ${ACTIVITY_KEPT_PER_BOT}
               )
             `;
+            return id;
           }),
         )
         .pipe(
           Effect.mapError((cause) => botError("Could not log the bot's run.", input.botId, cause)),
+          Effect.tap(() => notify),
         );
-      yield* notify;
-      return id;
     },
   );
 

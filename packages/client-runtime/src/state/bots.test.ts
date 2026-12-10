@@ -37,6 +37,7 @@ function bot(id: string, name: string): Bot {
     dailyRunCap: null,
     paused: false,
     muted: false,
+    rememberWholeConversation: false,
     createdAt: `2026-12-0${id.length}T10:00:00.000Z`,
     updatedAt: "2026-12-09T10:00:00.000Z",
     recentRuns: [],

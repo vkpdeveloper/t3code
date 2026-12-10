@@ -53,7 +53,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as BotStore from "../bots/BotStore.ts";
-import { unattendedRunRefusal, watchUnattendedRun } from "../bots/unattendedRun.ts";
+import {
+  unattendedRunContext,
+  unattendedRunRefusal,
+  watchUnattendedRun,
+} from "../bots/unattendedRun.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -1276,6 +1280,7 @@ export const layer = Layer.effect(
               attachments: [],
               mode: "queue",
               ...(threadMode === "fresh_session" ? { freshContext: true } : {}),
+              ...(bot === null ? {} : unattendedRunContext(bot)),
               ...(routineModel === undefined ? {} : { modelSelection: routineModel }),
               createdBy: active.createdBy,
               creationSource: active.creationSource,

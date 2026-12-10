@@ -23145,5 +23145,6 @@
   "05f1d6ff9bb32073": "Asks it to quit. Unsaved work in it is lost.",
   "6c9f378878c7f510": "Restart",
   "ae8b9faad5345a68": ["Restart ", ["name"], "?"],
-  "518684dfb5fba43e": "Storage and processes"
+  "518684dfb5fba43e": "Storage and processes",
+  "82f1073b8018be9c": "Remember the whole conversation on its own runs"
 }
