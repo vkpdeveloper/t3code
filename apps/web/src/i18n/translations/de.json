@@ -9527,7 +9527,6 @@
   "cbc8c349c33c0b8b": "Mehr",
   "cf66bd0fb4f0d3fa": "Bewegung beibringen",
   "18cbbfcdac8c0c40": "Bot-Einstellungen",
-  "5dbd0ec36daececc": "Thread-Details umschalten",
   "9d058a18b3bf4322": "Terminalbereich umschalten",
   "b2ee4206eda4da66": "Rechtes Panel umschalten",
   "f1ea75771a949e19": "Bot-Leiste",
@@ -9563,6 +9562,13 @@
   "f275f874ab8d71c1": "Subagent",
   "7a0309d603afeebf": "Subagent",
   "b5fef3b2ae7ee247": "Details",
+  "c474f1c106017c6b": [
+    "Läuft auf ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "Noch keine Notizen.",
   "b67bd5014b48ae5f": "Noch nichts hier. Dateien, die der Bot erstellt, erscheinen hier.",
   "9ff0a9d59b025390": "Im Ordner liegen weitere Dateien.",
@@ -10438,6 +10444,7 @@
   "88c91fd12cf0f7d7": "Editor wählen",
   "cdda050d769e26c1": "Thread-Detailpanel umschalten",
   "635f510f4af6bde9": ["Thread-Details umschalten (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Thread-Details umschalten",
   "767a05d136c8f38e": ["Terminalbereich umschalten (", ["shortcut"], ")"],
   "69605e01d600b453": "Terminalbereich ist nicht verfügbar",
   "c8931991393ed6ef": ["Rechtes Panel umschalten (", ["shortcut"], ")"],

@@ -9394,7 +9394,6 @@
   "cbc8c349c33c0b8b": "Mer",
   "cf66bd0fb4f0d3fa": "Lär ut en rörelse",
   "18cbbfcdac8c0c40": "Botinställningar",
-  "5dbd0ec36daececc": "Växla tråddetaljer",
   "9d058a18b3bf4322": "Växla terminallådan",
   "b2ee4206eda4da66": "Växla högerpanelen",
   "f1ea75771a949e19": "Botpanel",
@@ -9430,6 +9429,13 @@
   "f275f874ab8d71c1": "Underagent",
   "7a0309d603afeebf": "Underagent",
   "b5fef3b2ae7ee247": "Detaljer",
+  "c474f1c106017c6b": [
+    "Körs på ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "Inga anteckningar än.",
   "b67bd5014b48ae5f": "Inget här än. Filer som boten skapar visas här.",
   "9ff0a9d59b025390": "Det finns fler filer i mappen.",
@@ -10302,6 +10308,7 @@
   "88c91fd12cf0f7d7": "Välj redigerare",
   "cdda050d769e26c1": "Växla panelen med tråddetaljer",
   "635f510f4af6bde9": ["Växla tråddetaljer (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Växla tråddetaljer",
   "767a05d136c8f38e": ["Växla terminallådan (", ["shortcut"], ")"],
   "69605e01d600b453": "Terminallådan är inte tillgänglig",
   "c8931991393ed6ef": ["Växla högerpanelen (", ["shortcut"], ")"],

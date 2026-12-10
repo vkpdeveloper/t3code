@@ -9295,7 +9295,6 @@
   "cbc8c349c33c0b8b": "More",
   "cf66bd0fb4f0d3fa": "Teach a motion",
   "18cbbfcdac8c0c40": "Bot settings",
-  "5dbd0ec36daececc": "Toggle thread details",
   "9d058a18b3bf4322": "Toggle terminal drawer",
   "b2ee4206eda4da66": "Toggle right panel",
   "f1ea75771a949e19": "Bot panel",
@@ -9331,6 +9330,13 @@
   "f275f874ab8d71c1": "Subagent",
   "7a0309d603afeebf": "Subagent",
   "b5fef3b2ae7ee247": "Details",
+  "c474f1c106017c6b": [
+    "Runs on ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "No notes yet.",
   "b67bd5014b48ae5f": "Nothing here yet. Files the bot makes show up here.",
   "9ff0a9d59b025390": "More files are in the folder.",
@@ -10188,6 +10194,7 @@
   "88c91fd12cf0f7d7": "Choose editor",
   "cdda050d769e26c1": "Toggle thread details panel",
   "635f510f4af6bde9": ["Toggle thread details (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Toggle thread details",
   "767a05d136c8f38e": ["Toggle terminal drawer (", ["shortcut"], ")"],
   "69605e01d600b453": "Terminal drawer is unavailable",
   "c8931991393ed6ef": ["Toggle right panel (", ["shortcut"], ")"],

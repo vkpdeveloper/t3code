@@ -9500,7 +9500,6 @@
   "cbc8c349c33c0b8b": "Plus",
   "cf66bd0fb4f0d3fa": "Apprendre un mouvement",
   "18cbbfcdac8c0c40": "Réglages du bot",
-  "5dbd0ec36daececc": "Afficher/masquer les détails du fil",
   "9d058a18b3bf4322": "Afficher/masquer le tiroir du terminal",
   "b2ee4206eda4da66": "Afficher/masquer le panneau de droite",
   "f1ea75771a949e19": "Panneau du bot",
@@ -9536,6 +9535,13 @@
   "f275f874ab8d71c1": "Sous-agent",
   "7a0309d603afeebf": "Sous-agent",
   "b5fef3b2ae7ee247": "Détails",
+  "c474f1c106017c6b": [
+    "Tourne sur ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "Pas encore de notes.",
   "b67bd5014b48ae5f": "Rien pour l'instant. Les fichiers créés par le bot apparaissent ici.",
   "9ff0a9d59b025390": "Le dossier contient d'autres fichiers.",
@@ -10412,6 +10418,7 @@
   "88c91fd12cf0f7d7": "Choisir un éditeur",
   "cdda050d769e26c1": "Afficher/masquer le panneau des détails du fil",
   "635f510f4af6bde9": ["Afficher/masquer les détails du fil (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Afficher/masquer les détails du fil",
   "767a05d136c8f38e": ["Afficher/masquer le tiroir du terminal (", ["shortcut"], ")"],
   "69605e01d600b453": "Le tiroir du terminal est indisponible",
   "c8931991393ed6ef": ["Afficher/masquer le panneau de droite (", ["shortcut"], ")"],

@@ -14,7 +14,7 @@ import type {
   ThreadId,
   ScheduledTask,
 } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import {
   DownloadIcon,
   EllipsisIcon,
@@ -26,7 +26,6 @@ import {
   PlayIcon,
   SettingsIcon,
   PawPrintIcon,
-  SquareMenuIcon,
   TextSearchIcon,
   Trash2Icon,
   UserPlusIcon,
@@ -48,6 +47,7 @@ import {
   useQuietThreadVisibleTurnItems,
 } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
+import { useEnvironments } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -114,13 +114,8 @@ export function BotThreadHeader({
           : null;
   const pauseLabel = entry.bot.paused ? gt`Resume bot` : gt`Pause bot`;
   const panelLabel = panelOpen ? gt`Hide bot panel` : gt`Show bot panel`;
-  const {
-    terminalAvailable,
-    terminalShortcutLabel,
-    threadPanelShortcutLabel,
-    rightPanelAvailable,
-    rightPanelShortcutLabel,
-  } = panelControls;
+  const { terminalAvailable, terminalShortcutLabel, rightPanelAvailable, rightPanelShortcutLabel } =
+    panelControls;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
       <span
@@ -208,13 +203,6 @@ export function BotThreadHeader({
               {gt`Bot settings`}
             </MenuItem>
             <MenuSeparator />
-            <MenuItem onClick={panelControls.onToggleThreadPanel}>
-              <SquareMenuIcon />
-              {gt`Toggle thread details`}
-              {threadPanelShortcutLabel ? (
-                <MenuShortcut>{threadPanelShortcutLabel}</MenuShortcut>
-              ) : null}
-            </MenuItem>
             <MenuItem disabled={!terminalAvailable} onClick={panelControls.onToggleTerminal}>
               <PanelBottomIcon />
               {gt`Toggle terminal drawer`}
@@ -274,6 +262,7 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
           <XIcon />
         </Button>
       </div>
+      <BotMachineLine entry={entry} />
       <PanelSection title={gt`Memory`}>
         <BotMemorySection entry={entry} />
       </PanelSection>
@@ -293,6 +282,25 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
         <BotSecretsSection entry={entry} />
       </PanelSection>
     </aside>
+  );
+}
+
+/** Which machine the bot runs on, worth a line only when there is more than one. */
+function BotMachineLine({ entry }: { readonly entry: EnvironmentBot }) {
+  const { environments } = useEnvironments();
+  const connected = environments.filter(
+    (environment) => environment.connection.phase === "connected",
+  );
+  const label = environments.find(
+    (environment) => environment.environmentId === entry.environmentId,
+  )?.label;
+  if (connected.length < 2 || label === undefined) return null;
+  return (
+    <p className="truncate px-2 pt-1 pb-2 text-xs text-muted-foreground">
+      <T>
+        Runs on <Var>{label}</Var>
+      </T>
+    </p>
   );
 }
 

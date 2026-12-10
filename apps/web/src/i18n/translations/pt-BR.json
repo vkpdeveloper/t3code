@@ -9478,7 +9478,6 @@
   "cbc8c349c33c0b8b": "Mais",
   "cf66bd0fb4f0d3fa": "Ensinar um movimento",
   "18cbbfcdac8c0c40": "Configurações do bot",
-  "5dbd0ec36daececc": "Alternar detalhes da thread",
   "9d058a18b3bf4322": "Alternar gaveta do terminal",
   "b2ee4206eda4da66": "Alternar painel direito",
   "f1ea75771a949e19": "Painel do bot",
@@ -9514,6 +9513,13 @@
   "f275f874ab8d71c1": "Subagente",
   "7a0309d603afeebf": "Subagente",
   "b5fef3b2ae7ee247": "Detalhes",
+  "c474f1c106017c6b": [
+    "Roda em ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "Nenhuma nota ainda.",
   "b67bd5014b48ae5f": "Nada aqui ainda. Os arquivos que o bot criar aparecem aqui.",
   "9ff0a9d59b025390": "Há mais arquivos na pasta.",
@@ -10382,6 +10388,7 @@
   "88c91fd12cf0f7d7": "Escolher editor",
   "cdda050d769e26c1": "Alternar painel de detalhes da thread",
   "635f510f4af6bde9": ["Alternar detalhes da thread (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Alternar detalhes da thread",
   "767a05d136c8f38e": ["Alternar gaveta do terminal (", ["shortcut"], ")"],
   "69605e01d600b453": "A gaveta do terminal não está disponível",
   "c8931991393ed6ef": ["Alternar painel direito (", ["shortcut"], ")"],

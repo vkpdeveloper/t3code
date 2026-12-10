@@ -9438,7 +9438,6 @@
   "cbc8c349c33c0b8b": "Más",
   "cf66bd0fb4f0d3fa": "Enseñar un movimiento",
   "18cbbfcdac8c0c40": "Ajustes del bot",
-  "5dbd0ec36daececc": "Mostrar u ocultar los detalles del hilo",
   "9d058a18b3bf4322": "Mostrar u ocultar el panel de terminal",
   "b2ee4206eda4da66": "Mostrar u ocultar el panel derecho",
   "f1ea75771a949e19": "Panel del bot",
@@ -9474,6 +9473,13 @@
   "f275f874ab8d71c1": "Subagente",
   "7a0309d603afeebf": "Subagente",
   "b5fef3b2ae7ee247": "Detalles",
+  "c474f1c106017c6b": [
+    "Se ejecuta en ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "Aún no hay notas.",
   "b67bd5014b48ae5f": "Aún no hay nada. Los archivos que cree el bot aparecen aquí.",
   "9ff0a9d59b025390": "Hay más archivos en la carpeta.",
@@ -10341,6 +10347,7 @@
   "88c91fd12cf0f7d7": "Elegir editor",
   "cdda050d769e26c1": "Mostrar u ocultar el panel de detalles del hilo",
   "635f510f4af6bde9": ["Mostrar u ocultar los detalles del hilo (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Mostrar u ocultar los detalles del hilo",
   "767a05d136c8f38e": ["Mostrar u ocultar el panel de terminal (", ["shortcut"], ")"],
   "69605e01d600b453": "El panel de terminal no está disponible",
   "c8931991393ed6ef": ["Mostrar u ocultar el panel derecho (", ["shortcut"], ")"],

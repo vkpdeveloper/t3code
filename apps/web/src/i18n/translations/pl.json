@@ -10395,7 +10395,6 @@
   "cbc8c349c33c0b8b": "Więcej",
   "cf66bd0fb4f0d3fa": "Naucz ruchu",
   "18cbbfcdac8c0c40": "Ustawienia bota",
-  "5dbd0ec36daececc": "Przełącz szczegóły wątku",
   "9d058a18b3bf4322": "Przełącz panel terminala",
   "b2ee4206eda4da66": "Przełącz prawy panel",
   "f1ea75771a949e19": "Panel bota",
@@ -10431,6 +10430,13 @@
   "f275f874ab8d71c1": "Podagent",
   "7a0309d603afeebf": "Podagent",
   "b5fef3b2ae7ee247": "Szczegóły",
+  "c474f1c106017c6b": [
+    "Działa na ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "0fe5811407f794ec": "Brak notatek.",
   "b67bd5014b48ae5f": "Na razie nic tu nie ma. Pliki utworzone przez bota pojawią się tutaj.",
   "9ff0a9d59b025390": "W folderze jest więcej plików.",
@@ -11328,6 +11334,7 @@
   "88c91fd12cf0f7d7": "Wybierz edytor",
   "cdda050d769e26c1": "Przełącz panel szczegółów wątku",
   "635f510f4af6bde9": ["Przełącz szczegóły wątku (", ["shortcut"], ")"],
+  "5dbd0ec36daececc": "Przełącz szczegóły wątku",
   "767a05d136c8f38e": ["Przełącz panel terminala (", ["shortcut"], ")"],
   "69605e01d600b453": "Panel terminala jest niedostępny",
   "c8931991393ed6ef": ["Przełącz prawy panel (", ["shortcut"], ")"],
