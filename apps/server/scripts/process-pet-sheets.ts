@@ -137,7 +137,7 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
     const bytes = encodePng(assembleSheet(states));
     yield* fileSystem.writeFile(sheetPath, bytes);
     const body = yield* measureBotPetBody(yield* decodePng(bytes));
-    yield* Console.log(`${petId}: ${bytes.byteLength} bytes, body ${JSON.stringify(body)}`);
+    yield* Console.log(`${petId}: ${bytes.byteLength} bytes, body`, body);
 
     if (drawn.size === 0) continue;
     yield* fileSystem.makeDirectory(input.review, { recursive: true });
