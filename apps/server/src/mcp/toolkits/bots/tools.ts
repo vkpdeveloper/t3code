@@ -1,0 +1,297 @@
+import {
+  BUILT_IN_BOT_PET_IDS,
+  BotAntiJobs,
+  BotDailyRunCap,
+  BotId,
+  BotInstructions,
+  BotMemoryNote,
+  BotMemoryNoteId,
+  BotName,
+  BotPetId,
+  BotPetJobStatus,
+  BotPetStateId,
+  ModelSelection,
+  OrchestratorMcpFailure,
+  OrchestratorMcpSchedule,
+  ScheduledTaskId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
+
+import * as BotService from "../../../bots/BotService.ts";
+import * as BotPets from "../../../bots/pets/BotPets.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { McpAttachmentInput } from "../attachment/input.ts";
+
+const dependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  BotService.BotService,
+  BotPets.BotPets,
+];
+const common = {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return" as const,
+  dependencies,
+};
+
+const BotFiles = Schema.Array(TrimmedNonEmptyString)
+  .check(Schema.isMinLength(1), Schema.isMaxLength(8))
+  .annotate({
+    description:
+      "Paths in your folder (relative to it or absolute), or attachments saved for your thread.",
+  });
+
+const CreateBotTool = Tool.make("create_bot", {
+  ...common,
+  description: `Make a bot: a long-lived agent with one thread, memory and optional routines, on this machine. Only when the user asked for one. \`pet\`: ${BUILT_IN_BOT_PET_IDS.join(", ")}, or a custom pet's id. \`model\` defaults to this thread's. Routines run in the bot's thread with nobody watching.`,
+  parameters: Schema.Struct({
+    name: BotName,
+    pet: BotPetId,
+    instructions: BotInstructions.annotate({ description: "The bot's one job and its voice." }),
+    antiJobs: Schema.optional(BotAntiJobs).annotate({ description: "What it must never do." }),
+    model: Schema.optional(ModelSelection),
+    routineModel: Schema.optional(ModelSelection).annotate({
+      description: "A cheaper model for runs nobody watches.",
+    }),
+    dailyRunCap: Schema.optional(BotDailyRunCap).annotate({
+      description: "Most unattended runs per day.",
+    }),
+    routines: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          title: TrimmedNonEmptyString,
+          prompt: TrimmedNonEmptyString.annotate({ description: "What the bot does each run." }),
+          schedule: OrchestratorMcpSchedule,
+        }),
+      ).check(Schema.isMaxLength(8)),
+    ),
+  }),
+  success: Schema.Struct({
+    botId: BotId,
+    name: Schema.String,
+    threadId: ThreadId,
+    link: Schema.String,
+    routines: Schema.Array(
+      Schema.Struct({
+        scheduledTaskId: ScheduledTaskId,
+        title: Schema.String,
+        nextRunAt: Schema.NullOr(Schema.String),
+        webhookUrl: Schema.optional(Schema.String),
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Title, "Make a bot")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileBotsOff);
+
+const BotRememberTool = Tool.make("bot_remember", {
+  ...common,
+  description: "Save a short note to your bot memory, for later runs. One fact per note.",
+  parameters: Schema.Struct({ text: TrimmedNonEmptyString }),
+  success: Schema.Struct({ note: BotMemoryNote }),
+})
+  .annotate(Tool.Title, "Remember")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotForgetTool = Tool.make("bot_forget", {
+  ...common,
+  description: "Delete one note from your bot memory by `noteId`.",
+  parameters: Schema.Struct({ noteId: BotMemoryNoteId }),
+  success: Schema.Struct({ remaining: Schema.Number }),
+})
+  .annotate(Tool.Title, "Forget")
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotMemoryReadTool = Tool.make("bot_memory_read", {
+  ...common,
+  description: "Read every note in your bot memory, oldest first.",
+  success: Schema.Struct({ notes: Schema.Array(BotMemoryNote) }),
+})
+  .annotate(Tool.Title, "Read memory")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotStayQuietTool = Tool.make("bot_stay_quiet", {
+  ...common,
+  description:
+    "In a run nobody asked for, mark it as having nothing for the user: it then shows no message and no unread count. End the turn after it.",
+  parameters: Schema.Struct({
+    reason: TrimmedNonEmptyString.check(Schema.isMaxLength(300)).annotate({
+      description: "Why, in a few words. Shown in your activity log.",
+    }),
+  }),
+  success: Schema.Struct({ quiet: Schema.Literal(true) }),
+})
+  .annotate(Tool.Title, "Stay quiet")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotMessageTool = Tool.make("bot_message", {
+  ...common,
+  description:
+    "Ask another bot on this machine to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. `files` go with it as attachments. End your turn after sending.",
+  parameters: Schema.Struct({
+    to: TrimmedNonEmptyString,
+    text: TrimmedNonEmptyString,
+    files: Schema.optional(BotFiles),
+  }),
+  success: Schema.Struct({ deliveredTo: Schema.String }),
+})
+  .annotate(Tool.Title, "Message a bot")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotListTool = Tool.make("bot_list", {
+  ...common,
+  description: "List the other bots on this machine: id, name and what each one does.",
+  success: Schema.Struct({
+    bots: Schema.Array(
+      Schema.Struct({
+        id: BotId,
+        name: Schema.String,
+        job: Schema.String,
+        paused: Schema.Boolean,
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Title, "List bots")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSessionStatus = Schema.Literals([
+  "working",
+  "needs-input",
+  "finished",
+  "failed",
+  "idle",
+  "gone",
+]);
+
+const BotWatchThreadTool = Tool.make("bot_watch_thread", {
+  ...common,
+  description:
+    "Be woken when a thread on this machine finishes, fails or needs input. Threads you start are watched already; `watch: false` stops.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    watch: Schema.optional(Schema.Boolean),
+  }),
+  success: Schema.Struct({ threadId: ThreadId, title: Schema.String, watching: Schema.Boolean }),
+})
+  .annotate(Tool.Title, "Watch a thread")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSessionsTool = Tool.make("bot_sessions", {
+  ...common,
+  description: "List the sessions you started or watch here, newest first, with their status.",
+  success: Schema.Struct({
+    sessions: Schema.Array(
+      Schema.Struct({
+        threadId: ThreadId,
+        title: Schema.String,
+        link: Schema.String,
+        status: BotSessionStatus,
+        watching: Schema.Boolean,
+        startedAt: Schema.String,
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Title, "List sessions")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotAnswerFilesTool = Tool.make("bot_answer_files", {
+  ...common,
+  description:
+    "In a run another bot asked for, add files to the answer it gets back when the run ends.",
+  parameters: Schema.Struct({ files: BotFiles }),
+  success: Schema.Struct({ added: Schema.Number }),
+})
+  .annotate(Tool.Title, "Add files to the answer")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotAttachFilesTool = Tool.make("bot_attach_files", {
+  ...common,
+  description:
+    "Turn files into `attachments` for `t3_thread_launch` or `t3_thread_send_attachments` on this machine. Use them within a day.",
+  parameters: Schema.Struct({ files: BotFiles }),
+  success: Schema.Struct({ attachments: Schema.Array(McpAttachmentInput) }),
+})
+  .annotate(Tool.Title, "Attach files")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSaveThreadFilesTool = Tool.make("bot_save_thread_files", {
+  ...common,
+  description:
+    "Copy the files attached in a session you started or watch here into your artifacts folder, all or those named.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    names: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  }),
+  success: Schema.Struct({
+    saved: Schema.Array(Schema.Struct({ name: Schema.String, path: Schema.String })),
+  }),
+})
+  .annotate(Tool.Title, "Save a session's files")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotReactTool = Tool.make("bot_react", {
+  ...common,
+  description:
+    "Play a state of your pet avatar once, for a few seconds: idle, sleeping, greeting, thinking, working, searching, talking, happy, needs-you, oops, or a motion your pet learned.",
+  parameters: Schema.Struct({ state: BotPetStateId }),
+  success: Schema.Struct({ playing: Schema.String }),
+})
+  .annotate(Tool.Title, "React")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotPetLearnMotionTool = Tool.make("bot_pet_learn_motion", {
+  ...common,
+  description:
+    "Teach your pet avatar a new motion, only when the user asks. Codex draws it in the background in a few minutes; then `bot_react` can play it.",
+  parameters: Schema.Struct({
+    motion: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)).annotate({
+      description: 'A short motion or emotion, e.g. "stretching" or "zoomies".',
+    }),
+    petId: Schema.optional(BotPetId).annotate({ description: "Defaults to your own pet." }),
+  }),
+  success: Schema.Struct({ jobId: Schema.String, status: BotPetJobStatus }),
+})
+  .annotate(Tool.Title, "Teach a motion")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+export const BotToolkit = Toolkit.make(
+  CreateBotTool,
+  BotRememberTool,
+  BotForgetTool,
+  BotMemoryReadTool,
+  BotStayQuietTool,
+  BotMessageTool,
+  BotListTool,
+  BotWatchThreadTool,
+  BotSessionsTool,
+  BotAnswerFilesTool,
+  BotAttachFilesTool,
+  BotSaveThreadFilesTool,
+  BotReactTool,
+  BotPetLearnMotionTool,
+);

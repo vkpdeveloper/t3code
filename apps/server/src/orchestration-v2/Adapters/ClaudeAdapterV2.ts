@@ -2709,6 +2709,8 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
+  /** A bot thread's persona and memory, fixed for the query like the rest of the system prompt. */
+  readonly bot?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["bot"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -2882,7 +2884,7 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: { cwd: input.cwd, workspace: input.workspace, bot: input.bot },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
@@ -4381,9 +4383,21 @@ export function claudeEffectiveQueryPolicyKey(
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
   workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
+  // So are a bot's persona and secrets, which are its process env. Memory notes are left out: a
+  // new note must not restart the process. Secrets enter only as a digest.
+  bot?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["bot"],
 ): string {
   return JSON.stringify({
     workspace,
+    botPersona: bot?.persona,
+    botEnv:
+      bot?.env === undefined
+        ? undefined
+        : NodeCrypto.createHash("sha256")
+            .update(
+              JSON.stringify(Object.entries(bot.env).toSorted(([a], [b]) => a.localeCompare(b))),
+            )
+            .digest("base64url"),
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
       ...(mcpOverrides.allowedTools === undefined
@@ -14906,6 +14920,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             queryPolicy,
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
+            turnInput.runtimePolicy.bot,
           );
           const queryPolicyKeyWithoutWorkspace = claudeEffectiveQueryPolicyKey(
             queryPolicy,
@@ -15145,20 +15160,27 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
+            ...(turnInput.runtimePolicy.bot === undefined
+              ? {}
+              : { bot: turnInput.runtimePolicy.bot }),
             attachmentsDir,
             settings: adapterOptions.settings,
             // Delegated threads have no one typing, so they never ask for suggestions.
             promptSuggestions:
               !isDelegatedAppThread(turnInput.appThread) && (yield* promptSuggestionsEnabled),
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
-            environment: claudeQueryEnvironment(
-              adapterOptions.environment,
-              turnInput.appThread,
-              turnInput.appThread.lineage.relationshipToParent === "subagent"
-                ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
-                : undefined,
-              shouldResume,
-            ),
+            environment: {
+              ...claudeQueryEnvironment(
+                adapterOptions.environment,
+                turnInput.appThread,
+                turnInput.appThread.lineage.relationshipToParent === "subagent"
+                  ? yield* resolveSubagentPromptCacheTtl(turnInput.runtimePolicy.cwd)
+                  : undefined,
+                shouldResume,
+              ),
+              // A bot's secrets, for its commands. Their names cannot shadow Claude Code's own.
+              ...turnInput.runtimePolicy.bot?.env,
+            },
             tools: queryPolicy.tools ?? CLAUDE_CODE_PRESET_TOOLS,
             ...(mcpOverrides.allowedTools === undefined
               ? {}

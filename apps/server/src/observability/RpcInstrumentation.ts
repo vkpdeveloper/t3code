@@ -1,4 +1,10 @@
-import { ORCHESTRATION_V2_WS_METHODS, WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
+import {
+  BOT_PET_WS_METHODS,
+  BOT_SECRET_WS_METHODS,
+  ORCHESTRATION_V2_WS_METHODS,
+  WS_METHODS,
+  type WsRpcGroup,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -127,6 +133,21 @@ const RPC_AGGREGATES = {
   [WS_METHODS.workflowsGetDefinition]: "workflows",
   [WS_METHODS.workflowsSaveDefinition]: "workflows",
   [WS_METHODS.workflowsDeleteDefinition]: "workflows",
+  [WS_METHODS.botsSubscribe]: "bots",
+  [WS_METHODS.botsSubscribeReactions]: "bots",
+  [WS_METHODS.botsCreate]: "bots",
+  [WS_METHODS.botsUpdate]: "bots",
+  [WS_METHODS.botsSetPaused]: "bots",
+  [WS_METHODS.botsDelete]: "bots",
+  [WS_METHODS.botsMemoryList]: "bots",
+  [WS_METHODS.botsMemoryAdd]: "bots",
+  [WS_METHODS.botsMemoryUpdate]: "bots",
+  [WS_METHODS.botsMemoryDelete]: "bots",
+  [WS_METHODS.botsArtifactsList]: "bots",
+  [WS_METHODS.botsActivityList]: "bots",
+  [WS_METHODS.botsStartMaker]: "bots",
+  [WS_METHODS.botsUiAction]: "bots",
+  [WS_METHODS.botsRemoveUi]: "bots",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
   [WS_METHODS.scheduledTasksSetEnabled]: "scheduledTasks",
@@ -294,6 +315,15 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeServerConfig]: "server",
   [WS_METHODS.subscribeServerLifecycle]: "server",
   [WS_METHODS.subscribeAuthAccess]: "auth",
+  [BOT_PET_WS_METHODS.list]: "botPets",
+  [BOT_PET_WS_METHODS.create]: "botPets",
+  [BOT_PET_WS_METHODS.learnMotion]: "botPets",
+  [BOT_PET_WS_METHODS.forgetMotion]: "botPets",
+  [BOT_PET_WS_METHODS.delete]: "botPets",
+  [BOT_PET_WS_METHODS.subscribeJobs]: "botPets",
+  [BOT_SECRET_WS_METHODS.list]: "botSecrets",
+  [BOT_SECRET_WS_METHODS.set]: "botSecrets",
+  [BOT_SECRET_WS_METHODS.delete]: "botSecrets",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

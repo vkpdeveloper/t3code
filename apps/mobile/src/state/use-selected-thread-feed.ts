@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botHiddenRuns, visibleBotTurnItems } from "@t3tools/client-runtime/bots";
 import {
   buildThreadFeed,
   createThreadFeedCache,
@@ -17,6 +18,7 @@ import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
 } from "./acknowledged-thread-messages";
+import { useBotForThread } from "./bots";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import { mobilePreferencesAtom } from "./preferences";
 import { environmentThreadDetails } from "./threads";
@@ -41,8 +43,19 @@ export function useSelectedThreadFeed() {
   const structure = useQuietThreadStructure(selectedThreadDetailRef)?.projection;
   const preferences = useAtomValue(mobilePreferencesAtom);
   // Zen previews the streaming reply in the working row, which the feed itself derives.
-  const visibleTurnItems = useSelectedThreadFeedTurnItems(
+  const turnItems = useSelectedThreadFeedTurnItems(
     AsyncResult.isSuccess(preferences) && preferences.value.toolCallVisibility === "zen",
+  );
+  // In a bot's chat, the prompts that woke it and the runs it kept quiet stay out of view; a bot
+  // maker's chat opens on its first question.
+  const bot = useBotForThread(
+    selectedThread === null
+      ? null
+      : { environmentId: selectedThread.environmentId, threadId: selectedThread.id },
+  );
+  const visibleTurnItems = visibleBotTurnItems(
+    turnItems,
+    bot === null ? null : botHiddenRuns(bot.bot),
   );
   const acknowledgedMessages = useAtomValue(acknowledgedThreadMessagesAtom);
   const queuedMessagesByThreadKey = useThreadOutboxMessages();

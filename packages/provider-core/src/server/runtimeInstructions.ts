@@ -24,8 +24,10 @@ export function buildRuntimeInstructions(runtime: {
   readonly reasoningEffort?: string | undefined;
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
-  /** Adds the folder list of a multi-folder thread. */
-  readonly runtimePolicy?: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace"> | undefined;
+  /** Adds the folder list of a multi-folder thread, and a bot thread's persona and memory. */
+  readonly runtimePolicy?:
+    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "bot">
+    | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
   const model = toSingleLine(runtime.model ?? "");
@@ -44,7 +46,44 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  return [linked + feedback, ...(workspace === "" ? [] : [workspace])].join("\n\n");
+  const bot = runtime.runtimePolicy?.bot;
+  return [
+    linked + feedback,
+    ...(workspace === "" ? [] : [workspace]),
+    ...(bot === undefined ? [] : [bot.persona, bot.memory]),
+  ].join("\n\n");
+}
+
+/**
+ * Splits text into pieces of at most `maxBytes`, at line breaks where it can, for harnesses
+ * that cap each context entry (Codex truncates entries over 4,000 bytes).
+ */
+export function splitContextEntries(text: string, maxBytes = WORKSPACE_INSTRUCTIONS_MAX_BYTES) {
+  const pieces: Array<string> = [];
+  let current = "";
+  const push = () => {
+    if (current !== "") pieces.push(current);
+    current = "";
+  };
+  for (const line of text.split("\n")) {
+    const candidate = current === "" ? line : `${current}\n${line}`;
+    if (byteLength(candidate) <= maxBytes) {
+      current = candidate;
+      continue;
+    }
+    push();
+    // A single line past the cap is cut by characters.
+    let rest = Array.from(line);
+    while (byteLength(rest.join("")) > maxBytes) {
+      let size = Math.min(rest.length, maxBytes);
+      while (size > 1 && byteLength(rest.slice(0, size).join("")) > maxBytes) size -= 1;
+      pieces.push(rest.slice(0, size).join(""));
+      rest = rest.slice(size);
+    }
+    current = rest.join("");
+  }
+  push();
+  return pieces;
 }
 
 function toSingleLine(value: string): string {

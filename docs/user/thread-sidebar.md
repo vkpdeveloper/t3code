@@ -62,6 +62,36 @@ While the setting is off for a machine, its threads list as normal threads on ev
 
 Mobile shows groups. Create and edit them on web or desktop. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
 
+### Bots (beta)
+
+Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived agent with one job: one ongoing thread, a pet avatar, a memory of short notes, and a folder for the files it makes. Bots show in the **Bots** section of the sidebar on web and desktop, with a count of new messages since you last opened them.
+
+- **Make one**: Click **+** in the Bots section. **Create with chat** starts a thread that asks a few questions and then makes the bot on that machine. **Create manually** asks for a name, pet, machine, model, instructions, and what it must not do.
+- **Routines**: A bot can act on its own on a schedule or a webhook. Ask it in its chat, or click **Add a routine** in its panel, which continues its thread. Its replies show in the thread; the routine's prompt does not. When a run has nothing worth saying, the bot can stay quiet, and that run adds no message and no count.
+- **Panel**: In a bot's thread, the panel button shows its memory (add, edit, delete notes), the files in its artifacts folder, a log of the runs it made on its own, and its routines. The settings button changes its name, pet, instructions, a cheaper model for routines, and a daily limit on runs nobody watches.
+- **Pets**: Pick a built-in pet, or click **Add your own pet** in the pet picker to draw one from a photo. **Teach a motion** (in a bot's settings or its header) draws a new motion for its pet, and the bot can play its pet's motions now and then. Drawing needs Codex with image generation turned on. A motion takes a few minutes; a new pet draws each of its ten motions and takes longer. A pet that a bot still uses cannot be deleted.
+- **Working together**: A bot can ask another bot to do something. The other bot does it in its own thread, and its answer comes back to the bot that asked. When it hands part of the job to subagents or a session, its answer waits for their results, for up to two hours. Bots can send files from their folder, or files you sent them, to each other and to the sessions they start on this machine; a bot keeps a file you sent by copying it into its artifacts folder.
+- **Subagents**: A bot can hand parts of a job to subagents, including ones on another model. They show in its chat like in any thread and in the **Sessions** list in its panel, where you can open or stop them.
+- **Sessions**: Ask a bot to start a session in one of your projects (with a model, a machine, and a new worktree or the current checkout). It is a normal thread in that project. The bot is told when the session finishes, fails, or needs you, and the **Sessions** list in its panel shows what it started, with a stop button for one that is running. A session a bot started shows the bot's avatar in the sidebar and **Started by** with its name in the thread header. The bot can bring a session's files into its artifacts folder and watch a pull request the session opens. Approvals and questions in a session stay yours: the bot tells you when one is waiting. Every session a bot starts, messages or stops is in its activity log. A bot can start a session on another machine only when that machine is linked to this one (**Settings → Labs → Linked environments**); the bot is not told when such a session finishes, and it does not show in the list.
+- **Secrets**: The **Secrets** section of a bot's panel holds values such as API keys under names like `GITHUB_TOKEN`. You can add, replace, and delete them, but never read one back. The bot's commands get them as environment variables, and when it needs one it lacks, it asks with a private card and keeps your answer. Deleting a bot deletes its secrets.
+- **Full access**: A bot's thread starts in **Full access**, so its routines never stop to wait for an approval. Pause a bot to stop its routines and webhooks until you resume it.
+- **Files**: A bot's folder is `bots/<bot id>` in the T3 Code home on its machine. Deleting a bot archives its thread and removes its routines; you choose whether its files go too.
+- **Its own page**: Ask a bot to make you a page, such as a dashboard or a form. Once it has one, the window button in its thread switches between the chat and the page, which reloads when the bot changes it. A button on the page can wake the bot: that run counts as one nobody watches, so pausing and the daily limit apply. Remove the page in the bot's settings.
+- **Notifications**: When a bot replies on its own, web and desktop notify you with its name and the start of its message, following your notification settings. A run where it stays quiet or fails never notifies. **Mute notifications for its messages** in a bot's settings silences them; a question or approval it needs still notifies.
+
+#### Bots on your phone
+
+In the mobile app, your bots sit in a strip at the top of the thread list, and their threads leave the list. **New** at the end of the strip makes one. Tap a pet to open its chat, or long-press it for a quick look with **Pause**, **Mute**, and **Open**. Tap the pet in a bot's chat for its profile: its memory, files, activity, sessions and subagents, routines, secrets, and settings. When a bot has its own page, **Page** on its profile and the window button in its chat open it, and a button on the page wakes the bot as it does on web. A thread a bot started shows the bot's pet before its title.
+
+Phone notifications for a bot use its name and the start of its message. A run it made on its own notifies only when it replies. Muting a bot silences these too, and a bot that needs you notifies as any thread does.
+
+On Android:
+
+- **Notifications** arrive on their own **Bots** channel as a conversation with the bot's pet, so you can give them their own sound in the system settings.
+- **Reply** on a notification answers the bot without opening the app. If its machine cannot be reached, the notification says **Not sent yet** and the reply goes out the next time T3 Code connects. If the reply is refused, the notification says **Couldn't send** and your text waits in the bot's chat.
+- **Share** text, links, images, or files to T3 Code and your bots are listed above your projects. Pick one to open its chat with what you shared ready to send.
+- **The Bots widget** on your home screen shows your bots and their new messages as of the last time T3 Code was open. Tap a pet to open its chat.
+
 ### Group threads by project (beta)
 
 Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works).

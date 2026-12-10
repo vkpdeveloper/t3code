@@ -1,0 +1,955 @@
+import {
+  Bot,
+  type BotSession,
+  BOT_MEMORY_MAX_NOTES,
+  BOT_MEMORY_NOTE_MAX_LENGTH,
+  BOT_RECENT_RUNS_LIMIT,
+  BotActivityEntry,
+  BotError,
+  type BotId,
+  BotMemoryNote,
+  BotMemoryNoteId,
+  type BotRunOutcome,
+  type BotRunTrigger,
+  ModelSelection,
+  type RunId,
+  type ScheduledTaskId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
+
+import * as ServerConfig from "../config.ts";
+
+/**
+ * Bot records, their memory file and their activity log. Data only: the runtime policy reads it
+ * beneath thread management, so nothing here may depend on orchestration services.
+ */
+
+interface BotRow {
+  readonly bot_id: string;
+  readonly name: string;
+  readonly pet: string;
+  readonly instructions: string;
+  readonly anti_jobs: string;
+  readonly thread_id: string;
+  readonly project_id: string;
+  readonly model_selection_json: string;
+  readonly routine_model_selection_json: string | null;
+  readonly daily_run_cap: number | null;
+  readonly paused: number;
+  readonly muted: number;
+  readonly remember_whole_conversation: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+interface ActivityRow {
+  readonly activity_id: string;
+  readonly bot_id: string;
+  readonly trigger: string;
+  readonly outcome: string;
+  readonly started_at: string;
+  readonly finished_at: string | null;
+  readonly reason: string | null;
+  readonly run_id: string | null;
+  readonly scheduled_task_id: string | null;
+  readonly from_bot_id: string | null;
+  readonly answer_to_bot_id: string | null;
+  readonly skip_count: number | null;
+}
+
+interface SessionRow {
+  readonly bot_id: string;
+  readonly thread_id: string;
+  readonly project_id: string;
+  readonly title: string;
+  readonly started_at: string;
+  readonly watching: number;
+  readonly last_wake_key: string | null;
+}
+
+/** A thread a bot watches, with the last transition it was woken for. */
+export interface BotWatch {
+  readonly botId: BotId;
+  readonly threadId: ThreadId;
+  readonly lastWakeKey: string | null;
+}
+
+export interface BotRecordInput {
+  readonly id: BotId;
+  readonly name: string;
+  readonly pet: string;
+  readonly instructions: string;
+  readonly antiJobs: string;
+  readonly threadId: ThreadId;
+  readonly projectId: Bot["projectId"];
+  readonly modelSelection: ModelSelection;
+  readonly routineModelSelection: ModelSelection | null;
+  readonly dailyRunCap: number | null;
+}
+
+export type BotRecordPatch = Partial<
+  Pick<
+    Bot,
+    | "name"
+    | "pet"
+    | "instructions"
+    | "antiJobs"
+    | "modelSelection"
+    | "routineModelSelection"
+    | "dailyRunCap"
+    | "paused"
+    | "muted"
+    | "rememberWholeConversation"
+  >
+>;
+
+export interface ActivityStart {
+  readonly botId: BotId;
+  readonly trigger: BotRunTrigger;
+  readonly runId: RunId | null;
+  readonly scheduledTaskId?: ScheduledTaskId | undefined;
+  readonly fromBotId?: BotId | undefined;
+  /** A bot that asked for this run; its reply is sent back to that bot. */
+  readonly answerToBotId?: BotId | undefined;
+  /** Set for a run refused before it started: paused, over its cap. */
+  readonly skipped?: string;
+}
+
+const ACTIVITY_KEPT_PER_BOT = 500;
+const AnswerFilesJson = Schema.fromJsonString(Schema.Array(Schema.String));
+const decodeAnswerFiles = Schema.decodeUnknownOption(AnswerFilesJson);
+const encodeAnswerFiles = Schema.encodeUnknownEffect(AnswerFilesJson);
+const readAnswerFiles = (json: string | null): ReadonlyArray<string> =>
+  json === null ? [] : Option.getOrElse(decodeAnswerFiles(json), () => []);
+// Enough for "what are you running"; older sessions are still normal threads.
+const SESSIONS_LISTED_PER_BOT = 20;
+const ModelSelectionJson = Schema.fromJsonString(ModelSelection);
+const decodeModelSelectionJson = Schema.decodeUnknownEffect(ModelSelectionJson);
+const encodeModelSelectionJson = Schema.encodeSync(ModelSelectionJson);
+const decodeBot = Schema.decodeUnknownEffect(Bot);
+const decodeActivity = Schema.decodeUnknownEffect(BotActivityEntry);
+const MemoryFile = Schema.fromJsonString(Schema.Array(Schema.Unknown));
+const decodeMemoryFile = Schema.decodeUnknownOption(MemoryFile);
+const decodeMemoryNote = Schema.decodeUnknownOption(BotMemoryNote);
+
+const botError = (message: string, botId?: BotId, cause?: unknown) =>
+  new BotError({
+    message,
+    ...(botId === undefined ? {} : { botId }),
+    ...(cause === undefined ? {} : { cause }),
+  });
+
+const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+
+/** Midnight of the server's local day, so a daily cap resets when the user's day does. */
+const startOfLocalDay = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone).pipe(
+  Effect.map((now) => DateTime.formatIso(DateTime.toUtc(DateTime.startOf(now, "day")))),
+);
+
+/** Pure note edits so the caps are tested without a filesystem. */
+export const addMemoryNote = (
+  notes: ReadonlyArray<BotMemoryNote>,
+  note: BotMemoryNote,
+): ReadonlyArray<BotMemoryNote> | string => {
+  if (note.text.length > BOT_MEMORY_NOTE_MAX_LENGTH)
+    return `A note can be at most ${BOT_MEMORY_NOTE_MAX_LENGTH} characters. Shorten it or split it.`;
+  if (notes.length >= BOT_MEMORY_MAX_NOTES)
+    return `Memory is full (${BOT_MEMORY_MAX_NOTES} notes). Forget a note before adding another.`;
+  return [...notes, note];
+};
+
+export const updateMemoryNote = (
+  notes: ReadonlyArray<BotMemoryNote>,
+  noteId: BotMemoryNoteId,
+  text: string,
+  updatedAt: string,
+): ReadonlyArray<BotMemoryNote> | string => {
+  if (text.length > BOT_MEMORY_NOTE_MAX_LENGTH)
+    return `A note can be at most ${BOT_MEMORY_NOTE_MAX_LENGTH} characters. Shorten it or split it.`;
+  if (!notes.some((note) => note.id === noteId)) return "No note has that id.";
+  return notes.map((note) => (note.id === noteId ? { ...note, text, updatedAt } : note));
+};
+
+export class BotStore extends Context.Service<
+  BotStore,
+  {
+    readonly botsRoot: string;
+    readonly folderFor: (botId: BotId) => string;
+    readonly artifactsFolderFor: (botId: BotId) => string;
+    readonly list: () => Effect.Effect<ReadonlyArray<Bot>, BotError>;
+    readonly get: (botId: BotId) => Effect.Effect<Bot | null, BotError>;
+    readonly findByThreadId: (threadId: ThreadId) => Effect.Effect<Bot | null, BotError>;
+    readonly insert: (input: BotRecordInput) => Effect.Effect<Bot, BotError>;
+    readonly update: (botId: BotId, patch: BotRecordPatch) => Effect.Effect<Bot, BotError>;
+    readonly remove: (botId: BotId) => Effect.Effect<void, BotError>;
+    /** Fires after any bot or activity change; subscribers re-read. */
+    readonly changes: Stream.Stream<void>;
+    readonly listMemory: (botId: BotId) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
+    readonly addMemory: (botId: BotId, text: string) => Effect.Effect<BotMemoryNote, BotError>;
+    readonly updateMemory: (
+      botId: BotId,
+      noteId: BotMemoryNoteId,
+      text: string,
+    ) => Effect.Effect<BotMemoryNote, BotError>;
+    readonly deleteMemory: (
+      botId: BotId,
+      noteId: BotMemoryNoteId,
+    ) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
+    readonly startActivity: (input: ActivityStart) => Effect.Effect<string, BotError>;
+    /** Logs something the bot did to a session, finished as it is written. */
+    readonly logAction: (botId: BotId, text: string) => Effect.Effect<void, BotError>;
+    readonly finishActivity: (input: {
+      readonly activityId: string;
+      readonly outcome: Extract<BotRunOutcome, "replied" | "answered" | "failed" | "stayed_quiet">;
+      readonly reason?: string | null;
+    }) => Effect.Effect<void, BotError>;
+    /** Marks the unattended run as quiet; false when no unattended run of the bot has that id. */
+    readonly markQuiet: (
+      botId: BotId,
+      runId: RunId,
+      reason: string,
+    ) => Effect.Effect<boolean, BotError>;
+    readonly quietReason: (activityId: string) => Effect.Effect<string | null, BotError>;
+    /** Whether `runId` is one of the bot's unattended runs, running or finished. */
+    readonly isUnattendedRun: (botId: BotId, runId: RunId) => Effect.Effect<boolean, BotError>;
+    /**
+     * Files to send back with the answer of the bot's running run another bot asked for; false
+     * when that run is not one.
+     */
+    readonly addAnswerFiles: (
+      botId: BotId,
+      runId: RunId,
+      files: ReadonlyArray<string>,
+    ) => Effect.Effect<boolean, BotError>;
+    readonly answerFiles: (activityId: string) => Effect.Effect<ReadonlyArray<string>, BotError>;
+    readonly listActivity: (
+      botId: BotId,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<BotActivityEntry>, BotError>;
+    readonly listRunningActivity: () => Effect.Effect<
+      ReadonlyArray<
+        BotActivityEntry & { readonly botId: BotId; readonly answerToBotId: BotId | null }
+      >,
+      BotError
+    >;
+    /** Unattended runs the bot started since its local day began. */
+    readonly countRunsToday: (botId: BotId) => Effect.Effect<number, BotError>;
+    /** Records a thread the bot started; a thread already recorded keeps its row. */
+    readonly recordSession: (
+      botId: BotId,
+      session: Omit<BotSession, "startedAt">,
+    ) => Effect.Effect<void, BotError>;
+    /**
+     * Starts or stops waking the bot for a thread, recording the thread if it is new.
+     * `lastWakeKey` marks a transition that already happened, so it wakes nobody.
+     */
+    readonly setWatching: (
+      botId: BotId,
+      session: Omit<BotSession, "startedAt">,
+      lastWakeKey: string | null,
+    ) => Effect.Effect<void, BotError>;
+    readonly listWatches: () => Effect.Effect<ReadonlyArray<BotWatch>, BotError>;
+    readonly setLastWakeKey: (
+      botId: BotId,
+      threadId: ThreadId,
+      key: string,
+    ) => Effect.Effect<void, BotError>;
+    /** Runs of `trigger` the bot took or skipped since `since`. */
+    readonly countActivity: (input: {
+      readonly botId: BotId;
+      readonly trigger: BotRunTrigger;
+      readonly since: string;
+    }) => Effect.Effect<number, BotError>;
+  }
+>()("t3/bots/BotStore") {}
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const random = yield* SecureRandom.SecureRandom;
+  const config = yield* ServerConfig.ServerConfig;
+  const botsRoot = path.join(config.baseDir, "bots");
+  const changesPubSub = yield* PubSub.sliding<void>(1);
+  const notify = PubSub.publish(changesPubSub, undefined).pipe(Effect.asVoid);
+  // One writer for every memory file: reads and writes are tiny, and this keeps a
+  // read-modify-write from losing a concurrent note.
+  const memoryLock = yield* Semaphore.make(1);
+
+  // Created here, not by a numbered migration: this fork merges upstream's migrations, whose ids
+  // the migrator refuses to see recorded under another name.
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bots (
+      bot_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      pet TEXT NOT NULL,
+      instructions TEXT NOT NULL,
+      anti_jobs TEXT NOT NULL,
+      thread_id TEXT NOT NULL UNIQUE,
+      project_id TEXT NOT NULL,
+      model_selection_json TEXT NOT NULL,
+      routine_model_selection_json TEXT,
+      daily_run_cap INTEGER,
+      paused INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `.pipe(Effect.orDie);
+  // Columns added after the table first shipped, for tables an earlier build created.
+  const botColumns = yield* sql<{ name: string }>`PRAGMA table_info(bots)`.pipe(Effect.orDie);
+  if (!botColumns.some((column) => column.name === "muted")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`.pipe(Effect.orDie);
+  }
+  if (!botColumns.some((column) => column.name === "remember_whole_conversation")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN remember_whole_conversation INTEGER NOT NULL DEFAULT 0`.pipe(
+      Effect.orDie,
+    );
+  }
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_activity (
+      activity_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      trigger TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      reason TEXT,
+      run_id TEXT,
+      scheduled_task_id TEXT,
+      from_bot_id TEXT
+    )
+  `.pipe(Effect.orDie);
+  // Added after the table first shipped on this branch, so older databases gain it here.
+  const activityColumns = yield* sql<{ name: string }>`PRAGMA table_info(bot_activity)`.pipe(
+    Effect.orDie,
+  );
+  if (!activityColumns.some((column) => column.name === "answer_to_bot_id")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN answer_to_bot_id TEXT`.pipe(Effect.orDie);
+  }
+  if (!activityColumns.some((column) => column.name === "answer_files_json")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN answer_files_json TEXT`.pipe(Effect.orDie);
+  }
+  if (!activityColumns.some((column) => column.name === "skip_count")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN skip_count INTEGER`.pipe(Effect.orDie);
+  }
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_sessions (
+      bot_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      watching INTEGER NOT NULL DEFAULT 0,
+      last_wake_key TEXT,
+      PRIMARY KEY (bot_id, thread_id)
+    )
+  `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS idx_bot_activity_bot_started
+    ON bot_activity(bot_id, started_at)
+  `.pipe(Effect.orDie);
+
+  const folderFor = (botId: BotId) => path.join(botsRoot, botId);
+  const artifactsFolderFor = (botId: BotId) => path.join(folderFor(botId), "artifacts");
+  const memoryPath = (botId: BotId) => path.join(folderFor(botId), "memory.json");
+
+  // Runs per row; list and lookup own the span.
+  const decodeRow = Effect.fnUntraced(function* (row: BotRow) {
+    const recent = yield* sql<{ run_id: string; trigger: string; outcome: string; at: string }>`
+      SELECT run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at FROM bot_activity
+      WHERE bot_id = ${row.bot_id} AND run_id IS NOT NULL
+        AND outcome IN ('running', 'replied', 'answered', 'stayed_quiet', 'failed')
+      ORDER BY at DESC LIMIT ${BOT_RECENT_RUNS_LIMIT}
+    `.pipe(NodeSqliteClient.readOnly);
+    const sessions = yield* sql<SessionRow>`
+      SELECT * FROM bot_sessions WHERE bot_id = ${row.bot_id}
+      ORDER BY started_at DESC LIMIT ${SESSIONS_LISTED_PER_BOT}
+    `.pipe(NodeSqliteClient.readOnly);
+    return yield* decodeBot({
+      id: row.bot_id,
+      name: row.name,
+      pet: row.pet,
+      instructions: row.instructions,
+      antiJobs: row.anti_jobs,
+      threadId: row.thread_id,
+      projectId: row.project_id,
+      folder: folderFor(row.bot_id as BotId),
+      modelSelection: yield* decodeModelSelectionJson(row.model_selection_json),
+      routineModelSelection:
+        row.routine_model_selection_json === null
+          ? null
+          : yield* decodeModelSelectionJson(row.routine_model_selection_json),
+      dailyRunCap: row.daily_run_cap,
+      paused: row.paused === 1,
+      muted: row.muted === 1,
+      rememberWholeConversation: row.remember_whole_conversation === 1,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      recentRuns: recent.map((run) => ({
+        runId: run.run_id,
+        trigger: run.trigger,
+        outcome: run.outcome,
+        at: run.at,
+      })),
+      sessions: sessions.map((session) => ({
+        threadId: session.thread_id,
+        projectId: session.project_id,
+        title: session.title,
+        startedAt: session.started_at,
+        watching: session.watching === 1,
+      })),
+    });
+  });
+
+  const decodeRows = (rows: ReadonlyArray<BotRow>) =>
+    Effect.forEach(rows, (row) =>
+      decodeRow(row).pipe(
+        Effect.map((bot): Bot | null => bot),
+        Effect.catch((cause) =>
+          Effect.logWarning("Skipping undecodable bot row", { botId: row.bot_id, cause }).pipe(
+            Effect.as(null),
+          ),
+        ),
+      ),
+    ).pipe(Effect.map((bots) => bots.filter((bot) => bot !== null)));
+
+  const list: BotStore["Service"]["list"] = Effect.fn("BotStore.list")(
+    function* () {
+      const rows = yield* sql<BotRow>`SELECT * FROM bots ORDER BY created_at ASC, bot_id ASC`.pipe(
+        NodeSqliteClient.readOnly,
+      );
+      return yield* decodeRows(rows);
+    },
+    Effect.mapError((cause) => botError("Could not list bots.", undefined, cause)),
+  );
+
+  const getWhere = (
+    label: string,
+    query: Effect.Effect<ReadonlyArray<BotRow>, SqlError.SqlError>,
+    botId?: BotId,
+  ) =>
+    query.pipe(
+      Effect.flatMap(decodeRows),
+      Effect.map((bots) => bots[0] ?? null),
+      Effect.mapError((cause) => botError(label, botId, cause)),
+    );
+
+  const get: BotStore["Service"]["get"] = Effect.fn("BotStore.get")(function* (botId) {
+    return yield* getWhere(
+      "Could not read the bot.",
+      sql<BotRow>`SELECT * FROM bots WHERE bot_id = ${botId}`.pipe(NodeSqliteClient.readOnly),
+      botId,
+    );
+  });
+
+  const findByThreadId: BotStore["Service"]["findByThreadId"] = Effect.fn(
+    "BotStore.findByThreadId",
+  )(function* (threadId) {
+    return yield* getWhere(
+      "Could not read the bot.",
+      sql<BotRow>`SELECT * FROM bots WHERE thread_id = ${threadId}`.pipe(NodeSqliteClient.readOnly),
+    );
+  });
+
+  const requireBot = (botId: BotId) =>
+    get(botId).pipe(
+      Effect.filterOrFail(
+        (bot): bot is Bot => bot !== null,
+        () => botError("That bot no longer exists.", botId),
+      ),
+    );
+
+  const insert: BotStore["Service"]["insert"] = Effect.fn("BotStore.insert")(function* (input) {
+    const at = yield* nowIso;
+    yield* sql`
+      INSERT INTO bots (
+        bot_id, name, pet, instructions, anti_jobs, thread_id, project_id,
+        model_selection_json, routine_model_selection_json, daily_run_cap, paused,
+        created_at, updated_at
+      ) VALUES (
+        ${input.id}, ${input.name}, ${input.pet}, ${input.instructions}, ${input.antiJobs},
+        ${input.threadId}, ${input.projectId}, ${encodeModelSelectionJson(input.modelSelection)},
+        ${input.routineModelSelection === null ? null : encodeModelSelectionJson(input.routineModelSelection)},
+        ${input.dailyRunCap}, 0, ${at}, ${at}
+      )
+    `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", input.id, cause)));
+    yield* notify;
+    return yield* requireBot(input.id);
+  });
+
+  const update: BotStore["Service"]["update"] = Effect.fn("BotStore.update")(
+    function* (botId, patch) {
+      const current = yield* requireBot(botId);
+      const next = { ...current, ...patch };
+      const at = yield* nowIso;
+      yield* sql`
+        UPDATE bots SET
+          name = ${next.name},
+          pet = ${next.pet},
+          instructions = ${next.instructions},
+          anti_jobs = ${next.antiJobs},
+          model_selection_json = ${encodeModelSelectionJson(next.modelSelection)},
+          routine_model_selection_json = ${next.routineModelSelection === null ? null : encodeModelSelectionJson(next.routineModelSelection)},
+          daily_run_cap = ${next.dailyRunCap},
+          paused = ${next.paused ? 1 : 0},
+          muted = ${next.muted ? 1 : 0},
+          remember_whole_conversation = ${next.rememberWholeConversation ? 1 : 0},
+          updated_at = ${at}
+        WHERE bot_id = ${botId}
+      `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
+      yield* notify;
+      return yield* requireBot(botId);
+    },
+  );
+
+  const remove: BotStore["Service"]["remove"] = Effect.fn("BotStore.remove")(function* (botId) {
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`DELETE FROM bot_activity WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bot_sessions WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bots WHERE bot_id = ${botId}`;
+        }),
+      )
+      .pipe(Effect.mapError((cause) => botError("Could not delete the bot.", botId, cause)));
+    yield* notify;
+  });
+
+  // An unreadable or hand-edited file keeps its readable notes instead of failing the bot.
+  const readNotes = Effect.fnUntraced(function* (botId: BotId) {
+    const text = yield* fileSystem.readFileString(memoryPath(botId)).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed("[]"),
+      ),
+      Effect.mapError((cause) => botError("Could not read the bot's memory.", botId, cause)),
+    );
+    const raw = decodeMemoryFile(text);
+    if (raw._tag === "None") return [];
+    return raw.value.flatMap((entry) => {
+      const note = decodeMemoryNote(entry);
+      return note._tag === "Some" ? [note.value] : [];
+    });
+  });
+
+  const writeNotes = (botId: BotId, notes: ReadonlyArray<BotMemoryNote>) =>
+    writeFileStringAtomically({
+      filePath: memoryPath(botId),
+      contents: `${JSON.stringify(notes, null, 2)}\n`,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.mapError((cause) => botError("Could not save the bot's memory.", botId, cause)),
+    );
+
+  const editNotes = <A>(
+    botId: BotId,
+    edit: (
+      notes: ReadonlyArray<BotMemoryNote>,
+      at: string,
+    ) => Effect.Effect<
+      { readonly notes: ReadonlyArray<BotMemoryNote>; readonly result: A },
+      BotError
+    >,
+  ) =>
+    memoryLock.withPermits(1)(
+      Effect.gen(function* () {
+        yield* requireBot(botId);
+        const notes = yield* readNotes(botId);
+        const { notes: next, result } = yield* edit(notes, yield* nowIso);
+        yield* writeNotes(botId, next);
+        return result;
+      }),
+    );
+
+  const applied = (
+    botId: BotId,
+    next: ReadonlyArray<BotMemoryNote> | string,
+  ): Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError> =>
+    typeof next === "string" ? Effect.fail(botError(next, botId)) : Effect.succeed(next);
+
+  const listMemory: BotStore["Service"]["listMemory"] = Effect.fn("BotStore.listMemory")(
+    function* (botId) {
+      return yield* readNotes(botId);
+    },
+  );
+
+  const addMemory: BotStore["Service"]["addMemory"] = Effect.fn("BotStore.addMemory")(
+    function* (botId, text) {
+      const id = BotMemoryNoteId.make(
+        (yield* random.uuidV4().pipe(Effect.orDie)).replaceAll("-", "").slice(0, 12),
+      );
+      return yield* editNotes(botId, (notes, at) => {
+        const note = { id, text: text.trim(), createdAt: at, updatedAt: at };
+        return applied(botId, addMemoryNote(notes, note)).pipe(
+          Effect.map((next) => ({ notes: next, result: note })),
+        );
+      });
+    },
+  );
+
+  const updateMemory: BotStore["Service"]["updateMemory"] = Effect.fn("BotStore.updateMemory")(
+    function* (botId, noteId, text) {
+      return yield* editNotes(botId, (notes, at) =>
+        applied(botId, updateMemoryNote(notes, noteId, text.trim(), at)).pipe(
+          Effect.map((next) => ({
+            notes: next,
+            result: next.find((note) => note.id === noteId)!,
+          })),
+        ),
+      );
+    },
+  );
+
+  const deleteMemory: BotStore["Service"]["deleteMemory"] = Effect.fn("BotStore.deleteMemory")(
+    function* (botId, noteId) {
+      return yield* editNotes(botId, (notes) =>
+        notes.some((note) => note.id === noteId)
+          ? Effect.succeed({
+              notes: notes.filter((note) => note.id !== noteId),
+              result: notes.filter((note) => note.id !== noteId),
+            })
+          : Effect.fail(botError("No note has that id.", botId)),
+      );
+    },
+  );
+
+  const startActivity: BotStore["Service"]["startActivity"] = Effect.fn("BotStore.startActivity")(
+    function* (input) {
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const at = yield* nowIso;
+      return yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            // A paused bot's routine fires on; the same skip, with nothing run since, adds to
+            // one row (a count and its first and last time) instead of a row per fire.
+            if (input.skipped !== undefined) {
+              const [repeated] = yield* sql<{ activity_id: string }>`
+                UPDATE bot_activity SET skip_count = COALESCE(skip_count, 1) + 1, finished_at = ${at}
+                WHERE activity_id = (
+                  SELECT skip.activity_id FROM bot_activity AS skip
+                  WHERE skip.bot_id = ${input.botId} AND skip.outcome = 'skipped'
+                    AND skip.trigger = ${input.trigger} AND skip.reason IS ${input.skipped}
+                    AND skip.scheduled_task_id IS ${input.scheduledTaskId ?? null}
+                    AND skip.from_bot_id IS ${input.fromBotId ?? null}
+                    AND NOT EXISTS (
+                      SELECT 1 FROM bot_activity AS later
+                      WHERE later.bot_id = skip.bot_id AND later.outcome <> 'skipped'
+                        AND later.started_at >= skip.started_at
+                    )
+                  ORDER BY skip.started_at DESC LIMIT 1
+                )
+                RETURNING activity_id
+              `;
+              if (repeated !== undefined) return repeated.activity_id;
+            }
+            yield* sql`
+              INSERT INTO bot_activity (
+                activity_id, bot_id, trigger, outcome, started_at, finished_at, reason,
+                run_id, scheduled_task_id, from_bot_id, answer_to_bot_id
+              ) VALUES (
+                ${id}, ${input.botId}, ${input.trigger},
+                ${input.skipped === undefined ? "running" : "skipped"}, ${at},
+                ${input.skipped === undefined ? null : at}, ${input.skipped ?? null},
+                ${input.runId}, ${input.scheduledTaskId ?? null}, ${input.fromBotId ?? null},
+                ${input.answerToBotId ?? null}
+              )
+            `;
+            yield* sql`
+              DELETE FROM bot_activity WHERE bot_id = ${input.botId} AND activity_id NOT IN (
+                SELECT activity_id FROM bot_activity WHERE bot_id = ${input.botId}
+                ORDER BY started_at DESC LIMIT ${ACTIVITY_KEPT_PER_BOT}
+              )
+            `;
+            return id;
+          }),
+        )
+        .pipe(
+          Effect.mapError((cause) => botError("Could not log the bot's run.", input.botId, cause)),
+          Effect.tap(() => notify),
+        );
+    },
+  );
+
+  const isUnattendedRun: BotStore["Service"]["isUnattendedRun"] = Effect.fn(
+    "BotStore.isUnattendedRun",
+  )(function* (botId, runId) {
+    const rows = yield* sql<{ activity_id: string }>`
+      SELECT activity_id FROM bot_activity
+      WHERE bot_id = ${botId} AND run_id = ${runId} AND outcome NOT IN ('skipped', 'acted')
+      LIMIT 1
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.mapError((cause) => botError("Could not read the bot's activity.", botId, cause)),
+    );
+    return rows.length > 0;
+  });
+
+  const logAction: BotStore["Service"]["logAction"] = Effect.fn("BotStore.logAction")(
+    function* (botId, text) {
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const at = yield* nowIso;
+      yield* sql`
+        INSERT INTO bot_activity (
+          activity_id, bot_id, trigger, outcome, started_at, finished_at, reason
+        ) VALUES (${id}, ${botId}, 'session', 'acted', ${at}, ${at}, ${text})
+      `.pipe(Effect.mapError((cause) => botError("Could not log the bot's action.", botId, cause)));
+      yield* notify;
+    },
+  );
+
+  const finishActivity: BotStore["Service"]["finishActivity"] = Effect.fn(
+    "BotStore.finishActivity",
+  )(function* (input) {
+    const at = yield* nowIso;
+    yield* sql`
+      UPDATE bot_activity SET
+        outcome = ${input.outcome},
+        finished_at = ${at},
+        reason = COALESCE(${input.reason ?? null}, reason)
+      WHERE activity_id = ${input.activityId} AND outcome = 'running'
+    `.pipe(Effect.mapError((cause) => botError("Could not log the bot's run.", undefined, cause)));
+    yield* notify;
+  });
+
+  const markQuiet: BotStore["Service"]["markQuiet"] = Effect.fn("BotStore.markQuiet")(
+    function* (botId, runId, reason) {
+      const rows = yield* sql<{ activity_id: string }>`
+        UPDATE bot_activity SET reason = ${reason}
+        WHERE bot_id = ${botId} AND run_id = ${runId} AND outcome = 'running'
+        RETURNING activity_id
+      `.pipe(Effect.mapError((cause) => botError("Could not log the bot's run.", botId, cause)));
+      return rows.length > 0;
+    },
+  );
+
+  const quietReason: BotStore["Service"]["quietReason"] = Effect.fn("BotStore.quietReason")(
+    function* (activityId) {
+      const [row] = yield* sql<{ reason: string | null }>`
+        SELECT reason FROM bot_activity WHERE activity_id = ${activityId}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not read the bot's run.", undefined, cause)),
+      );
+      return row?.reason ?? null;
+    },
+  );
+
+  const addAnswerFiles: BotStore["Service"]["addAnswerFiles"] = Effect.fn(
+    "BotStore.addAnswerFiles",
+  )(
+    function* (botId, runId, files) {
+      const [row] = yield* sql<{ activity_id: string; answer_files_json: string | null }>`
+        SELECT activity_id, answer_files_json FROM bot_activity
+        WHERE bot_id = ${botId} AND run_id = ${runId} AND outcome = 'running'
+          AND answer_to_bot_id IS NOT NULL
+      `;
+      if (row === undefined) return false;
+      const merged = [...new Set([...readAnswerFiles(row.answer_files_json), ...files])];
+      yield* sql`
+        UPDATE bot_activity SET answer_files_json = ${yield* encodeAnswerFiles(merged)}
+        WHERE activity_id = ${row.activity_id}
+      `;
+      return true;
+    },
+    (effect, botId) =>
+      effect.pipe(
+        Effect.mapError((cause) => botError("Could not save the answer's files.", botId, cause)),
+      ),
+  );
+
+  const answerFiles: BotStore["Service"]["answerFiles"] = Effect.fn("BotStore.answerFiles")(
+    function* (activityId) {
+      const [row] = yield* sql<{ answer_files_json: string | null }>`
+        SELECT answer_files_json FROM bot_activity WHERE activity_id = ${activityId}
+      `.pipe(NodeSqliteClient.readOnly);
+      return readAnswerFiles(row?.answer_files_json ?? null);
+    },
+    Effect.mapError((cause) => botError("Could not read the answer's files.", undefined, cause)),
+  );
+
+  const decodeActivityRow = (row: ActivityRow) =>
+    decodeActivity({
+      id: row.activity_id,
+      trigger: row.trigger,
+      outcome: row.outcome,
+      startedAt: row.started_at,
+      finishedAt: row.finished_at,
+      reason: row.reason,
+      runId: row.run_id,
+      scheduledTaskId: row.scheduled_task_id,
+      fromBotId: row.from_bot_id,
+      ...(row.skip_count === null ? {} : { skipCount: row.skip_count }),
+    });
+
+  const listActivity: BotStore["Service"]["listActivity"] = Effect.fn("BotStore.listActivity")(
+    function* (botId, limit) {
+      const rows = yield* sql<ActivityRow>`
+        SELECT * FROM bot_activity WHERE bot_id = ${botId}
+        ORDER BY started_at DESC LIMIT ${limit}
+      `.pipe(NodeSqliteClient.readOnly);
+      return yield* Effect.forEach(rows, decodeActivityRow);
+    },
+    (effect, botId) =>
+      effect.pipe(
+        Effect.mapError((cause) => botError("Could not read the bot's activity.", botId, cause)),
+      ),
+  );
+
+  const listRunningActivity: BotStore["Service"]["listRunningActivity"] = Effect.fn(
+    "BotStore.listRunningActivity",
+  )(
+    function* () {
+      const rows = yield* sql<ActivityRow>`
+        SELECT * FROM bot_activity WHERE outcome = 'running'
+      `.pipe(NodeSqliteClient.readOnly);
+      return yield* Effect.forEach(rows, (row) =>
+        decodeActivityRow(row).pipe(
+          Effect.map((entry) => ({
+            ...entry,
+            botId: row.bot_id as BotId,
+            answerToBotId: row.answer_to_bot_id as BotId | null,
+          })),
+        ),
+      );
+    },
+    Effect.mapError((cause) => botError("Could not read bot activity.", undefined, cause)),
+  );
+
+  const countRunsToday: BotStore["Service"]["countRunsToday"] = Effect.fn(
+    "BotStore.countRunsToday",
+  )(function* (botId) {
+    const since = yield* startOfLocalDay;
+    const [row] = yield* sql<{ count: number }>`
+      SELECT COUNT(*) AS count FROM bot_activity
+      WHERE bot_id = ${botId} AND outcome NOT IN ('skipped', 'acted') AND started_at >= ${since}
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.mapError((cause) => botError("Could not read the bot's activity.", botId, cause)),
+    );
+    return row?.count ?? 0;
+  });
+
+  const sessionError = (botId: BotId) => (cause: unknown) =>
+    botError("Could not update the bot's sessions.", botId, cause);
+
+  const recordSession: BotStore["Service"]["recordSession"] = Effect.fn("BotStore.recordSession")(
+    function* (botId, session) {
+      const at = yield* nowIso;
+      const inserted = yield* sql<{ thread_id: string }>`
+        INSERT INTO bot_sessions (bot_id, thread_id, project_id, title, started_at, watching)
+        VALUES (${botId}, ${session.threadId}, ${session.projectId}, ${session.title}, ${at},
+          ${session.watching ? 1 : 0})
+        ON CONFLICT (bot_id, thread_id) DO NOTHING
+        RETURNING thread_id
+      `.pipe(Effect.mapError(sessionError(botId)));
+      if (inserted.length > 0) yield* notify;
+    },
+  );
+
+  const setWatching: BotStore["Service"]["setWatching"] = Effect.fn("BotStore.setWatching")(
+    function* (botId, session, lastWakeKey) {
+      const at = yield* nowIso;
+      yield* sql`
+        INSERT INTO bot_sessions (
+          bot_id, thread_id, project_id, title, started_at, watching, last_wake_key
+        )
+        VALUES (${botId}, ${session.threadId}, ${session.projectId}, ${session.title}, ${at},
+          ${session.watching ? 1 : 0}, ${lastWakeKey})
+        ON CONFLICT (bot_id, thread_id) DO UPDATE SET
+          watching = excluded.watching,
+          last_wake_key = COALESCE(excluded.last_wake_key, last_wake_key)
+      `.pipe(Effect.mapError(sessionError(botId)));
+      yield* notify;
+    },
+  );
+
+  const listWatches: BotStore["Service"]["listWatches"] = Effect.fn("BotStore.listWatches")(
+    function* () {
+      const rows = yield* sql<SessionRow>`SELECT * FROM bot_sessions WHERE watching = 1`.pipe(
+        NodeSqliteClient.readOnly,
+      );
+      return rows.map((row) => ({
+        botId: row.bot_id as BotId,
+        threadId: row.thread_id as ThreadId,
+        lastWakeKey: row.last_wake_key,
+      }));
+    },
+    Effect.mapError((cause) => botError("Could not read the bots' sessions.", undefined, cause)),
+  );
+
+  const setLastWakeKey: BotStore["Service"]["setLastWakeKey"] = Effect.fn(
+    "BotStore.setLastWakeKey",
+  )(function* (botId, threadId, key) {
+    yield* sql`
+      UPDATE bot_sessions SET last_wake_key = ${key}
+      WHERE bot_id = ${botId} AND thread_id = ${threadId}
+    `.pipe(Effect.mapError(sessionError(botId)));
+  });
+
+  const countActivity: BotStore["Service"]["countActivity"] = Effect.fn("BotStore.countActivity")(
+    function* (input) {
+      const [row] = yield* sql<{ count: number }>`
+        SELECT COUNT(*) AS count FROM bot_activity
+        WHERE bot_id = ${input.botId} AND trigger = ${input.trigger} AND started_at >= ${input.since}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          botError("Could not read the bot's activity.", input.botId, cause),
+        ),
+      );
+      return row?.count ?? 0;
+    },
+  );
+
+  return BotStore.of({
+    botsRoot,
+    folderFor,
+    artifactsFolderFor,
+    list,
+    get,
+    findByThreadId,
+    insert,
+    update,
+    remove,
+    changes: Stream.fromPubSub(changesPubSub),
+    listMemory,
+    addMemory,
+    updateMemory,
+    deleteMemory,
+    startActivity,
+    isUnattendedRun,
+    logAction,
+    finishActivity,
+    markQuiet,
+    quietReason,
+    addAnswerFiles,
+    answerFiles,
+    listActivity,
+    listRunningActivity,
+    countRunsToday,
+    recordSession,
+    setWatching,
+    listWatches,
+    setLastWakeKey,
+    countActivity,
+  });
+});
+
+export const layer = Layer.effect(BotStore, make);

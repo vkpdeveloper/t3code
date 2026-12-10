@@ -67,7 +67,7 @@ const OrchestratorMcpScheduleFromJsonString = Schema.fromJsonString(
   description: "JSON-text schedule. Prefer the object form.",
 });
 
-const OrchestratorMcpSchedule = Schema.Union([
+export const OrchestratorMcpSchedule = Schema.Union([
   ScheduledTaskUpsertSchedule,
   OrchestratorMcpScheduleFromJsonString,
 ]).annotate({

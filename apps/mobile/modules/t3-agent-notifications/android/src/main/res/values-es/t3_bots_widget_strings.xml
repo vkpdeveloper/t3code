@@ -1,0 +1,6 @@
+<resources>
+    <string name="t3_bots_widget_label">Bots</string>
+    <string name="t3_bots_widget_description">Tus bots y sus mensajes nuevos</string>
+    <string name="t3_bots_widget_empty">Aún no hay bots</string>
+    <string name="t3_bots_widget_create">Crear un bot</string>
+</resources>

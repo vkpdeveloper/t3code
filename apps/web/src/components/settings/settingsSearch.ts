@@ -560,6 +560,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta group related threads sidebar machines")],
   },
   {
+    id: "bots",
+    title: msg("Bots"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    searchTerms: [msg("beta bot agent pet persona memory routine sidebar")],
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/labs",

@@ -95,6 +95,52 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* Steps a bot pet's sprite sheet through one state's 4 frames. BotPetAvatar sets the first
+   frame's position (--pet-x), the drawn frame size (--pet-cell) and the frame time
+   (--pet-frame-ms), and adds a class only while the pet moves. A cycle plays 1 2 3 4; a ping-pong
+   plays 1 2 3 4 3 2, so a motion that ends away from its start never pops back. */
+@keyframes t3-bot-pet-cycle {
+  from {
+    background-position-x: var(--pet-x);
+  }
+  to {
+    background-position-x: calc(var(--pet-x) - 4 * var(--pet-cell));
+  }
+}
+
+@keyframes t3-bot-pet-pingpong {
+  0%,
+  100% {
+    background-position-x: var(--pet-x);
+  }
+  16.667%,
+  83.333% {
+    background-position-x: calc(var(--pet-x) - var(--pet-cell));
+  }
+  33.333%,
+  66.667% {
+    background-position-x: calc(var(--pet-x) - 2 * var(--pet-cell));
+  }
+  50% {
+    background-position-x: calc(var(--pet-x) - 3 * var(--pet-cell));
+  }
+}
+
+.t3-bot-pet-cycle {
+  animation: t3-bot-pet-cycle calc(4 * var(--pet-frame-ms)) steps(4) infinite;
+}
+
+.t3-bot-pet-pingpong {
+  animation: t3-bot-pet-pingpong calc(6 * var(--pet-frame-ms)) step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t3-bot-pet-cycle,
+  .t3-bot-pet-pingpong {
+    animation: none;
+  }
+}
+
 :root {
   --app-scrollbar-width: 6px;
   --appearance-contrast-base: 100%;

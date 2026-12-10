@@ -128,6 +128,7 @@ import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
 import { ThreadUndoNotice } from "./ThreadUndoNotice";
+import { BotsStrip } from "../bots/BotsStrip";
 import {
   useThreadListSelection,
   type BulkThreadListHandlers,
@@ -365,8 +366,15 @@ export function HomeScreen(props: HomeScreenProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
   useEffect(() => () => clearTimeout(activationTimerRef.current), []);
   const hasSearchQuery = props.searchQuery.trim().length > 0;
+  // Where the Bots strip ends in the list; once scrolled past, its pets hold still.
+  const botsStripBottomRef = useRef(0);
+  const [botsScrolledAway, setBotsScrolledAway] = useState(false);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onFabScroll?.(event);
+    const stripBottom = botsStripBottomRef.current;
+    setBotsScrolledAway(
+      stripBottom > 0 && event.nativeEvent.contentOffset.y + contentTopInset > stripBottom,
+    );
     // A shrinking result list clamps the offset; keep the pre-search position for the list's remount.
     if (!hasSearchQuery) {
       workspace?.recordScrollOffset(
@@ -907,6 +915,11 @@ export function HomeScreen(props: HomeScreenProps) {
             }}
           >
             <View className="w-full max-w-[430px]">
+              {emptyState.loading ? null : (
+                <View className="mb-6">
+                  <BotsStrip pane={sidebarSurface ? "sidebar" : "screen"} />
+                </View>
+              )}
               <EmptyState
                 title={emptyState.title}
                 detail={emptyState.detail}
@@ -970,6 +983,15 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
+      {hasSearchQuery || selectionMode ? null : (
+        <BotsStrip
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          scrolledAway={botsScrolledAway}
+          onBottomChange={(bottom) => {
+            botsStripBottomRef.current = bottom;
+          }}
+        />
+      )}
     </>
   );
 
@@ -1016,6 +1038,12 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">
+          {hasSearchQuery ? null : (
+            <>
+              <HomeTopContentSpacer />
+              <BotsStrip pane="screen" />
+            </>
+          )}
           <View
             className="flex-1 items-center justify-center px-4"
             style={{ paddingBottom: insets.bottom }}

@@ -498,6 +498,34 @@ import {
   ScheduledTaskUpsertInput,
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
+import {
+  BotActivityListInput,
+  BotActivityListResult,
+  BotArtifactsListInput,
+  BotArtifactsListResult,
+  BotCreateInput,
+  BotDeleteInput,
+  BotDeleteResult,
+  BotError,
+  BotListResult,
+  BotMemoryAddInput,
+  BotMemoryDeleteInput,
+  BotMemoryListInput,
+  BotMemoryListResult,
+  BotMemoryNoteResult,
+  BotMemoryUpdateInput,
+  BotMutationResult,
+  BotReaction,
+  BotSetPausedInput,
+  BotStartMakerInput,
+  BotStartMakerResult,
+  BotSubscribeInput,
+  BotUpdateInput,
+  BotUiActionInput,
+  BotUiActionResult,
+  BotRemoveUiInput,
+  BotRemoveUiResult,
+} from "./bot.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -526,6 +554,8 @@ import {
   SourceControlSignInResult,
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
+import { BotPetRpcs } from "./botPets.ts";
+import { BotSecretRpcs } from "./botSecrets.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 
 export const WS_METHODS = {
@@ -720,6 +750,22 @@ export const WS_METHODS = {
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
+
+  botsSubscribe: "bots.subscribe",
+  botsSubscribeReactions: "bots.subscribeReactions",
+  botsCreate: "bots.create",
+  botsUpdate: "bots.update",
+  botsSetPaused: "bots.setPaused",
+  botsDelete: "bots.delete",
+  botsMemoryList: "bots.memoryList",
+  botsMemoryAdd: "bots.memoryAdd",
+  botsMemoryUpdate: "bots.memoryUpdate",
+  botsMemoryDelete: "bots.memoryDelete",
+  botsArtifactsList: "bots.artifactsList",
+  botsActivityList: "bots.activityList",
+  botsStartMaker: "bots.startMaker",
+  botsUiAction: "bots.uiAction",
+  botsRemoveUi: "bots.removeUi",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2695,6 +2741,88 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+const botError = Schema.Union([BotError, EnvironmentAuthorizationError]);
+
+const WsBotsSubscribeRpc = Rpc.make(WS_METHODS.botsSubscribe, {
+  payload: BotSubscribeInput,
+  success: BotListResult,
+  error: botError,
+  stream: true,
+});
+// The reactions playing now; each emission replaces the last.
+const WsBotsSubscribeReactionsRpc = Rpc.make(WS_METHODS.botsSubscribeReactions, {
+  payload: BotSubscribeInput,
+  success: Schema.Array(BotReaction),
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+const WsBotsCreateRpc = Rpc.make(WS_METHODS.botsCreate, {
+  payload: BotCreateInput,
+  success: BotMutationResult,
+  error: botError,
+});
+const WsBotsUpdateRpc = Rpc.make(WS_METHODS.botsUpdate, {
+  payload: BotUpdateInput,
+  success: BotMutationResult,
+  error: botError,
+});
+const WsBotsSetPausedRpc = Rpc.make(WS_METHODS.botsSetPaused, {
+  payload: BotSetPausedInput,
+  success: BotMutationResult,
+  error: botError,
+});
+const WsBotsDeleteRpc = Rpc.make(WS_METHODS.botsDelete, {
+  payload: BotDeleteInput,
+  success: BotDeleteResult,
+  error: botError,
+});
+const WsBotsMemoryListRpc = Rpc.make(WS_METHODS.botsMemoryList, {
+  payload: BotMemoryListInput,
+  success: BotMemoryListResult,
+  error: botError,
+});
+const WsBotsMemoryAddRpc = Rpc.make(WS_METHODS.botsMemoryAdd, {
+  payload: BotMemoryAddInput,
+  success: BotMemoryNoteResult,
+  error: botError,
+});
+const WsBotsMemoryUpdateRpc = Rpc.make(WS_METHODS.botsMemoryUpdate, {
+  payload: BotMemoryUpdateInput,
+  success: BotMemoryNoteResult,
+  error: botError,
+});
+const WsBotsMemoryDeleteRpc = Rpc.make(WS_METHODS.botsMemoryDelete, {
+  payload: BotMemoryDeleteInput,
+  success: BotMemoryListResult,
+  error: botError,
+});
+const WsBotsArtifactsListRpc = Rpc.make(WS_METHODS.botsArtifactsList, {
+  payload: BotArtifactsListInput,
+  success: BotArtifactsListResult,
+  error: botError,
+});
+const WsBotsActivityListRpc = Rpc.make(WS_METHODS.botsActivityList, {
+  payload: BotActivityListInput,
+  success: BotActivityListResult,
+  error: botError,
+});
+const WsBotsStartMakerRpc = Rpc.make(WS_METHODS.botsStartMaker, {
+  payload: BotStartMakerInput,
+  success: BotStartMakerResult,
+  error: botError,
+});
+
+const WsBotsUiActionRpc = Rpc.make(WS_METHODS.botsUiAction, {
+  payload: BotUiActionInput,
+  success: BotUiActionResult,
+  error: botError,
+});
+const WsBotsRemoveUiRpc = Rpc.make(WS_METHODS.botsRemoveUi, {
+  payload: BotRemoveUiInput,
+  success: BotRemoveUiResult,
+  error: botError,
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2856,6 +2984,21 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  WsBotsSubscribeRpc,
+  WsBotsSubscribeReactionsRpc,
+  WsBotsCreateRpc,
+  WsBotsUpdateRpc,
+  WsBotsSetPausedRpc,
+  WsBotsDeleteRpc,
+  WsBotsMemoryListRpc,
+  WsBotsMemoryAddRpc,
+  WsBotsMemoryUpdateRpc,
+  WsBotsMemoryDeleteRpc,
+  WsBotsArtifactsListRpc,
+  WsBotsActivityListRpc,
+  WsBotsStartMakerRpc,
+  WsBotsUiActionRpc,
+  WsBotsRemoveUiRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
@@ -3038,4 +3181,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
+  ...BotPetRpcs,
+  ...BotSecretRpcs,
 ).middleware(RpcScopeAuthorization);

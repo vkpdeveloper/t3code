@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ComposerContextId, GuestMessageId } from "@t3tools/contracts";
 
-import { resolveUserMessageFileCards, resolveUserMessagePresentation } from "./userMessage.ts";
+import {
+  resolveUserMessageFileCards,
+  resolveUserMessagePresentation,
+  showsNewSessionDivider,
+} from "./userMessage.ts";
 
 describe("resolveUserMessageFileCards", () => {
   const file = {
@@ -70,6 +74,14 @@ describe("resolveUserMessageFileCards", () => {
         context,
       }),
     ).toBeNull();
+  });
+});
+
+describe("showsNewSessionDivider", () => {
+  it("marks a session the user cleared but not a bot's side conversation", () => {
+    expect(showsNewSessionDivider({ freshContext: true })).toBe(true);
+    expect(showsNewSessionDivider({ freshContext: true, sideConversation: true })).toBe(false);
+    expect(showsNewSessionDivider({})).toBe(false);
   });
 });
 

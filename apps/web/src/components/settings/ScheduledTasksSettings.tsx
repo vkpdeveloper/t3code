@@ -1267,13 +1267,21 @@ function WebhookDeliveryMode({ environmentId }: { readonly environmentId: Enviro
   );
 }
 
-function ScheduledTaskEditorDialog({
+/** A new task bound to an existing thread, which each run continues. */
+interface ScheduledTaskThreadBinding {
+  readonly projectId: ProjectId;
+  readonly threadId: ThreadId;
+}
+
+export function ScheduledTaskEditorDialog({
   initialEnvironmentId,
   task,
+  thread,
   onClose,
 }: {
   readonly initialEnvironmentId: EnvironmentId;
   readonly task: ScheduledTask | null;
+  readonly thread?: ScheduledTaskThreadBinding;
   readonly onClose: () => void;
 }) {
   const [saving, setSaving] = useState(false);
@@ -1291,6 +1299,7 @@ function ScheduledTaskEditorDialog({
         <ScheduledTaskEditorForm
           initialEnvironmentId={initialEnvironmentId}
           task={task}
+          {...(thread === undefined ? {} : { thread })}
           saving={saving}
           onSavingChange={setSaving}
           onClose={onClose}
@@ -1474,12 +1483,14 @@ function ScheduledTaskDestination({
 function ScheduledTaskEditorForm({
   initialEnvironmentId,
   task,
+  thread,
   saving,
   onSavingChange: setSaving,
   onClose,
 }: {
   readonly initialEnvironmentId: EnvironmentId;
   readonly task: ScheduledTask | null;
+  readonly thread?: ScheduledTaskThreadBinding;
   readonly saving: boolean;
   readonly onSavingChange: (saving: boolean) => void;
   readonly onClose: () => void;
@@ -1525,10 +1536,18 @@ function ScheduledTaskEditorForm({
   const [draft, setDraft] = useState<DraftState>(() =>
     task
       ? taskToDraft(task)
-      : {
-          ...EMPTY_DRAFT,
-          projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
-        },
+      : thread
+        ? {
+            ...EMPTY_DRAFT,
+            projectId: thread.projectId,
+            threadId: thread.threadId,
+            threadMode: "continue",
+            workspaceMode: "root",
+          }
+        : {
+            ...EMPTY_DRAFT,
+            projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
+          },
   );
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects

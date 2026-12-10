@@ -136,6 +136,8 @@ import {
   type PullRequestRef,
   WS_METHODS,
   WsRpcGroup,
+  BOT_PET_WS_METHODS,
+  BOT_SECRET_WS_METHODS,
 } from "@t3tools/contracts";
 import {
   HttpRouter,
@@ -149,6 +151,7 @@ import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
+import * as BotPets from "./bots/pets/BotPets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -160,6 +163,8 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
+import * as BotSecrets from "./bots/BotSecrets.ts";
+import * as BotService from "./bots/BotService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -1214,6 +1219,7 @@ const SPLIT_WS_RPC_PREFIXES = [
   "issueTrackers",
   "provider",
   "orchestration",
+  "botPets",
 ] as const;
 type SplitWsRpc = Extract<
   ServerWsRpc,
@@ -2065,6 +2071,7 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+      const bots = yield* BotService.BotService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -2117,6 +2124,8 @@ export const layerWsRpc = (
       const keybindings = yield* Keybindings.Keybindings;
       const featureFlags = yield* FeatureFlags.FeatureFlags;
       const environmentTheme = yield* EnvironmentTheme.EnvironmentThemeService;
+      const botPets = yield* BotPets.BotPets;
+      const botSecrets = yield* BotSecrets.BotSecrets;
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
@@ -2668,6 +2677,15 @@ export const layerWsRpc = (
       );
 
       const handlers = ServerWsRpcGroup.of({
+        [BOT_PET_WS_METHODS.list]: () => botPets.list,
+        [BOT_PET_WS_METHODS.create]: (input) => botPets.create(input),
+        [BOT_PET_WS_METHODS.learnMotion]: (input) => botPets.learnMotion(input),
+        [BOT_PET_WS_METHODS.forgetMotion]: (input) => botPets.forgetMotion(input),
+        [BOT_PET_WS_METHODS.delete]: (input) => bots.deletePet(input),
+        [BOT_PET_WS_METHODS.subscribeJobs]: () => botPets.jobs,
+        [BOT_SECRET_WS_METHODS.list]: (input) => botSecrets.list(input.botId),
+        [BOT_SECRET_WS_METHODS.set]: (input) => botSecrets.set(input),
+        [BOT_SECRET_WS_METHODS.delete]: (input) => botSecrets.delete(input),
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
         [WS_METHODS.issuesComments]: (input) => issues.comments(input),
@@ -3205,6 +3223,24 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
+        [WS_METHODS.botsSubscribe]: (_input) => bots.subscribe(),
+        [WS_METHODS.botsSubscribeReactions]: (_input) => bots.reactions,
+        [WS_METHODS.botsCreate]: (input) =>
+          bots
+            .create({ ...input, origin: { createdBy: "user", creationSource: "web" } })
+            .pipe(Effect.map(({ bot }) => ({ bot }))),
+        [WS_METHODS.botsUpdate]: (input) => bots.update(input),
+        [WS_METHODS.botsSetPaused]: (input) => bots.setPaused(input),
+        [WS_METHODS.botsDelete]: (input) => bots.delete(input),
+        [WS_METHODS.botsMemoryList]: (input) => bots.listMemory(input),
+        [WS_METHODS.botsMemoryAdd]: (input) => bots.addMemory(input),
+        [WS_METHODS.botsMemoryUpdate]: (input) => bots.updateMemory(input),
+        [WS_METHODS.botsMemoryDelete]: (input) => bots.deleteMemory(input),
+        [WS_METHODS.botsArtifactsList]: (input) => bots.listArtifacts(input),
+        [WS_METHODS.botsActivityList]: (input) => bots.listActivity(input),
+        [WS_METHODS.botsStartMaker]: (input) => bots.startMaker(input),
+        [WS_METHODS.botsUiAction]: (input) => bots.sendUiAction(input).pipe(Effect.as({})),
+        [WS_METHODS.botsRemoveUi]: (input) => bots.removeUi(input).pipe(Effect.as({})),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),
@@ -4081,6 +4117,7 @@ export const layerWsRpc = (
               input.resource._tag === "attachment" ||
               input.resource._tag === "native-app-icon" ||
               input.resource._tag === "environment-theme-background" ||
+              input.resource._tag === "bot-pet-sheet" ||
               input.resource._tag === "tool-output-image" ||
               input.resource._tag === SOURCE_CONTROL_MEDIA_ASSET ||
               // A network path is served only from the thread's project, looked up below.

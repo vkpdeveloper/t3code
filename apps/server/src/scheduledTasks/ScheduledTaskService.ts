@@ -2,6 +2,7 @@ import {
   CommandId,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type RunId,
   type ProjectId,
   ScheduledTask,
   ScheduledTaskError,
@@ -51,6 +52,13 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import * as BotStore from "../bots/BotStore.ts";
+import {
+  unattendedRunContext,
+  unattendedRunRefusal,
+  watchUnattendedRun,
+} from "../bots/unattendedRun.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -527,6 +535,15 @@ export const layer = Layer.effect(
     const scheduler = yield* Scheduler.Scheduler;
     const readWebhookOrigin = yield* ScheduledTaskWebhookOrigin;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+    // Optional: a bot thread's routines are gated and logged; without bots they run as before.
+    const botStore = yield* Effect.serviceOption(BotStore.BotStore);
+    const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+    const botForThread = (threadId: string | null) =>
+      threadId === null || botStore._tag === "None"
+        ? Effect.succeed(null)
+        : botStore.value
+            .findByThreadId(ThreadId.make(threadId))
+            .pipe(Effect.orElseSucceed(() => null));
     // A folder that is not a Git repository, Scratch included, cannot hold a worktree.
     // Checked at fire time too: rows saved before this fallback, or whose folder has
     // since stopped being a repository, still carry a worktree strategy. Selected tracked
@@ -1182,6 +1199,42 @@ export const layer = Layer.effect(
           if (reason !== null) return yield* new WebhookDeliverySkipped({ reason });
         }
 
+        // A person running it now asked for it, so only routines and webhooks are refused.
+        const bot = yield* botForThread(active.threadId);
+        if (
+          bot !== null &&
+          trigger !== "manual" &&
+          botStore._tag === "Some" &&
+          serverSettings._tag === "Some"
+        ) {
+          const refusal = yield* unattendedRunRefusal(botStore.value, serverSettings.value, bot);
+          if (refusal !== null) {
+            yield* botStore.value
+              .startActivity({
+                botId: bot.id,
+                trigger: webhook === undefined ? "routine" : "webhook",
+                runId: null,
+                scheduledTaskId: active.id,
+                skipped: refusal,
+              })
+              .pipe(Effect.ignore({ log: true }));
+            if (webhook !== undefined)
+              return yield* new WebhookDeliverySkipped({ reason: refusal });
+            yield* rescheduleMissedRun(active, startedAt, "bot skipped the run");
+            return { task: active, threadId: null, dispatchFailed: false };
+          }
+        }
+        const routineModel =
+          bot?.routineModelSelection == null ? undefined : bot.routineModelSelection;
+        const sentRunId = yield* Ref.make<RunId | null>(null);
+        // The model to go back to once the routine model's run ends.
+        const modelBeforeRun =
+          bot === null || routineModel === undefined
+            ? undefined
+            : ((yield* threadManagement
+                .getThreadShell(bot.threadId)
+                .pipe(Effect.orElseSucceed(() => null)))?.modelSelection ?? bot.modelSelection);
+
         if (webhook === undefined) yield* markRunning(active.id, startedAtIso);
         else
           yield* sql
@@ -1227,10 +1280,13 @@ export const layer = Layer.effect(
               attachments: [],
               mode: "queue",
               ...(threadMode === "fresh_session" ? { freshContext: true } : {}),
+              ...(bot === null ? {} : unattendedRunContext(bot)),
+              ...(routineModel === undefined ? {} : { modelSelection: routineModel }),
               createdBy: active.createdBy,
               creationSource: active.creationSource,
             })
             .pipe(
+              Effect.tap((sent) => (bot === null ? Effect.void : Ref.set(sentRunId, sent.run.id))),
               Effect.catchTags({
                 ThreadManagementThreadNotFoundError: (error) =>
                   retries === 0
@@ -1361,6 +1417,32 @@ export const layer = Layer.effect(
         if (written) yield* notifyChanged;
         if (written && threadId !== null) {
           yield* watchRunOutcome(active.id, startedAtIso, threadId, messageId);
+        }
+        const botRunId = yield* Ref.get(sentRunId);
+        if (bot !== null && botRunId !== null && botStore._tag === "Some") {
+          const store = botStore.value;
+          yield* store
+            .startActivity({
+              botId: bot.id,
+              trigger: webhook === undefined ? "routine" : "webhook",
+              runId: botRunId,
+              scheduledTaskId: active.id,
+            })
+            .pipe(
+              Effect.flatMap((activityId) =>
+                watchUnattendedRun({
+                  store,
+                  threads: threadManagement,
+                  bot,
+                  activityId,
+                  runId: botRunId,
+                  ...(routineModel === undefined || modelBeforeRun === undefined
+                    ? {}
+                    : { routineModel: { used: routineModel, previous: modelBeforeRun } }),
+                }).pipe(Effect.forkIn(serviceScope)),
+              ),
+              Effect.ignore({ log: true }),
+            );
         }
         // The stored row can belong to a replacement, so report this dispatch separately.
         return { task: recorded, threadId, dispatchFailed: !runSucceeded };

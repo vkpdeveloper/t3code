@@ -316,6 +316,7 @@ import {
   useDraftTerminalLabels,
   useSidebarDrafts,
 } from "./sidebar/SidebarDraftBlock";
+import { SidebarBotsSection } from "./sidebar/SidebarBotsSection";
 import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
@@ -3802,6 +3803,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {isSearchingThreads ? null : <SidebarBotsSection />}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext

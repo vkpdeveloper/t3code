@@ -555,6 +555,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             extensionPath,
             sessionPath,
             runtimeMode: input.runtimePolicy.runtimeMode,
+            // Pi keeps its system prompt per session, so it sees the bot as of the session's start.
+            ...(input.runtimePolicy.bot === undefined
+              ? {}
+              : {
+                  botInstructions: `${input.runtimePolicy.bot.persona}\n\n${input.runtimePolicy.bot.memory}`,
+                }),
           });
           const scopedLaunch = yield* agentScope.wrap({
             command: options.settings.binaryPath || "pi",

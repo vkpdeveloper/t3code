@@ -39,6 +39,7 @@ import {
   setAgentNotificationPathname,
 } from "./features/agent-awareness/notificationNavigation";
 import { installAndroidBackgroundConnection } from "./features/agent-awareness/androidBackgroundConnection";
+import { installAndroidBots, republishAndroidBots } from "./features/agent-awareness/androidBots";
 import {
   installAppShortcuts,
   republishAppShortcuts,
@@ -255,6 +256,7 @@ const appServiceDisposers = [
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installAndroidBackgroundConnection(),
+  installAndroidBots(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
@@ -301,13 +303,14 @@ function SplashScreenCoordinator() {
 
 function QuickActionsLanguage() {
   const locale = useLocale();
-  // Shortcuts published before the catalog loaded are English.
+  // Shortcuts and bot copy published before the catalog loaded are English.
   const publishedLocale = useRef(DEFAULT_LOCALE);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the launcher keeps quick action titles from the last publish, so a language switch republishes them
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the launcher keeps quick action titles, and bot notifications and the Bots widget their copy, from the last publish, so a language switch republishes them
   useEffect(() => {
     if (Platform.OS !== "android" || publishedLocale.current === locale) return;
     publishedLocale.current = locale;
     republishAppShortcuts();
+    republishAndroidBots();
   }, [locale]);
   return null;
 }

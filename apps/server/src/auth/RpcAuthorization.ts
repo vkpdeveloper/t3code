@@ -1,4 +1,6 @@
 import {
+  BOT_PET_WS_METHODS,
+  BOT_SECRET_WS_METHODS,
   CLIENT_GUARDED_RPC_SCOPES,
   type DeviceListInput,
   clientRpcRequiredScopes,
@@ -144,6 +146,11 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsSubscribeReactions]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsMemoryList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsActivityList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsArtifactsList]: AuthFilesystemReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,
@@ -273,6 +280,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeServerConfig]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerLifecycle]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeAuthAccess]: AuthAccessReadScope,
+  [BOT_PET_WS_METHODS.list]: AuthOrchestrationReadScope,
+  [BOT_PET_WS_METHODS.subscribeJobs]: AuthOrchestrationReadScope,
+  [BOT_SECRET_WS_METHODS.list]: AuthOrchestrationReadScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

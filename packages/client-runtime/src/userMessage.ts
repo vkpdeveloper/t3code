@@ -33,6 +33,18 @@ export const IDLE_COMPACTION_TITLES = {
 const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
 const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
 
+/**
+ * Whether the timeline marks the message with a "New session" divider. A bot's side
+ * conversation also starts a fresh session, but that is how its wakes stay cheap, not a
+ * break the user made, so it gets none.
+ */
+export function showsNewSessionDivider(item: {
+  readonly freshContext?: boolean | undefined;
+  readonly sideConversation?: true | undefined;
+}): boolean {
+  return item.freshContext === true && item.sideConversation !== true;
+}
+
 export function resolveUserMessageFileCards(message: {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;

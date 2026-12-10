@@ -18,6 +18,7 @@ import {
   NativeAppIconReference,
   TurnItemId,
   EnvironmentThemeId,
+  BotPetId,
 } from "@t3tools/contracts";
 import {
   hostPreviewMimeTypeFromExtension,
@@ -54,6 +55,7 @@ import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import { parseAttachmentFileExtension, resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { findThemeBackground } from "../environmentTheme.ts";
+import { findBotPetSheet } from "../bots/pets/BotPets.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
@@ -191,6 +193,13 @@ const AssetClaimsSchema = Schema.Union([
     version: Schema.Literal(1),
     kind: Schema.Literal("environment-theme-background"),
     themeId: EnvironmentThemeId,
+    expiresAt: Schema.Number,
+  }),
+  Schema.Struct({
+    version: Schema.Literal(1),
+    kind: Schema.Literal("bot-pet-sheet"),
+    petId: BotPetId,
+    sheet: Schema.String,
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -955,6 +964,22 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       fileName = `${input.resource.themeId}-background`;
       break;
     }
+    case "bot-pet-sheet": {
+      const sheet = yield* findBotPetSheet(input.resource.petId);
+      if (sheet === null) {
+        return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
+      }
+      // The sheet's name changes with every edit, so a URL keeps naming the same image.
+      claims = {
+        version: 1,
+        kind: "bot-pet-sheet",
+        petId: input.resource.petId,
+        sheet: sheet.fileName,
+        expiresAt,
+      };
+      fileName = sheet.fileName;
+      break;
+    }
     case "native-app-icon": {
       claims = {
         version: 1,
@@ -1139,6 +1164,20 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => null),
     );
     return file ? ({ kind: "file", path: background.path, file } satisfies ResolvedAsset) : null;
+  }
+
+  if (claims.kind === "bot-pet-sheet") {
+    const sheet = yield* findBotPetSheet(claims.petId);
+    if (sheet === null || sheet.fileName !== claims.sheet) return null;
+    // The home may sit behind a symlink; openMediaFile refuses any path that is not canonical.
+    const sheetPath = yield* canonicalPath(sheet.path).pipe(Effect.orElseSucceed(() => null));
+    const file =
+      sheetPath === null
+        ? null
+        : yield* openMediaFile(sheetPath).pipe(Effect.orElseSucceed(() => null));
+    return file && sheetPath
+      ? ({ kind: "file", path: sheetPath, mimeType: "image/png", file } satisfies ResolvedAsset)
+      : null;
   }
 
   if (claims.kind === "native-app-icon") {

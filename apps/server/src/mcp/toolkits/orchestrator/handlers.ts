@@ -1,6 +1,7 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
@@ -8,6 +9,7 @@ import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import { readCaller } from "../../threadAccess.ts";
+import * as BotService from "../../../bots/BotService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -295,7 +297,16 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        return yield* service.interruptThread(scope, input);
+        const result = yield* service.interruptThread(scope, input);
+        // A bot's stop goes in its activity log, like its launches and follow-ups.
+        const bots = yield* Effect.serviceOption(BotService.BotService);
+        if (scope.botThread === true && scope.thread !== undefined && Option.isSome(bots)) {
+          yield* bots.value.logSessionStop({
+            botThreadId: scope.thread.threadId,
+            threadId: input.threadId,
+          });
+        }
+        return result;
       }),
   ),
   t3_thread_force_stop: McpToolAccess.writesThreads(

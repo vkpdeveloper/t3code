@@ -40,6 +40,7 @@ export function LabsSettingsPanel() {
       <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
         <ThreadGroupsRow />
+        <BotsRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
@@ -99,6 +100,29 @@ function ThreadGroupsRow() {
           checked={settings.threadGroupsEnabled}
           onCheckedChange={(checked) => updateSettings({ threadGroupsEnabled: Boolean(checked) })}
           aria-label={gt`Thread groups`}
+        />
+      }
+    />
+  );
+}
+
+function BotsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("bots")}
+      settingKeys={["botsEnabled"]}
+      description={gt`Keep long-lived agents with one job each, in the sidebar. A bot has its own thread, memory and files on this machine, and can run on a schedule. Turn it on for each machine.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["botsEnabled"]}
+          checked={settings.botsEnabled}
+          onCheckedChange={(checked) => updateSettings({ botsEnabled: Boolean(checked) })}
+          aria-label={gt`Bots`}
         />
       }
     />

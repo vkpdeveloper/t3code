@@ -182,7 +182,10 @@ import {
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { buildWorkspaceInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildWorkspaceInstructions,
+  splitContextEntries,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 
 const CODEX_PROVIDER = ProviderDriverKind.make("codex");
 const CODEX_CAPACITY_MAX_RETRIES = 5;
@@ -1027,12 +1030,24 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       workspaceInstructions === ""
         ? undefined
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+    // Sent every turn, so a bot's memory edits reach its next turn. Numbered keys keep the order.
+    const bot = input.runtimePolicy.bot;
+    const botContext =
+      bot === undefined
+        ? undefined
+        : Object.fromEntries(
+            [...splitContextEntries(bot.persona), bot.memory].map((value, index) => [
+              `t3_code_bot_${String(index + 1).padStart(2, "0")}`,
+              { kind: "application" as const, value },
+            ]),
+          );
     const additionalContext =
       t3Context === undefined &&
       workspaceContext === undefined &&
+      botContext === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext };
+        : { ...t3Context, ...workspaceContext, ...botContext, ...appContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,

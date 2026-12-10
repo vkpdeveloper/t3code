@@ -795,6 +795,120 @@ const RootStackConfig = createWorkspaceStackNavigator({
       },
       options: SEARCH_SHEET_ROUTE,
     }),
+    BotPeek: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotPeekSheet") as typeof import("./features/bots/BotPeekSheet")
+        ).BotPeekSheet;
+      },
+      options: sheetRoute({ detent: 0.5, androidFit: true }),
+    }),
+    BotProfile: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotProfileScreen") as typeof import("./features/bots/BotProfileScreen")
+        ).BotProfileScreen;
+      },
+      linking: "bots/:environmentId/:botId",
+      options: pageRoute(),
+    }),
+    BotMemory: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotMemoryScreen") as typeof import("./features/bots/BotMemoryScreen")
+        ).BotMemoryScreen;
+      },
+      linking: "bots/:environmentId/:botId/memory",
+      options: pageRoute(),
+    }),
+    BotFiles: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotFilesScreen") as typeof import("./features/bots/BotFilesScreen")
+        ).BotFilesScreen;
+      },
+      linking: "bots/:environmentId/:botId/files",
+      options: pageRoute(),
+    }),
+    BotActivity: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotActivityScreen") as typeof import("./features/bots/BotActivityScreen")
+        ).BotActivityScreen;
+      },
+      linking: "bots/:environmentId/:botId/activity",
+      options: pageRoute(),
+    }),
+    BotSessions: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotSessionsScreen") as typeof import("./features/bots/BotSessionsScreen")
+        ).BotSessionsScreen;
+      },
+      linking: "bots/:environmentId/:botId/sessions",
+      options: pageRoute(),
+    }),
+    BotRoutines: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotRoutinesScreen") as typeof import("./features/bots/BotRoutinesScreen")
+        ).BotRoutinesScreen;
+      },
+      linking: "bots/:environmentId/:botId/routines",
+      options: pageRoute(),
+    }),
+    BotSecrets: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotSecretsScreen") as typeof import("./features/bots/BotSecretsScreen")
+        ).BotSecretsScreen;
+      },
+      linking: "bots/:environmentId/:botId/secrets",
+      options: pageRoute(),
+    }),
+    BotUi: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotUiScreen") as typeof import("./features/bots/BotUiScreen")
+        ).BotUiScreen;
+      },
+      linking: "bots/:environmentId/:botId/page",
+      options: pageRoute(),
+    }),
+    BotSettings: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotSettingsScreen") as typeof import("./features/bots/BotSettingsScreen")
+        ).BotSettingsScreen;
+      },
+      linking: "bots/:environmentId/:botId/settings",
+      options: pageRoute(),
+    }),
+    BotAddPet: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotPetStudioScreens") as typeof import("./features/bots/BotPetStudioScreens")
+        ).BotAddPetScreen;
+      },
+      options: pageRoute(),
+    }),
+    BotTeachMotion: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotPetStudioScreens") as typeof import("./features/bots/BotPetStudioScreens")
+        ).BotTeachMotionScreen;
+      },
+      options: pageRoute(),
+    }),
+    BotCreate: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotCreateScreen") as typeof import("./features/bots/BotCreateScreen")
+        ).BotCreateScreen;
+      },
+      linking: "bots/new",
+      options: pageRoute(),
+    }),
     Thread: createNativeStackScreen({
       screen: ThreadRouteScreen,
       linking: { path: "threads/:environmentId?/:threadId?", alias: ["new/draft"] },

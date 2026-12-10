@@ -1691,6 +1691,12 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:hidden-thread-tags:${environmentId}`),
     ),
   );
+  /** Whether the environment's Labs → Bots setting is on. Off until its config loads. */
+  const botsEnabledAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => get(settingsValueAtom(environmentId))?.botsEnabled === true).pipe(
+      Atom.withLabel(`environment-data:server:bots-enabled:${environmentId}`),
+    ),
+  );
   /** Whether the environment's Labs → Thread groups setting is on. Off until its config loads. */
   const threadGroupsEnabledAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => get(settingsValueAtom(environmentId))?.threadGroupsEnabled === true).pipe(
@@ -1984,6 +1990,7 @@ export function createServerEnvironmentAtoms<R, E>(
     settingsValueAtom,
     hiddenThreadTagsAtom,
     threadGroupsEnabledAtom,
+    botsEnabledAtom,
     usageModelFilterAtom,
     providersValueAtom,
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
@@ -2192,6 +2199,26 @@ export function createServerEnvironmentAtoms<R, E>(
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
+    }),
+    botsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:live",
+      tag: WS_METHODS.botsSubscribe,
+    }),
+    botReactions: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:reactions",
+      tag: WS_METHODS.botsSubscribeReactions,
+    }),
+    botMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:bots:memory",
+      tag: WS_METHODS.botsMemoryList,
+    }),
+    botArtifacts: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:bots:artifacts",
+      tag: WS_METHODS.botsArtifactsList,
+    }),
+    botActivity: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:bots:activity",
+      tag: WS_METHODS.botsActivityList,
     }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
@@ -2564,6 +2591,46 @@ export function createServerEnvironmentAtoms<R, E>(
     runScheduledTaskNow: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:run-now",
       tag: WS_METHODS.scheduledTasksRunNow,
+    }),
+    createBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:create",
+      tag: WS_METHODS.botsCreate,
+    }),
+    updateBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:update",
+      tag: WS_METHODS.botsUpdate,
+    }),
+    setBotPaused: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:set-paused",
+      tag: WS_METHODS.botsSetPaused,
+    }),
+    deleteBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:delete",
+      tag: WS_METHODS.botsDelete,
+    }),
+    addBotMemory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:memory-add",
+      tag: WS_METHODS.botsMemoryAdd,
+    }),
+    updateBotMemory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:memory-update",
+      tag: WS_METHODS.botsMemoryUpdate,
+    }),
+    startBotMaker: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:start-maker",
+      tag: WS_METHODS.botsStartMaker,
+    }),
+    sendBotUiAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:ui-action",
+      tag: WS_METHODS.botsUiAction,
+    }),
+    removeBotUi: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:remove-ui",
+      tag: WS_METHODS.botsRemoveUi,
+    }),
+    deleteBotMemory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:memory-delete",
+      tag: WS_METHODS.botsMemoryDelete,
     }),
     rotateScheduledTaskWebhookToken: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:rotate-webhook-token",

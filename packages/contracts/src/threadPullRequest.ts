@@ -84,6 +84,9 @@ export const ThreadPullRequestKey = Schema.Struct({
 });
 export type ThreadPullRequestKey = typeof ThreadPullRequestKey.Type;
 
+/** Message ids of the prompts a pull request watch wakes its thread with. */
+export const PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX = "message:pr-watch:";
+
 export const ThreadPullRequestWatch = Schema.Struct({
   startedAt: IsoDateTime,
   headSha: Schema.NullOr(TrimmedNonEmptyString),

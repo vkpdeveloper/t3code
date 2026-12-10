@@ -30,7 +30,8 @@ import {
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
+import { type EnvironmentId, type EnvironmentMachineKind, type ThreadId } from "@t3tools/contracts";
+import { BotStartedByMark } from "../bots/BotStartedByMark";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
@@ -1069,6 +1070,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
 });
 
 const SLIM_FAVICON_STYLE = { opacity: 0.4 };
+const BOT_MARK_SIZE = 16;
 const FADED_CARD_STYLE = { opacity: 0.55 };
 
 export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
@@ -1838,6 +1840,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
+    threadId: thread.id,
     title: thread.title,
     titleClassName: cn(
       "text-base",
@@ -2200,6 +2203,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             )}
             numberOfLines={1}
           >
+            <BotStartedByMark
+              environmentId={thread.environmentId}
+              threadId={thread.id}
+              size={BOT_MARK_SIZE}
+            />
             {thread.title}
           </Text>
           {!inFolder && providerNameLabel ? (
@@ -2371,6 +2379,8 @@ export function useThreadRowMetrics() {
 /** What a thread row shows for each layout item, so the list and the settings preview match. */
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
+  /** Shows the mark of a bot that started the thread; the settings preview has none. */
+  readonly threadId?: ThreadId;
   readonly title: string;
   readonly titleClassName: string;
   readonly project:
@@ -2455,6 +2465,13 @@ export function threadRowItemNode(
           numberOfLines={token.form === "truncate" ? 1 : 2}
           onTextLayout={metrics.onTitleTextLayout}
         >
+          {content.threadId === undefined ? null : (
+            <BotStartedByMark
+              environmentId={content.environmentId}
+              threadId={content.threadId}
+              size={BOT_MARK_SIZE}
+            />
+          )}
           {content.title}
         </Text>
       );

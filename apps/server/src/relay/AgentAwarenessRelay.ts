@@ -46,6 +46,8 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { type BotAwareness, botAwarenessState, botReplyPreview } from "../bots/botAwareness.ts";
+import * as BotStore from "../bots/BotStore.ts";
 import {
   isAgentActivityPublishingEnabledValue,
   PUBLISH_AGENT_ACTIVITY_SECRET,
@@ -378,6 +380,7 @@ function resolveAgentAwarenessRelayPublishSnapshot(input: {
   readonly thread: Option.Option<AgentAwarenessThread>;
   readonly project: Option.Option<Project>;
   readonly pendingSubagentRequest: SubagentRequestAwareness | null;
+  readonly bot?: BotAwareness | null;
 }): {
   readonly projectId: string | null;
   readonly state: RelayAgentActivityState | null;
@@ -413,11 +416,12 @@ function resolveAgentAwarenessRelayPublishSnapshot(input: {
   const childDrivesWait =
     input.pendingSubagentRequest !== null &&
     state?.phase !== projectThreadAwarenessV2(awarenessInput)?.phase;
+  const shown = snoozedCompletion(input.thread.value, state)
+    ? null
+    : sanitizeRelayAgentActivityState(state);
   return {
     projectId: input.thread.value.projectId,
-    state: snoozedCompletion(input.thread.value, state)
-      ? null
-      : sanitizeRelayAgentActivityState(state),
+    state: input.bot == null ? shown : botAwarenessState(shown, input.bot),
     subagentWait: childDrivesWait ? input.pendingSubagentRequest : null,
     reason: "snapshot",
   };
@@ -434,6 +438,7 @@ interface AgentActivityPass {
   readonly threadId: ThreadId;
   readonly thread: Option.Option<AgentAwarenessThread>;
   readonly project: Option.Option<Project>;
+  readonly bot: BotAwareness | null;
   readonly snapshot: ReturnType<typeof resolveAgentAwarenessRelayPublishSnapshot>;
 }
 
@@ -502,6 +507,8 @@ export const make = Effect.gen(function* () {
   // Exists only while a client subscribes, so an unwatched, unlinked server tracks nothing.
   let localFeed: LocalActivityFeed | undefined;
   const subagentRequests = new Map<ThreadId, SubagentRequest>();
+  // Optional so harnesses without bots publish every thread as before.
+  const bots = yield* Effect.serviceOption(BotStore.BotStore);
 
   const readSecretString = (name: string) =>
     secrets
@@ -706,7 +713,7 @@ export const make = Effect.gen(function* () {
     feed: "relay" | "local",
     publish: (input: AgentActivityAnnouncement) => Effect.Effect<void, E>,
   ) {
-    const { environmentId, threadId, thread, project, snapshot } = pass;
+    const { environmentId, threadId, thread, project, bot, snapshot } = pass;
     const publishIdentity = agentAwarenessPublishIdentity(snapshot.state, snapshot.subagentWait);
     if (
       (snapshot.state?.phase === "completed" || snapshot.state?.phase === "failed") &&
@@ -775,6 +782,7 @@ export const make = Effect.gen(function* () {
               thread: Option.some({ ...thread.value, settledOverride: null }),
               project,
               pendingSubagentRequest: null,
+              bot,
             })
           : null;
       if (unsettled?.state?.phase === "completed") {
@@ -864,16 +872,19 @@ export const make = Effect.gen(function* () {
     const project = Option.isSome(thread)
       ? yield* projects.getById(thread.value.projectId)
       : Option.none<Project>();
+    const bot = Option.isSome(thread) ? yield* readBotAwareness(thread.value) : null;
     const pass: AgentActivityPass = {
       environmentId,
       threadId,
       thread,
       project,
+      bot,
       snapshot: resolveAgentAwarenessRelayPublishSnapshot({
         environmentId,
         thread,
         project,
         pendingSubagentRequest: yield* currentSubagentRequestFor(threadId),
+        bot,
       }),
     };
     // Local first: a failed relay request retries the pass, and must not hold back subscribers.
@@ -887,6 +898,33 @@ export const make = Effect.gen(function* () {
         publishToRelay(toRelay, environmentId, threadId, input).pipe(withRelayClientTracing),
       );
     }
+  });
+
+  // Untraced: it runs inside publishThreadUnsafe's span. The reply is read only for a finished
+  // run that alerts with it: the user's own, or an unattended one that replied.
+  const readBotAwareness = Effect.fnUntraced(function* (thread: AgentAwarenessThread) {
+    if (Option.isNone(bots)) return null;
+    const bot = yield* bots.value.findByThreadId(thread.id).pipe(Effect.orElseSucceed(() => null));
+    if (bot === null) return null;
+    const runId = thread.latestRunId;
+    const unattended =
+      runId == null ? undefined : bot.recentRuns.find((run) => run.runId === runId)?.outcome;
+    const reply =
+      runId != null &&
+      !bot.muted &&
+      (unattended === undefined || unattended === "running" || unattended === "replied") &&
+      (thread.activityRunStatus ?? thread.status) === "completed"
+        ? yield* threads
+            .getThreadRecords(thread.id, ["messages"], {
+              messageRoles: ["assistant"],
+              messageRunIds: [runId],
+            })
+            .pipe(
+              Effect.map((records) => botReplyPreview(records.messages.at(-1)?.text ?? "")),
+              Effect.orElseSucceed(() => null),
+            )
+        : null;
+    return { name: bot.name, muted: bot.muted, unattended, reply } satisfies BotAwareness;
   });
 
   const readAwarenessThread = (threadId: ThreadId) =>
