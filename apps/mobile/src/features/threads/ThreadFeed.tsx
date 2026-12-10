@@ -76,6 +76,7 @@ import {
   IDLE_COMPACTING_LABELS,
   resolveUserMessageFileCards,
   resolveUserMessagePresentation,
+  showsNewSessionDivider,
 } from "@t3tools/client-runtime/user-message";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -4916,7 +4917,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               {gapControls(item.id)}
               {item.type === "message" &&
               item.message.projectedItem?.item.type === "user_message" &&
-              item.message.projectedItem.item.freshContext ? (
+              showsNewSessionDivider(item.message.projectedItem.item) ? (
                 <ThreadContextDivider
                   label={gt`New session`}
                   icon="arrow.clockwise"

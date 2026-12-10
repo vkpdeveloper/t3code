@@ -5071,6 +5071,19 @@ describe("orchestration v2 provider switching", () => {
           assert.include(second.text, "<while_you_were_away>");
           assert.include(second.text, "[You] Side reply about the build");
           assert.notInclude(turnFor("user-third").text, "<while_you_were_away>");
+          // Clients hide the "New session" divider for the wake by this flag.
+          const prompts = (yield* orchestrator.getThreadProjection(threadId)).turnItems.filter(
+            (item) => item.type === "user_message",
+          );
+          assert.deepEqual(
+            prompts.map((item) => [item.text, item.freshContext, item.sideConversation]),
+            [
+              ["user-first", undefined, undefined],
+              ["wake", true, true],
+              ["user-second", undefined, undefined],
+              ["user-third", undefined, undefined],
+            ],
+          );
         }).pipe(
           Effect.provide(
             ProviderReplayHarness.layerWithRegistry(
