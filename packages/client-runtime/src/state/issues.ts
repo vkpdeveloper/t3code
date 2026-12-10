@@ -277,7 +277,7 @@ export function createIssueEnvironmentAtoms<R, E>(
     );
   });
   type DetailRequest = ReturnType<typeof request<typeof WS_METHODS.issuesDetail>>;
-  const detail = createEnvironmentQueryAtomFamily(runtime, {
+  const detailQuery = createEnvironmentQueryAtomFamily(runtime, {
     label: "environment-data:issues:detail",
     staleTimeMs: 30_000,
     execute: Effect.fnUntraced(function* (
@@ -290,22 +290,33 @@ export function createIssueEnvironmentAtoms<R, E>(
       const {
         target: { environmentId },
       } = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-      return yield* readOwing(detail({ environmentId, input }), (refresh) =>
+      return yield* readOwing(detailQuery({ environmentId, input }), (refresh) =>
         request(WS_METHODS.issuesDetail, refresh ? { ...input, refresh } : input),
       );
     }),
   });
-  const detailRef = ({ projectId, tracker, host, scope, key }: IssueRef): IssueRef => ({
+  const detailRef = ({ projectId, tracker, host, scope, key, accountId }: IssueRef): IssueRef => ({
     projectId,
     tracker,
     ...(host === undefined ? {} : { host }),
     scope,
     key,
+    ...(accountId === undefined ? {} : { accountId }),
   });
+  // Read under one canonical key, so a write's refresh reaches the atom every surface reads
+  // whatever field order or extra fields (a thread link's `url`) its reference carried.
+  const detail = (
+    target: { readonly environmentId: EnvironmentId; readonly input: IssueRef },
+    mountScope?: string,
+  ) =>
+    detailQuery(
+      { environmentId: target.environmentId, input: detailRef(target.input) },
+      mountScope,
+    );
   const refreshDetail = (
-    { environmentId, input }: { readonly environmentId: EnvironmentId; readonly input: IssueRef },
+    target: { readonly environmentId: EnvironmentId; readonly input: IssueRef },
     registry: AtomRegistry.AtomRegistry,
-  ) => Effect.sync(() => registry.refresh(detail({ environmentId, input: detailRef(input) })));
+  ) => Effect.sync(() => registry.refresh(detail(target)));
   const linkedThreadSignals = createLinkedThreadRefreshesAtomFamily(runtime);
   type ListRequest = ReturnType<typeof request<typeof WS_METHODS.issuesList>>;
   const listQuery = createEnvironmentQueryAtomFamily(runtime, {
@@ -525,17 +536,17 @@ export function createMergedIssueListAtoms<E>(
     refresh,
     retry: (registry: AtomRegistry.AtomRegistry, targets: ReadonlyArray<IssueListTarget>) =>
       refreshFailed(registry, targets, list),
-    /** Refreshes each listing of `environmentId` that something still reads. */
+    /** Refreshes each listing of `environmentId` that something still reads, and names them. */
     refreshEnvironment: (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) => {
+      const refreshed: IssueListTarget[] = [];
       for (const node of registry.getNodes().values()) {
         const targets = targetsOf.get(node.atom);
         if (targets === undefined) continue;
-        refresh(
-          registry,
-          targets.filter((target) => target.environmentId === environmentId),
-          "background",
-        );
+        const shown = targets.filter((target) => target.environmentId === environmentId);
+        refresh(registry, shown, "background");
+        refreshed.push(...shown);
       }
+      return refreshed;
     },
   };
 }
