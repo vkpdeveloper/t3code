@@ -144,10 +144,11 @@ export type BotPetFit = ReturnType<typeof botPetFit>;
 /**
  * How a state's 4 frames loop. Most generated motions end away from where they start, so they
  * play forward and back (1 2 3 4 3 2) instead of popping from the last frame to the first; a
- * true cycle, like the hamster's wheel, plays straight through.
+ * true cycle, like the hamster's wheel or the goldfish's swim, plays straight through.
  */
 const BUILT_IN_BOT_PET_CYCLES: Readonly<Partial<Record<BuiltInBotPetId, ReadonlyArray<string>>>> = {
   hamster: ["working"],
+  goldfish: ["working"],
 };
 
 export const botPetStateLoop = (petId: string, state: string): "cycle" | "pingpong" =>
