@@ -5,7 +5,9 @@ import {
   type BotPetSpecies,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, type Msg } from "gt-react";
 import { useId, useState } from "react";
 
@@ -23,7 +25,7 @@ import {
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
-import { PET_SPECIES_LABELS, petRequestFailureMessage } from "./petCopy";
+import { PET_DRAWING_UNAVAILABLE, PET_SPECIES_LABELS, petRequestFailureMessage } from "./petCopy";
 import { PetJobProgress } from "./PetJobProgress";
 import { PET_PHOTO_MIME_TYPES, uploadPetPhoto } from "./petPhotoUpload";
 import { usePetJob } from "./usePetJobs";
@@ -33,17 +35,50 @@ interface Photo {
   readonly previewUrl: string;
 }
 
+interface Machine {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+}
+
+/** Null while it is asked, or when the machine's server is too old to say. */
+function useDrawingAvailability(environmentId: EnvironmentId) {
+  return AsyncResult.getOrElse(
+    useAtomValue(botPetEnvironment.drawingAvailability({ environmentId, input: {} })),
+    () => null,
+  );
+}
+
+function MachineItem({ machine }: { readonly machine: Machine }) {
+  const m = useMessages();
+  const availability = useDrawingAvailability(machine.environmentId);
+  const unavailable = availability === null || availability === "available" ? null : availability;
+  return (
+    <SelectItem value={machine.environmentId} disabled={unavailable !== null}>
+      {machine.label}
+      {unavailable === null ? null : (
+        <span className="ms-2 text-muted-foreground">
+          {m(PET_DRAWING_UNAVAILABLE[unavailable])}
+        </span>
+      )}
+    </SelectItem>
+  );
+}
+
 /** Makes a custom pet from a photo of the user's own animal. */
 export function AddPetDialog({
   environmentId,
+  machines,
   open,
   onOpenChange,
   onCreated,
 }: {
+  /** The bot's machine, picked to draw by default. */
   readonly environmentId: EnvironmentId;
+  /** Connected machines with bots on, any of which may draw and keep the pet. */
+  readonly machines: ReadonlyArray<Machine>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Called once the new pet is ready. */
+  /** Called once the new pet is ready on the bot's machine. */
   readonly onCreated?: (petId: BotPetId) => void;
 }) {
   return (
@@ -51,6 +86,7 @@ export function AddPetDialog({
       {open ? (
         <AddPetDialogPopup
           environmentId={environmentId}
+          machines={machines}
           onClose={() => onOpenChange(false)}
           {...(onCreated === undefined ? {} : { onCreated })}
         />
@@ -61,10 +97,12 @@ export function AddPetDialog({
 
 function AddPetDialogPopup({
   environmentId,
+  machines,
   onClose,
   onCreated,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly machines: ReadonlyArray<Machine>;
   readonly onClose: () => void;
   readonly onCreated?: (petId: BotPetId) => void;
 }) {
@@ -76,9 +114,17 @@ function AddPetDialogPopup({
   const [species, setSpecies] = useState<BotPetSpecies>("cat");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | Msg | null>(null);
-  const [jobId, setJobId] = useState<string | null>(null);
-  const job = usePetJob(environmentId, jobId);
+  const [machineId, setMachineId] = useState(environmentId);
+  const [started, setStarted] = useState<{
+    readonly environmentId: EnvironmentId;
+    readonly jobId: string;
+  } | null>(null);
+  const job = usePetJob(started?.environmentId ?? machineId, started?.jobId ?? null);
   const create = useAtomCommand(botPetEnvironment.create, { reportFailure: false });
+  const availability = useDrawingAvailability(machineId);
+  const unavailable = availability === null || availability === "available" ? null : availability;
+  const machineLabel =
+    machines.find((machine) => machine.environmentId === machineId)?.label ?? null;
 
   const choosePhoto = (file: File | undefined) => {
     setError(null);
@@ -102,14 +148,14 @@ function AddPetDialogPopup({
     if (photo === null || name.trim() === "") return;
     setBusy(true);
     setError(null);
-    const attachmentId = await uploadPetPhoto(environmentId, photo.file);
+    const attachmentId = await uploadPetPhoto(machineId, photo.file);
     if (attachmentId === null) {
       setBusy(false);
       setError(gt`The photo could not be uploaded. Try again.`);
       return;
     }
     const result = await create({
-      environmentId,
+      environmentId: machineId,
       input: { photoAttachmentId: attachmentId, name: name.trim(), species },
     });
     setBusy(false);
@@ -117,7 +163,7 @@ function AddPetDialogPopup({
       setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
       return;
     }
-    setJobId(result.value.id);
+    setStarted({ environmentId: machineId, jobId: result.value.id });
   };
 
   const ready = job?.status === "ready";
@@ -130,7 +176,8 @@ function AddPetDialogPopup({
         onSubmit={(event) => {
           event.preventDefault();
           if (ready && job !== null) {
-            onCreated?.(job.petId);
+            // A pet drawn on another machine stays there, out of this bot's reach.
+            if (started?.environmentId === environmentId) onCreated?.(job.petId);
             onClose();
             return;
           }
@@ -208,7 +255,41 @@ function AddPetDialogPopup({
                   </SelectPopup>
                 </Select>
               </Label>
-              {job !== null && failed ? <PetJobProgress job={job} /> : null}
+              <Label className="flex flex-col items-stretch" htmlFor={`${id}-machine`}>
+                <T>Drawn on</T>
+                <Select
+                  value={machineId}
+                  items={Object.fromEntries(
+                    machines.map((machine) => [machine.environmentId, machine.label]),
+                  )}
+                  onValueChange={(value) => {
+                    const next = machines.find((machine) => machine.environmentId === value);
+                    if (next !== undefined) setMachineId(next.environmentId);
+                  }}
+                  disabled={busy}
+                >
+                  <SelectTrigger id={`${id}-machine`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {machines.map((machine) => (
+                      <MachineItem key={machine.environmentId} machine={machine} />
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </Label>
+              {unavailable !== null ? (
+                <p className="text-sm text-destructive">
+                  {m(PET_DRAWING_UNAVAILABLE[unavailable])}
+                </p>
+              ) : machineId !== environmentId && machineLabel !== null ? (
+                <p className="text-sm text-muted-foreground">
+                  {gt`Only bots on ${{ machine: machineLabel }} can use this pet.`}
+                </p>
+              ) : null}
+              {job !== null && failed ? (
+                <PetJobProgress environmentId={started?.environmentId ?? machineId} job={job} />
+              ) : null}
               {error === null ? null : (
                 <p role="alert" className="text-sm text-destructive">
                   {m(error)}
@@ -216,7 +297,7 @@ function AddPetDialogPopup({
               )}
             </div>
           ) : (
-            <PetJobProgress job={job} />
+            <PetJobProgress environmentId={started?.environmentId ?? machineId} job={job} />
           )}
         </DialogPanel>
         <DialogFooter>
@@ -224,7 +305,10 @@ function AddPetDialogPopup({
             {job === null || failed ? <T>Cancel</T> : <T>Close</T>}
           </Button>
           {job === null || failed ? (
-            <Button type="submit" disabled={busy || photo === null || name.trim() === ""}>
+            <Button
+              type="submit"
+              disabled={busy || unavailable !== null || photo === null || name.trim() === ""}
+            >
               {failed ? <T>Try again</T> : <T>Make my pet</T>}
             </Button>
           ) : ready ? (

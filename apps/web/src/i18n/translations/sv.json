@@ -8640,6 +8640,7 @@
   "3c857a9759c68dc6": "Genererar om…",
   "a63790d180d14271": "Generera om titel",
   "9d28d58651b90271": "Markera som oläst",
+  "87c8d6144b9b83e6": "Bevaka med en bot…",
   "37217296b2d03faf": "Flytta till projekt…",
   "73b1134b02efda15": "Fortsätt på en annan dator…",
   "c3f232dde5df8094": "Visa alla projekt",
@@ -9425,9 +9426,22 @@
   ],
   "e9efbbe654d02804": "Botens kommandon får den inte längre.",
   "aba29e77e52bca46": "Ta bort",
+  "41ba2dcd26818206": "Det gick inte att sluta bevaka",
+  "2340157dca00dc14": "Bevakningsåtgärder",
+  "8deb437239aaf7dc": "Inget mål. Den följer upp när sessionen stannar eller behöver svar.",
+  "844cea36721e694a": "Redigera mål",
+  "37cf0f199f9afac1": "Sluta bevaka",
+  "b7d8c63c01a657f3": ["Bevakas av ", ["name"]],
   "0374ce62c693d43a": ["Startad av ", ["name"]],
   "4a15547f56722024": [
     "Startad av ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "064d69e23ad3a47f": [
+    "Bevakas av ",
     {
       "i": 1,
       "v": "v"
@@ -9490,12 +9504,20 @@
     ]
   ],
   "352caaed8376354f": "Det gick inte att stoppa",
-  "37cf0f199f9afac1": "Sluta bevaka",
-  "41ba2dcd26818206": "Det gick inte att sluta bevaka",
   "3d408e9c5ecdccfb": "Behöver svar",
   "5110b5bfe0c5610e": "Pågår",
   "241a116365776348": "Klar",
   "1164d705f572395c": "Stoppad",
+  "ed5a45c65726a200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppföljning i dag"],
+        "other": [["count"], " uppföljningar i dag"]
+      }
+    ]
+  ],
   "70973bf124c626b7": "Session",
   "f275f874ab8d71c1": "Underagent",
   "7a0309d603afeebf": "Underagent",
@@ -9520,6 +9542,16 @@
       "i": 1
     }
   ],
+  "bfaf4b7779461821": "Det gick inte att starta bevakningen",
+  "4a354b47c4976a45": "Det gick inte att spara målet",
+  "fdb07d6509f37d90": "Bot",
+  "8b5a0d3dcb414dc1": "Fortsätt tills varje källa är på 99 %",
+  "ecc7b78000a69be4": "Bevaka med en bot",
+  "94dcd1f14fd55e1f": "Redigera mål",
+  "2c9c0c722efb51b2": "Inga botar på den här datorn.",
+  "6db6491ad27026c9": "Mål",
+  "f400b5ddd0bf618b": "Bevaka",
+  "1f6744d45c94ea36": "Spara",
   "d53a31df03a2d379": "Ingen modell är redo på den här datorn.",
   "27218f6728f6bd8d": "Det gick inte att starta botskaparen.",
   "4ece402ab42212cd": [["seconds"], " s"],
@@ -23114,11 +23146,14 @@
   "8e4683697896abd8": "Välj ett foto under 10 MB.",
   "e5138ebaed715a2f": "Fotot kunde inte laddas upp. Försök igen.",
   "7c57deacf3361621": "Foto av ditt husdjur",
+  "f9492d9050c73d33": ["Bara bottar på ", ["machine"], " kan använda det här husdjuret."],
   "a58944c567c90566": "Välj ett foto",
   "918e4a68bab531b1": "Välj ett annat foto",
   "5534d030f1920cfe": "Art",
+  "0f90528cd25e12c5": "Ritas på",
   "5472aa9b3f29b88e": "Skapa mitt husdjur",
   "12c5f7b15ce570de": "Bilder av den nya rörelsen",
+  "d0dc7eda9c85c25d": [["machine"], " · startade ", ["time"]],
   "bd7453d5ab778e6b": "Avbryt",
   "bddfd0fa9033a1bc": ["+", ["count"]],
   "6828396ec97ab9aa": "Husdjursteckningar",
@@ -23152,9 +23187,11 @@
     " använder fortfarande det här husdjuret. Ge dem ett annat först."
   ],
   "a8b855170eba3f22": "Väntar på att en annan teckning blir klar.",
-  "aa2b43a82bc2295e": ["Ritar ", ["done"], " av ", ["total"], ". Det tar några minuter."],
+  "e6b6160c0fed226c": "Ritar. Det kan ta några minuter.",
+  "f995b56548950051": ["Ritar ", ["done"], " av ", ["total"], ". Varje kan ta några minuter."],
   "6ebe50ab1d9c37d0": "Gör klart.",
   "1ef11c36a378e309": "Klart.",
+  "1cb2184ff4c206ed": ["Codex tog över ", ["minutes"], " minuter på en teckning. Försök igen."],
   "b786b82fbc5b6269": ["Väntar på att lära sig ", ["motion"]],
   "eec90b833640cca5": ["Lär sig ", ["motion"]],
   "767dab7753cec1f6": ["Har lärt sig ", ["motion"]],
@@ -23163,6 +23200,9 @@
   "fcc9f6e56b65679e": ["Ritar ", ["name"]],
   "2bbdc1915deb2857": [["name"], " är klar"],
   "22019cdb41edecfc": ["Kunde inte rita ", ["name"]],
+  "c2953dc4a1be5172": "Kräver Codex",
+  "1850302c2524b599": "Codex är utloggat",
+  "d0977581438076b0": "Bildgenerering är avstängd i Codex",
   "b10c32722fb81062": ["Bild ", ["number"]],
   "d27c0abf15356201": "Den här webbläsaren kan inte rita bilder.",
   "687612b219717474": "Förhandsvisningen är begränsad till presentationer med 1 till 500 bilder.",

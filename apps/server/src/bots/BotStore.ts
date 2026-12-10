@@ -4,6 +4,7 @@ import {
   BOT_MEMORY_MAX_NOTES,
   BOT_MEMORY_NOTE_MAX_LENGTH,
   BOT_RECENT_RUNS_LIMIT,
+  BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
   BotActivityEntry,
   BotError,
   type BotId,
@@ -34,6 +35,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
 import * as ServerConfig from "../config.ts";
+import { type BotFollowUps, followUpsInWindow } from "./sessionWatch.ts";
 
 /**
  * Bot records, their memory file and their activity log. Data only: the runtime policy reads it
@@ -82,6 +84,10 @@ interface SessionRow {
   readonly started_at: string;
   readonly watching: number;
   readonly last_wake_key: string | null;
+  readonly goal: string | null;
+  readonly follow_ups: number;
+  readonly follow_ups_since_ms: number | null;
+  readonly started_by_bot: number;
 }
 
 /** A thread a bot watches, with the last transition it was woken for. */
@@ -89,7 +95,11 @@ export interface BotWatch {
   readonly botId: BotId;
   readonly threadId: ThreadId;
   readonly lastWakeKey: string | null;
+  readonly goal: string | null;
+  readonly followUps: BotFollowUps;
 }
+
+type WatchedSession = Pick<BotSession, "threadId" | "projectId" | "title" | "watching">;
 
 export interface BotRecordInput {
   readonly id: BotId;
@@ -144,6 +154,10 @@ const ModelSelectionJson = Schema.fromJsonString(ModelSelection);
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(ModelSelectionJson);
 const encodeModelSelectionJson = Schema.encodeSync(ModelSelectionJson);
 const decodeBot = Schema.decodeUnknownEffect(Bot);
+const followUpsOf = (row: SessionRow): BotFollowUps => ({
+  count: row.follow_ups,
+  sinceMs: row.follow_ups_since_ms,
+});
 const decodeActivity = Schema.decodeUnknownEffect(BotActivityEntry);
 // Rows of a trigger since removed (`ui`, a bot's former page) stay stored but are not listed.
 const isBotRunTrigger = Schema.is(BotRunTrigger);
@@ -259,22 +273,29 @@ export class BotStore extends Context.Service<
     /** Records a thread the bot started; a thread already recorded keeps its row. */
     readonly recordSession: (
       botId: BotId,
-      session: Omit<BotSession, "startedAt">,
+      session: WatchedSession,
     ) => Effect.Effect<void, BotError>;
     /**
      * Starts or stops waking the bot for a thread, recording the thread if it is new.
      * `lastWakeKey` marks a transition that already happened, so it wakes nobody.
+     * `goal` undefined keeps the one set before.
      */
     readonly setWatching: (
       botId: BotId,
-      session: Omit<BotSession, "startedAt">,
+      session: WatchedSession,
       lastWakeKey: string | null,
+      goal?: string | null,
     ) => Effect.Effect<void, BotError>;
     readonly listWatches: () => Effect.Effect<ReadonlyArray<BotWatch>, BotError>;
     readonly setLastWakeKey: (
       botId: BotId,
       threadId: ThreadId,
-      key: string,
+      key: string | null,
+    ) => Effect.Effect<void, BotError>;
+    readonly setFollowUps: (
+      botId: BotId,
+      threadId: ThreadId,
+      followUps: BotFollowUps,
     ) => Effect.Effect<void, BotError>;
   }
 >()("t3/bots/BotStore") {}
@@ -363,6 +384,26 @@ const make = Effect.gen(function* () {
       PRIMARY KEY (bot_id, thread_id)
     )
   `.pipe(Effect.orDie);
+  const sessionColumns = yield* sql<{ name: string }>`PRAGMA table_info(bot_sessions)`.pipe(
+    Effect.orDie,
+  );
+  if (!sessionColumns.some((column) => column.name === "goal")) {
+    yield* sql`ALTER TABLE bot_sessions ADD COLUMN goal TEXT`.pipe(Effect.orDie);
+  }
+  if (!sessionColumns.some((column) => column.name === "follow_ups")) {
+    yield* sql`ALTER TABLE bot_sessions ADD COLUMN follow_ups INTEGER NOT NULL DEFAULT 0`.pipe(
+      Effect.orDie,
+    );
+  }
+  // Rows from before this column were sessions the bot launched, the only kind it listed then.
+  if (!sessionColumns.some((column) => column.name === "started_by_bot")) {
+    yield* sql`ALTER TABLE bot_sessions ADD COLUMN started_by_bot INTEGER NOT NULL DEFAULT 1`.pipe(
+      Effect.orDie,
+    );
+  }
+  if (!sessionColumns.some((column) => column.name === "follow_ups_since_ms")) {
+    yield* sql`ALTER TABLE bot_sessions ADD COLUMN follow_ups_since_ms INTEGER`.pipe(Effect.orDie);
+  }
   yield* sql`
     CREATE INDEX IF NOT EXISTS idx_bot_activity_bot_started
     ON bot_activity(bot_id, started_at)
@@ -384,6 +425,7 @@ const make = Effect.gen(function* () {
       SELECT * FROM bot_sessions WHERE bot_id = ${row.bot_id}
       ORDER BY started_at DESC LIMIT ${SESSIONS_LISTED_PER_BOT}
     `.pipe(NodeSqliteClient.readOnly);
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -417,6 +459,12 @@ const make = Effect.gen(function* () {
         title: session.title,
         startedAt: session.started_at,
         watching: session.watching === 1,
+        startedByBot: session.started_by_bot === 1,
+        goal: session.goal,
+        followUpsToday: Math.min(
+          followUpsInWindow(followUpsOf(session), nowMs),
+          BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
+        ),
       })),
     });
   });
@@ -880,17 +928,19 @@ const make = Effect.gen(function* () {
   );
 
   const setWatching: BotStore["Service"]["setWatching"] = Effect.fn("BotStore.setWatching")(
-    function* (botId, session, lastWakeKey) {
+    function* (botId, session, lastWakeKey, goal) {
       const at = yield* nowIso;
       yield* sql`
         INSERT INTO bot_sessions (
-          bot_id, thread_id, project_id, title, started_at, watching, last_wake_key
+          bot_id, thread_id, project_id, title, started_at, watching, last_wake_key, goal,
+          started_by_bot
         )
         VALUES (${botId}, ${session.threadId}, ${session.projectId}, ${session.title}, ${at},
-          ${session.watching ? 1 : 0}, ${lastWakeKey})
+          ${session.watching ? 1 : 0}, ${lastWakeKey}, ${goal ?? null}, 0)
         ON CONFLICT (bot_id, thread_id) DO UPDATE SET
           watching = excluded.watching,
-          last_wake_key = COALESCE(excluded.last_wake_key, last_wake_key)
+          last_wake_key = COALESCE(excluded.last_wake_key, last_wake_key),
+          goal = CASE WHEN ${goal === undefined ? 1 : 0} THEN goal ELSE excluded.goal END
       `.pipe(Effect.mapError(sessionError(botId)));
       yield* notify;
     },
@@ -905,6 +955,8 @@ const make = Effect.gen(function* () {
         botId: row.bot_id as BotId,
         threadId: row.thread_id as ThreadId,
         lastWakeKey: row.last_wake_key,
+        goal: row.goal,
+        followUps: followUpsOf(row),
       }));
     },
     Effect.mapError((cause) => botError("Could not read the bots' sessions.", undefined, cause)),
@@ -918,6 +970,17 @@ const make = Effect.gen(function* () {
       WHERE bot_id = ${botId} AND thread_id = ${threadId}
     `.pipe(Effect.mapError(sessionError(botId)));
   });
+
+  const setFollowUps: BotStore["Service"]["setFollowUps"] = Effect.fn("BotStore.setFollowUps")(
+    function* (botId, threadId, followUps) {
+      yield* sql`
+        UPDATE bot_sessions
+        SET follow_ups = ${followUps.count}, follow_ups_since_ms = ${followUps.sinceMs}
+        WHERE bot_id = ${botId} AND thread_id = ${threadId}
+      `.pipe(Effect.mapError(sessionError(botId)));
+      yield* notify;
+    },
+  );
 
   return BotStore.of({
     botsRoot,
@@ -950,6 +1013,7 @@ const make = Effect.gen(function* () {
     setWatching,
     listWatches,
     setLastWakeKey,
+    setFollowUps,
   });
 });
 

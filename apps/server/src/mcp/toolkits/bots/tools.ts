@@ -10,9 +10,11 @@ import {
   BotPetId,
   BotPetJobStatus,
   BotPetStateId,
+  BotWatchGoal,
   ModelSelection,
   OrchestratorMcpFailure,
   OrchestratorMcpSchedule,
+  RuntimeRequestId,
   ScheduledTaskId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -21,6 +23,7 @@ import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as BotService from "../../../bots/BotService.ts";
+import { BOT_APPROVAL_CHOICES } from "../../../bots/botRequests.ts";
 import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -192,10 +195,11 @@ const BotSessionStatus = Schema.Literals([
 const BotWatchThreadTool = Tool.make("bot_watch_thread", {
   ...common,
   description:
-    "Be woken when a thread on this machine finishes, fails or needs input. Threads you start are watched already; `watch: false` stops.",
+    "Be woken when a thread on this machine finishes, fails or needs input. Threads you start are watched already; `watch: false` stops. `goal`: follow it up until this is met; empty clears.",
   parameters: Schema.Struct({
     threadId: ThreadId,
     watch: Schema.optional(Schema.Boolean),
+    goal: Schema.optional(BotWatchGoal),
   }),
   success: Schema.Struct({ threadId: ThreadId, title: Schema.String, watching: Schema.Boolean }),
 })
@@ -262,6 +266,41 @@ const BotSaveThreadFilesTool = Tool.make("bot_save_thread_files", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotAnswerRequestTool = Tool.make("bot_answer_request", {
+  ...common,
+  description:
+    "Answer the approval or question a session you watch waits on, if the user's instructions allow: `decision` for an approval, `answers` (question id to answer) for a question.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    requestId: Schema.optional(RuntimeRequestId).annotate({
+      description: "Defaults to its open one.",
+    }),
+    decision: Schema.optional(Schema.Literals(BOT_APPROVAL_CHOICES)),
+    answers: Schema.optional(
+      Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+    ),
+  }),
+  success: Schema.Struct({ logged: Schema.String }),
+})
+  .annotate(Tool.Title, "Answer a session's request")
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotGiveSecretTool = Tool.make("bot_give_secret", {
+  ...common,
+  description:
+    "Fill the secret request a session you watch waits on with your secrets by name, if the user's instructions allow: `secret` names one; `fields` maps each field to a name.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    secret: Schema.optional(TrimmedNonEmptyString),
+    fields: Schema.optional(Schema.Record(Schema.String, TrimmedNonEmptyString)),
+  }),
+  success: Schema.Struct({ logged: Schema.String }),
+})
+  .annotate(Tool.Title, "Give a session a secret")
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotReactTool = Tool.make("bot_react", {
   ...common,
   description:
@@ -316,6 +355,8 @@ export const BotToolkit = Toolkit.make(
   BotAnswerFilesTool,
   BotAttachFilesTool,
   BotSaveThreadFilesTool,
+  BotAnswerRequestTool,
+  BotGiveSecretTool,
   BotReactTool,
   BotPetLearnMotionTool,
   BotPetCancelMotionTool,

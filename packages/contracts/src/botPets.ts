@@ -239,10 +239,26 @@ export const BotPetJob = Schema.Struct({
   /** Images generated so far out of `total`, a determinate progress. */
   progress: Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt }),
   failure: Schema.optionalKey(BotPetJobFailure),
+  /** Set on an `image-generation-failed` job whose image ran past `BOT_PET_IMAGE_TIMEOUT_MINUTES`. */
+  timedOut: Schema.optionalKey(Schema.Boolean),
   createdAt: IsoDateTime,
+  /** When it stopped waiting in line and began drawing. */
+  startedAt: Schema.optionalKey(IsoDateTime),
   updatedAt: IsoDateTime,
 });
 export type BotPetJob = typeof BotPetJob.Type;
+
+/** How long Codex may spend on one image before the job fails. */
+export const BOT_PET_IMAGE_TIMEOUT_MINUTES = 6;
+
+/** Whether a machine can draw pets, or why it cannot. */
+export const BotPetDrawingAvailability = Schema.Literals([
+  "available",
+  "no-codex",
+  "signed-out",
+  "image-generation-off",
+]);
+export type BotPetDrawingAvailability = typeof BotPetDrawingAvailability.Type;
 
 export const isBotPetJobActive = (job: BotPetJob) =>
   job.status !== "ready" && job.status !== "failed";
@@ -437,6 +453,7 @@ export const BOT_PET_WS_METHODS = {
   delete: "botPets.delete",
   cancelJob: "botPets.cancelJob",
   subscribeJobs: "botPets.subscribeJobs",
+  drawingAvailability: "botPets.drawingAvailability",
 } as const;
 
 const RpcError = Schema.Union([BotPetError, EnvironmentAuthorizationError]);
@@ -467,6 +484,11 @@ export const BotPetRpcs = [
   }),
   Rpc.make(BOT_PET_WS_METHODS.cancelJob, {
     payload: BotPetCancelJobInput,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.drawingAvailability, {
+    payload: Schema.Struct({}),
+    success: BotPetDrawingAvailability,
     error: RpcError,
   }),
   Rpc.make(BOT_PET_WS_METHODS.subscribeJobs, {

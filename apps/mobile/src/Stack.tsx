@@ -901,6 +901,14 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "bots/new",
       options: pageRoute(),
     }),
+    BotModel: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotModelPickerScreen") as typeof import("./features/bots/BotModelPickerScreen")
+        ).BotModelPickerScreen;
+      },
+      options: THREAD_SETTINGS_ROUTE,
+    }),
     Thread: createNativeStackScreen({
       screen: ThreadRouteScreen,
       linking: { path: "threads/:environmentId?/:threadId?", alias: ["new/draft"] },
@@ -1200,6 +1208,14 @@ const RootStackConfig = createWorkspaceStackNavigator({
         ).ThreadHandoffSheet;
       },
       options: sheetRoute({ detent: 0.5, androidMaxDetent: 0.9 }),
+    }),
+    BotWatch: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotWatchSheet") as typeof import("./features/bots/BotWatchSheet")
+        ).BotWatchSheet;
+      },
+      options: sheetRoute({ detent: 0.62, androidMaxDetent: 0.9 }),
     }),
     GitOverview: createNativeStackScreen({
       get screen() {

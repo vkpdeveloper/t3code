@@ -43,6 +43,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Textarea } from "../ui/textarea";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotWatchDialog } from "./BotWatchDialog";
 import { BUILT_IN_PET_IDS, useBotPet, useBotPetList } from "./petRegistry";
 import { AddPetDialog } from "./pets/AddPetDialog";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
@@ -52,6 +53,15 @@ export function BotDialogHost() {
   const bots = useEnvironmentBots();
   if (dialog === null) return null;
   if (dialog.kind === "create") return <BotCreateDialog onClose={() => openBotDialog(null)} />;
+  if (dialog.kind === "watch") {
+    return (
+      <BotWatchDialog
+        threadRef={dialog.threadRef}
+        botId={dialog.botId}
+        onClose={() => openBotDialog(null)}
+      />
+    );
+  }
   const entry = bots.find(
     (candidate) =>
       candidate.environmentId === dialog.environmentId && candidate.bot.id === dialog.botId,
@@ -115,6 +125,7 @@ function PetPicker({
   const list = useBotPetList(environmentId);
   const [adding, setAdding] = useState(false);
   const canAdd = useAtomValue(botPetEnvironment.create.permissionAtom(environmentId));
+  const machines = useBotEnvironments();
   const petIds = [...BUILT_IN_PET_IDS, ...(list?.custom.map((pet) => pet.id) ?? [])];
   return (
     <div className="space-y-2">
@@ -141,6 +152,7 @@ function PetPicker({
       </Button>
       <AddPetDialog
         environmentId={environmentId}
+        machines={machines}
         open={adding}
         onOpenChange={setAdding}
         onCreated={onChange}

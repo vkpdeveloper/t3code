@@ -32,9 +32,16 @@ export function createBotPetEnvironmentAtoms<R, E>(
       );
     },
   });
+  // Asked when the add-pet flow opens; a Codex setting may have changed since.
+  const drawingAvailability = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bot-pets:drawing-availability",
+    tag: BOT_PET_WS_METHODS.drawingAvailability,
+    idleTtlMs: 0,
+  });
   return {
     jobs,
     list,
+    drawingAvailability,
     create: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:bot-pets:create",
       tag: BOT_PET_WS_METHODS.create,

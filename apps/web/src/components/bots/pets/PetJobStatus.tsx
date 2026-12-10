@@ -17,6 +17,7 @@ import { botPetEnvironment } from "../../../state/botPets";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { Button } from "../../ui/button";
 import { petJobProgressMessage, petJobSummary } from "./petCopy";
+import { PetJobMachine } from "./PetJobProgress";
 import { dismissPetJob, useBotPetJobs } from "./usePetJobs";
 
 interface PetJobTarget {
@@ -169,6 +170,7 @@ function PetJobRow({
       >
         {m(petJobProgressMessage(job))}
       </p>
+      <PetJobMachine environmentId={environmentId} job={job} />
     </li>
   );
 }

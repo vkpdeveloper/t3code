@@ -58,6 +58,8 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
   readonly bot: Bot;
   readonly activityId: string;
   readonly runId: RunId;
+  /** What the run was for, leading its activity reason. */
+  readonly label?: string;
   readonly routineModel?: { readonly used: ModelSelection; readonly previous: ModelSelection };
   readonly answer?: (result: {
     readonly run: OrchestrationV2Run | null;
@@ -77,23 +79,30 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
   const quietReason = yield* store
     .quietReason(input.activityId)
     .pipe(Effect.orElseSucceed(() => null));
+  const labelled = (reason: string | null) => {
+    // The activity log shows plain text, so a bot's markdown links keep only their text.
+    const plain = reason?.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1") ?? null;
+    return input.label === undefined ? plain : [input.label, plain].filter(Boolean).join(" ");
+  };
   if (status === "completed") {
     yield* store.finishActivity({
       activityId: input.activityId,
       outcome:
         quietReason !== null ? "stayed_quiet" : input.answer === undefined ? "replied" : "answered",
+      reason: labelled(quietReason),
     });
   } else {
     yield* store.finishActivity({
       activityId: input.activityId,
       outcome: "failed",
-      reason:
+      reason: labelled(
         waited._tag === "Failure"
           ? "The run could not be followed."
           : waited.success.timedOut
             ? "The run took too long to follow."
             : // People read this in the activity log: "rolled back", not "rolled_back".
               `The run ended as ${(status ?? "unknown").replaceAll("_", " ")}.`,
+      ),
     });
   }
   if (input.answer !== undefined) {

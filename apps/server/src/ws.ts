@@ -2686,6 +2686,7 @@ export const layerWsRpc = (
         [BOT_PET_WS_METHODS.delete]: (input) => bots.deletePet(input),
         [BOT_PET_WS_METHODS.cancelJob]: (input) => Effect.asVoid(botPets.cancelJobs(input)),
         [BOT_PET_WS_METHODS.subscribeJobs]: () => botPets.jobs,
+        [BOT_PET_WS_METHODS.drawingAvailability]: () => botPets.drawingAvailability,
         [BOT_SECRET_WS_METHODS.list]: (input) => botSecrets.list(input.botId),
         [BOT_SECRET_WS_METHODS.set]: (input) => botSecrets.set(input),
         [BOT_SECRET_WS_METHODS.delete]: (input) => botSecrets.delete(input),
@@ -3238,6 +3239,7 @@ export const layerWsRpc = (
         [WS_METHODS.botsClearChat]: (input) =>
           bots.clearChat({ ...input, origin: { createdBy: "user", creationSource: "web" } }),
         [WS_METHODS.botsStopWatching]: (input) => bots.stopWatching(input),
+        [WS_METHODS.botsWatchThread]: (input) => bots.setWatch(input),
         [WS_METHODS.botsMemoryList]: (input) => bots.listMemory(input),
         [WS_METHODS.botsMemoryAdd]: (input) => bots.addMemory(input),
         [WS_METHODS.botsMemoryUpdate]: (input) => bots.updateMemory(input),

@@ -8694,6 +8694,7 @@
   "3c857a9759c68dc6": "Regenerando…",
   "a63790d180d14271": "Regenerar título",
   "9d28d58651b90271": "Marcar como no leído",
+  "87c8d6144b9b83e6": "Vigilar con un bot…",
   "37217296b2d03faf": "Mover a un proyecto…",
   "73b1134b02efda15": "Continuar en otra máquina…",
   "c3f232dde5df8094": "Mostrar todos los proyectos",
@@ -9469,9 +9470,22 @@
   ],
   "e9efbbe654d02804": "Los comandos del bot dejarán de recibirlo.",
   "aba29e77e52bca46": "Eliminar",
+  "41ba2dcd26818206": "No se pudo dejar de seguir",
+  "2340157dca00dc14": "Acciones de vigilancia",
+  "8deb437239aaf7dc": "Sin objetivo. Hace seguimiento cuando la sesión se detiene o necesita una respuesta.",
+  "844cea36721e694a": "Editar objetivo",
+  "37cf0f199f9afac1": "Dejar de seguir",
+  "b7d8c63c01a657f3": ["Vigilado por ", ["name"]],
   "0374ce62c693d43a": ["Iniciado por ", ["name"]],
   "4a15547f56722024": [
     "Iniciado por ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "064d69e23ad3a47f": [
+    "Vigilado por ",
     {
       "i": 1,
       "v": "v"
@@ -9534,12 +9548,20 @@
     ]
   ],
   "352caaed8376354f": "No se pudo detener",
-  "37cf0f199f9afac1": "Dejar de seguir",
-  "41ba2dcd26818206": "No se pudo dejar de seguir",
   "3d408e9c5ecdccfb": "Necesita respuesta",
   "5110b5bfe0c5610e": "En curso",
   "241a116365776348": "Hecho",
   "1164d705f572395c": "Detenida",
+  "ed5a45c65726a200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " seguimiento hoy"],
+        "other": [["count"], " seguimientos hoy"]
+      }
+    ]
+  ],
   "70973bf124c626b7": "Sesión",
   "f275f874ab8d71c1": "Subagente",
   "7a0309d603afeebf": "Subagente",
@@ -9564,6 +9586,16 @@
       "i": 1
     }
   ],
+  "bfaf4b7779461821": "No se pudo empezar a vigilar",
+  "4a354b47c4976a45": "No se pudo guardar el objetivo",
+  "fdb07d6509f37d90": "Bot",
+  "8b5a0d3dcb414dc1": "Sigue hasta que cada fuente esté al 99 %",
+  "ecc7b78000a69be4": "Vigilar con un bot",
+  "94dcd1f14fd55e1f": "Editar objetivo",
+  "2c9c0c722efb51b2": "No hay bots en esta máquina.",
+  "6db6491ad27026c9": "Objetivo",
+  "f400b5ddd0bf618b": "Vigilar",
+  "1f6744d45c94ea36": "Guardar",
   "d53a31df03a2d379": "No hay ningún modelo listo en esta máquina.",
   "27218f6728f6bd8d": "No se pudo iniciar el creador de bots.",
   "4ece402ab42212cd": [["seconds"], " s"],
@@ -23258,11 +23290,14 @@
   "8e4683697896abd8": "Elige una foto de menos de 10 MB.",
   "e5138ebaed715a2f": "No se pudo subir la foto. Inténtalo de nuevo.",
   "7c57deacf3361621": "Foto de tu mascota",
+  "f9492d9050c73d33": ["Solo los bots de ", ["machine"], " pueden usar esta mascota."],
   "a58944c567c90566": "Elegir una foto",
   "918e4a68bab531b1": "Elegir otra foto",
   "5534d030f1920cfe": "Especie",
+  "0f90528cd25e12c5": "Dibujada en",
   "5472aa9b3f29b88e": "Crear mi mascota",
   "12c5f7b15ce570de": "Fotogramas del nuevo movimiento",
+  "d0dc7eda9c85c25d": [["machine"], " · empezó ", ["time"]],
   "bd7453d5ab778e6b": "Cancelar",
   "bddfd0fa9033a1bc": ["+", ["count"]],
   "6828396ec97ab9aa": "Dibujos de la mascota",
@@ -23293,9 +23328,21 @@
   "a8d61b28f92d8d81": "La subida de la foto caducó. Elígela de nuevo.",
   "efdf5958b7e7a10a": [["names"], " todavía usan esta mascota. Dales otra mascota primero."],
   "a8b855170eba3f22": "Esperando a que termine otro dibujo.",
-  "aa2b43a82bc2295e": ["Dibujando ", ["done"], " de ", ["total"], ". Esto tarda unos minutos."],
+  "e6b6160c0fed226c": "Dibujando. Puede tardar unos minutos.",
+  "f995b56548950051": [
+    "Dibujando ",
+    ["done"],
+    " de ",
+    ["total"],
+    ". Cada uno puede tardar unos minutos."
+  ],
   "6ebe50ab1d9c37d0": "Terminando.",
   "1ef11c36a378e309": "Listo.",
+  "1cb2184ff4c206ed": [
+    "Codex tardó más de ",
+    ["minutes"],
+    " minutos en un dibujo. Inténtalo de nuevo."
+  ],
   "b786b82fbc5b6269": ["Esperando para aprender ", ["motion"]],
   "eec90b833640cca5": ["Aprendiendo ", ["motion"]],
   "767dab7753cec1f6": ["Aprendió ", ["motion"]],
@@ -23304,6 +23351,9 @@
   "fcc9f6e56b65679e": ["Dibujando a ", ["name"]],
   "2bbdc1915deb2857": [["name"], " está listo"],
   "22019cdb41edecfc": ["No se pudo dibujar a ", ["name"]],
+  "c2953dc4a1be5172": "Necesita Codex",
+  "1850302c2524b599": "Codex no tiene la sesión iniciada",
+  "d0977581438076b0": "La generación de imágenes está desactivada en Codex",
   "b10c32722fb81062": ["Diapositiva ", ["number"]],
   "d27c0abf15356201": "Este navegador no puede dibujar diapositivas.",
   "687612b219717474": "La vista previa se limita a presentaciones de 1 a 500 diapositivas.",

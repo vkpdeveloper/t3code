@@ -1,4 +1,5 @@
 import {
+  BOT_PET_IMAGE_TIMEOUT_MINUTES,
   type CodexSettings,
   ImageGenerationFailedError,
   ImageGenerationUnavailableError,
@@ -7,6 +8,7 @@ import type { ProviderImageGeneration } from "@t3tools/provider-core/server/driv
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -23,7 +25,7 @@ import {
   resolveCodexLaunchArgs,
 } from "../../provider/codexLaunchArgs.ts";
 
-const GENERATE_TIMEOUT = "6 minutes";
+const GENERATE_TIMEOUT = Duration.minutes(BOT_PET_IMAGE_TIMEOUT_MINUTES);
 const FEATURES_TIMEOUT = "15 seconds";
 // Plugins, apps and hooks could act on a prompt that only asks for an image.
 const CODEX_QUIET_ARGS = [

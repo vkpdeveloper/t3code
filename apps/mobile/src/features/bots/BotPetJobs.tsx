@@ -13,12 +13,14 @@ import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
+import { useRelativeTime } from "../../components/RelativeTime";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Progress } from "../../components/ui/Progress";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { botPetEnvironment } from "../../state/bots";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useBotEnvironments } from "./botPresence";
 import { petJobProgressMessage, petJobSummary } from "./petCopy";
 
 const EMPTY_JOBS: ReadonlyArray<BotPetJob> = [];
@@ -42,6 +44,34 @@ export function useBotPetJobs(environmentId: EnvironmentId, petId: string) {
   const [openedAt] = useState(() => Date.now());
   return botPetJobsForPet(jobs, petId, openedAt - BOT_PET_FINISHED_JOB_LISTED_MS).filter(
     (job) => !dismissed.includes(job.id),
+  );
+}
+
+function DrawingFor(props: { readonly machine: string; readonly startedAt: string }) {
+  const gt = useGT();
+  const time = useRelativeTime(props.startedAt);
+  return gt`${{ machine: props.machine }} · drawing for ${{ time }}`;
+}
+
+/** The machine drawing a job and, while it draws, for how long. Null until the name is known. */
+export function PetJobMachine(props: {
+  readonly environmentId: EnvironmentId;
+  readonly job: BotPetJob;
+}) {
+  const machine = useBotEnvironments().find(
+    (candidate) => candidate.environmentId === props.environmentId,
+  )?.label;
+  const { job } = props;
+  if (machine === undefined) return null;
+  const drawing = job.status === "generating" || job.status === "processing";
+  return (
+    <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+      {drawing && job.startedAt !== undefined ? (
+        <DrawingFor machine={machine} startedAt={job.startedAt} />
+      ) : (
+        machine
+      )}
+    </Text>
   );
 }
 
@@ -89,6 +119,7 @@ function PetJobRow(props: { readonly environmentId: EnvironmentId; readonly job:
       >
         {m(petJobProgressMessage(job))}
       </Text>
+      <PetJobMachine environmentId={environmentId} job={job} />
       {isBotPetJobActive(job) ? <Progress value={fraction} /> : null}
       <View className="flex-row gap-2">
         {canCancel && isBotPetJobCancellable(job) ? (

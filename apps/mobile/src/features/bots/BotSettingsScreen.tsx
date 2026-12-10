@@ -13,7 +13,6 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   type BotPetId,
-  type ModelSelection,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -22,15 +21,23 @@ import { View } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import { botPetEnvironment, type EnvironmentBot } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { BotModelRow, BotPetGrid, BotTextField } from "./BotFormFields";
+import {
+  BotMachineRow,
+  BotModelRow,
+  BotPetGrid,
+  BotTextField,
+  useBotModelDraft,
+} from "./BotFormFields";
 import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
+import { useBotEnvironments } from "./botPresence";
 import type { BotRouteParams } from "./botRoutes";
 
 export function BotSettingsScreen(props: StaticScreenProps<BotRouteParams>) {
@@ -50,8 +57,12 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const [pet, setPet] = useState<BotPetId>(bot.pet);
   const [instructions, setInstructions] = useState(bot.instructions);
   const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
-  const [routineModel, setRoutineModel] = useState<ModelSelection | null>(
+  const { value: routineModel, set: setRoutineModel } = useBotModelDraft(
+    `settings:${environmentId}:${bot.id}`,
     bot.routineModelSelection,
+  );
+  const machine = useBotEnvironments().find(
+    (environment) => environment.environmentId === environmentId,
   );
   const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
   const [rememberWholeConversation, setRememberWholeConversation] = useState(
@@ -175,6 +186,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           maxLength={BOT_NAME_MAX_LENGTH}
           disabled={!canOperate}
         />
+        {machine === undefined ? null : <BotMachineRow value={machine} borderTop />}
       </ListSection>
       <ListSection title={gt`Pet`}>
         <BotPetGrid
@@ -229,11 +241,20 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           label={gt`Model`}
           environmentId={environmentId}
           projectId={bot.projectId}
+          draftKey={`settings:${environmentId}:${bot.id}`}
           value={routineModel}
           noneLabel={gt`Same as the chat`}
-          onChange={setRoutineModel}
           disabled={!canOperate}
         />
+        {routineModel === null ? null : (
+          <View className="border-t border-border-subtle">
+            <ListActionRow
+              label={gt`Use the chat's model`}
+              disabled={!canOperate}
+              onPress={() => setRoutineModel(null)}
+            />
+          </View>
+        )}
         <View className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3">
           <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Runs per day`}</Text>
           <TextInput

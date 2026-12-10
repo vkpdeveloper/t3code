@@ -104,6 +104,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsClearChat]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsStopWatching]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsWatchThread]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryAdd]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryDelete]: AuthOrchestrationOperateScope,
