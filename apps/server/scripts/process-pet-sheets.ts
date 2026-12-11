@@ -5,6 +5,7 @@ import {
   BUILT_IN_BOT_PET_SHEET_STATES,
   BOT_PET_CELL_SIZE,
   BOT_PET_COLUMNS,
+  BOT_PET_STATE_FALLBACKS,
   BOT_PET_FRAME_MS,
   BUILT_IN_BOT_PET_IDS,
   botPetStateLoop,
@@ -106,7 +107,17 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
   for (const petId of BUILT_IN_BOT_PET_IDS) {
     const sheetPath = path.join(input.sheets, `${petId}.png`);
     const sheet = yield* decodePng(yield* fileSystem.readFile(sheetPath));
-    const old = yield* sheetStates(sheet, BUILT_IN_BOT_PET_SHEET_STATES.length);
+    const oldCellSize = sheet.width / BOT_PET_COLUMNS;
+    // A sheet made before a state was added has fewer rows; that state plays its fallback's frames.
+    const oldStates = yield* sheetStates(
+      sheet,
+      Math.min(BUILT_IN_BOT_PET_SHEET_STATES.length, (sheet.height / oldCellSize) * 2),
+    );
+    const old = BUILT_IN_BOT_PET_SHEET_STATES.map(
+      (state, index) =>
+        oldStates[index] ??
+        oldStates[BUILT_IN_BOT_PET_SHEET_STATES.indexOf(BOT_PET_STATE_FALLBACKS[state] ?? "idle")]!,
+    );
     const drawn = new Map<BotPetBaseState, ReadonlyArray<RgbaImage>>();
     for (const state of BUILT_IN_BOT_PET_SHEET_STATES) {
       if (Option.isNone(input.art)) break;
@@ -120,7 +131,7 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
       }
       drawn.set(state, frames.success);
     }
-    const oldCell = sheet.width / BOT_PET_COLUMNS;
+    const oldCell = oldCellSize;
     if (drawn.size === 0 && oldCell === input.cellSize) continue;
 
     const unit = oldSheetUnit(old, drawn, oldCell);

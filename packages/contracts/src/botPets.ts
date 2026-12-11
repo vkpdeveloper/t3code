@@ -30,14 +30,10 @@ export const BOT_PET_BASE_STATES = [
 ] as const;
 export type BotPetBaseState = (typeof BOT_PET_BASE_STATES)[number];
 
-/**
- * The base states a built-in pet's bundled sheet draws, in its row order. Sheets made before
- * `calling` and `answering` stop here too; those states fall back (`BOT_PET_STATE_FALLBACKS`).
- */
-export const BUILT_IN_BOT_PET_SHEET_STATES: ReadonlyArray<BotPetBaseState> =
-  BOT_PET_BASE_STATES.slice(0, 10);
+/** The base states a built-in pet's bundled sheet draws, in its row order. */
+export const BUILT_IN_BOT_PET_SHEET_STATES: ReadonlyArray<BotPetBaseState> = BOT_PET_BASE_STATES;
 
-/** What a sheet without a state's row plays instead. */
+/** What a sheet without a state's row (one made before `calling` and `answering`) plays instead. */
 export const BOT_PET_STATE_FALLBACKS: Readonly<Partial<Record<string, BotPetBaseState>>> = {
   calling: "searching",
   answering: "greeting",
@@ -94,7 +90,7 @@ export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBod
   "guinea-pig": {
     cell: 192,
     rest: { left: 10, top: 43, right: 182, bottom: 182, area: 16585 },
-    reach: { left: 10, top: 40, right: 182, bottom: 182 },
+    reach: { left: 10, top: 28, right: 182, bottom: 182 },
   },
   rabbit: {
     cell: 192,
@@ -108,18 +104,18 @@ export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBod
   },
   mouse: {
     cell: 192,
-    rest: { left: 13, top: 25, right: 179, bottom: 182, area: 13039 },
-    reach: { left: 10, top: 10, right: 182, bottom: 182 },
+    rest: { left: 20, top: 39, right: 171, bottom: 182, area: 10833 },
+    reach: { left: 10, top: 25, right: 182, bottom: 182 },
   },
   parrot: {
     cell: 192,
     rest: { left: 30, top: 17, right: 161, bottom: 182, area: 11384 },
-    reach: { left: 22, top: 10, right: 170, bottom: 182 },
+    reach: { left: 21, top: 10, right: 171, bottom: 182 },
   },
   goldfish: {
     cell: 192,
-    rest: { left: 11, top: 14, right: 180, bottom: 182, area: 16671 },
-    reach: { left: 10, top: 12, right: 182, bottom: 182 },
+    rest: { left: 12, top: 15, right: 179, bottom: 182, area: 16378 },
+    reach: { left: 10, top: 13, right: 182, bottom: 182 },
   },
 };
 
