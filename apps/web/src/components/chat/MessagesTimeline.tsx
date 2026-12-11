@@ -1,5 +1,6 @@
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
+import { setTimelineRowRevealer } from "./timelineRowReveal";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -850,6 +851,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the details card a way to scroll to a row, such as a bot's card waiting for an OK.
+  useEffect(
+    () =>
+      setTimelineRowRevealer((rowId) => {
+        const index = rows.findIndex((row) => row.id === rowId);
+        if (index === -1) return false;
+        viewportRef.current?.navigate({ releasesFollow: true });
+        void listRef.current?.scrollToIndex({
+          index,
+          animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+        });
+        return true;
+      }),
+    [rows, listRef],
+  );
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list

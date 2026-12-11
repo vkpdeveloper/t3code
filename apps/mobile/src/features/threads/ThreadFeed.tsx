@@ -323,7 +323,7 @@ import {
   useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
-import { BotMessageReactions } from "../bots/BotMessageReactions";
+import { BotMessageReactions, BotMessageTapback } from "../bots/BotMessageReactions";
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
@@ -2727,6 +2727,15 @@ function renderFeedEntry(
         (foldRowId !== null ||
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
+      // A bot's reactions sit on the bubble's corner, or on the media or files sent without one.
+      const botTapback =
+        props.botChat !== undefined && entry.pendingMessage === undefined ? (
+          <BotMessageTapback
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            messageId={message.id}
+          />
+        ) : null;
       return (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
@@ -2755,6 +2764,7 @@ function renderFeedEntry(
                 onPressPreview={props.onPressPreview}
                 onPlaybackStart={props.onPlaybackStart}
               />
+              {hasBubble ? null : botTapback}
             </View>
           ) : null}
           {fileCards ? (
@@ -2784,6 +2794,7 @@ function renderFeedEntry(
                   />
                 );
               })}
+              {botTapback}
             </View>
           ) : null}
           {hasBubble ? (
@@ -2828,6 +2839,7 @@ function renderFeedEntry(
               ) : (
                 bubbleBody
               )}
+              {botTapback}
             </View>
           ) : null}
           {bubbleBodyVisible ? (
@@ -2905,15 +2917,6 @@ function renderFeedEntry(
                 />
               ) : null}
             </View>
-          ) : null}
-          {props.botChat !== undefined && entry.pendingMessage === undefined ? (
-            <BotMessageReactions
-              environmentId={props.environmentId}
-              threadId={props.threadId}
-              messageId={message.id}
-              canAdd={false}
-              align="end"
-            />
           ) : null}
         </Animated.View>
       );

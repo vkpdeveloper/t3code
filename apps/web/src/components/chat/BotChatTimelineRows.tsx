@@ -14,7 +14,11 @@ import { useAssistantMessageText, useQuietThreadShell } from "../../state/entiti
 import { formatChatSeparatorTimestamp } from "../../timestampFormat";
 import { cn } from "~/lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
-import { BotMessageReactButton, BotMessageReactions } from "../bots/BotMessageReactions";
+import {
+  BotMessageReactButton,
+  BotMessageReactions,
+  BotMessageTapback,
+} from "../bots/BotMessageReactions";
 import { BotOkCardView } from "../bots/BotOkCard";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
 import { useBotPet } from "../bots/petRegistry";
@@ -54,11 +58,10 @@ export function isBotChatRow(
   );
 }
 
-/** Where a message's reactions go, under its bubble. */
+/** Where a reply's reactions go, at the foot of its bubble. */
 function BotMessageReactionsSlot(props: {
   readonly messageId: MessageId;
   readonly canAdd?: boolean;
-  readonly align?: "start" | "end";
 }): ReactNode {
   const ctx = use(TimelineRowCtx);
   if (ctx.threadRef === null) return null;
@@ -67,7 +70,20 @@ function BotMessageReactionsSlot(props: {
       threadRef={ctx.threadRef}
       messageId={props.messageId}
       canAdd={props.canAdd ?? true}
-      align={props.align ?? "start"}
+    />
+  );
+}
+
+function BotUserMessage({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <UserMessageContent
+      row={row}
+      bubbleOverlay={
+        ctx.threadRef === null ? null : (
+          <BotMessageTapback threadRef={ctx.threadRef} messageId={row.message.id} />
+        )
+      }
     />
   );
 }
@@ -89,8 +105,7 @@ export const BotChatRowContent = memo(function BotChatRowContent({
       {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
       {row.kind === "message" && row.message.role === "user" ? (
         <div className={row.groupedWithNext ? "pb-1" : "pb-3"}>
-          <UserMessageContent row={row} />
-          <BotMessageReactionsSlot messageId={row.message.id} canAdd={false} align="end" />
+          <BotUserMessage row={row} />
         </div>
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
@@ -148,7 +163,10 @@ function BotChatTime({ createdAt }: { readonly createdAt: string }) {
   );
 }
 
-function useActivityLabel(environmentId: EnvironmentId, activity: BotChatActivity): string {
+export function useBotChatActivityLabel(
+  environmentId: EnvironmentId,
+  activity: BotChatActivity,
+): string {
   const gt = useGT();
   // A session it waits on goes by its title, which the client knows.
   const waitedOn = useQuietThreadShell(
@@ -181,7 +199,7 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
   const bot = use(BotChatCtx)!;
   const gt = useGT();
   const pet = useBotPet(bot.environmentId, bot.petId);
-  const label = useActivityLabel(bot.environmentId, activity);
+  const label = useBotChatActivityLabel(bot.environmentId, activity);
   const state =
     activity.kind === "exploring" || activity.kind === "browsing"
       ? "searching"

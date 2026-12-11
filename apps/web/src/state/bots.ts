@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type BotPetEvent,
   botPetEvents,
+  botSessionStatus,
   botShellIsReplying,
   botWorkingSinceMs,
 } from "@t3tools/client-runtime/bots";
@@ -198,6 +199,57 @@ export function useBotSessionsNeedYou(entry: EnvironmentBot): boolean {
   return useAtomValue(botSessionsNeedYouAtom(`${entry.environmentId}:${entry.bot.id}`));
 }
 
+export interface BotSessionState {
+  readonly session: BotSession;
+  readonly ref: ScopedThreadRef;
+  readonly title: string;
+  /** Null before it has run, or while this client does not have its thread. */
+  readonly status: "needs-input" | "working" | "done" | "failed" | "stopped" | null;
+}
+
+const EMPTY_SESSION_STATES: ReadonlyArray<BotSessionState> = [];
+
+// Each session with how it is going, newest first; a new array only when a row changes.
+const botSessionStatesAtom = Atom.family((key: string) => {
+  let previous = EMPTY_SESSION_STATES;
+  return Atom.make((get) => {
+    const entry = get(environmentBotsAtom).find(
+      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
+    );
+    const next = (entry?.bot.sessions ?? []).map((session): BotSessionState => {
+      // A session on a linked machine lives in that machine's environment.
+      const ref = {
+        environmentId: session.environmentId ?? entry!.environmentId,
+        threadId: session.threadId,
+      };
+      const shell = get(environmentThreadShells.quietThreadShellAtom(ref));
+      const status = shell === null ? null : botSessionStatus(shell);
+      return {
+        session,
+        ref,
+        title: shell?.title ?? session.title,
+        status: status === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : status,
+      };
+    });
+    if (
+      next.length !== previous.length ||
+      next.some(
+        (state, index) =>
+          state.session !== previous[index]?.session ||
+          state.status !== previous[index]?.status ||
+          state.title !== previous[index]?.title,
+      )
+    ) {
+      previous = next.length === 0 ? EMPTY_SESSION_STATES : next;
+    }
+    return previous;
+  }).pipe(Atom.withLabel(`web-bot-session-states:${key}`));
+});
+
+export function useBotSessionStates(entry: EnvironmentBot): ReadonlyArray<BotSessionState> {
+  return useAtomValue(botSessionStatesAtom(`${entry.environmentId}:${entry.bot.id}`));
+}
+
 // When the bot's run or its earliest still-running watched session started; null when none runs.
 const botWorkingSinceAtom = Atom.family((key: string) =>
   Atom.make((get) => {
@@ -309,9 +361,3 @@ export function readCanWatchWithBot(ref: ScopedThreadRef): boolean {
     appAtomRegistry.get(serverEnvironment.watchBotThread.permissionAtom(entry.environmentId)),
   );
 }
-
-/** Whether the bot side panel is open in bot threads. */
-export const botPanelOpenAtom = Atom.make(false).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("web-bot-panel-open"),
-);
