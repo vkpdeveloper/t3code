@@ -1,8 +1,12 @@
-import { BotId, ProviderInstanceId, RunId } from "@t3tools/contracts";
+import { BotId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  BOT_AWAY_MS,
   botAmbientMotion,
+  botAwaySince,
+  botAwaySummary,
   botChatActivity,
   botHiddenRuns,
   botPetCareMotion,
@@ -265,5 +269,129 @@ describe("botChatActivity", () => {
     const reply = step({ type: "assistant_message", streaming: true, text: "Checking" });
     expect(botChatActivity([subagent, done, reply], run)).toBeNull();
     expect(botChatActivity([reply], null)).toBeNull();
+  });
+});
+
+describe("while you were away", () => {
+  const sinceMs = Date.parse("2026-12-10T08:00:00.000Z");
+  const before = "2026-12-10T07:00:00.000Z";
+  const at = (minutes: number) =>
+    DateTime.formatIso(DateTime.makeUnsafe(sinceMs + minutes * 60_000));
+  const session = (id: string) => ({
+    threadId: ThreadId.make(id),
+    projectId: ProjectId.make("project"),
+    title: `Session ${id}`,
+    startedAt: before,
+    watching: true,
+    startedByBot: true,
+    goal: null,
+    followUpsToday: 0,
+  });
+  const shell = (status: "completed" | "failed" | "interrupted" | null, completedAt: string) => ({
+    title: "",
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    latestRun:
+      status === null
+        ? null
+        : {
+            runId: RunId.make("run"),
+            status,
+            requestedAt: null,
+            startedAt: null,
+            completedAt,
+            assistantMessageId: null,
+          },
+  });
+
+  it("counts from the user's last visit or message, once they were away long enough", () => {
+    const nowMs = sinceMs + BOT_AWAY_MS;
+    expect(botAwaySince({ lastVisitedAt: before, lastUserMessageAt: at(0), nowMs })).toBe(sinceMs);
+    expect(botAwaySince({ lastVisitedAt: at(1), lastUserMessageAt: null, nowMs })).toBeNull();
+    expect(botAwaySince({ lastVisitedAt: null, lastUserMessageAt: undefined, nowMs })).toBeNull();
+  });
+
+  it("puts each session in one group, newest first, and leaves out what ended before", () => {
+    const summary = botAwaySummary({
+      sinceMs,
+      sessions: [
+        { session: session("old"), shell: shell("completed", before) },
+        { session: session("done-1"), shell: shell("completed", at(10)) },
+        { session: session("done-2"), shell: shell("completed", at(20)) },
+        { session: session("failed"), shell: shell("failed", at(5)) },
+        { session: session("stopped"), shell: shell("interrupted", at(5)) },
+        {
+          session: session("waiting"),
+          shell: { ...shell("completed", at(30)), hasPendingApprovals: true },
+        },
+        { session: session("limit"), shell: shell(null, "") },
+        { session: session("unseen"), shell: null },
+      ],
+      activity: [],
+      recentRuns: [
+        {
+          runId: RunId.make("run-limit"),
+          outcome: "replied",
+          at: at(40),
+          notice: { _tag: "follow_up_limit", threadId: ThreadId.make("limit"), title: "" },
+        },
+      ],
+    });
+    const ids = (group: { readonly items: ReadonlyArray<{ readonly threadId: unknown }> }) =>
+      group.items.map((item) => item.threadId);
+    expect(ids(summary!.waiting)).toEqual(["waiting"]);
+    expect(ids(summary!.finished)).toEqual(["done-2", "done-1"]);
+    expect(ids(summary!.failed)).toEqual(["failed"]);
+    expect(ids(summary!.stuck)).toEqual(["stopped", "limit"]);
+  });
+
+  it("counts every action but names each session once", () => {
+    const summary = botAwaySummary({
+      sinceMs,
+      sessions: [{ session: session("a"), shell: null }],
+      activity: [
+        {
+          outcome: "acted",
+          action: "follow_up",
+          threadId: ThreadId.make("a"),
+          startedAt: at(3),
+          reason: null,
+        },
+        {
+          outcome: "acted",
+          action: "follow_up",
+          threadId: ThreadId.make("a"),
+          startedAt: at(2),
+          reason: null,
+        },
+        { outcome: "acted", action: "answered", startedAt: at(1), reason: "Approved it." },
+        {
+          outcome: "acted",
+          action: "gave_secret",
+          threadId: ThreadId.make("a"),
+          startedAt: before,
+          reason: null,
+        },
+      ],
+      recentRuns: [],
+    });
+    expect(summary!.followUps).toEqual({
+      count: 2,
+      items: [{ threadId: "a", environmentId: undefined, title: "Session a" }],
+      more: 0,
+    });
+    expect(summary!.answered.items).toEqual([{ threadId: null, title: "Approved it." }]);
+    expect(summary!.secrets.count).toBe(0);
+  });
+
+  it("shows nothing when nothing happened", () => {
+    expect(
+      botAwaySummary({
+        sinceMs,
+        sessions: [{ session: session("old"), shell: shell("completed", before) }],
+        activity: [],
+        recentRuns: [],
+      }),
+    ).toBeNull();
   });
 });

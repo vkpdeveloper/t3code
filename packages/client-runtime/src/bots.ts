@@ -11,6 +11,7 @@ import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
+  type BotActivityEntry,
   type BotArtifactEntry,
   type BotPetBaseState,
   type BotPetCare,
@@ -21,9 +22,11 @@ import {
   type BotSession,
   type BuiltInBotPetId,
   type CustomBotPet,
+  type EnvironmentId,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type RunId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -869,4 +872,161 @@ export function botChatTimeBreak(previousMs: number | null, atMs: number): boole
   // The viewer's own days, which Effect's DateTime only reaches through a zone service.
   // @effect-diagnostics-next-line globalDate:off
   return new Date(previousMs).toDateString() !== new Date(atMs).toDateString();
+}
+
+/** Away from a bot's chat this long, the user is caught up on what the bot did meanwhile. */
+export const BOT_AWAY_MS = 2 * 60 * 60 * 1_000;
+const BOT_AWAY_ITEMS = 3;
+
+/**
+ * When the user was last in the bot's chat (its visit watermark or their last message), if that
+ * was at least `BOT_AWAY_MS` ago; null otherwise, or when they never were.
+ */
+export function botAwaySince(input: {
+  readonly lastVisitedAt: string | null | undefined;
+  readonly lastUserMessageAt: string | null | undefined;
+  readonly nowMs: number;
+}): number | null {
+  const seen = [input.lastVisitedAt, input.lastUserMessageAt]
+    .map((at) => (at == null ? Number.NaN : Date.parse(at)))
+    .filter(Number.isFinite);
+  if (seen.length === 0) return null;
+  const since = Math.max(...seen);
+  return input.nowMs - since >= BOT_AWAY_MS ? since : null;
+}
+
+/** A session in the away card. `threadId` is null for an action whose session is unknown. */
+export interface BotAwayThread {
+  readonly threadId: ThreadId | null;
+  /** Set for a session on a linked machine. */
+  readonly environmentId?: EnvironmentId | undefined;
+  readonly title: string;
+}
+
+/** How many, the newest few sessions to name, and how many sessions go unnamed. */
+export interface BotAwayGroup {
+  readonly count: number;
+  readonly items: ReadonlyArray<BotAwayThread>;
+  readonly more: number;
+}
+
+export interface BotAwaySummary {
+  readonly waiting: BotAwayGroup;
+  readonly failed: BotAwayGroup;
+  readonly stuck: BotAwayGroup;
+  readonly finished: BotAwayGroup;
+  /** Approvals and questions it answered. */
+  readonly answered: BotAwayGroup;
+  readonly secrets: BotAwayGroup;
+  readonly followUps: BotAwayGroup;
+}
+
+type BotAwayShell = Pick<
+  EnvironmentThreadShell,
+  "title" | "hasPendingApprovals" | "hasPendingUserInput" | "latestRun"
+>;
+
+/**
+ * What a bot did since `sinceMs`, from its sessions' shells (null when this client cannot see
+ * one), its activity log, newest first, and its recent runs. Each session lands in one group:
+ * waiting on the user, failed, stuck (stopped, or out of goal follow-ups), or finished. Null when
+ * nothing happened.
+ */
+export function botAwaySummary(input: {
+  readonly sinceMs: number;
+  readonly sessions: ReadonlyArray<{
+    readonly session: BotSession;
+    readonly shell: BotAwayShell | null;
+  }>;
+  readonly activity: ReadonlyArray<
+    Pick<BotActivityEntry, "outcome" | "action" | "threadId" | "startedAt" | "reason">
+  >;
+  readonly recentRuns: Bot["recentRuns"];
+}): BotAwaySummary | null {
+  const after = (at: string | null | undefined) => at != null && Date.parse(at) > input.sinceMs;
+  const outOfFollowUps = new Set(
+    input.recentRuns.flatMap((run) =>
+      run.notice?._tag === "follow_up_limit" && after(run.at) ? [run.notice.threadId] : [],
+    ),
+  );
+  const known = new Map(
+    input.sessions.map(({ session, shell }) => [
+      session.threadId,
+      {
+        threadId: session.threadId,
+        environmentId: session.environmentId,
+        title: shell?.title ?? session.title,
+      } satisfies BotAwayThread,
+    ]),
+  );
+  const waiting: Array<BotAwayThread> = [];
+  const failed: Array<[number, BotAwayThread]> = [];
+  const stuck: Array<[number, BotAwayThread]> = [];
+  const finished: Array<[number, BotAwayThread]> = [];
+  for (const { session, shell } of input.sessions) {
+    const thread = known.get(session.threadId)!;
+    if (shell === null) continue;
+    if (shell.hasPendingApprovals || shell.hasPendingUserInput) {
+      waiting.push(thread);
+      continue;
+    }
+    const run = shell.latestRun;
+    const endedMs = run?.completedAt == null ? Number.NaN : Date.parse(run.completedAt);
+    if (outOfFollowUps.has(session.threadId)) {
+      stuck.push([Number.isNaN(endedMs) ? input.sinceMs : endedMs, thread]);
+      continue;
+    }
+    if (run === null || !(endedMs > input.sinceMs)) continue;
+    if (run.status === "completed") finished.push([endedMs, thread]);
+    else if (run.status === "failed") failed.push([endedMs, thread]);
+    else if (run.status === "interrupted" || run.status === "cancelled") {
+      stuck.push([endedMs, thread]);
+    }
+  }
+  const newestFirst = (entries: Array<[number, BotAwayThread]>) =>
+    group([...entries].sort(([left], [right]) => right - left).map(([, thread]) => thread));
+
+  const actions = (action: NonNullable<BotActivityEntry["action"]>) => {
+    const done = input.activity.filter(
+      (entry) => entry.outcome === "acted" && entry.action === action && after(entry.startedAt),
+    );
+    const threads = done.map(
+      (entry): BotAwayThread =>
+        (entry.threadId === undefined ? undefined : known.get(entry.threadId)) ?? {
+          threadId: entry.threadId ?? null,
+          title: entry.reason ?? "",
+        },
+    );
+    return { ...group(uniqueThreads(threads)), count: done.length };
+  };
+
+  const summary: BotAwaySummary = {
+    waiting: group(waiting),
+    failed: newestFirst(failed),
+    stuck: newestFirst(stuck),
+    finished: newestFirst(finished),
+    answered: actions("answered"),
+    secrets: actions("gave_secret"),
+    followUps: actions("follow_up"),
+  };
+  return Object.values(summary).some((entry) => entry.count > 0) ? summary : null;
+}
+
+const group = (threads: ReadonlyArray<BotAwayThread>): BotAwayGroup => ({
+  count: threads.length,
+  items: threads.slice(0, BOT_AWAY_ITEMS),
+  more: Math.max(0, threads.length - BOT_AWAY_ITEMS),
+});
+
+/** A key unique among a group's items: its session, or its text for an unknown session. */
+export const botAwayItemKey = (thread: BotAwayThread) => thread.threadId ?? `text:${thread.title}`;
+
+function uniqueThreads(threads: ReadonlyArray<BotAwayThread>): ReadonlyArray<BotAwayThread> {
+  const seen = new Set<string>();
+  return threads.filter((thread) => {
+    const key = botAwayItemKey(thread);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
