@@ -126,6 +126,39 @@ it.layer(layer)("BotStore memory", (it) => {
       expect((yield* store.findByThreadId(moved.threadId))?.id).toBe(bot.id);
     }),
   );
+
+  it.effect("records the user's answers on a source's updates only", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-engagement");
+      const run = (id: string, source?: string) =>
+        Effect.gen(function* () {
+          const activityId = yield* store.startActivity({
+            botId: bot.id,
+            trigger: "routine",
+            runId: RunId.make(id),
+            ...(source === undefined ? {} : { source }),
+          });
+          yield* store.finishActivity({ activityId, outcome: "replied" });
+        });
+      yield* run("run-a", "routine:a");
+      yield* run("run-b", "routine:a");
+      yield* run("run-other", "routine:b");
+      yield* store.noteUpdateReaction(bot.id, RunId.make("run-a"), "👎", true);
+      yield* store.noteUpdateReaction(bot.id, RunId.make("run-b"), "👍", true);
+      yield* store.noteUpdateReaction(bot.id, RunId.make("run-b"), "👍", false);
+      yield* store.noteUserReply(bot.id);
+      const updates = yield* store.recentSourceUpdates(bot.id, "routine:a", 5);
+      expect(updates).toHaveLength(2);
+      expect(updates.map(({ reaction, replied }) => ({ reaction, replied }))).toEqual(
+        expect.arrayContaining([
+          { reaction: "👎", replied: true },
+          { reaction: null, replied: true },
+        ]),
+      );
+      expect(yield* store.recentSourceUpdates(bot.id, "routine:c", 5)).toEqual([]);
+    }),
+  );
 });
 
 it("memory caps refuse an oversized note and a full memory with a reason", () => {

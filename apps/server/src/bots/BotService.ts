@@ -99,6 +99,7 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
+import { engagementNote, updateSource } from "./botEngagement.ts";
 import { makeBotRequests, pendingRequestText, pendingSecretWakeNote } from "./botRequests.ts";
 import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
@@ -982,13 +983,19 @@ const make = Effect.gen(function* () {
       return yield* botError(`${to.name} did not get the message: ${refusal}`, to.id);
     }
     const id = yield* random.uuidV4().pipe(Effect.orDie);
+    const source =
+      input.kind === "request"
+        ? updateSource("bot", "id" in from ? from.id : `${from.machine}/${from.name}`)
+        : undefined;
+    const engagement =
+      source === undefined ? "" : yield* engagementNote(store, threads, to, source);
     const sent = yield* ThreadMessageIntake.sendToThread({
       projectId: to.projectId,
       commandId: CommandId.make(`bot-message:${id}`),
       threadId: to.threadId,
       messageId: MessageId.make(`bot-message:${id}`),
       ...("id" in from ? { senderThreadId: from.threadId } : {}),
-      text: formatBotMessage(input.kind, senderName(from), input.text),
+      text: formatBotMessage(input.kind, senderName(from), input.text, engagement),
       attachments: input.attachments,
       ...(input.spoken === true && input.kind === "answer"
         ? { context: { version: 1 as const, records: [], source: "desktop-pet" as const } }
@@ -1014,6 +1021,7 @@ const make = Effect.gen(function* () {
       trigger: "bot_message",
       runId: sent.run.id,
       ...sender,
+      ...(source === undefined ? {} : { source }),
       ...(input.kind === "request" && "id" in from ? { answerToBotId: from.id } : {}),
     });
     const asker = "id" in from ? from.id : input.remoteRequest;
@@ -1607,6 +1615,17 @@ const make = Effect.gen(function* () {
     return latest.messageId;
   });
 
+  // Taking an emoji off reads its message again, for the run whose reply it was on.
+  const noteUpdateReaction = (bot: Bot, messageId: MessageId, emoji: string, on: boolean) =>
+    readMessage(bot, messageId).pipe(
+      Effect.flatMap((message) =>
+        message.role !== "assistant" || message.runId === null
+          ? Effect.void
+          : store.noteUpdateReaction(bot.id, message.runId, emoji, on),
+      ),
+      Effect.ignore({ log: true }),
+    );
+
   const listMessageReactions = (threadId: ThreadId) =>
     store.listMessageReactions(threadId).pipe(Effect.map((reactions) => ({ reactions })));
 
@@ -1688,6 +1707,7 @@ const make = Effect.gen(function* () {
     if (!input.on) {
       yield* store.setMessageReaction({ ...input, emoji, by: "user", excerpt: "", on: false });
       pendingReactionWakes.get(bot.id)?.delete(key);
+      yield* noteUpdateReaction(bot, input.messageId, emoji, false);
       return yield* listMessageReactions(bot.threadId);
     }
     const message = yield* readMessage(bot, input.messageId);
@@ -1699,6 +1719,11 @@ const make = Effect.gen(function* () {
       excerpt,
       on: true,
     });
+    if (added && message.role === "assistant" && message.runId !== null) {
+      yield* store
+        .noteUpdateReaction(bot.id, message.runId, emoji, true)
+        .pipe(Effect.ignore({ log: true }));
+    }
     // A plain thanks is only recorded; the bot reads it with its next turn.
     if (added && message.role === "assistant" && reactionWakesBot(emoji, message.text)) {
       const pending = pendingReactionWakes.get(bot.id);
@@ -1802,16 +1827,18 @@ const make = Effect.gen(function* () {
       readonly label?: string;
       /** When the session began, so one a bot's request started counts as that request's work. */
       readonly sessionStartedAtMs?: number;
+      readonly source: string;
     },
   ) {
     const id = yield* random.uuidV4().pipe(Effect.orDie);
+    const engagement = yield* engagementNote(store, threads, bot, options.source);
     const sent = yield* threads
       .sendToThread({
         projectId: bot.projectId,
         commandId: CommandId.make(`bot-session:${id}`),
         threadId: bot.threadId,
         messageId: MessageId.make(`${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}${id}`),
-        text,
+        text: engagement === "" ? text : `${text}\n\n${engagement}`,
         attachments: [],
         mode: "queue",
         ...unattendedRunContext(bot),
@@ -1831,6 +1858,7 @@ const make = Effect.gen(function* () {
       botId: bot.id,
       trigger: "session",
       runId: sent.run.id,
+      source: options.source,
       ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
       ...(options.notice === undefined ? {} : { notice: options.notice }),
     });
@@ -1897,6 +1925,7 @@ const make = Effect.gen(function* () {
         ...(extra.sessionStartedAtMs === undefined
           ? {}
           : { sessionStartedAtMs: extra.sessionStartedAtMs }),
+        source: updateSource("session", watch.threadId),
       },
     );
   });
@@ -1999,7 +2028,10 @@ const make = Effect.gen(function* () {
             title: waiting.session.title,
             limitReached: false,
           });
-    yield* sendWake(bot, watchAllWakeText(batch), notice === undefined ? {} : { notice });
+    yield* sendWake(bot, watchAllWakeText(batch), {
+      ...(notice === undefined ? {} : { notice }),
+      source: updateSource("session", "all"),
+    });
   });
 
   /** Queues a session's end or request for every bot watching all sessions here, batched. */
@@ -2480,6 +2512,10 @@ const make = Effect.gen(function* () {
           seenBotSends.add(event.payload.id);
           yield* noteBotSend(botId, event.payload);
           return;
+        }
+        const ownBot = current.botThreads.get(event.threadId);
+        if (ownBot !== undefined && isUserWritten(event.payload)) {
+          yield* store.noteUserReply(ownBot).pipe(Effect.ignore({ log: true }));
         }
         if (isUserWritten(event.payload) && current.watches.has(event.threadId)) {
           yield* checkWatchedThread(event.threadId, { userMessage: event.payload });

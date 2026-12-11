@@ -40,6 +40,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
 import * as ServerConfig from "../config.ts";
+import { type SourceUpdate, UPDATE_REPLY_WINDOW_MS } from "./botEngagement.ts";
 import { type BotFollowUps, followUpsInWindow } from "./sessionWatch.ts";
 
 /**
@@ -185,6 +186,8 @@ export interface ActivityStart {
   readonly answerToBotId?: BotId | undefined;
   /** Set for a run refused before it started: paused, over its cap. */
   readonly skipped?: string;
+  /** What woke a run nobody asked for, as `updateSource` names it, to weigh the user's answers by. */
+  readonly source?: string;
   /** Why the run matters beyond its reply. A run that uses the daily cap's last slot gets one. */
   readonly notice?: BotRunNotice;
 }
@@ -375,6 +378,21 @@ export class BotStore extends Context.Service<
       ReadonlyArray<{ readonly emoji: string; readonly excerpt: string }>,
       BotError
     >;
+    /** Records the user's emoji on a proactive run's reply, or takes it off. */
+    readonly noteUpdateReaction: (
+      botId: BotId,
+      runId: RunId,
+      emoji: string,
+      on: boolean,
+    ) => Effect.Effect<void, BotError>;
+    /** Marks the proactive runs that finished shortly before the user wrote in the bot's chat. */
+    readonly noteUserReply: (botId: BotId) => Effect.Effect<void, BotError>;
+    /** The latest proactive runs from `source` that said something, newest first. */
+    readonly recentSourceUpdates: (
+      botId: BotId,
+      source: string,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<SourceUpdate>, BotError>;
     /** The thread of each reaction change; subscribers re-read it. */
     readonly messageReactionChanges: Stream.Stream<ThreadId>;
   }
@@ -482,6 +500,11 @@ const make = Effect.gen(function* () {
   if (!activityColumns.some((column) => column.name === "from_remote_bot")) {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN from_remote_bot TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bot_activity ADD COLUMN from_remote_machine TEXT`.pipe(Effect.orDie);
+  }
+  if (!activityColumns.some((column) => column.name === "source")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN source TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN user_reaction TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN user_replied_at TEXT`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_sessions (
@@ -867,14 +890,15 @@ const make = Effect.gen(function* () {
               INSERT INTO bot_activity (
                 activity_id, bot_id, trigger, outcome, started_at, finished_at, reason,
                 run_id, scheduled_task_id, from_bot_id, answer_to_bot_id, notice_json,
-                from_remote_bot, from_remote_machine
+                from_remote_bot, from_remote_machine, source
               ) VALUES (
                 ${id}, ${input.botId}, ${input.trigger},
                 ${input.skipped === undefined ? "running" : "skipped"}, ${at},
                 ${input.skipped === undefined ? null : at}, ${input.skipped ?? null},
                 ${input.runId}, ${input.scheduledTaskId ?? null}, ${input.fromBotId ?? null},
                 ${input.answerToBotId ?? null}, ${notice === undefined ? null : encodeNotice(notice)},
-                ${input.fromRemoteBot?.name ?? null}, ${input.fromRemoteBot?.machine ?? null}
+                ${input.fromRemoteBot?.name ?? null}, ${input.fromRemoteBot?.machine ?? null},
+                ${input.source ?? null}
               )
             `;
             yield* sql`
@@ -1231,6 +1255,56 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const noteUpdateReaction: BotStore["Service"]["noteUpdateReaction"] = Effect.fn(
+    "BotStore.noteUpdateReaction",
+  )(function* (botId, runId, emoji, on) {
+    yield* (
+      on
+        ? sql`UPDATE bot_activity SET user_reaction = ${emoji}
+            WHERE bot_id = ${botId} AND run_id = ${runId} AND source IS NOT NULL`
+        : sql`UPDATE bot_activity SET user_reaction = NULL
+            WHERE bot_id = ${botId} AND run_id = ${runId} AND user_reaction = ${emoji}`
+    ).pipe(Effect.mapError((cause) => botError("Could not record the reaction.", botId, cause)));
+  });
+
+  const noteUserReply: BotStore["Service"]["noteUserReply"] = Effect.fn("BotStore.noteUserReply")(
+    function* (botId) {
+      const now = yield* DateTime.now;
+      const at = DateTime.formatIso(now);
+      const since = DateTime.formatIso(
+        DateTime.subtract(now, { milliseconds: UPDATE_REPLY_WINDOW_MS }),
+      );
+      yield* sql`
+        UPDATE bot_activity SET user_replied_at = ${at}
+        WHERE bot_id = ${botId} AND source IS NOT NULL AND user_replied_at IS NULL
+          AND outcome IN ('replied', 'answered') AND finished_at >= ${since}
+      `.pipe(Effect.mapError((cause) => botError("Could not record the reply.", botId, cause)));
+    },
+  );
+
+  const recentSourceUpdates: BotStore["Service"]["recentSourceUpdates"] = Effect.fn(
+    "BotStore.recentSourceUpdates",
+  )(function* (botId, source, limit) {
+    const rows = yield* sql<{
+      finished_at: string;
+      user_reaction: string | null;
+      user_replied_at: string | null;
+    }>`
+      SELECT finished_at, user_reaction, user_replied_at FROM bot_activity
+      WHERE bot_id = ${botId} AND source = ${source} AND outcome IN ('replied', 'answered')
+        AND finished_at IS NOT NULL
+      ORDER BY finished_at DESC LIMIT ${limit}
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.mapError((cause) => botError("Could not read the bot's runs.", botId, cause)),
+    );
+    return rows.map((row) => ({
+      finishedAtMs: Date.parse(row.finished_at),
+      reaction: row.user_reaction,
+      replied: row.user_replied_at !== null,
+    }));
+  });
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -1267,6 +1341,9 @@ const make = Effect.gen(function* () {
     setMessageReaction,
     listMessageReactions,
     recentUserReactions,
+    noteUpdateReaction,
+    noteUserReply,
+    recentSourceUpdates,
     messageReactionChanges: Stream.fromPubSub(reactionChangesPubSub),
   });
 });

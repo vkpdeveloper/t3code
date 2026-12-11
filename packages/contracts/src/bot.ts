@@ -417,9 +417,15 @@ const BOT_MESSAGE_HEADER = /^(?:Request|Answer) from the bot [^\n]*\n\n/u;
  * A bot-to-bot message as the receiving agent reads it. A request's reply goes back to the
  * asker as an answer; an answer asks for nothing, so two bots never thank each other forever.
  */
-export const formatBotMessage = (kind: "request" | "answer", fromName: string, text: string) =>
+export const formatBotMessage = (
+  kind: "request" | "answer",
+  fromName: string,
+  text: string,
+  /** One line the receiver reads in the header, which clients hide. */
+  note = "",
+) =>
   kind === "request"
-    ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.\n\n${text}`
+    ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.${note === "" ? "" : ` ${note}`}\n\n${text}`
     : `Answer from the bot ${fromName} to your request. It needs no reply or acknowledgement.\n\n${text}`;
 
 /** The text of a message made by `formatBotMessage`, without its header. */

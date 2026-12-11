@@ -75,3 +75,29 @@ export function buildBotReactions(reactions: ReadonlyArray<UserReaction>): strin
     .join("; ");
   return `<bot_reactions>\nThe user's latest reactions to your messages, newest first: ${listed}.\n</bot_reactions>`;
 }
+
+// Reactions that say the user did not want the message.
+const DISLIKES = new Set([
+  "👎",
+  "😠",
+  "😡",
+  "🤬",
+  "🙄",
+  "😒",
+  "😑",
+  "😴",
+  "🥱",
+  "💤",
+  "🛑",
+  "❌",
+  "🚫",
+  "🤢",
+  "🤮",
+  "😤",
+  "🔕",
+  "🙅",
+]);
+
+/** Whether the user's emoji says they did not want the message, such as 👎 or 🙄. */
+export const isDislikeReaction = (emoji: string) =>
+  DISLIKES.has(emoji.replaceAll(EMOJI_MODIFIERS, ""));
