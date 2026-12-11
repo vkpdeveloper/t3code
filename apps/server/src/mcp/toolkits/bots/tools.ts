@@ -9,9 +9,13 @@ import {
   BotName,
   BotPetId,
   BotPetJobStatus,
+  BotPetMood,
   BotPetStateId,
+  BotVoice,
   BotWatchGoal,
+  MessageId,
   ModelSelection,
+  EnvironmentId,
   OrchestratorMcpFailure,
   OrchestratorMcpSchedule,
   RuntimeRequestId,
@@ -28,6 +32,7 @@ import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { McpAttachmentInput } from "../attachment/input.ts";
+import { BotPeerAnswerTool, BotPeerListTool, BotPeerMessageTool } from "./peerTools.ts";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -54,7 +59,10 @@ const CreateBotTool = Tool.make("create_bot", {
   parameters: Schema.Struct({
     name: BotName,
     pet: BotPetId,
-    instructions: BotInstructions.annotate({ description: "The bot's one job and its voice." }),
+    instructions: BotInstructions.annotate({ description: "The bot's one job." }),
+    voice: Schema.optional(BotVoice).annotate({
+      description: "How it talks: a `preset`, `custom` words, or both.",
+    }),
     antiJobs: Schema.optional(BotAntiJobs).annotate({ description: "What it must never do." }),
     model: Schema.optional(ModelSelection),
     routineModel: Schema.optional(ModelSelection).annotate({
@@ -151,13 +159,16 @@ const BotStayQuietTool = Tool.make("bot_stay_quiet", {
 const BotMessageTool = Tool.make("bot_message", {
   ...common,
   description:
-    "Ask another bot on this machine to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. `files` go with it as attachments. End your turn after sending.",
+    "Ask another bot, here or on a linked machine, to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. `files` go with it as attachments. End your turn after sending.",
   parameters: Schema.Struct({
     to: TrimmedNonEmptyString,
+    machine: Schema.optional(TrimmedNonEmptyString).annotate({
+      description: "For a bot on a linked machine, its `machine` from `bot_list`.",
+    }),
     text: TrimmedNonEmptyString,
     files: Schema.optional(BotFiles),
   }),
-  success: Schema.Struct({ deliveredTo: Schema.String }),
+  success: Schema.Struct({ deliveredTo: Schema.String, machine: Schema.optional(Schema.String) }),
 })
   .annotate(Tool.Title, "Message a bot")
   .annotate(Tool.Destructive, false)
@@ -166,15 +177,21 @@ const BotMessageTool = Tool.make("bot_message", {
 
 const BotListTool = Tool.make("bot_list", {
   ...common,
-  description: "List the other bots on this machine: id, name and what each one does.",
+  description:
+    "List the other bots and what each does, here and on linked machines (those have `machine`).",
   success: Schema.Struct({
     bots: Schema.Array(
       Schema.Struct({
         id: BotId,
         name: Schema.String,
+        pet: BotPetId,
         job: Schema.String,
         paused: Schema.Boolean,
+        machine: Schema.optional(Schema.String),
       }),
+    ),
+    unreachableMachines: Schema.optional(
+      Schema.Array(Schema.Struct({ machine: Schema.String, reason: Schema.String })),
     ),
   }),
 })
@@ -188,20 +205,37 @@ const BotSessionStatus = Schema.Literals([
   "needs-input",
   "finished",
   "failed",
+  "stopped",
+  "set-aside",
+  "user-message",
+  "lost-contact",
   "idle",
   "gone",
+  /** On a linked machine: read it there with `environmentId`. */
+  "remote",
 ]);
 
 const BotWatchThreadTool = Tool.make("bot_watch_thread", {
   ...common,
   description:
-    "Be woken when a thread on this machine finishes, fails or needs input. Threads you start are watched already; `watch: false` stops. `goal`: follow it up until this is met; empty clears.",
+    "Be woken when a thread finishes, fails, is stopped, needs input or the user steps in, here or on a linked machine; never poll one with a routine. Threads you start are watched already; `watch: false` stops. `goal`: follow it up until this is met; empty clears. `all: true` wakes you for every session on this machine, batched; `all: false` stops.",
   parameters: Schema.Struct({
-    threadId: ThreadId,
+    threadId: Schema.optional(ThreadId),
+    // Not the forwarding target: the watch is kept here and reads the thread over the link.
+    environmentId: Schema.optional(
+      EnvironmentId.annotate({ description: "For a thread on a linked machine." }),
+    ),
     watch: Schema.optional(Schema.Boolean),
     goal: Schema.optional(BotWatchGoal),
+    all: Schema.optional(Schema.Boolean),
   }),
-  success: Schema.Struct({ threadId: ThreadId, title: Schema.String, watching: Schema.Boolean }),
+  success: Schema.Struct({
+    threadId: Schema.optional(ThreadId),
+    title: Schema.optional(Schema.String),
+    machine: Schema.optional(Schema.String),
+    watching: Schema.Boolean,
+    watchingAll: Schema.optional(Schema.Boolean),
+  }),
 })
   .annotate(Tool.Title, "Watch a thread")
   .annotate(Tool.Destructive, false)
@@ -217,6 +251,7 @@ const BotSessionsTool = Tool.make("bot_sessions", {
         title: Schema.String,
         link: Schema.String,
         status: BotSessionStatus,
+        environmentId: Schema.optional(EnvironmentId),
         watching: Schema.Boolean,
         startedAt: Schema.String,
       }),
@@ -303,8 +338,7 @@ const BotGiveSecretTool = Tool.make("bot_give_secret", {
 
 const BotReactTool = Tool.make("bot_react", {
   ...common,
-  description:
-    "Play a state of your pet avatar once, for a few seconds: idle, sleeping, greeting, thinking, working, searching, talking, happy, needs-you, oops, or a motion your pet learned.",
+  description: "Play one of your pet's states or learned motions for a few seconds.",
   parameters: Schema.Struct({ state: BotPetStateId }),
   success: Schema.Struct({ playing: Schema.String }),
 })
@@ -312,15 +346,30 @@ const BotReactTool = Tool.make("bot_react", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotReactMessageTool = Tool.make("bot_react_message", {
+  ...common,
+  description:
+    "Put one emoji on a message in your chat, by default the user's latest. Enough on its own for a thanks.",
+  parameters: Schema.Struct({
+    messageId: Schema.optional(MessageId),
+    emoji: TrimmedNonEmptyString,
+  }),
+  success: Schema.Struct({ reacted: Schema.String }),
+})
+  .annotate(Tool.Title, "React to a message")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotPetLearnMotionTool = Tool.make("bot_pet_learn_motion", {
   ...common,
   description:
-    "Teach your pet avatar a new motion, only when the user asks. Codex draws it in the background in a few minutes; then `bot_react` can play it.",
+    "Teach your pet avatar a new motion, only when the user asks. Codex draws it in the background in a few minutes; `bot_pet_jobs` shows how it is going, then `bot_react` can play it.",
   parameters: Schema.Struct({
     motion: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)).annotate({
       description: 'A short motion or emotion, e.g. "stretching" or "zoomies".',
     }),
     petId: Schema.optional(BotPetId).annotate({ description: "Defaults to your own pet." }),
+    moods: Schema.optional(Schema.Array(BotPetMood)),
   }),
   success: Schema.Struct({ jobId: Schema.String, status: BotPetJobStatus }),
 })
@@ -341,6 +390,30 @@ const BotPetCancelMotionTool = Tool.make("bot_pet_cancel_motion", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotPetJobsTool = Tool.make("bot_pet_jobs", {
+  ...common,
+  description:
+    "Your pet's drawings: waiting, drawing, done or failed, what draws them, and why one failed. Use it when the user asks how a drawing is going or why it failed.",
+  success: Schema.Struct({
+    jobs: Schema.Array(
+      Schema.Struct({
+        jobId: Schema.String,
+        kind: Schema.Literals(["create-pet", "learn-motion"]),
+        label: Schema.String,
+        status: BotPetJobStatus,
+        imagesDrawn: Schema.String,
+        drawnWith: Schema.optional(Schema.String),
+        failure: Schema.optional(Schema.String),
+        failureDetail: Schema.optional(Schema.String),
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Title, "Pet drawings")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 export const BotToolkit = Toolkit.make(
   CreateBotTool,
   BotRememberTool,
@@ -358,6 +431,11 @@ export const BotToolkit = Toolkit.make(
   BotAnswerRequestTool,
   BotGiveSecretTool,
   BotReactTool,
+  BotReactMessageTool,
   BotPetLearnMotionTool,
   BotPetCancelMotionTool,
+  BotPetJobsTool,
+  BotPeerListTool,
+  BotPeerMessageTool,
+  BotPeerAnswerTool,
 );

@@ -288,6 +288,30 @@ export function formatDayAwareTimestamp(
   return `${formatNumericDate(date, messageDay.year === today.year, timeZone)} ${time}`;
 }
 
+const weekdayFormatter = new Intl.DateTimeFormat(timestampLocale, {
+  weekday: "long",
+  timeZone: "UTC",
+});
+
+/** A chat's time above a message sent apart from the one before: "Friday 7:48 AM". */
+export function formatChatSeparatorTimestamp(
+  isoDate: string,
+  timestampFormat: TimestampFormat,
+  nowMs: number = Date.now(),
+  resolve: MessageResolver = m,
+): string {
+  const date = parseTimestampDate(isoDate);
+  if (!date) return "";
+  const time = formatTime(date, timestampFormat);
+  const today = calendarDay(new Date(nowMs), undefined);
+  const messageDay = calendarDay(date, undefined);
+  const dayDiff = today.index - messageDay.index;
+  if (dayDiff <= 0) return resolve(msg({ context: "a chat's time, today" })`Today ${{ time }}`);
+  if (dayDiff === 1) return resolve(msg`Yesterday ${{ time }}`);
+  if (dayDiff < 7) return `${weekdayFormatter.format(wallClockAsUtc(date))} ${time}`;
+  return `${formatNumericDate(date, messageDay.year === today.year, undefined)} ${time}`;
+}
+
 /** `timeZone` overrides the system's current zone. */
 export function formatUpcomingTimestamp(
   isoDate: string,

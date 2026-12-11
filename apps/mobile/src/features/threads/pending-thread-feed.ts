@@ -1,4 +1,5 @@
 import {
+  type RunId,
   isCompactionCommandMessage,
   type ThreadGuestMessage,
   type ThreadGuestShare,
@@ -68,8 +69,28 @@ export interface PendingFoldFeedEntry {
   readonly messageId: string;
 }
 
+/** A bot's chat: the time above a message sent long after the one before it. */
+export interface BotChatTimeFeedEntry {
+  readonly type: "bot-time";
+  readonly id: string;
+  readonly createdAt: string;
+}
+
+/** A bot's chat: one line while the bot works, which reads what it is doing live. */
+export interface BotChatStatusFeedEntry {
+  readonly type: "bot-status";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly runId: RunId;
+}
+
 /** A row of the thread feed's list. */
-export type ThreadFeedRow = PendingThreadFeedEntry | GuestPendingFeedEntry | PendingFoldFeedEntry;
+export type ThreadFeedRow =
+  | PendingThreadFeedEntry
+  | GuestPendingFeedEntry
+  | PendingFoldFeedEntry
+  | BotChatTimeFeedEntry
+  | BotChatStatusFeedEntry;
 
 export type GroupedThreadFeedRow = ThreadFeedRow & {
   readonly userMessageGrouping: ReturnType<typeof resolveUserMessageGrouping>;

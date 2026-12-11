@@ -1,5 +1,7 @@
 import type {
   DesktopBridge,
+  DesktopNotificationAction,
+  DesktopPetOverlayAction,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -146,6 +148,23 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return () => ipcRenderer.removeListener(IpcChannels.TRACKPAD_SCROLL_END_CHANNEL, handler);
   },
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
+  showNotification: (notification) =>
+    ipcRenderer.invoke(IpcChannels.SHOW_DESKTOP_NOTIFICATION_CHANNEL, notification),
+  closeNotification: (id) => ipcRenderer.invoke(IpcChannels.CLOSE_DESKTOP_NOTIFICATION_CHANNEL, id),
+  onNotificationAction: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: DesktopNotificationAction) =>
+      listener(action);
+    ipcRenderer.on(IpcChannels.DESKTOP_NOTIFICATION_ACTION_CHANNEL, handler);
+    return () =>
+      ipcRenderer.removeListener(IpcChannels.DESKTOP_NOTIFICATION_ACTION_CHANNEL, handler);
+  },
+  setPetOverlay: (snapshot) => ipcRenderer.invoke(IpcChannels.SET_PET_OVERLAY_CHANNEL, snapshot),
+  onPetOverlayAction: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: DesktopPetOverlayAction) =>
+      listener(action);
+    ipcRenderer.on(IpcChannels.PET_OVERLAY_ACTION_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.PET_OVERLAY_ACTION_CHANNEL, handler);
+  },
   getPrimaryPasteEnabled: () => primaryPasteEnabled,
   getSystemLocale: () => {
     const result = ipcRenderer.sendSync(IpcChannels.GET_SYSTEM_LOCALE_CHANNEL);

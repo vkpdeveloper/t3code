@@ -21,14 +21,19 @@ export function createBotPetEnvironmentAtoms<R, E>(
   const list = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:bot-pets:list",
     tag: BOT_PET_WS_METHODS.list,
-    // A finished job changes the pets, so the list reloads when one finishes.
+    // A finished job changes the pets, and so does each image a new pet's drawing commits.
     refreshTrigger: ({ environmentId }) => {
       const source = jobs({ environmentId, input: {} });
-      return Atom.make(
-        (get) =>
-          AsyncResult.getOrElse(get(source), () => EMPTY_JOBS).filter(
-            (job) => job.status === "ready",
-          ).length,
+      return Atom.make((get) =>
+        AsyncResult.getOrElse(get(source), () => EMPTY_JOBS)
+          .flatMap((job) =>
+            job.kind === "create-pet"
+              ? [`${job.id}:${job.progress.done}`]
+              : job.status === "ready"
+                ? [job.id]
+                : [],
+          )
+          .join(),
       );
     },
   });
@@ -42,9 +47,18 @@ export function createBotPetEnvironmentAtoms<R, E>(
     jobs,
     list,
     drawingAvailability,
+    // The new pet is listed before any of it is drawn, so a bot can pick it at once.
     create: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:bot-pets:create",
       tag: BOT_PET_WS_METHODS.create,
+      onSuccess: (target, registry) =>
+        Effect.sync(() =>
+          registry.refresh(list({ environmentId: target.environmentId, input: {} })),
+        ),
+    }),
+    drawMissing: createEnvironmentRpcCommand(runtime, {
+      label: "environment-command:bot-pets:draw-missing",
+      tag: BOT_PET_WS_METHODS.drawMissing,
     }),
     learnMotion: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:bot-pets:learn-motion",

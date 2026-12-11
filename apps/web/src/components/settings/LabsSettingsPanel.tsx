@@ -24,6 +24,8 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { DesktopPetRow } from "./DesktopPetSettings";
+import { isElectron } from "~/env";
 import {
   useScopedSettings,
   useScopedSettingsMixed,
@@ -41,6 +43,7 @@ export function LabsSettingsPanel() {
         <BoringSidebarRow />
         <ThreadGroupsRow />
         <BotsRow />
+        {isElectron ? <DesktopPetRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />

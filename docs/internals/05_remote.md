@@ -41,6 +41,10 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
+- **Links call one way, so the linking side pulls replies.** A bot here asking a bot there
+  ([`RemoteBots`](../../apps/server/src/peer/RemoteBots.ts)) sends through `bot_peer_message`
+  and then collects the answer with `bot_peer_answer`; the other machine never needs a link
+  back. Waking a bot there requires a full-access link, since bots run in full access.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.

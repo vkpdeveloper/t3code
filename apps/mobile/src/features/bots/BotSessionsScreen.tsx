@@ -55,7 +55,8 @@ function BotSessionsBody(props: { readonly entry: EnvironmentBot }) {
   const subagents = [...(structure?.projection.subagents ?? [])]
     .sort((left, right) => right.updatedAt.epochMilliseconds - left.updatedAt.epochMilliseconds)
     .slice(0, SUBAGENTS_LISTED);
-  if (sessions.length === 0 && subagents.length === 0) {
+  const watchAll = entry.bot.watchAll !== "off";
+  if (sessions.length === 0 && subagents.length === 0 && !watchAll) {
     return (
       <EmptyState
         variant="plain"
@@ -66,18 +67,52 @@ function BotSessionsBody(props: { readonly entry: EnvironmentBot }) {
   }
   return (
     <ListSection>
+      {watchAll ? <WatchAllRow entry={entry} /> : null}
       {sessions.map((session, index) => (
-        <SessionRow key={session.threadId} entry={entry} session={session} first={index === 0} />
+        <SessionRow
+          key={session.threadId}
+          entry={entry}
+          session={session}
+          first={!watchAll && index === 0}
+        />
       ))}
       {subagents.map((subagent, index) => (
         <SubagentRow
           key={subagent.id}
           entry={entry}
           subagent={subagent}
-          first={sessions.length === 0 && index === 0}
+          first={!watchAll && sessions.length === 0 && index === 0}
         />
       ))}
     </ListSection>
+  );
+}
+
+/** Shown while the bot is woken by every session on its machine, with the way to turn it off. */
+function WatchAllRow(props: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { entry } = props;
+  const updateBot = useAtomCommand(serverEnvironment.updateBot, "bot watch all off");
+  const canUpdate = useAtomValue(serverEnvironment.updateBot.permissionAtom(entry.environmentId));
+  return (
+    <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
+      <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={2}>
+        {gt`Watching all sessions on this machine`}
+      </Text>
+      <Button
+        label={gt({ context: "verb, stops a bot watching every session" })`Turn off`}
+        tone="secondary"
+        size="compact"
+        disabled={!canUpdate}
+        onPress={() =>
+          void updateBot({
+            environmentId: entry.environmentId,
+            input: { botId: entry.bot.id, watchAll: "off" },
+          }).then((result) => alertBotFailure(gt`Could not stop watching`, result, m))
+        }
+      />
+    </View>
   );
 }
 
@@ -104,7 +139,9 @@ function SessionRow(props: {
 }) {
   const gt = useGT();
   const { entry, session } = props;
-  const ref = scopeThreadRef(entry.environmentId, session.threadId);
+  // A session on a linked machine opens there, when this app is connected to it.
+  const sessionEnvironmentId = session.environmentId ?? entry.environmentId;
+  const ref = scopeThreadRef(sessionEnvironmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
   const projects = useProjects();
   const openThread = useOpenBotThread();
@@ -139,6 +176,7 @@ function SessionRow(props: {
       title={shell?.title ?? session.title}
       status={status}
       details={[
+        session.machine,
         project?.title,
         model,
         helpers > 0
@@ -158,9 +196,9 @@ function SessionRow(props: {
           : ""
       }
       startedAt={session.startedAt}
-      onOpen={() => openThread({ environmentId: entry.environmentId, threadId: session.threadId })}
+      onOpen={() => openThread({ environmentId: sessionEnvironmentId, threadId: session.threadId })}
       onStop={
-        status === "working" && activeRunId !== null
+        status === "working" && activeRunId !== null && session.environmentId === undefined
           ? () =>
               void interrupt({
                 environmentId: entry.environmentId,
@@ -175,7 +213,7 @@ function SessionRow(props: {
               editDisabled: !canEditGoal,
               onEditGoal: () =>
                 navigation.navigate("BotWatch", {
-                  environmentId: entry.environmentId,
+                  environmentId: sessionEnvironmentId,
                   threadId: session.threadId,
                   botId: entry.bot.id,
                 }),

@@ -150,6 +150,12 @@ import {
   McpAppTimelineRow,
 } from "./TimelineAssistantRows";
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
+import {
+  BotChatCtx,
+  BotChatRowContent,
+  type BotChatTimelineOptions,
+  isBotChatRow,
+} from "./BotChatTimelineRows";
 import { startTimelinePositionRestore } from "./useTimelinePositionRestore";
 import {
   attachTimelineViewport,
@@ -366,6 +372,8 @@ interface MessagesTimelineProps {
   findQuery?: string;
   activeFindMatch?: ThreadFindMatch | null;
   findNavigationId?: number;
+  /** Set in a bot's own thread: a chat of bubbles in place of the detailed timeline. */
+  botChat?: BotChatTimelineOptions | undefined;
 }
 
 export function MessagesTimeline(props: MessagesTimelineProps) {
@@ -471,6 +479,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   emptyPlaceholderInset,
   topFadeEnabled = false,
   historyControls,
+  botChat,
 }: MessagesTimelineProps) {
   const windowsHost =
     useAtomValue(serverEnvironment.configValueAtom(activeThreadEnvironmentId))?.environment.platform
@@ -731,26 +740,30 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const pendingApprovalRequestIds = new Set(
     pendingApprovals.filter(isVisiblePendingApproval).map((approval) => approval.requestId),
   );
-  const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
-    timelineEntries,
-    pendingApprovalRequestIds,
-    latestRun,
-    runningRunId,
-    expandedRunIds: visibleExpandedRunIds,
-    expandedAttemptIds: visibleExpandedAttemptIds,
-    expandedWorkGroupIds: paintedExpandedWorkGroupIds,
-    isWorking,
-    runlessWorkActive,
-    activeTurnStartedAt,
-    turnDiffSummaries,
-    supportsConversationRollback,
-    threadStartCheckpointAvailable,
-    historyGaps: historyControls?.gaps?.length ? historyControls.gaps : undefined,
-    availableRevertTurnCounts,
-    worktreeSetup,
-    toolCallVisibility,
-    revealedMessageId,
-  });
+  const rawRows = useIncrementalTimelineRows(
+    `${listIdentityKey}\0${workspaceRoot ?? ""}`,
+    {
+      timelineEntries,
+      pendingApprovalRequestIds,
+      latestRun,
+      runningRunId,
+      expandedRunIds: visibleExpandedRunIds,
+      expandedAttemptIds: visibleExpandedAttemptIds,
+      expandedWorkGroupIds: paintedExpandedWorkGroupIds,
+      isWorking,
+      runlessWorkActive,
+      activeTurnStartedAt,
+      turnDiffSummaries,
+      supportsConversationRollback,
+      threadStartCheckpointAvailable,
+      historyGaps: historyControls?.gaps?.length ? historyControls.gaps : undefined,
+      availableRevertTurnCounts,
+      worktreeSetup,
+      toolCallVisibility,
+      revealedMessageId,
+    },
+    botChat === undefined ? undefined : { activity: botChat.activity },
+  );
   const rows = useStableRows(rawRows, listIdentityKey);
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
@@ -814,7 +827,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   // Run status/timestamps change per stream event; keep them out of shared row context.
   const runs = useStableHandoffRuns(runsProp);
-  const minimapItems = deriveTimelineMinimapItems(rows);
+  // A chat has no turns to jump between.
+  const minimapItems = botChat === undefined ? deriveTimelineMinimapItems(rows) : [];
   const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
   const restoreRowIndex =
     restoringThreadPosition && rememberedPosition?.atEnd === false
@@ -1619,6 +1633,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
+  const botChatContext =
+    botChat === undefined
+      ? null
+      : {
+          environmentId: botChat.environmentId,
+          botId: botChat.botId,
+          botName: botChat.botName,
+          petId: botChat.petId,
+          onShowWork: botChat.onShowWork,
+        };
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1635,7 +1659,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            {botChatContext !== null && isBotChatRow(item) ? (
+              <BotChatCtx value={botChatContext}>
+                <BotChatRowContent row={item} />
+              </BotChatCtx>
+            ) : (
+              <TimelineRowContent row={item} />
+            )}
           </AudioPreviewUnmountContext>
         </div>
       </div>
@@ -1647,6 +1677,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     sharedState,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
+    botChatContext,
   };
   const timelineListFooter = (
     <TimelineListFooter

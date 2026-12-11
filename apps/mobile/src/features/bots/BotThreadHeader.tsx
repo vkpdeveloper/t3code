@@ -9,6 +9,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import type { EnvironmentBot } from "../../state/bots";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { useBotShowWork } from "./botChat";
 import { useBotPetJobs } from "./BotPetJobs";
 import { petJobSummary } from "./petCopy";
 import {
@@ -59,6 +60,13 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
       : seen.celebrate > 0 && seen.state === state
         ? "happy"
         : state;
+  const [showWork, setShowWork] = useBotShowWork(entry);
+  const workAction: AppBarAction = {
+    accessibilityLabel: showWork ? gt`Show chat` : gt`Show work`,
+    icon: showWork ? "text.bubble" : "wrench.and.screwdriver",
+    onPress: () => setShowWork(!showWork),
+    overflowOnly: true,
+  };
   const openProfile = () => openPage("BotProfile", entry);
   const profileAction: AppBarAction = {
     accessibilityLabel: gt`Open bot`,
@@ -94,6 +102,6 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
         </View>
       </Pressable>
     ),
-    actions: [profileAction],
+    actions: [profileAction, workAction],
   };
 }

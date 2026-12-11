@@ -59,10 +59,12 @@ import {
 import { Menu, MenuPopup } from "../ui/menu";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironment } from "../../state/environments";
+import { ThreadDetailsPetDrawings } from "../bots/pets/PetJobStatus";
 
 // A bot is not a coding session: its card shows where it runs and the agents it started.
 const BOT_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
   "environment",
+  "petDrawings",
   "lineage",
   "sideChats",
 ]);
@@ -135,7 +137,8 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
-  bot?: boolean;
+  /** A bot's thread shows only bot items, and its pet's drawings. */
+  bot?: { readonly petId: string } | null;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -328,6 +331,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               showActions={visible.gitActions}
             />
           ) : null,
+          petDrawings:
+            props.bot && visible.petDrawings ? (
+              <ThreadDetailsPetDrawings
+                environmentId={props.environmentId}
+                petId={props.bot.petId}
+              />
+            ) : null,
           servers:
             density === "full" && !props.draftId && visible.servers ? (
               <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />

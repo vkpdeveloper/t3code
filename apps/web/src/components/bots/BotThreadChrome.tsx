@@ -18,11 +18,14 @@ import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   DownloadIcon,
   EllipsisIcon,
+  MonitorIcon,
   EraserIcon,
   EyeIcon,
   EyeOffIcon,
   FileIcon,
   FolderIcon,
+  ListTreeIcon,
+  MessagesSquareIcon,
   PanelBottomIcon,
   PanelRightIcon,
   PauseIcon,
@@ -78,9 +81,11 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastBotFailure } from "./botFailureToast";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotSecretsSection } from "./BotSecretsSection";
-import { BotPetJobLine, BotPetJobsSection } from "./pets/PetJobStatus";
+import { BotPetJobLine } from "./pets/PetJobStatus";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotPresence } from "./useBotPresence";
+import { putBotOnDesktop } from "./desktopPets/putBotOnDesktop";
+import { useBotShowWork } from "./botShowWork";
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
 
@@ -108,6 +113,10 @@ export function BotThreadHeader({
   const live = useLiveActivity(entry);
   const { ref, pet, status, state, reacting } = useBotPresence(entry, { hovered, live });
   const [teaching, setTeaching] = useState(false);
+  const [showWork, setShowWork] = useBotShowWork({
+    environmentId: entry.environmentId,
+    threadId: entry.bot.threadId,
+  });
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(entry.environmentId));
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(entry.environmentId));
   const panelOpen = useAtomValue(botPanelOpenAtom);
@@ -161,7 +170,13 @@ export function BotThreadHeader({
             {statusLabel}
           </span>
         )}
-        <BotPetJobLine environmentId={entry.environmentId} petId={entry.bot.pet} />
+        <BotPetJobLine
+          environmentId={entry.environmentId}
+          petId={entry.bot.pet}
+          onOpenDetails={() => {
+            if (!panelControls.threadPanelOpen) panelControls.onToggleThreadPanel();
+          }}
+        />
       </div>
       <div className="ms-auto flex shrink-0 items-center gap-0.5">
         <GuestShareIndicator threadRef={ref} />
@@ -234,10 +249,20 @@ export function BotThreadHeader({
               <SettingsIcon />
               {gt`Bot settings`}
             </MenuItem>
+            <MenuItem onClick={() => setShowWork(!showWork)}>
+              {showWork ? <MessagesSquareIcon /> : <ListTreeIcon />}
+              {showWork ? gt`Show chat` : gt`Show work`}
+            </MenuItem>
             <MenuItem disabled={!canClearChat} onClick={() => void onClearChat()}>
               <EraserIcon />
               {gt`Clear chat`}
             </MenuItem>
+            {window.desktopBridge?.setPetOverlay === undefined ? null : (
+              <MenuItem onClick={() => void putBotOnDesktop(entry.environmentId, entry.bot.id)}>
+                <MonitorIcon />
+                {gt`Put on desktop`}
+              </MenuItem>
+            )}
             <MenuSeparator />
             <MenuItem disabled={!terminalAvailable} onClick={panelControls.onToggleTerminal}>
               <PanelBottomIcon />
@@ -298,7 +323,6 @@ export function BotSidePanel({ entry }: { readonly entry: EnvironmentBot }) {
           <XIcon />
         </Button>
       </div>
-      <BotPetJobsSection environmentId={entry.environmentId} petId={entry.bot.pet} />
       <PanelSection title={gt`Memory`}>
         <BotMemorySection entry={entry} />
       </PanelSection>
@@ -637,6 +661,10 @@ function ActivityRow({
   // Another bot's request names that bot, as long as it still exists.
   const asker =
     run.fromBotId === null ? undefined : bots.find((entry) => entry.bot.id === run.fromBotId);
+  const remoteAsker =
+    run.fromRemoteBot === undefined
+      ? undefined
+      : `${run.fromRemoteBot.name} (${run.fromRemoteBot.machine})`;
   const trigger = {
     routine: gt({ context: "what started a bot's run" })`Routine`,
     webhook: gt({ context: "what started a bot's run" })`Webhook`,
@@ -644,6 +672,7 @@ function ActivityRow({
     task: gt({ context: "what started a bot's run" })`Subagent result`,
     session: gt({ context: "what started a bot's run" })`Session update`,
     pr: gt({ context: "what started a bot's run" })`Pull request`,
+    reaction: gt({ context: "what started a bot's run" })`Your reaction`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,
@@ -665,7 +694,9 @@ function ActivityRow({
         <span className="font-medium">{outcome}</span>
         <span className="text-muted-foreground">
           {/* An action on a session is the bot's own doing; nothing woke it. */}
-          {run.outcome === "acted" ? timestamp : `${asker?.bot.name ?? trigger} · ${timestamp}`}
+          {run.outcome === "acted"
+            ? timestamp
+            : `${asker?.bot.name ?? remoteAsker ?? trigger} · ${timestamp}`}
         </span>
       </div>
       {run.reason ? <p className="text-muted-foreground">{run.reason}</p> : null}
@@ -685,7 +716,8 @@ function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
   const subagents = (projection?.subagents ?? [])
     .toSorted((left, right) => right.updatedAt.epochMilliseconds - left.updatedAt.epochMilliseconds)
     .slice(0, SUBAGENTS_LISTED);
-  if (sessions.length === 0 && subagents.length === 0) {
+  const watchAll = entry.bot.watchAll !== "off";
+  if (sessions.length === 0 && subagents.length === 0 && !watchAll) {
     return (
       <p className="text-xs text-muted-foreground">
         <T>No sessions. Ask the bot to start one in a project.</T>
@@ -694,6 +726,7 @@ function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
   }
   return (
     <ul className="space-y-1">
+      {watchAll ? <WatchAllRow entry={entry} /> : null}
       {sessions.map((session) => (
         <BotSessionRow key={session.threadId} entry={entry} session={session} />
       ))}
@@ -701,6 +734,41 @@ function BotSessionsSection({ entry }: { readonly entry: EnvironmentBot }) {
         <BotSubagentRow key={subagent.id} entry={entry} subagent={subagent} />
       ))}
     </ul>
+  );
+}
+
+/** Shown while the bot is woken by every session on its machine, with the way to turn it off. */
+function WatchAllRow({ entry }: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const m = useMessages();
+  const updateBot = useAtomCommand(serverEnvironment.updateBot);
+  const canUpdate = useAtomValue(serverEnvironment.updateBot.permissionAtom(entry.environmentId));
+  const [saving, setSaving] = useState(false);
+  const turnOff = async () => {
+    setSaving(true);
+    const result = await updateBot({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, watchAll: "off" },
+    });
+    setSaving(false);
+    toastBotFailure(gt`Could not stop watching`, result, m);
+  };
+  return (
+    <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <EyeIcon className="size-3 shrink-0" />
+      <span className="min-w-0 truncate">
+        <T>Watching all sessions on this machine</T>
+      </span>
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        className="ms-auto"
+        disabled={saving || !canUpdate}
+        onClick={() => void turnOff()}
+      >
+        <T context="verb, stops a bot watching every session">Turn off</T>
+      </Button>
+    </li>
   );
 }
 
@@ -845,7 +913,8 @@ function BotSessionRow({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const ref = scopeThreadRef(entry.environmentId, session.threadId);
+  // A session on a linked machine opens there, when this client is connected to it.
+  const ref = scopeThreadRef(session.environmentId ?? entry.environmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
   const { stop, disabled } = useStopTurn(entry);
   const stopWatching = useAtomCommand(serverEnvironment.stopBotWatching);
@@ -874,7 +943,7 @@ function BotSessionRow({
   // A settled thread can leave the shell snapshot; it still opens from here.
   const status =
     shell === null
-      ? null
+      ? (session.machine ?? null)
       : shell.hasPendingApprovals || shell.hasPendingUserInput
         ? gt({ context: "status of a session a bot started" })`Needs input`
         : shell.runtime?.activeRunId != null
@@ -903,7 +972,9 @@ function BotSessionRow({
       model={model}
       status={status}
       onStop={
-        shell?.runtime?.activeRunId != null ? () => void stop({ threadId: session.threadId }) : null
+        shell?.runtime?.activeRunId != null && session.environmentId === undefined
+          ? () => void stop({ threadId: session.threadId })
+          : null
       }
       stopDisabled={disabled}
       watch={

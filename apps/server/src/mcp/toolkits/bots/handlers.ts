@@ -1,17 +1,30 @@
 import {
+  BOT_PET_IMAGE_TIMEOUT_MINUTES,
+  BOT_PET_MAX_LEARNED_STATES,
+  botPetJobsForPet,
   type BotError,
+  type BotPetDrawFailure,
+  type BotPetJob,
+  type BotPetJobFailure,
   type OrchestrationV2ThreadShell,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 
+import { issueAttachmentDownloadUrl } from "../../../assets/AssetAccess.ts";
+import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
 import * as BotService from "../../../bots/BotService.ts";
 import { botSessionWake } from "../../../bots/sessionWatch.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import { readCaller } from "../../threadAccess.ts";
+import { LINK_CLIENT_NAME_PREFIX } from "../../../peer/PeerLinks.ts";
+import * as RemoteBots from "../../../peer/RemoteBots.ts";
+import { readCaller, unavailable } from "../../threadAccess.ts";
+import { BOT_PEER_ANSWER_MAX_WAIT_MS } from "./peerTools.ts";
 import { BotToolkit } from "./tools.ts";
 
 // Bot errors carry messages written for the agent, such as a full memory or a loop refusal.
@@ -30,6 +43,79 @@ const botsOn = McpInvocationContext.McpInvocationContext.pipe(
         ),
   ),
 );
+
+const PET_JOB_FAILURES: Readonly<Record<BotPetJobFailure, string>> = {
+  "image-generation-unavailable":
+    "No Codex on this machine can draw: it needs image generation on.",
+  "image-generation-failed": "Codex could not draw it.",
+  "invalid-art": "The drawing came out uneven twice.",
+  "learned-state-limit": `The pet already knows ${BOT_PET_MAX_LEARNED_STATES} motions; one must be removed first.`,
+  "pet-not-found": "The pet is gone.",
+  storage: "The pet files could not be saved.",
+  interrupted: "The server stopped before it finished.",
+};
+
+const PET_DRAW_FAILURES: Readonly<Record<BotPetDrawFailure, string>> = {
+  timeout: `Codex took over ${BOT_PET_IMAGE_TIMEOUT_MINUTES} minutes on one image.`,
+  "no-image": "Codex finished without drawing an image.",
+  "usage-limit": "Codex hit its usage or rate limit.",
+  "signed-out": "Codex is signed out.",
+  "image-generation-off": "Image generation is off in Codex.",
+  "model-unsupported": "Codex's model cannot draw images.",
+  network: "Codex could not reach its servers.",
+  "codex-unavailable": "Codex could not start.",
+  "codex-error": "Codex reported an error.",
+};
+
+const petJobForAgent = (job: BotPetJob) => ({
+  jobId: job.id,
+  kind: job.kind,
+  label: job.label,
+  status: job.status,
+  imagesDrawn: `${job.progress.done} of ${job.progress.total}`,
+  ...(job.drawnWith === undefined
+    ? {}
+    : {
+        drawnWith: [
+          job.drawnWith.provider,
+          job.drawnWith.model ?? "Codex default model",
+          job.drawnWith.reasoningEffort === undefined
+            ? undefined
+            : `${job.drawnWith.reasoningEffort} effort`,
+        ]
+          .filter((part) => part !== undefined)
+          .join(" · "),
+      }),
+  ...(job.failure === undefined
+    ? {}
+    : {
+        failure:
+          job.drawFailure === undefined
+            ? PET_JOB_FAILURES[job.failure]
+            : PET_DRAW_FAILURES[job.drawFailure],
+      }),
+  ...(job.failureDetail === undefined ? {} : { failureDetail: job.failureDetail }),
+});
+
+/** Bots here, for a linked environment's bots: only a link calls the `bot_peer_*` tools. */
+const linkedBots = Effect.gen(function* () {
+  yield* botsOn;
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  if (scope.client?.linked !== true)
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Only a linked environment can call this tool.",
+    });
+  return yield* BotService.BotService;
+});
+
+/** The linking machine's name, as its link session here is labeled. */
+const linkedMachineName = (scope: McpInvocationContext.McpInvocationScope) => {
+  const label = scope.client?.label ?? "";
+  return label.startsWith(LINK_CLIENT_NAME_PREFIX)
+    ? label.slice(LINK_CLIENT_NAME_PREFIX.length)
+    : label;
+};
 
 /** The bot whose thread is calling; every bot-only tool acts as that bot. */
 const callingBot = Effect.gen(function* () {
@@ -88,6 +174,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
             ? {}
             : { routineModelSelection: input.routineModel }),
           ...(input.dailyRunCap === undefined ? {} : { dailyRunCap: input.dailyRunCap }),
+          ...(input.voice === undefined ? {} : { voice: input.voice }),
           ...(input.routines === undefined ? {} : { routines: input.routines }),
           origin: { createdBy: "agent", creationSource: "mcp" },
         })
@@ -152,6 +239,20 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
   bot_message: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
+      // A name no bot here has is looked for on linked machines.
+      if (
+        input.machine !== undefined ||
+        (yield* bots.find(input.to).pipe(Effect.mapError(botFailure))) === null
+      ) {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        return yield* (yield* RemoteBots.RemoteBots).message(scope, {
+          from: bot,
+          to: input.to,
+          machine: input.machine,
+          text: input.text,
+          files: input.files ?? [],
+        });
+      }
       const sent = yield* bots
         .sendBotMessage({
           from: bot,
@@ -166,15 +267,49 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
   bot_watch_thread: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
+      if (input.all !== undefined) {
+        if (input.threadId !== undefined)
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "Pass `threadId` or `all`, not both.",
+          });
+        yield* bots
+          .update({ botId: bot.id, watchAll: input.all ? "machine" : "off" })
+          .pipe(Effect.mapError(botFailure));
+        return { watching: input.all, watchingAll: input.all };
+      }
+      if (input.threadId === undefined)
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Pass the `threadId` to watch, or `all`.",
+        });
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const watching = input.watch ?? true;
+      const there = input.environmentId === scope.environmentId ? undefined : input.environmentId;
+      // Stopping needs no link: the watch is the bot's record here.
+      if (there !== undefined && watching) {
+        const session = yield* (yield* RemoteBots.RemoteBots).watch(scope, {
+          bot,
+          environmentId: there,
+          threadId: input.threadId,
+          ...(input.goal === undefined ? {} : { goal: input.goal }),
+        });
+        return { ...session, watching };
+      }
       const session = yield* bots
         .watchThread({
           bot,
           threadId: input.threadId,
-          watching: input.watch ?? true,
+          watching,
           ...(input.goal === undefined ? {} : { goal: input.goal }),
         })
         .pipe(Effect.mapError(botFailure));
-      return { threadId: session.threadId, title: session.title, watching: session.watching };
+      return {
+        threadId: session.threadId,
+        title: session.title,
+        watching: session.watching,
+        ...(session.machine === undefined ? {} : { machine: session.machine }),
+      };
     }),
   ),
   bot_sessions: McpToolAccess.readsAsCaller(() =>
@@ -183,17 +318,35 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const threads = yield* ThreadManagementService.ThreadManagementService;
       const sessions = yield* Effect.forEach(bot.sessions ?? [], (session) =>
-        threads.getThreadShell(session.threadId).pipe(
-          Effect.orElseSucceed(() => null),
-          Effect.map((shell) => ({
+        Effect.gen(function* () {
+          const listed = {
             threadId: session.threadId,
+            watching: session.watching,
+            startedAt: session.startedAt,
+          };
+          if (session.environmentId !== undefined) {
+            return {
+              ...listed,
+              title: `${session.title} (on ${session.machine ?? "a linked machine"})`,
+              link: McpInvocationContext.threadLinkFor(
+                { ...scope, environmentId: session.environmentId },
+                session.threadId,
+                session.title,
+              ),
+              status: "remote" as const,
+              environmentId: session.environmentId,
+            };
+          }
+          const shell = yield* threads
+            .getThreadShell(session.threadId)
+            .pipe(Effect.orElseSucceed(() => null));
+          return {
+            ...listed,
             title: shell?.title ?? session.title,
             link: McpInvocationContext.threadLinkFor(scope, session.threadId, session.title),
             status: shell === null ? ("gone" as const) : sessionStatus(shell),
-            watching: session.watching,
-            startedAt: session.startedAt,
-          })),
-        ),
+          };
+        }),
       );
       return { sessions };
     }),
@@ -250,12 +403,29 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { playing: input.state };
     }),
   ),
+  bot_react_message: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      yield* bots
+        .botReactToMessage({
+          bot,
+          emoji: input.emoji,
+          ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+        })
+        .pipe(Effect.mapError(botFailure));
+      return { reacted: input.emoji };
+    }),
+  ),
   bot_pet_learn_motion: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const { bot } = yield* callingBot;
       const pets = yield* BotPets.BotPets;
       const job = yield* pets
-        .learnMotion({ petId: input.petId ?? bot.pet, motion: input.motion.trim() })
+        .learnMotion({
+          petId: input.petId ?? bot.pet,
+          motion: input.motion.trim(),
+          ...(input.moods === undefined ? {} : { moods: input.moods }),
+        })
         .pipe(
           Effect.mapError(
             (error) =>
@@ -288,20 +458,102 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { cancelled: cancelled.map((job) => ({ jobId: job.id, motion: job.label })) };
     }),
   ),
+  bot_pet_jobs: McpToolAccess.readsAsCaller(() =>
+    Effect.gen(function* () {
+      const { bot } = yield* callingBot;
+      const pets = yield* BotPets.BotPets;
+      const jobs = Option.getOrElse(yield* Stream.runHead(pets.jobs), () => []);
+      return { jobs: botPetJobsForPet(jobs, bot.pet, 0).map(petJobForAgent) };
+    }),
+  ),
   bot_list: McpToolAccess.readsAsCaller(() =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
       const listed = yield* bots.list().pipe(Effect.mapError(botFailure));
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const machines = yield* (yield* RemoteBots.RemoteBots).list(scope);
+      const unreachableMachines = machines.flatMap((listing) =>
+        "unreachable" in listing ? [{ machine: listing.machine, reason: listing.unreachable }] : [],
+      );
       return {
-        bots: listed.bots
-          .filter((other) => other.id !== bot.id)
-          .map((other) => ({
-            id: other.id,
-            name: other.name,
-            job: jobSummary(other.instructions),
-            paused: other.paused,
-          })),
+        bots: [
+          ...listed.bots
+            .filter((other) => other.id !== bot.id)
+            .map((other) => ({
+              id: other.id,
+              name: other.name,
+              pet: other.pet,
+              job: jobSummary(other.instructions),
+              paused: other.paused,
+            })),
+          ...machines.flatMap((listing) =>
+            "bots" in listing
+              ? listing.bots.map((other) => ({ ...other, machine: listing.machine }))
+              : [],
+          ),
+        ],
+        ...(unreachableMachines.length === 0 ? {} : { unreachableMachines }),
       };
+    }),
+  ),
+  bot_peer_list: McpToolAccess.reads(() =>
+    Effect.gen(function* () {
+      const bots = yield* linkedBots;
+      const listed = yield* bots.list().pipe(Effect.mapError(botFailure));
+      return {
+        bots: listed.bots.map((bot) => ({
+          id: bot.id,
+          name: bot.name,
+          pet: bot.pet,
+          job: jobSummary(bot.instructions),
+          paused: bot.paused,
+        })),
+      };
+    }),
+  ),
+  // Bots run in full access with nobody watching, so only a full-access link may wake one.
+  bot_peer_message: McpToolAccess.writesOwnerWork("message bots here", (input) =>
+    Effect.gen(function* () {
+      const bots = yield* linkedBots;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const owner = McpInvocationContext.pendingUploadOwner(scope);
+      const files = input.files ?? [];
+      const uploads = yield* PendingUploadOwners.PendingUploadOwners;
+      if (files.some((file) => !uploads.owns(file.id, owner)))
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Files must be pending uploads this link prepared.",
+        });
+      const sent = yield* bots
+        .receiveRemoteMessage({
+          from: { name: input.from, machine: linkedMachineName(scope) },
+          owner,
+          to: input.to,
+          text: input.text,
+          attachments: files,
+        })
+        .pipe(Effect.mapError(botFailure));
+      return { requestId: sent.requestId, deliveredTo: sent.bot.name };
+    }),
+  ),
+  bot_peer_answer: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const bots = yield* linkedBots;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const answer = yield* bots
+        .remoteAnswer({
+          requestId: input.requestId,
+          owner: McpInvocationContext.pendingUploadOwner(scope),
+          timeoutMs: input.timeoutMs ?? BOT_PEER_ANSWER_MAX_WAIT_MS,
+        })
+        .pipe(Effect.mapError(botFailure));
+      if (answer === null) return { status: "working" as const };
+      const files = yield* Effect.forEach(answer.attachments, (attachment) =>
+        issueAttachmentDownloadUrl({ attachmentId: attachment.id, fileName: attachment.name }).pipe(
+          Effect.map((url) => ({ name: attachment.name, url })),
+        ),
+      ).pipe(Effect.mapError(unavailable));
+      return { status: "answered" as const, text: answer.text, files };
     }),
   ),
 });

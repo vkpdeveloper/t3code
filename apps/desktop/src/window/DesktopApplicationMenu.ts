@@ -59,7 +59,7 @@ const dispatchMenuAction = Effect.fn("desktop.menu.dispatchMenuAction")(function
 ): Effect.fn.Return<void, DesktopWindow.DesktopWindowError, DesktopWindow.DesktopWindow> {
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
   yield* desktopWindow.dispatchMenuAction(action, {
-    reveal: action !== "paste-as-text",
+    reveal: action !== "paste-as-text" && action !== "toggle-desktop-pets",
   });
 });
 
@@ -419,6 +419,12 @@ export const make = Effect.gen(function* () {
           },
           { type: "separator" },
           { role: "togglefullscreen", label: m(msg("Toggle Full Screen")) },
+          { type: "separator" },
+          {
+            label: m(msg("Show or Hide Desktop Pet")),
+            click: () =>
+              runMenuEffect("toggle-desktop-pets", dispatchMenuAction("toggle-desktop-pets")),
+          },
         ],
       },
       {

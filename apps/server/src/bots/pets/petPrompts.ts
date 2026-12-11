@@ -36,6 +36,10 @@ export const PET_STATE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "needs-you":
     "looking straight at the viewer, alert and expectant, leaning in a little more each frame",
   oops: "startled and a little embarrassed, ears or feathers flattening as it leans back",
+  calling:
+    "turned a little to one side, calling out to a friend off to that side, the mouth or beak opening and a paw, wing or fin lifting toward it",
+  answering:
+    "turning back to the viewer with news, ears or crest perking up and the mouth or beak opening a little more each frame",
 };
 
 const PET_SPECIES_HINTS: Readonly<Record<BotPetSpecies, string>> = {

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useFocusEffect } from "@react-navigation/native";
 import { resolveBotPetSheets } from "@t3tools/client-runtime/bots";
 import {
   botPetFit,
@@ -12,8 +13,10 @@ import {
 import type { ImageSource } from "expo-image";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, type Msg } from "gt-react-native";
+import { useCallback } from "react";
 import type { ImageRequireSource } from "react-native";
 
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useAssetUrlState } from "../../state/assets";
 import { botPetEnvironment } from "../../state/bots";
 
@@ -55,6 +58,8 @@ export interface BotPetSprite {
   readonly overlay: BotPetSheet | null;
   /** Motions it learned, which it can play. */
   readonly learned: ReadonlyArray<string>;
+  /** Base states a custom pet still has to draw; they play idle until then. */
+  readonly missing?: ReadonlyArray<string>;
   /** How to draw it in a square avatar, the same for every state. */
   readonly fit: BotPetFit;
 }
@@ -97,6 +102,7 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
       base: { source: ownSource, states: sheets.states },
       overlay: null,
       learned: sheets.learned,
+      missing: sheets.pet.missing ?? [],
       fit: botPetFit(null),
     };
   }
@@ -109,4 +115,25 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     learned: sheets.learned,
     fit: botPetFit(sheets.builtIn),
   };
+}
+
+// A pet the add-pet screen just queued, for the screen it returns to to pick.
+const startedPetAtom = Atom.make<{
+  readonly environmentId: EnvironmentId;
+  readonly petId: BotPetId;
+} | null>(null).pipe(Atom.keepAlive, Atom.withLabel("mobile-bot-pet-started"));
+
+export const markPetStarted = (environmentId: EnvironmentId, petId: BotPetId) =>
+  appAtomRegistry.set(startedPetAtom, { environmentId, petId });
+
+/** Picks a pet the add-pet screen queued for this machine, once, when this screen is back. */
+export function usePickStartedPet(environmentId: EnvironmentId, pick: (petId: BotPetId) => void) {
+  useFocusEffect(
+    useCallback(() => {
+      const started = appAtomRegistry.get(startedPetAtom);
+      if (started === null || started.environmentId !== environmentId) return;
+      appAtomRegistry.set(startedPetAtom, null);
+      pick(started.petId);
+    }, [environmentId, pick]),
+  );
 }

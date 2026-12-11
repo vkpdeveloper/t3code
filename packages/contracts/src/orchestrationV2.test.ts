@@ -27,6 +27,7 @@ import {
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
   withMessageSenderNote,
+  DESKTOP_PET_REPLY_NOTE,
 } from "./orchestrationV2.ts";
 
 const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
@@ -639,6 +640,21 @@ describe("withMessageSenderNote", () => {
       "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nHi",
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
+    [
+      { createdBy: "user", creationSource: "web", context: { source: "desktop-pet" } },
+      "Hi",
+      `Hi\n\n${DESKTOP_PET_REPLY_NOTE}`,
+    ],
+    [
+      {
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: ThreadId.make("t"),
+        context: { source: "desktop-pet" },
+      },
+      "Hi",
+      `[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi\n\n${DESKTOP_PET_REPLY_NOTE}`,
+    ],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
   });

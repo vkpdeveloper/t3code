@@ -98,6 +98,14 @@ class T3AgentNotificationsModule : Module() {
       appContext.reactContext?.let { Bots.replyStatus(it, path, status) }
     }
 
+    Function("pendingBotMutes") {
+      appContext.reactContext?.let { Bots.pendingMutesJson(it) } ?: "[]"
+    }
+
+    Function("botMuteDone") { id: String ->
+      appContext.reactContext?.let { Bots.muteDone(it, id) }
+    }
+
     Function("openLiveUpdateSettings") {
       val context = appContext.reactContext
       if (context == null || Build.VERSION.SDK_INT < 36) {

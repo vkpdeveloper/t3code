@@ -21,6 +21,8 @@ interface AndroidAgentNotifications {
   pendingBotReplies?(): string;
   botReplyQueued?(id: string): void;
   botReplyStatus?(path: string, status: AndroidBotReplyStatus): void;
+  pendingBotMutes?(): string;
+  botMuteDone?(id: string): void;
 }
 
 export type AndroidBotReplyStatus = "sent" | "queued" | "failed";
@@ -153,4 +155,13 @@ export function markAndroidBotReplyQueued(id: string): void {
 
 export function showAndroidBotReplyStatus(path: string, status: AndroidBotReplyStatus): void {
   native?.botReplyStatus?.(path, status);
+}
+
+/** Bots muted from a notification that the server has not heard of yet, as a JSON array. */
+export function pendingAndroidBotMutes(): string {
+  return native?.pendingBotMutes?.() ?? "[]";
+}
+
+export function markAndroidBotMuteDone(id: string): void {
+  native?.botMuteDone?.(id);
 }

@@ -448,6 +448,57 @@ export const layoutStates = (
   );
 };
 
+// A soft grey shape where a pet will stand, for a pet whose idle frames are not drawn yet.
+const PLACEHOLDER_RGB = [148, 163, 184] as const;
+const PLACEHOLDER_ALPHA = 0.6;
+
+const placeholderFrame = (cellSize: number): RgbaImage => {
+  const frame = blank(cellSize, cellSize);
+  const padding = Math.round(cellSize * CELL_PADDING_FRACTION);
+  const rx = cellSize * 0.3;
+  const ry = cellSize * 0.26;
+  const cx = cellSize / 2;
+  const cy = cellSize - padding - ry;
+  for (let y = 0; y < cellSize; y += 1) {
+    for (let x = 0; x < cellSize; x += 1) {
+      const dx = (x + 0.5 - cx) / rx;
+      const dy = (y + 0.5 - cy) / ry;
+      // About one pixel of soft edge, so the shape is not jagged.
+      const coverage = Math.min(1, Math.max(0, (1 - Math.sqrt(dx * dx + dy * dy)) * ry));
+      if (coverage === 0) continue;
+      frame.data.set(
+        [...PLACEHOLDER_RGB, clampByte(coverage * PLACEHOLDER_ALPHA * 255)],
+        (y * cellSize + x) * 4,
+      );
+    }
+  }
+  return frame;
+};
+
+/**
+ * Every base state of a pet that is still being drawn, laid out at one scale like a whole pet.
+ * A state not drawn yet shows the idle frames, or a placeholder until idle is drawn.
+ */
+export const partialPetStates = (
+  drawn: ReadonlyMap<string, ReadonlyArray<RgbaImage>>,
+  cellSize: number = BOT_PET_CELL_SIZE,
+): ReadonlyMap<string, ReadonlyArray<RgbaImage>> => {
+  const present = BOT_PET_BASE_STATES.filter((state) => drawn.has(state));
+  // Each image draws the pet at the same share of its cells.
+  const laid = layoutStates(
+    present.map((state) => {
+      const frames = drawn.get(state)!;
+      return { frames, unit: frames[0]!.width };
+    }),
+    cellSize,
+  );
+  const byState = new Map(present.map((state, index) => [state, laid[index]!]));
+  const fallback =
+    byState.get("idle") ??
+    Array.from({ length: BOT_PET_FRAMES_PER_STATE }, () => placeholderFrame(cellSize));
+  return new Map(BOT_PET_BASE_STATES.map((state) => [state, byState.get(state) ?? fallback]));
+};
+
 /** The side of a square with the frame's opaque area, a size that does not depend on pose. */
 export const bodySize = (frame: RgbaImage) => {
   let area = 0;
@@ -508,7 +559,12 @@ export const measureBotPetBody = (
   sheet: RgbaImage,
   cellSize = sheet.width / BOT_PET_COLUMNS,
 ): Effect.Effect<BotPetBody, PetSheetInvalidError> =>
-  sheetStates(sheet, BOT_PET_BASE_STATES.length, cellSize).pipe(
+  // A sheet drawn before the newest base states has no rows for them.
+  sheetStates(
+    sheet,
+    Math.min(BOT_PET_BASE_STATES.length, Math.floor(sheet.height / cellSize) * 2),
+    cellSize,
+  ).pipe(
     Effect.flatMap((states) => {
       const measured = states.map((frames) => frames.map(contentBox));
       const idle = measured[0] ?? [];

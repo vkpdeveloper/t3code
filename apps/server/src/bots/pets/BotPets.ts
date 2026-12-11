@@ -1,6 +1,7 @@
 import {
   BOT_PET_CELL_SIZE,
   BOT_PET_BASE_STATES,
+  learnedBotPetStates,
   BOT_PET_COLUMNS,
   BOT_PET_MAX_LEARNED_STATES,
   BUILT_IN_BOT_PET_IDS,
@@ -14,18 +15,23 @@ import {
   BotPetStorageError,
   CustomBotPet,
   ImageGenerationUnavailableError,
+  botPetMotionMoods,
   botPetStateIdFromMotion,
   builtInBotPetSheetPath,
+  isBotPetJobActive,
   isBotPetJobCancellable,
   isBuiltInBotPetId,
   type BotPetCreateInput,
   type BotPetDeleteInput,
+  type BotPetDrawMissingInput,
   type BotPetDrawingAvailability,
+  type BotPetDrawnWith,
   type BotPetForgetMotionInput,
   type BotPetJob,
   type BotPetJobFailure,
   type BotPetLearnMotionInput,
   type BotPetListResult,
+  type BotPetMood,
   type BotPetSpecies,
   type ImageGenerationFailedError,
 } from "@t3tools/contracts";
@@ -63,10 +69,10 @@ import {
   encodePng,
   layoutStates,
   onMagenta,
+  partialPetStates,
   sheetStates,
   type PetSheetInvalidError,
   type RgbaImage,
-  type StateFrames,
 } from "./PetSheet.ts";
 
 const STAGING_DIR = ".staging";
@@ -84,11 +90,17 @@ const encodeCustomPet = Schema.encodeSync(CustomBotPetJson);
 const encodeOverlay = Schema.encodeSync(BotPetOverlayJson);
 const decodePetId = Schema.decodeOption(BotPetId);
 
+/** Draws one image, and says which provider, model and effort draw it. */
+export interface BotPetDrawer {
+  readonly generate: ProviderImageGeneration["generate"];
+  readonly drawnWith: Effect.Effect<BotPetDrawnWith>;
+}
+
 /** Finds which Codex instance can draw. Codex is the only provider with image generation. */
 export class BotPetImageGeneration extends Context.Service<
   BotPetImageGeneration,
   {
-    readonly resolve: Effect.Effect<ProviderImageGeneration, ImageGenerationUnavailableError>;
+    readonly resolve: Effect.Effect<BotPetDrawer, ImageGenerationUnavailableError>;
     readonly availability: Effect.Effect<BotPetDrawingAvailability>;
   }
 >()("t3/bots/pets/BotPets/BotPetImageGeneration") {}
@@ -101,26 +113,46 @@ export const layerImageGenerationFromProviders = Layer.effect(
     const find = Effect.gen(function* () {
       let closest: Exclude<BotPetDrawingAvailability, "available"> = "no-codex";
       for (const instance of yield* providers.listInstances) {
-        if (!instance.enabled || instance.imageGeneration === undefined) continue;
+        const imageGeneration = instance.imageGeneration;
+        if (!instance.enabled || imageGeneration === undefined) continue;
         const snapshot = yield* instance.snapshot.getSnapshot;
         if (!snapshot.installed) continue;
         if (snapshot.auth.status !== "authenticated") {
           if (closest === "no-codex") closest = "signed-out";
           continue;
         }
-        const available = yield* instance.imageGeneration.checkAvailable.pipe(
+        const available = yield* imageGeneration.checkAvailable.pipe(
           Effect.as(true),
           Effect.orElseSucceed(() => false),
         );
-        if (available) return instance.imageGeneration;
-        closest = "image-generation-off";
+        if (!available) {
+          closest = "image-generation-off";
+          continue;
+        }
+        const drawer: BotPetDrawer = {
+          generate: imageGeneration.generate,
+          drawnWith: Effect.gen(function* () {
+            const { model, reasoningEffort } = yield* imageGeneration.runSettings;
+            const current = yield* instance.snapshot.getSnapshot;
+            const modelName =
+              model === undefined
+                ? undefined
+                : (current.models.find((candidate) => candidate.slug === model)?.name ?? model);
+            return {
+              provider: instance.displayName ?? current.displayName ?? "Codex",
+              ...(modelName === undefined ? {} : { model: modelName }),
+              reasoningEffort,
+            };
+          }),
+        };
+        return drawer;
       }
       return closest;
     });
     return BotPetImageGeneration.of({
       resolve: find.pipe(
         Effect.filterOrFail(
-          (found): found is ProviderImageGeneration => typeof found !== "string",
+          (found): found is BotPetDrawer => typeof found !== "string",
           () => new ImageGenerationUnavailableError(),
         ),
         Effect.withSpan("BotPetImageGeneration.resolve"),
@@ -217,6 +249,16 @@ export class BotPets extends Context.Service<
       | BotPetLearnedStateLimitError
       | BotPetStorageError
     >;
+    /**
+     * Draws the base states a custom pet is still missing, one job per pet at a time: asking
+     * while one is on its way returns that one.
+     */
+    readonly drawMissing: (
+      input: BotPetDrawMissingInput,
+    ) => Effect.Effect<
+      BotPetJob,
+      ImageGenerationUnavailableError | BotPetNotFoundError | BotPetStorageError
+    >;
     readonly forgetMotion: (
       input: BotPetForgetMotionInput,
     ) => Effect.Effect<void, BotPetNotFoundError | BotPetStateNotFoundError | BotPetStorageError>;
@@ -293,13 +335,15 @@ const make = Effect.gen(function* () {
 
   /** Generates one state as a 2 x 2 grid and cuts its 4 frames, retrying once on malformed art. */
   const generateState = Effect.fn("BotPets.generateState")(function* (input: {
-    readonly generator: ProviderImageGeneration;
+    readonly jobId: string;
+    readonly generator: BotPetDrawer;
     readonly prompt: string;
     readonly imagePaths: ReadonlyArray<string>;
     readonly cwd: string;
     readonly rawPath: string;
   }) {
     for (let attempt = 1; ; attempt += 1) {
+      yield* updateJob(input.jobId, { currentImage: { startedAt: yield* now, attempt } });
       const bytes = yield* input.generator.generate(input);
       yield* fileSystem.writeFile(input.rawPath, bytes).pipe(storage("write"));
       const frames = yield* decodePng(bytes).pipe(
@@ -312,25 +356,25 @@ const make = Effect.gen(function* () {
   });
 
   const startJob = Effect.fn("BotPets.startJob")(function* (
-    job: Pick<BotPetJob, "kind" | "petId" | "label"> & { readonly total: number },
+    job: Pick<BotPetJob, "kind" | "petId" | "label" | "states"> & {
+      readonly total: number;
+      readonly drawer: BotPetDrawer;
+    },
     run: (
       jobId: string,
       stagingDir: string,
     ) => Effect.Effect<Partial<BotPetJob>, JobError, FileServices>,
-    prepare: (stagingDir: string) => Effect.Effect<void, BotPetStorageError, FileServices>,
   ) {
     const id = yield* shortId;
     const stagingDir = path.join(stagingRoot, id);
     yield* fileSystem.makeDirectory(stagingDir, { recursive: true }).pipe(storage("write"));
-    yield* prepare(stagingDir).pipe(
-      Effect.onError(() => fileSystem.remove(stagingDir, { recursive: true }).pipe(Effect.ignore)),
-    );
     const createdAt = yield* now;
     const queued: BotPetJob = {
       id,
       kind: job.kind,
       petId: job.petId,
       label: job.label,
+      ...(job.states === undefined ? {} : { states: job.states }),
       status: "queued",
       progress: { done: 0, total: job.total },
       createdAt,
@@ -341,26 +385,41 @@ const make = Effect.gen(function* () {
     yield* SubscriptionRef.update(jobs, (list) => [queued, ...list].slice(0, KEPT_JOBS));
     const removeStaging = fileSystem.remove(stagingDir, { recursive: true }).pipe(Effect.ignore);
     // Staged files go before the status changes, so a failed job has left nothing behind.
-    const attempt = Effect.flatMap(now, (startedAt) =>
-      updateJob(id, { status: "generating", startedAt }),
-    ).pipe(
+    const attempt = Effect.all([now, job.drawer.drawnWith]).pipe(
+      Effect.flatMap(([startedAt, drawnWith]) =>
+        updateJob(id, { status: "generating", startedAt, drawnWith }),
+      ),
       Effect.andThen(run(id, stagingDir)),
       Effect.ensuring(removeStaging),
       Effect.flatMap((patch) => updateJob(id, { ...patch, status: "ready" })),
       Effect.catchCause((cause) => {
         const interrupted = Cause.hasInterruptsOnly(cause);
         const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+        const drawFailure = error?._tag === "ImageGenerationFailedError" ? error.reason : undefined;
+        const failureDetail =
+          error?._tag === "ImageGenerationFailedError"
+            ? error.detail
+            : error?._tag === "PetSheetInvalidError"
+              ? error.message
+              : undefined;
         return updateJob(id, {
           status: "failed",
           failure: interrupted ? "interrupted" : error === undefined ? "storage" : failureOf(error),
           ...(error?._tag === "ImageGenerationFailedError" && error.stage === "timeout"
             ? { timedOut: true }
             : {}),
+          ...(drawFailure === undefined ? {} : { drawFailure }),
+          ...(failureDetail === undefined ? {} : { failureDetail }),
         }).pipe(
           Effect.andThen(
             interrupted
               ? Effect.void
-              : Effect.logWarning("Bot pet job failed", { jobId: id, cause }),
+              : Effect.logWarning("Bot pet job failed", {
+                  jobId: id,
+                  drawFailure,
+                  failureDetail,
+                  cause,
+                }),
           ),
         );
       }),
@@ -403,6 +462,96 @@ const make = Effect.gen(function* () {
     };
   }).pipe(Effect.provideContext(context), Effect.withSpan("BotPets.list"));
 
+  /**
+   * Draws a custom pet's missing base states in order, committing each to the pet as it lands,
+   * so bots using the pet get each motion as soon as it is drawn.
+   */
+  const drawMissingStates =
+    (petId: BotPetId, generator: BotPetDrawer) => (jobId: string, stagingDir: string) =>
+      Effect.gen(function* () {
+        const found = yield* readRecord(petId);
+        if (found?.kind !== "custom") return yield* new BotPetNotFoundError({ petId });
+        const { directory, record } = found;
+        // Read when the job's turn comes: an earlier job may have drawn some since it was asked.
+        const states = record.missing ?? [];
+        yield* updateJob(jobId, { states, progress: { done: 0, total: states.length } });
+        const photo = (yield* fileSystem.readDirectory(directory).pipe(storage("read")))
+          .filter((name) => name.startsWith("photo"))
+          .map((name) => path.join(directory, name))[0];
+        if (photo === undefined) {
+          return yield* new BotPetStorageError({ operation: "read", cause: "The photo is gone." });
+        }
+        const rawDir = path.join(directory, "raw");
+        const idleRaw = path.join(rawDir, "idle.png");
+        const cut = new Map<string, ReadonlyArray<RgbaImage>>();
+        for (const [index, stateId] of states.entries()) {
+          // Every state after idle is shown idle, so the pet keeps one look and size.
+          const hasStyleReference =
+            stateId !== "idle" &&
+            (yield* fileSystem.exists(idleRaw).pipe(Effect.orElseSucceed(() => false)));
+          const rawPath = path.join(stagingDir, `${stateId}.png`);
+          cut.set(
+            stateId,
+            yield* generateState({
+              jobId,
+              generator,
+              prompt: photoPetStatePrompt({
+                species: record.species,
+                state: { id: stateId, description: PET_STATE_DESCRIPTIONS[stateId] ?? stateId },
+                hasStyleReference,
+              }),
+              imagePaths: hasStyleReference ? [photo, idleRaw] : [photo],
+              cwd: stagingDir,
+              rawPath,
+            }),
+          );
+          // A cancel never lands mid-commit, so the pet is never half written.
+          yield* petFiles.withPermits(1)(
+            Effect.gen(function* () {
+              const latest = yield* readRecord(petId);
+              if (latest?.kind !== "custom") return yield* new BotPetNotFoundError({ petId });
+              yield* fileSystem
+                .copyFile(rawPath, path.join(rawDir, `${stateId}.png`))
+                .pipe(storage("write"));
+              const missing = (latest.record.missing ?? []).filter((state) => state !== stateId);
+              // The whole pet is laid out again from its raw images, so every state keeps one scale.
+              const drawn = new Map<string, ReadonlyArray<RgbaImage>>();
+              for (const state of latest.record.states) {
+                const base = (BOT_PET_BASE_STATES as ReadonlyArray<string>).includes(state);
+                if (!base || missing.includes(state)) continue;
+                const frames =
+                  cut.get(state) ??
+                  (yield* readPng(path.join(rawDir, `${state}.png`)).pipe(
+                    Effect.flatMap((raw) => cutFrames(raw, { columns: 2, rows: 2 })),
+                  ));
+                cut.set(state, frames);
+                drawn.set(state, frames);
+              }
+              const base = partialPetStates(drawn);
+              // Learned motions keep the frames they have on the current sheet.
+              const current = latest.record.states.every((state) => base.has(state))
+                ? []
+                : yield* sheetStates(
+                    yield* readPng(path.join(latest.directory, latest.record.sheet)),
+                    latest.record.states.length,
+                  );
+              yield* commitSheet({
+                petId,
+                found: latest,
+                states: latest.record.states,
+                frames: latest.record.states.map(
+                  (state, index) => base.get(state) ?? current[index]!,
+                ),
+                stagingDir,
+                missing,
+              });
+            }).pipe(Effect.uninterruptible),
+          );
+          yield* updateJob(jobId, { progress: { done: index + 1, total: states.length } });
+        }
+        return {};
+      });
+
   const create = Effect.fn("BotPets.create")(function* (input: BotPetCreateInput) {
     const generator = yield* imageGeneration.resolve;
     const photoPath =
@@ -420,67 +569,72 @@ const make = Effect.gen(function* () {
       return yield* new BotPetPhotoNotFoundError();
     }
     const petId = BotPetId.make(`custom-${yield* shortId}`);
-    const photoName = `photo${attachmentFileExtension(photoPath)}`;
-    const states = BOT_PET_BASE_STATES.map((id) => ({
-      id,
-      description: PET_STATE_DESCRIPTIONS[id] ?? id,
-    }));
+    const createdAt = yield* now;
+    const sheet = `sheet-${yield* shortId}.png`;
+    const missing = [...BOT_PET_BASE_STATES];
+    const pet: CustomBotPet = {
+      id: petId,
+      label: input.name,
+      species: input.species,
+      sheet,
+      columns: BOT_PET_COLUMNS,
+      states: [...BOT_PET_BASE_STATES],
+      missing,
+      createdAt,
+      updatedAt: createdAt,
+    };
+    // The pet exists before any of it is drawn, so a bot can use it right away.
+    const buildDir = path.join(stagingRoot, `new-${petId}`);
+    yield* Effect.gen(function* () {
+      yield* fileSystem.makeDirectory(path.join(buildDir, "raw"), { recursive: true });
+      // Pending uploads expire, so the photo is kept with the pet.
+      yield* fileSystem.copyFile(
+        photoPath,
+        path.join(buildDir, `photo${attachmentFileExtension(photoPath)}`),
+      );
+      yield* fileSystem.writeFile(
+        path.join(buildDir, sheet),
+        encodePng(assembleSheet([...partialPetStates(new Map()).values()])),
+      );
+      yield* fileSystem.writeFileString(path.join(buildDir, PET_FILE), encodeCustomPet(pet));
+      yield* petFiles.withPermits(1)(fileSystem.rename(buildDir, path.join(petsDir, petId)));
+    }).pipe(
+      storage("write"),
+      Effect.onError(() => fileSystem.remove(buildDir, { recursive: true }).pipe(Effect.ignore)),
+    );
+    yield* fileSystem.remove(photoPath).pipe(Effect.ignore);
     return yield* startJob(
-      { kind: "create-pet", petId, label: input.name, total: states.length },
-      (jobId, stagingDir) =>
-        Effect.gen(function* () {
-          const petDir = path.join(stagingDir, petId);
-          const rawDir = path.join(petDir, "raw");
-          const photo = path.join(petDir, photoName);
-          const drawn: Array<StateFrames> = [];
-          for (const [index, state] of states.entries()) {
-            // Every state after the first is shown the first, so the pet keeps one look and size.
-            const first = path.join(rawDir, `${states[0]!.id}.png`);
-            const frames = yield* generateState({
-              generator,
-              prompt: photoPetStatePrompt({
-                species: input.species,
-                state,
-                hasStyleReference: index > 0,
-              }),
-              imagePaths: index > 0 ? [photo, first] : [photo],
-              cwd: stagingDir,
-              rawPath: path.join(rawDir, `${state.id}.png`),
-            });
-            // Each image draws the pet at the same share of its cells.
-            drawn.push({ frames, unit: frames[0]!.width });
-            yield* updateJob(jobId, { progress: { done: index + 1, total: states.length } });
-          }
-          yield* updateJob(jobId, { status: "processing" });
-          const sheet = `sheet-${yield* shortId}.png`;
-          yield* writePng(path.join(petDir, sheet), assembleSheet(layoutStates(drawn)));
-          const createdAt = yield* now;
-          const pet: CustomBotPet = {
-            id: petId,
-            label: input.name,
-            species: input.species,
-            sheet,
-            columns: BOT_PET_COLUMNS,
-            states: [...BOT_PET_BASE_STATES],
-            createdAt,
-            updatedAt: createdAt,
-          };
-          yield* fileSystem
-            .writeFileString(path.join(petDir, PET_FILE), encodeCustomPet(pet))
-            .pipe(storage("write"));
-          yield* petFiles.withPermits(1)(
-            fileSystem.rename(petDir, path.join(petsDir, petId)).pipe(storage("write")),
-          );
-          return {};
-        }),
-      (stagingDir) =>
-        Effect.gen(function* () {
-          const petDir = path.join(stagingDir, petId);
-          yield* fileSystem.makeDirectory(path.join(petDir, "raw"), { recursive: true });
-          // Pending uploads expire, so the photo is kept with the job before it waits in line.
-          yield* fileSystem.copyFile(photoPath, path.join(petDir, photoName));
-          yield* fileSystem.remove(photoPath).pipe(Effect.ignore);
-        }).pipe(storage("write")),
+      {
+        kind: "create-pet",
+        petId,
+        label: input.name,
+        states: missing,
+        total: missing.length,
+        drawer: generator,
+      },
+      drawMissingStates(petId, generator),
+    );
+  }, provide);
+
+  const drawMissing = Effect.fn("BotPets.drawMissing")(function* (input: BotPetDrawMissingInput) {
+    const generator = yield* imageGeneration.resolve;
+    const found = yield* readRecord(input.petId);
+    if (found?.kind !== "custom") return yield* new BotPetNotFoundError({ petId: input.petId });
+    const active = (yield* SubscriptionRef.get(jobs)).find(
+      (job) => job.kind === "create-pet" && job.petId === input.petId && isBotPetJobActive(job),
+    );
+    if (active !== undefined) return active;
+    const missing = found.record.missing ?? [];
+    return yield* startJob(
+      {
+        kind: "create-pet",
+        petId: input.petId,
+        label: found.record.label,
+        states: missing,
+        total: missing.length,
+        drawer: generator,
+      },
+      drawMissingStates(input.petId, generator),
     );
   }, provide);
 
@@ -498,7 +652,7 @@ const make = Effect.gen(function* () {
   });
 
   const learnedCount = (petId: BotPetId, states: ReadonlyArray<string>) =>
-    isBuiltInBotPetId(petId) ? states.length : states.length - BOT_PET_BASE_STATES.length;
+    isBuiltInBotPetId(petId) ? states.length : learnedBotPetStates(states).length;
 
   /** Replaces a pet's sheet and record. The record's rename is the single commit point. */
   const commitSheet = Effect.fn("BotPets.commitSheet")(function* (input: {
@@ -507,19 +661,41 @@ const make = Effect.gen(function* () {
     readonly states: ReadonlyArray<string>;
     readonly frames: ReadonlyArray<ReadonlyArray<RgbaImage>>;
     readonly stagingDir: string;
+    /** A custom pet's base states still to draw. Absent: unchanged. */
+    readonly missing?: ReadonlyArray<string>;
+    /** Moods of a motion this commit adds; kept moods of forgotten motions are dropped. */
+    readonly addMoods?: Readonly<Record<string, ReadonlyArray<BotPetMood>>>;
   }) {
     const directory = path.join(petsDir, input.petId);
     const updatedAt = yield* now;
+    const moods = {
+      ...Object.fromEntries(
+        Object.entries(input.found?.record.moods ?? {}).filter(([state]) =>
+          input.states.includes(state),
+        ),
+      ),
+      ...input.addMoods,
+    };
+    const moodsField = Object.keys(moods).length > 0 ? { moods } : {};
     const sheet = `${input.found?.kind === "custom" ? "sheet" : "overlay"}-${yield* shortId}.png`;
     yield* fileSystem.makeDirectory(directory, { recursive: true }).pipe(storage("write"));
     const stagedSheet = path.join(input.stagingDir, sheet);
     if (input.states.length > 0) yield* writePng(stagedSheet, assembleSheet(input.frames));
+    const customRecord = (record: CustomBotPet): CustomBotPet => {
+      const { missing: previous, moods: _replaced, ...rest } = record;
+      const missing = input.missing ?? previous ?? [];
+      return {
+        ...rest,
+        sheet,
+        states: input.states,
+        ...(missing.length > 0 ? { missing } : {}),
+        ...moodsField,
+        updatedAt,
+      };
+    };
     const [recordFile, contents] =
       input.found?.kind === "custom"
-        ? [
-            PET_FILE,
-            encodeCustomPet({ ...input.found.record, sheet, states: input.states, updatedAt }),
-          ]
+        ? [PET_FILE, encodeCustomPet(customRecord(input.found.record))]
         : [
             OVERLAY_FILE,
             encodeOverlay({
@@ -527,6 +703,7 @@ const make = Effect.gen(function* () {
               sheet,
               columns: BOT_PET_COLUMNS,
               states: input.states,
+              ...moodsField,
               updatedAt,
             }),
           ];
@@ -567,10 +744,23 @@ const make = Effect.gen(function* () {
       const species: BotPetSpecies =
         builtIn ?? (current.found?.kind === "custom" ? current.found.record.species : "other");
       return yield* startJob(
-        { kind: "learn-motion", petId: input.petId, label: input.motion, total: 1 },
+        {
+          kind: "learn-motion",
+          petId: input.petId,
+          label: input.motion,
+          total: 1,
+          drawer: generator,
+        },
         (jobId, stagingDir) =>
           Effect.gen(function* () {
             const reference = path.join(stagingDir, "reference.png");
+            // The model is shown the pet as it is drawn when this job's turn comes, on the magenta
+            // it is asked to draw on: a new pet may still have been drawing when it was asked.
+            const found = isBuiltInBotPetId(input.petId) ? null : yield* readRecord(input.petId);
+            const source =
+              referenceSheet ??
+              (found?.kind === "custom" ? path.join(found.directory, found.record.sheet) : null);
+            if (source !== null) yield* writePng(reference, onMagenta(yield* readPng(source)));
             const customDir = current.found?.kind === "custom" ? current.found.directory : null;
             const photo =
               customDir === null
@@ -579,6 +769,7 @@ const make = Effect.gen(function* () {
                     .filter((name) => name.startsWith("photo"))
                     .map((name) => path.join(customDir, name))[0];
             const cut = yield* generateState({
+              jobId,
               generator,
               prompt: learnMotionPrompt({
                 species,
@@ -612,6 +803,7 @@ const make = Effect.gen(function* () {
                   states: [...latest.states, stateId],
                   frames: [...latest.frames, frames],
                   stagingDir,
+                  addMoods: { [stateId]: input.moods ?? botPetMotionMoods(stateId) },
                 });
                 yield* fileSystem
                   .makeDirectory(path.join(petsDir, input.petId, "raw"), { recursive: true })
@@ -627,23 +819,6 @@ const make = Effect.gen(function* () {
                 return { stateId };
               }).pipe(Effect.uninterruptible),
             );
-          }),
-        (stagingDir) =>
-          Effect.gen(function* () {
-            // The model is shown the pet as it is drawn now, on the magenta it is asked to draw on.
-            const source =
-              referenceSheet ??
-              (current.found?.kind === "custom"
-                ? path.join(current.found.directory, current.found.record.sheet)
-                : null);
-            if (source === null) return;
-            const sheet = yield* readPng(source).pipe(
-              Effect.catchTags({
-                PetSheetInvalidError: (cause) =>
-                  Effect.fail(new BotPetStorageError({ operation: "read", cause })),
-              }),
-            );
-            yield* writePng(path.join(stagingDir, "reference.png"), onMagenta(sheet));
           }),
       );
     },
@@ -685,21 +860,6 @@ const make = Effect.gen(function* () {
     );
   }, provide);
 
-  const remove = Effect.fn("BotPets.delete")(function* (input: BotPetDeleteInput) {
-    yield* petFiles.withPermits(1)(
-      Effect.gen(function* () {
-        if ((yield* readRecord(input.petId)) === null) {
-          return yield* new BotPetNotFoundError({ petId: input.petId });
-        }
-        // Moved aside first, so the pet disappears at once even if removing its files fails.
-        const trash = path.join(stagingRoot, `delete-${yield* shortId}`);
-        yield* fileSystem.makeDirectory(stagingRoot, { recursive: true }).pipe(storage("write"));
-        yield* fileSystem.rename(path.join(petsDir, input.petId), trash).pipe(storage("delete"));
-        yield* fileSystem.remove(trash, { recursive: true }).pipe(Effect.ignore);
-      }),
-    );
-  }, provide);
-
   const cancelJobs = Effect.fn("BotPets.cancelJobs")(function* (
     match: { readonly jobId: string } | { readonly petId: BotPetId },
   ) {
@@ -717,11 +877,29 @@ const make = Effect.gen(function* () {
     return cancelled;
   });
 
+  const remove = Effect.fn("BotPets.delete")(function* (input: BotPetDeleteInput) {
+    // A drawing still on its way would fail on a pet that is gone.
+    yield* cancelJobs({ petId: input.petId }).pipe(Effect.ignore);
+    yield* petFiles.withPermits(1)(
+      Effect.gen(function* () {
+        if ((yield* readRecord(input.petId)) === null) {
+          return yield* new BotPetNotFoundError({ petId: input.petId });
+        }
+        // Moved aside first, so the pet disappears at once even if removing its files fails.
+        const trash = path.join(stagingRoot, `delete-${yield* shortId}`);
+        yield* fileSystem.makeDirectory(stagingRoot, { recursive: true }).pipe(storage("write"));
+        yield* fileSystem.rename(path.join(petsDir, input.petId), trash).pipe(storage("delete"));
+        yield* fileSystem.remove(trash, { recursive: true }).pipe(Effect.ignore);
+      }),
+    );
+  }, provide);
+
   yield* Queue.take(queue).pipe(Effect.flatten, Effect.forever, Effect.forkScoped);
 
   return BotPets.of({
     list,
     create,
+    drawMissing,
     learnMotion,
     forgetMotion,
     delete: remove,

@@ -13,7 +13,7 @@ import { botPetEnvironment } from "../../../state/botPets";
 
 const EMPTY_JOBS: ReadonlyArray<BotPetJob> = [];
 
-function useAllPetJobs(environmentId: EnvironmentId): ReadonlyArray<BotPetJob> {
+export function useAllPetJobs(environmentId: EnvironmentId): ReadonlyArray<BotPetJob> {
   return AsyncResult.getOrElse(
     useAtomValue(botPetEnvironment.jobs({ environmentId, input: {} })),
     () => EMPTY_JOBS,

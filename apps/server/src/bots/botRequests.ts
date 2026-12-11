@@ -76,6 +76,30 @@ export const pendingSecretWakeNote = Effect.fn("BotService.pendingSecretWakeNote
   return `\n\nIt is waiting on a secret card, not a question: "${item.label}"${fields}. Secret cards never show in \`t3_pending_request\`. If the user's instructions or the goal allow it, fill it now with \`bot_give_secret\` (\`bot_secret_names\` lists yours); otherwise tell the user.`;
 });
 
+/** What a session's open question or approval asks, for the wake that tells the bot about it. */
+export const pendingRequestText = Effect.fn("BotService.pendingRequestText")(function* (
+  threads: ThreadManagementService.ThreadManagementService["Service"],
+  shell: Pick<OrchestrationV2ThreadShell, "id" | "pendingRuntimeRequest">,
+) {
+  const pending = shell.pendingRuntimeRequest;
+  if (pending === null || pending.userOnly === true) return undefined;
+  const records = yield* threads
+    .getThreadRecords(shell.id, ["turnItems"], {
+      turnItemTypes: ["approval_request", "user_input_request"],
+      messageRoles: [],
+    })
+    .pipe(Effect.orElseSucceed(() => null));
+  const item = records?.turnItems.find(
+    (candidate) =>
+      (candidate.type === "approval_request" || candidate.type === "user_input_request") &&
+      candidate.requestId === pending.id,
+  );
+  if (item?.type === "approval_request") return item.prompt ?? item.title ?? undefined;
+  if (item?.type === "user_input_request")
+    return item.questions.map((question) => question.question).join(" / ");
+  return undefined;
+});
+
 export function makeBotRequests(services: {
   readonly store: BotStore.BotStore["Service"];
   readonly threads: ThreadManagementService.ThreadManagementService["Service"];

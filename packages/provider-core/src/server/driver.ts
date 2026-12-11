@@ -47,6 +47,11 @@ export type ProviderWorkspaceSnapshot = ServerProvider &
 export interface ProviderImageGeneration {
   /** Fails when the instance's settings turn image generation off. */
   readonly checkAvailable: Effect.Effect<void, ImageGenerationUnavailableError>;
+  /** The model slug and reasoning effort a run uses. No model means the provider's own default. */
+  readonly runSettings: Effect.Effect<{
+    readonly model: string | undefined;
+    readonly reasoningEffort: string;
+  }>;
   /** Generates one image from `prompt` and the attached reference images, and returns its PNG. */
   readonly generate: (input: {
     readonly prompt: string;

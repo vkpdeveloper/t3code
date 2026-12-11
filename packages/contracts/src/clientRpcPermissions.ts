@@ -109,6 +109,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsMemoryUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsStartMaker]: AuthOrchestrationOperateScope,
+  // A reaction can wake the bot, which runs a turn in its thread.
+  [WS_METHODS.botsReactToMessage]: AuthOrchestrationOperateScope,
   // A press in a bot's page starts a run in its thread; removing the page deletes files.
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
@@ -137,6 +139,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Generating art runs Codex on this environment's account, as a turn does.
   [BOT_PET_WS_METHODS.create]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.learnMotion]: AuthOrchestrationOperateScope,
+  [BOT_PET_WS_METHODS.drawMissing]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.forgetMotion]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.delete]: AuthOrchestrationOperateScope,
   [BOT_PET_WS_METHODS.cancelJob]: AuthOrchestrationOperateScope,

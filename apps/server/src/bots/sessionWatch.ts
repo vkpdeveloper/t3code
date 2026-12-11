@@ -1,15 +1,58 @@
 import {
   BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
+  type BotRunNotice,
+  type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  type OrchestratorMcpThreadDetail,
+  type OrchestratorMcpThreadRun,
+  type OrchestratorMcpThreadTimelineItem,
+  RUN_STOPPED_BY_USER_REASON,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+
+export type BotSessionWakeKind =
+  | "finished"
+  | "failed"
+  | "stopped"
+  | "needs-input"
+  | "set-aside"
+  | "user-message"
+  | "lost-contact";
 
 export interface BotSessionWake {
-  readonly kind: "finished" | "failed" | "needs-input";
+  readonly kind: BotSessionWakeKind;
   /** Names the transition, so one finished run or one open request wakes the bot once. */
   readonly key: string;
-  /** The run status or request kind, for the wake's text. */
+  /** The run status, the request kind, how the user set it aside, or why contact was lost. */
   readonly detail: string;
+  /** A run that started after this one ended: sent by the user, by an agent, or unknown. */
+  readonly nextRun?: "user" | "agent" | "run";
+  /** Its latest reply, what it asks, or what the user wrote. */
+  readonly excerpt?: string;
 }
+
+/** A watched session as a wake names it; `machine` and `environmentId` for one on a linked machine. */
+export interface WakeSession {
+  readonly threadId: string;
+  readonly title: string;
+  readonly machine?: string | undefined;
+  readonly environmentId?: string | undefined;
+}
+
+const EXCERPT_MAX_LENGTH = 400;
+const RECENT_WAKE_KEYS = 16;
+
+const excerpt = (text: string) => {
+  const flat = text.trim().replaceAll(/\s+/g, " ");
+  return flat.length > EXCERPT_MAX_LENGTH ? `${flat.slice(0, EXCERPT_MAX_LENGTH - 1)}…` : flat;
+};
+
+/** Wakes that ask the bot to look at the work; the rest are notes it usually stays quiet on. */
+export const isActionableWake = (wake: BotSessionWake) =>
+  wake.kind === "finished" ||
+  wake.kind === "failed" ||
+  wake.kind === "stopped" ||
+  wake.kind === "needs-input";
 
 /** What a watched thread asks of the bot now, or null while it works or rests. */
 export function botSessionWake(
@@ -38,10 +81,233 @@ export function botSessionWake(
   }
 }
 
-export const shouldWakeBot = (
-  wake: BotSessionWake | null,
-  lastWakeKey: string | null,
-): wake is BotSessionWake => wake !== null && wake.key !== lastWakeKey;
+type AsideShell = Pick<
+  OrchestrationV2ThreadShell,
+  "archivedAt" | "settledOverride" | "settledAt" | "snoozedUntil" | "snoozedAt"
+>;
+
+/** The user archiving, snoozing or settling the session, keyed by when, so each time wakes once. */
+export function setAsideWake(shell: AsideShell): BotSessionWake | null {
+  const aside = (detail: string, at: DateTime.Utc) => ({
+    kind: "set-aside" as const,
+    key: `aside:${detail}:${DateTime.formatIso(at)}`,
+    detail,
+  });
+  if (shell.archivedAt !== null) return aside("archived", shell.archivedAt);
+  const snoozedAt = shell.snoozedAt ?? shell.snoozedUntil;
+  if (shell.snoozedUntil != null && snoozedAt != null) return aside("snoozed", snoozedAt);
+  if (shell.settledOverride === "settled" && shell.settledAt !== null)
+    return aside("settled", shell.settledAt);
+  return null;
+}
+
+type WakeShell = Pick<
+  OrchestrationV2ThreadShell,
+  | "status"
+  | "activeRunId"
+  | "latestRunId"
+  | "pendingRuntimeRequest"
+  | "latestVisibleMessage"
+  | "latestUserAuthoredMessageAt"
+>;
+
+const latestReply = (shell: Pick<WakeShell, "latestVisibleMessage">) =>
+  shell.latestVisibleMessage?.role === "assistant" && shell.latestVisibleMessage.text.trim() !== ""
+    ? { excerpt: excerpt(shell.latestVisibleMessage.text) }
+    : {};
+
+/** Every wake the session shows now: how the user set it aside, an open request, its last run. */
+export function botSessionWakes(shell: WakeShell & AsideShell): ReadonlyArray<BotSessionWake> {
+  const aside = setAsideWake(shell);
+  const wake = botSessionWake(shell);
+  const current = wake?.kind === "finished" ? { ...wake, ...latestReply(shell) } : wake;
+  return [aside, current].filter((candidate) => candidate !== null);
+}
+
+/** Who asked for a stop, from its interrupt request: a Stop without a reason is the user's. */
+export const runStopper = (reason: string): "user" | "agent" =>
+  reason === RUN_STOPPED_BY_USER_REASON ? "user" : "agent";
+
+/**
+ * A run reaching its end, read from the run's own event: a run the user follows up at once still
+ * wakes the bot, though the thread is busy again by the time it looks. A stop an agent asked for
+ * (the bot itself, or one coordinating the session) wakes nobody.
+ */
+export function runEndWake(
+  run: Pick<OrchestrationV2Run, "id" | "status" | "startedAt">,
+  shell: WakeShell,
+  stoppedBy: "user" | "agent" | undefined,
+): BotSessionWake | null {
+  const key = `run:${run.id}`;
+  let ended: Pick<BotSessionWake, "kind" | "detail">;
+  switch (run.status) {
+    case "completed":
+      ended = { kind: "finished", detail: run.status };
+      break;
+    case "failed":
+      ended = { kind: "failed", detail: run.status };
+      break;
+    case "interrupted":
+      if (stoppedBy === "agent") return null;
+      ended = { kind: stoppedBy === "user" ? "stopped" : "failed", detail: run.status };
+      break;
+    case "cancelled":
+      // A queued run removed before it started never ran.
+      if (run.startedAt === null) return null;
+      ended = { kind: "failed", detail: run.status };
+      break;
+    default:
+      return null;
+  }
+  if (shell.latestRunId === null || shell.latestRunId === run.id) {
+    return { ...ended, key, ...(ended.kind === "finished" ? latestReply(shell) : {}) };
+  }
+  const userAfter =
+    run.startedAt !== null &&
+    shell.latestUserAuthoredMessageAt != null &&
+    DateTime.isGreaterThan(shell.latestUserAuthoredMessageAt, run.startedAt);
+  return { ...ended, key, nextRun: userAfter ? "user" : "agent" };
+}
+
+/** The user writing in a session the bot has been following up, so it knows they took over. */
+export const userMessageWake = (messageId: string, text: string): BotSessionWake => ({
+  kind: "user-message",
+  key: `user:${messageId}`,
+  detail: "",
+  excerpt: excerpt(text),
+});
+
+/** Marks the bot's own follow-up in a session it watches; only a user message after one wakes it. */
+export const botSentKey = (messageId: string) => `sent:${messageId}`;
+
+export const lostContactWake = (environmentId: string, reason: string, at: string) => ({
+  kind: "lost-contact" as const,
+  key: `lost:${environmentId}:${at}`,
+  detail: reason,
+});
+
+/**
+ * The transitions in `candidates` not yet woken for, given the keys a watch remembers. A user
+ * message counts only once the bot has followed up since the last one, so a user working in the
+ * session by hand does not wake the bot for every message.
+ */
+export function freshWakes(
+  candidates: ReadonlyArray<BotSessionWake>,
+  recentKeys: ReadonlyArray<string>,
+): ReadonlyArray<BotSessionWake> {
+  const seen = new Set(recentKeys);
+  const lastSent = recentKeys.findLastIndex((key) => key.startsWith("sent:"));
+  const lastUser = recentKeys.findLastIndex((key) => key.startsWith("user:"));
+  const fresh: Array<BotSessionWake> = [];
+  for (const wake of candidates) {
+    if (seen.has(wake.key)) continue;
+    seen.add(wake.key);
+    if (wake.kind === "user-message" && lastSent <= lastUser) continue;
+    fresh.push(wake);
+  }
+  return fresh;
+}
+
+/** The keys a watch keeps after a check; ones seen again move to the end so they never age out. */
+export function rememberWakeKeys(
+  recentKeys: ReadonlyArray<string>,
+  keys: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const added = new Set(keys);
+  return [...recentKeys.filter((key) => !added.has(key)), ...added].slice(-RECENT_WAKE_KEYS);
+}
+
+const TERMINAL_RUN_KINDS: Partial<Record<string, BotSessionWakeKind>> = {
+  completed: "finished",
+  failed: "failed",
+  interrupted: "failed",
+  cancelled: "failed",
+};
+
+/**
+ * The wakes a session on a linked machine shows when read over the link. Its last few runs each
+ * wake once, so a run the user follows up between two reads is not missed.
+ */
+export function remoteSessionWakes(read: {
+  readonly thread: Pick<
+    OrchestratorMcpThreadDetail,
+    | "activeRunId"
+    | "latestRunId"
+    | "archived"
+    | "snoozed"
+    | "snoozedUntil"
+    | "settled"
+    | "settledAt"
+    | "pendingRequestCount"
+  >;
+  readonly recentRuns: ReadonlyArray<
+    Pick<OrchestratorMcpThreadRun, "runId" | "status" | "startedAt">
+  >;
+  readonly items: ReadonlyArray<Pick<OrchestratorMcpThreadTimelineItem, "type" | "text">>;
+}): ReadonlyArray<BotSessionWake> {
+  const { thread } = read;
+  const wakes: Array<BotSessionWake> = [];
+  if (thread.archived) wakes.push({ kind: "set-aside", key: "aside:archived", detail: "archived" });
+  else if (thread.snoozed)
+    wakes.push({
+      kind: "set-aside",
+      key: `aside:snoozed:${thread.snoozedUntil ?? ""}`,
+      detail: "snoozed",
+    });
+  else if (thread.settled)
+    wakes.push({
+      kind: "set-aside",
+      key: `aside:settled:${thread.settledAt ?? ""}`,
+      detail: "settled",
+    });
+  // Newest first; oldest wakes first.
+  const runs = read.recentRuns.slice(0, 3).toReversed();
+  const reply = read.items.findLast((item) => item.type === "assistant_message")?.text;
+  runs.forEach((run, index) => {
+    const kind = TERMINAL_RUN_KINDS[run.status];
+    if (kind === undefined || (run.status === "cancelled" && run.startedAt === null)) return;
+    const newest = index === runs.length - 1 && thread.activeRunId === null;
+    wakes.push({
+      kind,
+      key: `run:${run.runId}`,
+      detail: run.status,
+      ...(newest ? {} : { nextRun: "run" as const }),
+      ...(newest && kind === "finished" && reply != null && reply.trim() !== ""
+        ? { excerpt: excerpt(reply) }
+        : {}),
+    });
+  });
+  if (thread.pendingRequestCount > 0)
+    wakes.push({
+      kind: "needs-input",
+      key: `pending:${thread.activeRunId ?? thread.latestRunId ?? "none"}`,
+      detail: "request",
+    });
+  return wakes;
+}
+
+/**
+ * What a wake's run means to the user if the bot speaks up: a session it may not answer for, or
+ * the last follow-up of the day. Other runs are judged by what the bot does.
+ */
+export function sessionWakeNotice(input: {
+  readonly wakes: ReadonlyArray<BotSessionWake>;
+  readonly threadId: OrchestrationV2ThreadShell["id"];
+  readonly title: string;
+  readonly limitReached: boolean;
+}): BotRunNotice | undefined {
+  const { threadId, title } = input;
+  if (input.limitReached) return { _tag: "follow_up_limit", threadId, title };
+  const waiting = input.wakes.find((wake) => wake.kind === "needs-input");
+  if (waiting === undefined) return undefined;
+  const request =
+    waiting.detail === "user_input"
+      ? "question"
+      : waiting.detail === "user_only"
+        ? "card"
+        : "approval";
+  return { _tag: "needs_you", threadId, title, request };
+}
 
 const FOLLOW_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -75,49 +341,149 @@ export function goalWakeStep(
   };
 }
 
-/** The prompt a wake puts in the bot's thread. */
+const THEN_TEXT = {
+  user: " The user sent a new message after it, so it is running again.",
+  agent: " A new run started after it from an agent's message, perhaps yours.",
+  run: " A new run started after it.",
+} as const;
+
+const quoted = (label: string, text: string | undefined) =>
+  text === undefined ? "" : ` ${label}: "${text}"`;
+
+/** One transition, as a clause after the session's name. */
+function describeWake(wake: BotSessionWake): string {
+  const then = wake.nextRun === undefined ? "" : THEN_TEXT[wake.nextRun];
+  switch (wake.kind) {
+    case "finished":
+      return `finished.${then}${quoted("Its last reply", wake.excerpt)}`;
+    case "failed":
+      return `ended as ${wake.detail}.${then}`;
+    case "stopped":
+      return `was stopped by the user.${then}`;
+    case "needs-input": {
+      const what =
+        wake.detail === "user_input"
+          ? "is waiting for an answer to a question."
+          : wake.detail === "user_only"
+            ? "is waiting on a card for the user, such as a secret."
+            : wake.detail === "request"
+              ? "is waiting for an answer or an approval."
+              : "is waiting for an approval.";
+      return `${what}${quoted("It asks", wake.excerpt)}`;
+    }
+    case "set-aside":
+      return `was ${wake.detail} by the user.`;
+    case "user-message":
+      return `got a message from the user, who may be taking over from you.${quoted("They wrote", wake.excerpt)}`;
+    case "lost-contact":
+      return `can no longer be followed: its machine stopped answering (${wake.detail}). You will be woken again once it is back.`;
+  }
+}
+
+const describeSession = (session: WakeSession) =>
+  session.machine === undefined
+    ? `The session "${session.title}" (thread ${session.threadId})`
+    : `The session "${session.title}" on ${session.machine} (thread ${session.threadId}, environmentId ${session.environmentId ?? ""})`;
+
+const describeWakes = (session: WakeSession, wakes: ReadonlyArray<BotSessionWake>) => {
+  const subject = describeSession(session);
+  const [only] = wakes;
+  if (wakes.length === 1 && only !== undefined) return `${subject} ${describeWake(only)}`;
+  return `${subject}:\n${wakes.map((wake) => `- It ${describeWake(wake)}`).join("\n")}`;
+};
+
+const QUIET = "call `bot_stay_quiet` and end the turn";
+
+/** What to do about the quiet notes among the wakes, when nothing in them needs a look. */
+const quietNext = (wakes: ReadonlyArray<BotSessionWake>) => {
+  if (wakes.some((wake) => wake.kind === "set-aside"))
+    return `The user set it aside: stop watching it with \`bot_watch_thread\` (\`watch: false\`) unless your instructions say to keep watching, then ${QUIET}.`;
+  if (wakes.some((wake) => wake.kind === "user-message"))
+    return `Do not follow up on top of them. Unless what they wrote changes what your instructions ask of you, ${QUIET}.`;
+  return `Tell the user only if they are waiting on it; otherwise ${QUIET}.`;
+};
+
+/** The prompt a wake for one watched session puts in the bot's thread. */
 export function botSessionWakeText(input: {
-  readonly wake: BotSessionWake;
-  readonly title: string;
-  readonly threadId: string;
+  readonly session: WakeSession;
+  readonly wakes: ReadonlyArray<BotSessionWake>;
   readonly goal: string | null;
   readonly limitReached?: boolean;
 }): string {
-  const subject = `The session "${input.title}" (thread ${input.threadId})`;
-  const what =
-    input.wake.kind === "finished"
-      ? "finished."
-      : input.wake.kind === "failed"
-        ? `ended as ${input.wake.detail}.`
-        : input.wake.detail === "user_input"
-          ? "is waiting for an answer to a question."
-          : input.wake.detail === "user_only"
-            ? "is waiting on a card for the user, such as a secret."
-            : "is waiting for an approval.";
-  const answer =
-    "Answer it with `bot_answer_request`, or `bot_give_secret` for a secret, only if your instructions from the user allow it; otherwise tell the user what it needs.";
+  const { session, wakes } = input;
+  const what = describeWakes(session, wakes);
+  const remote = session.machine !== undefined;
+  const read = remote
+    ? `Read it with \`t3_thread_read\` (\`environmentId\` ${session.environmentId ?? ""})`
+    : "Read it with `t3_thread_read`";
+  const answer = remote
+    ? "You cannot answer a session on another machine: tell the user what it needs."
+    : "Answer it with `bot_answer_request`, or `bot_give_secret` for a secret, only if your instructions from the user allow it; otherwise tell the user what it needs.";
+  const actionable = wakes.filter(isActionableWake);
+  const userStepped = wakes.some((wake) => wake.kind === "stopped" || wake.kind === "user-message");
+  const waiting = actionable.some((wake) => wake.kind === "needs-input");
+  if (actionable.length === 0) return `${what} ${quietNext(wakes)}`;
   if (input.goal === null) {
-    const next =
-      input.wake.kind === "needs-input"
-        ? `Read it with \`t3_thread_read\`. ${answer}`
-        : "Read it with `t3_thread_read`, then tell the user the outcome or follow up with `t3_thread_send`.";
-    return `${subject} ${what} ${next}`;
+    const next = waiting
+      ? `${read}. ${answer}`
+      : userStepped
+        ? `The user stepped in: do not restart or follow it up unless they asked you to. Tell them only what they would want to know; otherwise ${QUIET}.`
+        : `${read} and act on it as your instructions ask: tell the user the outcome, or follow up with \`t3_thread_send\`. If nothing in it is worth their attention, ${QUIET}.`;
+    return `${what} ${next}`;
   }
   const goal = `Its goal:\n${input.goal}`;
   if (input.limitReached === true) {
-    return `${subject} ${what} You have followed it up ${BOT_WATCH_DAILY_FOLLOW_UP_LIMIT} times today, the daily limit, so you will not be woken for it again today. Do not follow up. Read where it stands with \`t3_thread_read\` and tell the user briefly.\n\n${goal}`;
+    return `${what} You have followed it up ${BOT_WATCH_DAILY_FOLLOW_UP_LIMIT} times today, the daily limit, so you will not be woken for it again today. Do not follow up. ${read} to see where it stands and tell the user briefly.\n\n${goal}`;
   }
-  const quiet = "then call `bot_stay_quiet` and end the turn";
-  const next =
-    input.wake.kind === "needs-input"
-      ? `Read it with \`t3_thread_read\`. ${answer} If you answer it, ${quiet}.`
+  const quietAfter = `then ${QUIET}`;
+  const failed = actionable.at(-1)?.kind === "failed";
+  const next = waiting
+    ? `${read}. ${answer} If you answer it, ${quietAfter}.`
+    : userStepped
+      ? `The user stepped in: do not follow up on top of them. Tell them briefly where it stands against the goal only if that helps; otherwise ${QUIET}.`
       : [
-          "Read the latest result with `t3_thread_read` and decide whether the goal is met.",
-          input.wake.kind === "failed"
-            ? `If the run before it did not also fail, send one follow-up with \`t3_thread_send\` to retry or work around it, ${quiet}; if it did, tell the user what went wrong.`
-            : `If not, send one concrete follow-up with \`t3_thread_send\` (what is still short and what to do next), ${quiet}.`,
+          `${read} and decide whether the goal is met.`,
+          failed
+            ? `If the run before it did not also fail, send one follow-up with \`t3_thread_send\` to retry or work around it, ${quietAfter}; if it did, tell the user what went wrong.`
+            : `If not, send one concrete follow-up with \`t3_thread_send\` (what is still short and what to do next), ${quietAfter}.`,
           "If it is met, tell the user briefly what was done and stop watching with `bot_watch_thread` (`watch: false`), unless the goal says to keep watching.",
           "If it needs something only the user can give, tell them plainly.",
         ].join(" ");
-  return `${subject} ${what} ${next}\n\n${goal}`;
+  return `${what} ${next}\n\n${goal}`;
+}
+
+/** Sessions with new transitions while a bot watches all of them, waiting to wake it together. */
+export interface WatchAllEntry {
+  readonly session: WakeSession;
+  readonly wakes: ReadonlyArray<BotSessionWake>;
+}
+
+/** Adds a session's transitions to a pending batch: one entry per session, each transition once. */
+export function addToWatchAllBatch(
+  batch: ReadonlyArray<WatchAllEntry>,
+  entry: WatchAllEntry,
+): ReadonlyArray<WatchAllEntry> {
+  const existing = batch.find((candidate) => candidate.session.threadId === entry.session.threadId);
+  if (existing === undefined) return [...batch, entry];
+  const keys = new Set(existing.wakes.map((wake) => wake.key));
+  const merged = {
+    session: entry.session,
+    wakes: [...existing.wakes, ...entry.wakes.filter((wake) => !keys.has(wake.key))],
+  };
+  return batch.map((candidate) => (candidate === existing ? merged : candidate));
+}
+
+const WATCH_ALL_LISTED = 12;
+
+/** The prompt one batched wake for every session on the machine puts in the bot's thread. */
+export function watchAllWakeText(batch: ReadonlyArray<WatchAllEntry>): string {
+  const listed = batch.slice(0, WATCH_ALL_LISTED);
+  const more = batch.length - listed.length;
+  return [
+    "You watch every session on this machine, and these changed:",
+    ...listed.map((entry) => describeWakes(entry.session, entry.wakes)),
+    ...(more > 0 ? [`And ${more} more.`] : []),
+    "",
+    `Act on them as your instructions ask: read one with \`t3_thread_read\` when it matters, follow up with \`t3_thread_send\`, or tell the user what needs them. To answer a request, watch that session with \`bot_watch_thread\` first, and only if your instructions allow it. If none of it is worth the user's attention, ${QUIET}.`,
+  ].join("\n");
 }

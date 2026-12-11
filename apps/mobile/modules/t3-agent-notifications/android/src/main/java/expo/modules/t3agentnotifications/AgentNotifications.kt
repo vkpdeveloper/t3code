@@ -219,7 +219,8 @@ object AgentNotifications {
       // Android drops posts to a blocked channel, so that alert shows nothing.
       return when (channel) {
         null -> false
-        Bots.CHANNEL -> Bots.channelEnabled(context)
+        Bots.CHANNEL -> Bots.channelEnabled(context, Bots.CHANNEL)
+        Bots.NEEDS_YOU_CHANNEL -> Bots.channelEnabled(context, Bots.NEEDS_YOU_CHANNEL)
         else -> Build.VERSION.SDK_INT < 26 ||
           manager(context).getNotificationChannel(channel)?.importance !=
           NotificationManager.IMPORTANCE_NONE
@@ -235,13 +236,15 @@ object AgentNotifications {
     data: Map<String, String>,
     alertId: String
   ): String? {
-    // A bot's thread is its conversation, posted under its name and pet on its own channel.
+    // A bot's thread is its conversation, posted under its name and pet on its own channels.
+    // The group names the bot's thread even when the alert leads to a session it watches.
     val bot = data["alert_group"]?.takeIf { it.isNotBlank() }
-      ?.let { Bots.forPath(context, data["alert_path"]) }
+      ?.let { Bots.forGroup(context, it) ?: Bots.forPath(context, data["alert_path"]) }
     if (bot != null) {
       val at = data["updated_at"]?.toLongOrNull() ?: System.currentTimeMillis()
       val body = data["alert_body"].orEmpty().take(608)
-      return if (Bots.postAlert(context, bot, body, at)) Bots.CHANNEL else null
+      val path = data["alert_path"]?.takeIf { it.startsWith("/threads/") } ?: bot.path
+      return Bots.postAlert(context, bot, body, at, path)
     }
     val title = data["alert_title"].orEmpty().take(120)
     // Grouped alerts list up to five 120-character thread titles.

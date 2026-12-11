@@ -23,8 +23,8 @@ import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petRegistry";
 
 /**
- * Hands a thread to a bot on its machine, with an optional goal it follows the thread up toward.
- * With `botId`, edits the goal of that bot's watch instead.
+ * Hands a thread to a bot, with an optional goal it follows the thread up toward. A bot on
+ * another machine watches it over that machine's link. With `botId`, edits that watch's goal.
  */
 export function BotWatchDialog({
   threadRef,
@@ -38,10 +38,7 @@ export function BotWatchDialog({
   const gt = useGT();
   const m = useMessages();
   const id = useId();
-  const local = useEnvironmentBots().filter(
-    (entry) =>
-      entry.environmentId === threadRef.environmentId && entry.bot.threadId !== threadRef.threadId,
-  );
+  const local = useEnvironmentBots().filter((entry) => entry.bot.threadId !== threadRef.threadId);
   const editing = botId === undefined ? undefined : local.find((entry) => entry.bot.id === botId);
   const [picked, setPicked] = useState<Bot["id"] | null>(null);
   const chosen =
@@ -55,7 +52,9 @@ export function BotWatchDialog({
   const [saving, setSaving] = useState(false);
   const watch = useAtomCommand(serverEnvironment.watchBotThread);
   const canWatch = useAtomValue(
-    serverEnvironment.watchBotThread.permissionAtom(threadRef.environmentId),
+    serverEnvironment.watchBotThread.permissionAtom(
+      chosen?.environmentId ?? threadRef.environmentId,
+    ),
   );
 
   const submit = async () => {
@@ -63,10 +62,13 @@ export function BotWatchDialog({
     setSaving(true);
     const trimmed = goal.trim();
     const result = await watch({
-      environmentId: threadRef.environmentId,
+      environmentId: chosen.environmentId,
       input: {
         botId: chosen.bot.id,
         threadId: threadRef.threadId,
+        ...(chosen.environmentId === threadRef.environmentId
+          ? {}
+          : { environmentId: threadRef.environmentId }),
         watching: true,
         goal: trimmed === "" ? null : trimmed,
       },
@@ -94,7 +96,7 @@ export function BotWatchDialog({
         <DialogPanel>
           {chosen === undefined ? (
             <p className="text-sm text-muted-foreground">
-              <T>No bots on this machine.</T>
+              <T>No bots yet.</T>
             </p>
           ) : (
             <div className="space-y-4">

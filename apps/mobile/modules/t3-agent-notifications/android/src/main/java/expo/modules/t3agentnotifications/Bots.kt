@@ -36,7 +36,10 @@ internal data class BotEntry(
 
 /** Copy comes from JS so it follows the app language; English until the app first publishes. */
 internal class BotCopy(json: JSONObject?) {
-  val channelName = json.text("channelName", "Bots")
+  val channelName = json.text("channelName", "Bot updates")
+  val needsYouChannelName = json.text("needsYouChannelName", "Bot needs you")
+  val open = json.text("open", "Open")
+  val mute = json.text("mute", "Mute")
   val you = json.text("you", "You")
   val reply = json.text("reply", "Reply")
   val notSent = json.text("notSent", "Not sent yet")
@@ -57,7 +60,14 @@ class BotReplyReceiver : BroadcastReceiver() {
   }
 }
 
-/** Runs the JS task that queues replies to send, starting JS if the app was killed. */
+class BotMuteReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val path = intent.data?.path ?: return
+    Bots.receiveMute(context, path)
+  }
+}
+
+/** Runs the JS task that queues replies and mutes to send, starting JS if the app was killed. */
 class BotReplyTaskService : HeadlessJsTaskService() {
   override fun getTaskConfig(intent: Intent?): HeadlessJsTaskConfig? =
     HeadlessJsTaskConfig(Bots.REPLY_TASK, Arguments.createMap(), 60_000, true)
@@ -68,8 +78,13 @@ class BotReplyTaskService : HeadlessJsTaskService() {
  * while JS is not running. Each bot's pet is a still frame cropped once into app storage.
  */
 object Bots {
+  /** What the bot says. Made at default importance; a channel an older build made keeps its own. */
   const val CHANNEL = "bots"
+  /** A request in its chat, or a session it watches that waits on the user. */
+  const val NEEDS_YOU_CHANNEL = "bots-needs-you"
   internal const val TAG = "t3-bot:"
+  // Starts with TAG, so signing out clears these with the conversations.
+  private const val NEEDS_YOU_TAG = "t3-bot:needs:"
   internal const val REPLY_KEY = "t3-bot-reply"
   // Registered in JS by androidBots.ts.
   internal const val REPLY_TASK = "T3BotReply"
@@ -122,6 +137,13 @@ object Bots {
   internal fun forPath(context: Context, path: String?): BotEntry? =
     path?.let { entries(context).firstOrNull { bot -> bot.path == it } }
 
+  /** The bot whose thread an alert's group names, as `["<environmentId>", "<threadId>"]`. */
+  internal fun forGroup(context: Context, group: String?): BotEntry? {
+    val ids = group?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return null
+    if (ids.length() != 2) return null
+    return forPath(context, "/threads/${Uri.encode(ids.optString(0))}/${Uri.encode(ids.optString(1))}")
+  }
+
   internal fun copy(context: Context) = BotCopy(
     runCatching { prefs(context).getString("copy", null)?.let(::JSONObject) }.getOrNull()
   )
@@ -172,44 +194,90 @@ object Bots {
 
   private fun channel(context: Context) {
     if (Build.VERSION.SDK_INT >= 26) {
-      val name = copy(context).channelName
-      val channel = NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH)
-      manager(context).createNotificationChannel(channel)
+      val copy = copy(context)
+      manager(context).createNotificationChannels(
+        listOf(
+          NotificationChannel(CHANNEL, copy.channelName, NotificationManager.IMPORTANCE_DEFAULT),
+          NotificationChannel(
+            NEEDS_YOU_CHANNEL,
+            copy.needsYouChannelName,
+            NotificationManager.IMPORTANCE_HIGH
+          ),
+        )
+      )
     }
   }
 
   /** Android drops posts to a blocked channel. */
-  internal fun channelEnabled(context: Context) =
+  internal fun channelEnabled(context: Context, channel: String) =
     Build.VERSION.SDK_INT < 26 ||
-      manager(context).getNotificationChannel(CHANNEL)?.importance !=
+      manager(context).getNotificationChannel(channel)?.importance !=
       NotificationManager.IMPORTANCE_NONE
 
   /**
-   * Alert bodies read "<status>: <text>". A bot's reply is its message; a request shows what
-   * the bot needs from the user, which a mute never silences.
+   * Alert bodies read "<status>: <text>". What the bot said, or why its run matters, is the
+   * message; a request in its chat shows what it needs, which a mute never silences.
    */
   internal fun message(body: String): Pair<String, Boolean> {
     val phase = ActivityPhase.forStatus(body.substringBefore(": ", ""))
     return when {
-      phase == ActivityPhase.COMPLETED -> body.substringAfter(": ") to false
+      phase == ActivityPhase.COMPLETED || phase == ActivityPhase.FAILED ->
+        body.substringAfter(": ") to false
       phase != null -> phase.heading to phase.needsUser
       else -> body to false
     }
   }
 
-  /** Adds an alert to the bot's conversation. Returns false when a mute keeps it off the phone. */
+  /**
+   * Posts a bot's alert and returns its channel, or null when a mute keeps it off the phone.
+   * `path` is where the alert leads: the bot's thread, or a session it watches that needs the
+   * user, which the server links instead.
+   */
   @Synchronized
-  internal fun postAlert(context: Context, bot: BotEntry, body: String, at: Long): Boolean {
+  internal fun postAlert(
+    context: Context,
+    bot: BotEntry,
+    body: String,
+    at: Long,
+    path: String
+  ): String? {
     val (text, needsUser) = message(body)
-    val shown = needsUser || !bot.muted
-    if (shown) {
-      channel(context)
-      val style = conversation(context, bot)
-      style.addMessage(text, at, botPerson(bot, still(context, bot.petKey)))
-      post(context, bot, style, null, true)
-      if (!needsUser) addUnread(context, bot.path)
+    val needsYou = needsUser || path != bot.path
+    if (!needsYou && bot.muted) return null
+    channel(context)
+    if (needsYou) {
+      postNeedsYou(context, bot, text, at, path)
+      return NEEDS_YOU_CHANNEL
     }
-    return shown
+    val style = conversation(context, bot)
+    style.addMessage(text, at, botPerson(bot, still(context, bot.petKey)))
+    post(context, bot, style, null, true)
+    addUnread(context, bot.path)
+    return CHANNEL
+  }
+
+  /** One notification per waiting thread, so answering one leaves the others. */
+  private fun postNeedsYou(context: Context, bot: BotEntry, text: String, at: Long, path: String) {
+    val pet = still(context, bot.petKey)
+    val style = NotificationCompat.MessagingStyle(
+      Person.Builder().setName(copy(context).you).setKey("t3-you").build()
+    ).addMessage(text, at, botPerson(bot, pet))
+    val open = openApp(context, scheme(context), path)
+    val builder = NotificationCompat.Builder(context, NEEDS_YOU_CHANNEL)
+      .setSmallIcon(R.drawable.agent_activity_mark)
+      .setStyle(style)
+      .setContentTitle(bot.name)
+      .setContentText(text)
+      .setLargeIcon(pet)
+      .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setGroup(tag(bot.path))
+      .setAutoCancel(true)
+      .setDefaults(Notification.DEFAULT_ALL)
+      .setContentIntent(open)
+    if (open != null) builder.addAction(0, copy(context).open, open)
+    manager(context).notify("$NEEDS_YOU_TAG$path", 0, builder.build())
   }
 
   private fun conversation(context: Context, bot: BotEntry): NotificationCompat.MessagingStyle {
@@ -248,9 +316,14 @@ object Bots {
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setGroup(tag(bot.path))
       .setAutoCancel(true)
       .setContentIntent(openApp(context, scheme(context), bot.path))
       .addAction(replyAction(context, bot.path))
+    val copy = copy(context)
+    openApp(context, scheme(context), bot.path)?.let { builder.addAction(0, copy.open, it) }
+    // A mute is the way out of a chatty bot, so it sits on its messages, not on what needs the user.
+    builder.addAction(0, copy.mute, muteAction(context, bot.path))
     if (alert) builder.setDefaults(Notification.DEFAULT_ALL) else builder.setSilent(true)
     manager(context).notify(tag(bot.path), 0, builder.build())
   }
@@ -273,6 +346,60 @@ object Bots {
       .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
       .setShowsUserInterface(false)
       .build()
+  }
+
+  private fun muteAction(context: Context, path: String): PendingIntent {
+    val intent = Intent(context, BotMuteReceiver::class.java)
+      .setData(Uri.Builder().scheme("t3-bot-mute").path(path).build())
+    return PendingIntent.getBroadcast(
+      context,
+      path.hashCode(),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+  }
+
+  /**
+   * Mutes the bot here at once and keeps the mute until JS has told the server, which owns it.
+   * Its conversation goes away; what needs the user still notifies.
+   */
+  @Synchronized
+  internal fun receiveMute(context: Context, path: String) {
+    manager(context).cancel(tag(path), 0)
+    val ids = ids(path) ?: return
+    val array = storedBots(context)
+    if (array != null) {
+      for (index in 0 until array.length()) {
+        val bot = array.optJSONObject(index)
+        if (bot?.optString("path") == path) bot.put("muted", true)
+      }
+      prefs(context).edit().putString("bots", array.toString()).apply()
+    }
+    val mute = JSONObject()
+      .put("id", UUID.randomUUID().toString())
+      .put("environmentId", ids.first)
+      .put("threadId", ids.second)
+    prefs(context).edit().putString("mutes", pendingMutes(context).put(mute).toString()).apply()
+    startReplyTask(context)
+  }
+
+  private fun pendingMutes(context: Context) =
+    runCatching { JSONArray(prefs(context).getString("mutes", null) ?: "[]") }.getOrNull()
+      ?: JSONArray()
+
+  /** Mutes JS has not sent yet, oldest first. */
+  @Synchronized
+  fun pendingMutesJson(context: Context): String = pendingMutes(context).toString()
+
+  @Synchronized
+  fun muteDone(context: Context, id: String) {
+    val mutes = pendingMutes(context)
+    val kept = JSONArray()
+    for (index in 0 until mutes.length()) {
+      val mute = mutes.optJSONObject(index)
+      if (mute != null && mute.optString("id") != id) kept.put(mute)
+    }
+    prefs(context).edit().putString("mutes", kept.toString()).apply()
   }
 
   /** Opens `route` in the app the way a notification tap does. */

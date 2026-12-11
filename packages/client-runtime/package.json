@@ -76,6 +76,14 @@
       "types": "./src/bots.ts",
       "default": "./src/bots.ts"
     },
+    "./state/bot-message-reactions": {
+      "types": "./src/state/botMessageReactions.ts",
+      "default": "./src/state/botMessageReactions.ts"
+    },
+    "./botPetJobs": {
+      "types": "./src/botPetJobs.ts",
+      "default": "./src/botPetJobs.ts"
+    },
     "./locales": {
       "types": "./src/locales.ts",
       "default": "./src/locales.ts"

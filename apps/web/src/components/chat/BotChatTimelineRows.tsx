@@ -1,0 +1,217 @@
+import type { BotChatActivity } from "@t3tools/client-runtime/bots";
+import { type BotId, type EnvironmentId, type MessageId, ThreadId } from "@t3tools/contracts";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
+import { useGT, useMessages } from "gt-react";
+import { createContext, memo, use, type ReactNode } from "react";
+
+import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
+import { formatChatSeparatorTimestamp } from "../../timestampFormat";
+import { cn } from "~/lib/utils";
+import ChatMarkdown from "../ChatMarkdown";
+import { BotMessageReactButton, BotMessageReactions } from "../bots/BotMessageReactions";
+import { BotPetAvatar } from "../bots/BotPetAvatar";
+import { useBotPet } from "../bots/petRegistry";
+import { AssistantCitationSource } from "./AssistantCitationSource";
+import { MessageCopyButton } from "./MessageCopyButton";
+import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
+import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
+import { UserMessageContent } from "./TimelineUserMessageRow";
+
+/** What a bot's chat needs beside its rows. */
+export interface BotChatTimelineOptions {
+  readonly environmentId: EnvironmentId;
+  readonly botId: BotId;
+  readonly botName: string;
+  readonly petId: string;
+  /** What the bot is doing now; null while idle or while its reply streams into a bubble. */
+  readonly activity: BotChatActivity | null;
+  /** Opens the full timeline, for the work the chat leaves out. */
+  readonly onShowWork: () => void;
+}
+
+type BotChatContext = Omit<BotChatTimelineOptions, "activity">;
+
+export const BotChatCtx = createContext<BotChatContext | null>(null);
+
+/** The rows a bot's chat draws itself; the rest (published pages, apps) draw as in any thread. */
+export function isBotChatRow(
+  row: TimelineRow,
+): row is Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" }> {
+  return row.kind === "message" || row.kind === "bot-time" || row.kind === "bot-status";
+}
+
+/** Where a message's reactions go, under its bubble. */
+function BotMessageReactionsSlot(props: {
+  readonly messageId: MessageId;
+  readonly canAdd?: boolean;
+  readonly align?: "start" | "end";
+}): ReactNode {
+  const ctx = use(TimelineRowCtx);
+  if (ctx.threadRef === null) return null;
+  return (
+    <BotMessageReactions
+      threadRef={ctx.threadRef}
+      messageId={props.messageId}
+      canAdd={props.canAdd ?? true}
+      align={props.align ?? "start"}
+    />
+  );
+}
+
+export const BotChatRowContent = memo(function BotChatRowContent({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" }>;
+}) {
+  return (
+    <div
+      data-timeline-row-id={row.id}
+      data-timeline-row-kind={row.kind}
+      data-message-id={row.kind === "message" ? row.message.id : undefined}
+      data-message-role={row.kind === "message" ? row.message.role : undefined}
+    >
+      {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
+      {row.kind === "bot-status" ? <BotChatStatus activity={row.activity} /> : null}
+      {row.kind === "message" && row.message.role === "user" ? (
+        <div className={row.groupedWithNext ? "pb-1" : "pb-3"}>
+          <UserMessageContent row={row} />
+          <BotMessageReactionsSlot messageId={row.message.id} canAdd={false} align="end" />
+        </div>
+      ) : null}
+      {row.kind === "message" && row.message.role === "assistant" ? (
+        <BotReplyBubble row={row} />
+      ) : null}
+    </div>
+  );
+});
+
+function BotChatTime({ createdAt }: { readonly createdAt: string }) {
+  const ctx = use(TimelineRowCtx);
+  const m = useMessages();
+  return (
+    <p className="pt-2 pb-3 text-center text-muted-foreground text-xs tabular-nums">
+      {formatChatSeparatorTimestamp(createdAt, ctx.timestampFormat, undefined, m)}
+    </p>
+  );
+}
+
+function useActivityLabel(environmentId: EnvironmentId, activity: BotChatActivity): string {
+  const gt = useGT();
+  // A session it waits on goes by its title, which the client knows.
+  const waitedOn = useQuietThreadShell(
+    activity.kind === "waiting" && activity.name === null && activity.threadId !== null
+      ? { environmentId, threadId: ThreadId.make(activity.threadId) }
+      : null,
+  );
+  switch (activity.kind) {
+    case "exploring":
+      return gt({ context: "what a bot is doing" })`Exploring`;
+    case "building":
+      return gt({ context: "what a bot is doing" })`Building`;
+    case "running":
+      return gt({ context: "what a bot is doing" })`Running`;
+    case "browsing":
+      return gt({ context: "what a bot is doing" })`Browsing`;
+    case "thinking":
+      return gt({ context: "what a bot is doing" })`Thinking`;
+    case "waiting": {
+      const name = activity.name ?? waitedOn?.title.trim();
+      return name
+        ? gt({ context: "what a bot is doing" })`Waiting on ${{ name }}`
+        : gt({ context: "what a bot is doing" })`Waiting`;
+    }
+  }
+}
+
+/** One line while the bot works: its pet in motion and a word for what it does. */
+function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
+  const bot = use(BotChatCtx)!;
+  const gt = useGT();
+  const pet = useBotPet(bot.environmentId, bot.petId);
+  const label = useActivityLabel(bot.environmentId, activity);
+  const state =
+    activity.kind === "exploring" || activity.kind === "browsing"
+      ? "searching"
+      : activity.kind === "thinking" || activity.kind === "waiting"
+        ? "thinking"
+        : "working";
+  return (
+    <div className="pb-3">
+      <button
+        type="button"
+        onClick={bot.onShowWork}
+        aria-label={gt`${{ label }}. Show work`}
+        className="flex items-center gap-1.5 rounded-full py-0.5 pe-2 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        data-bot-chat-status=""
+      >
+        <BotPetAvatar pet={pet} state={state} size={22} />
+        <span>{label}</span>
+      </button>
+    </div>
+  );
+}
+
+/** A reply from the bot: a bubble on the left, its text streaming in as it arrives. */
+function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const ctx = use(TimelineRowCtx);
+  const bot = use(BotChatCtx)!;
+  // The list holds a streaming reply's row while only its text grows.
+  const liveText = useAssistantMessageText(
+    row.message.streaming ? ctx.threadRef : null,
+    row.projectedItem?.item.id,
+  );
+  const text = liveText ?? row.message.text;
+  if (text.trim() === "") return null;
+  return (
+    <div
+      className={cn(
+        "group/bot-reply flex min-w-0 items-end gap-1",
+        row.groupedWithNext ? "pb-1" : "pb-3",
+      )}
+    >
+      <div
+        className={cn(
+          "min-w-0 max-w-[85%] rounded-2xl bg-muted px-3 py-2 text-foreground",
+          row.groupedWithPrevious && "rounded-tl-md",
+          row.groupedWithNext && "rounded-bl-md",
+        )}
+        data-bot-reply-bubble=""
+      >
+        <MessageAuthorHeading>{bot.botName}</MessageAuthorHeading>
+        <div data-thread-find-text="true">
+          <AssistantCitationSource
+            messageId={row.message.id}
+            {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+            itemKey={row.id}
+            request={ctx.citationRequest}
+            listRef={ctx.listRef}
+          >
+            <ChatMarkdown
+              text={text}
+              cwd={ctx.markdownCwd}
+              threadRef={ctx.threadRef ?? undefined}
+              isStreaming={row.message.streaming}
+              streamingId={row.message.id}
+              lineBreaks={shouldPreserveAssistantLineBreaks(text)}
+              skills={ctx.skills}
+              headingLevelOffset={MESSAGE_HEADING_LEVEL}
+              onRunShellCommand={ctx.onRunShellCommand}
+              onImageExpand={ctx.onImageExpand}
+            />
+          </AssistantCitationSource>
+        </div>
+        {row.message.streaming ? null : (
+          <BotMessageReactionsSlot messageId={row.message.id} canAdd={false} />
+        )}
+      </div>
+      {row.message.streaming ? null : (
+        <span className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 has-data-popup-open:opacity-100 group-hover/bot-reply:opacity-100 pointer-coarse:opacity-100">
+          {ctx.threadRef === null ? null : (
+            <BotMessageReactButton threadRef={ctx.threadRef} messageId={row.message.id} />
+          )}
+          <MessageCopyButton text={text} size="icon-xs" variant="ghost" />
+        </span>
+      )}
+    </div>
+  );
+}

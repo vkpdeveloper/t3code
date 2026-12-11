@@ -1,0 +1,643 @@
+import {
+  BotPetId,
+  type DesktopPetBubble,
+  type DesktopPetOverlayBridge,
+  type DesktopPetOverlayLayout,
+  type DesktopPetOverlayRect,
+  type DesktopPetOverlaySnapshot,
+  type DesktopPetVisual,
+} from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react";
+import { MicIcon } from "lucide-react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { cn } from "~/lib/utils";
+import { BotPetAvatar } from "../BotPetAvatar";
+import type { BotPet } from "../petRegistry";
+import {
+  bubbleTier,
+  type BubbleTier,
+  petRoam,
+  ROAM_STATES,
+  roamDelayMs,
+  roamMove,
+} from "./desktopPetsLogic";
+
+const ANCHOR_KEY = "t3code:desktop-pet:anchor:v1";
+// A state change plays its motion this long, then the pet holds a still frame.
+const PLAY_MS = 2_400;
+const CALLING_REPEAT_MS = 10_000;
+const ERROR_MS = 6_000;
+const TRANSCRIPT_MS = 2_000;
+const SWAP_MS = 700;
+const DOUBLE_CLICK_MS = 250;
+const DRAG_THRESHOLD_PX = 4;
+const MIN_SIZE = 56;
+const MAX_SIZE = 220;
+
+const reducedMotionQuery = () => window.matchMedia("(prefers-reduced-motion: reduce)");
+function subscribeReducedMotion(listener: () => void) {
+  const query = reducedMotionQuery();
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function readAnchor(): { x: number; y: number } | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(ANCHOR_KEY) ?? "null");
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      "x" in value &&
+      "y" in value &&
+      typeof value.x === "number" &&
+      typeof value.y === "number"
+    ) {
+      return { x: value.x, y: value.y };
+    }
+  } catch {
+    // A damaged value starts the pet in the corner.
+  }
+  return null;
+}
+
+const drawable = (visual: DesktopPetVisual, name: string): BotPet => ({
+  id: BotPetId.make(visual.petId),
+  label: name,
+  custom: false,
+  base: visual.base,
+  overlay: visual.overlay,
+  learned: [],
+  fit: visual.fit,
+});
+
+interface Showing {
+  readonly bubble: DesktopPetBubble;
+  readonly tier: BubbleTier;
+}
+
+/**
+ * The one pet on the desktop. Its window is just big enough for the pet and a bubble, and only
+ * those take clicks. It plays a motion briefly when something changes and otherwise holds a
+ * still frame, so a resting pet costs no repaints.
+ */
+export function DesktopPetsOverlay({ bridge }: { readonly bridge: DesktopPetOverlayBridge }) {
+  const [update, setUpdate] = useState<{
+    readonly snapshot: DesktopPetOverlaySnapshot;
+    readonly layout: DesktopPetOverlayLayout;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop sends the pet over IPC, and places it where it was left
+  useEffect(() => {
+    const anchor = readAnchor();
+    if (anchor !== null) bridge.restore(anchor);
+    return bridge.onSnapshot((snapshot, layout) => setUpdate({ snapshot, layout }));
+  }, [bridge]);
+  if (update?.snapshot.pet == null) return null;
+  return <DesktopPet bridge={bridge} snapshot={update.snapshot} layout={update.layout} />;
+}
+
+function DesktopPet({
+  bridge,
+  snapshot,
+  layout,
+}: {
+  readonly bridge: DesktopPetOverlayBridge;
+  readonly snapshot: DesktopPetOverlaySnapshot;
+  readonly layout: DesktopPetOverlayLayout;
+}) {
+  const gt = useGT();
+  const pet = snapshot.pet!;
+  const size = layout.size;
+  const text = Math.min(Math.max(size / 96, 1), 1.3);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    () => reducedMotionQuery().matches,
+  );
+  const roam = petRoam(pet.visual.petId);
+  const [hovered, setHovered] = useState(false);
+  const [drag, setDrag] = useState<{
+    readonly pointerId: number;
+    readonly startX: number;
+    readonly startY: number;
+    readonly moved: boolean;
+  } | null>(null);
+  const [outing, setOuting] = useState<{ readonly ms: number } | null>(null);
+  const [facingLeft, setFacingLeft] = useState(false);
+  const clickTimer = useRef<number | null>(null);
+
+  // Remembers where the pet was left, for the next launch.
+  const anchorX = layout.anchor.x;
+  const anchorY = layout.anchor.y;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stores the pet's place on screen
+  useEffect(() => {
+    localStorage.setItem(ANCHOR_KEY, JSON.stringify({ x: anchorX, y: anchorY }));
+  }, [anchorX, anchorY]);
+
+  // A brief play of each new state, like the sidebar pets.
+  const [lastStatus, setLastStatus] = useState(pet.status);
+  const [playing, setPlaying] = useState(false);
+  if (lastStatus !== pet.status) {
+    setLastStatus(pet.status);
+    setPlaying(true);
+  }
+  // Swapping pets: the old one dozes off and fades, the new one says hello in the same spot.
+  const [shownKey, setShownKey] = useState(pet.key);
+  const [leaving, setLeaving] = useState<{ visual: DesktopPetVisual; name: string } | null>(null);
+  const [previous, setPrevious] = useState({ visual: pet.visual, name: pet.name });
+  if (shownKey !== pet.key) {
+    setShownKey(pet.key);
+    setLeaving(previous);
+    setPlaying(true);
+  }
+  if (previous.visual !== pet.visual || previous.name !== pet.name) {
+    setPrevious({ visual: pet.visual, name: pet.name });
+  }
+
+  // Bubbles: one at a time. Replies already there when the pet appears are not popped.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(snapshot.bubbles.flatMap((bubble) => (bubble.messageId === null ? [] : [bubble.id]))),
+  );
+  const [queue, setQueue] = useState<ReadonlyArray<DesktopPetBubble>>([]);
+  const [showing, setShowing] = useState<Showing | null>(null);
+  const [unread, setUnread] = useState<DesktopPetBubble | null>(null);
+  const fresh = snapshot.bubbles.filter((bubble) => !seen.has(bubble.id));
+  if (fresh.length > 0) {
+    setSeen(new Set([...seen, ...fresh.map((bubble) => bubble.id)]));
+    const replies = fresh.filter((bubble) => bubble.reply);
+    const rest = fresh.filter((bubble) => !bubble.reply);
+    const reply = replies.at(-1);
+    if (reply !== undefined) {
+      // A reply to what the user said goes first, ahead of anything waiting.
+      setShowing({ bubble: reply, tier: bubbleTier(reply.text) });
+      setQueue([...(showing === null ? [] : [showing.bubble]), ...queue, ...rest]);
+    } else if (showing === null && rest[0] !== undefined) {
+      setShowing({ bubble: rest[0], tier: bubbleTier(rest[0].text) });
+      setQueue([...queue, ...rest.slice(1)]);
+    } else {
+      setQueue([...queue, ...rest]);
+    }
+  }
+  // A need another bot no longer has is not worth saying.
+  const live = new Set(snapshot.bubbles.map((bubble) => bubble.id));
+  const stale = (bubble: DesktopPetBubble) =>
+    bubble.id.startsWith("relay:") && !live.has(bubble.id);
+  if (queue.some(stale)) setQueue(queue.filter((bubble) => !stale(bubble)));
+
+  const next = () => {
+    const [head, ...rest] = queue;
+    setShowing(head === undefined ? null : { bubble: head, tier: bubbleTier(head.text) });
+    setQueue(rest);
+  };
+  const expire = useStableCallback(() => {
+    if (showing?.bubble.messageId != null) setUnread(showing.bubble);
+    next();
+  });
+  // Each bubble gets its reading time, paused while the pointer is on it.
+  const timing = useRef<{ id: string | null; remaining: number }>({ id: null, remaining: 0 });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- folds a bubble into an unread dot once read
+  useEffect(() => {
+    if (showing === null || hovered) return;
+    if (timing.current.id !== showing.bubble.id) {
+      timing.current = { id: showing.bubble.id, remaining: showing.tier.ms };
+    }
+    const startedAt = Date.now();
+    const timer = window.setTimeout(expire, timing.current.remaining);
+    return () => {
+      window.clearTimeout(timer);
+      const left = timing.current.remaining - (Date.now() - startedAt);
+      timing.current = { ...timing.current, remaining: Math.max(1_000, left) };
+    };
+  }, [showing, hovered, expire]);
+
+  const [errorShown, setErrorShown] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  if (snapshot.voiceError !== lastError) {
+    setLastError(snapshot.voiceError);
+    setErrorShown(snapshot.voiceError);
+  }
+  const [transcriptShown, setTranscriptShown] = useState<string | null>(null);
+  const [lastTranscript, setLastTranscript] = useState<string | null>(null);
+  if (snapshot.transcript !== lastTranscript) {
+    setLastTranscript(snapshot.transcript);
+    setTranscriptShown(snapshot.transcript);
+  }
+  // Answers from another bot: a happy hop, then the pet tells it.
+  const [answered, setAnswered] = useState<"happy" | "talking" | null>(null);
+  const [answeredId, setAnsweredId] = useState<string | null>(null);
+  if (showing !== null && showing.bubble.reply && showing.bubble.id !== answeredId) {
+    setAnsweredId(showing.bubble.id);
+    setAnswered(showing.bubble.from === null ? "talking" : "happy");
+  }
+
+  useTimeout(playing, PLAY_MS, () => setPlaying(false));
+  useTimeout(leaving !== null, SWAP_MS, () => setLeaving(null));
+  useTimeout(errorShown !== null, ERROR_MS, () => setErrorShown(null));
+  useTimeout(transcriptShown !== null, TRANSCRIPT_MS, () => setTranscriptShown(null));
+  useTimeout(outing !== null, outing?.ms ?? 0, () => setOuting(null));
+  useTimeout(answered === "happy", 900, () => setAnswered("talking"));
+  useTimeout(answered === "talking", PLAY_MS, () => setAnswered(null));
+  // Waiting on another bot holds still, with one calling motion every ten seconds.
+  const calling = pet.state === "calling" && !reducedMotion;
+  const [callBeat, setCallBeat] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one calling motion every ten seconds while the pet waits on another bot
+  useEffect(() => {
+    if (!calling) return;
+    const timer = window.setInterval(() => {
+      setCallBeat((beat) => beat + 1);
+      setPlaying(true);
+    }, CALLING_REPEAT_MS);
+    return () => window.clearInterval(timer);
+  }, [calling]);
+
+  const listening = snapshot.voice !== "idle";
+  const flourishing = useRef(pet.flourish);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets a waiting stroll see a flourish without restarting its wait
+  useLayoutEffect(() => {
+    flourishing.current = pet.flourish;
+  });
+  const canRoam =
+    !reducedMotion &&
+    pet.status === "idle" &&
+    !listening &&
+    !hovered &&
+    drag === null &&
+    showing === null &&
+    snapshot.call === null &&
+    leaving === null &&
+    outing === null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a resting pet strolls off now and then on a slow timer
+  useEffect(() => {
+    if (!canRoam) return;
+    let timer = 0;
+    const stroll = () => {
+      // A flourish finishes first; the wait is not started over.
+      if (flourishing.current) {
+        timer = window.setTimeout(stroll, 2_000);
+        return;
+      }
+      const move = roamMove(roam, Math.random);
+      setFacingLeft(move.dx < 0);
+      setOuting({ ms: move.ms });
+      bridge.roam(move);
+    };
+    timer = window.setTimeout(stroll, roamDelayMs(Math.random));
+    return () => window.clearTimeout(timer);
+  }, [canRoam, roam, bridge]);
+
+  // Tells the desktop which parts of the window are the pet, so the rest lets clicks through.
+  const root = useRef<HTMLDivElement>(null);
+  const sentRects = useRef("");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports the pet's clickable areas to the desktop window
+  useLayoutEffect(() => {
+    const rects: Array<DesktopPetOverlayRect> = [];
+    for (const element of root.current?.querySelectorAll("[data-pet-hit]") ?? []) {
+      const box = element.getBoundingClientRect();
+      rects.push({ x: box.x, y: box.y, width: box.width, height: box.height });
+    }
+    const serialized = JSON.stringify(rects);
+    if (serialized === sentRects.current) return;
+    sentRects.current = serialized;
+    bridge.setHitRects(rects);
+  });
+  const interactive = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- takes the mouse only over the pet, from moves the desktop forwards while it lets clicks through
+  useEffect(() => {
+    const onMove = (event: MouseEvent) => {
+      const over =
+        drag !== null ||
+        (event.target instanceof Element && event.target.closest("[data-pet-hit]") !== null);
+      if (over === interactive.current) return;
+      interactive.current = over;
+      bridge.setInteractive(over);
+    };
+    document.addEventListener("mousemove", onMove);
+    return () => document.removeEventListener("mousemove", onMove);
+  }, [bridge, drag]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears a pending single click when the pet goes
+  useEffect(
+    () => () => {
+      if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
+    },
+    [],
+  );
+
+  const onClick = () => {
+    if (clickTimer.current !== null) {
+      window.clearTimeout(clickTimer.current);
+      clickTimer.current = null;
+      bridge.act({ kind: "open", key: pet.key });
+      return;
+    }
+    clickTimer.current = window.setTimeout(() => {
+      clickTimer.current = null;
+      if (snapshot.speaking) {
+        bridge.act({ kind: "stop-speaking" });
+      } else if (unread !== null && !listening) {
+        // A reply that folded away plays again first; the next click listens.
+        setShowing({ bubble: unread, tier: bubbleTier(unread.text) });
+        setUnread(null);
+      } else {
+        setShowing(null);
+        bridge.act({ kind: "voice" });
+      }
+    }, DOUBLE_CLICK_MS);
+  };
+
+  const state =
+    leaving !== null
+      ? "greeting"
+      : outing !== null
+        ? ROAM_STATES[roam]
+        : listening
+          ? "thinking"
+          : snapshot.speaking
+            ? "talking"
+            : (answered ?? (hovered && pet.status === "idle" ? "greeting" : pet.state));
+  const animate =
+    !reducedMotion &&
+    (outing !== null ||
+      playing ||
+      pet.flourish ||
+      hovered ||
+      snapshot.speaking ||
+      answered !== null);
+
+  const voiceText =
+    snapshot.voice === "listening"
+      ? gt`Listening. Click me to send.`
+      : snapshot.voice === "transcribing"
+        ? gt`Writing that down…`
+        : null;
+  const bubbleText = errorShown ?? voiceText;
+  const petCenter = layout.petLeft + size / 2;
+  const below = layout.below;
+  const relay = snapshot.relay;
+  const call = snapshot.call;
+  const shoulder = Math.round(24 * text);
+  const place: CSSProperties = below ? { top: size + 4 } : { bottom: size + 4 };
+  // Centered over the pet, kept inside the window; the tail stays at the pet.
+  const bubbleStyle = (width: number): CSSProperties => ({
+    ...place,
+    left: petCenter,
+    maxWidth: Math.round(width * text),
+    translate: `clamp(${4 - petCenter}px, -50%, calc(${window.innerWidth - 4 - petCenter}px - 100%)) 0`,
+  });
+
+  return (
+    <div
+      ref={root}
+      className="pointer-events-none fixed inset-0 overflow-hidden"
+      style={{ fontSize: Math.round(12 * text) }}
+    >
+      {transcriptShown !== null && bubbleText === null && showing === null ? (
+        <p
+          className="absolute w-max truncate rounded-full bg-popover/80 px-2 text-muted-foreground italic"
+          style={bubbleStyle(260)}
+        >
+          {transcriptShown}
+        </p>
+      ) : null}
+      {bubbleText !== null ? (
+        <div
+          data-pet-hit=""
+          role="status"
+          className={cn(
+            "pointer-events-auto absolute w-max rounded-xl border bg-popover px-3 py-2 leading-snug text-popover-foreground shadow-md",
+            errorShown !== null && "text-destructive-foreground",
+          )}
+          style={bubbleStyle(260)}
+        >
+          {bubbleText}
+        </div>
+      ) : showing !== null ? (
+        <div
+          data-pet-hit=""
+          className="pointer-events-auto absolute w-max cursor-pointer rounded-xl border bg-popover px-3 py-2 leading-snug text-popover-foreground shadow-md"
+          style={bubbleStyle(showing.tier.width)}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onClick={() => {
+            if (showing.bubble.id.startsWith("relay:")) {
+              bridge.act({ kind: "open", key: showing.bubble.openKey });
+            }
+            next();
+          }}
+        >
+          <p className="line-clamp-5 break-words">{showing.tier.text}</p>
+          {showing.tier.more || queue.length > 0 ? (
+            <div className="mt-1 flex items-center gap-3 text-muted-foreground">
+              {showing.tier.more ? (
+                <button
+                  type="button"
+                  className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    bridge.act({
+                      kind: "open",
+                      key: showing.bubble.openKey,
+                      ...(showing.bubble.messageId === null
+                        ? {}
+                        : { messageId: showing.bubble.messageId }),
+                    });
+                  }}
+                >
+                  <T>More</T>
+                </button>
+              ) : null}
+              {queue.length > 0 ? (
+                <span>
+                  <T>
+                    <Var>{queue.length}</Var> more
+                  </T>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {showing.bubble.from !== null ? (
+            <span className="absolute -top-2 -right-2 rounded-full border bg-popover shadow-sm">
+              <BotPetAvatar
+                pet={drawable(showing.bubble.from.visual, showing.bubble.from.name)}
+                state="idle"
+                size={shoulder}
+              />
+            </span>
+          ) : null}
+        </div>
+      ) : call !== null && call.phase !== "slow" ? (
+        <div
+          data-pet-hit=""
+          className="pointer-events-auto absolute flex w-max items-center gap-1.5 rounded-full border bg-popover py-0.5 ps-0.5 pe-2.5 text-popover-foreground shadow-sm"
+          style={bubbleStyle(260)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            bridge.showMenu("call");
+          }}
+        >
+          {call.visual === null ? null : (
+            <BotPetAvatar
+              pet={drawable(call.visual, call.text)}
+              state="idle"
+              size={Math.round(20 * text)}
+            />
+          )}
+          <span>{call.text}</span>
+        </div>
+      ) : null}
+      <div
+        className="absolute"
+        style={{
+          left: layout.petLeft,
+          width: size,
+          height: size,
+          ...(below ? { top: 0 } : { bottom: 0 }),
+        }}
+      >
+        {leaving !== null ? (
+          <span className="pointer-events-none absolute inset-0 opacity-60">
+            <BotPetAvatar
+              pet={drawable(leaving.visual, leaving.name)}
+              state="sleeping"
+              size={size}
+              animate={!reducedMotion}
+            />
+          </span>
+        ) : null}
+        <button
+          type="button"
+          data-pet-hit=""
+          aria-label={pet.name}
+          className={cn(
+            "pointer-events-auto relative block size-full cursor-pointer touch-none outline-none",
+            leaving !== null && "opacity-0",
+          )}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            bridge.showMenu("pet");
+          }}
+          onWheel={(event) => {
+            if (!event.metaKey && !event.ctrlKey) return;
+            const steps = event.deltaY < 0 ? 1 : -1;
+            const scale = Math.min(
+              Math.max(snapshot.scale * 1.08 ** steps, MIN_SIZE / layout.baseSize),
+              MAX_SIZE / layout.baseSize,
+            );
+            bridge.act({ kind: "scale", scale: Math.round(scale * 100) / 100 });
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDrag({
+              pointerId: event.pointerId,
+              startX: event.screenX,
+              startY: event.screenY,
+              moved: false,
+            });
+          }}
+          onPointerMove={(event) => {
+            if (drag === null || drag.pointerId !== event.pointerId) return;
+            if (!drag.moved) {
+              const distance = Math.hypot(event.screenX - drag.startX, event.screenY - drag.startY);
+              if (distance < DRAG_THRESHOLD_PX) return;
+              setDrag({ ...drag, moved: true });
+              setOuting(null);
+              bridge.drag("start");
+            }
+            bridge.drag("move");
+          }}
+          onPointerUp={(event) => {
+            if (drag === null || drag.pointerId !== event.pointerId) return;
+            setDrag(null);
+            if (drag.moved) bridge.drag("end");
+            else onClick();
+          }}
+          onPointerCancel={() => {
+            if (drag?.moved === true) bridge.drag("end");
+            setDrag(null);
+          }}
+        >
+          <span key={callBeat} className={cn("block", facingLeft && "-scale-x-100")}>
+            <BotPetAvatar
+              pet={drawable(pet.visual, pet.name)}
+              state={state}
+              size={size}
+              animate={animate}
+              hold
+            />
+          </span>
+          {listening ? (
+            <span className="absolute right-0 bottom-1 flex size-[1.6em] items-center justify-center rounded-full bg-destructive text-white shadow-sm">
+              <MicIcon aria-hidden className="size-[1em]" />
+            </span>
+          ) : unread !== null ? (
+            <span className="absolute top-[8%] right-[8%] size-[0.8em] rounded-full bg-primary shadow-sm" />
+          ) : null}
+        </button>
+        {relay !== null ? (
+          <button
+            type="button"
+            data-pet-hit=""
+            aria-label={relay.text ?? gt`Open chat`}
+            className="pointer-events-auto absolute cursor-pointer rounded-full border bg-popover shadow-sm"
+            style={{ right: -shoulder / 3, top: -shoulder / 4 }}
+            onClick={() => bridge.act({ kind: "open", key: relay.openKey })}
+          >
+            <BotPetAvatar
+              pet={drawable(relay.visual, relay.openKey)}
+              state="idle"
+              size={shoulder}
+            />
+            {relay.count > 1 ? (
+              <span className="absolute -right-1 -bottom-1 rounded-full bg-primary px-1 text-xs leading-tight font-medium text-primary-foreground tabular-nums">
+                {relay.count}
+              </span>
+            ) : relay.text !== null ? (
+              <span className="absolute -right-0.5 -bottom-0.5 size-[0.7em] rounded-full bg-warning" />
+            ) : null}
+          </button>
+        ) : null}
+        {call?.phase === "slow" ? (
+          <span
+            data-pet-hit=""
+            aria-label={call.text}
+            className="pointer-events-auto absolute rounded-full border bg-popover shadow-sm"
+            style={{ left: -shoulder / 3, top: -shoulder / 4 }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              bridge.showMenu("call");
+            }}
+          >
+            {call.visual === null ? null : (
+              <BotPetAvatar pet={drawable(call.visual, call.text)} state="idle" size={shoulder} />
+            )}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Runs `done` once `active` has held for `ms`. */
+function useTimeout(active: boolean, ms: number, done: () => void) {
+  const latest = useRef(done);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the callback current for the timer
+  useLayoutEffect(() => {
+    latest.current = done;
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ends a timed overlay moment
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setTimeout(() => latest.current(), ms);
+    return () => window.clearTimeout(timer);
+  }, [active, ms]);
+}

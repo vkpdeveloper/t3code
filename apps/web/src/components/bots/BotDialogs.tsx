@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -8,6 +9,7 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   type BotPetId,
+  type BotVoice,
   type EnvironmentId,
   type ModelSelection,
 } from "@t3tools/contracts";
@@ -41,11 +43,14 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
+import { BotMachinesNotReady } from "./BotMachinesNotReady";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotVoiceField } from "./BotVoiceField";
 import { BotWatchDialog } from "./BotWatchDialog";
 import { BUILT_IN_PET_IDS, useBotPet, useBotPetList } from "./petRegistry";
 import { AddPetDialog } from "./pets/AddPetDialog";
+import { useAllPetJobs } from "./pets/usePetJobs";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 
 export function BotDialogHost() {
@@ -175,6 +180,9 @@ function PetOption({
   const m = useMessages();
   const [hovered, setHovered] = useState(false);
   const pet = useBotPet(environmentId, petId);
+  const custom = useBotPetList(environmentId)?.custom.find((candidate) => candidate.id === petId);
+  const jobs = useAllPetJobs(environmentId);
+  const drawing = custom === undefined ? null : botPetTileProgress(custom, jobs, m);
   return (
     <button
       type="button"
@@ -196,6 +204,9 @@ function PetOption({
         animate={hovered}
       />
       <span className="max-w-full truncate">{m(pet.label)}</span>
+      {drawing === null ? null : (
+        <span className="max-w-full truncate text-2xs text-muted-foreground">{drawing}</span>
+      )}
     </button>
   );
 }
@@ -214,6 +225,7 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
   const [model, setModel] = useState<ModelSelection | null>(null);
   const [instructions, setInstructions] = useState("");
   const [antiJobs, setAntiJobs] = useState("");
+  const [voice, setVoice] = useState<BotVoice | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const m = useMessages();
@@ -236,6 +248,7 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
         instructions: instructions.trim(),
         antiJobs: antiJobs.trim(),
         modelSelection: selection,
+        ...(voice === null ? {} : { voice }),
       },
     });
     setSaving(false);
@@ -289,6 +302,8 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
             onInstructionsChange={setInstructions}
             antiJobs={antiJobs}
             onAntiJobsChange={setAntiJobs}
+            voice={voice}
+            onVoiceChange={setVoice}
             disabled={saving || !canCreate}
             error={error}
             onCancel={onClose}
@@ -316,6 +331,8 @@ function BotCreateForm(props: {
   readonly onInstructionsChange: (value: string) => void;
   readonly antiJobs: string;
   readonly onAntiJobsChange: (value: string) => void;
+  readonly voice: BotVoice | null;
+  readonly onVoiceChange: (value: BotVoice | null) => void;
   readonly disabled: boolean;
   readonly error: string | null;
   readonly onCancel: () => void;
@@ -324,6 +341,8 @@ function BotCreateForm(props: {
 }) {
   const gt = useGT();
   const { defaultSelection } = useBotModelChoices(props.environmentId);
+  const { environments: allEnvironments } = useEnvironments();
+  const hasUnready = allEnvironments.length > props.environments.length;
   const selection = props.model ?? defaultSelection;
   return (
     <>
@@ -344,7 +363,7 @@ function BotCreateForm(props: {
               onChange={props.onPetChange}
             />
           </Field>
-          {props.environments.length > 1 ? (
+          {props.environments.length > 1 || hasUnready ? (
             <Field label={gt`Machine`}>
               <Select
                 value={props.environmentId}
@@ -367,6 +386,7 @@ function BotCreateForm(props: {
                   ))}
                 </SelectPopup>
               </Select>
+              <BotMachinesNotReady ready={props.environments} />
             </Field>
           ) : null}
           <Field label={gt`Model`}>
@@ -382,8 +402,16 @@ function BotCreateForm(props: {
               id={`${props.id}-instructions`}
               value={props.instructions}
               maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-              placeholder={gt`Its one job, and how it talks`}
+              placeholder={gt`Its one job`}
               onChange={(event) => props.onInstructionsChange(event.target.value)}
+            />
+          </Field>
+          <Field label={gt`How it talks`} htmlFor={`${props.id}-voice`}>
+            <BotVoiceField
+              id={`${props.id}-voice`}
+              value={props.voice}
+              onChange={props.onVoiceChange}
+              disabled={props.disabled}
             />
           </Field>
           <Field label={gt`Things it must not do`} htmlFor={`${props.id}-anti-jobs`}>
@@ -432,6 +460,7 @@ function BotSettingsDialog({
   const [pet, setPet] = useState<BotPetId>(bot.pet);
   const [instructions, setInstructions] = useState(bot.instructions);
   const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
+  const [voice, setVoice] = useState<BotVoice | null>(bot.voice);
   const [routineModel, setRoutineModel] = useState<ModelSelection | null>(
     bot.routineModelSelection,
   );
@@ -440,6 +469,7 @@ function BotSettingsDialog({
   const [rememberWholeConversation, setRememberWholeConversation] = useState(
     bot.rememberWholeConversation,
   );
+  const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [teaching, setTeaching] = useState(false);
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -467,10 +497,12 @@ function BotSettingsDialog({
         pet,
         instructions: instructions.trim(),
         antiJobs: antiJobs.trim(),
+        voice,
         routineModelSelection: routineModel,
         dailyRunCap: parsedCap,
         muted,
         rememberWholeConversation,
+        watchAll: watchAll ? "machine" : "off",
       },
     });
     setSaving(false);
@@ -542,6 +574,9 @@ function BotSettingsDialog({
                 onChange={(event) => setInstructions(event.target.value)}
               />
             </Field>
+            <Field label={gt`How it talks`} htmlFor={`${id}-voice`}>
+              <BotVoiceField id={`${id}-voice`} value={voice} onChange={setVoice} />
+            </Field>
             <Field label={gt`Things it must not do`} htmlFor={`${id}-anti-jobs`}>
               <Textarea
                 id={`${id}-anti-jobs`}
@@ -585,6 +620,13 @@ function BotSettingsDialog({
                 onCheckedChange={(checked) => setRememberWholeConversation(checked === true)}
               />
               <T>Remember the whole conversation on its own runs</T>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={watchAll}
+                onCheckedChange={(checked) => setWatchAll(checked === true)}
+              />
+              <T>Watch all sessions on this machine</T>
             </label>
             {error === null ? null : (
               <p role="alert" className="text-sm text-destructive">

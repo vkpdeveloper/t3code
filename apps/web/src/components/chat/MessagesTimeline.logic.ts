@@ -22,6 +22,7 @@ import {
   IDLE_COMPACTION_TITLES,
 } from "@t3tools/client-runtime/user-message";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
+import { type BotChatActivity, sameBotChatActivity } from "@t3tools/client-runtime/bots";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
   commandDisplayText,
@@ -727,6 +728,19 @@ type MessagesTimelineRowContent =
       itemId: TurnItemId;
       revision: string;
       mcpApp: McpAppReference;
+    }
+  | {
+      /** A bot's chat: the time above a message sent long after the one before it. */
+      kind: "bot-time";
+      id: string;
+      createdAt: string;
+    }
+  | {
+      /** A bot's chat: what the bot is doing now, in place of its work log. */
+      kind: "bot-status";
+      id: string;
+      createdAt: null;
+      activity: BotChatActivity;
     };
 
 export interface StableMessagesTimelineRowsState {
@@ -3103,6 +3117,12 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         mcpAppReferencesEqual(a.mcpApp, bm.mcpApp)
       );
     }
+
+    case "bot-time":
+      return a.createdAt === (b as typeof a).createdAt;
+
+    case "bot-status":
+      return sameBotChatActivity(a.activity, (b as typeof a).activity);
 
     case "event":
       return (

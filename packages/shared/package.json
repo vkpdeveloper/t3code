@@ -92,6 +92,14 @@
       "types": "./src/advertisedEndpoint.ts",
       "import": "./src/advertisedEndpoint.ts"
     },
+    "./botNotifications": {
+      "types": "./src/botNotifications.ts",
+      "import": "./src/botNotifications.ts"
+    },
+    "./botNotificationsCopy": {
+      "types": "./src/botNotificationsCopy.ts",
+      "import": "./src/botNotificationsCopy.ts"
+    },
     "./agentActivity": {
       "types": "./src/agentActivity.ts",
       "import": "./src/agentActivity.ts"

@@ -1,5 +1,6 @@
 import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
+  BOT_REACTION_WAKE_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type Bot,
@@ -7,6 +8,8 @@ import {
   type BotActivityListResult,
   type BotArtifactEntry,
   type BotArtifactsListResult,
+  type BotCalling,
+  type BotCallFailureReason,
   type BotCreateInput,
   type BotDeleteInput,
   type BotDeleteResult,
@@ -19,27 +22,34 @@ import {
   type BotMemoryListResult,
   type BotMemoryNoteResult,
   type BotMemoryUpdateInput,
+  type BotMessageReactionsInput,
+  type BotMessageReactionsResult,
   type BotMutationResult,
   type BotPetDeleteInput,
   BotPetInUseError,
   type BotPetNotFoundError,
   BotPetStorageError,
+  type BotReactToMessageInput,
   type BotReaction,
+  type BotRunNotice,
   type BotSession,
   type BotSetPausedInput,
   type BotStopWatchingInput,
   type BotUpdateInput,
+  type BotVoice,
   type BotWatchThreadInput,
   type ChatAttachment,
   type ChatFileAttachment,
   type ChatImageAttachment,
   CommandId,
+  type EnvironmentId,
   MessageId,
   type OrchestrationV2Actor,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  type OrchestratorMcpThreadReadResult,
   type ProjectId,
   type RunId,
   type ScheduledTask,
@@ -54,11 +64,13 @@ import {
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -87,18 +99,40 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
-import { makeBotRequests, pendingSecretWakeNote } from "./botRequests.ts";
+import { makeBotRequests, pendingRequestText, pendingSecretWakeNote } from "./botRequests.ts";
 import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
-import type { BotWatch } from "./BotStore.ts";
+import type { BotWatch, RemoteBot } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
+import {
+  isSingleEmoji,
+  REACTION_WAKE_BATCH_MS,
+  reactionExcerpt,
+  reactionWakesBot,
+  reactionWakeText,
+  type UserReaction,
+} from "./botMessageReactions.ts";
 import * as BotPets from "./pets/BotPets.ts";
 import {
+  addToWatchAllBatch,
   type BotSessionWake,
+  botSentKey,
   botSessionWake,
+  botSessionWakes,
   botSessionWakeText,
+  freshWakes,
   goalWakeStep,
-  shouldWakeBot,
+  isActionableWake,
+  lostContactWake,
+  rememberWakeKeys,
+  remoteSessionWakes,
+  runEndWake,
+  runStopper,
+  sessionWakeNotice,
+  userMessageWake,
+  type WakeSession,
+  type WatchAllEntry,
+  watchAllWakeText,
 } from "./sessionWatch.ts";
 import {
   answerStep,
@@ -114,7 +148,19 @@ const BOT_MESSAGE_MAX_LENGTH = 8_000;
 const BOT_MESSAGE_MAX_FILES = 8;
 // Long enough to notice in the sidebar, short enough that the status shows again soon.
 const BOT_REACTION_DURATION = "3 seconds";
+// A reaction inside this long after the bot's last one is dropped, so a chatty model cannot
+// keep its pet bouncing. It still succeeds, which gives the model nothing to retry.
+const BOT_REACTION_COOLDOWN_MS = 20_000;
 const SEEN_MESSAGES_KEPT = 5_000;
+const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+]);
+const STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["starting", "running", "waiting"]);
+// A bot watching every session hears of the transitions in this window in one wake.
+const WATCH_ALL_BATCH = "30 seconds";
 const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
   message.role === "user" && message.id.startsWith(PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX);
 // A bot's launch tool sends the opening prompt as it creates the thread.
@@ -123,13 +169,37 @@ const LAUNCH_MESSAGE_WINDOW_MS = 60_000;
 const BOT_ANSWER_MAX_LENGTH = 40_000;
 // The longest an answer waits on work its request started; then it goes as it stands.
 const BOT_ANSWER_HOLD_MAX = "2 hours";
+// A call to another bot shows on the desktop pet until answered, at most this long.
+const CALL_FORGET_MS = 10 * 60_000;
+const CALL_FAILED_SHOWN_MS = 30_000;
+// How long a linked machine's answer waits here to be collected.
+const REMOTE_ANSWER_KEPT = "1 hour";
 // A clear the bot asked for waits this long for its turn; then the deletion stops that turn.
 const CLEAR_CHAT_WAIT_MS = 2 * 60 * 60 * 1000;
 
+/** How a bot message names its sender: a bot on a linked machine with that machine. */
+const senderName = (from: Bot | RemoteBot) =>
+  "id" in from ? from.name : `${from.name} (${from.machine})`;
+
 /** Another bot's request, from its first run until its answer goes back. */
+/** A request from a bot on a linked machine, whose answer that machine collects. */
+interface RemoteRequest {
+  readonly id: string;
+  /** The link session that sent it: only it may collect the answer. */
+  readonly owner: string;
+  readonly from: RemoteBot;
+  readonly answer: Deferred.Deferred<RemoteBotAnswer>;
+}
+
+/** What a bot here answered a linked machine's bot, with its files staged here. */
+export interface RemoteBotAnswer {
+  readonly text: string;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+}
+
 interface AnswerTracker {
   readonly receiver: Bot;
-  readonly askerId: BotId;
+  readonly asker: BotId | RemoteRequest;
   readonly firstRunId: RunId;
   readonly startedAtMs: number;
   /** The first run and the follow-ups its work woke; delegates of any of them hold the answer. */
@@ -139,10 +209,38 @@ interface AnswerTracker {
   readonly activityIds: Array<string>;
   /** The newest reply, sent marked partial when a later run adds nothing. */
   lastReply: string;
+  /** Asked for by a run the user spoke to the asker's desktop pet: the answer wakes it the same way. */
+  readonly spoken: boolean;
   firstEnded: boolean;
   held: boolean;
   done: boolean;
 }
+/** A thread on a linked machine a bot is to watch, as read there over the link. */
+export interface RemoteSessionWatch {
+  readonly environmentId: EnvironmentId;
+  readonly machine: string;
+  readonly title: string;
+  readonly projectId: ProjectId;
+  readonly read: OrchestratorMcpThreadReadResult;
+}
+
+/** What a watched thread's event tells the check beyond its current state. */
+type WatchSignal =
+  | { readonly run: OrchestrationV2Run }
+  | { readonly userMessage: OrchestrationV2ConversationMessage };
+
+// A stop's reason is the only record of who asked for it; this many runs' stoppers are kept.
+const STOPPERS_KEPT = 1_000;
+
+/** Written by the user, not sent by an agent, a routine, a wake or another machine. */
+const isUserWritten = (message: OrchestrationV2ConversationMessage) =>
+  message.role === "user" &&
+  message.createdBy === "user" &&
+  !message.streaming &&
+  message.senderThreadId === undefined &&
+  message.linkedSender === undefined &&
+  message.scheduledTaskId === undefined;
+
 export interface BotRoutineInput {
   readonly title: string;
   readonly prompt: string;
@@ -160,6 +258,16 @@ const botError = (message: string, botId?: BotId, cause?: unknown) =>
     ...(botId === undefined ? {} : { botId }),
     ...(cause === undefined ? {} : { cause }),
   });
+
+/** Trimmed, and null when it says nothing. */
+const normalizeVoice = (voice: BotVoice | null): BotVoice | null => {
+  const custom = voice?.custom?.trim() ?? "";
+  if (voice?.preset === undefined && custom === "") return null;
+  return {
+    ...(voice?.preset === undefined ? {} : { preset: voice.preset }),
+    ...(custom === "" ? {} : { custom }),
+  };
+};
 
 export class BotService extends Context.Service<
   BotService,
@@ -218,6 +326,43 @@ export class BotService extends Context.Service<
       /** Paths in the sender's folder or its thread's attachments. */
       readonly files?: ReadonlyArray<string>;
     }) => Effect.Effect<{ readonly bot: Bot }, BotError>;
+    /** The files a bot may send, checked and with links resolved, for a send to another machine. */
+    readonly resolveFiles: (input: {
+      readonly bot: Bot;
+      readonly files: ReadonlyArray<string>;
+    }) => Effect.Effect<ReadonlyArray<{ readonly path: string; readonly name: string }>, BotError>;
+    /**
+     * A request from a bot on a linked machine, sent by the link session `owner`. The bot here
+     * answers it as it would a local bot; `remoteAnswer` collects the answer.
+     */
+    readonly receiveRemoteMessage: (input: {
+      readonly from: RemoteBot;
+      readonly owner: string;
+      readonly to: string;
+      readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
+    }) => Effect.Effect<{ readonly bot: Bot; readonly requestId: string }, BotError>;
+    /** Waits up to `timeoutMs` for that request's answer; null while the bot still works. */
+    readonly remoteAnswer: (input: {
+      readonly requestId: string;
+      readonly owner: string;
+      readonly timeoutMs: number;
+    }) => Effect.Effect<RemoteBotAnswer | null, BotError>;
+    /**
+     * Moves `botId`'s call to another bot along, for its desktop pet: a call to the same bot keeps
+     * its start, a failed one shows briefly, and null clears it.
+     */
+    readonly updateCall: (
+      botId: BotId,
+      call: Omit<BotCalling, "since"> | null,
+    ) => Effect.Effect<void>;
+    /** Gives a bot here the answer a bot on a linked machine sent back. */
+    readonly deliverRemoteAnswer: (input: {
+      readonly to: BotId;
+      readonly from: RemoteBot;
+      readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
+    }) => Effect.Effect<void, BotError>;
     /** Stages files the bot may send as pending uploads, for any send or launch here. */
     readonly attachFiles: (input: {
       readonly bot: Bot;
@@ -250,7 +395,31 @@ export class BotService extends Context.Service<
       readonly watching: boolean;
       /** Undefined keeps the goal set before; null or blank clears it. */
       readonly goal?: string | null | undefined;
+      /** A thread on a linked machine, as read there; `RemoteBots` follows it over the link. */
+      readonly remote?: RemoteSessionWatch | undefined;
     }) => Effect.Effect<Omit<BotSession, "goal" | "followUpsToday" | "startedByBot">, BotError>;
+    /** Watches on linked machines' sessions, for `RemoteBots` to read there. */
+    readonly remoteWatches: () => Effect.Effect<
+      ReadonlyArray<{
+        readonly bot: Bot;
+        readonly threadId: ThreadId;
+        readonly environmentId: EnvironmentId;
+        readonly machine: string;
+      }>,
+      BotError
+    >;
+    /** A watched session on a linked machine as just read there; wakes its bots for what changed. */
+    readonly remoteSessionRead: (input: {
+      readonly environmentId: EnvironmentId;
+      readonly machine: string;
+      readonly read: OrchestratorMcpThreadReadResult;
+    }) => Effect.Effect<void>;
+    /** A linked machine with watched sessions stopped answering; each bot watching there hears once. */
+    readonly remoteContactLost: (input: {
+      readonly environmentId: EnvironmentId;
+      readonly machine: string;
+      readonly reason: string;
+    }) => Effect.Effect<void>;
     /** The user's way to start, stop or change a watch, with its goal. */
     readonly setWatch: (input: BotWatchThreadInput) => Effect.Effect<BotMutationResult, BotError>;
     /** The user's way out of a watch: the bot is no longer woken for that session. */
@@ -263,6 +432,20 @@ export class BotService extends Context.Service<
       readonly stateId: string;
     }) => Effect.Effect<void, BotError>;
     readonly reactions: Stream.Stream<ReadonlyArray<BotReaction>>;
+    /** The user's emoji on or off a message in the bot's own thread; may wake the bot. */
+    readonly reactToMessage: (
+      input: BotReactToMessageInput,
+    ) => Effect.Effect<BotMessageReactionsResult, BotError>;
+    /** The bot's emoji on a message in its own thread; by default the user's latest. */
+    readonly botReactToMessage: (input: {
+      readonly bot: Bot;
+      readonly messageId?: MessageId;
+      readonly emoji: string;
+    }) => Effect.Effect<{ readonly messageId: MessageId }, BotError>;
+    /** Every reaction in a bot thread, again after each change. */
+    readonly subscribeMessageReactions: (
+      input: BotMessageReactionsInput,
+    ) => Stream.Stream<BotMessageReactionsResult, BotError>;
     /** Deletes a pet, refusing a custom pet that a bot still uses. */
     readonly deletePet: (
       input: BotPetDeleteInput,
@@ -306,6 +489,7 @@ const make = Effect.gen(function* () {
     | DocumentText.DocumentText
   >();
   const reactionsRef = yield* SubscriptionRef.make<ReadonlyArray<BotReaction>>([]);
+  const lastReactionMs = new Map<string, number>();
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -380,13 +564,80 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  // Each bot's latest call to another bot. In memory, like the answer trackers: a restart
+  // forgets the call along with the answer it waits for.
+  const calls = new Map<BotId, BotCalling>();
+  const callChanges = yield* PubSub.sliding<void>(1);
+
+  const updateCall: BotService["Service"]["updateCall"] = Effect.fn("BotService.updateCall")(
+    function* (botId, next) {
+      const current = calls.get(botId);
+      if (next === null) {
+        if (current === undefined) return;
+        calls.delete(botId);
+      } else {
+        const now = yield* DateTime.now;
+        const nowMs = DateTime.toEpochMillis(now);
+        const same =
+          current !== undefined &&
+          current.phase !== "failed" &&
+          current.name.toLowerCase() === next.name.toLowerCase();
+        const call = {
+          ...next,
+          since: same ? current.since : DateTime.formatIso(now),
+        };
+        calls.set(botId, call);
+        const shownMs =
+          next.phase === "failed"
+            ? CALL_FAILED_SHOWN_MS
+            : CALL_FORGET_MS - (nowMs - Date.parse(call.since));
+        yield* Effect.sleep(shownMs).pipe(
+          Effect.andThen(
+            Effect.suspend(() =>
+              calls.get(botId) === call ? updateCall(botId, null) : Effect.void,
+            ),
+          ),
+          Effect.forkIn(serviceScope),
+        );
+      }
+      yield* PubSub.publish(callChanges, undefined);
+    },
+  );
+
+  /** Shows `botId`'s call as being answered once `from` starts on it. */
+  const callAnswering = (botId: BotId, from: string) =>
+    Effect.suspend(() => {
+      const current = calls.get(botId);
+      return current?.phase === "calling" && current.name.toLowerCase() === from.toLowerCase()
+        ? updateCall(botId, { ...current, phase: "answering" })
+        : Effect.void;
+    });
+
+  /** Ends `botId`'s call when `from` answers it. */
+  const answerCall = (botId: BotId, from: string) =>
+    Effect.suspend(() =>
+      calls.get(botId)?.name.toLowerCase() === from.toLowerCase()
+        ? updateCall(botId, null)
+        : Effect.void,
+    );
+
   const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
     const bots = yield* store.list();
-    return { bots: yield* Effect.forEach(bots, withThreadModel) };
+    return {
+      bots: yield* Effect.forEach(bots, (bot) => {
+        const calling = calls.get(bot.id);
+        return withThreadModel(calling === undefined ? bot : { ...bot, calling });
+      }),
+    };
   });
 
   const subscribe: BotService["Service"]["subscribe"] = () =>
-    Stream.concat(Stream.fromEffect(list()), store.changes.pipe(Stream.mapEffect(() => list())));
+    Stream.concat(
+      Stream.fromEffect(list()),
+      Stream.merge(store.changes, Stream.fromPubSub(callChanges)).pipe(
+        Stream.mapEffect(() => list()),
+      ),
+    );
 
   const find: BotService["Service"]["find"] = Effect.fn("BotService.find")(function* (nameOrId) {
     const wanted = nameOrId.trim().toLowerCase();
@@ -459,6 +710,7 @@ const make = Effect.gen(function* () {
       modelSelection: input.modelSelection,
       routineModelSelection: input.routineModelSelection ?? null,
       dailyRunCap: input.dailyRunCap ?? null,
+      voice: normalizeVoice(input.voice ?? null),
     });
     const routines = yield* Effect.forEach(input.routines ?? [], (routine, index) =>
       scheduledTasks
@@ -509,6 +761,8 @@ const make = Effect.gen(function* () {
       ...(input.rememberWholeConversation === undefined
         ? {}
         : { rememberWholeConversation: input.rememberWholeConversation }),
+      ...(input.watchAll === undefined ? {} : { watchAll: input.watchAll }),
+      ...(input.voice === undefined ? {} : { voice: normalizeVoice(input.voice) }),
     });
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
@@ -694,24 +948,38 @@ const make = Effect.gen(function* () {
     return { root, entries, truncated };
   });
 
-  /** Puts a message from `from` in `to`'s thread and follows the run it starts. */
+  /**
+   * Puts a message from `from` in `to`'s thread and follows the run it starts. A request from a
+   * bot on a linked machine carries `remoteRequest`, which collects its answer.
+   */
   const deliverToBot = Effect.fn("BotService.deliverToBot")(function* (input: {
     readonly kind: "request" | "answer";
-    readonly from: Bot;
+    readonly from: Bot | RemoteBot;
+    readonly remoteRequest?: RemoteRequest;
     readonly to: Bot;
     readonly text: string;
     readonly attachments: ReadonlyArray<ChatAttachment>;
+    /** Started by a message the user spoke to a desktop pet, so replies stay short and spoken. */
+    readonly spoken?: boolean;
   }) {
     const { from, to } = input;
-    if (to.paused) {
+    if (input.kind === "answer") yield* answerCall(to.id, from.name);
+    const sender = "id" in from ? { fromBotId: from.id } : { fromRemoteBot: from };
+    // Another machine's request also respects the daily cap: nobody here asked for that run.
+    const refusal = to.paused
+      ? "The bot is paused."
+      : input.remoteRequest === undefined
+        ? null
+        : yield* unattendedRunRefusal(store, serverSettings, to);
+    if (refusal !== null) {
       yield* store.startActivity({
         botId: to.id,
         trigger: "bot_message",
         runId: null,
-        fromBotId: from.id,
-        skipped: "The bot is paused.",
+        ...sender,
+        skipped: refusal,
       });
-      return yield* botError(`${to.name} is paused and did not get the message.`, to.id);
+      return yield* botError(`${to.name} did not get the message: ${refusal}`, to.id);
     }
     const id = yield* random.uuidV4().pipe(Effect.orDie);
     const sent = yield* ThreadMessageIntake.sendToThread({
@@ -719,9 +987,12 @@ const make = Effect.gen(function* () {
       commandId: CommandId.make(`bot-message:${id}`),
       threadId: to.threadId,
       messageId: MessageId.make(`bot-message:${id}`),
-      senderThreadId: from.threadId,
-      text: formatBotMessage(input.kind, from.name, input.text),
+      ...("id" in from ? { senderThreadId: from.threadId } : {}),
+      text: formatBotMessage(input.kind, senderName(from), input.text),
       attachments: input.attachments,
+      ...(input.spoken === true && input.kind === "answer"
+        ? { context: { version: 1 as const, records: [], source: "desktop-pet" as const } }
+        : {}),
       mode: "queue",
       ...unattendedRunContext(to),
       ...(to.routineModelSelection === null ? {} : { modelSelection: to.routineModelSelection }),
@@ -742,13 +1013,16 @@ const make = Effect.gen(function* () {
       botId: to.id,
       trigger: "bot_message",
       runId: sent.run.id,
-      fromBotId: from.id,
-      ...(input.kind === "request" ? { answerToBotId: from.id } : {}),
+      ...sender,
+      ...(input.kind === "request" && "id" in from ? { answerToBotId: from.id } : {}),
     });
+    const asker = "id" in from ? from.id : input.remoteRequest;
     const tracker =
-      input.kind === "request"
-        ? yield* openAnswer(to, from.id, sent.run.id, activityId)
+      input.kind === "request" && asker !== undefined
+        ? yield* openAnswer(to, asker, sent.run.id, activityId, input.spoken === true)
         : undefined;
+    if (tracker !== undefined && "id" in from && STARTED_RUN_STATUSES.has(sent.run.status))
+      yield* callAnswering(from.id, to.name);
     yield* watchUnattendedRun({
       store,
       threads,
@@ -872,15 +1146,21 @@ const make = Effect.gen(function* () {
   // restart a follow-up still running answers alone, and a held answer with none running is lost.
   const answerTrackers = new Map<RunId, AnswerTracker>();
 
+  // Requests from bots on linked machines, by id, until their answer is collected. Kept in
+  // memory like the trackers: after a restart here the asking machine hears the request is gone.
+  const remoteRequests = new Map<string, RemoteRequest>();
+
   const openAnswer = Effect.fnUntraced(function* (
     receiver: Bot,
-    askerId: BotId,
+    asker: BotId | RemoteRequest,
     runId: RunId,
     activityId: string,
+    spoken: boolean,
   ) {
     const tracker: AnswerTracker = {
       receiver,
-      askerId,
+      asker,
+      spoken,
       firstRunId: runId,
       startedAtMs: DateTime.toEpochMillis(yield* DateTime.now),
       runIds: new Set([runId]),
@@ -919,7 +1199,8 @@ const make = Effect.gen(function* () {
   /** Sends an answer, with the files the request's runs added to it, to the bot that asked. */
   const sendAnswer = Effect.fn("BotService.sendAnswer")(
     function* (tracker: AnswerTracker, text: string) {
-      const asker = yield* store.get(tracker.askerId);
+      const asker =
+        typeof tracker.asker === "string" ? yield* store.get(tracker.asker) : tracker.asker;
       if (asker === null) return;
       // A file that went missing or is too large must not cost the asker its answer.
       const staged = yield* Effect.forEach(tracker.activityIds, (id) => store.answerFiles(id)).pipe(
@@ -932,12 +1213,25 @@ const make = Effect.gen(function* () {
           }),
         ),
       );
+      if ("answer" in asker) {
+        yield* Deferred.succeed(asker.answer, {
+          text: `${text}${staged.note}`,
+          attachments: staged.attachments,
+        });
+        // The asking machine collects it within seconds unless it is asleep.
+        yield* Effect.sleep(REMOTE_ANSWER_KEPT).pipe(
+          Effect.andThen(Effect.sync(() => remoteRequests.delete(asker.id))),
+          Effect.forkIn(serviceScope),
+        );
+        return;
+      }
       yield* deliverToBot({
         kind: "answer",
         from: tracker.receiver,
         to: asker,
         text: `${text}${staged.note}`,
         attachments: staged.attachments,
+        spoken: tracker.spoken,
       });
     },
     (effect, tracker) =>
@@ -945,7 +1239,7 @@ const make = Effect.gen(function* () {
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not send a bot's answer back", {
             botId: tracker.receiver.id,
-            askerId: tracker.askerId,
+            asker: typeof tracker.asker === "string" ? tracker.asker : tracker.asker.from,
             cause,
           }),
         ),
@@ -1062,6 +1356,25 @@ const make = Effect.gen(function* () {
     return undefined;
   };
 
+  /** Whether the bot's running turn answers a message the user spoke to its desktop pet. */
+  const askedAloud = Effect.fnUntraced(function* (bot: Bot) {
+    const shell = yield* threads
+      .getThreadShell(bot.threadId)
+      .pipe(Effect.orElseSucceed(() => null));
+    if (shell?.activeRunId == null) return false;
+    return yield* threads
+      .getThreadRecords(bot.threadId, ["messages"], {
+        messageRoles: ["user"],
+        messageRunIds: [shell.activeRunId],
+      })
+      .pipe(
+        Effect.map((records) =>
+          records.messages.some((message) => message.context?.source === "desktop-pet"),
+        ),
+        Effect.orElseSucceed(() => false),
+      );
+  });
+
   const sendBotMessage: BotService["Service"]["sendBotMessage"] = Effect.fn(
     "BotService.sendBotMessage",
   )(function* (input) {
@@ -1076,8 +1389,94 @@ const make = Effect.gen(function* () {
         target.id,
       );
     const attachments = yield* stageFiles(input.from, input.files ?? []);
-    yield* deliverToBot({ kind: "request", from: input.from, to: target, text, attachments });
+    const call = { name: target.name, pet: target.pet };
+    yield* updateCall(input.from.id, { ...call, phase: "calling" });
+    yield* deliverToBot({
+      kind: "request",
+      from: input.from,
+      to: target,
+      text,
+      attachments,
+      spoken: yield* askedAloud(input.from),
+    }).pipe(
+      Effect.tapError(() =>
+        updateCall(input.from.id, {
+          ...call,
+          phase: "failed",
+          ...(target.paused ? { reason: "paused" satisfies BotCallFailureReason } : {}),
+        }),
+      ),
+    );
     return { bot: target };
+  });
+
+  const resolveFiles: BotService["Service"]["resolveFiles"] = Effect.fn("BotService.resolveFiles")(
+    function* (input) {
+      if (input.files.length > BOT_MESSAGE_MAX_FILES)
+        return yield* botError(
+          `Send at most ${BOT_MESSAGE_MAX_FILES} files at once.`,
+          input.bot.id,
+        );
+      return yield* Effect.forEach(input.files, (file) => resolveBotFile(input.bot, file));
+    },
+  );
+
+  const receiveRemoteMessage: BotService["Service"]["receiveRemoteMessage"] = Effect.fn(
+    "BotService.receiveRemoteMessage",
+  )(function* (input) {
+    yield* requireEnabled;
+    const target = yield* find(input.to);
+    if (target === null) return yield* botError(`No bot on this machine is named ${input.to}.`);
+    const text = input.text.trim();
+    if (text.length === 0 || text.length > BOT_MESSAGE_MAX_LENGTH)
+      return yield* botError(
+        `A bot message needs between 1 and ${BOT_MESSAGE_MAX_LENGTH} characters.`,
+        target.id,
+      );
+    const request: RemoteRequest = {
+      id: yield* random.uuidV4().pipe(Effect.orDie),
+      owner: input.owner,
+      from: input.from,
+      answer: yield* Deferred.make<RemoteBotAnswer>(),
+    };
+    yield* deliverToBot({
+      kind: "request",
+      from: input.from,
+      remoteRequest: request,
+      to: target,
+      text,
+      attachments: input.attachments,
+    });
+    remoteRequests.set(request.id, request);
+    return { bot: target, requestId: request.id };
+  });
+
+  const remoteAnswer: BotService["Service"]["remoteAnswer"] = Effect.fn("BotService.remoteAnswer")(
+    function* (input) {
+      const request = remoteRequests.get(input.requestId);
+      if (request === undefined || request.owner !== input.owner)
+        return yield* botError(
+          "This machine has no open bot request with that id. It may have restarted before the bot answered.",
+        );
+      return yield* Deferred.await(request.answer).pipe(
+        Effect.timeoutOption(input.timeoutMs),
+        Effect.map(Option.getOrNull),
+      );
+    },
+  );
+
+  const deliverRemoteAnswer: BotService["Service"]["deliverRemoteAnswer"] = Effect.fn(
+    "BotService.deliverRemoteAnswer",
+  )(function* (input) {
+    const asker = yield* store.get(input.to);
+    if (asker === null) return;
+    yield* deliverToBot({
+      kind: "answer",
+      from: input.from,
+      to: asker,
+      text: input.text,
+      attachments: input.attachments,
+    });
   });
 
   const startMaker: BotService["Service"]["startMaker"] = Effect.fn("BotService.startMaker")(
@@ -1148,6 +1547,10 @@ const make = Effect.gen(function* () {
         input.bot.id,
       );
     }
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const lastMs = lastReactionMs.get(input.bot.id);
+    if (lastMs !== undefined && nowMs - lastMs < BOT_REACTION_COOLDOWN_MS) return;
+    lastReactionMs.set(input.bot.id, nowMs);
     const reaction: BotReaction = { botId: input.bot.id, stateId: input.stateId };
     yield* SubscriptionRef.update(reactionsRef, (current) => [
       ...current.filter((entry) => entry.botId !== input.bot.id),
@@ -1162,6 +1565,182 @@ const make = Effect.gen(function* () {
       Effect.forkIn(serviceScope),
     );
   });
+
+  const requireEmoji = (bot: Bot, emoji: string) =>
+    isSingleEmoji(emoji)
+      ? Effect.succeed(emoji.trim())
+      : Effect.fail(botError(`"${emoji}" is not a single emoji. Pick one, like 👍.`, bot.id));
+
+  const readMessage = Effect.fn("BotService.readMessage")(function* (
+    bot: Bot,
+    messageId: MessageId,
+  ) {
+    const messages = yield* threads
+      .getMessagesById(bot.threadId, [messageId])
+      .pipe(Effect.mapError((cause) => botError("Could not read the message.", bot.id, cause)));
+    const message = messages.get(messageId);
+    if (message === undefined) {
+      return yield* botError("That message is not in the bot's chat.", bot.id);
+    }
+    return message;
+  });
+
+  // The message the user last typed into the bot's chat; wakes and agent sends do not count.
+  const latestUserMessageId = Effect.fn("BotService.latestUserMessageId")(function* (bot: Bot) {
+    const page = yield* threads
+      .getTimelinePage(bot.threadId, {
+        beforePosition: Number.POSITIVE_INFINITY,
+        limit: 40,
+        view: "messages",
+      })
+      .pipe(Effect.mapError((cause) => botError("Could not read your chat.", bot.id, cause)));
+    let latest: { readonly position: number; readonly messageId: MessageId } | null = null;
+    for (const row of page.items) {
+      if (row.item.type !== "user_message" || row.item.createdBy !== "user") continue;
+      if (latest === null || row.position > latest.position) {
+        latest = { position: row.position, messageId: row.item.messageId };
+      }
+    }
+    if (latest === null) {
+      return yield* botError("The user has no message in your chat to react to.", bot.id);
+    }
+    return latest.messageId;
+  });
+
+  const listMessageReactions = (threadId: ThreadId) =>
+    store.listMessageReactions(threadId).pipe(Effect.map((reactions) => ({ reactions })));
+
+  // The user's reactions waiting to wake each bot, by message and emoji so taking one off drops it.
+  const pendingReactionWakes = new Map<BotId, Map<string, UserReaction>>();
+
+  const wakeForReactions = Effect.fn("BotService.wakeForReactions")(function* (
+    botId: BotId,
+    reactions: ReadonlyArray<UserReaction>,
+  ) {
+    const bot = yield* store.get(botId);
+    if (bot === null) return;
+    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+    if (refusal !== null) {
+      yield* store.startActivity({ botId, trigger: "reaction", runId: null, skipped: refusal });
+      return;
+    }
+    const id = yield* random.uuidV4().pipe(Effect.orDie);
+    const sent = yield* threads
+      .sendToThread({
+        projectId: bot.projectId,
+        commandId: CommandId.make(`bot-reaction:${id}`),
+        threadId: bot.threadId,
+        messageId: MessageId.make(`${BOT_REACTION_WAKE_MESSAGE_ID_PREFIX}${id}`),
+        text: reactionWakeText(reactions),
+        attachments: [],
+        mode: "queue",
+        ...unattendedRunContext(bot),
+        ...(bot.routineModelSelection === null
+          ? {}
+          : { modelSelection: bot.routineModelSelection }),
+        createdBy: "agent",
+        creationSource: "server",
+      })
+      .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
+    const activityId = yield* store.startActivity({
+      botId,
+      trigger: "reaction",
+      runId: sent.run.id,
+    });
+    yield* watchUnattendedRun({
+      store,
+      threads,
+      bot,
+      activityId,
+      runId: sent.run.id,
+      ...(bot.routineModelSelection === null
+        ? {}
+        : {
+            routineModel: {
+              used: bot.routineModelSelection,
+              previous: (yield* withThreadModel(bot)).modelSelection,
+            },
+          }),
+    }).pipe(Effect.forkIn(serviceScope));
+  });
+
+  const flushReactionWakes = (botId: BotId) =>
+    Effect.suspend(() => {
+      const pending = pendingReactionWakes.get(botId);
+      pendingReactionWakes.delete(botId);
+      if (pending === undefined || pending.size === 0) return Effect.void;
+      return wakeForReactions(botId, [...pending.values()]);
+    }).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not wake a bot for the user's reactions", { botId, cause }),
+      ),
+    );
+
+  const reactToMessage: BotService["Service"]["reactToMessage"] = Effect.fn(
+    "BotService.reactToMessage",
+  )(function* (input) {
+    const bot = yield* requireBot(input.botId);
+    if (bot.threadId !== input.threadId) {
+      return yield* botError("Reactions work only in the bot's own chat.", bot.id);
+    }
+    const emoji = yield* requireEmoji(bot, input.emoji);
+    const key = `${input.messageId}\u0000${emoji}`;
+    if (!input.on) {
+      yield* store.setMessageReaction({ ...input, emoji, by: "user", excerpt: "", on: false });
+      pendingReactionWakes.get(bot.id)?.delete(key);
+      return yield* listMessageReactions(bot.threadId);
+    }
+    const message = yield* readMessage(bot, input.messageId);
+    const excerpt = reactionExcerpt(message.text);
+    const added = yield* store.setMessageReaction({
+      ...input,
+      emoji,
+      by: "user",
+      excerpt,
+      on: true,
+    });
+    // A plain thanks is only recorded; the bot reads it with its next turn.
+    if (added && message.role === "assistant" && reactionWakesBot(emoji, message.text)) {
+      const pending = pendingReactionWakes.get(bot.id);
+      if (pending === undefined) {
+        pendingReactionWakes.set(bot.id, new Map([[key, { emoji, excerpt }]]));
+        yield* Effect.sleep(REACTION_WAKE_BATCH_MS).pipe(
+          Effect.andThen(flushReactionWakes(bot.id)),
+          Effect.forkIn(serviceScope),
+        );
+      } else {
+        pending.set(key, { emoji, excerpt });
+      }
+    }
+    return yield* listMessageReactions(bot.threadId);
+  });
+
+  const botReactToMessage: BotService["Service"]["botReactToMessage"] = Effect.fn(
+    "BotService.botReactToMessage",
+  )(function* (input) {
+    const emoji = yield* requireEmoji(input.bot, input.emoji);
+    const messageId = input.messageId ?? (yield* latestUserMessageId(input.bot));
+    const message = yield* readMessage(input.bot, messageId);
+    yield* store.setMessageReaction({
+      botId: input.bot.id,
+      threadId: input.bot.threadId,
+      messageId,
+      emoji,
+      by: "bot",
+      excerpt: reactionExcerpt(message.text),
+      on: true,
+    });
+    return { messageId };
+  });
+
+  const subscribeMessageReactions: BotService["Service"]["subscribeMessageReactions"] = (input) =>
+    Stream.concat(
+      Stream.fromEffect(listMessageReactions(input.threadId)),
+      store.messageReactionChanges.pipe(
+        Stream.filter((threadId) => threadId === input.threadId),
+        Stream.mapEffect(() => listMessageReactions(input.threadId)),
+      ),
+    );
 
   const deletePet: BotService["Service"]["deletePet"] = Effect.fn("BotService.deletePet")(
     function* (input) {
@@ -1181,11 +1760,13 @@ const make = Effect.gen(function* () {
     },
   );
 
-  // Which threads are bots' own and which threads bots watch, kept in memory so the domain
-  // event stream is filtered without a query per event.
+  // Which threads are bots' own, which threads bots watch here, and which bots watch every
+  // session, kept in memory so the domain event stream is filtered without a query per event.
   const index = yield* Ref.make({
     botThreads: new Map<ThreadId, BotId>(),
     watches: new Map<ThreadId, ReadonlyArray<BotWatch>>(),
+    watchAll: [] as ReadonlyArray<BotId>,
+    botProjects: new Set<ProjectId>(),
   });
   // Serialized, so a reload that read the database earlier never lands after a later one.
   const reloadLock = yield* Semaphore.make(1);
@@ -1193,12 +1774,15 @@ const make = Effect.gen(function* () {
     const bots = yield* store.list();
     const watches = yield* store.listWatches();
     const byThread = new Map<ThreadId, Array<BotWatch>>();
-    for (const watch of watches) {
+    // Sessions on linked machines are read there by `RemoteBots`, not followed here.
+    for (const watch of watches.filter((candidate) => candidate.remote === null)) {
       byThread.set(watch.threadId, [...(byThread.get(watch.threadId) ?? []), watch]);
     }
     yield* Ref.set(index, {
       botThreads: new Map(bots.map((bot) => [bot.threadId, bot.id])),
       watches: byThread,
+      watchAll: bots.filter((bot) => bot.watchAll !== "off" && !bot.paused).map((bot) => bot.id),
+      botProjects: new Set(bots.map((bot) => bot.projectId)),
     });
   }).pipe(
     reloadLock.withPermits(1),
@@ -1206,32 +1790,20 @@ const make = Effect.gen(function* () {
   );
   // One check at a time, so two events for one transition wake the bot once.
   const watchLock = yield* Semaphore.make(1);
+  // Who asked for each recent stop, from its interrupt request, read when the run ends.
+  const stoppers = new Map<RunId, "user" | "agent">();
 
-  const wakeForSession = Effect.fn("BotService.wakeForSession")(function* (
-    watch: BotWatch,
-    shell: OrchestrationV2ThreadShell,
-    wake: BotSessionWake,
+  /** Puts an unattended wake in the bot's thread and follows the run it starts. */
+  const sendWake = Effect.fn("BotService.sendWake")(function* (
+    bot: Bot,
+    text: string,
+    options: {
+      readonly notice?: BotRunNotice;
+      readonly label?: string;
+      /** When the session began, so one a bot's request started counts as that request's work. */
+      readonly sessionStartedAtMs?: number;
+    },
   ) {
-    yield* store.setLastWakeKey(watch.botId, watch.threadId, wake.key);
-    const bot = yield* store.get(watch.botId);
-    if (bot === null) return;
-    const budget =
-      watch.goal === null
-        ? null
-        : goalWakeStep(watch.followUps, DateTime.toEpochMillis(yield* DateTime.now));
-    if (budget?.step === "skip") return;
-    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
-    if (refusal !== null) {
-      yield* store.startActivity({
-        botId: bot.id,
-        trigger: "session",
-        runId: null,
-        skipped: refusal,
-      });
-      return;
-    }
-    if (budget !== null) yield* store.setFollowUps(bot.id, watch.threadId, budget.followUps);
-    const limitReached = budget?.step === "limit-reached";
     const id = yield* random.uuidV4().pipe(Effect.orDie);
     const sent = yield* threads
       .sendToThread({
@@ -1239,14 +1811,7 @@ const make = Effect.gen(function* () {
         commandId: CommandId.make(`bot-session:${id}`),
         threadId: bot.threadId,
         messageId: MessageId.make(`${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}${id}`),
-        text:
-          botSessionWakeText({
-            wake,
-            title: shell.title,
-            threadId: shell.id,
-            goal: watch.goal,
-            limitReached,
-          }) + (yield* pendingSecretWakeNote(threads, shell)),
+        text,
         attachments: [],
         mode: "queue",
         ...unattendedRunContext(bot),
@@ -1257,17 +1822,17 @@ const make = Effect.gen(function* () {
         creationSource: "server",
       })
       .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
-    // A session started while the bot answers another bot is that request's work.
-    const tracker = joinAnswer(
-      bot.id,
-      sent.run.id,
-      (open) => DateTime.toEpochMillis(shell.createdAt) >= open.startedAtMs,
-    );
+    const startedAtMs = options.sessionStartedAtMs;
+    const tracker =
+      startedAtMs === undefined
+        ? undefined
+        : joinAnswer(bot.id, sent.run.id, (open) => startedAtMs >= open.startedAtMs);
     const activityId = yield* store.startActivity({
       botId: bot.id,
       trigger: "session",
       runId: sent.run.id,
-      ...(tracker === undefined ? {} : { answerToBotId: tracker.askerId }),
+      ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
+      ...(options.notice === undefined ? {} : { notice: options.notice }),
     });
     tracker?.activityIds.push(activityId);
     yield* watchUnattendedRun({
@@ -1276,13 +1841,7 @@ const make = Effect.gen(function* () {
       bot,
       activityId,
       runId: sent.run.id,
-      ...(watch.goal === null
-        ? {}
-        : {
-            label: limitReached
-              ? `Stopped following up on "${shell.title}": daily limit reached.`
-              : `Checked "${shell.title}" against its goal.`,
-          }),
+      ...(options.label === undefined ? {} : { label: options.label }),
       ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, true) }),
       ...(bot.routineModelSelection === null
         ? {}
@@ -1295,19 +1854,112 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.forkIn(serviceScope));
   });
 
-  const checkWatchedThread = (threadId: ThreadId) =>
+  const skipWake = (bot: Bot, refusal: string) =>
+    store.startActivity({ botId: bot.id, trigger: "session", runId: null, skipped: refusal });
+
+  /** Wakes the bot for new transitions of one session it watches, within its goal's budget. */
+  const wakeForSession = Effect.fn("BotService.wakeForSession")(function* (
+    watch: BotWatch,
+    session: WakeSession,
+    wakes: ReadonlyArray<BotSessionWake>,
+    extra: { readonly note?: string; readonly sessionStartedAtMs?: number } = {},
+  ) {
+    const bot = yield* store.get(watch.botId);
+    if (bot === null) return;
+    // Only a look at the work counts against a goal's follow-ups, not a note that it was set aside.
+    const budget =
+      watch.goal === null || !wakes.some(isActionableWake)
+        ? null
+        : goalWakeStep(watch.followUps, DateTime.toEpochMillis(yield* DateTime.now));
+    if (budget?.step === "skip") return;
+    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+    if (refusal !== null) return yield* skipWake(bot, refusal);
+    if (budget !== null) yield* store.setFollowUps(bot.id, watch.threadId, budget.followUps);
+    const limitReached = budget?.step === "limit-reached";
+    const notice = sessionWakeNotice({
+      wakes,
+      threadId: watch.threadId,
+      title: session.title,
+      limitReached,
+    });
+    yield* sendWake(
+      bot,
+      botSessionWakeText({ session, wakes, goal: watch.goal, limitReached }) + (extra.note ?? ""),
+      {
+        ...(notice === undefined ? {} : { notice }),
+        ...(budget === null
+          ? {}
+          : {
+              label: limitReached
+                ? `Stopped following up on "${session.title}": daily limit reached.`
+                : `Checked "${session.title}" against its goal.`,
+            }),
+        ...(extra.sessionStartedAtMs === undefined
+          ? {}
+          : { sessionStartedAtMs: extra.sessionStartedAtMs }),
+      },
+    );
+  });
+
+  /** The transitions a session here shows: from the event that prompted the check, then its state. */
+  const sessionCandidates = (
+    shell: OrchestrationV2ThreadShell,
+    signal: WatchSignal | undefined,
+  ) => {
+    const fromRun =
+      signal !== undefined && "run" in signal
+        ? runEndWake(signal.run, shell, stoppers.get(signal.run.id))
+        : null;
+    const fromMessage =
+      signal !== undefined && "userMessage" in signal
+        ? userMessageWake(signal.userMessage.id, signal.userMessage.text)
+        : null;
+    return [fromRun, ...botSessionWakes(shell), fromMessage].filter((wake) => wake !== null);
+  };
+
+  /** Adds what a session's open request asks to its needs-input wake. */
+  const withRequestText = Effect.fn("BotService.withRequestText")(function* (
+    shell: OrchestrationV2ThreadShell,
+    wakes: ReadonlyArray<BotSessionWake>,
+  ) {
+    if (!wakes.some((wake) => wake.kind === "needs-input")) return wakes;
+    const asked = yield* pendingRequestText(threads, shell);
+    if (asked === undefined || asked.trim() === "") return wakes;
+    const excerpt = asked.trim().replaceAll(/\s+/g, " ").slice(0, 400);
+    return wakes.map((wake) => (wake.kind === "needs-input" ? { ...wake, excerpt } : wake));
+  });
+
+  const checkWatchedThread = (threadId: ThreadId, signal?: WatchSignal) =>
     watchLock.withPermits(1)(
       Effect.gen(function* () {
         const watches = (yield* Ref.get(index)).watches.get(threadId) ?? [];
         if (watches.length === 0) return;
         const shell = yield* threads.getThreadShell(threadId);
         if (shell === null) return;
-        const wake = botSessionWake(shell);
+        const candidates = sessionCandidates(shell, signal);
+        const keys = candidates.map((wake) => wake.key);
         let woke = false;
         for (const watch of watches) {
-          if (!shouldWakeBot(wake, watch.lastWakeKey)) continue;
+          const fresh = freshWakes(candidates, watch.recentWakeKeys);
+          if (fresh.length === 0) continue;
           woke = true;
-          yield* wakeForSession(watch, shell, wake).pipe(
+          yield* Effect.gen(function* () {
+            yield* store.setWakeKeys(
+              watch.botId,
+              threadId,
+              rememberWakeKeys(watch.recentWakeKeys, keys),
+            );
+            const waiting = fresh.some((wake) => wake.kind === "needs-input");
+            yield* wakeForSession(
+              watch,
+              { threadId, title: shell.title },
+              yield* withRequestText(shell, fresh),
+              {
+                note: waiting ? yield* pendingSecretWakeNote(threads, shell) : "",
+                sessionStartedAtMs: DateTime.toEpochMillis(shell.createdAt),
+              },
+            );
+          }).pipe(
             Effect.catch((cause) =>
               Effect.logWarning("Could not wake a bot for its session", {
                 botId: watch.botId,
@@ -1320,6 +1972,183 @@ const make = Effect.gen(function* () {
         if (woke) yield* reloadIndex;
       }).pipe(
         Effect.catch((cause) => Effect.logWarning("Could not check a watched thread", { cause })),
+      ),
+    );
+
+  // Transitions waiting to wake each bot that watches every session, and the keys of the ones
+  // each was told of per session. Neither outlives the server: a restart catches up on watched
+  // sessions only.
+  const watchAllBatches = new Map<BotId, ReadonlyArray<WatchAllEntry>>();
+  const watchAllSeen = new Map<BotId, Map<ThreadId, ReadonlyArray<string>>>();
+
+  const flushWatchAll = Effect.fn("BotService.flushWatchAll")(function* (botId: BotId) {
+    const batch = watchAllBatches.get(botId) ?? [];
+    watchAllBatches.delete(botId);
+    if (batch.length === 0) return;
+    const bot = yield* store.get(botId);
+    if (bot === null || bot.watchAll === "off") return;
+    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+    if (refusal !== null) return yield* skipWake(bot, refusal);
+    const waiting = batch.find((entry) => entry.wakes.some((wake) => wake.kind === "needs-input"));
+    const notice =
+      waiting === undefined
+        ? undefined
+        : sessionWakeNotice({
+            wakes: waiting.wakes,
+            threadId: waiting.session.threadId as ThreadId,
+            title: waiting.session.title,
+            limitReached: false,
+          });
+    yield* sendWake(bot, watchAllWakeText(batch), notice === undefined ? {} : { notice });
+  });
+
+  /** Queues a session's end or request for every bot watching all sessions here, batched. */
+  const noteForWatchAll = Effect.fn("BotService.noteForWatchAll")(function* (
+    threadId: ThreadId,
+    run: OrchestrationV2Run | undefined,
+  ) {
+    const current = yield* Ref.get(index);
+    if (current.watchAll.length === 0 || current.botThreads.has(threadId)) return;
+    const shell = yield* threads.getThreadShell(threadId);
+    // Bots' own threads, and work that lives inside another thread's view, are not sessions.
+    if (
+      shell === null ||
+      current.botProjects.has(shell.projectId) ||
+      shell.lineage.relationshipToParent === "subagent" ||
+      shell.lineage.sideChat === true ||
+      shell.lineage.workflowStep === true
+    )
+      return;
+    const request = botSessionWake(shell);
+    const candidates = [
+      run === undefined ? null : runEndWake(run, shell, stoppers.get(run.id)),
+      request?.kind === "needs-input" ? request : null,
+    ].filter((wake) => wake !== null);
+    if (candidates.length === 0) return;
+    const keys = candidates.map((wake) => wake.key);
+    const watchedBy = new Set((current.watches.get(threadId) ?? []).map((watch) => watch.botId));
+    for (const botId of current.watchAll) {
+      if (watchedBy.has(botId)) continue;
+      const seenByThread = watchAllSeen.get(botId) ?? new Map<ThreadId, ReadonlyArray<string>>();
+      if (seenByThread.size > SEEN_MESSAGES_KEPT) seenByThread.clear();
+      watchAllSeen.set(botId, seenByThread);
+      const seen = seenByThread.get(threadId) ?? [];
+      const fresh = freshWakes(candidates, seen);
+      seenByThread.set(threadId, rememberWakeKeys(seen, keys));
+      if (fresh.length === 0) continue;
+      const pending = watchAllBatches.get(botId);
+      watchAllBatches.set(
+        botId,
+        addToWatchAllBatch(pending ?? [], {
+          session: { threadId, title: shell.title },
+          wakes: yield* withRequestText(shell, fresh),
+        }),
+      );
+      // The first transition opens the window; the rest join it.
+      if (pending === undefined) {
+        yield* flushWatchAll(botId).pipe(
+          Effect.delay(WATCH_ALL_BATCH),
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not wake a bot watching every session", { botId, cause }),
+          ),
+          Effect.forkIn(serviceScope),
+        );
+      }
+    }
+  });
+
+  const remoteWatches: BotService["Service"]["remoteWatches"] = Effect.fn(
+    "BotService.remoteWatches",
+  )(function* () {
+    const watches = (yield* store.listWatches()).filter((watch) => watch.remote !== null);
+    const bots = new Map((yield* store.list()).map((bot) => [bot.id, bot]));
+    return watches.flatMap((watch) => {
+      const bot = bots.get(watch.botId);
+      return bot === undefined || watch.remote === null
+        ? []
+        : [{ bot, threadId: watch.threadId, ...watch.remote }];
+    });
+  });
+
+  const remoteSessionRead: BotService["Service"]["remoteSessionRead"] = (input) =>
+    watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const threadId = input.read.thread.threadId;
+        const watches = (yield* store.listWatches()).filter(
+          (watch) =>
+            watch.threadId === threadId && watch.remote?.environmentId === input.environmentId,
+        );
+        const candidates = remoteSessionWakes(input.read);
+        const keys = candidates.map((wake) => wake.key);
+        for (const watch of watches) {
+          const fresh = freshWakes(candidates, watch.recentWakeKeys);
+          if (fresh.length === 0) continue;
+          yield* store.setWakeKeys(
+            watch.botId,
+            threadId,
+            rememberWakeKeys(watch.recentWakeKeys, keys),
+          );
+          yield* wakeForSession(
+            watch,
+            {
+              threadId,
+              title: input.read.thread.title,
+              machine: input.machine,
+              environmentId: input.environmentId,
+            },
+            fresh,
+          );
+        }
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not follow a session on a linked machine", { cause }),
+        ),
+      ),
+    );
+
+  const remoteContactLost: BotService["Service"]["remoteContactLost"] = (input) =>
+    watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const watches = (yield* store.listWatches()).filter(
+          (watch) => watch.remote?.environmentId === input.environmentId,
+        );
+        const at = DateTime.formatIso(yield* DateTime.now);
+        const told = new Set<BotId>();
+        for (const watch of watches) {
+          const others = watches.filter((other) => other.botId === watch.botId).length - 1;
+          const wake = lostContactWake(
+            input.environmentId,
+            others > 0
+              ? `${input.reason}; ${others} more of your sessions are there`
+              : input.reason,
+            at,
+          );
+          yield* store.setWakeKeys(
+            watch.botId,
+            watch.threadId,
+            rememberWakeKeys(watch.recentWakeKeys, [wake.key]),
+          );
+          // One wake per bot, however many of its sessions are there.
+          if (told.has(watch.botId)) continue;
+          told.add(watch.botId);
+          const title =
+            (yield* store.get(watch.botId))?.sessions?.find((s) => s.threadId === watch.threadId)
+              ?.title ?? "a session";
+          yield* wakeForSession(
+            watch,
+            {
+              threadId: watch.threadId,
+              title,
+              machine: input.machine,
+              environmentId: input.environmentId,
+            },
+            [wake],
+          );
+        }
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not tell bots a linked machine stopped answering", { cause }),
+        ),
       ),
     );
 
@@ -1368,15 +2197,31 @@ const make = Effect.gen(function* () {
       botId,
       launched ? `Started the session ${described}.` : `Sent a follow-up to ${described}.`,
     );
-    if (!launched) return;
-    // Watched from the start: the bot is woken when it finishes without having to ask.
-    yield* store.recordSession(botId, {
-      threadId: shell.id,
-      projectId: shell.projectId,
-      title: shell.title,
-      watching: true,
-    });
-    yield* reloadIndex;
+    if (launched) {
+      // Watched from the start: the bot is woken when it finishes without having to ask.
+      yield* store.recordSession(botId, {
+        threadId: shell.id,
+        projectId: shell.projectId,
+        title: shell.title,
+        watching: true,
+      });
+      yield* reloadIndex;
+    }
+    // So a user writing in the session after this reads as taking it over from the bot.
+    yield* watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const watch = (yield* Ref.get(index)).watches
+          .get(message.threadId)
+          ?.find((candidate) => candidate.botId === botId);
+        if (watch === undefined) return;
+        yield* store.setWakeKeys(
+          botId,
+          message.threadId,
+          rememberWakeKeys(watch.recentWakeKeys, [botSentKey(message.id)]),
+        );
+        yield* reloadIndex;
+      }),
+    );
   });
 
   const logSessionStop: BotService["Service"]["logSessionStop"] = Effect.fn(
@@ -1441,33 +2286,100 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const applyWatch = Effect.fn("BotService.applyWatch")(function* (
+    input: Parameters<BotService["Service"]["watchThread"]>[0],
+  ) {
+    if (input.threadId === input.bot.threadId)
+      return yield* botError("A bot cannot watch its own thread.", input.bot.id);
+    const goal = input.goal === undefined ? undefined : input.goal?.trim() || null;
+    // A thread that already finished is not news, unless a new goal makes its state worth checking.
+    const checkNow = input.watching && typeof goal === "string";
+    const seenNow = (wakes: ReadonlyArray<BotSessionWake>) =>
+      !input.watching
+        ? null
+        : wakes.filter((wake) => !checkNow || !isActionableWake(wake)).map((wake) => wake.key);
+    const listed = input.bot.sessions?.find((session) => session.threadId === input.threadId);
+    // A session on a linked machine stops being watched here, reachable or not.
+    if (!input.watching && listed?.environmentId !== undefined) {
+      const {
+        goal: _goal,
+        followUpsToday: _followUps,
+        startedByBot: _started,
+        ...session
+      } = {
+        ...listed,
+        watching: false,
+      };
+      yield* store.setWatching(input.bot.id, session, null, goal);
+      yield* reloadIndex;
+      return session;
+    }
+    const remote = input.remote;
+    if (remote !== undefined) {
+      const session = {
+        threadId: input.threadId,
+        projectId: remote.projectId,
+        title: remote.title,
+        watching: input.watching,
+        environmentId: remote.environmentId,
+        machine: remote.machine,
+      };
+      yield* store.setWatching(
+        input.bot.id,
+        session,
+        seenNow(remoteSessionWakes(remote.read)),
+        goal,
+      );
+      yield* reloadIndex;
+      if (checkNow)
+        yield* remoteSessionRead({
+          environmentId: remote.environmentId,
+          machine: remote.machine,
+          read: remote.read,
+        });
+      return { ...session, startedAt: remote.read.thread.createdAt };
+    }
+    const shell = yield* describeSession(input.threadId);
+    if (shell === null) return yield* botError("No thread on this machine has that id.");
+    const session = {
+      threadId: shell.id,
+      projectId: shell.projectId,
+      title: shell.title,
+      watching: input.watching,
+    };
+    yield* store.setWatching(input.bot.id, session, seenNow(botSessionWakes(shell)), goal);
+    yield* reloadIndex;
+    if (checkNow) yield* checkWatchedThread(shell.id);
+    return { ...session, startedAt: DateTime.formatIso(shell.createdAt) };
+  });
+
   const watchThread: BotService["Service"]["watchThread"] = Effect.fn("BotService.watchThread")(
     function* (input) {
-      if (input.threadId === input.bot.threadId)
-        return yield* botError("A bot cannot watch its own thread.", input.bot.id);
-      const shell = yield* describeSession(input.threadId);
-      if (shell === null) return yield* botError("No thread on this machine has that id.");
-      const session = {
-        threadId: shell.id,
-        projectId: shell.projectId,
-        title: shell.title,
-        watching: input.watching,
-      };
-      const goal = input.goal === undefined ? undefined : input.goal?.trim() || null;
-      // A thread that already finished is not news, unless a new goal makes its state worth checking.
-      const checkNow = input.watching && typeof goal === "string";
-      yield* store.setWatching(input.bot.id, session, botSessionWake(shell)?.key ?? null, goal);
-      if (checkNow) yield* store.setLastWakeKey(input.bot.id, shell.id, null);
-      yield* reloadIndex;
-      if (checkNow) yield* checkWatchedThread(shell.id);
-      return { ...session, startedAt: DateTime.formatIso(shell.createdAt) };
+      const session = yield* applyWatch(input);
+      // The bot lets go of a watch with a goal once it sees the goal met, as its wake text asks.
+      const goal = input.bot.sessions?.find((s) => s.threadId === input.threadId)?.goal ?? null;
+      if (!input.watching && goal !== null) {
+        const runId = (yield* threads
+          .getThreadShell(input.bot.threadId)
+          .pipe(Effect.orElseSucceed(() => null)))?.activeRunId;
+        if (runId != null) {
+          yield* store
+            .setNotice(input.bot.id, runId, {
+              _tag: "goal_met",
+              threadId: session.threadId,
+              title: session.title,
+            })
+            .pipe(Effect.ignore);
+        }
+      }
+      return session;
     },
   );
 
   const setWatch: BotService["Service"]["setWatch"] = Effect.fn("BotService.setWatch")(
     function* (input) {
       const bot = yield* requireBot(input.botId);
-      yield* watchThread({ bot, ...input });
+      yield* applyWatch({ bot, ...input });
       return { bot: yield* withThreadModel(yield* requireBot(bot.id)) };
     },
   );
@@ -1519,7 +2431,7 @@ const make = Effect.gen(function* () {
       botId,
       trigger: "task",
       runId,
-      ...(tracker === undefined ? {} : { answerToBotId: tracker.askerId }),
+      ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
     });
     tracker?.activityIds.push(activityId);
     yield* watchUnattendedRun({
@@ -1560,34 +2472,67 @@ const make = Effect.gen(function* () {
         const sender = event.payload.senderThreadId;
         const botId = sender === undefined ? undefined : current.botThreads.get(sender);
         if (
-          botId === undefined ||
-          event.payload.role !== "user" ||
-          current.botThreads.has(event.threadId)
+          botId !== undefined &&
+          event.payload.role === "user" &&
+          !current.botThreads.has(event.threadId)
         ) {
+          if (seenBotSends.has(event.payload.id)) return;
+          seenBotSends.add(event.payload.id);
+          yield* noteBotSend(botId, event.payload);
           return;
         }
-        if (seenBotSends.has(event.payload.id)) return;
-        seenBotSends.add(event.payload.id);
-        yield* noteBotSend(botId, event.payload);
+        if (isUserWritten(event.payload) && current.watches.has(event.threadId)) {
+          yield* checkWatchedThread(event.threadId, { userMessage: event.payload });
+        }
         return;
       }
+      if (event.type === "turn-item.updated" && event.payload.type === "run_interrupt_request") {
+        if (event.payload.runId === null) return;
+        if (stoppers.size > STOPPERS_KEPT) stoppers.clear();
+        stoppers.set(event.payload.runId, runStopper(event.payload.message));
+        return;
+      }
+      if (event.type === "run.updated") {
+        const asked = answerTrackers.get(event.payload.id);
+        if (
+          asked !== undefined &&
+          typeof asked.asker === "string" &&
+          STARTED_RUN_STATUSES.has(event.payload.status)
+        )
+          yield* callAnswering(asked.asker, asked.receiver.name);
+        if (current.watches.has(event.threadId))
+          yield* checkWatchedThread(event.threadId, { run: event.payload });
+        if (TERMINAL_RUN_STATUSES.has(event.payload.status))
+          yield* noteForWatchAll(event.threadId, event.payload);
+        return;
+      }
+      const opensRequest =
+        (event.type === "runtime-request.updated" && event.payload.status === "pending") ||
+        // A secret card is a turn item, not a runtime request.
+        (event.type === "turn-item.updated" &&
+          event.payload.type === "secret_request" &&
+          event.payload.secretStatus === "pending");
       if (
-        (event.type === "run.updated" ||
-          event.type === "runtime-request.updated" ||
-          // A secret card is a turn item, not a runtime request.
-          (event.type === "turn-item.updated" && event.payload.type === "secret_request")) &&
+        (event.type === "runtime-request.updated" ||
+          (event.type === "turn-item.updated" && event.payload.type === "secret_request") ||
+          event.type === "thread.archived" ||
+          event.type === "thread.settled" ||
+          event.type === "thread.snoozed") &&
         current.watches.has(event.threadId)
       ) {
         yield* checkWatchedThread(event.threadId);
       }
+      if (opensRequest) yield* noteForWatchAll(event.threadId, undefined);
     }).pipe(
       Effect.catch((cause) => Effect.logWarning("Could not follow a bot session", { cause })),
     ),
   ).pipe(Effect.ignoreCause({ log: true }), Effect.forkIn(serviceScope));
   // Transitions while the server was down wake the bot now; the stored key keeps them single.
-  yield* Effect.forEach([...(yield* Ref.get(index)).watches.keys()], checkWatchedThread, {
-    discard: true,
-  }).pipe(Effect.forkIn(serviceScope));
+  yield* Effect.forEach(
+    [...(yield* Ref.get(index)).watches.keys()],
+    (threadId) => checkWatchedThread(threadId),
+    { discard: true },
+  ).pipe(Effect.forkIn(serviceScope));
   const listMemory: BotService["Service"]["listMemory"] = Effect.fn("BotService.listMemory")(
     function* (input) {
       return { notes: yield* store.listMemory(input.botId) };
@@ -1624,7 +2569,8 @@ const make = Effect.gen(function* () {
       const tracker =
         entry.answerToBotId === null
           ? undefined
-          : yield* openAnswer(bot, entry.answerToBotId, runId, entry.id);
+          : // After a restart the ask is no longer known to be spoken.
+            yield* openAnswer(bot, entry.answerToBotId, runId, entry.id, false);
       yield* watchUnattendedRun({
         store,
         threads,
@@ -1655,17 +2601,28 @@ const make = Effect.gen(function* () {
     listArtifacts,
     listActivity,
     sendBotMessage,
+    resolveFiles,
+    receiveRemoteMessage,
+    remoteAnswer,
+    updateCall,
+    deliverRemoteAnswer,
     attachFiles,
     addAnswerFiles,
     watchThread,
     setWatch,
     stopWatching,
+    remoteWatches,
+    remoteSessionRead,
+    remoteContactLost,
     logSessionStop,
     saveThreadFiles,
     startMaker,
     stayQuiet,
     react,
     reactions: SubscriptionRef.changes(reactionsRef),
+    reactToMessage,
+    botReactToMessage,
+    subscribeMessageReactions,
     deletePet,
     ...requests,
   });

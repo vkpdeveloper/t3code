@@ -1,5 +1,6 @@
 import {
   AgentToolsListError,
+  BotError,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -23,6 +24,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerMachinesRelay from "./peer/PeerMachinesRelay.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+import * as RemoteBots from "./peer/RemoteBots.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
 import * as DateTime from "effect/DateTime";
@@ -34,6 +36,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -2073,6 +2076,7 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const bots = yield* BotService.BotService;
+      const remoteBots = yield* RemoteBots.RemoteBots;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -2682,6 +2686,7 @@ export const layerWsRpc = (
         [BOT_PET_WS_METHODS.list]: () => botPets.list,
         [BOT_PET_WS_METHODS.create]: (input) => botPets.create(input),
         [BOT_PET_WS_METHODS.learnMotion]: (input) => botPets.learnMotion(input),
+        [BOT_PET_WS_METHODS.drawMissing]: (input) => botPets.drawMissing(input),
         [BOT_PET_WS_METHODS.forgetMotion]: (input) => botPets.forgetMotion(input),
         [BOT_PET_WS_METHODS.delete]: (input) => bots.deletePet(input),
         [BOT_PET_WS_METHODS.cancelJob]: (input) => Effect.asVoid(botPets.cancelJobs(input)),
@@ -3239,7 +3244,29 @@ export const layerWsRpc = (
         [WS_METHODS.botsClearChat]: (input) =>
           bots.clearChat({ ...input, origin: { createdBy: "user", creationSource: "web" } }),
         [WS_METHODS.botsStopWatching]: (input) => bots.stopWatching(input),
-        [WS_METHODS.botsWatchThread]: (input) => bots.setWatch(input),
+        [WS_METHODS.botsWatchThread]: Effect.fn("ws.botsWatchThread")(function* (input) {
+          const here = yield* serverEnvironment.getEnvironmentId;
+          if (input.environmentId === undefined || input.environmentId === here || !input.watching)
+            return yield* bots.setWatch(input);
+          // A thread on a linked machine: the bot's machine reads it there over its link.
+          const bot = yield* bots
+            .find(input.botId)
+            .pipe(
+              Effect.filterOrFail(
+                Predicate.isNotNull,
+                () => new BotError({ message: "That bot no longer exists." }),
+              ),
+            );
+          yield* remoteBots
+            .watch(undefined, {
+              bot,
+              environmentId: input.environmentId,
+              threadId: input.threadId,
+              ...(input.goal === undefined ? {} : { goal: input.goal }),
+            })
+            .pipe(Effect.mapError((error) => new BotError({ message: error.message })));
+          return { bot: (yield* bots.find(bot.id)) ?? bot };
+        }),
         [WS_METHODS.botsMemoryList]: (input) => bots.listMemory(input),
         [WS_METHODS.botsMemoryAdd]: (input) => bots.addMemory(input),
         [WS_METHODS.botsMemoryUpdate]: (input) => bots.updateMemory(input),
@@ -3247,6 +3274,9 @@ export const layerWsRpc = (
         [WS_METHODS.botsArtifactsList]: (input) => bots.listArtifacts(input),
         [WS_METHODS.botsActivityList]: (input) => bots.listActivity(input),
         [WS_METHODS.botsStartMaker]: (input) => bots.startMaker(input),
+        [WS_METHODS.botsSubscribeMessageReactions]: (input) =>
+          bots.subscribeMessageReactions(input),
+        [WS_METHODS.botsReactToMessage]: (input) => bots.reactToMessage(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

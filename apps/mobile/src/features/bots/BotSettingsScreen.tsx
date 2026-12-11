@@ -13,6 +13,7 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   type BotPetId,
+  type BotVoice,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -36,9 +37,11 @@ import {
   useBotModelDraft,
 } from "./BotFormFields";
 import { alertBotFailure } from "./botFailureAlert";
+import { BotVoiceField } from "./BotVoiceField";
 import { BotPage } from "./BotPage";
 import { useBotEnvironments } from "./botPresence";
 import type { BotRouteParams } from "./botRoutes";
+import { usePickStartedPet } from "./petSprites";
 
 export function BotSettingsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -55,8 +58,10 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const { bot, environmentId } = props.entry;
   const [name, setName] = useState(bot.name);
   const [pet, setPet] = useState<BotPetId>(bot.pet);
+  usePickStartedPet(environmentId, setPet);
   const [instructions, setInstructions] = useState(bot.instructions);
   const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
+  const [voice, setVoice] = useState<BotVoice | null>(bot.voice);
   const { value: routineModel, set: setRoutineModel } = useBotModelDraft(
     `settings:${environmentId}:${bot.id}`,
     bot.routineModelSelection,
@@ -68,6 +73,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const [rememberWholeConversation, setRememberWholeConversation] = useState(
     bot.rememberWholeConversation,
   );
+  const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
@@ -85,9 +91,11 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     pet !== bot.pet ||
     instructions.trim() !== bot.instructions ||
     antiJobs.trim() !== bot.antiJobs ||
+    JSON.stringify(voice) !== JSON.stringify(bot.voice) ||
     JSON.stringify(routineModel) !== JSON.stringify(bot.routineModelSelection) ||
     (cap.valid ? cap.value : NaN) !== bot.dailyRunCap ||
-    rememberWholeConversation !== bot.rememberWholeConversation;
+    rememberWholeConversation !== bot.rememberWholeConversation ||
+    watchAll !== (bot.watchAll !== "off");
   const canSave = canOperate && dirty && !saving && name.trim() !== "" && cap.valid;
 
   usePreventRemove(dirty, ({ data }) => {
@@ -119,9 +127,11 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         pet,
         instructions: instructions.trim(),
         antiJobs: antiJobs.trim(),
+        voice,
         routineModelSelection: routineModel,
         dailyRunCap: cap.value,
         rememberWholeConversation,
+        watchAll: watchAll ? "machine" : "off",
       },
     });
     setSaving(false);
@@ -219,10 +229,11 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           value={instructions}
           onChange={setInstructions}
           maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-          placeholder={gt`Its one job, and how it talks`}
+          placeholder={gt`Its one job`}
           multiline
           disabled={!canOperate}
         />
+        <BotVoiceField value={voice} onChange={setVoice} disabled={!canOperate} borderTop />
         <BotTextField
           label={gt`Things it must not do`}
           value={antiJobs}
@@ -272,6 +283,14 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
             label={gt`Remember the whole conversation on its own runs`}
             value={rememberWholeConversation}
             onValueChange={setRememberWholeConversation}
+            disabled={!canOperate}
+          />
+        </View>
+        <View className="border-t border-border-subtle">
+          <ListToggleRow
+            label={gt`Watch all sessions on this machine`}
+            value={watchAll}
+            onValueChange={setWatchAll}
             disabled={!canOperate}
           />
         </View>

@@ -28,7 +28,10 @@ export type BotWatchParams = {
   readonly botId?: string;
 };
 
-/** Hands a thread to a bot on its machine, with an optional goal it follows the thread up toward. */
+/**
+ * Hands a thread to a bot, with an optional goal it follows the thread up toward. A bot on
+ * another machine watches it over that machine's link.
+ */
 export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
   const gt = useGT();
   const m = useMessages();
@@ -36,9 +39,7 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
   const insets = useSafeAreaInsets();
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const threadId = ThreadId.make(route.params.threadId);
-  const local = useEnvironmentBots().filter(
-    (entry) => entry.environmentId === environmentId && entry.bot.threadId !== threadId,
-  );
+  const local = useEnvironmentBots().filter((entry) => entry.bot.threadId !== threadId);
   const editing =
     route.params.botId === undefined
       ? undefined
@@ -52,7 +53,9 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
   const [goal, setGoal] = useState(() => (editing && botSessionFor(editing, threadId)?.goal) ?? "");
   const [saving, setSaving] = useState(false);
   const watch = useAtomCommand(serverEnvironment.watchBotThread, "bot watch thread");
-  const canWatch = useAtomValue(serverEnvironment.watchBotThread.permissionAtom(environmentId));
+  const canWatch = useAtomValue(
+    serverEnvironment.watchBotThread.permissionAtom(chosen?.environmentId ?? environmentId),
+  );
   const close = () => navigation.goBack();
   const title = editing === undefined ? gt`Watch with a bot` : gt`Edit goal`;
 
@@ -61,10 +64,11 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
     setSaving(true);
     const trimmed = goal.trim();
     const result = await watch({
-      environmentId,
+      environmentId: chosen.environmentId,
       input: {
         botId: chosen.bot.id,
         threadId,
+        ...(chosen.environmentId === environmentId ? {} : { environmentId }),
         watching: true,
         goal: trimmed === "" ? null : trimmed,
       },
@@ -100,7 +104,7 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
       {chosen === undefined ? (
-        <Text className="text-sm text-foreground-muted">{gt`No bots on this machine.`}</Text>
+        <Text className="text-sm text-foreground-muted">{gt`No bots yet.`}</Text>
       ) : (
         <>
           {editing === undefined ? (

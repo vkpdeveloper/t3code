@@ -297,6 +297,11 @@ export type NotificationMode = typeof NotificationMode.Type;
 
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
+export const DesktopPetScale = Schema.Number.check(
+  Schema.isGreaterThanOrEqualTo(0.25),
+  Schema.isLessThanOrEqualTo(4),
+);
+
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
 
 const LegacyConfirmQuit = Schema.Boolean.pipe(
@@ -565,6 +570,16 @@ export const ClientSettingsSchema = Schema.Struct({
   proactivePanelsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // Desktop only; the overlay shows nothing until there is a bot.
+  desktopPetsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** The bot on the desktop, `environmentId:botId`. Null: the first bot on this machine. */
+  desktopPetKey: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** The desktop pet's size relative to the display's default. */
+  desktopPetScale: DesktopPetScale.pipe(Schema.withDecodingDefault(Effect.succeed(1))),
+  /** Reads the pet's answers to a desktop voice message aloud. */
+  petsSpeakReplies: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   boringSidebarMultilineRows: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -2502,6 +2517,10 @@ export const ClientSettingsPatch = Schema.Struct({
   proactivePanelsEnabled: Schema.optionalKey(Schema.Boolean),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
   boringSidebarEnabled: Schema.optionalKey(Schema.Boolean),
+  desktopPetsEnabled: Schema.optionalKey(Schema.Boolean),
+  desktopPetKey: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  desktopPetScale: Schema.optionalKey(DesktopPetScale),
+  petsSpeakReplies: Schema.optionalKey(Schema.Boolean),
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),
   screenReaderAnnouncements: Schema.optionalKey(ScreenReaderAnnouncements),

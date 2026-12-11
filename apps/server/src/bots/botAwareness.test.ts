@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { type BotRecentRun, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import { notificationForActivity, statusForPhase } from "@t3tools/shared/agentActivity";
 import { describe, expect, it } from "@effect/vitest";
@@ -17,13 +17,20 @@ const state = (phase: RelayAgentActivityState["phase"]): RelayAgentActivityState
   deepLink: "/env-1/thread-bot",
 });
 
+const run = (
+  outcome: BotRecentRun["outcome"],
+  notice?: BotRecentRun["notice"],
+): BotAwareness["unattended"] => (notice === undefined ? { outcome } : { outcome, notice });
+
 const bot = (patch: Partial<BotAwareness>): BotAwareness => ({
   name: "Scout",
   muted: false,
-  unattended: "replied",
+  unattended: run("replied"),
   reply: "The build is green again.",
   ...patch,
 });
+
+const session = ThreadId.make("thread-login");
 
 // The phone's alert, as the relay builds it from the published state.
 const alert = (published: RelayAgentActivityState | null) =>
@@ -51,23 +58,70 @@ describe("botAwarenessState", () => {
   });
 
   it.each([
-    ["a quiet run", bot({ unattended: "stayed_quiet" })],
-    ["a failed run", bot({ unattended: "failed" })],
-    ["an answer for another bot", bot({ unattended: "answered" })],
+    ["a quiet run", bot({ unattended: run("stayed_quiet") })],
+    ["an answer for another bot", bot({ unattended: run("answered") })],
     ["a muted bot's reply", bot({ muted: true })],
+    ["a muted bot's failure", bot({ muted: true, unattended: run("failed") })],
   ])("%s does not alert", (_label, awareness) => {
     expect(botAwarenessState(state("completed"), awareness)).toBeNull();
   });
 
-  it("an unattended run stays off the phone until it settles, and a failure stays off", () => {
-    expect(botAwarenessState(state("running"), bot({ unattended: "running" }))).toBeNull();
-    expect(botAwarenessState(state("failed"), bot({ unattended: "failed" }))).toBeNull();
+  it("an unattended run stays off the phone until it settles", () => {
+    expect(botAwarenessState(state("running"), bot({ unattended: run("running") }))).toBeNull();
+  });
+
+  it("a session that needs the user links to it, even from a muted bot", () => {
+    const awareness = bot({
+      muted: true,
+      unattended: run("replied", {
+        _tag: "needs_you",
+        threadId: session,
+        title: "Fix login",
+        request: "approval",
+      }),
+    });
+    expect(alert(botAwarenessState(state("completed"), awareness))).toEqual({
+      title: "Scout",
+      body: 'Done: Needs you: "Fix login" is waiting for approval',
+      deepLink: "/threads/env-1/thread-login",
+    });
+  });
+
+  it("a session the bot answered itself stays off the phone", () => {
+    const notice = {
+      _tag: "needs_you",
+      threadId: session,
+      title: "Fix login",
+      request: "question",
+    } as const;
+    expect(
+      botAwarenessState(state("completed"), bot({ unattended: run("stayed_quiet", notice) })),
+    ).toBeNull();
+  });
+
+  it.each([
+    [run("failed"), "failed", "Failed: Stopped: the run failed"],
+    [run("running"), "failed", "Failed: Stopped: the run failed"],
+    [
+      run("stayed_quiet", { _tag: "daily_limit" }),
+      "completed",
+      "Done: Stopped: daily limit reached",
+    ],
+    [
+      run("replied", { _tag: "goal_met", threadId: session, title: "PDF parser" }),
+      "completed",
+      'Done: Goal met in "PDF parser"',
+    ],
+  ] as const)("%o in a %s thread alerts with its reason", (unattended, phase, body) => {
+    expect(alert(botAwarenessState(state(phase), bot({ unattended })))?.body).toBe(body);
   });
 
   it("a request for the user alerts under the bot's name, muted or not", () => {
     expect(
-      botAwarenessState(state("waiting_for_input"), bot({ muted: true, unattended: "running" }))
-        ?.threadTitle,
+      botAwarenessState(
+        state("waiting_for_input"),
+        bot({ muted: true, unattended: run("running") }),
+      )?.threadTitle,
     ).toBe("Scout");
   });
 });

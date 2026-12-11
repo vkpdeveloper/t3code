@@ -1052,6 +1052,26 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   };
 });
 
+/**
+ * A download URL for one stored attachment, for a linked environment to fetch over its link,
+ * signed as `issueAssetUrl` signs one. The file is found again by its id when served.
+ */
+export const issueAttachmentDownloadUrl = Effect.fn("AssetAccess.issueAttachmentDownloadUrl")(
+  function* (input: { readonly attachmentId: string; readonly fileName: string }) {
+    const claims: AssetClaims = {
+      version: 1,
+      kind: "attachment",
+      attachmentId: input.attachmentId,
+      download: true,
+      fileName: input.fileName,
+      expiresAt: (yield* Clock.currentTimeMillis) + ASSET_TOKEN_TTL_MS,
+    };
+    const encodedPayload = base64UrlEncode(encodeAssetClaims(claims));
+    const signature = yield* (yield* AssetSigner.AssetSigner).sign(encodedPayload);
+    return `${ASSET_ROUTE_PREFIX}/${encodedPayload}.${signature}/${encodeURIComponent(input.fileName)}`;
+  },
+);
+
 export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   token: string,
   relativePath: string,

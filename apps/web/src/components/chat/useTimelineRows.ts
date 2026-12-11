@@ -1,3 +1,4 @@
+import { type BotChatActivity, sameBotChatActivity } from "@t3tools/client-runtime/bots";
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";
@@ -11,6 +12,7 @@ import {
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import { deriveBotChatRows } from "./botChatRows";
 
 const EMPTY_TIMELINE_RUNS: ReadonlyArray<HandoffTimelineRun> = [];
 
@@ -76,18 +78,46 @@ function createRowsProjector() {
   };
 }
 
+type BotChatRowsInput = Parameters<typeof deriveBotChatRows>[0];
+
+/** A bot chat's rows, derived again only when its entries, working state or activity change. */
+function createBotChatRowsProjector() {
+  let previous: { input: BotChatRowsInput; rows: MessagesTimelineRow[] } | null = null;
+  return (input: BotChatRowsInput) => {
+    if (
+      previous?.input.timelineEntries === input.timelineEntries &&
+      previous.input.isWorking === input.isWorking &&
+      sameBotChatActivity(previous.input.activity, input.activity)
+    ) {
+      return previous.rows;
+    }
+    previous = { input, rows: deriveBotChatRows(input) };
+    return previous.rows;
+  };
+}
+
 /**
  * Rows derived from the previous projection of the same list, so a streamed
  * text update patches its message rows instead of deriving every row again.
+ * `botChat` derives a bot's chat instead, which leaves the work out.
  */
 export function useIncrementalTimelineRows(
   identity: string,
   input: MessagesTimelineRowsInput,
+  botChat?: { readonly activity: BotChatActivity | null },
 ): MessagesTimelineRow[] {
   // Keyed on the locale: without a GTProvider, useMessages() returns a new function every render.
   const locale = useLocale();
   const resolve = useMessages();
   const [project] = useState(createRowsProjector);
+  const [projectBotChat] = useState(createBotChatRowsProjector);
+  if (botChat !== undefined) {
+    return projectBotChat({
+      timelineEntries: input.timelineEntries,
+      isWorking: input.isWorking,
+      activity: botChat.activity,
+    });
+  }
   return project(identity, locale, input, resolve);
 }
 

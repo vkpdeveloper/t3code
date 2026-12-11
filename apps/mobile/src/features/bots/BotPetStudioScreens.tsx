@@ -1,3 +1,5 @@
+import { botPetDrawFailureMessage } from "@t3tools/client-runtime/botPetJobs";
+import { botPetStarterMotions } from "@t3tools/client-runtime/bots";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -37,7 +39,7 @@ import { pickComposerImages, type DraftComposerImageAttachment } from "../../lib
 import { botPetEnvironment } from "../../state/bots";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
-import { PetJobMachine, useBotPetJobs } from "./BotPetJobs";
+import { PetDrawingBar, PetJobMachine, useBotPetJobs } from "./BotPetJobs";
 import { BotTextField } from "./BotFormFields";
 import { useBotEnvironments, type BotEnvironment } from "./botPresence";
 import { useBotScreenActive } from "./BotsStrip";
@@ -46,7 +48,7 @@ import {
   petJobProgressMessage,
   petRequestFailureMessage,
 } from "./petCopy";
-import { PET_SPECIES_LABELS, useBotPet } from "./petSprites";
+import { markPetStarted, PET_SPECIES_LABELS, useBotPet, useBotPetList } from "./petSprites";
 
 type AddPetParams = { readonly environmentId: string };
 type TeachMotionParams = { readonly environmentId: string; readonly petId: string };
@@ -116,12 +118,6 @@ function MachineRow(props: {
 function PetJobProgress(props: { readonly environmentId: EnvironmentId; readonly job: BotPetJob }) {
   const m = useMessages();
   const { job } = props;
-  const fraction =
-    job.status === "ready"
-      ? 1
-      : job.progress.total === 0
-        ? 0
-        : job.progress.done / job.progress.total;
   return (
     <View className="gap-2">
       <Text
@@ -129,15 +125,18 @@ function PetJobProgress(props: { readonly environmentId: EnvironmentId; readonly
           job.status === "failed" ? "text-sm text-danger-foreground" : "text-sm text-foreground"
         }
       >
-        {m(petJobProgressMessage(job))}
+        {botPetDrawFailureMessage(job, m) ?? m(petJobProgressMessage(job))}
       </Text>
       <PetJobMachine environmentId={props.environmentId} job={job} />
-      {job.status === "failed" ? null : <Progress value={fraction} />}
+      {job.status === "failed" ? null : <PetDrawingBar job={job} />}
     </View>
   );
 }
 
-/** A pet drawn from a photo of the user's own animal. */
+/**
+ * A pet drawn from a photo of the user's own animal. It goes back once the drawing is queued: the
+ * pet is usable at once, picked on the screen it came from, and drawn in the background.
+ */
 export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
   const gt = useGT();
   const m = useMessages();
@@ -150,15 +149,10 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
   const [species, setSpecies] = useState<BotPetSpecies>("other");
   const [uploading, setUploading] = useState<number | null>(null);
   const [error, setError] = useState<string | Msg | null>(null);
-  const [started, setStarted] = useState<{
-    readonly environmentId: EnvironmentId;
-    readonly jobId: string;
-  } | null>(null);
-  const job = usePetJob(started?.environmentId ?? machineId, started?.jobId ?? null);
   const create = useAtomCommand(botPetEnvironment.create, { reportFailure: false });
   const canCreate = useAtomValue(botPetEnvironment.create.permissionAtom(machineId));
   const unavailable = useDrawingUnavailable(machineId);
-  const drawing = job !== null && job.status !== "failed";
+  const busy = uploading !== null;
   const machineLabel =
     machines.find((machine) => machine.environmentId === machineId)?.label ?? null;
 
@@ -194,7 +188,9 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
       setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
       return;
     }
-    setStarted({ environmentId: machineId, jobId: result.value.id });
+    // A pet drawn on another machine stays there, out of reach of bots on this one.
+    if (machineId === environmentId) markPetStarted(machineId, result.value.petId);
+    navigation.goBack();
   };
 
   return (
@@ -202,7 +198,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={photo === null ? gt`Choose a photo` : gt`Choose another photo`}
-        disabled={drawing}
+        disabled={busy}
         onPress={() => void choose()}
         className="aspect-square w-full items-center justify-center overflow-hidden rounded-3xl bg-grouped-card"
       >
@@ -230,7 +226,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
           value={name}
           onChange={setName}
           maxLength={40}
-          disabled={drawing}
+          disabled={busy}
         />
         <Menu
           actions={BOT_PET_SPECIES.map((candidate) => ({
@@ -246,7 +242,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Kind of animal, ${{ value: m(PET_SPECIES_LABELS[species]) }}`}
-            disabled={drawing}
+            disabled={busy}
             className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
           >
             <Text className="text-base text-foreground">{gt`Kind of animal`}</Text>
@@ -270,7 +266,7 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
             machine={machine}
             selected={machine.environmentId === machineId}
             separated={index > 0}
-            disabled={drawing || uploading !== null}
+            disabled={busy}
             onPress={() => setMachineId(machine.environmentId)}
           />
         ))}
@@ -284,23 +280,16 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
           <Progress value={uploading} />
         </View>
       )}
-      {job === null ? null : (
-        <PetJobProgress environmentId={started?.environmentId ?? machineId} job={job} />
-      )}
-      {job?.status === "ready" ? (
-        <Button label={gt`Done`} tone="primary" fullWidth onPress={() => navigation.goBack()} />
-      ) : (
-        <Button
-          label={gt`Draw my pet`}
-          tone="primary"
-          fullWidth
-          disabled={
-            !canCreate || unavailable !== null || photo === null || name.trim() === "" || drawing
-          }
-          loading={uploading !== null}
-          onPress={() => void submit()}
-        />
-      )}
+      <Button
+        label={gt`Draw my pet`}
+        tone="primary"
+        fullWidth
+        disabled={
+          !canCreate || unavailable !== null || photo === null || name.trim() === "" || busy
+        }
+        loading={busy}
+        onPress={() => void submit()}
+      />
     </StudioPage>
   );
 }
@@ -312,6 +301,7 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
   const environmentId = EnvironmentId.make(props.route.params.environmentId);
   const petId = BotPetId.make(props.route.params.petId);
   const pet = useBotPet(environmentId, petId);
+  const starters = botPetStarterMotions(useBotPetList(environmentId), petId);
   const active = useBotScreenActive();
   const [motion, setMotion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -328,6 +318,15 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
   );
   // A motion the bot asked for in chat shows here too, not only one taught from this screen.
   const job = usePetJob(environmentId, jobId) ?? pending ?? null;
+  const petDrawing =
+    useBotPetJobs(environmentId, petId).find(
+      (candidate) =>
+        candidate.kind === "create-pet" &&
+        candidate.petId === petId &&
+        isBotPetJobActive(candidate),
+    ) ?? null;
+  const drawMissing = useAtomCommand(botPetEnvironment.drawMissing, { reportFailure: false });
+  const missing = pet.missing?.length ?? 0;
   const learn = useAtomCommand(botPetEnvironment.learnMotion, { reportFailure: false });
   const forget = useAtomCommand(botPetEnvironment.forgetMotion, { reportFailure: false });
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -346,6 +345,15 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
     }
     setMotion("");
     setJobId(result.value.id);
+  };
+  const drawRest = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await drawMissing({ environmentId, input: { petId } });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
+    }
   };
   const remove = (stateId: string) =>
     Dialog.confirm({
@@ -374,6 +382,21 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
         />
         <Text className="text-sm text-foreground-muted">{m(pet.label)}</Text>
       </View>
+      {petDrawing !== null ? (
+        <PetJobProgress environmentId={environmentId} job={petDrawing} />
+      ) : missing > 0 ? (
+        <View className="gap-2">
+          <Text className="px-1 text-sm text-foreground-muted">
+            {gt`${{ count: missing }} motions not drawn yet`}
+          </Text>
+          <Button
+            label={gt`Draw them`}
+            size="compact"
+            disabled={!canTeach || busy}
+            onPress={() => void drawRest()}
+          />
+        </View>
+      ) : null}
       {pet.learned.length > 0 ? (
         <View className="gap-2">
           <Text className="px-1 text-xs font-t3-medium text-foreground-muted">{gt`Learned`}</Text>
@@ -413,6 +436,19 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
           disabled={drawing || atLimit}
         />
       </ListSection>
+      {atLimit || starters.length === 0 ? null : (
+        <View className="flex-row flex-wrap gap-2">
+          {starters.map((starter) => (
+            <Chip
+              key={starter}
+              label={starter}
+              selected={motion === starter}
+              disabled={drawing}
+              onPress={() => setMotion(starter)}
+            />
+          ))}
+        </View>
+      )}
       {error === null ? null : (
         <Text className="px-1 text-sm text-danger-foreground">{m(error)}</Text>
       )}

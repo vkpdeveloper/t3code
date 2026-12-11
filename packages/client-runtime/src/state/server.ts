@@ -2208,6 +2208,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:reactions",
       tag: WS_METHODS.botsSubscribeReactions,
     }),
+    botMessageReactions: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:message-reactions",
+      tag: WS_METHODS.botsSubscribeMessageReactions,
+    }),
     botMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:memory",
       tag: WS_METHODS.botsMemoryList,
@@ -2631,6 +2635,10 @@ export function createServerEnvironmentAtoms<R, E>(
     startBotMaker: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:start-maker",
       tag: WS_METHODS.botsStartMaker,
+    }),
+    reactToBotMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:react-to-message",
+      tag: WS_METHODS.botsReactToMessage,
     }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",

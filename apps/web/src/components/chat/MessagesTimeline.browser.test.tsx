@@ -2,6 +2,7 @@ import { AudioPreview } from "../files/AudioPreview";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { RegistryContext } from "@effect/atom-react";
 import {
+  BotId,
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
@@ -2360,5 +2361,56 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
     const row = screen.container.querySelector('[data-work-entry-id="cmd-trailing-running"]');
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain("git status");
+  });
+});
+
+describe("MessagesTimeline bot chat", () => {
+  it("shows a bot's thread as bubbles and one status line, without its work", async () => {
+    setup();
+    const runId = RunId.make("bot-run");
+    const entries = [
+      message("Is the deploy green?", { runId }, "user-1"),
+      work("work-1", {
+        label: "Ran command",
+        tone: "tool",
+        command: "vp run deploy:status",
+        runId,
+        itemType: "command_execution",
+        toolLifecycleStatus: "completed",
+      }),
+      message("Checking what's going on", { role: "assistant", runId }, "reply-1"),
+      // A reply made only of a reaction leaves no bubble.
+      message("", { role: "assistant", runId }, "reply-empty"),
+    ];
+    const botChat = {
+      environmentId: ENVIRONMENT_ID,
+      botId: BotId.make("bot-1"),
+      botName: "Goldie",
+      petId: "cat",
+      activity: { kind: "building" } as const,
+      onShowWork: vi.fn(),
+    };
+    await using screen = await renderTimeline(entries, {
+      isWorking: true,
+      runningRunId: runId,
+      botChat,
+    });
+    await expect.element(screen.getByText("Checking what's going on")).toBeVisible();
+    expect(screen.text()).toContain("Is the deploy green?");
+    expect(screen.text()).not.toContain("deploy:status");
+    expect(screen.text()).not.toContain("(empty response)");
+    expect(screen.container.querySelectorAll("[data-bot-reply-bubble]")).toHaveLength(1);
+    await click(screen.button("Building. Show work"));
+    expect(botChat.onShowWork).toHaveBeenCalledOnce();
+
+    // The same thread without the chat keeps its work rows.
+    await using normal = await renderTimeline(entries);
+    await expect.element(normal.getByText("Checking what's going on")).toBeVisible();
+    expect(normal.container.querySelector("[data-bot-reply-bubble]")).toBeNull();
+    expect(
+      normal.container.querySelector(
+        '[data-timeline-row-kind="work"], [data-timeline-row-kind="turn-fold"]',
+      ),
+    ).not.toBeNull();
   });
 });

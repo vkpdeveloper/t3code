@@ -749,7 +749,21 @@ export function withMessageSenderNote(
     readonly scheduledTaskId?: ScheduledTaskId | undefined;
     readonly senderThreadId?: ThreadId | undefined;
     readonly linkedSender?: OrchestrationV2LinkedSender | undefined;
+    readonly context?: { readonly source?: "desktop-pet" | undefined } | undefined;
   },
+  text: string,
+): string {
+  const spoken = message.context?.source === "desktop-pet" && !LEADING_COMMAND.test(text);
+  const withSpoken = spoken ? `${text}\n\n${DESKTOP_PET_REPLY_NOTE}` : text;
+  return withSenderNote(message, withSpoken);
+}
+
+/** Asks for a reply short enough to say out loud, for a message spoken to a bot's desktop pet. */
+export const DESKTOP_PET_REPLY_NOTE =
+  "[T3 Code: The user spoke this to your pet on their desktop. Answer as you would say it out loud, in your own voice: one or two short sentences, under 200 characters, no lists, links, code or Markdown. Lead with the answer. If there is more, put a blank line after that and add the detail; only the first part is shown and spoken.]";
+
+function withSenderNote(
+  message: Parameters<typeof withMessageSenderNote>[0],
   text: string,
 ): string {
   const agent = message.createdBy === "agent";

@@ -466,6 +466,7 @@ const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { botHiddenRuns } from "@t3tools/client-runtime/bots";
+import { useBotShowWork } from "./bots/botShowWork";
 import { BotSidePanel, BotThreadHeader } from "./bots/BotThreadChrome";
 import { botPanelOpenAtom, useBotForThread } from "../state/bots";
 
@@ -1225,6 +1226,14 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeBot = useBotForThread(embedded ? null : activeThreadRef);
+  const [botShowWork, setBotShowWork] = useBotShowWork(
+    activeBot === null
+      ? null
+      : { environmentId: activeBot.environmentId, threadId: activeBot.bot.threadId },
+  );
+  // A bot's thread reads as a chat unless the user asked to see its work.
+  const botChatActive = activeBot !== null && !botShowWork;
+  const showBotWorkStable = useStableCallback(() => setBotShowWork(true));
   const botPanelOpen = useAtomValue(botPanelOpenAtom);
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
@@ -3616,7 +3625,9 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
-  const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
+  // A bot's chat keeps its background work out of view, like the rest of its work.
+  const shownWorkNow = botChatActive ? null : workNow;
+  const hasThreadNow = attentionNow !== null || shownWorkNow !== null || goalNow !== null;
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
@@ -3662,7 +3673,12 @@ export default function ChatView(props: ChatViewProps) {
             />
           </div>
         )}
-        <ThreadNow key={routeThreadKey} attention={attentionNow} work={workNow} goal={goalNow} />
+        <ThreadNow
+          key={routeThreadKey}
+          attention={attentionNow}
+          work={shownWorkNow}
+          goal={goalNow}
+        />
         {threadStatusLine}
         {pendingGuestMessageCount > 0 && isServerThread && activeThread ? (
           <GuestPendingMessages
@@ -3984,6 +4000,17 @@ export default function ChatView(props: ChatViewProps) {
                   threadDetailRef={routeThreadDetailRef}
                   entriesInput={timelineEntriesInput}
                   {...(activeBot === null ? {} : { botHiddenRuns: botHiddenRuns(activeBot.bot) })}
+                  {...(activeBot === null || !botChatActive
+                    ? {}
+                    : {
+                        botChat: {
+                          environmentId: activeBot.environmentId,
+                          botId: activeBot.bot.id,
+                          botName: activeBot.bot.name,
+                          petId: activeBot.bot.pet,
+                          onShowWork: showBotWorkStable,
+                        },
+                      })}
                   draftEntries={isServerThread ? null : draftTimelineEntries}
                   activeThreadKey={activeThreadKey}
                   syncing={threadSyncPhase !== null}
@@ -4470,7 +4497,7 @@ export default function ChatView(props: ChatViewProps) {
                 />
 
                 <ThreadDetailsPanel
-                  bot={activeBot !== null}
+                  bot={activeBot === null ? null : { petId: activeBot.bot.pet }}
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
                   forceNewWorktree={multipleModelSelections !== null}

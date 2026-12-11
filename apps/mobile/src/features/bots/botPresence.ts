@@ -1,11 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  BOT_AMBIENT_MOTION_MS,
   type BotLiveActivity,
   type BotStatusLine,
   botLiveActivity,
   botShellIsReplying,
   botsNeedingMachineLabel,
   botUnreadCount,
+  botWorkingSinceMs,
+  resolveBotPetSheets,
   resolveBotPresence,
   resolveBotStatusLine,
 } from "@t3tools/client-runtime/bots";
@@ -14,7 +17,8 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react-native";
 
-import { useNowMinuteMs } from "../../lib/clock";
+import { useAppActive } from "../../lib/appState";
+import { useDeadlinePassed, useNowMinuteMs } from "../../lib/clock";
 import { environmentBotKey, environmentBots, type EnvironmentBot } from "../../state/bots";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -23,6 +27,7 @@ import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { savedEnvironmentLabelsAtom } from "../../state/use-remote-environment-registry";
 import { useQuietThreadVisibleTurnItems } from "../../state/use-thread-detail";
 import { botStatusText } from "./botCopy";
+import { useBotPetList } from "./petSprites";
 
 export const botEntryKey = (entry: EnvironmentBot) =>
   environmentBotKey(entry.environmentId, entry.bot.id);
@@ -41,9 +46,35 @@ const botReplyingAtom = Atom.family((key: string) =>
   }).pipe(Atom.withLabel(`mobile-bot-replying:${key}`)),
 );
 
+// When the bot's run or its earliest still-running watched session started; null when none runs.
+const botWorkingSinceAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const entry = get(environmentBots.environmentBotsAtom).find(
+      (candidate) => botEntryKey(candidate) === key,
+    );
+    if (entry === undefined) return null;
+    const threadIds = [
+      entry.bot.threadId,
+      ...(entry.bot.sessions ?? []).filter((session) => session.watching).map((s) => s.threadId),
+    ];
+    return botWorkingSinceMs(
+      threadIds.map((threadId) =>
+        get(
+          environmentThreadShells.quietThreadShellAtom({
+            environmentId: entry.environmentId,
+            threadId,
+          }),
+        ),
+      ),
+    );
+  }).pipe(Atom.withLabel(`mobile-bot-working-since:${key}`)),
+);
+
 /**
  * What a bot's avatar plays, its status line and its new-message count. Reads one bot and its
- * thread's quiet shell, so a change to one bot re-renders only what shows that bot.
+ * thread's quiet shell, so a change to one bot re-renders only what shows that bot. `reacting`
+ * asks the avatar to move for a reaction or this minute's flourish, which plays only in the
+ * foreground.
  */
 export function useBotPresence(
   entry: EnvironmentBot,
@@ -54,6 +85,9 @@ export function useBotPresence(
   const nowMs = useNowMinuteMs();
   const reaction = useAtomValue(environmentBots.botReactionAtom(botEntryKey(entry)));
   const replying = useAtomValue(botReplyingAtom(threadKey(ref)));
+  const workingSinceMs = useAtomValue(botWorkingSinceAtom(botEntryKey(entry)));
+  const sheets = resolveBotPetSheets(useBotPetList(entry.environmentId), entry.bot.pet);
+  const foreground = useAppActive();
   const presence = resolveBotPresence({
     bot: entry.bot,
     shell,
@@ -63,14 +97,30 @@ export function useBotPresence(
     live: options?.live ?? null,
     greeting: options?.greeting === true,
     nowMs,
+    workingSinceMs,
+    pet: {
+      learned: sheets.learned,
+      moods: sheets.kind === "custom" ? sheets.pet.moods : sheets.overlay?.moods,
+    },
+    ambient: foreground,
   });
+  // A flourish plays at the start of its minute; one shared deadline per minute ends it.
+  const flourishDone = useDeadlinePassed(
+    presence.flourish === null ? null : nowMs + BOT_AMBIENT_MOTION_MS,
+  );
+  const flourish = presence.flourish !== null && !flourishDone ? presence.flourish : null;
   const statusLine = resolveBotStatusLine({
     bot: entry.bot,
     state: presence.state,
     unreadCount: presence.unreadCount,
     nowMs,
   });
-  return { ...presence, statusLine };
+  return {
+    state: flourish ?? presence.state,
+    reacting: presence.reacting || flourish !== null,
+    unreadCount: presence.unreadCount,
+    statusLine,
+  };
 }
 
 /** What the bot's running turn is doing, for its own screen, where the thread is loaded. */

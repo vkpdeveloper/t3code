@@ -1,5 +1,7 @@
 import {
+  botPetMotionMoods,
   isRuntimeModeAbove,
+  learnedBotPetStates,
   managedRuntimeModeCeilingMessage,
   ModelSelection,
   OrchestrationV2AppThread,
@@ -15,6 +17,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { buildBotMemory, buildBotPersona } from "../bots/botInstructions.ts";
+import { BOT_REACTIONS_IN_CONTEXT, buildBotReactions } from "../bots/botMessageReactions.ts";
+import * as BotPets from "../bots/pets/BotPets.ts";
 import * as BotSecrets from "../bots/BotSecrets.ts";
 import * as BotStore from "../bots/BotStore.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
@@ -151,6 +155,20 @@ export const layerFromProjectStore: Layer.Layer<
     // Optional so harnesses without bots build the policy unchanged.
     const bots = yield* Effect.serviceOption(BotStore.BotStore);
     const botSecrets = yield* Effect.serviceOption(BotSecrets.BotSecrets);
+    const botPets = yield* Effect.serviceOption(BotPets.BotPets);
+    // Its pet's learned motions and their moods; none when the pets cannot be read.
+    const petMotionsFor = Effect.fnUntraced(function* (petId: string) {
+      if (botPets._tag === "None") return [];
+      const list = yield* botPets.value.list.pipe(Effect.orElseSucceed(() => null));
+      const record =
+        list?.custom.find((pet) => pet.id === petId) ??
+        list?.overlays.find((overlay) => overlay.petId === petId);
+      if (record === undefined) return [];
+      return learnedBotPetStates(record.states).map((stateId) => ({
+        stateId,
+        moods: botPetMotionMoods(stateId, record.moods),
+      }));
+    });
     // A bot thread's persona rides with its policy; no bot, a failed read, or the beta off adds none.
     const botFor = Effect.fnUntraced(function* (threadId: ThreadId) {
       if (bots._tag === "None") return undefined;
@@ -159,13 +177,23 @@ export const layerFromProjectStore: Layer.Layer<
       const bot = yield* bots.value.findByThreadId(threadId).pipe(Effect.orElseSucceed(() => null));
       if (bot === null) return undefined;
       const notes = yield* bots.value.listMemory(bot.id).pipe(Effect.orElseSucceed(() => []));
+      const petMotions = yield* petMotionsFor(bot.pet);
+      const reactions = buildBotReactions(
+        yield* bots.value
+          .recentUserReactions(bot.id, BOT_REACTIONS_IN_CONTEXT)
+          .pipe(Effect.orElseSucceed(() => [])),
+      );
+      const memory = [buildBotMemory(notes), reactions].filter((part) => part !== "").join("\n");
       if (botSecrets._tag === "None") {
-        return { persona: buildBotPersona(bot), memory: buildBotMemory(notes) };
+        return {
+          persona: buildBotPersona(bot, undefined, petMotions),
+          memory,
+        };
       }
       const env = yield* botSecrets.value.env(bot.id).pipe(Effect.orElseSucceed(() => ({})));
       return {
-        persona: buildBotPersona(bot, botSecrets.value.envFile(bot.id)),
-        memory: buildBotMemory(notes),
+        persona: buildBotPersona(bot, botSecrets.value.envFile(bot.id), petMotions),
+        memory,
         ...(Object.keys(env).length === 0 ? {} : { env }),
       };
     });
