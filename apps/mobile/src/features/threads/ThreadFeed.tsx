@@ -2192,6 +2192,8 @@ function renderFeedEntry(
     readonly m: ReturnType<typeof useMessages>;
     /** Set in a bot's chat: its replies draw as bubbles. */
     readonly botChat: BotChatOptions | undefined;
+    /** In a bot's chat, another reply from the bot comes directly before. */
+    readonly groupedWithPreviousReply: boolean;
     /** In a bot's chat, another reply from the bot follows directly. */
     readonly groupedWithNextReply: boolean;
   },
@@ -2312,7 +2314,11 @@ function renderFeedEntry(
 
   if (entry.type === "sent-message" && props.botChat !== undefined) {
     return (
-      <BotReplyBubble text={entry.text} groupedWithNext={props.groupedWithNextReply}>
+      <BotReplyBubble
+        text={entry.text}
+        groupedWithPrevious={props.groupedWithPreviousReply}
+        groupedWithNext={props.groupedWithNextReply}
+      >
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
           <AssistantMarkdownContent
             markdown={entry.text}
@@ -2924,6 +2930,7 @@ function renderFeedEntry(
       return (
         <BotReplyBubble
           text={renderedText}
+          groupedWithPrevious={props.groupedWithPreviousReply}
           groupedWithNext={props.groupedWithNextReply}
           {...(message.streaming
             ? {}
@@ -5127,6 +5134,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   workspaceRoot: props.workspaceRoot,
                   workflowOpening,
                   botChat: props.botChat,
+                  groupedWithPreviousReply: isBotReplyRow(groupedFeed[info.index - 1]),
                   groupedWithNextReply: isBotReplyRow(groupedFeed[info.index + 1]),
                 },
               )}

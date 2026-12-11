@@ -7,6 +7,7 @@ import {
   createBotMessageReactionAtoms,
 } from "@t3tools/client-runtime/state/bot-message-reactions";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactElement } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -62,6 +63,7 @@ function useReactToBotMessage(entry: EnvironmentBot, target: BotMessageReactionT
   );
   const reactToMessage = useAtomCommand(serverEnvironment.reactToBotMessage, "bot react");
   const react = async (emoji: string, on: boolean) => {
+    void Haptics.selectionAsync();
     const result = await reactToMessage({
       environmentId: target.environmentId,
       input: {
@@ -114,6 +116,7 @@ function BotMessageReactionsRow(props: {
           accessibilityLabel={`${pill.emoji} ${who(pill)}`}
           accessibilityState={{ selected: pill.byUser, disabled: !canReact }}
           disabled={!canReact}
+          hitSlop={8}
           onPress={() => void react(pill.emoji, !pill.byUser)}
           className={cn(
             PILL,
@@ -176,7 +179,7 @@ export function BotReactionSheet(props: {
             accessibilityRole="button"
             accessibilityLabel={emoji}
             onPress={() => props.onPick(emoji)}
-            className="size-12 items-center justify-center rounded-xl active:bg-subtle"
+            className="size-12 items-center justify-center rounded-xl active:bg-subtle-strong"
           >
             <Text className="text-2xl">{emoji}</Text>
           </Pressable>
