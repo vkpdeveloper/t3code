@@ -88,7 +88,10 @@ export type BotRunOutcome = typeof BotRunOutcome.Type;
 export const BotWatchAll = Schema.Literals(["off", "machine"]);
 export type BotWatchAll = typeof BotWatchAll.Type;
 
-/** What a watched session waits on when it needs the user. */
+/**
+ * What a watched session waits on when it needs the user. `card` is also the bot's own "needs
+ * your OK" card, with the bot's thread as the session.
+ */
 export const BotWaitingRequest = Schema.Literals(["approval", "question", "card"]);
 export type BotWaitingRequest = typeof BotWaitingRequest.Type;
 
@@ -201,8 +204,60 @@ export const Bot = Schema.Struct({
   calling: Schema.optional(BotCalling),
   /** Times the user thanked it lately, by a thanks emoji or a thank-you message. */
   thanks: Schema.optional(NonNegativeInt),
+  /** Its "needs your OK" cards still waiting on the user. Absent from older servers. */
+  pendingOks: Schema.optional(NonNegativeInt),
 });
 export type Bot = typeof Bot.Type;
+
+export const BOT_OK_TITLE_MAX_LENGTH = 120;
+export const BOT_OK_DETAIL_MAX_LENGTH = 400;
+
+/**
+ * A daily or weekly routine the bot offers to set up; approving its card makes it with no turn
+ * of the bot.
+ */
+export const BotOkRoutine = Schema.Struct({
+  prompt: TrimmedNonEmptyString,
+  timeOfDay: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]?\d|2[0-3]):[0-5]\d$/)),
+  /** 0 is Sunday. Absent: every day. */
+  weekdays: Schema.optional(
+    Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+  ),
+});
+export type BotOkRoutine = typeof BotOkRoutine.Type;
+
+/**
+ * An action the bot prepared and asks the user to approve with one tap. Answered once: "Do it"
+ * wakes the bot to carry it out (or makes the offered routine), "Not now" only records it.
+ */
+export const BotOkCard = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  botId: BotId,
+  threadId: ThreadId,
+  title: Schema.String,
+  detail: Schema.optional(Schema.String),
+  /** A thread or pull request the action is about. */
+  link: Schema.optional(Schema.String),
+  routine: Schema.optional(BotOkRoutine),
+  status: Schema.Literals(["pending", "approved", "declined"]),
+  createdAt: IsoDateTime,
+  answeredAt: Schema.NullOr(IsoDateTime),
+});
+export type BotOkCard = typeof BotOkCard.Type;
+
+export const BotOkCardsInput = Schema.Struct({ threadId: ThreadId });
+export type BotOkCardsInput = typeof BotOkCardsInput.Type;
+
+/** Every card in the bot's thread, oldest first; each emission replaces the last. */
+export const BotOkCardsResult = Schema.Struct({ cards: ForwardCompatibleArray(BotOkCard) });
+export type BotOkCardsResult = typeof BotOkCardsResult.Type;
+
+export const BotAnswerOkInput = Schema.Struct({
+  botId: BotId,
+  cardId: TrimmedNonEmptyString,
+  approve: Schema.Boolean,
+});
+export type BotAnswerOkInput = typeof BotAnswerOkInput.Type;
 
 /** A bot playing one of its pet's states for a moment, after `bot_react`. Never persisted. */
 export const BotReaction = Schema.Struct({ botId: BotId, stateId: BotPetStateId });
@@ -454,6 +509,8 @@ export const BOT_SESSION_WAKE_MESSAGE_ID_PREFIX = "bot-session:";
 export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
 /** Wakes the bot with the user's reactions. Under the session prefix, so clients that hide wakes hide it. */
 export const BOT_REACTION_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}reaction:`;
+/** Wakes the bot to do what the user approved on a card; hidden as a wake, the card shows it. */
+export const BOT_OK_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}ok:`;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,

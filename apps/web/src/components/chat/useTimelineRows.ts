@@ -1,4 +1,5 @@
 import { type BotChatActivity, sameBotChatActivity } from "@t3tools/client-runtime/bots";
+import type { BotOkCard } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";
@@ -87,6 +88,7 @@ function createBotChatRowsProjector() {
     if (
       previous?.input.timelineEntries === input.timelineEntries &&
       previous.input.isWorking === input.isWorking &&
+      previous.input.okCards === input.okCards &&
       sameBotChatActivity(previous.input.activity, input.activity)
     ) {
       return previous.rows;
@@ -104,7 +106,10 @@ function createBotChatRowsProjector() {
 export function useIncrementalTimelineRows(
   identity: string,
   input: MessagesTimelineRowsInput,
-  botChat?: { readonly activity: BotChatActivity | null },
+  botChat?: {
+    readonly activity: BotChatActivity | null;
+    readonly okCards: ReadonlyArray<BotOkCard>;
+  },
 ): MessagesTimelineRow[] {
   // Keyed on the locale: without a GTProvider, useMessages() returns a new function every render.
   const locale = useLocale();
@@ -116,6 +121,7 @@ export function useIncrementalTimelineRows(
       timelineEntries: input.timelineEntries,
       isWorking: input.isWorking,
       activity: botChat.activity,
+      okCards: botChat.okCards,
     });
   }
   return project(identity, locale, input, resolve);

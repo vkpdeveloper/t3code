@@ -762,7 +762,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       toolCallVisibility,
       revealedMessageId,
     },
-    botChat === undefined ? undefined : { activity: botChat.activity },
+    botChat === undefined ? undefined : { activity: botChat.activity, okCards: botChat.okCards },
   );
   const rows = useStableRows(rawRows, listIdentityKey);
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);

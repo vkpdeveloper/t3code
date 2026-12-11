@@ -14231,5 +14231,13 @@
   "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
   "f600b6a863ed0893": "Feed",
   "314947aeee4aed3e": "Pet",
-  "90027f909cc12aca": "Touch and hold to feed or pet it."
+  "90027f909cc12aca": "Touch and hold to feed or pet it.",
+  "eb08ecdb00b8a2eb": ["Every day at ", ["time"]],
+  "f5a0b302e5f88012": "Could not do it",
+  "ac5333479586cddc": "Could not answer",
+  "ca3d6c041ebee266": ["You approved · ", ["time"]],
+  "2ce895c1d3dff5d9": ["Routine made · ", ["time"]],
+  "360ee187359df740": ["You said not now · ", ["time"]],
+  "5d20f0a060334bb8": "Do it",
+  "cee0c9534c442fef": "Waiting for an OK"
 }

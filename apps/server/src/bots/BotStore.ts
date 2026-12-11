@@ -12,6 +12,8 @@ import {
   BotMemoryNote,
   BotMemoryNoteId,
   type BotMessageReaction,
+  BotOkCard,
+  BotOkRoutine,
   type BotRunOutcome,
   type BotSessionAction,
   BotVoice,
@@ -220,6 +222,29 @@ const MESSAGE_REACTIONS_LISTED_PER_THREAD = 1_000;
 const decodeBot = Schema.decodeUnknownEffect(Bot);
 // Thanks older than this no longer cheer the pet up.
 const THANKS_WINDOW = { days: 3 } as const;
+const OkRoutineJson = Schema.fromJsonString(BotOkRoutine);
+const decodeOkRoutineJson = Schema.decodeUnknownOption(OkRoutineJson);
+const encodeOkRoutineJson = Schema.encodeSync(OkRoutineJson);
+const decodeOkCard = Schema.decodeUnknownOption(BotOkCard);
+const OK_CARDS_LISTED_PER_THREAD = 200;
+const okCardOf = (row: OkCardRow) =>
+  decodeOkCard({
+    id: row.card_id,
+    botId: row.bot_id,
+    threadId: row.thread_id,
+    title: row.title,
+    ...(row.detail === null ? {} : { detail: row.detail }),
+    ...(row.link === null ? {} : { link: row.link }),
+    ...(row.routine_json === null
+      ? {}
+      : Option.match(decodeOkRoutineJson(row.routine_json), {
+          onNone: () => ({}),
+          onSome: (routine) => ({ routine }),
+        })),
+    status: row.status,
+    createdAt: row.created_at,
+    answeredAt: row.answered_at,
+  });
 const followUpsOf = (row: SessionRow): BotFollowUps => ({
   count: row.follow_ups,
   sinceMs: row.follow_ups_since_ms,
@@ -408,8 +433,47 @@ export class BotStore extends Context.Service<
     readonly messageReactionChanges: Stream.Stream<ThreadId>;
     /** Records a thank-you message from the user, once per message. */
     readonly noteThanks: (botId: BotId, messageId: MessageId) => Effect.Effect<void, BotError>;
+    readonly insertOkCard: (input: OkCardInput) => Effect.Effect<BotOkCard, BotError>;
+    /** Answers a pending card once; null when it is not pending, so a second tap does nothing. */
+    readonly answerOkCard: (
+      botId: BotId,
+      cardId: string,
+      status: Exclude<BotOkCard["status"], "pending">,
+    ) => Effect.Effect<BotOkCard | null, BotError>;
+    /** Puts an approved card back to pending, for an approval that could not be carried out. */
+    readonly reopenOkCard: (botId: BotId, cardId: string) => Effect.Effect<void, BotError>;
+    readonly listOkCards: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<BotOkCard>, BotError>;
+    /** Titles of the cards the user declined since `since`, newest first. */
+    readonly declinedOkTitles: (
+      botId: BotId,
+      since: string,
+    ) => Effect.Effect<ReadonlyArray<string>, BotError>;
+    /** The thread of each card change; subscribers re-read it. */
+    readonly okCardChanges: Stream.Stream<ThreadId>;
   }
 >()("t3/bots/BotStore") {}
+
+export interface OkCardInput {
+  readonly botId: BotId;
+  readonly threadId: ThreadId;
+  readonly title: string;
+  readonly detail?: string | undefined;
+  readonly link?: string | undefined;
+  readonly routine?: BotOkRoutine | undefined;
+}
+
+interface OkCardRow {
+  readonly card_id: string;
+  readonly bot_id: string;
+  readonly thread_id: string;
+  readonly title: string;
+  readonly detail: string | null;
+  readonly link: string | null;
+  readonly routine_json: string | null;
+  readonly status: string;
+  readonly created_at: string;
+  readonly answered_at: string | null;
+}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -570,6 +634,24 @@ const make = Effect.gen(function* () {
     CREATE INDEX IF NOT EXISTS idx_bot_activity_bot_started
     ON bot_activity(bot_id, started_at)
   `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_ok_cards (
+      card_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT,
+      link TEXT,
+      routine_json TEXT,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      answered_at TEXT
+    )
+  `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS idx_bot_ok_cards_thread_created
+    ON bot_ok_cards(thread_id, created_at)
+  `.pipe(Effect.orDie);
 
   const folderFor = (botId: BotId) => path.join(botsRoot, botId);
   const artifactsFolderFor = (botId: BotId) => path.join(folderFor(botId), "artifacts");
@@ -609,6 +691,10 @@ const make = Effect.gen(function* () {
     `.pipe(NodeSqliteClient.readOnly);
     const thanks =
       reactionEmoji.filter(({ emoji }) => isThanksEmoji(emoji)).length + (thankYous?.count ?? 0);
+    const [pendingOks] = yield* sql<{ count: number }>`
+      SELECT COUNT(*) AS count FROM bot_ok_cards
+      WHERE thread_id = ${row.thread_id} AND status = 'pending'
+    `.pipe(NodeSqliteClient.readOnly);
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -633,6 +719,9 @@ const make = Effect.gen(function* () {
       ...(thanks === 0 ? {} : { thanks }),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      ...(pendingOks === undefined || pendingOks.count === 0
+        ? {}
+        : { pendingOks: pendingOks.count }),
       recentRuns: recent.map((run) => {
         const notice = run.notice_json === null ? Option.none() : decodeNotice(run.notice_json);
         return {
@@ -786,6 +875,7 @@ const make = Effect.gen(function* () {
           yield* sql`DELETE FROM bot_sessions WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_message_reactions WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_thanks WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bot_ok_cards WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bots WHERE bot_id = ${botId}`;
         }),
       )
@@ -1360,6 +1450,91 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const okCardChangesPubSub = yield* PubSub.sliding<ThreadId>(64);
+  const okCardError = (botId: BotId) => (cause: unknown) =>
+    botError("Could not save the card.", botId, cause);
+  const okCardChanged = (threadId: ThreadId) =>
+    PubSub.publish(okCardChangesPubSub, threadId).pipe(Effect.andThen(notify));
+  const requireOkCard = (botId: BotId, row: OkCardRow) =>
+    Effect.fromOption(okCardOf(row)).pipe(
+      Effect.mapError(() => botError("Could not read the card.", botId)),
+    );
+
+  const insertOkCard: BotStore["Service"]["insertOkCard"] = Effect.fn("BotStore.insertOkCard")(
+    function* (input) {
+      const cardId = `ok-${yield* random.uuidV4().pipe(Effect.orDie)}`;
+      const at = yield* nowIso;
+      const [row] = yield* sql<OkCardRow>`
+        INSERT INTO bot_ok_cards (
+          card_id, bot_id, thread_id, title, detail, link, routine_json, status, created_at
+        ) VALUES (
+          ${cardId}, ${input.botId}, ${input.threadId}, ${input.title}, ${input.detail ?? null},
+          ${input.link ?? null},
+          ${input.routine === undefined ? null : encodeOkRoutineJson(input.routine)},
+          'pending', ${at}
+        )
+        RETURNING *
+      `.pipe(Effect.mapError(okCardError(input.botId)));
+      if (row === undefined) return yield* botError("Could not save the card.", input.botId);
+      yield* okCardChanged(input.threadId);
+      return yield* requireOkCard(input.botId, row);
+    },
+  );
+
+  const answerOkCard: BotStore["Service"]["answerOkCard"] = Effect.fn("BotStore.answerOkCard")(
+    function* (botId, cardId, status) {
+      const at = yield* nowIso;
+      const [row] = yield* sql<OkCardRow>`
+        UPDATE bot_ok_cards SET status = ${status}, answered_at = ${at}
+        WHERE card_id = ${cardId} AND bot_id = ${botId} AND status = 'pending'
+        RETURNING *
+      `.pipe(Effect.mapError(okCardError(botId)));
+      if (row === undefined) return null;
+      yield* okCardChanged(row.thread_id as ThreadId);
+      return yield* requireOkCard(botId, row);
+    },
+  );
+
+  const reopenOkCard: BotStore["Service"]["reopenOkCard"] = Effect.fn("BotStore.reopenOkCard")(
+    function* (botId, cardId) {
+      const rows = yield* sql<{ thread_id: ThreadId }>`
+        UPDATE bot_ok_cards SET status = 'pending', answered_at = NULL
+        WHERE card_id = ${cardId} AND bot_id = ${botId} AND status = 'approved'
+        RETURNING thread_id
+      `.pipe(Effect.mapError(okCardError(botId)));
+      for (const row of rows) yield* okCardChanged(row.thread_id);
+    },
+  );
+
+  const listOkCards: BotStore["Service"]["listOkCards"] = Effect.fn("BotStore.listOkCards")(
+    function* (threadId) {
+      const rows = yield* sql<OkCardRow>`
+        SELECT * FROM (
+          SELECT * FROM bot_ok_cards WHERE thread_id = ${threadId}
+          ORDER BY created_at DESC LIMIT ${OK_CARDS_LISTED_PER_THREAD}
+        ) ORDER BY created_at ASC
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => botError("Could not read the cards.", undefined, cause)),
+      );
+      return rows.flatMap((row) => Option.toArray(okCardOf(row)));
+    },
+  );
+
+  const declinedOkTitles: BotStore["Service"]["declinedOkTitles"] = Effect.fn(
+    "BotStore.declinedOkTitles",
+  )(function* (botId, since) {
+    const rows = yield* sql<{ title: string }>`
+      SELECT title FROM bot_ok_cards
+      WHERE bot_id = ${botId} AND status = 'declined' AND answered_at >= ${since}
+      ORDER BY answered_at DESC
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.mapError((cause) => botError("Could not read the cards.", botId, cause)),
+    );
+    return rows.map((row) => row.title);
+  });
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -1401,6 +1576,12 @@ const make = Effect.gen(function* () {
     recentSourceUpdates,
     messageReactionChanges: Stream.fromPubSub(reactionChangesPubSub),
     noteThanks,
+    insertOkCard,
+    answerOkCard,
+    reopenOkCard,
+    listOkCards,
+    declinedOkTitles,
+    okCardChanges: Stream.fromPubSub(okCardChangesPubSub),
   });
 });
 

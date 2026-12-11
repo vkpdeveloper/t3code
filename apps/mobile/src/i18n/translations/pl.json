@@ -15556,5 +15556,13 @@
   "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
   "f600b6a863ed0893": "Nakarm",
   "314947aeee4aed3e": "Pogłaszcz",
-  "90027f909cc12aca": "Przytrzymaj, aby nakarmić lub pogłaskać."
+  "90027f909cc12aca": "Przytrzymaj, aby nakarmić lub pogłaskać.",
+  "eb08ecdb00b8a2eb": ["Codziennie o ", ["time"]],
+  "f5a0b302e5f88012": "Nie udało się tego zrobić",
+  "ac5333479586cddc": "Nie udało się odpowiedzieć",
+  "ca3d6c041ebee266": ["Zatwierdzono · ", ["time"]],
+  "2ce895c1d3dff5d9": ["Utworzono rutynę · ", ["time"]],
+  "360ee187359df740": ["Odpowiedziano: nie teraz · ", ["time"]],
+  "5d20f0a060334bb8": "Zrób to",
+  "cee0c9534c442fef": "Czeka na zgodę"
 }

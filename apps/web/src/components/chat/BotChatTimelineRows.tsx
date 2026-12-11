@@ -1,5 +1,11 @@
 import type { BotChatActivity } from "@t3tools/client-runtime/bots";
-import { type BotId, type EnvironmentId, type MessageId, ThreadId } from "@t3tools/contracts";
+import {
+  type BotId,
+  type BotOkCard,
+  type EnvironmentId,
+  type MessageId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { useGT, useMessages } from "gt-react";
 import { createContext, memo, use, type ReactNode } from "react";
@@ -9,6 +15,7 @@ import { formatChatSeparatorTimestamp } from "../../timestampFormat";
 import { cn } from "~/lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
 import { BotMessageReactButton, BotMessageReactions } from "../bots/BotMessageReactions";
+import { BotOkCardView } from "../bots/BotOkCard";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
 import { useBotPet } from "../bots/petRegistry";
 import { AssistantCitationSource } from "./AssistantCitationSource";
@@ -25,19 +32,26 @@ export interface BotChatTimelineOptions {
   readonly petId: string;
   /** What the bot is doing now; null while idle or while its reply streams into a bubble. */
   readonly activity: BotChatActivity | null;
+  /** Its "needs your OK" cards, oldest first. */
+  readonly okCards: ReadonlyArray<BotOkCard>;
   /** Opens the full timeline, for the work the chat leaves out. */
   readonly onShowWork: () => void;
 }
 
-type BotChatContext = Omit<BotChatTimelineOptions, "activity">;
+type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards">;
 
 export const BotChatCtx = createContext<BotChatContext | null>(null);
 
 /** The rows a bot's chat draws itself; the rest (published pages, apps) draw as in any thread. */
 export function isBotChatRow(
   row: TimelineRow,
-): row is Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" }> {
-  return row.kind === "message" || row.kind === "bot-time" || row.kind === "bot-status";
+): row is Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" | "bot-ok" }> {
+  return (
+    row.kind === "message" ||
+    row.kind === "bot-time" ||
+    row.kind === "bot-status" ||
+    row.kind === "bot-ok"
+  );
 }
 
 /** Where a message's reactions go, under its bubble. */
@@ -61,7 +75,7 @@ function BotMessageReactionsSlot(props: {
 export const BotChatRowContent = memo(function BotChatRowContent({
   row,
 }: {
-  row: Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" }>;
+  row: Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" | "bot-ok" }>;
 }) {
   return (
     <div
@@ -72,6 +86,7 @@ export const BotChatRowContent = memo(function BotChatRowContent({
     >
       {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
       {row.kind === "bot-status" ? <BotChatStatus activity={row.activity} /> : null}
+      {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
       {row.kind === "message" && row.message.role === "user" ? (
         <div className={row.groupedWithNext ? "pb-1" : "pb-3"}>
           <UserMessageContent row={row} />
@@ -84,6 +99,44 @@ export const BotChatRowContent = memo(function BotChatRowContent({
     </div>
   );
 });
+
+/** A card the bot asks the user to approve, on the bot's side like its replies. */
+function BotOkCardRow({ card }: { readonly card: BotOkCard }) {
+  const ctx = use(TimelineRowCtx);
+  const bot = use(BotChatCtx)!;
+  const gt = useGT();
+  const open = gt({ context: "verb, opens a link" })`Open`;
+  const text = [
+    card.detail ?? "",
+    card.link === undefined ? "" : `[${open}](<${card.link.replaceAll(">", "%3E")}>)`,
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
+  return (
+    <div className="pb-5">
+      <MessageAuthorHeading>{bot.botName}</MessageAuthorHeading>
+      <BotOkCardView
+        environmentId={bot.environmentId}
+        card={card}
+        timestampFormat={ctx.timestampFormat}
+        body={
+          text === "" ? null : (
+            <ChatMarkdown
+              text={text}
+              cwd={ctx.markdownCwd}
+              threadRef={ctx.threadRef ?? undefined}
+              isStreaming={false}
+              streamingId={card.id}
+              headingLevelOffset={MESSAGE_HEADING_LEVEL}
+              onRunShellCommand={ctx.onRunShellCommand}
+              onImageExpand={ctx.onImageExpand}
+            />
+          )
+        }
+      />
+    </div>
+  );
+}
 
 function BotChatTime({ createdAt }: { readonly createdAt: string }) {
   const ctx = use(TimelineRowCtx);

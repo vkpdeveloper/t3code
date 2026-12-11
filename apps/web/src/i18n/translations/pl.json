@@ -25321,5 +25321,14 @@
   "2803213acf9144ad": "Odpowiedział za ciebie",
   "d061beb562e7ddb8": "Przekazał sekrety",
   "165b0ea531d7ae54": "Wysłał ponaglenia",
-  "02a532c3e77bdd64": "Gdy cię nie było"
+  "02a532c3e77bdd64": "Gdy cię nie było",
+  "f5a0b302e5f88012": "Nie udało się tego zrobić",
+  "ac5333479586cddc": "Nie udało się odpowiedzieć",
+  "ca3d6c041ebee266": ["Zatwierdzono · ", ["time"]],
+  "2ce895c1d3dff5d9": ["Utworzono rutynę · ", ["time"]],
+  "360ee187359df740": ["Odpowiedziano: nie teraz · ", ["time"]],
+  "5d20f0a060334bb8": "Zrób to",
+  "9145a516edab8a43": "Nie teraz",
+  "cee0c9534c442fef": "Czeka na zgodę",
+  "ff2021d221bfa4f0": "Otwórz"
 }

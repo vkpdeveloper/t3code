@@ -14438,5 +14438,13 @@
   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
   "f600b6a863ed0893": "Alimentar",
   "314947aeee4aed3e": "Fazer carinho",
-  "90027f909cc12aca": "Toque e segure para alimentar ou fazer carinho."
+  "90027f909cc12aca": "Toque e segure para alimentar ou fazer carinho.",
+  "eb08ecdb00b8a2eb": ["Todos os dias às ", ["time"]],
+  "f5a0b302e5f88012": "Não foi possível fazer",
+  "ac5333479586cddc": "Não foi possível responder",
+  "ca3d6c041ebee266": ["Você aprovou · ", ["time"]],
+  "2ce895c1d3dff5d9": ["Rotina criada · ", ["time"]],
+  "360ee187359df740": ["Você disse agora não · ", ["time"]],
+  "5d20f0a060334bb8": "Fazer",
+  "cee0c9534c442fef": "Aguardando um OK"
 }
