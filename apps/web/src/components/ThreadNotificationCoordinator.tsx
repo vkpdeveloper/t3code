@@ -11,6 +11,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import type { Bot, EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import type { AtomRegistry } from "effect/reactivity";
 import {
@@ -55,6 +56,7 @@ import {
 } from "@t3tools/shared/botNotifications";
 import { botNotificationText, botWaitingText } from "@t3tools/shared/botNotificationsCopy";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { BotNotificationCard } from "./bots/BotNotificationCard";
 import { botNotificationIcon } from "./bots/botNotificationIcon";
 import { toastManager } from "./ui/toast";
 
@@ -67,17 +69,24 @@ interface NotificationState extends ThreadNotificationObservation {
 
 type ToastId = ReturnType<typeof toastManager.add>;
 
-/** A bot's notification: under its name and pet, replying into its chat where the OS allows. */
+/** A bot's notification: under its name and pet, replying into its chat. */
 interface BotMessage {
   readonly title: string;
   readonly body: string;
-  /** The pet's still frame as a data URL. */
+  /** The pet's still frame as a data URL, for the system notification. */
   readonly icon: string | null;
   readonly tone: "success" | "warning" | "error";
   readonly replyThreadId: ThreadId;
+  readonly petId: string;
+  /** Fixed text for the in-app card; null follows what the bot last said. */
+  readonly notice: string | null;
+  readonly sinceMs: number;
+  readonly needsYou: boolean;
 }
 
 const BOT_BODY_MAX_LENGTH = 140;
+// Long enough to read a few lines and start a reply; hovering or typing holds it open.
+const BOT_TOAST_TIMEOUT_MS = 12_000;
 
 interface WatchedEnvironment {
   unsubscribe: () => void;
@@ -263,41 +272,68 @@ export function startThreadNotifications(
       (active.environmentId !== environmentId || active.threadId !== thread.id)
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
-      const toastId: ToastId = toastManager.add({
-        onRemove: (): void => forgetToast(toastKey, toastId),
-        type:
-          message?.tone ??
-          (kind === "completion" ? "success" : status === "failed" ? "error" : "warning"),
-        title,
-        description: body,
-        data: {
-          hideCopyButton: true,
-          leadingIcon:
-            message?.icon != null ? (
-              <img alt="" src={message.icon} className="size-4 rounded-sm" />
-            ) : kind === "completion" ? (
-              <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
-            ) : status === "approval" ? (
-              <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
-            ) : status === "limited" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
-            ) : status === "failed" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
-            ) : (
-              <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
-            ),
-        },
-        actionProps: {
-          children: m(msg("Open thread")),
-          onClick: () => {
-            toastManager.close(toastId);
-            void router.navigate({
-              to: "/$environmentId/$threadId",
-              params: { environmentId, threadId: thread.id },
+      const openFromToast = (toastId: ToastId) => {
+        toastManager.close(toastId);
+        void router.navigate({
+          to: "/$environmentId/$threadId",
+          params: { environmentId, threadId: thread.id },
+        });
+      };
+      const toastId: ToastId =
+        message !== undefined
+          ? toastManager.add({
+              onRemove: (): void => forgetToast(toastKey, toastId),
+              type: message.tone,
+              title,
+              description: body,
+              timeout: BOT_TOAST_TIMEOUT_MS,
+              data: {
+                content: (
+                  <BotNotificationCard
+                    environmentId={environmentId}
+                    botThreadId={message.replyThreadId}
+                    name={message.title}
+                    petId={message.petId}
+                    notice={message.notice}
+                    sinceMs={message.sinceMs}
+                    needsYou={message.needsYou}
+                    onOpen={() => openFromToast(toastId)}
+                    onReply={(text) => {
+                      toastManager.close(toastId);
+                      void sendBotReply(environmentId, message.replyThreadId, text);
+                    }}
+                  />
+                ),
+              },
+            })
+          : toastManager.add({
+              onRemove: (): void => forgetToast(toastKey, toastId),
+              type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+              title,
+              description: body,
+              data: {
+                hideCopyButton: true,
+                leadingIcon:
+                  kind === "completion" ? (
+                    <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
+                  ) : status === "approval" ? (
+                    <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
+                  ) : status === "limited" ? (
+                    <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
+                  ) : status === "failed" ? (
+                    <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
+                  ) : (
+                    <MessageCircleQuestionIcon
+                      aria-hidden
+                      className="size-4 text-info-foreground"
+                    />
+                  ),
+              },
+              actionProps: {
+                children: m(msg("Open thread")),
+                onClick: () => openFromToast(toastId),
+              },
             });
-          },
-        },
-      });
       openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
       return;
     }
@@ -376,25 +412,34 @@ export function startThreadNotifications(
     bot: Bot,
     target: NotificationState,
     kind: ThreadNotificationKind,
-    text: { readonly body: string; readonly tone: BotMessage["tone"] },
+    text: {
+      readonly notice: string | null;
+      readonly fallback: string;
+      readonly tone: BotMessage["tone"];
+    },
   ) => {
+    const own = watched.get(environmentId)?.previous.get(bot.threadId) ?? target;
+    const requestedAt = own.raw.latestRunRequestedAt;
+    const sinceMs = requestedAt == null ? 0 : DateTime.toEpochMillis(requestedAt);
     const icon = await botNotificationIcon(bot.pet);
     present(environmentId, target, kind, {
       title: bot.name,
-      body: text.body,
+      body: text.notice ?? latestReply(bot, sinceMs) ?? text.fallback,
       icon,
       tone: text.tone,
       replyThreadId: bot.threadId,
+      petId: bot.pet,
+      notice: text.notice,
+      sinceMs,
+      needsYou: kind !== "completion",
     });
   };
 
-  /** What the bot last said in its own thread, as its notification shows it. */
-  const latestReply = (state: NotificationState) => {
-    const latest = state.raw.latestVisibleMessage;
-    return latest?.role === "assistant"
-      ? botMessagePreview(latest.text, BOT_BODY_MAX_LENGTH)
+  /** What the bot said since `sinceMs`, as its system notification shows it. */
+  const latestReply = (bot: Bot, sinceMs: number) =>
+    bot.lastReply !== undefined && Date.parse(bot.lastReply.at) >= sinceMs
+      ? botMessagePreview(bot.lastReply.text, BOT_BODY_MAX_LENGTH)
       : null;
-  };
 
   const presentBotNotification = (
     environmentId: EnvironmentId,
@@ -409,7 +454,8 @@ export function startThreadNotifications(
     // The waiting session opens, and its tag replaces the session's own alert for the request.
     const target = needsYou ? (states?.get(notification.threadId) ?? own) : own;
     void presentBot(environmentId, bot, target, needsYou ? "input" : "completion", {
-      body: botNotificationText(notification, m) ?? latestReply(own) ?? own.thread.title,
+      notice: botNotificationText(notification, m),
+      fallback: own.thread.title,
       tone: needsYou ? "warning" : notification.kind === "stopped" ? "error" : "success",
     });
   };
@@ -527,22 +573,21 @@ export function startThreadNotifications(
         if (!state) return;
         const bot = botFor(environmentId, threadId);
         // A bot's own thread speaks under its name: a request in its chat, or its reply to the user.
-        const body =
-          bot === undefined
+        const notice =
+          bot === undefined || kind === "completion"
             ? null
-            : kind === "completion"
-              ? (latestReply(state) ?? state.thread.title)
-              : state.status === "approval"
-                ? botWaitingText("approval", m)
-                : state.status === "input"
-                  ? botWaitingText("question", m)
-                  : null;
-        if (bot === undefined || body === null) {
+            : state.status === "approval"
+              ? botWaitingText("approval", m)
+              : state.status === "input"
+                ? botWaitingText("question", m)
+                : undefined;
+        if (bot === undefined || notice === undefined) {
           present(environmentId, state, kind);
           return;
         }
         void presentBot(environmentId, bot, state, kind, {
-          body,
+          notice,
+          fallback: state.thread.title,
           tone: kind === "completion" ? "success" : "warning",
         });
       }),

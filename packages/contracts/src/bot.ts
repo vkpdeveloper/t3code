@@ -221,6 +221,11 @@ export const Bot = Schema.Struct({
   thanks: Schema.optional(NonNegativeInt),
   /** Its "needs your OK" cards still waiting on the user. Absent from older servers. */
   pendingOks: Schema.optional(NonNegativeInt),
+  /**
+   * The start of its latest finished message in its own chat, as plain text, for notifications
+   * and the pet's speech. Absent until it replies after the server starts.
+   */
+  lastReply: Schema.optional(Schema.Struct({ text: Schema.String, at: IsoDateTime })),
 });
 export type Bot = typeof Bot.Type;
 

@@ -1,7 +1,12 @@
 import { type BotRecentRun, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { botRunNotification, botRunOutcomes, newBotNotification } from "./botNotifications.ts";
+import {
+  botReplyExcerpt,
+  botRunNotification,
+  botRunOutcomes,
+  newBotNotification,
+} from "./botNotifications.ts";
 
 const at = "2026-12-09T10:00:00.000Z";
 const session = ThreadId.make("thread-login");
@@ -81,5 +86,15 @@ describe("newBotNotification", () => {
       },
     });
     expect(newBotNotification(botRunOutcomes(after), after)).toBeNull();
+  });
+});
+
+describe("botReplyExcerpt", () => {
+  it("joins a reply's lines as plain text, without Markdown marks or code", () => {
+    expect(
+      botReplyExcerpt("**Done.** See [the PR](https://x.y).\n```\ncode\n```\n- tests pass", 80),
+    ).toBe("Done. See the PR. tests pass");
+    expect(botReplyExcerpt("one two three", 8)).toBe("one two…");
+    expect(botReplyExcerpt("```\nonly code\n```", 80)).toBeNull();
   });
 });

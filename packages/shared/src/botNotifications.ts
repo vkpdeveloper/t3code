@@ -123,17 +123,30 @@ export function botNotificationReason(notification: BotNotification): string | n
 
 /** The first line of a bot's message as plain text, as a notification shows it. */
 export function botMessagePreview(text: string, maxLength: number): string | null {
-  const line = text
+  const line = plainLines(text)[0];
+  return line === undefined ? null : clip(line, maxLength);
+}
+
+/** Each non-empty line of a message with its Markdown marks and code blocks removed. */
+const plainLines = (text: string) =>
+  text
+    .replaceAll(/```[\s\S]*?```/g, "\n")
     .split("\n")
-    .map((candidate) =>
-      candidate
+    .map((line) =>
+      line
         .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, "")
         .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
         .replaceAll(/(\*\*|__|`)/g, "")
         .replaceAll(/\s+/g, " ")
         .trim(),
     )
-    .find((candidate) => candidate !== "");
-  if (line === undefined) return null;
-  return line.length <= maxLength ? line : `${line.slice(0, maxLength - 1).trimEnd()}…`;
+    .filter((line) => line !== "");
+
+const clip = (text: string, maxLength: number) =>
+  text.length <= maxLength ? text : `${text.slice(0, maxLength - 1).trimEnd()}…`;
+
+/** A bot's whole message as one plain-text run, cut to `maxLength`, for its notification card. */
+export function botReplyExcerpt(text: string, maxLength: number): string | null {
+  const lines = plainLines(text);
+  return lines.length === 0 ? null : clip(lines.join(" "), maxLength);
 }

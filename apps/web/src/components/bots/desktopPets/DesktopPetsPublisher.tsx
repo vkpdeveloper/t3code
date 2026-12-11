@@ -43,7 +43,6 @@ import {
   callPhase,
   desktopPetVoice,
   firstParagraph,
-  plainReply,
   unseenBrief,
 } from "./desktopPetsLogic";
 
@@ -633,10 +632,7 @@ function BotReport({
   const shell = useQuietThreadShell(ref);
   const forSession = useBotSessionsNeedYou(entry);
   const machine = useEnvironment(entry.environmentId)?.label ?? null;
-  const message = shell?.source.latestVisibleMessage ?? null;
-  // A reply still streaming is not a line yet, so the pet is not resent every token.
-  const text =
-    message?.role === "assistant" && status !== "talking" ? plainReply(message.text) : "";
+  const lastReply = entry.bot.lastReply;
   const summary = {
     key,
     machine,
@@ -656,7 +652,11 @@ function BotReport({
     forSession,
     lastActiveAtMs: Date.parse(shell?.updatedAt ?? entry.bot.updatedAt),
     latestRunId: shell?.latestRun?.runId ?? null,
-    line: message === null || text === "" ? null : { id: message.id, text },
+    // A reply still being written is not a line yet, so the pet is not resent every token.
+    line:
+      lastReply === undefined || status === "talking"
+        ? null
+        : { id: lastReply.at, text: lastReply.text },
   };
   const serialized = JSON.stringify(summary);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands this bot's state to the desktop pet publisher
