@@ -22,6 +22,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
+import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -193,7 +194,7 @@ export function BotChatTime(props: { readonly createdAt: string }) {
           ? `${cachedFormatter(weekdayFormatters, locale, { weekday: "long" }).format(at)} ${time}`
           : `${cachedFormatter(dateFormatters, locale, { month: "short", day: "numeric" }).format(at)} ${time}`;
   return (
-    <Text className="pt-2 pb-3 text-center text-xs tabular-nums text-foreground-secondary">
+    <Text className="pb-3 pt-2 text-center text-xs font-t3-medium tabular-nums text-foreground-muted">
       {label}
     </Text>
   );
@@ -257,13 +258,17 @@ function BotChatStatusLine(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`${{ label }}. Show work`}
       onPress={props.chat.onShowWork}
-      className="mb-3 flex-row items-center gap-1.5 self-start px-1 py-0.5"
+      className="mb-3 min-h-11 flex-row items-center gap-2 self-start px-1 active:opacity-70"
     >
-      <BotPetAvatar pet={pet} state={state} size={24} />
+      <BotPetAvatar pet={pet} state={state} size={28} />
       <Text className="text-sm text-foreground-secondary">{label}</Text>
     </Pressable>
   );
 }
+
+// The user's bubbles round at 20 too; replies in a run share tighter corners on the left.
+const BUBBLE_RADIUS = 20;
+const GROUPED_CORNER_RADIUS = 6;
 
 /**
  * A reply from the bot as a bubble on the left. A long press on a reply with `target` opens its
@@ -272,21 +277,28 @@ function BotChatStatusLine(props: {
  */
 export function BotReplyBubble(props: {
   readonly text: string;
+  readonly groupedWithPrevious: boolean;
   readonly groupedWithNext: boolean;
   readonly children: ReactNode;
   readonly reactions?: ReactNode;
   readonly target?: BotMessageReactionTarget;
 }) {
   const gt = useGT();
-  const bubbleClassName = "max-w-[85%] self-start rounded-2xl bg-subtle-strong px-3.5 py-2.5";
+  const bubbleClassName = "max-w-[85%] self-start border-continuous bg-grouped-card px-3.5 py-2.5";
+  const bubbleStyle = {
+    borderRadius: BUBBLE_RADIUS,
+    borderTopLeftRadius: props.groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+    borderBottomLeftRadius: props.groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+  };
   return (
-    <View className={props.groupedWithNext ? "mb-1.5 px-1" : "mb-5 px-1"}>
+    <View className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}>
       {props.target === undefined ? (
         <Pressable
           accessibilityHint={gt`Long press to copy`}
           delayLongPress={350}
           onLongPress={() => void tryCopyTextWithHaptic(props.text)}
           className={bubbleClassName}
+          style={bubbleStyle}
         >
           {props.children}
         </Pressable>
@@ -295,6 +307,7 @@ export function BotReplyBubble(props: {
           <Pressable
             accessibilityHint={gt`Long press for reactions and copy`}
             className={bubbleClassName}
+            style={bubbleStyle}
           >
             {props.children}
           </Pressable>
@@ -390,13 +403,15 @@ function BotAwayCardView(props: {
   ];
   return (
     <View className="mb-5 px-1">
-      <View className="max-w-[85%] self-start rounded-2xl bg-subtle-strong py-2 pl-3.5 pr-1">
+      <View className="max-w-[85%] self-start rounded-[20px] border-continuous bg-grouped-card py-2 pl-3.5 pr-1.5">
         <View className="flex-row items-center justify-between gap-2">
-          <Text className="text-sm font-t3-semibold text-foreground">{gt`While you were away`}</Text>
+          <Text className="min-w-0 shrink text-sm font-t3-semibold text-foreground">
+            {gt`While you were away`}
+          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Dismiss`}
-            hitSlop={6}
+            hitSlop={8}
             onPress={props.onDismiss}
             className="h-7 w-7 items-center justify-center rounded-full active:bg-subtle"
           >
@@ -409,7 +424,7 @@ function BotAwayCardView(props: {
             />
           </Pressable>
         </View>
-        <View className="gap-1 pb-1 pr-2.5">
+        <View className="gap-2 pb-1.5 pr-2">
           {groups.map(([label, group]) =>
             group.count === 0 ? null : (
               <AwayGroupRow key={label} entry={props.entry} label={label} group={group} />
@@ -444,13 +459,14 @@ function AwayGroupRow(props: {
             <Pressable
               key={threadId}
               accessibilityRole="link"
+              hitSlop={{ top: 6, bottom: 6 }}
               onPress={() =>
                 openThread({
                   environmentId: item.environmentId ?? props.entry.environmentId,
                   threadId,
                 })
               }
-              className="max-w-full"
+              className="max-w-full active:opacity-60"
             >
               <Text numberOfLines={1} className="text-sm text-foreground underline">
                 {item.title}
@@ -525,14 +541,18 @@ export function BotOkCardBubble(props: {
   const locale = useFormattingLocale();
   const canAnswer = useAtomValue(serverEnvironment.answerBotOk.permissionAtom(environmentId));
   const answerOk = useAtomCommand(serverEnvironment.answerBotOk, "bot answer ok");
-  const [answering, setAnswering] = useState(false);
+  // The answer on its way, so its button spins and the other waits.
+  const [answering, setAnswering] = useState<"approve" | "decline" | null>(null);
   const answer = async (approve: boolean) => {
-    setAnswering(true);
+    void Haptics.impactAsync(
+      approve ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light,
+    );
+    setAnswering(approve ? "approve" : "decline");
     const result = await answerOk({
       environmentId,
       input: { botId: card.botId, cardId: card.id, approve },
     });
-    setAnswering(false);
+    setAnswering(null);
     alertBotFailure(approve ? gt`Could not do it` : gt`Could not answer`, result, m);
   };
   const time =
@@ -551,8 +571,8 @@ export function BotOkCardBubble(props: {
         : null;
   return (
     <View className="mb-5 px-1">
-      <View className="max-w-[85%] self-start rounded-2xl border border-border bg-card px-3.5 py-3">
-        <Text className="font-medium text-foreground">{card.title}</Text>
+      <View className="max-w-[85%] self-start rounded-[20px] border-continuous border border-border bg-card px-4 py-3.5">
+        <Text className="text-base font-t3-semibold text-foreground">{card.title}</Text>
         {card.routine === undefined ? null : <BotOkRoutineLine routine={card.routine} />}
         {card.detail === undefined ? null : (
           <Text className="mt-1 text-sm text-foreground">{card.detail}</Text>
@@ -560,8 +580,9 @@ export function BotOkCardBubble(props: {
         {card.link === undefined ? null : (
           <Pressable
             accessibilityRole="link"
+            hitSlop={8}
             onPress={() => props.onOpenLink(card.link!)}
-            className="mt-1 self-start py-1"
+            className="mt-1 self-start py-1 active:opacity-60"
           >
             <Text className="text-sm text-primary-text">{gt({
               context: "verb, opens a link",
@@ -571,18 +592,18 @@ export function BotOkCardBubble(props: {
         {outcome !== null ? (
           <Text className="mt-2 text-xs tabular-nums text-foreground-secondary">{outcome}</Text>
         ) : canAnswer ? (
-          <View className="mt-3 flex-row flex-wrap gap-2">
+          <View className="mt-3.5 flex-row flex-wrap gap-2">
             <Button
               label={gt`Do it`}
               tone="primary"
-              size="compact"
-              disabled={answering}
+              loading={answering === "approve"}
+              disabled={answering !== null}
               onPress={() => void answer(true)}
             />
             <Button
               label={gt`Not now`}
-              size="compact"
-              disabled={answering}
+              loading={answering === "decline"}
+              disabled={answering !== null}
               onPress={() => void answer(false)}
             />
           </View>

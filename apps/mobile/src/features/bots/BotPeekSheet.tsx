@@ -62,44 +62,44 @@ function BotPeekBody(props: { readonly entry: EnvironmentBot }) {
         loop={reacting}
         confetti={active && celebrating}
       />
-      <View className="items-center gap-0.5">
-        <Text className="font-t3-medium text-xl text-foreground" numberOfLines={1}>
+      <View className="w-full items-center gap-0.5">
+        <Text className="text-center font-t3-medium text-xl text-foreground" numberOfLines={2}>
           {entry.bot.name}
         </Text>
-        <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+        <Text className="text-center text-sm text-foreground-muted" numberOfLines={2}>
           {status}
         </Text>
       </View>
-      <View className="w-full flex-row gap-2">
-        <View className="flex-1">
-          <Button
-            label={entry.bot.paused ? gt`Resume` : gt`Pause`}
-            icon={entry.bot.paused ? "play" : "pause"}
-            tone="secondary"
-            fullWidth
-            disabled={!canOperate}
-            onPress={() =>
-              void setPaused({
-                environmentId: entry.environmentId,
-                input: { botId: entry.bot.id, paused: !entry.bot.paused },
-              })
-            }
-          />
-        </View>
-        <View className="flex-1">
-          <BotMuteButton entry={entry} />
-        </View>
-        <View className="flex-1">
-          <Button
-            label={gt({ context: "verb, opens a bot's chat" })`Open`}
-            icon="text.bubble"
-            tone="primary"
-            fullWidth
-            onPress={() => {
-              navigation.goBack();
-              openThread({ environmentId: entry.environmentId, threadId: entry.bot.threadId });
-            }}
-          />
+      <View className="w-full gap-2">
+        <Button
+          label={gt({ context: "verb, opens a bot's chat" })`Open`}
+          icon="text.bubble"
+          tone="primary"
+          fullWidth
+          onPress={() => {
+            navigation.goBack();
+            openThread({ environmentId: entry.environmentId, threadId: entry.bot.threadId });
+          }}
+        />
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <Button
+              label={entry.bot.paused ? gt`Resume` : gt`Pause`}
+              icon={entry.bot.paused ? "play" : "pause"}
+              tone="secondary"
+              fullWidth
+              disabled={!canOperate}
+              onPress={() =>
+                void setPaused({
+                  environmentId: entry.environmentId,
+                  input: { botId: entry.bot.id, paused: !entry.bot.paused },
+                })
+              }
+            />
+          </View>
+          <View className="flex-1">
+            <BotMuteButton entry={entry} />
+          </View>
         </View>
       </View>
       <Button

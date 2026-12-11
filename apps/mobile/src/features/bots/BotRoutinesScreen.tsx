@@ -5,9 +5,9 @@ import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import * as Dialog from "../../components/ui/Dialog";
+import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { Menu } from "../../components/ui/Menu";
 import { NavigationRow } from "../../components/ui/NavigationRow";
@@ -82,28 +82,20 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
           detail={gt`Ask the bot in chat, or add one here.`}
         />
       ) : null}
-      {routines.length > 0 ? (
-        <ListSection>
-          {routines.map((task, index) => (
-            <RoutineRow
-              key={task.id}
-              entry={entry}
-              task={task}
-              first={index === 0}
-              onOpen={() => open(task)}
-            />
-          ))}
-        </ListSection>
-      ) : null}
-      <View className="items-start">
-        <Button
-          label={gt`Add a routine`}
-          icon="plus"
-          tone="secondary"
-          disabled={!canAdd}
-          onPress={add}
-        />
-      </View>
+      <ListSection>
+        {routines.map((task, index) => (
+          <RoutineRow
+            key={task.id}
+            entry={entry}
+            task={task}
+            first={index === 0}
+            onOpen={() => open(task)}
+          />
+        ))}
+        <View className={routines.length === 0 ? undefined : "border-t border-border-subtle"}>
+          <ListActionRow icon="plus" label={gt`Add a routine`} disabled={!canAdd} onPress={add} />
+        </View>
+      </ListSection>
     </>
   );
 }
@@ -157,7 +149,9 @@ function RoutineRow(props: {
               ? null
               : formatNextScheduledTaskRun(task.nextRunAt, nowMs, m)
         }
-        className={props.first ? undefined : "border-t border-border-subtle"}
+        className={
+          props.first ? "bg-grouped-card" : "border-t border-border-subtle bg-grouped-card"
+        }
         accessibilityActions={canDelete ? [{ name: "delete", label: gt`Delete` }] : []}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === "delete") confirmDelete();

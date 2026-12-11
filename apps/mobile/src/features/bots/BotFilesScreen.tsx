@@ -3,7 +3,8 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import type { BotArtifactEntry } from "@t3tools/contracts";
 import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -60,11 +61,9 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
     }),
   );
   const run = useFileActions(entry);
-  const { width } = useWindowDimensions();
-  // The page pads 16 on each side.
-  const tile = Math.floor(
-    (Math.min(width, 720) - 32 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
-  );
+  // Sized from the grid's own width, so a split-view column or tablet pane fits three a row.
+  const [gridWidth, setGridWidth] = useState(0);
+  const tile = Math.floor((gridWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS);
   if (artifacts.error !== null) {
     return <Text className="px-1 text-sm text-danger-foreground">{artifacts.error}</Text>;
   }
@@ -97,10 +96,22 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
             </View>
           )}
           {folder.images.length > 0 ? (
-            <View className="flex-row flex-wrap" style={{ gap: GRID_GAP }}>
-              {folder.images.map((file) => (
-                <ImageTile key={file.path} entry={entry} file={file} size={tile} onAction={run} />
-              ))}
+            <View
+              className="flex-row flex-wrap"
+              style={{ gap: GRID_GAP }}
+              onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+            >
+              {tile > 0
+                ? folder.images.map((file) => (
+                    <ImageTile
+                      key={file.path}
+                      entry={entry}
+                      file={file}
+                      size={tile}
+                      onAction={run}
+                    />
+                  ))
+                : null}
             </View>
           ) : null}
           {folder.files.length > 0 ? (

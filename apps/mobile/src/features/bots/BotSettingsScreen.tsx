@@ -219,13 +219,13 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         />
         <NavigationRow
           title={gt`Add your own pet`}
-          className="border-t border-border-subtle"
+          className="border-t border-border-subtle bg-grouped-card"
           disabled={!canAddPet}
           onPress={() => navigation.navigate("BotAddPet", { environmentId: String(environmentId) })}
         />
         <NavigationRow
           title={gt`Teach a motion`}
-          className="border-t border-border-subtle"
+          className="border-t border-border-subtle bg-grouped-card"
           disabled={!canTeach}
           onPress={() =>
             navigation.navigate("BotTeachMotion", {
@@ -337,13 +337,14 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         loading={saving}
         onPress={() => void save()}
       />
-      <Button
-        label={gt`Clear chat`}
-        tone="danger"
-        fullWidth
-        disabled={!canClearChat || saving}
-        onPress={clear}
-      />
+      <ListSection>
+        <ListActionRow
+          label={gt`Clear chat`}
+          tone="danger"
+          disabled={!canClearChat || saving}
+          onPress={clear}
+        />
+      </ListSection>
       <ListSection title={gt`Delete`}>
         <ListToggleRow
           label={gt`Also delete its files and memory`}
@@ -351,14 +352,16 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           onValueChange={setDeleteFiles}
           disabled={!canOperate}
         />
+        <View className="border-t border-border-subtle">
+          <ListActionRow
+            icon="trash"
+            label={gt`Delete bot`}
+            tone="danger"
+            disabled={!canOperate || saving}
+            onPress={remove}
+          />
+        </View>
       </ListSection>
-      <Button
-        label={gt`Delete bot`}
-        tone="danger"
-        fullWidth
-        disabled={!canOperate || saving}
-        onPress={remove}
-      />
     </>
   );
 }

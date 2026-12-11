@@ -87,12 +87,12 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
         accessibilityRole="button"
         accessibilityLabel={gt`${{ name: entry.bot.name }}, ${{ status }}. Open bot`}
         onPress={openProfile}
-        className="flex-row items-center gap-2.5 py-1"
+        className="min-h-11 flex-row items-center gap-2.5 active:opacity-70"
       >
         <BotPetAvatar
           pet={pet}
           state={shown}
-          size={40}
+          size={36}
           motion={active ? "auto" : "still"}
           loop={reacting}
           once={shown === "happy" || shown === "greeting"}
@@ -103,7 +103,7 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
           <Text className="font-t3-medium text-lg text-header-foreground" numberOfLines={1}>
             {entry.bot.name}
           </Text>
-          <Text className="text-xs text-header-foreground/70" numberOfLines={1}>
+          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
             {status}
           </Text>
         </View>
