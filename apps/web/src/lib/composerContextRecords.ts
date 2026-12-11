@@ -16,6 +16,7 @@ import type {
   ChatFileAttachment,
   ChatImageAttachment,
   ComposerContextId,
+  BotContextRecord,
   ComposerContextRecord,
   EnvironmentContextRecord,
   EnvironmentId,
@@ -413,11 +414,14 @@ export function responseContextRecord(
   };
 }
 
-/** One record per machine: mentioning the same machine twice reuses the chip. */
+/** A machine or one of the user's bots mentioned in the composer; the draft keeps both together. */
+export type ComposerMentionRecord = EnvironmentContextRecord | BotContextRecord;
+
+/** One record per machine or bot: mentioning it twice reuses the chip. */
 export function environmentContextReference(
-  record: EnvironmentContextRecord,
+  record: ComposerMentionRecord,
 ): ComposerContextReference {
-  return { kind: "environment", contextId: record.contextId, label: record.label };
+  return { kind: record.kind, contextId: record.contextId, label: record.label };
 }
 
 export function environmentContextRecord(
@@ -626,7 +630,7 @@ export function buildMessageContext(input: {
   reviewComments: ReadonlyArray<ReviewCommentContext>;
   previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   threadContexts?: ReadonlyArray<ThreadContextRecord>;
-  environmentContexts?: ReadonlyArray<EnvironmentContextRecord>;
+  environmentContexts?: ReadonlyArray<ComposerMentionRecord>;
   replyTo?: ResponseContextRecord | null;
   attachments?: ReadonlyArray<BoundComposerAttachment>;
 }): OrchestrationMessageContext | undefined {

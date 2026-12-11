@@ -1,4 +1,5 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
+import type { ComposerMentionRecord } from "~/lib/composerContextRecords";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { msg, plural, part } from "gt-react";
@@ -55,7 +56,6 @@ import {
   type ScopedProjectRef,
   type ScopedThreadRef,
   type ThreadContextRecord,
-  type EnvironmentContextRecord,
   type ResponseContextRecord,
   type ThreadId,
   type ThreadLinkedPullRequest,
@@ -1417,7 +1417,7 @@ export interface ComposerSendContents {
   readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   readonly reviewComments: ReadonlyArray<ReviewCommentContext>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
-  readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
+  readonly environmentContexts: ReadonlyArray<ComposerMentionRecord>;
   /** The response the message replies to. `prompt` already leads with its reference. */
   readonly replyTo: ResponseContextRecord | null;
 }

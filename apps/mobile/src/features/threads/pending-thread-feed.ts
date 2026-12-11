@@ -1,5 +1,6 @@
 import {
   type BotOkCard,
+  type BotThreadNote,
   type RunId,
   isCompactionCommandMessage,
   type ThreadGuestMessage,
@@ -93,6 +94,14 @@ export interface BotOkFeedEntry {
   readonly card: BotOkCard;
 }
 
+/** The user tagging one of their bots, or its answer; the thread's agent never reads it. */
+export interface BotNoteFeedEntry {
+  readonly type: "bot-note";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly note: BotThreadNote;
+}
+
 /** A row of the thread feed's list. */
 export type ThreadFeedRow =
   | PendingThreadFeedEntry
@@ -100,7 +109,8 @@ export type ThreadFeedRow =
   | PendingFoldFeedEntry
   | BotChatTimeFeedEntry
   | BotChatStatusFeedEntry
-  | BotOkFeedEntry;
+  | BotOkFeedEntry
+  | BotNoteFeedEntry;
 
 export type GroupedThreadFeedRow = ThreadFeedRow & {
   readonly userMessageGrouping: ReturnType<typeof resolveUserMessageGrouping>;
@@ -281,4 +291,28 @@ export function isCompactionCommandFeedEntry(entry: PendingThreadFeedEntry): boo
     entry.pendingMessage === undefined &&
     isCompactionCommandMessage(entry.message)
   );
+}
+
+/** Places bot notes among the feed's rows by when they were posted. */
+export function withBotNoteFeedRows(
+  feed: ReadonlyArray<ThreadFeedRow>,
+  notes: ReadonlyArray<BotThreadNote>,
+): ReadonlyArray<ThreadFeedRow> {
+  if (notes.length === 0) return feed;
+  const rows: ThreadFeedRow[] = [];
+  let next = 0;
+  const pushNotesUntil = (createdAt: string | null) => {
+    while (next < notes.length) {
+      const note = notes[next]!;
+      if (createdAt !== null && note.createdAt > createdAt) return;
+      rows.push({ type: "bot-note", id: `bot-note:${note.id}`, createdAt: note.createdAt, note });
+      next += 1;
+    }
+  };
+  for (const entry of feed) {
+    pushNotesUntil(entry.createdAt === "" ? null : entry.createdAt);
+    rows.push(entry);
+  }
+  pushNotesUntil(null);
+  return rows;
 }

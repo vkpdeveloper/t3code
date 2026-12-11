@@ -1,8 +1,10 @@
 import {
+  BOT_TAG_TEXT_MAX_LENGTH,
   BotId,
   BotName,
   BotPetId,
   OrchestratorMcpFailure,
+  ThreadId,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -84,9 +86,66 @@ export const BotPeerAnswerTool = Tool.make("bot_peer_answer", {
       status: Schema.Literal("answered"),
       text: Schema.String,
       files: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String })),
+      /** For a `bot_peer_tag` request: what the bot asks the thread's machine to do there. */
+      tag: Schema.optional(
+        Schema.Struct({
+          failed: Schema.Boolean,
+          send: Schema.optional(Schema.String),
+          watch: Schema.optional(Schema.Struct({ goal: Schema.NullOr(Schema.String) })),
+        }),
+      ),
     }),
   ]),
 })
   .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
+export const BotPeerTagTool = Tool.make("bot_peer_tag", {
+  ...peer,
+  description:
+    "Deliver the user's tag of a bot here in a linked environment's thread, with that thread's latest messages. Collect the answer with `bot_peer_answer`.",
+  parameters: Schema.Struct({
+    to: TrimmedNonEmptyString,
+    threadId: ThreadId,
+    title: Schema.String,
+    excerpt: Schema.String,
+    text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_TAG_TEXT_MAX_LENGTH)),
+  }),
+  success: Schema.Struct({
+    requestId: TrimmedNonEmptyString,
+    deliveredTo: Schema.String,
+    pet: Schema.String,
+    botThreadId: ThreadId,
+  }),
+})
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
+export const BotPeerWakeTool = Tool.make("bot_peer_wake", {
+  ...peer,
+  description: "Tell a bot here that a thread it watches in a linked environment changed.",
+  parameters: Schema.Struct({ to: TrimmedNonEmptyString, text: TrimmedNonEmptyString }),
+  success: Schema.Struct({ woke: Schema.Literal(true) }),
+})
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
+export const BotPeerNoteTool = Tool.make("bot_peer_note", {
+  ...peer,
+  description:
+    "Post a linked environment's bot's note in a thread here: the user's tag, or the bot's answer. Its agent never reads it.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    name: BotName,
+    pet: Schema.String,
+    author: Schema.Literals(["user", "bot"]),
+    /** Omitted for an answer that only ends the tag's wait. */
+    text: Schema.optional(Schema.String),
+    outcome: Schema.optional(Schema.Literals(["answered", "failed"])),
+  }),
+  success: Schema.Struct({ noteId: Schema.NullOr(Schema.String) }),
+})
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);

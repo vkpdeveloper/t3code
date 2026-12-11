@@ -10,6 +10,7 @@ import type {
   ServerProviderSkill,
   ServerProviderSlashCommand,
 } from "@t3tools/contracts";
+import type { BotMentionCandidate } from "@t3tools/client-runtime/bot-mentions";
 import type { ComposerTriggerKind } from "@t3tools/shared/composerTrigger";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { msg, useMessages } from "gt-react-native";
@@ -25,6 +26,7 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import type { ModelOption } from "../../lib/modelOptions";
+import { BotGuestAvatar } from "../bots/BotGuestAvatar";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 export type ComposerCommandItem =
   | {
@@ -75,6 +77,13 @@ export type ComposerCommandItem =
       readonly id: string;
       readonly type: "skill";
       readonly skill: ServerProviderSkill;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
+      readonly type: "bot";
+      readonly candidate: BotMentionCandidate;
       readonly label: string;
       readonly description: string;
     }
@@ -132,6 +141,7 @@ function itemIcon(item: ComposerCommandItem): AppSymbolName | null {
       return SKILL_SOURCE_SYMBOL_BY_KIND[resolveProviderSkillSourceKind(item.skill)];
     case "path":
     case "model":
+    case "bot":
       return null;
     case "thread":
       return "text.bubble";
@@ -200,6 +210,12 @@ const CommandRow = memo(function CommandRow(props: {
     >
       {props.item.type === "path" ? (
         <PierreEntryIcon path={props.item.path} kind={props.item.kind} size={16} />
+      ) : props.item.type === "bot" ? (
+        <BotGuestAvatar
+          environmentId={props.item.candidate.environmentId}
+          pet={props.item.candidate.pet}
+          size={18}
+        />
       ) : props.item.type === "model" ? (
         <ProviderIcon
           iconUrl={props.item.option.providerIconUrl}

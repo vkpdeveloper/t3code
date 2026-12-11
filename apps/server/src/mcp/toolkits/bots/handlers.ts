@@ -109,6 +109,17 @@ const linkedBots = Effect.gen(function* () {
   return yield* BotService.BotService;
 });
 
+/** Only a link calls the `bot_peer_*` tools; a note needs no Bots here, as the bot is not here. */
+const linkedCaller = Effect.gen(function* () {
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  if (scope.client?.linked !== true)
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Only a linked environment can call this tool.",
+    });
+  return scope;
+});
+
 /** The linking machine's name, as its link session here is labeled. */
 const linkedMachineName = (scope: McpInvocationContext.McpInvocationScope) => {
   const label = scope.client?.label ?? "";
@@ -310,6 +321,13 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         watching: session.watching,
         ...(session.machine === undefined ? {} : { machine: session.machine }),
       };
+    }),
+  ),
+  bot_reply_in_thread: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      yield* bots.replyInThread({ bot, ...input }).pipe(Effect.mapError(botFailure));
+      return { posted: true as const };
     }),
   ),
   bot_sessions: McpToolAccess.readsAsCaller(() =>
@@ -582,7 +600,65 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           Effect.map((url) => ({ name: attachment.name, url })),
         ),
       ).pipe(Effect.mapError(unavailable));
-      return { status: "answered" as const, text: answer.text, files };
+      return {
+        status: "answered" as const,
+        text: answer.text,
+        files,
+        ...(answer.tag === undefined ? {} : { tag: answer.tag }),
+      };
     }),
+  ),
+  // Like a message, a tag wakes a bot here, which runs in full access.
+  bot_peer_tag: McpToolAccess.writesOwnerWork("tag bots here", (input) =>
+    Effect.gen(function* () {
+      const bots = yield* linkedBots;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const sent = yield* bots
+        .receiveRemoteTag({
+          owner: McpInvocationContext.pendingUploadOwner(scope),
+          to: input.to,
+          thread: {
+            threadId: input.threadId,
+            title: input.title,
+            machine: linkedMachineName(scope),
+            excerpt: input.excerpt,
+          },
+          text: input.text,
+        })
+        .pipe(Effect.mapError(botFailure));
+      return {
+        requestId: sent.requestId,
+        deliveredTo: sent.bot.name,
+        pet: sent.bot.pet,
+        botThreadId: sent.bot.threadId,
+      };
+    }),
+  ),
+  bot_peer_wake: McpToolAccess.writesOwnerWork("wake bots here", (input) =>
+    Effect.gen(function* () {
+      const bots = yield* linkedBots;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      yield* bots
+        .receiveLinkedWake({ to: input.to, machine: linkedMachineName(scope), text: input.text })
+        .pipe(Effect.mapError(botFailure));
+      return { woke: true as const };
+    }),
+  ),
+  bot_peer_note: McpToolAccess.writesThreads(
+    (input) => [input.threadId],
+    (input) =>
+      Effect.gen(function* () {
+        const scope = yield* linkedCaller;
+        const bots = yield* BotService.BotService;
+        return yield* bots
+          .postThreadNote({
+            threadId: input.threadId,
+            bot: { name: input.name, pet: input.pet, machine: linkedMachineName(scope) },
+            author: input.author,
+            text: input.text ?? null,
+            outcome: input.outcome,
+          })
+          .pipe(Effect.mapError(botFailure));
+      }),
   ),
 });

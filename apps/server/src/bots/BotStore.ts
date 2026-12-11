@@ -44,6 +44,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
 import * as ServerConfig from "../config.ts";
+import { makeThreadNotesStore, type ThreadNotesStore } from "./botThreadNotesStore.ts";
 import { type SourceUpdate, UPDATE_REPLY_WINDOW_MS } from "./botEngagement.ts";
 import { isThanksEmoji } from "./botMessageReactions.ts";
 import { type BotFollowUps, followUpsInWindow } from "./sessionWatch.ts";
@@ -474,7 +475,7 @@ export class BotStore extends Context.Service<
       botId: BotId,
       keys: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<string>, BotError>;
-  }
+  } & ThreadNotesStore
 >()("t3/bots/BotStore") {}
 
 export interface OkCardInput {
@@ -1646,7 +1647,10 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const threadNotes = yield* makeThreadNotesStore;
+
   return BotStore.of({
+    ...threadNotes,
     botsRoot,
     folderFor,
     artifactsFolderFor,

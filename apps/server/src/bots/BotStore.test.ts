@@ -5,6 +5,7 @@ import {
   BOT_MEMORY_MAX_NOTES,
   BOT_MEMORY_NOTE_MAX_LENGTH,
   BotId,
+  EnvironmentId,
   MessageId,
   ModelSelection,
   ProjectId,
@@ -16,6 +17,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -266,6 +268,66 @@ it.layer(layer)("BotStore message reactions and voice", (it) => {
       const voice = { preset: "genz" as const, custom: "short" };
       expect((yield* store.update(bot.id, { voice })).voice).toEqual(voice);
       expect((yield* store.update(bot.id, { voice: null })).voice).toBeNull();
+    }),
+  );
+});
+
+it.layer(layer)("BotStore thread notes", (it) => {
+  it.effect("a tag waits for its own bot's answer, and stops waiting once old", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const threadId = ThreadId.make("thread-session");
+      const pixel = { name: "Pixel", pet: "cat" };
+      const pixelThere = { name: "Pixel", pet: "cat", machine: "vps" };
+      yield* store.addThreadNote({
+        threadId,
+        bot: pixel,
+        author: "user",
+        text: "why does this fail?",
+        status: "waiting",
+      });
+      yield* store.addThreadNote({
+        threadId,
+        bot: pixelThere,
+        author: "user",
+        text: "and you?",
+        status: "waiting",
+      });
+      yield* store.addThreadNote({ threadId, bot: pixel, author: "bot", text: "A flaky clock." });
+      yield* store.settleThreadTags({
+        threadId,
+        bot: { ...pixel, name: "pixel" },
+        status: "answered",
+      });
+      const settled = yield* store.listThreadNotes(threadId);
+      expect(settled.notes.map((note) => [note.author, note.bot.machine, note.status])).toEqual([
+        ["user", undefined, "answered"],
+        ["user", "vps", "waiting"],
+        ["bot", undefined, undefined],
+      ]);
+      yield* TestClock.adjust("31 minutes");
+      const later = yield* store.listThreadNotes(threadId);
+      expect(later.notes[1]?.status).toBeUndefined();
+    }),
+  );
+
+  it.effect("a linked machine's bot watches a thread once, with its latest goal", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const threadId = ThreadId.make("thread-watched");
+      const watcher = {
+        threadId,
+        environmentId: EnvironmentId.make("environment-vps"),
+        bot: { name: "Goldie", pet: "dog", machine: "vps" },
+        recentWakeKeys: [],
+      };
+      yield* store.putThreadWatcher({ ...watcher, goal: null });
+      yield* store.putThreadWatcher({ ...watcher, goal: "tests pass" });
+      const [only, ...rest] = yield* store.listThreadWatchers(threadId);
+      expect(rest).toEqual([]);
+      expect(only?.goal).toBe("tests pass");
+      yield* store.removeThreadWatcher(threadId, only?.id ?? "");
+      expect((yield* store.listThreadNotes(threadId)).watchers).toEqual([]);
     }),
   );
 });

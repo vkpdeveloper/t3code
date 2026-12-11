@@ -3,6 +3,7 @@ import {
   BOT_OK_WAKE_MESSAGE_ID_PREFIX,
   BOT_REACTION_WAKE_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
+  BOT_TAG_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type Bot,
   type BotActivityListInput,
@@ -41,7 +42,11 @@ import {
   type BotRunTrigger,
   type BotSession,
   type BotSetPausedInput,
+  type BotStopThreadWatcherInput,
   type BotStopWatchingInput,
+  type BotThreadGuest,
+  type BotThreadNotesInput,
+  type BotThreadNotesResult,
   type BotUpdateInput,
   type BotVoice,
   type BotWatchThreadInput,
@@ -54,6 +59,7 @@ import {
   type OrchestrationV2Actor,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
+  type OrchestrationV2LinkedSender,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   isListedThreadLineage,
@@ -117,6 +123,13 @@ import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch, RemoteBot } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
+import {
+  endsLinkedWatch,
+  linkedWatchWakeText,
+  type TaggedThread,
+  tagPrompt,
+  threadExcerpt,
+} from "./botTags.ts";
 import {
   dueMorningBriefAt,
   isTimeZone,
@@ -231,6 +244,34 @@ interface RemoteRequest {
 export interface RemoteBotAnswer {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
+  /** For a tag: what the bot asked the tagged thread's machine to do there. */
+  readonly tag?: {
+    readonly failed: boolean;
+    readonly send?: string;
+    readonly watch?: { readonly goal: string | null };
+  };
+}
+
+/**
+ * Where a tagged bot's answer goes and how it acts in the tagged thread, which may be here, on a
+ * machine this one links to, or on one that only links here.
+ */
+export interface BotTagTarget {
+  /** Posts the answer, or with null only ends the tag's wait. */
+  readonly reply: (
+    text: string | null,
+    outcome: "answered" | "failed",
+  ) => Effect.Effect<void, BotError>;
+  /** Tells the thread's agent, as a message from the bot. */
+  readonly send: (text: string) => Effect.Effect<void, BotError>;
+  readonly watch: (goal: string | null) => Effect.Effect<void, BotError>;
+}
+
+/** A change in a thread here watched for a linked machine's bot, for `RemoteBots` to tell it. */
+export interface LinkedWake {
+  readonly environmentId: EnvironmentId;
+  readonly botName: string;
+  readonly text: string;
 }
 
 interface AnswerTracker {
@@ -508,6 +549,75 @@ export class BotService extends Context.Service<
       readonly bot: Bot;
       readonly reason: string;
     }) => Effect.Effect<void, BotError>;
+    /** Brings a bot here into a thread here with the user's words; its answer is posted there. */
+    readonly tag: (input: {
+      readonly threadId: ThreadId;
+      readonly bot: string;
+      readonly text: string;
+    }) => Effect.Effect<{ readonly noteId: string }, BotError>;
+    /** Wakes `bot` for a tag in a thread on another machine; `target` posts and acts there. */
+    readonly wakeForTag: (input: {
+      readonly bot: Bot;
+      readonly thread: TaggedThread;
+      readonly text: string;
+      readonly target: BotTagTarget;
+    }) => Effect.Effect<void, BotError>;
+    /** The bot's answer to the tag its running turn is for, and what it does about it. */
+    readonly replyInThread: (input: {
+      readonly bot: Bot;
+      readonly text: string;
+      readonly send?: string | undefined;
+      readonly watch?: boolean | undefined;
+      readonly goal?: string | undefined;
+    }) => Effect.Effect<void, BotError>;
+    /**
+     * A note in a thread here, from a bot here or on another machine. A bot's note, or null text,
+     * ends its waiting tags there.
+     */
+    readonly postThreadNote: (input: {
+      readonly threadId: ThreadId;
+      readonly bot: BotThreadGuest;
+      readonly author: "user" | "bot";
+      readonly text: string | null;
+      readonly outcome?: "answered" | "failed" | undefined;
+    }) => Effect.Effect<{ readonly noteId: string | null }, BotError>;
+    /** A thread's title and latest messages, for a bot on a machine that cannot read it. */
+    readonly describeTaggedThread: (
+      threadId: ThreadId,
+    ) => Effect.Effect<{ readonly title: string; readonly excerpt: string }, BotError>;
+    /** Puts a linked machine's bot's message in a thread here, for its agent. */
+    readonly sendFromLinkedBot: (input: {
+      readonly threadId: ThreadId;
+      readonly text: string;
+      readonly sender: OrchestrationV2LinkedSender;
+    }) => Effect.Effect<void, BotError>;
+    readonly subscribeThreadNotes: (
+      input: BotThreadNotesInput,
+    ) => Stream.Stream<BotThreadNotesResult, BotError>;
+    /** Watches a thread here for a linked machine's bot, which hears through `linkedWakes`. */
+    readonly watchForLinkedBot: (input: {
+      readonly threadId: ThreadId;
+      readonly environmentId: EnvironmentId;
+      readonly bot: BotThreadGuest & { readonly machine: string };
+      readonly goal: string | null;
+    }) => Effect.Effect<void, BotError>;
+    readonly stopThreadWatcher: (
+      input: BotStopThreadWatcherInput,
+    ) => Effect.Effect<BotThreadNotesResult, BotError>;
+    readonly linkedWakes: Stream.Stream<LinkedWake>;
+    /** A session a linked machine watches for a bot here changed: wakes it in its chat. */
+    readonly receiveLinkedWake: (input: {
+      readonly to: string;
+      readonly machine: string;
+      readonly text: string;
+    }) => Effect.Effect<void, BotError>;
+    /** A tag from a linked machine's thread for a bot here; `remoteAnswer` collects its answer. */
+    readonly receiveRemoteTag: (input: {
+      readonly owner: string;
+      readonly to: string;
+      readonly thread: TaggedThread;
+      readonly text: string;
+    }) => Effect.Effect<{ readonly bot: Bot; readonly requestId: string }, BotError>;
     /** Answers an approval or question a session the bot watches waits on, and logs it. */
     readonly answerRequest: ReturnType<typeof makeBotRequests>["answerRequest"];
     /** Fills a watched session's secret card with the bot's stored secrets, by name. */
@@ -2698,6 +2808,356 @@ const make = Effect.gen(function* () {
     },
   );
 
+  // Tags being answered, by the run each started. In memory: after a restart the run's answer is
+  // lost, and the tag reads as no longer waiting once it is old.
+  const tagRuns = new Map<
+    RunId,
+    { readonly botId: BotId; readonly target: BotTagTarget; replied: boolean }
+  >();
+
+  /** At the tag's run end: its reply is the answer, unless the bot already gave one. */
+  const settleTag =
+    (bot: Bot, runId: RunId) =>
+    (result: {
+      readonly run: OrchestrationV2Run | null;
+      readonly quietReason: string | null;
+    }): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const tag = tagRuns.get(runId);
+        tagRuns.delete(runId);
+        if (tag === undefined || tag.replied) return;
+        const run = result.run;
+        if (run !== null && run.status === "completed") {
+          const reply = result.quietReason === null ? yield* runReply(bot, run) : "";
+          return yield* tag.target.reply(reply === "" ? null : clipAnswer(reply), "answered");
+        }
+        yield* tag.target.reply(
+          `${bot.name} could not answer: its run ended as ${run?.status ?? "unknown"}.`,
+          "failed",
+        );
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not post a tagged bot's answer", { botId: bot.id, cause }),
+        ),
+      );
+
+  const wakeForTag: BotService["Service"]["wakeForTag"] = Effect.fn("BotService.wakeForTag")(
+    function* (input) {
+      yield* requireEnabled;
+      const { bot } = input;
+      if (bot.paused) return yield* botError(`${bot.name} is paused.`, bot.id);
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const sent = yield* threads
+        .sendToThread({
+          projectId: bot.projectId,
+          commandId: CommandId.make(`bot-tag:${id}`),
+          threadId: bot.threadId,
+          messageId: MessageId.make(`${BOT_TAG_WAKE_MESSAGE_ID_PREFIX}${id}`),
+          text: tagPrompt({ thread: input.thread, text: input.text }),
+          attachments: [],
+          mode: "queue",
+          ...unattendedRunContext(bot),
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(Effect.mapError((cause) => botError(`Could not wake ${bot.name}.`, bot.id, cause)));
+      tagRuns.set(sent.run.id, { botId: bot.id, target: input.target, replied: false });
+      const activityId = yield* store.startActivity({
+        botId: bot.id,
+        trigger: "tag",
+        runId: sent.run.id,
+      });
+      yield* watchUnattendedRun({
+        store,
+        threads,
+        bot,
+        activityId,
+        runId: sent.run.id,
+        label: `Tagged in "${input.thread.title}".`,
+        answer: settleTag(bot, sent.run.id),
+      }).pipe(Effect.forkIn(serviceScope));
+    },
+  );
+
+  const replyInThread: BotService["Service"]["replyInThread"] = Effect.fn(
+    "BotService.replyInThread",
+  )(function* (input) {
+    const runId = (yield* threads
+      .getThreadShell(input.bot.threadId)
+      .pipe(Effect.orElseSucceed(() => null)))?.activeRunId;
+    const tag = runId == null ? undefined : tagRuns.get(runId);
+    if (tag === undefined || tag.botId !== input.bot.id)
+      return yield* botError(
+        "Only a turn started by a tag answers in another thread. Reply here instead.",
+        input.bot.id,
+      );
+    if (input.send !== undefined) yield* tag.target.send(input.send);
+    if (input.watch === true) yield* tag.target.watch(input.goal?.trim() || null);
+    tag.replied = true;
+    yield* tag.target.reply(input.text, "answered");
+  });
+
+  const postThreadNote: BotService["Service"]["postThreadNote"] = Effect.fn(
+    "BotService.postThreadNote",
+  )(function* (input) {
+    if ((yield* describeSession(input.threadId)) === null)
+      return yield* botError("No thread on this machine has that id.");
+    if (input.author === "user") {
+      if (input.text === null) return yield* botError("A tag needs the user's words.");
+      return {
+        noteId: yield* store.addThreadNote({
+          threadId: input.threadId,
+          bot: input.bot,
+          author: "user",
+          text: input.text,
+          status: "waiting",
+        }),
+      };
+    }
+    const noteId =
+      input.text === null
+        ? null
+        : yield* store.addThreadNote({
+            threadId: input.threadId,
+            bot: input.bot,
+            author: "bot",
+            text: input.text,
+          });
+    yield* store.settleThreadTags({
+      threadId: input.threadId,
+      bot: input.bot,
+      status: input.outcome ?? "answered",
+    });
+    return { noteId };
+  });
+
+  const sendInThread = Effect.fn("BotService.sendInThread")(
+    function* (
+      input: { readonly threadId: ThreadId; readonly projectId: ProjectId; readonly text: string },
+      sender:
+        | { readonly senderThreadId: ThreadId }
+        | { readonly linkedSender: OrchestrationV2LinkedSender },
+    ) {
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      yield* ThreadMessageIntake.sendToThread({
+        projectId: input.projectId,
+        commandId: CommandId.make(`bot-tag-send:${id}`),
+        threadId: input.threadId,
+        messageId: MessageId.make(`bot-tag-send:${id}`),
+        ...sender,
+        text: input.text,
+        attachments: [],
+        mode: "auto",
+        createdBy: "agent",
+        creationSource: "mcp",
+      }).pipe(Effect.provideContext(intakeContext));
+    },
+    Effect.mapError((cause) => botError("Could not send that to the session.", undefined, cause)),
+  );
+
+  const tag: BotService["Service"]["tag"] = Effect.fn("BotService.tag")(function* (input) {
+    yield* requireEnabled;
+    const bot = yield* find(input.bot);
+    if (bot === null) return yield* botError(`No bot on this machine is named ${input.bot}.`);
+    if (bot.threadId === input.threadId)
+      return yield* botError(`${bot.name} already reads this chat.`, bot.id);
+    const shell = yield* describeSession(input.threadId);
+    if (shell === null) return yield* botError("No thread on this machine has that id.");
+    const guest = { name: bot.name, pet: bot.pet };
+    const noteId = yield* store.addThreadNote({
+      threadId: shell.id,
+      bot: guest,
+      author: "user",
+      text: input.text,
+      status: "waiting",
+    });
+    const target: BotTagTarget = {
+      reply: (text, outcome) =>
+        postThreadNote({ threadId: shell.id, bot: guest, author: "bot", text, outcome }).pipe(
+          Effect.asVoid,
+        ),
+      send: (text) =>
+        sendInThread(
+          { threadId: shell.id, projectId: shell.projectId, text },
+          { senderThreadId: bot.threadId },
+        ),
+      watch: (goal) =>
+        requireBot(bot.id).pipe(
+          Effect.flatMap((current) =>
+            applyWatch({
+              bot: current,
+              threadId: shell.id,
+              watching: true,
+              ...(goal === null ? {} : { goal }),
+            }),
+          ),
+          Effect.asVoid,
+        ),
+    };
+    yield* wakeForTag({
+      bot,
+      thread: { threadId: shell.id, title: shell.title },
+      text: input.text,
+      target,
+    }).pipe(
+      Effect.tapError(() =>
+        store.settleThreadTags({ threadId: shell.id, bot: guest, status: "failed" }),
+      ),
+    );
+    return { noteId };
+  });
+
+  const describeTaggedThread: BotService["Service"]["describeTaggedThread"] = Effect.fn(
+    "BotService.describeTaggedThread",
+  )(function* (threadId) {
+    const shell = yield* describeSession(threadId);
+    if (shell === null) return yield* botError("No thread on this machine has that id.");
+    const { messages } = yield* threads
+      .getThreadRecords(threadId, ["messages"], { messageRoles: ["user", "assistant"] })
+      .pipe(Effect.mapError((cause) => botError("Could not read that thread.", undefined, cause)));
+    return { title: shell.title, excerpt: threadExcerpt(messages) };
+  });
+
+  const sendFromLinkedBot: BotService["Service"]["sendFromLinkedBot"] = Effect.fn(
+    "BotService.sendFromLinkedBot",
+  )(function* (input) {
+    const shell = yield* describeSession(input.threadId);
+    if (shell === null) return yield* botError("No thread on this machine has that id.");
+    yield* sendInThread(
+      { threadId: shell.id, projectId: shell.projectId, text: input.text },
+      { linkedSender: input.sender },
+    );
+  });
+
+  const subscribeThreadNotes: BotService["Service"]["subscribeThreadNotes"] = (input) =>
+    store.subscribeThreadNotes(input.threadId);
+
+  // Threads here that linked machines' bots watch, so their events are checked for those bots.
+  const linkedWatched = yield* Ref.make<ReadonlySet<ThreadId>>(new Set());
+  const reloadLinkedWatched = store.listThreadWatchers().pipe(
+    Effect.flatMap((watchers) =>
+      Ref.set(linkedWatched, new Set(watchers.map((watcher) => watcher.threadId))),
+    ),
+    Effect.catch((cause) => Effect.logWarning("Could not read linked watchers", { cause })),
+  );
+  const linkedWakesPubSub = yield* PubSub.unbounded<LinkedWake>();
+
+  const watchForLinkedBot: BotService["Service"]["watchForLinkedBot"] = Effect.fn(
+    "BotService.watchForLinkedBot",
+  )(function* (input) {
+    const shell = yield* describeSession(input.threadId);
+    if (shell === null) return yield* botError("No thread on this machine has that id.");
+    // Its state now is not news: only what changes from here wakes the bot.
+    yield* store.putThreadWatcher({
+      ...input,
+      recentWakeKeys: botSessionWakes(shell).map((wake) => wake.key),
+    });
+    yield* reloadLinkedWatched;
+  });
+
+  const stopThreadWatcher: BotService["Service"]["stopThreadWatcher"] = Effect.fn(
+    "BotService.stopThreadWatcher",
+  )(function* (input) {
+    yield* store.removeThreadWatcher(input.threadId, input.watcherId);
+    yield* reloadLinkedWatched;
+    return yield* store.listThreadNotes(input.threadId);
+  });
+
+  /** Tells each linked machine's bot watching the thread what changed; a run's end ends it. */
+  const checkLinkedWatchers = (threadId: ThreadId, signal?: WatchSignal) =>
+    watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const watchers = yield* store.listThreadWatchers(threadId);
+        if (watchers.length === 0) return;
+        const shell = yield* threads.getThreadShell(threadId);
+        if (shell === null) return;
+        const candidates = sessionCandidates(shell, signal);
+        const keys = candidates.map((wake) => wake.key);
+        for (const watcher of watchers) {
+          const fresh = freshWakes(candidates, watcher.recentWakeKeys);
+          if (fresh.length === 0) continue;
+          yield* store.setThreadWatcherWakeKeys(
+            watcher.id,
+            rememberWakeKeys(watcher.recentWakeKeys, keys),
+          );
+          yield* PubSub.publish(linkedWakesPubSub, {
+            environmentId: watcher.environmentId,
+            botName: watcher.bot.name,
+            text: linkedWatchWakeText({
+              session: { threadId, title: shell.title },
+              wakes: yield* withRequestText(shell, fresh),
+              goal: watcher.goal,
+            }),
+          });
+          if (fresh.some(endsLinkedWatch)) yield* store.removeThreadWatcher(threadId, watcher.id);
+        }
+        yield* reloadLinkedWatched;
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not check a thread linked machines' bots watch", { cause }),
+        ),
+      ),
+    );
+
+  const receiveLinkedWake: BotService["Service"]["receiveLinkedWake"] = Effect.fn(
+    "BotService.receiveLinkedWake",
+  )(function* (input) {
+    const bot = yield* find(input.to);
+    if (bot === null) return yield* botError(`No bot on this machine is named ${input.to}.`);
+    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+    if (refusal !== null) return yield* skipWake(bot, refusal).pipe(Effect.asVoid);
+    yield* sendWake(bot, `On ${input.machine}: ${input.text}`, {
+      source: updateSource("session", `${input.machine}`),
+    });
+  });
+
+  const receiveRemoteTag: BotService["Service"]["receiveRemoteTag"] = Effect.fn(
+    "BotService.receiveRemoteTag",
+  )(function* (input) {
+    const bot = yield* find(input.to);
+    if (bot === null) return yield* botError(`No bot on this machine is named ${input.to}.`);
+    const request: RemoteRequest = {
+      id: yield* random.uuidV4().pipe(Effect.orDie),
+      owner: input.owner,
+      from: { name: "the user", machine: input.thread.machine ?? "a linked machine" },
+      answer: yield* Deferred.make<RemoteBotAnswer>(),
+    };
+    // The thread's machine acts on these once it collects the answer.
+    let send: string | undefined;
+    let watch: { readonly goal: string | null } | undefined;
+    const target: BotTagTarget = {
+      reply: (text, outcome) =>
+        Deferred.succeed(request.answer, {
+          text: text ?? "",
+          attachments: [],
+          tag: {
+            failed: outcome === "failed",
+            ...(send === undefined ? {} : { send }),
+            ...(watch === undefined ? {} : { watch }),
+          },
+        }).pipe(
+          Effect.andThen(
+            Effect.sleep(REMOTE_ANSWER_KEPT).pipe(
+              Effect.andThen(Effect.sync(() => remoteRequests.delete(request.id))),
+              Effect.forkIn(serviceScope),
+            ),
+          ),
+          Effect.asVoid,
+        ),
+      send: (text) =>
+        Effect.sync(() => {
+          send = text;
+        }),
+      watch: (goal) =>
+        Effect.sync(() => {
+          watch = { goal };
+        }),
+    };
+    yield* wakeForTag({ bot, thread: input.thread, text: input.text, target });
+    remoteRequests.set(request.id, request);
+    return { bot, requestId: request.id };
+  });
+
   // Message updates repeat; each message is handled once. Bounded, as only recent ones repeat.
   const seenBotSends = new Set<string>();
   const forgetOldSends = () => {
@@ -2747,6 +3207,7 @@ const make = Effect.gen(function* () {
   });
 
   yield* reloadIndex;
+  yield* reloadLinkedWatched;
   yield* store.changes.pipe(
     Stream.runForEach(() => reloadIndex),
     Effect.forkIn(serviceScope),
@@ -2794,6 +3255,9 @@ const make = Effect.gen(function* () {
         if (isUserWritten(event.payload) && current.watches.has(event.threadId)) {
           yield* checkWatchedThread(event.threadId, { userMessage: event.payload });
         }
+        if (isUserWritten(event.payload) && (yield* Ref.get(linkedWatched)).has(event.threadId)) {
+          yield* checkLinkedWatchers(event.threadId, { userMessage: event.payload });
+        }
         return;
       }
       if (event.type === "turn-item.updated" && event.payload.type === "run_interrupt_request") {
@@ -2822,6 +3286,8 @@ const make = Effect.gen(function* () {
           yield* callAnswering(asked.asker, asked.receiver.name);
         if (current.watches.has(event.threadId))
           yield* checkWatchedThread(event.threadId, { run: event.payload });
+        if ((yield* Ref.get(linkedWatched)).has(event.threadId))
+          yield* checkLinkedWatchers(event.threadId, { run: event.payload });
         if (TERMINAL_RUN_STATUSES.has(event.payload.status))
           yield* noteForWatchAll(event.threadId, event.payload);
         return;
@@ -2841,6 +3307,16 @@ const make = Effect.gen(function* () {
         current.watches.has(event.threadId)
       ) {
         yield* checkWatchedThread(event.threadId);
+      }
+      if (
+        (event.type === "runtime-request.updated" ||
+          (event.type === "turn-item.updated" && event.payload.type === "secret_request") ||
+          event.type === "thread.archived" ||
+          event.type === "thread.settled" ||
+          event.type === "thread.snoozed") &&
+        (yield* Ref.get(linkedWatched)).has(event.threadId)
+      ) {
+        yield* checkLinkedWatchers(event.threadId);
       }
       if (opensRequest) yield* noteForWatchAll(event.threadId, undefined);
     }).pipe(
@@ -3050,6 +3526,18 @@ const make = Effect.gen(function* () {
     answerOk,
     subscribeOkCards,
     deletePet,
+    tag,
+    wakeForTag,
+    replyInThread,
+    postThreadNote,
+    describeTaggedThread,
+    sendFromLinkedBot,
+    subscribeThreadNotes,
+    watchForLinkedBot,
+    stopThreadWatcher,
+    linkedWakes: Stream.fromPubSub(linkedWakesPubSub),
+    receiveLinkedWake,
+    receiveRemoteTag,
     ...requests,
   });
 });

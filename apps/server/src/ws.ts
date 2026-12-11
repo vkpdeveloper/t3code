@@ -1,6 +1,7 @@
 import {
   AgentToolsListError,
   BotError,
+  type EnvironmentId,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -3279,6 +3280,44 @@ export const layerWsRpc = (
         [WS_METHODS.botsReactToMessage]: (input) => bots.reactToMessage(input),
         [WS_METHODS.botsSubscribeOkCards]: (input) => bots.subscribeOkCards(input),
         [WS_METHODS.botsAnswerOk]: (input) => bots.answerOk(input),
+        [WS_METHODS.botsTag]: Effect.fn("ws.botsTag")(function* (input) {
+          const here = yield* serverEnvironment.getEnvironmentId;
+          const elsewhere = (environmentId: EnvironmentId | undefined) =>
+            environmentId !== undefined && environmentId !== here;
+          const botRef = input.bot.id ?? input.bot.name;
+          if (elsewhere(input.threadEnvironmentId)) {
+            if (elsewhere(input.bot.environmentId) || input.threadEnvironmentId === undefined)
+              return yield* new BotError({
+                message: "Tag a bot from its own machine or from the thread's machine.",
+              });
+            const bot = yield* bots
+              .find(botRef)
+              .pipe(
+                Effect.filterOrFail(
+                  Predicate.isNotNull,
+                  () =>
+                    new BotError({ message: `No bot on this machine is named ${input.bot.name}.` }),
+                ),
+              );
+            return yield* remoteBots.tagInto({
+              bot,
+              environmentId: input.threadEnvironmentId,
+              threadId: input.threadId,
+              text: input.text,
+            });
+          }
+          if (input.bot.environmentId !== undefined && elsewhere(input.bot.environmentId))
+            return yield* remoteBots.tagThere({
+              threadId: input.threadId,
+              environmentId: input.bot.environmentId,
+              to: input.bot.name,
+              text: input.text,
+            });
+          return yield* bots.tag({ threadId: input.threadId, bot: botRef, text: input.text });
+        }),
+        [WS_METHODS.botsSubscribeThreadNotes]: (input) => bots.subscribeThreadNotes(input),
+        [WS_METHODS.botsLinkedList]: () => remoteBots.linkedBots(),
+        [WS_METHODS.botsStopThreadWatcher]: (input) => bots.stopThreadWatcher(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

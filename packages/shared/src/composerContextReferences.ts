@@ -453,6 +453,8 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
         `environmentId: ${record.environmentId}`,
         "To move this thread, pass this environmentId to t3_thread_handoff. For other work, link it if needed with t3_environment_link. Pass environmentId, or target.environmentId for delegate_task.",
       ].join("\n");
+    case "bot":
+      return `The user tagged their bot ${record.label} with this message; it answers them itself. Do what the rest asks of you.`;
   }
 }
 

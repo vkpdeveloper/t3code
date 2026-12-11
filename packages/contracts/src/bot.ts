@@ -54,6 +54,8 @@ export const BotRunTrigger = Schema.Literals([
   "reaction",
   /** Its morning brief, the night's handover. */
   "brief",
+  /** The user tagged it in a session; its answer shows there, so its chat leaves the run out. */
+  "tag",
 ]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
@@ -271,6 +273,102 @@ export const BotAnswerOkInput = Schema.Struct({
   approve: Schema.Boolean,
 });
 export type BotAnswerOkInput = typeof BotAnswerOkInput.Type;
+
+export const BOT_TAG_TEXT_MAX_LENGTH = 8_000;
+
+/** A bot in a thread it does not own, as that thread's server knows it. */
+export const BotThreadGuest = Schema.Struct({
+  name: Schema.String,
+  /** Its pet's id; a custom pet from another machine may not draw here. */
+  pet: Schema.String,
+  /** The machine it lives on, as named there. Absent for a bot on the thread's machine. */
+  machine: Schema.optional(Schema.String),
+});
+export type BotThreadGuest = typeof BotThreadGuest.Type;
+
+/**
+ * A note in a thread that is not its agent's: the user tagging one of their bots, or the bot's
+ * answer. Its agent never reads it.
+ */
+export const BotThreadNote = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  bot: BotThreadGuest,
+  author: Schema.Literals(["user", "bot"]),
+  text: Schema.String,
+  /** A user's tag: waiting for the bot until it answers, fails or is long past. */
+  status: Schema.optional(Schema.Literals(["waiting", "answered", "failed"])),
+  createdAt: IsoDateTime,
+});
+export type BotThreadNote = typeof BotThreadNote.Type;
+
+/**
+ * A bot on a linked machine watching a thread here for the user. Its machine cannot reach this
+ * one, so this server watches and tells the bot; the watch ends once a run here ends.
+ */
+export const BotThreadWatcher = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  bot: BotThreadGuest,
+  goal: Schema.NullOr(Schema.String),
+  since: IsoDateTime,
+});
+export type BotThreadWatcher = typeof BotThreadWatcher.Type;
+
+export const BotThreadNotesInput = Schema.Struct({ threadId: ThreadId });
+export type BotThreadNotesInput = typeof BotThreadNotesInput.Type;
+
+/** Every note in the thread, oldest first, and its linked watchers; each emission replaces the last. */
+export const BotThreadNotesResult = Schema.Struct({
+  notes: ForwardCompatibleArray(BotThreadNote),
+  watchers: ForwardCompatibleArray(BotThreadWatcher),
+});
+export type BotThreadNotesResult = typeof BotThreadNotesResult.Type;
+
+/**
+ * Brings a bot into a thread with the user's words. Sent to the thread's server for a bot there
+ * or on a machine it links to (`bot.environmentId`), or to the bot's own server for a thread on
+ * a machine that one links to (`threadEnvironmentId`).
+ */
+export const BotTagInput = Schema.Struct({
+  threadId: ThreadId,
+  threadEnvironmentId: Schema.optional(EnvironmentId),
+  bot: Schema.Struct({
+    name: BotName,
+    id: Schema.optional(BotId),
+    /** The linked machine the bot is on, when it is not this server's. */
+    environmentId: Schema.optional(EnvironmentId),
+  }),
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_TAG_TEXT_MAX_LENGTH)),
+});
+export type BotTagInput = typeof BotTagInput.Type;
+
+export const BotTagResult = Schema.Struct({ noteId: TrimmedNonEmptyString });
+export type BotTagResult = typeof BotTagResult.Type;
+
+/** The bots on each machine this server links to, for tagging them in its threads. */
+export const BotLinkedListResult = Schema.Struct({
+  machines: ForwardCompatibleArray(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      machine: Schema.String,
+      bots: Schema.Array(
+        Schema.Struct({
+          id: BotId,
+          name: Schema.String,
+          pet: Schema.String,
+          paused: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
+});
+export type BotLinkedListResult = typeof BotLinkedListResult.Type;
+
+export const BotStopThreadWatcherInput = Schema.Struct({
+  threadId: ThreadId,
+  watcherId: TrimmedNonEmptyString,
+});
+export type BotStopThreadWatcherInput = typeof BotStopThreadWatcherInput.Type;
 
 /** A bot playing one of its pet's states for a moment, after `bot_react`. Never persisted. */
 export const BotReaction = Schema.Struct({ botId: BotId, stateId: BotPetStateId });
@@ -526,6 +624,8 @@ export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
 export const BOT_REACTION_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}reaction:`;
 /** Wakes the bot to do what the user approved on a card; hidden as a wake, the card shows it. */
 export const BOT_OK_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}ok:`;
+/** Wakes the bot for a tag in another thread; hidden as a wake, its answer shows there. */
+export const BOT_TAG_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}tag:`;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,

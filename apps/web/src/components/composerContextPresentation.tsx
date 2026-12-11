@@ -1,4 +1,5 @@
 import ChatMarkdown from "./ChatMarkdown";
+import type { ComposerMentionRecord } from "~/lib/composerContextRecords";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { isSvgAttachment } from "@t3tools/shared/image";
 import { isUserAuthoredReviewComment } from "@t3tools/shared/reviewCommentFormat";
@@ -6,6 +7,7 @@ import { ReadOnlySourcePreview } from "./files/AttachmentFilePreview";
 import type {
   ChatAttachment,
   ComposerContextId,
+  BotContextRecord,
   EnvironmentContextRecord,
   EnvironmentId,
   PreviewAnnotationPayload,
@@ -48,6 +50,7 @@ import type { TerminalContextDraft } from "~/lib/terminalContext";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./chat/queuedMessageEdit";
 import { ComposerPendingTerminalContextChip } from "./chat/ComposerPendingTerminalContexts";
+import { BotContextChip } from "./BotContextChip";
 import { EnvironmentContextChip } from "./EnvironmentContextChip";
 import { ThreadContextChip } from "./ThreadContextChip";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -93,7 +96,8 @@ export type ComposerDraftContextRecord =
       contextId?: ComposerContextId | undefined;
     }
   | { kind: "thread"; record: ThreadContextRecord }
-  | { kind: "environment"; record: EnvironmentContextRecord };
+  | { kind: "environment"; record: EnvironmentContextRecord }
+  | { kind: "bot"; record: BotContextRecord };
 
 export {
   ComposerContextActionsContext,
@@ -118,7 +122,7 @@ export function composerContextRecordsFromDraft(input: {
   reviewComments?: ReadonlyArray<ReviewCommentContext>;
   previewAnnotations?: ReadonlyArray<PreviewAnnotationPayload>;
   threadContexts?: ReadonlyArray<ThreadContextRecord>;
-  environmentContexts?: ReadonlyArray<EnvironmentContextRecord>;
+  environmentContexts?: ReadonlyArray<ComposerMentionRecord>;
   images?: ReadonlyArray<ComposerImageAttachment>;
   files?: ReadonlyArray<ComposerFileAttachment>;
   existingAttachments?:
@@ -191,7 +195,10 @@ export function composerContextRecordsFromDraft(input: {
     records.set(record.contextId, { kind: "thread", record });
   }
   for (const record of input.environmentContexts ?? []) {
-    records.set(record.contextId, { kind: "environment", record });
+    records.set(
+      record.contextId,
+      record.kind === "bot" ? { kind: "bot", record } : { kind: "environment", record },
+    );
   }
   return records;
 }
@@ -653,6 +660,16 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
       render: (entry, context) =>
         entry.kind === "environment" ? (
           <EnvironmentContextChip record={entry.record} />
+        ) : (
+          <UnresolvedContextChip label={context.label} />
+        ),
+    },
+    {
+      kind: "bot",
+      canRender: (entry) => entry.kind === "bot",
+      render: (entry, context) =>
+        entry.kind === "bot" ? (
+          <BotContextChip record={entry.record} />
         ) : (
           <UnresolvedContextChip label={context.label} />
         ),

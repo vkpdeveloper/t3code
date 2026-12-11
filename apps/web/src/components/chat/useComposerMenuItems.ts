@@ -1,4 +1,4 @@
-import { useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   legacyThreadPullRequestKey,
   threadPullRequestKeyOf,
@@ -9,6 +9,7 @@ import {
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import { useAtomValue } from "@effect/atom-react";
+import { matchBotMentions } from "@t3tools/client-runtime/bot-mentions";
 import { useState } from "react";
 import type {
   EnvironmentId,
@@ -43,6 +44,7 @@ import {
   usePullRequestList,
   type EnvironmentQueryTarget,
 } from "~/state/pullRequests";
+import { useBotMentionCandidates } from "~/state/botTags";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import {
@@ -143,6 +145,12 @@ export function useComposerMenuItems({
     ...identity,
     machine: environmentMachines.get(identity.environmentId) ?? ("server" as const),
   }));
+  // Bots are tagged in a thread that exists; an answer to an agent's question tags none.
+  const botThreadRef =
+    activeThreadId === null || questionAttachmentTarget !== null
+      ? null
+      : { environmentId, threadId: activeThreadId };
+  const botCandidates = useBotMentionCandidates(botThreadRef, isPathTrigger);
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
@@ -214,6 +222,22 @@ export function useComposerMenuItems({
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
+        ...matchBotMentions(botCandidates, composerTrigger.query).map(
+          (candidate): ComposerCommandItem => ({
+            id: `bot:${candidate.key}`,
+            type: "bot",
+            candidate,
+            label: candidate.name,
+            description:
+              candidate.machine === undefined
+                ? messages(msg({ context: "noun, search result type" })`Bot`)
+                : messages(
+                    msg({ context: "a bot and the machine it is on" })`Bot on ${{
+                      machine: candidate.machine,
+                    }}`,
+                  ),
+          }),
+        ),
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,

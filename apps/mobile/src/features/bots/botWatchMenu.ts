@@ -7,6 +7,7 @@ import type { AppBarMenu } from "../../components/ui/AppBar.types";
 import { botSessionFor, useBotWatcher } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useBotThreadNotes } from "../../state/botTags";
 import { alertBotFailure } from "./botFailureAlert";
 import { useOpenBotThread } from "./botRoutes";
 
@@ -24,6 +25,36 @@ export function useBotWatchMenu(threadRef: ScopedThreadRef): AppBarMenu | null {
   const canEdit = useAtomValue(
     serverEnvironment.watchBotThread.permissionAtom(threadRef.environmentId),
   );
+  // A bot on a machine that cannot reach this one watches through this thread's server.
+  const linkedWatcher = useBotThreadNotes(threadRef).watchers[0];
+  const stopLinkedWatcher = useAtomCommand(
+    serverEnvironment.stopBotThreadWatcher,
+    "bot stop thread watcher",
+  );
+  if (watcher === null && linkedWatcher !== undefined) {
+    const name = linkedWatcher.bot.name;
+    return {
+      title: gt`${{ name }} is here`,
+      icon: "eye",
+      status: gt`${{ name }} is here`,
+      separateBackground: false,
+      items: [
+        {
+          id: "bot-linked-watch-stop",
+          title: gt`Stop watching`,
+          subtitle: [linkedWatcher.bot.machine, linkedWatcher.goal].filter(Boolean).join(" · "),
+          icon: "eye.slash",
+          destructive: true,
+          disabled: !canStop,
+          onPress: () =>
+            void stopLinkedWatcher({
+              environmentId: threadRef.environmentId,
+              input: { threadId: threadRef.threadId, watcherId: linkedWatcher.id },
+            }).then((result) => alertBotFailure(gt`Could not stop watching`, result, m)),
+        },
+      ],
+    };
+  }
   if (watcher === null) return null;
   const goal = botSessionFor(watcher, threadRef.threadId)?.goal ?? null;
   return {

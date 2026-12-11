@@ -61,6 +61,7 @@ import { Menu, MenuPopup } from "../ui/menu";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironment } from "../../state/environments";
 import { ThreadDetailsPetDrawings } from "../bots/pets/PetJobStatus";
+import { BotsHereSection } from "../bots/BotsHereSection";
 import type { EnvironmentBot } from "../../state/bots";
 import {
   BotActivityDisclosure,
@@ -344,6 +345,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 environmentId={props.environmentId}
                 petId={props.bot.bot.pet}
               />
+            ) : null,
+          botsHere:
+            !props.draftId && visible.botsHere ? (
+              <BotsHereSection threadRef={activeThreadRef} />
             ) : null,
           botNow: props.bot && visible.botNow ? <BotNowSection entry={props.bot} /> : null,
           botNeedsYou:

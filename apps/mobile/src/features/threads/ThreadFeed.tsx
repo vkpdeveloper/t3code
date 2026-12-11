@@ -1,4 +1,6 @@
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
+import { BotNoteBubble } from "../bots/BotNoteBubble";
+import { useBotThreadNotes } from "../../state/botTags";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -332,6 +334,7 @@ import {
   isCompactionCommandFeedEntry,
   type GroupedThreadFeedRow,
   type ThreadFeedRow,
+  withBotNoteFeedRows,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
@@ -2202,6 +2205,22 @@ function renderFeedEntry(
   const { markdownStyles, iconSubtleColor, userBubbleColor, m } = props;
 
   if (entry.type === "bot-time") return <BotChatTime createdAt={entry.createdAt} />;
+  if (entry.type === "bot-note") {
+    return (
+      <BotNoteBubble
+        note={entry.note}
+        environmentId={props.environmentId}
+        body={
+          <SelectableMarkdownText
+            markdown={entry.note.text}
+            textStyle={markdownStyles.assistant.nativeTextStyle}
+            {...props.markdownLinkHandlers}
+            renderImage={props.renderMarkdownImage}
+          />
+        }
+      />
+    );
+  }
   if (entry.type === "bot-ok") {
     return (
       <BotOkCardBubble
@@ -4309,8 +4328,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     props.environmentId,
     props.botChat === undefined ? null : props.threadId,
   );
-  const presentedFeed =
-    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun, okCards);
+  const botNotes = useBotThreadNotes({
+    environmentId: props.environmentId,
+    threadId: props.threadId,
+  }).notes;
+  const presentedFeed = withBotNoteFeedRows(
+    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun, okCards),
+    botNotes,
+  );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4356,7 +4381,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "pending-fold" ||
     row.type === "bot-time" ||
     row.type === "bot-status" ||
-    row.type === "bot-ok"
+    row.type === "bot-ok" ||
+    row.type === "bot-note"
       ? undefined
       : feedEntryHistoryEndOrdinal(row),
   );
@@ -5048,6 +5074,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "bot-time" &&
         info.item.type !== "bot-status" &&
         info.item.type !== "bot-ok" &&
+        info.item.type !== "bot-note" &&
         info.item.pendingMessage === undefined
       }
     >

@@ -76,6 +76,10 @@
       "types": "./src/bots.ts",
       "default": "./src/bots.ts"
     },
+    "./bot-mentions": {
+      "types": "./src/botMentions.ts",
+      "default": "./src/botMentions.ts"
+    },
     "./state/bot-message-reactions": {
       "types": "./src/state/botMessageReactions.ts",
       "default": "./src/state/botMessageReactions.ts"

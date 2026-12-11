@@ -8,6 +8,9 @@ import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { botTagRequests, useBotMentionCandidates } from "../../state/botTags";
+import { alertBotFailure } from "../bots/botFailureAlert";
+import { botTagPlan } from "@t3tools/client-runtime/bot-mentions";
 import { useAtomValue } from "@effect/atom-react";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
@@ -45,6 +48,7 @@ import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
+  clearComposerDraftContent,
   getComposerDraftSnapshot,
   setComposerDraftText,
   composerContextImportsAtom,
@@ -378,6 +382,7 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     });
   };
   const { onSendMessage, onChangeDraftMessage, onShowUsageLimits } = props;
+  const tagBot = useAtomCommand(serverEnvironment.tagBot, "bot tag");
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -438,6 +443,11 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     undefined,
     props.selectedThread.projectId,
   );
+  // Linked machines' bots are listed only once the draft has an `@`, as listing calls each one.
+  const botCandidates = useBotMentionCandidates(
+    { environmentId: props.environmentId, threadId: props.selectedThread.id },
+    draftMessage.includes("@"),
+  );
   const composerMenu = useComposerCommandMenu({
     projects,
     draftMessage: draftMessage,
@@ -449,6 +459,7 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
       : NO_MACHINES,
     linkedEnvironments: useLinkedEnvironments(props.environmentId),
     currentThreadId: props.selectedThread.id,
+    botCandidates,
     projectCwd: props.projectCwd,
     pullRequestProjectId: props.serverConfig ? (project?.id ?? null) : null,
     pullRequestRepository: project?.repositoryIdentity?.displayName ?? null,
@@ -585,6 +596,27 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     inFlightThreadIdsRef.current.add(threadKey);
     await inputRef.current?.flushPendingInput();
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
+    // A bot tag goes to the bot's machine or the thread's; a message that starts with the bot is
+    // the bot's alone, unless it carries more than text, which the agent needs to see.
+    const tagPlan = botTagPlan(draftAtSend.text, draftAtSend.context?.records ?? []);
+    if (tagPlan !== null) {
+      const threadRef = { environmentId: props.environmentId, threadId: props.selectedThread.id };
+      for (const request of botTagRequests(tagPlan, threadRef)) {
+        void tagBot(request).then((result) =>
+          alertBotFailure(gt`Could not reach your bot`, result, messages),
+        );
+      }
+      const onlyText =
+        draftAtSend.attachments.length === 0 &&
+        (draftAtSend.context?.records ?? []).every(
+          (record) => record.kind === "bot" || record.kind === "environment",
+        );
+      if (tagPlan.botsOnly && onlyText) {
+        clearComposerDraftContent(composerDraftKey);
+        inFlightThreadIdsRef.current.delete(threadKey);
+        return;
+      }
+    }
     const stillSendable = () => {
       const draft = getComposerDraftSnapshot(composerDraftKey);
       return (

@@ -17,6 +17,7 @@ import {
   isImageAttachment,
   isVideoAttachment,
 } from "../../types";
+import { BotContextChip } from "../BotContextChip";
 import { EnvironmentContextChip } from "../EnvironmentContextChip";
 import { ThreadContextChip } from "../ThreadContextChip";
 import { ResponseReplyCard } from "./AssistantCitationChip";
@@ -356,6 +357,16 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
       render: (record, context) =>
         record.kind === "environment" ? (
           <EnvironmentContextChip record={record} copyMarkdown={context.copyMarkdown} />
+        ) : (
+          <UnavailableUserMessageContextChip {...context} />
+        ),
+    },
+    {
+      kind: "bot",
+      canRender: (record) => record.kind === "bot",
+      render: (record, context) =>
+        record.kind === "bot" ? (
+          <BotContextChip record={record} copyMarkdown={context.copyMarkdown} />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
         ),

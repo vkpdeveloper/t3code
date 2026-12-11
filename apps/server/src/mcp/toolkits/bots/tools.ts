@@ -1,6 +1,7 @@
 import {
   BOT_OK_DETAIL_MAX_LENGTH,
   BOT_OK_TITLE_MAX_LENGTH,
+  BOT_TAG_TEXT_MAX_LENGTH,
   BUILT_IN_BOT_PET_IDS,
   BotAntiJobs,
   BotDailyRunCap,
@@ -34,7 +35,14 @@ import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { McpAttachmentInput } from "../attachment/input.ts";
-import { BotPeerAnswerTool, BotPeerListTool, BotPeerMessageTool } from "./peerTools.ts";
+import {
+  BotPeerAnswerTool,
+  BotPeerListTool,
+  BotPeerMessageTool,
+  BotPeerNoteTool,
+  BotPeerTagTool,
+  BotPeerWakeTool,
+} from "./peerTools.ts";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -241,6 +249,23 @@ const BotWatchThreadTool = Tool.make("bot_watch_thread", {
 })
   .annotate(Tool.Title, "Watch a thread")
   .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotReplyInThreadTool = Tool.make("bot_reply_in_thread", {
+  ...common,
+  description:
+    "Answer the user in the thread they tagged you in; they read it there, its agent does not. `send` tells its agent something for you. `watch: true` watches it (with their `goal`); report later in your own chat.",
+  parameters: Schema.Struct({
+    text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_TAG_TEXT_MAX_LENGTH)),
+    send: Schema.optional(TrimmedNonEmptyString),
+    watch: Schema.optional(Schema.Boolean),
+    goal: Schema.optional(BotWatchGoal),
+  }),
+  success: Schema.Struct({ posted: Schema.Literal(true) }),
+})
+  .annotate(Tool.Title, "Answer in the tagged thread")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
 const BotSessionsTool = Tool.make("bot_sessions", {
@@ -463,6 +488,7 @@ export const BotToolkit = Toolkit.make(
   BotMessageTool,
   BotListTool,
   BotWatchThreadTool,
+  BotReplyInThreadTool,
   BotSessionsTool,
   BotAnswerFilesTool,
   BotAttachFilesTool,
@@ -478,4 +504,7 @@ export const BotToolkit = Toolkit.make(
   BotPeerListTool,
   BotPeerMessageTool,
   BotPeerAnswerTool,
+  BotPeerTagTool,
+  BotPeerWakeTool,
+  BotPeerNoteTool,
 );

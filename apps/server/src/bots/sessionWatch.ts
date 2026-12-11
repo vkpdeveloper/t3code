@@ -385,7 +385,7 @@ const describeSession = (session: WakeSession) =>
     ? `The session "${session.title}" (thread ${session.threadId})`
     : `The session "${session.title}" on ${session.machine} (thread ${session.threadId}, environmentId ${session.environmentId ?? ""})`;
 
-const describeWakes = (session: WakeSession, wakes: ReadonlyArray<BotSessionWake>) => {
+export const describeWakes = (session: WakeSession, wakes: ReadonlyArray<BotSessionWake>) => {
   const subject = describeSession(session);
   const [only] = wakes;
   if (wakes.length === 1 && only !== undefined) return `${subject} ${describeWake(only)}`;

@@ -63,6 +63,7 @@ describe("thread details items", () => {
       "context",
       "machineLoad",
       "environment",
+      "botsHere",
       "botNow",
       "botNeedsYou",
       "botSessions",
@@ -93,8 +94,8 @@ describe("thread details items", () => {
         "tasks",
       ),
     ).toEqual([]);
-    expect(moveThreadDetailsBlock(order, "environment", "botNow").slice(0, 2)).toEqual([
-      "botNow",
+    expect(moveThreadDetailsBlock(order, "environment", "botsHere").slice(0, 2)).toEqual([
+      "botsHere",
       "environment",
     ]);
   });
