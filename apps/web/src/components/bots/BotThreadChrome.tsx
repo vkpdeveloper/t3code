@@ -90,7 +90,7 @@ import { BotPetAvatar } from "./BotPetAvatar";
 import { BotSecretsSection } from "./BotSecretsSection";
 import { BotPetJobLine } from "./pets/PetJobStatus";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
-import { useBotPresence } from "./useBotPresence";
+import { useBotPresence, useOpenGreeting } from "./useBotPresence";
 import { putBotOnDesktop } from "./desktopPets/putBotOnDesktop";
 import { useBotShowWork } from "./botShowWork";
 
@@ -119,7 +119,11 @@ export function BotThreadHeader({
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
   const live = useLiveActivity(entry);
-  const { ref, pet, status, state, reacting } = useBotPresence(entry, { hovered, live });
+  const opening = useOpenGreeting(entry);
+  const { ref, pet, status, state, reacting, celebrating } = useBotPresence(entry, {
+    hovered: hovered || opening,
+    live,
+  });
   // Feed or Pet plays one motion here only; nothing is saved.
   const [cared, setCared] = useState<{ readonly state: string; readonly key: number } | null>(null);
   const care = (kind: BotPetCare) => {
@@ -184,7 +188,8 @@ export function BotThreadHeader({
             pet={pet}
             state={cared?.state ?? state}
             size={28}
-            animate={hovered || reacting || cared !== null}
+            animate={hovered || opening || reacting || cared !== null}
+            confetti={celebrating && cared === null}
           />
         </MenuTrigger>
         <MenuPopup align="start">

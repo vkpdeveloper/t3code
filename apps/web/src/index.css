@@ -134,10 +134,32 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   animation: t3-bot-pet-pingpong calc(6 * var(--pet-frame-ms)) step-end infinite;
 }
 
+/* Confetti around a pet cheering a win: each piece flies out once and fades, then holds still. */
+@keyframes t3-bot-pet-confetti {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--confetti-x)), calc(-50% + var(--confetti-y)))
+      rotate(var(--confetti-turn));
+  }
+}
+
+.t3-bot-pet-confetti {
+  opacity: 0;
+  animation: t3-bot-pet-confetti 900ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .t3-bot-pet-cycle,
   .t3-bot-pet-pingpong {
     animation: none;
+  }
+
+  .t3-bot-pet-confetti {
+    display: none;
   }
 }
 

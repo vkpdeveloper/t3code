@@ -45,7 +45,7 @@ function BotPeekBody(props: { readonly entry: EnvironmentBot }) {
   const navigation = useNavigation();
   const openThread = useOpenBotThread();
   const active = useBotScreenActive();
-  const { state, reacting, statusLine } = useBotPresence(entry);
+  const { state, reacting, statusLine, celebrating } = useBotPresence(entry);
   const status = useBotStatusText(entry, statusLine);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const setPaused = useAtomCommand(serverEnvironment.setBotPaused, "bot pause");
@@ -60,6 +60,7 @@ function BotPeekBody(props: { readonly entry: EnvironmentBot }) {
         size={128}
         motion={active ? "auto" : "still"}
         loop={reacting}
+        confetti={active && celebrating}
       />
       <View className="items-center gap-0.5">
         <Text className="font-t3-medium text-xl text-foreground" numberOfLines={1}>

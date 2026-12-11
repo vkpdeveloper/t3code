@@ -1190,6 +1190,8 @@ export const DesktopPetOverlaySnapshotSchema = Schema.Struct({
       /** A flourish is playing: a stroll waits for it, without starting its wait over. */
       flourish: Schema.Boolean,
       unreadCount: Schema.Number,
+      /** Something it owns just went well: a burst of confetti plays once. */
+      celebrating: Schema.optional(Schema.Boolean),
     }),
   ),
   /** The user's size for the pet, relative to the display's default. */

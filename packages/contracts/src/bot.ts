@@ -199,6 +199,8 @@ export const Bot = Schema.Struct({
   /** The chat its last clear replaced; a client still showing it moves to `threadId`. */
   formerThreadId: Schema.optional(ThreadId),
   calling: Schema.optional(BotCalling),
+  /** Times the user thanked it lately, by a thanks emoji or a thank-you message. */
+  thanks: Schema.optional(NonNegativeInt),
 });
 export type Bot = typeof Bot.Type;
 

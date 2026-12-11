@@ -54,6 +54,7 @@ interface BotSummary {
   readonly status: string;
   readonly flourish: boolean;
   readonly unreadCount: number;
+  readonly celebrating: boolean;
   /** It needs the user for a session it watches, not in its own chat. */
   readonly forSession: boolean;
   readonly lastActiveAtMs: number;
@@ -467,7 +468,12 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
                   ? { state: "answering", status: "answering", flourish: false }
                   : callFailure !== null
                     ? { state: "oops", status: "oops", flourish: false }
-                    : { state: own.state, status: own.status, flourish: own.flourish }),
+                    : {
+                        state: own.state,
+                        status: own.status,
+                        flourish: own.flourish,
+                        celebrating: own.celebrating,
+                      }),
             unreadCount: own.unreadCount,
           },
     visitor,
@@ -555,7 +561,7 @@ function BotReport({
   readonly petKey: string;
   readonly report: (key: string, summary: BotSummary | null) => void;
 }) {
-  const { ref, pet, state, status, flourish, unreadCount } = useBotPresence(entry, {
+  const { ref, pet, state, status, flourish, unreadCount, celebrating } = useBotPresence(entry, {
     hovered: false,
   });
   const shell = useQuietThreadShell(ref);
@@ -579,6 +585,7 @@ function BotReport({
     status,
     flourish,
     unreadCount,
+    celebrating,
     forSession,
     lastActiveAtMs: Date.parse(shell?.updatedAt ?? entry.bot.updatedAt),
     line: message === null || text === "" ? null : { id: message.id, text },

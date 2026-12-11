@@ -57,7 +57,7 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
   const active = useBotScreenActive();
   const live = useBotLiveActivity(entry);
-  const { state, reacting, statusLine } = useBotPresence(entry, { live });
+  const { state, reacting, statusLine, celebrating } = useBotPresence(entry, { live });
   const status = useBotStatusText(entry, statusLine);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   // A tap or a motion chip plays over the live state once, then the pet goes back to it.
@@ -104,6 +104,7 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
             loop={played === null && reacting}
             once={played !== null}
             replayKey={played?.key ?? 0}
+            confetti={active && played === null && celebrating}
           />
         </Pressable>
       </Menu>

@@ -42,6 +42,7 @@ import type * as SqlError from "effect/sql/SqlError";
 
 import * as ServerConfig from "../config.ts";
 import { type SourceUpdate, UPDATE_REPLY_WINDOW_MS } from "./botEngagement.ts";
+import { isThanksEmoji } from "./botMessageReactions.ts";
 import { type BotFollowUps, followUpsInWindow } from "./sessionWatch.ts";
 
 /**
@@ -217,6 +218,8 @@ const encodeVoice = (voice: BotVoice | null) => (voice === null ? null : encodeV
 // A bot thread with years of reactions still sends a small list.
 const MESSAGE_REACTIONS_LISTED_PER_THREAD = 1_000;
 const decodeBot = Schema.decodeUnknownEffect(Bot);
+// Thanks older than this no longer cheer the pet up.
+const THANKS_WINDOW = { days: 3 } as const;
 const followUpsOf = (row: SessionRow): BotFollowUps => ({
   count: row.follow_ups,
   sinceMs: row.follow_ups_since_ms,
@@ -403,6 +406,8 @@ export class BotStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<SourceUpdate>, BotError>;
     /** The thread of each reaction change; subscribers re-read it. */
     readonly messageReactionChanges: Stream.Stream<ThreadId>;
+    /** Records a thank-you message from the user, once per message. */
+    readonly noteThanks: (botId: BotId, messageId: MessageId) => Effect.Effect<void, BotError>;
   }
 >()("t3/bots/BotStore") {}
 
@@ -474,6 +479,13 @@ const make = Effect.gen(function* () {
   yield* sql`
     CREATE INDEX IF NOT EXISTS idx_bot_message_reactions_bot_created
     ON bot_message_reactions(bot_id, created_at)
+  `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_thanks (
+      message_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      at TEXT NOT NULL
+    )
   `.pipe(Effect.orDie);
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_activity (
@@ -584,7 +596,19 @@ const make = Effect.gen(function* () {
       SELECT * FROM bot_sessions WHERE bot_id = ${row.bot_id}
       ORDER BY started_at DESC LIMIT ${SESSIONS_LISTED_PER_BOT}
     `.pipe(NodeSqliteClient.readOnly);
-    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const now = yield* DateTime.now;
+    const nowMs = DateTime.toEpochMillis(now);
+    const thanksSince = DateTime.formatIso(DateTime.subtract(now, THANKS_WINDOW));
+    const reactionEmoji = yield* sql<{ emoji: string }>`
+      SELECT emoji FROM bot_message_reactions
+      WHERE bot_id = ${row.bot_id} AND by = 'user' AND created_at >= ${thanksSince}
+    `.pipe(NodeSqliteClient.readOnly);
+    const [thankYous] = yield* sql<{ count: number }>`
+      SELECT COUNT(*) AS count FROM bot_thanks
+      WHERE bot_id = ${row.bot_id} AND at >= ${thanksSince}
+    `.pipe(NodeSqliteClient.readOnly);
+    const thanks =
+      reactionEmoji.filter(({ emoji }) => isThanksEmoji(emoji)).length + (thankYous?.count ?? 0);
     return yield* decodeBot({
       id: row.bot_id,
       name: row.name,
@@ -606,6 +630,7 @@ const make = Effect.gen(function* () {
       watchAll: row.watch_all,
       voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
       ...(row.former_thread_id === null ? {} : { formerThreadId: row.former_thread_id }),
+      ...(thanks === 0 ? {} : { thanks }),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       recentRuns: recent.map((run) => {
@@ -760,6 +785,7 @@ const make = Effect.gen(function* () {
           yield* sql`DELETE FROM bot_activity WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_sessions WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_message_reactions WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bot_thanks WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bots WHERE bot_id = ${botId}`;
         }),
       )
@@ -1322,6 +1348,18 @@ const make = Effect.gen(function* () {
     }));
   });
 
+  const noteThanks: BotStore["Service"]["noteThanks"] = Effect.fn("BotStore.noteThanks")(
+    function* (botId, messageId) {
+      const at = yield* nowIso;
+      const rows = yield* sql<{ message_id: string }>`
+        INSERT INTO bot_thanks (message_id, bot_id, at) VALUES (${messageId}, ${botId}, ${at})
+        ON CONFLICT DO NOTHING
+        RETURNING message_id
+      `.pipe(Effect.mapError((cause) => botError("Could not save the thanks.", botId, cause)));
+      if (rows.length > 0) yield* notify;
+    },
+  );
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -1362,6 +1400,7 @@ const make = Effect.gen(function* () {
     noteUserReply,
     recentSourceUpdates,
     messageReactionChanges: Stream.fromPubSub(reactionChangesPubSub),
+    noteThanks,
   });
 });
 

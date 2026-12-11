@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   BOT_AMBIENT_MOTION_MS,
+  BOT_PET_MOMENT_MS,
   type BotLiveActivity,
+  type BotPetEvent,
+  botPetEvents,
   type BotStatusLine,
   botLiveActivity,
   botShellIsReplying,
@@ -16,6 +19,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react-native";
+import { useEffect, useState } from "react";
 
 import { useAppActive } from "../../lib/appState";
 import { useDeadlinePassed, useNowMinuteMs } from "../../lib/clock";
@@ -26,7 +30,9 @@ import { environmentThreadShells } from "../../state/threads";
 import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { savedEnvironmentLabelsAtom } from "../../state/use-remote-environment-registry";
 import { useQuietThreadVisibleTurnItems } from "../../state/use-thread-detail";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { botStatusText } from "./botCopy";
+import { botPetMoments } from "./petMoments";
 import { useBotPetList } from "./petSprites";
 
 export const botEntryKey = (entry: EnvironmentBot) =>
@@ -70,6 +76,41 @@ const botWorkingSinceAtom = Atom.family((key: string) =>
   }).pipe(Atom.withLabel(`mobile-bot-working-since:${key}`)),
 );
 
+const EMPTY_PET_EVENTS: ReadonlyArray<BotPetEvent> = [];
+
+// What the bot's pet can react to; a new array only when an event changes.
+const botPetEventsAtom = Atom.family((key: string) => {
+  let previous = EMPTY_PET_EVENTS;
+  return Atom.make((get) => {
+    const entry = get(environmentBots.environmentBotsAtom).find(
+      (candidate) => botEntryKey(candidate) === key,
+    );
+    if (entry === undefined) return EMPTY_PET_EVENTS;
+    const sessionShells = new Map(
+      (entry.bot.sessions ?? []).map((session) => [
+        session.threadId,
+        get(
+          environmentThreadShells.quietThreadShellAtom({
+            environmentId: session.environmentId ?? entry.environmentId,
+            threadId: session.threadId,
+          }),
+        ),
+      ]),
+    );
+    const shell = get(environmentThreadShells.quietThreadShellAtom(botThreadRef(entry)));
+    const next = botPetEvents({ bot: entry.bot, shell, sessionShells });
+    if (
+      next.length !== previous.length ||
+      next.some(
+        (event, index) => event.id !== previous[index]?.id || event.atMs !== previous[index]?.atMs,
+      )
+    ) {
+      previous = next.length === 0 ? EMPTY_PET_EVENTS : next;
+    }
+    return previous;
+  }).pipe(Atom.withLabel(`mobile-bot-pet-events:${key}`));
+});
+
 /**
  * What a bot's avatar plays, its status line and its new-message count. Reads one bot and its
  * thread's quiet shell, so a change to one bot re-renders only what shows that bot. `reacting`
@@ -88,6 +129,18 @@ export function useBotPresence(
   const workingSinceMs = useAtomValue(botWorkingSinceAtom(botEntryKey(entry)));
   const sheets = resolveBotPetSheets(useBotPetList(entry.environmentId), entry.bot.pet);
   const foreground = useAppActive();
+  const momentKey = botEntryKey(entry);
+  const events = useAtomValue(botPetEventsAtom(momentKey));
+  const playing = useAtomValue(botPetMoments.playingAtom(momentKey));
+  const momentDone = useDeadlinePassed(
+    playing === null ? null : playing.startedAtMs + BOT_PET_MOMENT_MS,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records on this phone which wins and losses its pet played, so none plays twice
+  useEffect(() => {
+    // Away from the app nobody sees it; it plays when the user comes back, if still fresh.
+    if (!foreground || (playing !== null && !momentDone)) return;
+    botPetMoments.play(appAtomRegistry, momentKey, events, Date.now());
+  }, [momentKey, events, playing, momentDone, foreground]);
   const presence = resolveBotPresence({
     bot: entry.bot,
     shell,
@@ -103,6 +156,8 @@ export function useBotPresence(
       moods: sheets.kind === "custom" ? sheets.pet.moods : sheets.overlay?.moods,
     },
     ambient: foreground,
+    events,
+    moment: playing !== null && !momentDone ? playing.kind : null,
   });
   // A flourish plays at the start of its minute; one shared deadline per minute ends it.
   const flourishDone = useDeadlinePassed(
@@ -120,7 +175,18 @@ export function useBotPresence(
     reacting: presence.reacting || flourish !== null,
     unreadCount: presence.unreadCount,
     statusLine,
+    celebrating: presence.celebrating,
   };
+}
+
+/** True for a moment after a bot's chat opens, when its pet says hello in its mood. */
+export function useOpenGreeting(entry: EnvironmentBot): boolean {
+  const key = botEntryKey(entry);
+  const readOpened = () => ({ key, atMs: Date.now() });
+  const [opened, setOpened] = useState(readOpened);
+  // Read in the updater: the compiler caches a bare `Date.now()` in render.
+  if (opened.key !== key) setOpened(readOpened);
+  return !useDeadlinePassed(opened.atMs + BOT_AMBIENT_MOTION_MS);
 }
 
 /** What the bot's running turn is doing, for its own screen, where the thread is loaded. */
