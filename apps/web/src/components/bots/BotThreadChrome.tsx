@@ -83,7 +83,7 @@ import { BotPetAvatar } from "./BotPetAvatar";
 import { BotSecretsSection } from "./BotSecretsSection";
 import { BotPetJobLine } from "./pets/PetJobStatus";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
-import { useBotPresence } from "./useBotPresence";
+import { useBotPresence, useOpenGreeting } from "./useBotPresence";
 import { putBotOnDesktop } from "./desktopPets/putBotOnDesktop";
 import { useBotShowWork } from "./botShowWork";
 
@@ -111,7 +111,11 @@ export function BotThreadHeader({
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
   const live = useLiveActivity(entry);
-  const { ref, pet, status, state, reacting } = useBotPresence(entry, { hovered, live });
+  const opening = useOpenGreeting(entry);
+  const { ref, pet, status, state, reacting, celebrating } = useBotPresence(entry, {
+    hovered: hovered || opening,
+    live,
+  });
   const [teaching, setTeaching] = useState(false);
   const [showWork, setShowWork] = useBotShowWork({
     environmentId: entry.environmentId,
@@ -159,7 +163,13 @@ export function BotThreadHeader({
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
       >
-        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} />
+        <BotPetAvatar
+          pet={pet}
+          state={state}
+          size={28}
+          animate={hovered || opening || reacting}
+          confetti={celebrating}
+        />
       </span>
       <div className="flex min-w-0 items-baseline gap-2">
         <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>

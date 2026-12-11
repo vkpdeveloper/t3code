@@ -270,7 +270,7 @@ function BotStripPet(props: {
   const { entry } = props;
   const navigation = useNavigation();
   const openThread = useOpenBotThread();
-  const { state, reacting, unreadCount } = useBotPresence(entry);
+  const { state, reacting, unreadCount, celebrating } = useBotPresence(entry);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const machine = useBotMachineLabel(entry);
   const name = entry.bot.name;
@@ -297,6 +297,7 @@ function BotStripPet(props: {
           size={AVATAR_SIZE}
           motion={props.active ? "auto" : "still"}
           loop={reacting}
+          confetti={props.active && celebrating}
         />
         <UnreadBadge count={unreadCount} className="absolute -right-0.5 -top-0.5" />
       </View>

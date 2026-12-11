@@ -573,6 +573,7 @@ function DesktopPet({
               size={size}
               animate={animate}
               hold
+              confetti={pet.celebrating === true && state === pet.state}
             />
           </span>
           {listening ? (

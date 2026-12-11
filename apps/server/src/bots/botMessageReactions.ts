@@ -28,6 +28,16 @@ const ACKNOWLEDGEMENTS = new Set(["👍", "❤", "🙏", "👏", "😂", "🔥",
 const isAcknowledgement = (emoji: string) =>
   ACKNOWLEDGEMENTS.has(emoji.replaceAll(EMOJI_MODIFIERS, ""));
 
+// Reactions that thank the bot, which cheer its pet up.
+const THANKS = new Set(["👍", "❤", "🙏", "👏", "🥰", "😍", "💯", "🙌"]);
+
+export const isThanksEmoji = (emoji: string) => THANKS.has(emoji.replaceAll(EMOJI_MODIFIERS, ""));
+
+const THANK_YOU = /\b(?:thanks|thank you|thank u|thx|ty|tysm|cheers|appreciate it)\b/iu;
+
+/** A short message from the user that thanks the bot, not a request that happens to say thanks. */
+export const saysThanks = (text: string) => text.length <= 200 && THANK_YOU.test(text);
+
 // "Merge it?" asks; a URL's "?q=" does not.
 const asksQuestion = (text: string) => /\?(?:\s|$)/u.test(text);
 

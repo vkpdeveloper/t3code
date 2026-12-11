@@ -8,13 +8,76 @@ import {
 import { Image } from "expo-image";
 import { useEffect } from "react";
 import { View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { currentPetTick, PET_FRAME_MS, petTick, retainPetTicker } from "./petTicker";
 import type { BotPetSprite } from "./petSprites";
 
 type PetPlayback = "still" | "loop" | "once";
+
+const CONFETTI_COLORS = ["bg-primary", "bg-warning", "bg-emerald-500", "bg-sky-500", "bg-pink-500"];
+// Ten pieces fanned out evenly, each flying a little further than the last.
+const CONFETTI_PIECES = Array.from({ length: 10 }, (_, index) => {
+  const angle = (index / 10) * 2 * Math.PI + 0.3;
+  const reach = 0.55 + (index % 3) * 0.12;
+  return {
+    id: index,
+    x: Math.cos(angle) * reach,
+    y: Math.sin(angle) * reach - 0.15,
+    turn: (index % 2 === 0 ? 1 : -1) * (180 + index * 25),
+    color: CONFETTI_COLORS[index % CONFETTI_COLORS.length]!,
+  };
+});
+
+function ConfettiPiece(props: {
+  readonly piece: (typeof CONFETTI_PIECES)[number];
+  readonly size: number;
+}) {
+  const progress = useSharedValue(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flies the piece out once when it mounts
+  useEffect(() => {
+    progress.set(withTiming(1, { duration: 900, easing: Easing.out(Easing.quad) }));
+  }, [progress]);
+  const { piece, size } = props;
+  const width = Math.max(2, Math.round(size / 9));
+  const style = useAnimatedStyle(() => ({
+    opacity: 1 - progress.get(),
+    transform: [
+      { translateX: piece.x * size * progress.get() },
+      { translateY: piece.y * size * progress.get() },
+      { rotate: `${piece.turn * progress.get()}deg` },
+    ],
+  }));
+  return (
+    <Animated.View
+      className={piece.color}
+      style={[
+        {
+          position: "absolute",
+          left: (size - width) / 2,
+          top: (size - width * 1.6) / 2,
+          width,
+          height: width * 1.6,
+          borderRadius: 1,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+/** A burst of confetti around a pet cheering a win. It plays once, then holds nothing. */
+function PetConfetti(props: { readonly size: number }) {
+  return CONFETTI_PIECES.map((piece) => (
+    <ConfettiPiece key={piece.id} piece={piece} size={props.size} />
+  ));
+}
 
 /** Where `state` is drawn, falling back to idle for a state the pet lacks or a sheet still loading. */
 function petStateFrame(pet: BotPetSprite, state: string) {
@@ -42,6 +105,8 @@ export function BotPetAvatar(props: {
   /** Plays the state's frames once, whatever the state. */
   readonly once?: boolean;
   readonly replayKey?: number;
+  /** A one-shot burst of confetti while the pet cheers a win. */
+  readonly confetti?: boolean;
 }) {
   const reduceMotion = useReduceMotionEnabled();
   const frame = petStateFrame(props.pet, props.state);
@@ -136,6 +201,7 @@ export function BotPetAvatar(props: {
           />
         </Animated.View>
       </View>
+      {props.confetti === true && !reduceMotion ? <PetConfetti size={size} /> : null}
     </View>
   );
 }

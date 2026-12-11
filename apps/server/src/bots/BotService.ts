@@ -110,6 +110,7 @@ import {
   reactionExcerpt,
   reactionWakesBot,
   reactionWakeText,
+  saysThanks,
   type UserReaction,
 } from "./botMessageReactions.ts";
 import * as BotPets from "./pets/BotPets.ts";
@@ -2479,6 +2480,15 @@ const make = Effect.gen(function* () {
           if (seenBotSends.has(event.payload.id)) return;
           seenBotSends.add(event.payload.id);
           yield* noteBotSend(botId, event.payload);
+          return;
+        }
+        const thankedBotId = current.botThreads.get(event.threadId);
+        if (
+          thankedBotId !== undefined &&
+          isUserWritten(event.payload) &&
+          saysThanks(event.payload.text)
+        ) {
+          yield* store.noteThanks(thankedBotId, event.payload.id);
           return;
         }
         if (isUserWritten(event.payload) && current.watches.has(event.threadId)) {
