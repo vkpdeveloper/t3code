@@ -114,6 +114,7 @@ const CLOSED: DesktopPetOverlaySnapshot = {
   relay: null,
   call: null,
   bots: [],
+  visitor: null,
 };
 
 function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
@@ -380,6 +381,32 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       messageId: null,
     });
   }
+  // While the master and another bot talk, that bot's pet comes over: the one it asked, or one
+  // asking it.
+  const masterMachine = own?.machine ?? null;
+  const caller = [...summaries.values()].find((summary) => {
+    const theirs = summary.entry.bot.calling;
+    return (
+      summary.key !== masterKey &&
+      theirs !== undefined &&
+      theirs.phase !== "failed" &&
+      theirs.name.toLowerCase() === master.bot.name.toLowerCase() &&
+      (theirs.machine === undefined
+        ? summary.entry.environmentId === master.environmentId
+        : theirs.machine === masterMachine)
+    );
+  });
+  const visitor =
+    call !== null && calleeVisual !== null
+      ? { id: `asked:${call.id}`, name: callName, visual: calleeVisual, asks: false }
+      : caller?.entry.bot.calling !== undefined
+        ? {
+            id: `asks:${caller.key}:${caller.entry.bot.calling.since}`,
+            name: caller.entry.bot.name,
+            visual: caller.visual,
+            asks: true,
+          }
+        : null;
   const calleeFrom =
     shownCall === null || calleeVisual === null
       ? null
@@ -436,11 +463,14 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
               ? { state: "needs-you", status: "needs-you", flourish: false }
               : call !== null
                 ? { state: "calling", status: "calling", flourish: false }
-                : callFailure !== null
-                  ? { state: "oops", status: "oops", flourish: false }
-                  : { state: own.state, status: own.status, flourish: own.flourish }),
+                : visitor?.asks === true
+                  ? { state: "answering", status: "answering", flourish: false }
+                  : callFailure !== null
+                    ? { state: "oops", status: "oops", flourish: false }
+                    : { state: own.state, status: own.status, flourish: own.flourish }),
             unreadCount: own.unreadCount,
           },
+    visitor,
     scale,
     voice: sending ? "sending" : (voicePhase ?? "idle"),
     transcript,
@@ -538,7 +568,13 @@ function BotReport({
   const summary = {
     key,
     machine,
-    visual: { petId: pet.id, base: pet.base, overlay: pet.overlay, fit: pet.fit },
+    visual: {
+      petId: pet.id,
+      base: pet.base,
+      overlay: pet.overlay,
+      fit: pet.fit,
+      ...(pet.moods === undefined ? {} : { moods: pet.moods }),
+    },
     state,
     status,
     flourish,

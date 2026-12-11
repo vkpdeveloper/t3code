@@ -208,6 +208,9 @@ export const BOT_PET_MOODS = [
 export const BotPetMood = Schema.Literals(BOT_PET_MOODS);
 export type BotPetMood = typeof BotPetMood.Type;
 
+/** A one-shot moment the user gives a pet, played on their own screen only. */
+export type BotPetCare = "feed" | "pet";
+
 /** Learned motions' moods by state id. A motion without an entry falls back to `botPetMotionMoods`. */
 const BotPetMotionMoods = Schema.Record(BotPetStateId, Schema.Array(BotPetMood));
 export type BotPetMoods = typeof BotPetMotionMoods.Type;

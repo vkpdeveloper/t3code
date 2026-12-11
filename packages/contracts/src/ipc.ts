@@ -16,6 +16,7 @@ import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 import { type ClientSettings, type QuitConfirmationMode, SnapShotShortcut } from "./settings.ts";
 import type { EditorId } from "./editor.ts";
 import { KeybindingShortcut, type PreviewForwardedShortcut } from "./keybindings.ts";
+import { type BotPetCare, BotPetMood } from "./botPets.ts";
 
 import type {
   DesktopAppActivationRequest,
@@ -1152,6 +1153,8 @@ export const DesktopPetVisualSchema = Schema.Struct({
   base: DesktopPetSheetSchema,
   overlay: Schema.NullOr(DesktopPetSheetSchema),
   fit: Schema.Struct({ cell: Schema.Number, left: Schema.Number, top: Schema.Number }),
+  /** Learned motions' moods, so Feed and Pet pick the motion the app would. */
+  moods: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(BotPetMood))),
 });
 export type DesktopPetVisual = typeof DesktopPetVisualSchema.Type;
 
@@ -1221,6 +1224,15 @@ export const DesktopPetOverlaySnapshotSchema = Schema.Struct({
   ),
   /** Every bot it can switch to, for the pet's menu. */
   bots: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
+  /** Another bot's pet that comes over while the two bots talk. `asks`: it asked the pet. */
+  visitor: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      visual: DesktopPetVisualSchema,
+      asks: Schema.Boolean,
+    }),
+  ),
 });
 export type DesktopPetOverlaySnapshot = typeof DesktopPetOverlaySnapshotSchema.Type;
 
@@ -1253,6 +1265,8 @@ export interface DesktopPetOverlayLayout {
   readonly below: boolean;
   /** The pet's bottom center on screen, to remember for next time. */
   readonly anchor: { readonly x: number; readonly y: number };
+  /** While a visitor is on, the window reaches the screen edge it walks in from. */
+  readonly visitFrom: "left" | "right" | null;
 }
 
 /** `window.petOverlay`, exposed only to the desktop pet window. */
@@ -1272,6 +1286,10 @@ export interface DesktopPetOverlayBridge {
   /** Linux: the only areas drawn and clickable. */
   setHitRects: (rects: ReadonlyArray<DesktopPetOverlayRect>) => void;
   showMenu: (target: "pet" | "call") => void;
+  /** Asks for room from the nearest screen edge for a visiting pet, or gives it back. */
+  visit: (visiting: boolean) => void;
+  /** Feed or Pet from the pet's menu. */
+  onCare: (listener: (care: BotPetCare) => void) => () => void;
 }
 
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);

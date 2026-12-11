@@ -13,6 +13,7 @@ import {
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type BotArtifactEntry,
   type BotPetBaseState,
+  type BotPetCare,
   type BotPetMood,
   type BotPetSpecies,
   type BotPetListResult,
@@ -376,6 +377,29 @@ export function botAmbientMotion(input: BotAmbientInput): string | null {
   let left = botAmbientRoll(input.botId, slot, "mood") * total;
   const mood = weights.find(([, weight]) => (left -= weight) < 0)?.[0] ?? weights[0]![0];
   return botPetMoodMotion(input, mood, botAmbientRoll(input.botId, slot, "motion"));
+}
+
+const BOT_PET_EATING_WORDS = ["eat", "munch", "chew", "nibbl", "snack", "food", "feed", "treat"];
+
+/**
+ * What a pet plays when the user feeds or pets it. Feeding plays a learned eating motion, read
+ * from its name; petting a learned happy, else playful, one. Without one it plays happy.
+ */
+export function botPetCareMotion(
+  care: BotPetCare,
+  pet: Pick<BotAmbientInput, "learned" | "moods">,
+): string {
+  const feels = (mood: BotPetMood) => (stateId: string) =>
+    botPetMotionMoods(stateId, pet.moods).includes(mood);
+  const picked =
+    care === "feed"
+      ? pet.learned.find((stateId) =>
+          stateId
+            .split("-")
+            .some((word) => BOT_PET_EATING_WORDS.some((eating) => word.startsWith(eating))),
+        )
+      : (pet.learned.find(feels("happy")) ?? pet.learned.find(feels("playful")));
+  return picked ?? "happy";
 }
 
 // States nothing plays over: the user is needed, something broke, or the bot is replying.

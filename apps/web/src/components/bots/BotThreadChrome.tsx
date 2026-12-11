@@ -1,11 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botLiveActivity, type BotLiveActivity } from "@t3tools/client-runtime/bots";
+import {
+  botLiveActivity,
+  type BotLiveActivity,
+  botPetCareMotion,
+} from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   BotActivityEntry,
   BotArtifactEntry,
   BotMemoryNote,
   BotPetBaseState,
+  BotPetCare,
   BotSession,
   EnvironmentId,
   NodeId,
@@ -16,6 +21,7 @@ import type {
 } from "@t3tools/contracts";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
+  BoneIcon,
   DownloadIcon,
   EllipsisIcon,
   MonitorIcon,
@@ -24,6 +30,7 @@ import {
   EyeOffIcon,
   FileIcon,
   FolderIcon,
+  HandHeartIcon,
   ListTreeIcon,
   MessagesSquareIcon,
   PanelBottomIcon,
@@ -97,6 +104,7 @@ function useLiveActivity(entry: EnvironmentBot): BotLiveActivity | null {
 }
 
 const WORKING_STATES = new Set<BotPetBaseState>(["thinking", "working", "talking", "searching"]);
+const CARE_MS = 2_400;
 
 /** A bot thread's header, in place of the normal thread header: its pet, name, status and controls. */
 export function BotThreadHeader({
@@ -112,6 +120,16 @@ export function BotThreadHeader({
   const [hovered, setHovered] = useState(false);
   const live = useLiveActivity(entry);
   const { ref, pet, status, state, reacting } = useBotPresence(entry, { hovered, live });
+  // Feed or Pet plays one motion here only; nothing is saved.
+  const [cared, setCared] = useState<{ readonly state: string; readonly key: number } | null>(null);
+  const care = (kind: BotPetCare) => {
+    const key = (cared?.key ?? 0) + 1;
+    setCared({ state: botPetCareMotion(kind, pet), key });
+    window.setTimeout(
+      () => setCared((current) => (current?.key === key ? null : current)),
+      CARE_MS,
+    );
+  };
   const [teaching, setTeaching] = useState(false);
   const [showWork, setShowWork] = useBotShowWork({
     environmentId: entry.environmentId,
@@ -154,13 +172,32 @@ export function BotThreadHeader({
     panelControls;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <span
-        className="flex shrink-0"
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
-        <BotPetAvatar pet={pet} state={state} size={28} animate={hovered || reacting} />
-      </span>
+      <Menu>
+        <MenuTrigger
+          render={<button type="button" className="flex shrink-0 cursor-pointer" />}
+          aria-label={entry.bot.name}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+        >
+          <BotPetAvatar
+            key={cared?.key ?? 0}
+            pet={pet}
+            state={cared?.state ?? state}
+            size={28}
+            animate={hovered || reacting || cared !== null}
+          />
+        </MenuTrigger>
+        <MenuPopup align="start">
+          <MenuItem onClick={() => care("feed")}>
+            <BoneIcon />
+            {gt({ context: "give a bot's pet a treat" })`Feed`}
+          </MenuItem>
+          <MenuItem onClick={() => care("pet")}>
+            <HandHeartIcon />
+            {gt({ context: "stroke a bot's pet" })`Pet`}
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
       <div className="flex min-w-0 items-baseline gap-2">
         <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>
           {entry.bot.name}
