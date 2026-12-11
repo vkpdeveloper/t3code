@@ -4,7 +4,6 @@ import {
   BOT_PET_BASE_STATES,
   BUILT_IN_BOT_PET_BODIES,
   BUILT_IN_BOT_PET_IDS,
-  BUILT_IN_BOT_PET_SHEET_STATES,
   botPetFit,
   botPetMotionMoods,
   botPetStateIdFromMotion,
@@ -30,7 +29,8 @@ describe("bot pet sheets", () => {
   });
 
   it("plays a near state for one a sheet was drawn without", () => {
-    const pet = { states: BUILT_IN_BOT_PET_SHEET_STATES };
+    // A sheet drawn before calling and answering.
+    const pet = { states: BOT_PET_BASE_STATES.slice(0, 10) };
     expect(locateBotPetState(pet, undefined, "calling")).toEqual(
       locateBotPetState(pet, undefined, "searching"),
     );
