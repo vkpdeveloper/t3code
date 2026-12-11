@@ -109,7 +109,10 @@ import {
   liveAnswerPreview,
   type MessagesTimelineRow,
   type TimelineLatestRun,
+  withBotNoteRows,
 } from "./MessagesTimeline.logic";
+import { BotNoteRow } from "./BotNoteRow";
+import { useBotThreadNotes } from "../../state/botTags";
 import { type ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipProvider, TooltipScrollDismissArea } from "../ui/tooltip";
@@ -765,7 +768,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     },
     botChat === undefined ? undefined : { activity: botChat.activity, okCards: botChat.okCards },
   );
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const botNotes = useBotThreadNotes(citationThreadRef).notes;
+  const rows = useStableRows(withBotNoteRows(rawRows, botNotes), listIdentityKey);
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
@@ -2074,6 +2078,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
       {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
+      {row.kind === "bot-note" ? <BotNoteRow note={row.note} /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}

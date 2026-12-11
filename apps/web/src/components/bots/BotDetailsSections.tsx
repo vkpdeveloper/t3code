@@ -873,6 +873,7 @@ function ActivityRow({
     task: gt({ context: "what started a bot's run" })`Subagent result`,
     session: gt({ context: "what started a bot's run" })`Session update`,
     pr: gt({ context: "what started a bot's run" })`Pull request`,
+    tag: gt({ context: "what started a bot's run" })`Tagged in a session`,
     reaction: gt({ context: "what started a bot's run" })`Your reaction`,
     brief: gt({ context: "what started a bot's run" })`Morning brief`,
   }[run.trigger];

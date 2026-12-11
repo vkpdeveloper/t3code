@@ -11,6 +11,7 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
   { id: "repositories", label: msg("Repositories"), defaultVisible: true },
   { id: "petDrawings", label: msg("Pet drawings"), defaultVisible: true },
+  { id: "botsHere", label: msg("Your bots in the thread"), defaultVisible: true },
   { id: "botNow", label: msg("Bot status"), defaultVisible: true },
   { id: "botNeedsYou", label: msg("Bot requests"), defaultVisible: true },
   { id: "botSessions", label: msg("Bot sessions"), defaultVisible: true },
@@ -68,6 +69,7 @@ const BOT_ONLY_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
 // A bot is not a coding session: its card shows where it runs, what it is up to, and its agents.
 const BOT_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
   ...BOT_ONLY_ITEMS,
+  "botsHere",
   "environment",
   "lineage",
   "sideChats",
@@ -123,6 +125,7 @@ export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibi
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_BLOCKS = [
   { id: "environment", group: "workspace", label: msg("Environment and worktree") },
+  { id: "botsHere", group: null, label: msg("Your bots in the thread") },
   { id: "botNow", group: null, label: msg("Bot status") },
   { id: "botNeedsYou", group: null, label: msg("Bot requests") },
   { id: "botSessions", group: null, label: msg("Bot sessions") },

@@ -109,6 +109,9 @@ import {
 } from "../../lib/composerContextRecords";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { botTagRequests } from "../../state/botTags";
+import { botTagPlan } from "@t3tools/client-runtime/bot-mentions";
+import { toastBotFailure } from "../bots/botFailureToast";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
@@ -411,6 +414,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
+  const tagBot = useAtomCommand(serverEnvironment.tagBot);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -996,6 +1000,37 @@ export function useComposerSend(input: ComposerSendInput) {
         );
       }
       return;
+    }
+    // A bot tag goes to the bot's machine or the thread's; a message that starts with the bot is
+    // the bot's alone, unless it carries more than text, which the agent needs to see.
+    const tagPlan =
+      isServerThread &&
+      multipleModelSelections === null &&
+      sendCtx?.answeringPendingUserInput !== true
+        ? botTagPlan(draftPrompt, composerEnvironmentContexts)
+        : null;
+    if (tagPlan !== null) {
+      const threadRef = { environmentId: activeThread.environmentId, threadId: activeThread.id };
+      for (const request of botTagRequests(tagPlan, threadRef)) {
+        void tagBot(request).then((result) =>
+          toastBotFailure(m(msg("Could not reach your bot")), result, m),
+        );
+      }
+      const onlyText =
+        composerImages.length === 0 &&
+        composerFiles.length === 0 &&
+        sendableComposerTerminalContexts.length === 0 &&
+        composerPreviewAnnotations.length === 0 &&
+        composerReviewComments.length === 0 &&
+        composerThreadContexts.length === 0;
+      if (tagPlan.botsOnly && onlyText) {
+        clearComposerDraftContent(composerDraftTarget);
+        if (currentRouteThreadKeyRef.current === routeThreadKey) {
+          promptRef.current = "";
+          composerRef.current?.resetCursorState();
+        }
+        return;
+      }
     }
     if (!activeProject) {
       toastManager.add(

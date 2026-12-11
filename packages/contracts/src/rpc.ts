@@ -521,6 +521,12 @@ import {
   BotAnswerOkInput,
   BotOkCardsInput,
   BotOkCardsResult,
+  BotLinkedListResult,
+  BotStopThreadWatcherInput,
+  BotTagInput,
+  BotTagResult,
+  BotThreadNotesInput,
+  BotThreadNotesResult,
   BotMutationResult,
   BotReactToMessageInput,
   BotReaction,
@@ -777,6 +783,10 @@ export const WS_METHODS = {
   botsReactToMessage: "bots.reactToMessage",
   botsSubscribeOkCards: "bots.subscribeOkCards",
   botsAnswerOk: "bots.answerOk",
+  botsTag: "bots.tag",
+  botsSubscribeThreadNotes: "bots.subscribeThreadNotes",
+  botsLinkedList: "bots.linkedList",
+  botsStopThreadWatcher: "bots.stopThreadWatcher",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2867,6 +2877,27 @@ const WsBotsAnswerOkRpc = Rpc.make(WS_METHODS.botsAnswerOk, {
   success: BotOkCardsResult,
   error: botError,
 });
+const WsBotsTagRpc = Rpc.make(WS_METHODS.botsTag, {
+  payload: BotTagInput,
+  success: BotTagResult,
+  error: botError,
+});
+const WsBotsSubscribeThreadNotesRpc = Rpc.make(WS_METHODS.botsSubscribeThreadNotes, {
+  payload: BotThreadNotesInput,
+  success: BotThreadNotesResult,
+  error: botError,
+  stream: true,
+});
+const WsBotsLinkedListRpc = Rpc.make(WS_METHODS.botsLinkedList, {
+  payload: Schema.Struct({}),
+  success: BotLinkedListResult,
+  error: botError,
+});
+const WsBotsStopThreadWatcherRpc = Rpc.make(WS_METHODS.botsStopThreadWatcher, {
+  payload: BotStopThreadWatcherInput,
+  success: BotThreadNotesResult,
+  error: botError,
+});
 
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
@@ -3048,6 +3079,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSubscribeMessageReactionsRpc,
   WsBotsReactToMessageRpc,
   WsBotsSubscribeOkCardsRpc,
+  WsBotsTagRpc,
+  WsBotsSubscribeThreadNotesRpc,
+  WsBotsLinkedListRpc,
+  WsBotsStopThreadWatcherRpc,
   WsBotsAnswerOkRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,

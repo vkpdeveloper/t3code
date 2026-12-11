@@ -60,6 +60,7 @@ import {
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import {
   type BotOkCard,
+  type BotThreadNote,
   idleCompactionOf,
   isCompactionCommandMessage,
   isOrchestrationV2WorkActive,
@@ -749,6 +750,13 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       card: BotOkCard;
+    }
+  | {
+      /** The user tagging one of their bots here, or its answer; the thread's agent never reads it. */
+      kind: "bot-note";
+      id: string;
+      createdAt: string;
+      note: BotThreadNote;
     };
 
 export interface StableMessagesTimelineRowsState {
@@ -3137,6 +3145,11 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return a.card.status === bo.card.status && a.card.answeredAt === bo.card.answeredAt;
     }
 
+    case "bot-note": {
+      const bn = b as typeof a;
+      return a.note.text === bn.note.text && a.note.status === bn.note.status;
+    }
+
     case "event":
       return (
         a.projectedItem === (b as typeof a).projectedItem &&
@@ -3221,4 +3234,31 @@ export function sameRowsInput(
     return false;
   }
   return Object.keys(left).length === Object.keys(right).length;
+}
+
+/**
+ * Places bot notes among the rows by when they were posted. Rows without a time (the working
+ * indicator) stay last.
+ */
+export function withBotNoteRows(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  notes: ReadonlyArray<BotThreadNote>,
+): MessagesTimelineRow[] {
+  if (notes.length === 0) return rows as MessagesTimelineRow[];
+  const merged: MessagesTimelineRow[] = [];
+  let next = 0;
+  const pushNotesUntil = (createdAt: string | null) => {
+    while (next < notes.length) {
+      const note = notes[next]!;
+      if (createdAt !== null && note.createdAt > createdAt) return;
+      merged.push({ kind: "bot-note", id: `bot-note:${note.id}`, createdAt: note.createdAt, note });
+      next += 1;
+    }
+  };
+  for (const row of rows) {
+    pushNotesUntil(row.createdAt);
+    merged.push(row);
+  }
+  pushNotesUntil(null);
+  return merged;
 }

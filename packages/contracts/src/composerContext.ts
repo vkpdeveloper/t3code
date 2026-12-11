@@ -4,6 +4,7 @@ import { SnapShotSource } from "./chatAttachment.ts";
 
 import { AssistantCitation } from "./assistantCitations.ts";
 import {
+  BotId,
   EnvironmentId,
   ForwardCompatibleArray,
   GuestMessageId,
@@ -30,6 +31,7 @@ export const COMPOSER_CONTEXT_KINDS = [
   "thread",
   "environment",
   "response",
+  "bot",
 ] as const;
 export type KnownComposerContextKind = (typeof COMPOSER_CONTEXT_KINDS)[number];
 
@@ -247,6 +249,24 @@ export const EnvironmentContextRecord = Schema.Struct({
 export type EnvironmentContextRecord = typeof EnvironmentContextRecord.Type;
 
 /**
+ * One of the user's bots, tagged into the thread. A message that starts with it is for the bot
+ * alone and never reaches the thread's agent; a mention later in the text goes to both.
+ */
+export const BotContextRecord = Schema.Struct({
+  ...recordBase,
+  kind: Schema.Literal("bot"),
+  /** The machine the bot lives on. */
+  environmentId: EnvironmentId,
+  botId: BotId,
+  pet: ShortString,
+  /** That machine's name, for a bot not on the thread's machine. */
+  machine: Schema.optional(ShortString),
+  /** Listed by the thread's machine over its link to the bot's machine, which carries the tag. */
+  viaLink: Schema.optional(Schema.Boolean),
+});
+export type BotContextRecord = typeof BotContextRecord.Type;
+
+/**
  * An earlier assistant response the user is replying to. Only its identity and opening travel:
  * the agent rereads the rest by item id, so a reply costs the same however long the response is.
  */
@@ -302,6 +322,7 @@ export const KnownComposerContextRecord = Schema.Union([
   ThreadContextRecord,
   EnvironmentContextRecord,
   ResponseContextRecord,
+  BotContextRecord,
 ]);
 export type KnownComposerContextRecord = typeof KnownComposerContextRecord.Type;
 

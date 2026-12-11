@@ -1,10 +1,10 @@
 import type {
   ChatAttachment,
   ComposerContextId,
-  EnvironmentContextRecord,
   PreviewAnnotationPayload,
   ThreadContextRecord,
 } from "@t3tools/contracts";
+import type { ComposerMentionRecord } from "~/lib/composerContextRecords";
 import { useEffect, useState } from "react";
 
 import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
@@ -34,7 +34,7 @@ export interface RetainedContextPayloads extends RetainedAttachmentContextPayloa
   terminals: Map<string, TerminalContextDraft>;
   reviewComments: Map<string, ReviewCommentContext>;
   threads: Map<string, ThreadContextRecord>;
-  environments: Map<string, EnvironmentContextRecord>;
+  environments: Map<string, ComposerMentionRecord>;
 }
 
 function createRetainedContextPayloads(): RetainedContextPayloads {

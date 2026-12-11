@@ -2216,6 +2216,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:ok-cards",
       tag: WS_METHODS.botsSubscribeOkCards,
     }),
+    botThreadNotes: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:thread-notes",
+      tag: WS_METHODS.botsSubscribeThreadNotes,
+    }),
+    linkedBots: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:bots:linked",
+      tag: WS_METHODS.botsLinkedList,
+    }),
     botMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:memory",
       tag: WS_METHODS.botsMemoryList,
@@ -2647,6 +2655,14 @@ export function createServerEnvironmentAtoms<R, E>(
     answerBotOk: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:answer-ok",
       tag: WS_METHODS.botsAnswerOk,
+    }),
+    tagBot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:tag",
+      tag: WS_METHODS.botsTag,
+    }),
+    stopBotThreadWatcher: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:stop-thread-watcher",
+      tag: WS_METHODS.botsStopThreadWatcher,
     }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",

@@ -125,7 +125,8 @@ export function botHiddenRuns(bot: Pick<Bot, "recentRuns">): BotHiddenRuns {
   const whole = new Set<RunId>();
   const prompts = new Set<RunId>();
   for (const run of bot.recentRuns) {
-    if (run.outcome === "stayed_quiet") whole.add(run.runId);
+    // A tag's answer shows in the tagged thread, so its run would only repeat it here.
+    if (run.outcome === "stayed_quiet" || run.trigger === "tag") whole.add(run.runId);
     if (run.trigger === "task") prompts.add(run.runId);
   }
   return { whole, prompts };

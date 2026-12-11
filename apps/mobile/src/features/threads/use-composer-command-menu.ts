@@ -28,6 +28,11 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
 import { environmentComposerContext } from "../../lib/composerContext";
+import {
+  type BotMentionCandidate,
+  botMentionContextRecord,
+  matchBotMentions,
+} from "@t3tools/client-runtime/bot-mentions";
 import { uuidv4 } from "../../lib/uuid";
 import {
   getComposerDraftSnapshot,
@@ -258,6 +263,8 @@ export function resolveComposerCommandSelection(input: {
   return replaceTextRange(draftMessage, trigger.rangeStart, trigger.rangeEnd, replacement);
 }
 
+const NO_BOT_CANDIDATES: ReadonlyArray<BotMentionCandidate> = [];
+
 export function useComposerCommandMenu({
   draftMessage,
   ownerKey,
@@ -267,6 +274,7 @@ export function useComposerCommandMenu({
   environments = EMPTY_ENVIRONMENTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
   currentThreadId = null,
+  botCandidates = NO_BOT_CANDIDATES,
   projectCwd,
   pullRequestProjectId = null,
   pullRequestRepository = null,
@@ -293,6 +301,8 @@ export function useComposerCommandMenu({
   /** The machines `environmentId` links to, by name, whose threads the picker also offers. */
   readonly linkedEnvironments?: ReadonlyMap<EnvironmentId, string>;
   readonly currentThreadId?: ThreadId | null;
+  /** The user's bots this thread can tag. */
+  readonly botCandidates?: ReadonlyArray<BotMentionCandidate>;
   readonly projectCwd: string | null;
   readonly pullRequestProjectId?: ProjectId | null;
   readonly pullRequestRepository?: string | null;
@@ -562,7 +572,22 @@ export function useComposerCommandMenu({
         modelOptions && modelProviders
           ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
           : [];
+      const botItems = matchBotMentions(botCandidates, trigger.query).map((candidate) => ({
+        id: `bot:${candidate.key}`,
+        type: "bot" as const,
+        candidate,
+        label: candidate.name,
+        description:
+          candidate.machine === undefined
+            ? messages(msg({ context: "noun, search result type" })`Bot`)
+            : messages(
+                msg({ context: "a bot and the machine it is on" })`Bot on ${{
+                  machine: candidate.machine,
+                }}`,
+              ),
+      }));
       return [
+        ...botItems,
         ...threadItems,
         ...environmentItems,
         ...modelItems,
@@ -590,9 +615,12 @@ export function useComposerCommandMenu({
 
   const onSelect = (item: ComposerCommandItem) => {
     if (!trigger) return;
-    if (item.type === "environment") {
+    if (item.type === "environment" || item.type === "bot") {
       if (!ownerKey || trigger.kind !== "path") return;
-      const record = environmentComposerContext(item.environmentId, item.label);
+      const record =
+        item.type === "bot"
+          ? botMentionContextRecord(item.candidate)
+          : environmentComposerContext(item.environmentId, item.label);
       const existing = getComposerDraftSnapshot(ownerKey).context?.records ?? [];
       const alreadyAttached = existing.some((entry) => entry.contextId === record.contextId);
       if (!alreadyAttached && existing.length >= COMPOSER_CONTEXT_MAX_RECORDS) {

@@ -1,4 +1,5 @@
 import { msg } from "gt-react";
+import type { ComposerMentionRecord } from "~/lib/composerContextRecords";
 import { trimMessageText } from "@t3tools/shared/model";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -14,7 +15,6 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type ChatAttachment,
   type ComposerContextRecord,
-  type EnvironmentContextRecord,
   type ResponseContextRecord,
   type EnvironmentId,
   type MessageId,
@@ -109,7 +109,7 @@ interface QueuedRunEditContent {
   readonly reviewComments: ReadonlyArray<ReviewCommentContext>;
   readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
-  readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
+  readonly environmentContexts: ReadonlyArray<ComposerMentionRecord>;
   readonly replyTo?: ResponseContextRecord | null;
 }
 
@@ -340,7 +340,10 @@ export function useQueuedRunEdit(input: {
     );
     store.setEnvironmentContexts(
       target,
-      records.filter((record): record is EnvironmentContextRecord => record.kind === "environment"),
+      records.filter(
+        (record): record is ComposerMentionRecord =>
+          record.kind === "environment" || record.kind === "bot",
+      ),
     );
     if (reply) store.setReplyTo(target, reply);
     const threadRef = { environmentId, threadId: activeThreadId };

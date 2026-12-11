@@ -1,6 +1,8 @@
 import {
   AttachmentCreateUploadUrlInput,
   type Bot,
+  BotError,
+  type BotLinkedListResult,
   type BotCallFailureReason,
   type BotId,
   type BotPetId,
@@ -20,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -36,7 +39,11 @@ import {
   BotPeerAnswerTool,
   BotPeerListTool,
   BotPeerMessageTool,
+  BotPeerNoteTool,
+  BotPeerTagTool,
+  BotPeerWakeTool,
 } from "../mcp/toolkits/bots/peerTools.ts";
+import { OrchestratorToolkit } from "../mcp/toolkits/orchestrator/tools.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
@@ -118,6 +125,25 @@ export interface RemoteBotsShape {
     { readonly threadId: ThreadId; readonly title: string; readonly machine: string },
     OrchestratorMcpFailure
   >;
+  /** Each linked machine's bots that answered, for the user to tag in threads here. */
+  readonly linkedBots: () => Effect.Effect<BotLinkedListResult>;
+  /**
+   * The user's tag of a bot on a linked machine in a thread here. That machine cannot reach
+   * this one, so the thread goes with the tag, and this server posts the answer and acts on it.
+   */
+  readonly tagThere: (input: {
+    readonly threadId: ThreadId;
+    readonly environmentId: EnvironmentId;
+    readonly to: string;
+    readonly text: string;
+  }) => Effect.Effect<{ readonly noteId: string }, BotError>;
+  /** The user's tag of a bot here in a thread on a linked machine, which it reaches over the link. */
+  readonly tagInto: (input: {
+    readonly bot: Bot;
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly text: string;
+  }) => Effect.Effect<{ readonly noteId: string }, BotError>;
 }
 
 /**
@@ -134,6 +160,13 @@ export const RemoteBots = Context.Reference<RemoteBotsShape>("t3/peer/RemoteBots
     watch: () =>
       Effect.fail(
         failure("capability_denied", "Sessions on other machines cannot be watched from here."),
+      ),
+    linkedBots: () => Effect.succeed({ machines: [] }),
+    tagThere: () =>
+      Effect.fail(new BotError({ message: "Bots on other machines cannot be reached from here." })),
+    tagInto: () =>
+      Effect.fail(
+        new BotError({ message: "Sessions on other machines cannot be reached from here." }),
       ),
   }),
 });
@@ -602,7 +635,235 @@ const make = Effect.gen(function* () {
     Effect.forkIn(followers),
   );
 
-  return { list, message, watch } satisfies RemoteBotsShape;
+  /** Calls made for the user here, not for a thread: listing and tagging linked machines' bots. */
+  const userScope: McpInvocationContext.McpInvocationScope = {
+    environmentId: hereId,
+    requestNamespace: "bot-tag",
+    thread: undefined,
+    client: undefined,
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 0,
+  };
+  const asBotError = (error: OrchestratorMcpFailure) => new BotError({ message: error.message });
+
+  const linkedBots: RemoteBotsShape["linkedBots"] = Effect.fn("RemoteBots.linkedBots")(
+    function* () {
+      const listings = yield* list(userScope);
+      return {
+        machines: listings.flatMap((listing) =>
+          "bots" in listing
+            ? [
+                {
+                  environmentId: listing.environmentId,
+                  machine: listing.machine,
+                  bots: listing.bots.map(({ id, name, pet, paused }) => ({
+                    id,
+                    name,
+                    pet,
+                    paused,
+                  })),
+                },
+              ]
+            : [],
+        ),
+      };
+    },
+  );
+
+  const linkFor = Effect.fn("RemoteBots.linkFor")(function* (environmentId: EnvironmentId) {
+    if (!(yield* links.enabled)) return yield* asBotError(PeerForwarding.linkedEnvironmentsOff);
+    const link = (yield* linkedMachines.pipe(Effect.mapError(asBotError))).find(
+      (candidate) => candidate.environmentId === environmentId,
+    );
+    if (link === undefined)
+      return yield* new BotError({
+        message: `That machine is not linked to this one. ${NOT_LINKED_HINT}`,
+      });
+    return link;
+  });
+
+  /** Waits there for a tag's answer, then posts it here and does what the bot asked. */
+  const followTag = (input: {
+    readonly threadId: ThreadId;
+    readonly environmentId: EnvironmentId;
+    readonly guest: { readonly name: string; readonly pet: string; readonly machine: string };
+    readonly botThreadId: ThreadId;
+    readonly requestId: string;
+  }) =>
+    forwarding
+      .call(userScope, BotPeerAnswerTool, input.environmentId, {
+        requestId: input.requestId,
+        timeoutMs: ANSWER_WAIT_MS,
+      })
+      .pipe(
+        Effect.retry({
+          while: (error) => !isFinal(error),
+          schedule: Schedule.exponential(Duration.seconds(2)).pipe(
+            Schedule.modifyDelay(({ duration }) =>
+              Effect.succeed(Duration.min(duration, Duration.minutes(5))),
+            ),
+          ),
+        }),
+        Effect.repeat({ until: (result) => result.status === "answered" }),
+        Effect.timeoutOrElse({
+          duration: ANSWER_FOLLOW_MAX,
+          orElse: () =>
+            Effect.fail(failure("orchestration_error", "No answer came back in six hours.")),
+        }),
+        Effect.flatMap((result) =>
+          Effect.gen(function* () {
+            if (result.status !== "answered") return;
+            const tag = result.tag;
+            if (tag?.send !== undefined)
+              yield* bots.sendFromLinkedBot({
+                threadId: input.threadId,
+                text: tag.send,
+                sender: {
+                  environmentId: input.environmentId,
+                  threadId: input.botThreadId,
+                  title: input.guest.name,
+                },
+              });
+            if (tag?.watch !== undefined)
+              yield* bots.watchForLinkedBot({
+                threadId: input.threadId,
+                environmentId: input.environmentId,
+                bot: input.guest,
+                goal: tag.watch.goal,
+              });
+            yield* bots.postThreadNote({
+              threadId: input.threadId,
+              bot: input.guest,
+              author: "bot",
+              text: result.text.trim() === "" ? null : result.text,
+              outcome: tag?.failed === true ? "failed" : "answered",
+            });
+          }),
+        ),
+        Effect.catch((error) =>
+          bots.postThreadNote({
+            threadId: input.threadId,
+            bot: input.guest,
+            author: "bot",
+            text: `${input.guest.name}'s answer could not be collected from ${input.guest.machine}: ${error.message}`,
+            outcome: "failed",
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not post a linked machine's bot's answer", { cause }),
+        ),
+      );
+
+  const tagThere: RemoteBotsShape["tagThere"] = Effect.fn("RemoteBots.tagThere")(function* (input) {
+    const link = yield* linkFor(input.environmentId);
+    const thread = yield* bots.describeTaggedThread(input.threadId);
+    const sent = yield* forwarding
+      .call(userScope, BotPeerTagTool, link.environmentId, {
+        to: input.to,
+        threadId: input.threadId,
+        title: thread.title,
+        excerpt: thread.excerpt,
+        text: input.text,
+      })
+      .pipe(
+        Effect.mapError((error) => new BotError({ message: `On ${link.label}: ${error.message}` })),
+      );
+    const guest = { name: sent.deliveredTo, pet: sent.pet, machine: link.label };
+    const { noteId } = yield* bots.postThreadNote({
+      threadId: input.threadId,
+      bot: guest,
+      author: "user",
+      text: input.text,
+    });
+    yield* followTag({
+      threadId: input.threadId,
+      environmentId: link.environmentId,
+      guest,
+      botThreadId: sent.botThreadId,
+      requestId: sent.requestId,
+    }).pipe(Effect.forkIn(followers));
+    return { noteId: noteId ?? "" };
+  });
+
+  const tagInto: RemoteBotsShape["tagInto"] = Effect.fn("RemoteBots.tagInto")(function* (input) {
+    const link = yield* linkFor(input.environmentId);
+    const scope = botScope(input.bot);
+    const there = (error: OrchestratorMcpFailure) =>
+      new BotError({ message: `On ${link.label}: ${error.message}` });
+    const read = yield* forwarding
+      .readThread(scope, link.environmentId, { threadId: input.threadId, limit: 1 })
+      .pipe(Effect.mapError(there));
+    const note = (params: {
+      readonly author: "user" | "bot";
+      readonly text?: string;
+      readonly outcome?: "answered" | "failed";
+    }) =>
+      forwarding
+        .call(scope, BotPeerNoteTool, link.environmentId, {
+          threadId: input.threadId,
+          name: input.bot.name,
+          pet: input.bot.pet,
+          ...params,
+        })
+        .pipe(Effect.mapError(there));
+    const { noteId } = yield* note({ author: "user", text: input.text });
+    yield* bots
+      .wakeForTag({
+        bot: input.bot,
+        thread: {
+          threadId: input.threadId,
+          title: read.thread.title,
+          machine: link.label,
+          environmentId: link.environmentId,
+        },
+        text: input.text,
+        target: {
+          reply: (text, outcome) =>
+            note({ author: "bot", ...(text === null ? {} : { text }), outcome }).pipe(
+              Effect.asVoid,
+            ),
+          send: (text) =>
+            forwarding
+              .call(scope, OrchestratorToolkit.tools.t3_thread_send, link.environmentId, {
+                environmentId: link.environmentId,
+                threadId: input.threadId,
+                message: text,
+                mode: "auto",
+              })
+              .pipe(Effect.mapError(there), Effect.asVoid),
+          watch: (goal) =>
+            watch(scope, {
+              bot: input.bot,
+              environmentId: link.environmentId,
+              threadId: input.threadId,
+              ...(goal === null ? {} : { goal }),
+            }).pipe(Effect.mapError(asBotError), Effect.asVoid),
+        },
+      })
+      .pipe(
+        Effect.tapError((error) =>
+          note({ author: "bot", text: error.message, outcome: "failed" }).pipe(Effect.ignore),
+        ),
+      );
+    return { noteId: noteId ?? "" };
+  });
+
+  // A change in a thread here that a linked machine's bot watches, told to that bot there.
+  yield* Stream.runForEach(bots.linkedWakes, (wake) =>
+    forwarding
+      .call(userScope, BotPeerWakeTool, wake.environmentId, { to: wake.botName, text: wake.text })
+      .pipe(
+        Effect.retry({ times: 2, schedule: Schedule.spaced(Duration.seconds(10)) }),
+        Effect.catch((error) =>
+          Effect.logWarning("Could not tell a linked machine's bot about a watched thread", {
+            environmentId: wake.environmentId,
+            error: error.message,
+          }),
+        ),
+      ),
+  ).pipe(Effect.forkIn(followers));
+
+  return { list, message, watch, linkedBots, tagThere, tagInto } satisfies RemoteBotsShape;
 });
 
 export const layer = Layer.effect(RemoteBots, make);
