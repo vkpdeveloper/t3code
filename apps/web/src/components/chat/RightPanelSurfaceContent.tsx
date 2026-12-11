@@ -13,6 +13,7 @@ import type {
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense } from "react";
+import { BotPanelView } from "../bots/BotDetailsSections";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
@@ -330,5 +331,7 @@ export function RightPanelSurfaceContent(props: {
         </Suspense>
       );
     }
+    case "bot":
+      return <BotPanelView threadRef={threadRef} section={surface.section} />;
   }
 }

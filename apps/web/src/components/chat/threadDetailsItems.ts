@@ -14,10 +14,12 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "botNow", label: msg("Bot status"), defaultVisible: true },
   { id: "botNeedsYou", label: msg("Bot requests"), defaultVisible: true },
   { id: "botSessions", label: msg("Bot sessions"), defaultVisible: true },
+  // These four are long, so they open in the right panel unless the user wants them in the card.
+  { id: "botAllSessions", label: msg("All bot sessions in card"), defaultVisible: false },
   { id: "botRoutines", label: msg("Bot routines"), defaultVisible: true },
-  { id: "botActivity", label: msg("Bot activity"), defaultVisible: true },
-  { id: "botFiles", label: msg("Bot files"), defaultVisible: true },
-  { id: "botMemory", label: msg("Bot memory"), defaultVisible: true },
+  { id: "botActivity", label: msg("Bot activity in card"), defaultVisible: false },
+  { id: "botFiles", label: msg("Bot files in card"), defaultVisible: false },
+  { id: "botMemory", label: msg("Bot memory in card"), defaultVisible: false },
   { id: "botSecrets", label: msg("Bot secrets"), defaultVisible: true },
   {
     id: "changes",
@@ -55,6 +57,7 @@ const BOT_ONLY_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
   "botNow",
   "botNeedsYou",
   "botSessions",
+  "botAllSessions",
   "botRoutines",
   "botActivity",
   "botFiles",

@@ -350,23 +350,24 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             props.bot && visible.botNeedsYou ? <BotNeedsYouSection entry={props.bot} /> : null,
           botSessions:
             props.bot && density !== "essential" && visible.botSessions ? (
-              <BotSessionsCardSection entry={props.bot} />
+              <BotSessionsCardSection entry={props.bot} allInCard={visible.botAllSessions} />
             ) : null,
           botRoutines:
             props.bot && density !== "essential" && visible.botRoutines ? (
               <BotRoutinesCardSection entry={props.bot} />
             ) : null,
+          // Off, these open in the right panel from a row; the row itself always shows.
           botActivity:
-            props.bot && density !== "essential" && visible.botActivity ? (
-              <BotActivityDisclosure entry={props.bot} />
+            props.bot && density !== "essential" ? (
+              <BotActivityDisclosure entry={props.bot} inCard={visible.botActivity} />
             ) : null,
           botFiles:
-            props.bot && density !== "essential" && visible.botFiles ? (
-              <BotFilesDisclosure entry={props.bot} />
+            props.bot && density !== "essential" ? (
+              <BotFilesDisclosure entry={props.bot} inCard={visible.botFiles} />
             ) : null,
           botMemory:
-            props.bot && density !== "essential" && visible.botMemory ? (
-              <BotMemoryDisclosure entry={props.bot} />
+            props.bot && density !== "essential" ? (
+              <BotMemoryDisclosure entry={props.bot} inCard={visible.botMemory} />
             ) : null,
           botSecrets:
             props.bot && density !== "essential" && visible.botSecrets ? (

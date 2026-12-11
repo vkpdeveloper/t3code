@@ -65,6 +65,10 @@ import {
   Volume2Icon,
   VolumeOffIcon,
   WorkflowIcon,
+  BrainIcon,
+  FolderIcon,
+  HistoryIcon,
+  ListTreeIcon,
 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -84,7 +88,11 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
-import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import {
+  type BotPanelSection,
+  isPreviewFileSurface,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -627,6 +635,20 @@ function RightPanelEmptyState(props: {
   );
 }
 
+const BOT_SECTION_TITLES = {
+  activity: msg("Activity"),
+  files: msg({ context: "files a bot made" })`Files`,
+  memory: msg("Memory"),
+  sessions: msg("Sessions"),
+} satisfies Record<BotPanelSection, unknown>;
+
+const BOT_SECTION_ICONS = {
+  activity: HistoryIcon,
+  files: FolderIcon,
+  memory: BrainIcon,
+  sessions: ListTreeIcon,
+} satisfies Record<BotPanelSection, unknown>;
+
 function surfaceTitle(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
@@ -661,6 +683,8 @@ function surfaceTitle(
       return resolve(msg("Thread"));
     case "workflow-run":
       return surface.title;
+    case "bot":
+      return resolve(BOT_SECTION_TITLES[surface.section]);
     case "linked-thread":
       return linkedThreadTitle(surface, resolve(msg`Thread on ${{ label: surface.label }}`));
     case "preview": {
@@ -759,6 +783,10 @@ function SurfaceIcon({
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3 shrink-0" />;
+    case "bot": {
+      const Icon = BOT_SECTION_ICONS[surface.section];
+      return <Icon className="size-3 shrink-0" />;
+    }
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />

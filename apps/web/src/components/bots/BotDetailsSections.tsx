@@ -25,6 +25,7 @@ import {
   FolderIcon,
   HistoryIcon,
   KeyRoundIcon,
+  PanelRightIcon,
   PauseIcon,
   PencilIcon,
   SunriseIcon,
@@ -38,11 +39,12 @@ import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { type BotPanelSection, useRightPanelStore } from "../../rightPanelStore";
 import {
   type BotSessionState,
   type EnvironmentBot,
   openBotDialog,
+  useBotForThread,
   useBotSessionStates,
   useEnvironmentBots,
 } from "../../state/bots";
@@ -308,11 +310,21 @@ function BotSessionSummaryRow({ state }: { readonly state: BotSessionState }) {
   );
 }
 
-/** The newest sessions it started or watches; Show all opens the full list, with its controls. */
-export function BotSessionsCardSection({ entry }: { readonly entry: EnvironmentBot }) {
+/**
+ * The newest sessions it started or watches. Show all opens the full list, with its controls, in
+ * a right panel tab, or in place when `allInCard`.
+ */
+export function BotSessionsCardSection({
+  entry,
+  allInCard,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly allInCard: boolean;
+}) {
   const gt = useGT();
   const states = useBotSessionStates(entry);
-  const [showAll, setShowAll] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const showAll = allInCard && expanded;
   const hasMore = states.length > 0 || entry.bot.watchAll !== "off";
   return (
     <ThreadDetailsSection
@@ -323,8 +335,17 @@ export function BotSessionsCardSection({ entry }: { readonly entry: EnvironmentB
           <button
             type="button"
             className={THREAD_DETAILS_PANEL_META_ACTION_CLASS}
-            aria-expanded={showAll}
-            onClick={() => setShowAll(!showAll)}
+            aria-expanded={allInCard ? showAll : undefined}
+            onClick={() =>
+              allInCard
+                ? setExpanded(!expanded)
+                : useRightPanelStore
+                    .getState()
+                    .openBotSection(
+                      { environmentId: entry.environmentId, threadId: entry.bot.threadId },
+                      "sessions",
+                    )
+            }
           >
             {showAll ? gt`Show less` : gt`Show all`}
           </button>
@@ -384,31 +405,50 @@ export function BotRoutinesCardSection({ entry }: { readonly entry: EnvironmentB
   );
 }
 
-/** One row that opens a part of the bot in place. Its data loads only while open. */
+/**
+ * One row for a part of the bot. In the card it opens the part in place, loading its data only
+ * while open; otherwise it opens the part as a right panel tab.
+ */
 function BotDisclosure(props: {
   readonly icon: ReactNode;
   readonly title: string;
+  /** Set when the part lives in the right panel rather than the card. */
+  readonly panel: { readonly entry: EnvironmentBot; readonly section: BotPanelSection } | null;
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const { panel } = props;
   return (
     <div>
       <button
         type="button"
         className={cn(THREAD_DETAILS_PANEL_ROW_CLASS, "flex items-center")}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        aria-expanded={panel === null ? open : undefined}
+        onClick={() =>
+          panel === null
+            ? setOpen(!open)
+            : useRightPanelStore
+                .getState()
+                .openBotSection(
+                  { environmentId: panel.entry.environmentId, threadId: panel.entry.bot.threadId },
+                  panel.section,
+                )
+        }
       >
         {props.icon}
         <span className={cn("min-w-0 flex-1 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
           {props.title}
         </span>
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(THREAD_DETAILS_PANEL_CHEVRON_CLASS, open && "rotate-90")}
-        />
+        {panel === null ? (
+          <ChevronRightIcon
+            aria-hidden
+            className={cn(THREAD_DETAILS_PANEL_CHEVRON_CLASS, open && "rotate-90")}
+          />
+        ) : (
+          <PanelRightIcon aria-hidden className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} />
+        )}
       </button>
-      {open ? (
+      {panel === null && open ? (
         <div data-thread-details-bot-list className={LIST_CLASS}>
           {props.children}
         </div>
@@ -417,36 +457,45 @@ function BotDisclosure(props: {
   );
 }
 
-export function BotActivityDisclosure({ entry }: { readonly entry: EnvironmentBot }) {
+interface BotPartRowProps {
+  readonly entry: EnvironmentBot;
+  /** Opens in place in the card; otherwise as a right panel tab. */
+  readonly inCard: boolean;
+}
+
+export function BotActivityDisclosure({ entry, inCard }: BotPartRowProps) {
   const gt = useGT();
   return (
     <BotDisclosure
       icon={<HistoryIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />}
       title={gt`Activity`}
+      panel={inCard ? null : { entry, section: "activity" }}
     >
       <BotActivitySection entry={entry} />
     </BotDisclosure>
   );
 }
 
-export function BotFilesDisclosure({ entry }: { readonly entry: EnvironmentBot }) {
+export function BotFilesDisclosure({ entry, inCard }: BotPartRowProps) {
   const gt = useGT();
   return (
     <BotDisclosure
       icon={<FolderIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />}
       title={gt({ context: "files a bot made" })`Files`}
+      panel={inCard ? null : { entry, section: "files" }}
     >
       <BotArtifactsSection entry={entry} />
     </BotDisclosure>
   );
 }
 
-export function BotMemoryDisclosure({ entry }: { readonly entry: EnvironmentBot }) {
+export function BotMemoryDisclosure({ entry, inCard }: BotPartRowProps) {
   const gt = useGT();
   return (
     <BotDisclosure
       icon={<BrainIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />}
       title={gt`Memory`}
+      panel={inCard ? null : { entry, section: "memory" }}
     >
       <BotMemorySection entry={entry} />
     </BotDisclosure>
@@ -459,9 +508,35 @@ export function BotSecretsDisclosure({ entry }: { readonly entry: EnvironmentBot
     <BotDisclosure
       icon={<KeyRoundIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />}
       title={gt`Secrets`}
+      panel={null}
     >
       <BotSecretsSection entry={entry} />
     </BotDisclosure>
+  );
+}
+
+/** A part of the bot as a right panel tab, with room for a long list. Nothing outside a bot's thread. */
+export function BotPanelView({
+  threadRef,
+  section,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly section: BotPanelSection;
+}) {
+  const entry = useBotForThread(threadRef);
+  if (entry === null) return null;
+  return (
+    <div className="h-full min-h-0 overflow-y-auto px-4 py-3">
+      {section === "activity" ? (
+        <BotActivitySection entry={entry} roomy />
+      ) : section === "files" ? (
+        <BotArtifactsSection entry={entry} />
+      ) : section === "memory" ? (
+        <BotMemorySection entry={entry} />
+      ) : (
+        <BotSessionsSection entry={entry} />
+      )}
+    </div>
   );
 }
 
@@ -713,12 +788,24 @@ function ArtifactRow({
   );
 }
 
-function BotActivitySection({ entry }: { readonly entry: EnvironmentBot }) {
+const ACTIVITY_PAGE = 50;
+// The most runs the server lists at once.
+const ACTIVITY_MAX = 500;
+
+function BotActivitySection({
+  entry,
+  roomy = false,
+}: {
+  readonly entry: EnvironmentBot;
+  /** Larger text and spacing, and more runs on request, where there is room for them. */
+  readonly roomy?: boolean;
+}) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const [limit, setLimit] = useState(ACTIVITY_PAGE);
   const activity = useEnvironmentQuery(
     serverEnvironment.botActivity({
       environmentId: entry.environmentId,
-      input: { botId: entry.bot.id, limit: 50 },
+      input: { botId: entry.bot.id, limit },
     }),
   );
   if (activity.error) return <p className="text-xs text-destructive">{activity.error}</p>;
@@ -730,29 +817,45 @@ function BotActivitySection({ entry }: { readonly entry: EnvironmentBot }) {
       </p>
     );
   }
+  const hasMore = roomy && activity.data.entries.length >= limit && limit < ACTIVITY_MAX;
   return (
-    <ul className="space-y-1.5">
-      {activity.data.entries.map((run) => (
-        <ActivityRow
-          key={run.id}
-          run={run}
-          timestamp={
-            run.skipCount !== undefined && run.finishedAt !== null
-              ? `${formatShortTimestamp(run.startedAt, timestampFormat)} - ${formatShortTimestamp(run.finishedAt, timestampFormat)}`
-              : formatShortTimestamp(run.startedAt, timestampFormat)
-          }
-        />
-      ))}
-    </ul>
+    <>
+      <ul className={roomy ? "space-y-3" : "space-y-1.5"}>
+        {activity.data.entries.map((run) => (
+          <ActivityRow
+            key={run.id}
+            run={run}
+            roomy={roomy}
+            timestamp={
+              run.skipCount !== undefined && run.finishedAt !== null
+                ? `${formatShortTimestamp(run.startedAt, timestampFormat)} - ${formatShortTimestamp(run.finishedAt, timestampFormat)}`
+                : formatShortTimestamp(run.startedAt, timestampFormat)
+            }
+          />
+        ))}
+      </ul>
+      {hasMore ? (
+        <Button
+          size="sm"
+          variant="ghost-muted"
+          className="mt-3"
+          onClick={() => setLimit(Math.min(limit + ACTIVITY_PAGE * 2, ACTIVITY_MAX))}
+        >
+          <T>Show more</T>
+        </Button>
+      ) : null}
+    </>
   );
 }
 
 function ActivityRow({
   run,
   timestamp,
+  roomy,
 }: {
   readonly run: BotActivityEntry;
   readonly timestamp: string;
+  readonly roomy: boolean;
 }) {
   const gt = useGT();
   const bots = useEnvironmentBots();
@@ -788,8 +891,8 @@ function ActivityRow({
           })`${plural({ count: run.skipCount }, { one: part`Skipped ${{ count: run.skipCount }} time`, other: part`Skipped ${{ count: run.skipCount }} times` })}`,
   }[run.outcome];
   return (
-    <li className="text-xs">
-      <div className="flex items-baseline gap-1.5">
+    <li className={roomy ? "text-sm" : "text-xs"}>
+      <div className={cn("flex items-baseline", roomy ? "gap-2" : "gap-1.5")}>
         <span className="font-medium">{outcome}</span>
         <span className="text-muted-foreground">
           {/* An action on a session is the bot's own doing; nothing woke it. */}
@@ -798,7 +901,9 @@ function ActivityRow({
             : `${asker?.bot.name ?? remoteAsker ?? trigger} · ${timestamp}`}
         </span>
       </div>
-      {run.reason ? <p className="text-muted-foreground">{run.reason}</p> : null}
+      {run.reason ? (
+        <p className={cn("text-muted-foreground", roomy && "mt-0.5")}>{run.reason}</p>
+      ) : null}
     </li>
   );
 }
