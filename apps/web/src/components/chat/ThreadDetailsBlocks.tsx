@@ -89,7 +89,11 @@ export function ThreadDetailsBlocks(props: {
       ),
     });
   };
-  const groupTitles = { workspace: gt`Workspace`, versionControl: gt`Version Control` };
+  const groupTitles = {
+    workspace: gt`Workspace`,
+    versionControl: gt`Version Control`,
+    bot: gt`Bot details`,
+  };
   const sortableIds = sameIdsAsBefore(
     shown.map((block) => block.id).filter((id) => !hiddenWhileDragging.has(id)),
   );

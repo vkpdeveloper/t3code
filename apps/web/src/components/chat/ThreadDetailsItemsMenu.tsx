@@ -13,10 +13,14 @@ import {
   RESET_THREAD_DETAILS_ITEMS,
   setThreadDetailsItem,
   THREAD_DETAILS_ITEMS,
+  threadDetailsItemApplies,
 } from "./threadDetailsItems";
 
-/** Menu body that shows and hides thread details items. The card's context menu and Settings share it. */
-export function ThreadDetailsItemsMenuItems() {
+/**
+ * Menu body that shows and hides thread details items. The card's context menu lists the items
+ * its thread can show; Settings lists them all.
+ */
+export function ThreadDetailsItemsMenuItems({ kind }: { readonly kind?: "bot" | "thread" }) {
   const visibility = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const m = useMessages();
@@ -26,7 +30,9 @@ export function ThreadDetailsItemsMenuItems() {
         <MenuGroupLabel>
           <T>Show in thread details</T>
         </MenuGroupLabel>
-        {THREAD_DETAILS_ITEMS.map((item) => (
+        {THREAD_DETAILS_ITEMS.filter(
+          (item) => kind === undefined || threadDetailsItemApplies(item.id, kind),
+        ).map((item) => (
           <MenuCheckboxItem
             key={item.id}
             checked={visibility[item.id]}

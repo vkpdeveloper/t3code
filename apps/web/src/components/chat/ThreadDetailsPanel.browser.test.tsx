@@ -269,6 +269,7 @@ function Panel({
   onMachines = false,
   withScripts = false,
   bot = false,
+  cardHeight = placement.height,
 }: {
   fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
@@ -281,6 +282,7 @@ function Panel({
   onMachines?: boolean;
   withScripts?: boolean;
   bot?: boolean;
+  cardHeight?: number;
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -293,8 +295,8 @@ function Panel({
         previewKey: null,
         measureDetailsCard: noop,
         detailsCardTopInset: 0,
-        preferredDetailsCard: placement,
-        detailsCardPlacement: placement,
+        preferredDetailsCard: { ...placement, height: cardHeight },
+        detailsCardPlacement: { ...placement, height: cardHeight },
       }}
     >
       <ThreadDetailsPanel
@@ -339,7 +341,24 @@ function Panel({
         onDeleteProjectScript={scriptResult}
         usage={{} as never}
         taskList={null}
-        bot={bot ? { petId: "cat" } : null}
+        bot={
+          bot
+            ? ({
+                environmentId: threadRef.environmentId,
+                bot: {
+                  id: "bot",
+                  name: "Pip",
+                  pet: "cat",
+                  threadId: threadRef.threadId,
+                  paused: false,
+                  watchAll: "off",
+                  morningBrief: null,
+                  sessions: [],
+                  recentRuns: [],
+                },
+              } as never)
+            : null
+        }
       />
     </ChatCanvasContext>
   );
@@ -415,7 +434,7 @@ it("names the Changes row's line counts in words for screen readers", async () =
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);
 });
 
-it("shows a bot only the machine it runs on, by name, and none of the coding controls", async () => {
+it("shows a bot where it runs, its sessions and routines, and none of the coding controls", async () => {
   using fixture = setup({
     workspaceRoot: "/work/repo",
     folder: "/work/repo",
@@ -427,10 +446,16 @@ it("shows a bot only the machine it runs on, by name, and none of the coding con
   });
 
   await using screen = await render(
-    <Panel fixture={fixture} isGitRepo withScripts onMachines bot />,
+    // Tall enough for every bot section, so the card keeps its full density.
+    <Panel fixture={fixture} isGitRepo withScripts onMachines bot cardHeight={800} />,
   );
 
   await expect.element(page.getByText("aws", { exact: true })).toBeVisible();
+  // A bot with nothing going on still says so, rather than leaving the card bare.
+  await expect
+    .element(page.getByText("No sessions. Ask the bot to start one in a project."))
+    .toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Routines" })).toBeVisible();
   const card = screen.container;
   expect(card.textContent).not.toMatch(/Changes|Version Control|feature|Add action/);
   expect(page.getByRole("combobox", { name: /^Branch:/ }).query()).toBeNull();

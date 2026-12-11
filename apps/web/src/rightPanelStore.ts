@@ -34,6 +34,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "bot",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -46,6 +47,32 @@ export interface DeviceTabTarget {
   deviceId: string;
   platform: "ios" | "android";
   name: string;
+}
+
+const BOT_PANEL_SECTIONS = ["activity", "files", "memory", "sessions"] as const;
+export type BotPanelSection = (typeof BOT_PANEL_SECTIONS)[number];
+
+export type BotPanelSurface = {
+  id: `bot:${BotPanelSection}`;
+  kind: "bot";
+  section: BotPanelSection;
+};
+
+/** A part of a bot's thread too big for its details card, one tab per part. */
+function botPanelSurface(section: BotPanelSection): BotPanelSurface {
+  return { id: `bot:${section}`, kind: "bot", section };
+}
+
+export function isBotPanelSurface(surface: {
+  readonly id?: unknown;
+  readonly kind?: unknown;
+  readonly section?: unknown;
+}): surface is BotPanelSurface {
+  return (
+    surface.kind === "bot" &&
+    (BOT_PANEL_SECTIONS as ReadonlyArray<unknown>).includes(surface.section) &&
+    surface.id === `bot:${String(surface.section)}`
+  );
 }
 
 export type RightPanelSurface =
@@ -122,7 +149,8 @@ export type RightPanelSurface =
       environmentId: string;
       runId: string;
       title: string;
-    };
+    }
+  | BotPanelSurface;
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -204,9 +232,18 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "bot"
     >,
   ) => void;
+  /** Opens, or brings forward, one part of the bot whose thread `ref` is. */
+  openBotSection: (ref: ScopedThreadRef, section: BotPanelSection) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
   openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
@@ -302,7 +339,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "bot"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -341,6 +385,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "workflow-run"
+    | "bot"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -749,6 +794,9 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       const decoded = decodeLinkedThreadSurface(surface);
                       return decoded === null ? [] : [decoded];
                     }
+                    if (surface.kind === "bot") {
+                      return isBotPanelSurface(surface) ? [botPanelSurface(surface.section)] : [];
+                    }
                     if (
                       (surface.kind === "file" || surface.kind === "files") &&
                       "folderTrail" in surface &&
@@ -1043,6 +1091,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               existing ?? surface,
             );
           }),
+        ),
+      openBotSection: (ref, section) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, botPanelSurface(section)),
+          ),
         ),
       openThread: (ref, threadId) =>
         set((state) =>

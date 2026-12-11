@@ -38,6 +38,7 @@ import {
   resolveThreadDetailsOrder,
   resolveThreadDetailsVisibility,
   THREAD_DETAILS_ITEMS,
+  threadDetailsItemApplies,
   type ThreadDetailsBlockId,
   type ThreadDetailsItemId,
   type ThreadDetailsVisibility,
@@ -60,18 +61,24 @@ import { Menu, MenuPopup } from "../ui/menu";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironment } from "../../state/environments";
 import { ThreadDetailsPetDrawings } from "../bots/pets/PetJobStatus";
-
-// A bot is not a coding session: its card shows where it runs and the agents it started.
-const BOT_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
-  "environment",
-  "petDrawings",
-  "lineage",
-  "sideChats",
-]);
+import type { EnvironmentBot } from "../../state/bots";
+import {
+  BotActivityDisclosure,
+  BotFilesDisclosure,
+  BotMemoryDisclosure,
+  BotNeedsYouSection,
+  BotNowSection,
+  BotRoutinesCardSection,
+  BotSecretsDisclosure,
+  BotSessionsCardSection,
+} from "../bots/BotDetailsSections";
 
 function botVisibility(visible: ThreadDetailsVisibility): ThreadDetailsVisibility {
   return Object.fromEntries(
-    THREAD_DETAILS_ITEMS.map((item) => [item.id, BOT_ITEMS.has(item.id) && visible[item.id]]),
+    THREAD_DETAILS_ITEMS.map((item) => [
+      item.id,
+      threadDetailsItemApplies(item.id, "bot") && visible[item.id],
+    ]),
   ) as Record<ThreadDetailsItemId, boolean>;
 }
 
@@ -137,8 +144,8 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
-  /** A bot's thread shows only bot items, and its pet's drawings. */
-  bot?: { readonly petId: string } | null;
+  /** A bot's thread shows only bot items: what it is up to, its sessions, routines and files. */
+  bot?: EnvironmentBot | null;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -335,8 +342,36 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             props.bot && visible.petDrawings ? (
               <ThreadDetailsPetDrawings
                 environmentId={props.environmentId}
-                petId={props.bot.petId}
+                petId={props.bot.bot.pet}
               />
+            ) : null,
+          botNow: props.bot && visible.botNow ? <BotNowSection entry={props.bot} /> : null,
+          botNeedsYou:
+            props.bot && visible.botNeedsYou ? <BotNeedsYouSection entry={props.bot} /> : null,
+          botSessions:
+            props.bot && density !== "essential" && visible.botSessions ? (
+              <BotSessionsCardSection entry={props.bot} allInCard={visible.botAllSessions} />
+            ) : null,
+          botRoutines:
+            props.bot && density !== "essential" && visible.botRoutines ? (
+              <BotRoutinesCardSection entry={props.bot} />
+            ) : null,
+          // Off, these open in the right panel from a row; the row itself always shows.
+          botActivity:
+            props.bot && density !== "essential" ? (
+              <BotActivityDisclosure entry={props.bot} inCard={visible.botActivity} />
+            ) : null,
+          botFiles:
+            props.bot && density !== "essential" ? (
+              <BotFilesDisclosure entry={props.bot} inCard={visible.botFiles} />
+            ) : null,
+          botMemory:
+            props.bot && density !== "essential" ? (
+              <BotMemoryDisclosure entry={props.bot} inCard={visible.botMemory} />
+            ) : null,
+          botSecrets:
+            props.bot && density !== "essential" && visible.botSecrets ? (
+              <BotSecretsDisclosure entry={props.bot} />
             ) : null,
           servers:
             density === "full" && !props.draftId && visible.servers ? (
@@ -414,7 +449,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 align="start"
                 side="bottom"
               >
-                <ThreadDetailsItemsMenuItems />
+                <ThreadDetailsItemsMenuItems kind={props.bot ? "bot" : "thread"} />
               </MenuPopup>
             </Menu>
           </>

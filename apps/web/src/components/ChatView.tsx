@@ -468,8 +468,8 @@ import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplat
 import { botHiddenRuns } from "@t3tools/client-runtime/bots";
 import { useBotShowWork } from "./bots/botShowWork";
 import { BotAwayCard } from "./bots/BotAwayCard";
-import { BotSidePanel, BotThreadHeader } from "./bots/BotThreadChrome";
-import { botPanelOpenAtom, useBotForThread } from "../state/bots";
+import { BotThreadHeader } from "./bots/BotThreadChrome";
+import { useBotForThread } from "../state/bots";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -1235,7 +1235,6 @@ export default function ChatView(props: ChatViewProps) {
   // A bot's thread reads as a chat unless the user asked to see its work.
   const botChatActive = activeBot !== null && !botShowWork;
   const showBotWorkStable = useStableCallback(() => setBotShowWork(true));
-  const botPanelOpen = useAtomValue(botPanelOpenAtom);
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
   );
@@ -4505,7 +4504,7 @@ export default function ChatView(props: ChatViewProps) {
                 />
 
                 <ThreadDetailsPanel
-                  bot={activeBot === null ? null : { petId: activeBot.bot.pet }}
+                  bot={activeBot}
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
                   forceNewWorktree={multipleModelSelections !== null}
@@ -4588,7 +4587,6 @@ export default function ChatView(props: ChatViewProps) {
               </>
             )}
           </ThreadFindCanvas>
-          {activeBot !== null && botPanelOpen ? <BotSidePanel entry={activeBot} /> : null}
         </div>
 
         {embedded ? null : (

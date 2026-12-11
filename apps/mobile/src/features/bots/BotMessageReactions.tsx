@@ -37,19 +37,72 @@ export function BotMessageReactions(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
-  /** Shows the add button; the bot's reactions on the user's own messages need none. */
+  /** Shows the add button. */
   readonly canAdd?: boolean;
-  readonly align?: "start" | "end";
 }) {
   const entry = useBotForThread({ environmentId: props.environmentId, threadId: props.threadId });
   if (entry === null) return null;
+  return <BotMessageReactionsRow {...props} entry={entry} canAdd={props.canAdd ?? true} />;
+}
+
+/** Who left a reaction, in words. */
+function useReactionAuthor(entry: EnvironmentBot) {
+  const gt = useGT();
+  return (pill: BotMessageReactionPill) =>
+    pill.byUser && pill.byBot
+      ? gt`You and ${{ name: entry.bot.name }}`
+      : pill.byUser
+        ? gt`You`
+        : entry.bot.name;
+}
+
+/**
+ * Reactions on the user's own message in a bot's chat, as a tapback: just the emoji, on the
+ * bubble's bottom corner, with who reacted in its label. Place it inside the bubble. Renders
+ * nothing in any other thread.
+ */
+export function BotMessageTapback(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly messageId: MessageId;
+}) {
+  const entry = useBotForThread({ environmentId: props.environmentId, threadId: props.threadId });
+  if (entry === null) return null;
+  return <BotMessageTapbackFor {...props} entry={entry} />;
+}
+
+function BotMessageTapbackFor(props: {
+  readonly entry: EnvironmentBot;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly messageId: MessageId;
+}) {
+  const gt = useGT();
+  const who = useReactionAuthor(props.entry);
+  const pills = useAtomValue(
+    reactionAtoms.messageReactionsAtom({
+      environmentId: props.environmentId,
+      threadId: props.threadId,
+      messageId: props.messageId,
+    }),
+  );
+  if (pills.length === 0) return null;
+  const label = pills
+    .map((pill) => gt`${{ name: who(pill) }} reacted ${{ emoji: pill.emoji }}`)
+    .join(", ");
   return (
-    <BotMessageReactionsRow
-      {...props}
-      entry={entry}
-      canAdd={props.canAdd ?? true}
-      align={props.align ?? "start"}
-    />
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      className="absolute -bottom-3 -left-2 h-6 flex-row items-center gap-0.5 rounded-full border border-border-subtle bg-grouped-card px-1.5"
+    >
+      {pills.map((pill) => (
+        <Text key={pill.emoji} className="text-sm">
+          {pill.emoji}
+        </Text>
+      ))}
+    </View>
   );
 }
 
@@ -89,26 +142,15 @@ function BotMessageReactionsRow(props: {
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
   readonly canAdd: boolean;
-  readonly align: "start" | "end";
 }) {
   const gt = useGT();
   const { pills, canReact, react, pick } = useReactToBotMessage(props.entry, props);
+  const who = useReactionAuthor(props.entry);
   const [moreOpen, setMoreOpen] = useState(false);
   const showAdd = props.canAdd && canReact;
   if (pills.length === 0 && !showAdd) return null;
-  const who = (pill: BotMessageReactionPill) =>
-    pill.byUser && pill.byBot
-      ? gt`You and ${{ name: props.entry.bot.name }}`
-      : pill.byUser
-        ? gt`You`
-        : props.entry.bot.name;
   return (
-    <View
-      className={cn(
-        "mt-1 flex-row flex-wrap items-center gap-1.5",
-        props.align === "end" ? "justify-end" : "justify-start",
-      )}
-    >
+    <View className="mt-1 flex-row flex-wrap items-center justify-start gap-1.5">
       {pills.map((pill) => (
         <Pressable
           key={pill.emoji}

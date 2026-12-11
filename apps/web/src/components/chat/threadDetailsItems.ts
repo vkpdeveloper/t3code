@@ -11,6 +11,16 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
   { id: "repositories", label: msg("Repositories"), defaultVisible: true },
   { id: "petDrawings", label: msg("Pet drawings"), defaultVisible: true },
+  { id: "botNow", label: msg("Bot status"), defaultVisible: true },
+  { id: "botNeedsYou", label: msg("Bot requests"), defaultVisible: true },
+  { id: "botSessions", label: msg("Bot sessions"), defaultVisible: true },
+  // These four are long, so they open in the right panel unless the user wants them in the card.
+  { id: "botAllSessions", label: msg("All bot sessions in card"), defaultVisible: false },
+  { id: "botRoutines", label: msg("Bot routines"), defaultVisible: true },
+  { id: "botActivity", label: msg("Bot activity in card"), defaultVisible: false },
+  { id: "botFiles", label: msg("Bot files in card"), defaultVisible: false },
+  { id: "botMemory", label: msg("Bot memory in card"), defaultVisible: false },
+  { id: "botSecrets", label: msg("Bot secrets"), defaultVisible: true },
   {
     id: "changes",
     label: msg({ context: "thread details item: version control changes" })`Changes`,
@@ -40,6 +50,33 @@ export const THREAD_DETAILS_ITEMS = [
 
 export type ThreadDetailsItemId = (typeof THREAD_DETAILS_ITEMS)[number]["id"];
 export type ThreadDetailsVisibility = Readonly<Record<ThreadDetailsItemId, boolean>>;
+
+/** Items only a bot's thread shows. */
+const BOT_ONLY_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
+  "petDrawings",
+  "botNow",
+  "botNeedsYou",
+  "botSessions",
+  "botAllSessions",
+  "botRoutines",
+  "botActivity",
+  "botFiles",
+  "botMemory",
+  "botSecrets",
+]);
+
+// A bot is not a coding session: its card shows where it runs, what it is up to, and its agents.
+const BOT_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
+  ...BOT_ONLY_ITEMS,
+  "environment",
+  "lineage",
+  "sideChats",
+]);
+
+/** Whether an item can show in a bot's thread, or in any other; Settings lists them all. */
+export function threadDetailsItemApplies(id: ThreadDetailsItemId, kind: "bot" | "thread") {
+  return kind === "bot" ? BOT_ITEMS.has(id) : !BOT_ONLY_ITEMS.has(id);
+}
 
 type ThreadDetailsItem = (typeof THREAD_DETAILS_ITEMS)[number];
 type ThreadDetailsItemSettings = Pick<
@@ -86,6 +123,14 @@ export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibi
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_BLOCKS = [
   { id: "environment", group: "workspace", label: msg("Environment and worktree") },
+  { id: "botNow", group: null, label: msg("Bot status") },
+  { id: "botNeedsYou", group: null, label: msg("Bot requests") },
+  { id: "botSessions", group: null, label: msg("Bot sessions") },
+  { id: "botRoutines", group: null, label: msg("Bot routines") },
+  { id: "botActivity", group: "bot", label: msg("Bot activity") },
+  { id: "botFiles", group: "bot", label: msg("Bot files") },
+  { id: "botMemory", group: "bot", label: msg("Bot memory") },
+  { id: "botSecrets", group: "bot", label: msg("Bot secrets") },
   { id: "openIn", group: "workspace", label: msg("Open in editor") },
   { id: "scripts", group: "workspace", label: msg("Project scripts") },
   { id: "branch", group: "versionControl", label: msg("Branch and pull request") },

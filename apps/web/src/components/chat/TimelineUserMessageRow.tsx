@@ -286,7 +286,14 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
   );
 }
 
-export function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+export function UserMessageContent({
+  row,
+  bubbleOverlay,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  /** Drawn on the bubble itself, such as a bot's tapback; plain messages only. */
+  bubbleOverlay?: ReactNode;
+}) {
   const ctx = use(TimelineRowCtx);
   return ctx.workflowOpening?.messageId === row.message.id ? (
     <WorkflowOpeningBlock
@@ -304,7 +311,7 @@ export function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: 
   ) : resolveUserMessagePresentation(row.message).attribution === "automation" ? (
     <AutomationMessageRow row={row} />
   ) : (
-    <UserTimelineRow row={row} />
+    <UserTimelineRow row={row} bubbleOverlay={bubbleOverlay} />
   );
 }
 
@@ -512,7 +519,13 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function UserTimelineRow({
+  row,
+  bubbleOverlay,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  bubbleOverlay?: ReactNode;
+}) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   const m = useMessages();
@@ -1124,6 +1137,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           folded && expanded && "w-full",
+          // A tapback hangs off the bottom corner; this keeps it clear of what follows.
+          "has-[>[data-bubble-tapback]]:mb-2",
         )}
         data-user-message-bubble=""
       >
@@ -1183,6 +1198,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             {messageActions}
           </div>
         ) : null}
+        {bubbleOverlay}
       </div>
       <UserMessageProjectedStatus row={row} />
       {!folded || expanded ? (

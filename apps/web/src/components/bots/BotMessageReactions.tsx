@@ -18,6 +18,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastBotFailure } from "./botFailureToast";
 
 const reactionAtoms = createBotMessageReactionAtoms(serverEnvironment);
@@ -41,13 +42,11 @@ export function BotMessageReactions({
   threadRef,
   messageId,
   canAdd = true,
-  align = "start",
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly messageId: MessageId;
-  /** Shows the add button; the bot's reactions on the user's own messages need none. */
+  /** Shows the add button. */
   readonly canAdd?: boolean;
-  readonly align?: "start" | "end";
 }) {
   const entry = useAtomValue(threadBotAtom(threadKey(threadRef)));
   if (entry === null) return null;
@@ -57,7 +56,6 @@ export function BotMessageReactions({
       threadRef={threadRef}
       messageId={messageId}
       canAdd={canAdd}
-      align={align}
     />
   );
 }
@@ -126,31 +124,18 @@ function BotMessageReactionsRow({
   threadRef,
   messageId,
   canAdd,
-  align,
 }: {
   readonly entry: EnvironmentBot;
   readonly threadRef: ScopedThreadRef;
   readonly messageId: MessageId;
   readonly canAdd: boolean;
-  readonly align: "start" | "end";
 }) {
-  const gt = useGT();
   const { pills, canReact, react, pick } = useReactToBotMessage(entry, threadRef, messageId);
+  const who = useReactionAuthor(entry);
   const showAdd = canAdd && canReact;
   if (pills.length === 0 && !showAdd) return null;
-  const who = (pill: BotMessageReactionPill) =>
-    pill.byUser && pill.byBot
-      ? gt`You and ${{ name: entry.bot.name }}`
-      : pill.byUser
-        ? gt`You`
-        : entry.bot.name;
   return (
-    <div
-      className={cn(
-        "mt-1 flex flex-wrap items-center gap-1",
-        align === "end" ? "justify-end" : "justify-start",
-      )}
-    >
+    <div className="mt-1 flex flex-wrap items-center justify-start gap-1">
       {pills.map((pill) => (
         <button
           key={pill.emoji}
@@ -171,6 +156,77 @@ function BotMessageReactionsRow({
       ))}
       {showAdd ? <BotReactionPicker hideUntilHover={pills.length === 0} onPick={pick} /> : null}
     </div>
+  );
+}
+
+/** Who left a reaction, in words. */
+function useReactionAuthor(entry: EnvironmentBot) {
+  const gt = useGT();
+  return (pill: BotMessageReactionPill) =>
+    pill.byUser && pill.byBot
+      ? gt`You and ${{ name: entry.bot.name }}`
+      : pill.byUser
+        ? gt`You`
+        : entry.bot.name;
+}
+
+/**
+ * Reactions on the user's own message in a bot's chat, as a tapback: just the emoji, on the
+ * bubble's corner, with who reacted in the tooltip. Renders nothing in any other thread.
+ */
+export function BotMessageTapback({
+  threadRef,
+  messageId,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly messageId: MessageId;
+}) {
+  const entry = useAtomValue(threadBotAtom(threadKey(threadRef)));
+  if (entry === null) return null;
+  return <BotMessageTapbackFor entry={entry} threadRef={threadRef} messageId={messageId} />;
+}
+
+function BotMessageTapbackFor({
+  entry,
+  threadRef,
+  messageId,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly threadRef: ScopedThreadRef;
+  readonly messageId: MessageId;
+}) {
+  const gt = useGT();
+  const who = useReactionAuthor(entry);
+  const pills = useAtomValue(
+    reactionAtoms.messageReactionsAtom({
+      environmentId: threadRef.environmentId,
+      threadId: threadRef.threadId,
+      messageId,
+    }),
+  );
+  if (pills.length === 0) return null;
+  const label = pills
+    .map((pill) => gt`${{ name: who(pill) }} reacted ${{ emoji: pill.emoji }}`)
+    .join(", ");
+  return (
+    <SharedTooltipTrigger
+      render={
+        <span
+          role="img"
+          aria-label={label}
+          // The bubble makes room below itself for this; see UserTimelineRow.
+          data-bubble-tapback=""
+          className="absolute -start-2 -bottom-3 inline-flex h-6 items-center gap-0.5 rounded-full bg-background px-1.5 text-sm leading-none shadow-sm ring-1 ring-border"
+        />
+      }
+      label={label}
+    >
+      {pills.map((pill) => (
+        <span key={pill.emoji} aria-hidden>
+          {pill.emoji}
+        </span>
+      ))}
+    </SharedTooltipTrigger>
   );
 }
 
