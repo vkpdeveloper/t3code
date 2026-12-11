@@ -10,6 +10,7 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsi
 import { useGT, useMessages } from "gt-react";
 import { createContext, memo, use, type ReactNode } from "react";
 
+import { useBotReaction } from "../../state/bots";
 import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
 import { formatChatSeparatorTimestamp } from "../../timestampFormat";
 import { cn } from "~/lib/utils";
@@ -200,12 +201,14 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
   const gt = useGT();
   const pet = useBotPet(bot.environmentId, bot.petId);
   const label = useBotChatActivityLabel(bot.environmentId, activity);
+  const reaction = useBotReaction(bot.environmentId, bot.botId);
   const state =
-    activity.kind === "exploring" || activity.kind === "browsing"
+    reaction ??
+    (activity.kind === "exploring" || activity.kind === "browsing"
       ? "searching"
       : activity.kind === "thinking" || activity.kind === "waiting"
         ? "thinking"
-        : "working";
+        : "working");
   return (
     <div className="pb-3">
       <button
@@ -215,7 +218,7 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
         className="flex items-center gap-1.5 rounded-full py-0.5 pe-2 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         data-bot-chat-status=""
       >
-        <BotPetAvatar pet={pet} state={state} size={22} />
+        <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
         <span>{label}</span>
       </button>
     </div>

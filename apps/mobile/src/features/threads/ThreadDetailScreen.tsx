@@ -609,6 +609,7 @@ function ThreadDetailBody(
       ? undefined
       : {
           environmentId: bot.environmentId,
+          botId: bot.bot.id,
           petId: bot.bot.pet,
           onShowWork: () => setBotShowWork(true),
         };

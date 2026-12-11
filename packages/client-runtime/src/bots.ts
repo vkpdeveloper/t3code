@@ -627,11 +627,10 @@ export function botPetMood(input: {
   return null;
 }
 
-// States nothing plays over: the user is needed, something broke, or the bot is replying.
+// States nothing plays over: the user is needed or something broke.
 const BOT_PET_UNINTERRUPTED_STATES: ReadonlySet<string> = new Set<BotPetBaseState>([
   "needs-you",
   "oops",
-  "talking",
 ]);
 
 /**
@@ -652,9 +651,10 @@ export function botWorkingSinceMs(
 }
 
 /**
- * What a bot's avatar and status line show. Top wins: needs-you, oops and talking; a `bot_react`
- * reaction; a win (`celebrating`: confetti) or a loss; a tired or moody hello when the user checks
- * in; then this minute's `flourish`, played for `BOT_AMBIENT_MOTION_MS`.
+ * What a bot's avatar and status line show. Top wins: needs-you and oops; a `bot_react` reaction,
+ * which the bot plays mid-turn, so it beats talking; talking; a win (`celebrating`: confetti) or a
+ * loss; a tired or moody hello when the user checks in; then this minute's `flourish`, played for
+ * `BOT_AMBIENT_MOTION_MS`.
  */
 export function resolveBotPresence(input: {
   readonly bot: Pick<Bot, "id" | "recentRuns" | "paused" | "updatedAt" | "thanks" | "pendingOks">;
@@ -719,6 +719,7 @@ export function resolveBotPresence(input: {
   });
   if (BOT_PET_UNINTERRUPTED_STATES.has(status)) return presence(status, false);
   if (input.reaction !== null) return presence(input.reaction, true);
+  if (status === "talking") return presence(status, false);
   const pet = { learned: input.pet?.learned ?? [], moods: input.pet?.moods };
   const slot = Math.floor(input.nowMs / MINUTE_MS);
   if (input.moment === "loss") return presence("oops", true);

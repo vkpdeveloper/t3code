@@ -122,9 +122,9 @@ const botReactionsAtom = Atom.family((environmentId: EnvironmentId) =>
 );
 
 /** The state a bot is playing after `bot_react`, or null; the server clears it after a moment. */
-export function useBotReaction(entry: EnvironmentBot): string | null {
-  const reactions = useAtomValue(botReactionsAtom(entry.environmentId));
-  return reactions.find((reaction) => reaction.botId === entry.bot.id)?.stateId ?? null;
+export function useBotReaction(environmentId: EnvironmentId, botId: Bot["id"]): string | null {
+  const reactions = useAtomValue(botReactionsAtom(environmentId));
+  return reactions.find((reaction) => reaction.botId === botId)?.stateId ?? null;
 }
 
 // Reads the live shell, but changes only when replying starts or stops, so a row does not
