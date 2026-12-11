@@ -246,9 +246,9 @@ export function BotReplyBubble(props: {
   readonly target?: BotMessageReactionTarget;
 }) {
   const gt = useGT();
-  const bubbleClassName = "max-w-[85%] self-start rounded-2xl bg-subtle px-3 py-2";
+  const bubbleClassName = "max-w-[85%] self-start rounded-2xl bg-subtle-strong px-3.5 py-2.5";
   return (
-    <View className={props.groupedWithNext ? "mb-1 px-1" : "mb-3 px-1"}>
+    <View className={props.groupedWithNext ? "mb-1.5 px-1" : "mb-5 px-1"}>
       {props.target === undefined ? (
         <Pressable
           accessibilityHint={gt`Long press to copy`}

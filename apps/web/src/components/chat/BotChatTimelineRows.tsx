@@ -166,12 +166,12 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
     <div
       className={cn(
         "group/bot-reply flex min-w-0 items-end gap-1",
-        row.groupedWithNext ? "pb-1" : "pb-3",
+        row.groupedWithNext ? "pb-1.5" : "pb-5",
       )}
     >
       <div
         className={cn(
-          "min-w-0 max-w-[85%] rounded-2xl bg-muted px-3 py-2 text-foreground",
+          "min-w-0 max-w-[85%] rounded-2xl bg-foreground/[0.07] px-3.5 py-2.5 text-foreground dark:bg-foreground/[0.11]",
           row.groupedWithPrevious && "rounded-tl-md",
           row.groupedWithNext && "rounded-bl-md",
         )}
