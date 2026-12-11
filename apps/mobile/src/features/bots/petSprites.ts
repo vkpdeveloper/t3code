@@ -6,6 +6,7 @@ import {
   BotPetId,
   type BotPetFit,
   type BotPetListResult,
+  type BotPetMoods,
   type BotPetSpecies,
   type BuiltInBotPetId,
   type EnvironmentId,
@@ -58,6 +59,8 @@ export interface BotPetSprite {
   readonly overlay: BotPetSheet | null;
   /** Motions it learned, which it can play. */
   readonly learned: ReadonlyArray<string>;
+  /** Learned motions' moods, as stored when they were learned. */
+  readonly moods?: BotPetMoods | undefined;
   /** Base states a custom pet still has to draw; they play idle until then. */
   readonly missing?: ReadonlyArray<string>;
   /** How to draw it in a square avatar, the same for every state. */
@@ -102,6 +105,7 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
       base: { source: ownSource, states: sheets.states },
       overlay: null,
       learned: sheets.learned,
+      moods: sheets.pet.moods,
       missing: sheets.pet.missing ?? [],
       fit: botPetFit(null),
     };
@@ -113,6 +117,7 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     base: { source: BUILT_IN_SHEETS[sheets.builtIn], states: sheets.states },
     overlay: sheets.overlay === null ? null : { source: ownSource, states: sheets.overlay.states },
     learned: sheets.learned,
+    moods: sheets.overlay?.moods,
     fit: botPetFit(sheets.builtIn),
   };
 }

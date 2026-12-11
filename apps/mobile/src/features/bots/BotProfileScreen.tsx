@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
+import { botPetCareMotion } from "@t3tools/client-runtime/bots";
 import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
+import { Menu } from "../../components/ui/Menu";
 import { ListSection } from "../../components/ui/ListSection";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import type { EnvironmentBot } from "../../state/bots";
@@ -72,21 +74,39 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
   };
   return (
     <View className="items-center gap-3 rounded-3xl bg-grouped-card px-4 pb-5 pt-6">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`Say hello to ${{ name: entry.bot.name }}`}
-        onPress={() => play("greeting")}
+      <Menu
+        actions={[
+          {
+            id: "feed",
+            title: gt({ context: "give a bot's pet a treat" })`Feed`,
+            image: "fork.knife",
+          },
+          { id: "pet", title: gt({ context: "stroke a bot's pet" })`Pet`, image: "heart" },
+        ]}
+        onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === "feed" || nativeEvent.event === "pet") {
+            play(botPetCareMotion(nativeEvent.event, pet));
+          }
+        }}
+        shouldOpenOnLongPress
       >
-        <BotPetAvatar
-          pet={pet}
-          state={played?.state ?? state}
-          size={160}
-          motion={active ? "auto" : "still"}
-          loop={played === null && reacting}
-          once={played !== null}
-          replayKey={played?.key ?? 0}
-        />
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Say hello to ${{ name: entry.bot.name }}`}
+          accessibilityHint={gt`Touch and hold to feed or pet it.`}
+          onPress={() => play("greeting")}
+        >
+          <BotPetAvatar
+            pet={pet}
+            state={played?.state ?? state}
+            size={160}
+            motion={active ? "auto" : "still"}
+            loop={played === null && reacting}
+            once={played !== null}
+            replayKey={played?.key ?? 0}
+          />
+        </Pressable>
+      </Menu>
       {pet.learned.length > 0 ? (
         <ScrollView
           horizontal

@@ -19,6 +19,7 @@ import * as DesktopIpc from "../DesktopIpc.ts";
 import {
   PET_OVERLAY_ACT_CHANNEL,
   PET_OVERLAY_ACTION_CHANNEL,
+  PET_OVERLAY_CARE_CHANNEL,
   PET_OVERLAY_DRAG_CHANNEL,
   PET_OVERLAY_HIT_RECTS_CHANNEL,
   PET_OVERLAY_INTERACTIVE_CHANNEL,
@@ -26,6 +27,7 @@ import {
   PET_OVERLAY_RESTORE_CHANNEL,
   PET_OVERLAY_ROAM_CHANNEL,
   PET_OVERLAY_SNAPSHOT_CHANNEL,
+  PET_OVERLAY_VISIT_CHANNEL,
   SET_PET_OVERLAY_CHANNEL,
 } from "../channels.ts";
 import {
@@ -96,6 +98,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
   let anchor: Anchor | null = null;
   let drag: { readonly cursor: Anchor; readonly anchor: Anchor } | null = null;
   let roaming: Fiber.Fiber<void> | null = null;
+  let visiting = false;
 
   const stopRoam = () => {
     if (roaming !== null) runFork(Fiber.interrupt(roaming));
@@ -107,6 +110,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     const window = overlay;
     overlay = null;
     shown = false;
+    visiting = false;
     if (window !== null && !window.isDestroyed()) window.destroy();
   };
 
@@ -119,10 +123,11 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     const baseSize = petBaseSize(workArea);
     const size = petSize(baseSize, snapshot.scale);
     anchor = clampPetAnchor(anchor ?? defaultPetAnchor(workArea, size), workArea, size);
-    const { bounds, petLeft, below } = petWindowLayout(anchor, workArea, size);
+    const { bounds, petLeft, below, visitFrom } = petWindowLayout(anchor, workArea, size, visiting);
     window.setBounds(bounds);
-    if (!send || window.webContents.isLoadingMainFrame()) return;
-    const layout: DesktopPetOverlayLayout = { size, baseSize, petLeft, below, anchor };
+    // A window stretched to the screen edge moves the pet inside it, so the page hears every move.
+    if ((!send && !visiting) || window.webContents.isLoadingMainFrame()) return;
+    const layout: DesktopPetOverlayLayout = { size, baseSize, petLeft, below, anchor, visitFrom };
     window.webContents.send(PET_OVERLAY_SNAPSHOT_CHANNEL, { snapshot, layout });
   };
 
@@ -195,6 +200,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       if (overlay === window) {
         overlay = null;
         shown = false;
+        visiting = false;
         stopRoam();
       }
     });
@@ -255,6 +261,15 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
         })),
       },
       { label: m(msg("Open Chat")), click: () => act({ kind: "open", key }) },
+      { type: "separator" },
+      {
+        label: m(msg({ context: "give a desktop pet a treat" })`Feed`),
+        click: () => window.webContents.send(PET_OVERLAY_CARE_CHANNEL, "feed"),
+      },
+      {
+        label: m(msg({ context: "stroke a desktop pet" })`Pet`),
+        click: () => window.webContents.send(PET_OVERLAY_CARE_CHANNEL, "pet"),
+      },
       {
         label: m(msg({ context: "desktop pet size menu" })`Size`),
         submenu: SIZE_PRESETS.map((preset) => ({
@@ -321,6 +336,14 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
             }),
           );
         }),
+    ],
+    [
+      PET_OVERLAY_VISIT_CHANNEL,
+      (raw) => {
+        if (typeof raw !== "boolean" || raw === visiting) return;
+        visiting = raw;
+        place(true);
+      },
     ],
     [
       PET_OVERLAY_INTERACTIVE_CHANNEL,

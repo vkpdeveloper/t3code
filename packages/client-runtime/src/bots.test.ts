@@ -5,6 +5,7 @@ import {
   botAmbientMotion,
   botChatActivity,
   botHiddenRuns,
+  botPetCareMotion,
   botUnreadCount,
   resolveBotPetState,
   resolveBotPresence,
@@ -227,6 +228,14 @@ describe("pet presence", () => {
       previous = pick;
     }
     expect(played).toBeGreaterThan(0);
+  });
+  it("feeds with a learned eating motion and pets with a happy one, else plays happy", () => {
+    const learned = ["backflip", "eating-carrot", "tail-wag"];
+    expect(botPetCareMotion("feed", { learned })).toBe("eating-carrot");
+    expect(botPetCareMotion("pet", { learned })).toBe("tail-wag");
+    expect(botPetCareMotion("pet", { learned, moods: { backflip: ["happy"] } })).toBe("backflip");
+    expect(botPetCareMotion("feed", { learned: ["great-leap"] })).toBe("happy");
+    expect(botPetCareMotion("pet", { learned: [] })).toBe("happy");
   });
 });
 
