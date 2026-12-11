@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { parseBotDailyRunCap } from "@t3tools/client-runtime/bots";
+import {
+  DEFAULT_MORNING_BRIEF_TIME,
+  localMorningBrief,
+  parseBotDailyRunCap,
+} from "@t3tools/client-runtime/bots";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -74,6 +78,11 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     bot.rememberWholeConversation,
   );
   const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
+  const [briefTime, setBriefTime] = useState(bot.morningBrief?.time ?? null);
+  const brief = briefTime === null ? null : localMorningBrief(briefTime);
+  const briefValid = briefTime === null || brief !== null;
+  const briefChanged =
+    (briefTime === null ? null : (brief?.time ?? briefTime)) !== (bot.morningBrief?.time ?? null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
@@ -95,8 +104,9 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     JSON.stringify(routineModel) !== JSON.stringify(bot.routineModelSelection) ||
     (cap.valid ? cap.value : NaN) !== bot.dailyRunCap ||
     rememberWholeConversation !== bot.rememberWholeConversation ||
-    watchAll !== (bot.watchAll !== "off");
-  const canSave = canOperate && dirty && !saving && name.trim() !== "" && cap.valid;
+    watchAll !== (bot.watchAll !== "off") ||
+    briefChanged;
+  const canSave = canOperate && dirty && !saving && name.trim() !== "" && cap.valid && briefValid;
 
   usePreventRemove(dirty, ({ data }) => {
     if (leaving.current) {
@@ -132,6 +142,8 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         dailyRunCap: cap.value,
         rememberWholeConversation,
         watchAll: watchAll ? "machine" : "off",
+        // Sent only when changed, so saving keeps the time zone it was set in.
+        ...(briefChanged ? { morningBrief: brief } : {}),
       },
     });
     setSaving(false);
@@ -294,6 +306,28 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
             disabled={!canOperate}
           />
         </View>
+      </ListSection>
+      <ListSection footer={briefValid ? undefined : gt`Use a time like 08:00.`}>
+        <ListToggleRow
+          label={gt`Morning brief`}
+          value={briefTime !== null}
+          onValueChange={(on) => setBriefTime(on ? DEFAULT_MORNING_BRIEF_TIME : null)}
+          disabled={!canOperate}
+        />
+        {briefTime === null ? null : (
+          <View className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3">
+            <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Time`}</Text>
+            <TextInput
+              accessibilityLabel={gt`Morning brief time`}
+              value={briefTime}
+              onChangeText={setBriefTime}
+              keyboardType="numbers-and-punctuation"
+              placeholder={DEFAULT_MORNING_BRIEF_TIME}
+              readOnly={!canOperate}
+              className="min-w-20 text-right font-sans text-base text-foreground"
+            />
+          </View>
+        )}
       </ListSection>
       <Button
         label={gt`Save`}

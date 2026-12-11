@@ -52,6 +52,8 @@ export const BotRunTrigger = Schema.Literals([
   "task",
   /** The user reacted to one of its messages with an emoji that may need an answer. */
   "reaction",
+  /** Its morning brief, the night's handover. */
+  "brief",
 ]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
@@ -67,6 +69,13 @@ export const BotVoice = Schema.Struct({
   custom: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_VOICE_CUSTOM_MAX_LENGTH))),
 });
 export type BotVoice = typeof BotVoice.Type;
+
+/** When the bot hands the night over each day: a local time in the user's IANA time zone. */
+export const BotMorningBrief = Schema.Struct({
+  time: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  timeZone: TrimmedNonEmptyString,
+});
+export type BotMorningBrief = typeof BotMorningBrief.Type;
 
 export const BotRunOutcome = Schema.Literals([
   "running",
@@ -194,6 +203,10 @@ export const Bot = Schema.Struct({
   watchAll: BotWatchAll.pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
   /** How it talks. Null: as its instructions say. */
   voice: Schema.NullOr(BotVoice).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Null: no morning brief. */
+  morningBrief: Schema.NullOr(BotMorningBrief).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
@@ -326,6 +339,8 @@ export const BotUpdateInput = Schema.Struct({
   watchAll: Schema.optional(BotWatchAll),
   /** Null clears it. */
   voice: Schema.optional(Schema.NullOr(BotVoice)),
+  /** Null turns it off. */
+  morningBrief: Schema.optional(Schema.NullOr(BotMorningBrief)),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 

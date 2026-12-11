@@ -38,6 +38,7 @@ import {
   type BotReactToMessageInput,
   type BotReaction,
   type BotRunNotice,
+  type BotRunTrigger,
   type BotSession,
   type BotSetPausedInput,
   type BotStopWatchingInput,
@@ -102,6 +103,8 @@ import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as DueHint from "../scheduling/DueHint.ts";
+import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
@@ -111,6 +114,14 @@ import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch, RemoteBot } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
+import {
+  dueMorningBriefAt,
+  isTimeZone,
+  MORNING_BRIEF_NIGHT_MS,
+  morningBriefWakeText,
+  nextMorningBriefAt,
+  type NightEvent,
+} from "./morningBrief.ts";
 import {
   isSingleEmoji,
   REACTION_WAKE_BATCH_MS,
@@ -774,6 +785,16 @@ const make = Effect.gen(function* () {
     const current = yield* requireBot(input.botId);
     if (input.pet !== undefined && input.pet !== current.pet) yield* requirePet(input.pet);
     if (input.name !== undefined) yield* requireFreeName(input.name, current.id);
+    if (input.morningBrief != null && !isTimeZone(input.morningBrief.timeZone)) {
+      return yield* botError(`Unknown time zone "${input.morningBrief.timeZone}".`, current.id);
+    }
+    // Saved only when it changes, since saving starts its wait for the next brief time over.
+    const morningBrief =
+      input.morningBrief === undefined ||
+      (input.morningBrief?.time === current.morningBrief?.time &&
+        input.morningBrief?.timeZone === current.morningBrief?.timeZone)
+        ? undefined
+        : input.morningBrief;
     const bot = yield* store.update(input.botId, {
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.pet === undefined ? {} : { pet: input.pet }),
@@ -789,6 +810,7 @@ const make = Effect.gen(function* () {
         : { rememberWholeConversation: input.rememberWholeConversation }),
       ...(input.watchAll === undefined ? {} : { watchAll: input.watchAll }),
       ...(input.voice === undefined ? {} : { voice: normalizeVoice(input.voice) }),
+      ...(morningBrief === undefined ? {} : { morningBrief }),
     });
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
@@ -1956,6 +1978,7 @@ const make = Effect.gen(function* () {
       /** When the session began, so one a bot's request started counts as that request's work. */
       readonly sessionStartedAtMs?: number;
       readonly source: string;
+      readonly trigger?: BotRunTrigger;
     },
   ) {
     const id = yield* random.uuidV4().pipe(Effect.orDie);
@@ -1984,7 +2007,7 @@ const make = Effect.gen(function* () {
         : joinAnswer(bot.id, sent.run.id, (open) => startedAtMs >= open.startedAtMs);
     const activityId = yield* store.startActivity({
       botId: bot.id,
-      trigger: "session",
+      trigger: options.trigger ?? "session",
       runId: sent.run.id,
       source: options.source,
       ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
@@ -2758,6 +2781,104 @@ const make = Effect.gen(function* () {
   }).pipe(
     Effect.catch((cause) => Effect.logWarning("Could not resume watching bot runs", { cause })),
   );
+
+  // Morning briefs ride the shared scheduler tick; the hint skips the query until one is due.
+  const briefsDue = DueHint.make();
+  yield* store.changes.pipe(
+    Stream.runForEach(() => briefsDue.invalidate),
+    Effect.forkIn(serviceScope),
+  );
+
+  /** What every bot here left since `sinceMs`: its sessions' states, its own runs, goals, limits. */
+  const nightEvents = Effect.fn("BotService.nightEvents")(function* (sinceMs: number) {
+    const events: Array<NightEvent> = [];
+    const seen = new Set<ThreadId>();
+    for (const bot of yield* store.list()) {
+      const night = bot.recentRuns.filter(
+        (run) => run.trigger !== "brief" && Date.parse(run.at) >= sinceMs,
+      );
+      const replied = night.filter((run) => run.outcome === "replied").length;
+      const failed = night.filter((run) => run.outcome === "failed").length;
+      if (replied + failed > 0) events.push({ kind: "runs", bot: bot.name, replied, failed });
+      for (const run of night) {
+        if (run.notice?._tag === "goal_met") {
+          events.push({ kind: "goal-met", bot: bot.name, title: run.notice.title });
+        } else if (run.notice?._tag === "daily_limit") {
+          events.push({ kind: "limit", bot: bot.name });
+        }
+      }
+      for (const session of bot.sessions ?? []) {
+        if (session.environmentId !== undefined || seen.has(session.threadId)) continue;
+        seen.add(session.threadId);
+        const shell = yield* threads
+          .getThreadShell(session.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (shell === null || DateTime.toEpochMillis(shell.updatedAt) < sinceMs) continue;
+        const state =
+          shell.pendingRuntimeRequest !== null
+            ? "needs-you"
+            : shell.activeRunId !== null
+              ? "working"
+              : shell.status === "completed"
+                ? "finished"
+                : shell.status === "failed" ||
+                    shell.status === "interrupted" ||
+                    shell.status === "cancelled"
+                  ? "failed"
+                  : null;
+        if (state === null) continue;
+        events.push({ kind: "session", bot: bot.name, title: shell.title, state });
+      }
+    }
+    const rank = (event: NightEvent) =>
+      event.kind === "session"
+        ? ["needs-you", "failed", "finished", "working"].indexOf(event.state)
+        : event.kind === "runs"
+          ? 5
+          : 4;
+    return events.toSorted((left, right) => rank(left) - rank(right));
+  });
+
+  const sendMorningBrief = Effect.fn("BotService.sendMorningBrief")(function* (
+    botId: BotId,
+    slotMs: number,
+  ) {
+    // Marked first, so a brief that fails to send is not retried every tick.
+    yield* store.markMorningBriefSent(botId, DateTime.formatIso(DateTime.makeUnsafe(slotMs)));
+    const bot = yield* store.get(botId);
+    if (bot === null) return;
+    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+    if (refusal !== null) {
+      yield* store.startActivity({ botId, trigger: "brief", runId: null, skipped: refusal });
+      return;
+    }
+    const events = yield* nightEvents(slotMs - MORNING_BRIEF_NIGHT_MS);
+    yield* sendWake(bot, morningBriefWakeText(events), {
+      trigger: "brief",
+      label: "Morning brief.",
+      source: "brief",
+    });
+  });
+
+  const runDueBriefs = Effect.fn("BotService.runDueBriefs")(function* () {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    if (yield* briefsDue.isIdle(nowMs)) return;
+    const readVersion = yield* briefsDue.version;
+    let nextAtMs = Number.POSITIVE_INFINITY;
+    for (const { botId, brief, lastAtMs } of yield* store.listMorningBriefs()) {
+      const dueAtMs = dueMorningBriefAt(brief, lastAtMs, nowMs);
+      if (dueAtMs !== null) {
+        yield* sendMorningBrief(botId, dueAtMs).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not send a bot's morning brief", { botId, cause }),
+          ),
+        );
+      }
+      nextAtMs = Math.min(nextAtMs, nextMorningBriefAt(brief, nowMs) ?? Number.POSITIVE_INFINITY);
+    }
+    yield* briefsDue.record(readVersion, nextAtMs, nowMs);
+  });
+  yield* (yield* Scheduler.Scheduler).register("bot-morning-briefs", runDueBriefs());
 
   return BotService.of({
     list,

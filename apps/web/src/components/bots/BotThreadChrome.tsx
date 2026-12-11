@@ -715,6 +715,7 @@ function ActivityRow({
     session: gt({ context: "what started a bot's run" })`Session update`,
     pr: gt({ context: "what started a bot's run" })`Pull request`,
     reaction: gt({ context: "what started a bot's run" })`Your reaction`,
+    brief: gt({ context: "what started a bot's run" })`Morning brief`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,

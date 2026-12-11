@@ -159,6 +159,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.DESKTOP_NOTIFICATION_ACTION_CHANNEL, handler);
   },
   setPetOverlay: (snapshot) => ipcRenderer.invoke(IpcChannels.SET_PET_OVERLAY_CHANNEL, snapshot),
+  getSystemIdleSeconds: () => ipcRenderer.invoke(IpcChannels.GET_SYSTEM_IDLE_SECONDS_CHANNEL),
   onPetOverlayAction: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, action: DesktopPetOverlayAction) =>
       listener(action);

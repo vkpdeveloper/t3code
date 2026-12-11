@@ -55,6 +55,7 @@ export const BOT_RUN_TRIGGER_LABELS: Readonly<Record<BotActivityEntry["trigger"]
   pr: msg({ context: "what started a bot's run" })`A pull request`,
   task: msg({ context: "what started a bot's run" })`A helper finished`,
   reaction: msg({ context: "what started a bot's run" })`Your reaction`,
+  brief: msg({ context: "what started a bot's run" })`Morning brief`,
 };
 
 export const BOT_RUN_OUTCOME_LABELS: Readonly<Record<BotActivityEntry["outcome"], string | Msg>> = {
