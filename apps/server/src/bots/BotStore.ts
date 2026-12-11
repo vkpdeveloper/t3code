@@ -469,6 +469,11 @@ export class BotStore extends Context.Service<
       BotError
     >;
     readonly markMorningBriefSent: (botId: BotId, at: string) => Effect.Effect<void, BotError>;
+    /** Records patterns noticed across sessions as told to the bot; returns the keys new to it. */
+    readonly claimNotices: (
+      botId: BotId,
+      keys: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<string>, BotError>;
   }
 >()("t3/bots/BotStore") {}
 
@@ -674,6 +679,14 @@ const make = Effect.gen(function* () {
   yield* sql`
     CREATE INDEX IF NOT EXISTS idx_bot_ok_cards_thread_created
     ON bot_ok_cards(thread_id, created_at)
+  `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_notices (
+      bot_id TEXT NOT NULL,
+      notice_key TEXT NOT NULL,
+      noticed_at TEXT NOT NULL,
+      PRIMARY KEY (bot_id, notice_key)
+    )
   `.pipe(Effect.orDie);
 
   const folderFor = (botId: BotId) => path.join(botsRoot, botId);
@@ -903,6 +916,7 @@ const make = Effect.gen(function* () {
           yield* sql`DELETE FROM bot_message_reactions WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_thanks WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_ok_cards WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bot_notices WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bots WHERE bot_id = ${botId}`;
         }),
       )
@@ -1601,6 +1615,37 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const claimNotices: BotStore["Service"]["claimNotices"] = Effect.fn("BotStore.claimNotices")(
+    function* (botId, keys) {
+      const now = yield* DateTime.now;
+      const at = DateTime.formatIso(now);
+      // A month covers every key's own day or update time; older rows only grow the table.
+      const expired = DateTime.formatIso(DateTime.subtract(now, { days: 30 }));
+      return yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM bot_notices WHERE bot_id = ${botId} AND noticed_at < ${expired}`;
+            const claimed: Array<string> = [];
+            for (const key of keys) {
+              const rows = yield* sql<{ notice_key: string }>`
+                INSERT INTO bot_notices (bot_id, notice_key, noticed_at)
+                VALUES (${botId}, ${key}, ${at})
+                ON CONFLICT DO NOTHING
+                RETURNING notice_key
+              `;
+              if (rows.length > 0) claimed.push(key);
+            }
+            return claimed;
+          }),
+        )
+        .pipe(
+          Effect.mapError((cause) =>
+            botError("Could not save what the bot noticed.", botId, cause),
+          ),
+        );
+    },
+  );
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -1650,6 +1695,7 @@ const make = Effect.gen(function* () {
     okCardChanges: Stream.fromPubSub(okCardChangesPubSub),
     listMorningBriefs,
     markMorningBriefSent,
+    claimNotices,
   });
 });
 

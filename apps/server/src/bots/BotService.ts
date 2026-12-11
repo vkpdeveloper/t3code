@@ -56,6 +56,7 @@ import {
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  isListedThreadLineage,
   type OrchestratorMcpThreadReadResult,
   type ProjectId,
   type RunId,
@@ -79,6 +80,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -87,6 +89,7 @@ import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
 
 import { stageLocalFileAttachment } from "../assets/AttachmentUpload.ts";
 import {
@@ -155,6 +158,15 @@ import {
   watchAllWakeText,
 } from "./sessionWatch.ts";
 import {
+  type CommandFailure,
+  failureSignatures,
+  greenPullRequests,
+  repeatedFailures,
+  similarNewSessions,
+  type WorkNotice,
+  workNoticesText,
+} from "./workNotices.ts";
+import {
   answerStep,
   unattendedRunContext,
   unattendedRunRefusal,
@@ -181,6 +193,9 @@ const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
 const STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["starting", "running", "waiting"]);
 // A bot watching every session hears of the transitions in this window in one wake.
 const WATCH_ALL_BATCH = "30 seconds";
+// How often bots watching every session look for patterns across them, beyond failing commands.
+const NOTICE_SWEEP = "30 minutes";
+const FAILURES_KEPT = 1_000;
 const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
   message.role === "user" && message.id.startsWith(PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX);
 // A bot's launch tool sends the opening prompt as it creates the thread.
@@ -2160,11 +2175,15 @@ const make = Effect.gen(function* () {
   // sessions only.
   const watchAllBatches = new Map<BotId, ReadonlyArray<WatchAllEntry>>();
   const watchAllSeen = new Map<BotId, Map<ThreadId, ReadonlyArray<string>>>();
+  // Patterns noticed across sessions, waiting to join each such bot's next wake.
+  const watchAllNotices = new Map<BotId, ReadonlyArray<string>>();
 
   const flushWatchAll = Effect.fn("BotService.flushWatchAll")(function* (botId: BotId) {
     const batch = watchAllBatches.get(botId) ?? [];
     watchAllBatches.delete(botId);
-    if (batch.length === 0) return;
+    const notices = watchAllNotices.get(botId) ?? [];
+    watchAllNotices.delete(botId);
+    if (batch.length === 0 && notices.length === 0) return;
     const bot = yield* store.get(botId);
     if (bot === null || bot.watchAll === "off") return;
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
@@ -2179,8 +2198,15 @@ const make = Effect.gen(function* () {
             title: waiting.session.title,
             limitReached: false,
           });
-    yield* sendWake(bot, watchAllWakeText(batch), {
+    const text =
+      batch.length === 0
+        ? workNoticesText(notices, "alone")
+        : notices.length === 0
+          ? watchAllWakeText(batch)
+          : `${watchAllWakeText(batch)}\n\n${workNoticesText(notices, "after-changes")}`;
+    yield* sendWake(bot, text, {
       ...(notice === undefined ? {} : { notice }),
+      ...(batch.length === 0 ? { label: "Noticed a pattern across sessions." } : {}),
       source: updateSource("session", "all"),
     });
   });
@@ -2239,6 +2265,88 @@ const make = Effect.gen(function* () {
       }
     }
   });
+
+  const isNoticedSession = (
+    shell: OrchestrationV2ThreadShell,
+    current: {
+      readonly botThreads: ReadonlyMap<ThreadId, BotId>;
+      readonly botProjects: ReadonlySet<ProjectId>;
+    },
+  ) =>
+    !current.botThreads.has(shell.id) &&
+    !current.botProjects.has(shell.projectId) &&
+    isListedThreadLineage(shell.lineage);
+
+  const noticeDay = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone).pipe(
+    Effect.map((now) => {
+      const start = DateTime.toUtc(DateTime.startOf(now, "day"));
+      return { sinceMs: DateTime.toEpochMillis(start), day: DateTime.formatIso(start) };
+    }),
+  );
+
+  /** Queues the notices new to each bot watching every session for its next batched wake. */
+  const deliverNotices = Effect.fn("BotService.deliverNotices")(function* (
+    notices: ReadonlyArray<WorkNotice>,
+  ) {
+    if (notices.length === 0) return;
+    for (const botId of (yield* Ref.get(index)).watchAll) {
+      const claimed = new Set(
+        yield* store.claimNotices(
+          botId,
+          notices.flatMap((notice) => notice.keys),
+        ),
+      );
+      const fresh = notices.filter((notice) => notice.keys.some((key) => claimed.has(key)));
+      if (fresh.length === 0) continue;
+      const pending = watchAllNotices.get(botId);
+      watchAllNotices.set(botId, [...(pending ?? []), ...fresh.map((notice) => notice.text)]);
+      if (pending === undefined && !watchAllBatches.has(botId)) {
+        yield* flushWatchAll(botId).pipe(
+          Effect.delay(WATCH_ALL_BATCH),
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not tell a bot what it noticed", { botId, cause }),
+          ),
+          Effect.forkIn(serviceScope),
+        );
+      }
+    }
+  });
+
+  // Failing commands seen today, in memory only: a restart starts the day's count over.
+  let failuresToday: ReadonlyArray<CommandFailure> = [];
+
+  /** Remembers a failing test or check in a session, and notices one that keeps failing. */
+  const noteCommandFailure = Effect.fn("BotService.noteCommandFailure")(function* (
+    threadId: ThreadId,
+    command: { readonly input: string; readonly output?: string | undefined },
+  ) {
+    const current = yield* Ref.get(index);
+    if (current.watchAll.length === 0 || current.botThreads.has(threadId)) return;
+    const signatures = failureSignatures(command.input, command.output ?? "");
+    if (signatures.length === 0) return;
+    const shell = yield* threads.getThreadShell(threadId);
+    if (shell === null || !isNoticedSession(shell, current)) return;
+    const { sinceMs, day } = yield* noticeDay;
+    const atMs = DateTime.toEpochMillis(yield* DateTime.now);
+    failuresToday = [
+      ...failuresToday.filter((failure) => failure.atMs >= sinceMs),
+      ...signatures.map((signature) => ({ ...signature, threadId, title: shell.title, atMs })),
+    ].slice(-FAILURES_KEPT);
+    yield* deliverNotices(repeatedFailures(failuresToday, sinceMs, day));
+  });
+
+  const sweepNotices = Effect.gen(function* () {
+    const current = yield* Ref.get(index);
+    if (current.watchAll.length === 0) return;
+    const snapshot = yield* threads.getShellSnapshot({ location: "active" });
+    const sessions = snapshot.threads.filter((shell) => isNoticedSession(shell, current));
+    const { sinceMs, day } = yield* noticeDay;
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    yield* deliverNotices([
+      ...greenPullRequests(sessions, nowMs),
+      ...similarNewSessions(sessions, sinceMs, day),
+    ]);
+  }).pipe(Effect.catch((cause) => Effect.logWarning("Could not look across sessions", { cause })));
 
   const remoteWatches: BotService["Service"]["remoteWatches"] = Effect.fn(
     "BotService.remoteWatches",
@@ -2690,6 +2798,16 @@ const make = Effect.gen(function* () {
         stoppers.set(event.payload.runId, runStopper(event.payload.message));
         return;
       }
+      if (event.type === "turn-item.updated" && event.payload.type === "command_execution") {
+        const item = event.payload;
+        if (
+          (item.status === "completed" || item.status === "failed") &&
+          item.monitor !== true &&
+          commandIndicatesFailure(item)
+        )
+          yield* noteCommandFailure(event.threadId, item);
+        return;
+      }
       if (event.type === "run.updated") {
         const asked = answerTrackers.get(event.payload.id);
         if (
@@ -2725,6 +2843,11 @@ const make = Effect.gen(function* () {
       Effect.catch((cause) => Effect.logWarning("Could not follow a bot session", { cause })),
     ),
   ).pipe(Effect.ignoreCause({ log: true }), Effect.forkIn(serviceScope));
+  yield* sweepNotices.pipe(
+    Effect.repeat(Schedule.spaced(NOTICE_SWEEP)),
+    Effect.delay(NOTICE_SWEEP),
+    Effect.forkIn(serviceScope),
+  );
   // Transitions while the server was down wake the bot now; the stored key keeps them single.
   yield* Effect.forEach(
     [...(yield* Ref.get(index)).watches.keys()],
