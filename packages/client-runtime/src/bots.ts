@@ -12,6 +12,7 @@ import {
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type BotArtifactEntry,
+  type BotMorningBrief,
   type BotPetBaseState,
   type BotPetMood,
   type BotPetSpecies,
@@ -590,6 +591,21 @@ export function parseBotDailyRunCap(
   if (!/^\d+$/u.test(trimmed)) return { valid: false };
   const value = Number.parseInt(trimmed, 10);
   return value >= 1 && value <= BOT_DAILY_RUN_CAP_MAX ? { valid: true, value } : { valid: false };
+}
+
+export const DEFAULT_MORNING_BRIEF_TIME = "08:00";
+
+/** A morning brief at `time` (H:MM, 24-hour) in this device's time zone; null when it is not a time. */
+export function localMorningBrief(time: string): BotMorningBrief | null {
+  const match = /^(\d{1,2}):(\d{2})$/u.exec(time.trim());
+  if (match === null) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return {
+    time: `${String(hour).padStart(2, "0")}:${match[2]}`,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  };
 }
 
 /**

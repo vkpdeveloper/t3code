@@ -1166,6 +1166,8 @@ export const DesktopPetBubbleSchema = Schema.Struct({
   /** The chat its More link opens, and the message there. */
   openKey: Schema.String,
   messageId: Schema.NullOr(Schema.String),
+  /** The morning brief: the pet greets with it, and it stays until dismissed. */
+  brief: Schema.optionalKey(Schema.Boolean),
 });
 export type DesktopPetBubble = typeof DesktopPetBubbleSchema.Type;
 
@@ -1232,6 +1234,7 @@ export type DesktopPetOverlayAction =
   | { readonly kind: "scale"; readonly scale: number }
   | { readonly kind: "stop-speaking" }
   | { readonly kind: "dismiss-call" }
+  | { readonly kind: "brief-seen" }
   | { readonly kind: "hide" };
 
 export interface DesktopPetOverlayRect {
@@ -1311,6 +1314,8 @@ export interface DesktopBridge {
   /** Publishes the bots' pets to the desktop overlay. Absent from desktop builds older than it. */
   setPetOverlay?: (snapshot: DesktopPetOverlaySnapshot) => Promise<void>;
   onPetOverlayAction?: (listener: (action: DesktopPetOverlayAction) => void) => () => void;
+  /** Seconds since the user last used the keyboard or mouse anywhere. */
+  getSystemIdleSeconds?: () => Promise<number>;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so

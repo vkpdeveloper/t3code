@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
+import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -470,6 +471,9 @@ function BotSettingsDialog({
     bot.rememberWholeConversation,
   );
   const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
+  const [briefTime, setBriefTime] = useState(bot.morningBrief?.time ?? null);
+  const brief = briefTime === null ? null : localMorningBrief(briefTime);
+  const briefValid = briefTime === null || brief !== null;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [teaching, setTeaching] = useState(false);
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
@@ -486,13 +490,15 @@ function BotSettingsDialog({
     (Number.isInteger(parsedCap) && parsedCap >= 1 && parsedCap <= BOT_DAILY_RUN_CAP_MAX);
 
   const save = async () => {
-    if (name.trim() === "" || !capValid) return;
+    if (name.trim() === "" || !capValid || !briefValid) return;
     setSaving(true);
     setError(null);
     const result = await updateBot({
       environmentId,
       input: {
         botId: bot.id,
+        // Sent only when changed, so saving elsewhere keeps the time zone it was set in.
+        ...(briefTime === (bot.morningBrief?.time ?? null) ? {} : { morningBrief: brief }),
         name: name.trim(),
         pet,
         instructions: instructions.trim(),
@@ -628,6 +634,27 @@ function BotSettingsDialog({
               />
               <T>Watch all sessions on this machine</T>
             </label>
+            <div className="flex min-h-8 items-center gap-3 text-sm">
+              <label className="flex items-center gap-2">
+                <Checkbox
+                  checked={briefTime !== null}
+                  onCheckedChange={(checked) =>
+                    setBriefTime(checked === true ? DEFAULT_MORNING_BRIEF_TIME : null)
+                  }
+                />
+                <T>Morning brief</T>
+              </label>
+              {briefTime === null ? null : (
+                <Input
+                  type="time"
+                  className="w-32"
+                  value={briefTime}
+                  aria-label={gt`Morning brief time`}
+                  aria-invalid={!briefValid}
+                  onChange={(event) => setBriefTime(event.target.value)}
+                />
+              )}
+            </div>
             {error === null ? null : (
               <p role="alert" className="text-sm text-destructive">
                 {error}
@@ -679,7 +706,7 @@ function BotSettingsDialog({
           </Button>
           <Button
             size="sm"
-            disabled={saving || !canOperate || name.trim() === "" || !capValid}
+            disabled={saving || !canOperate || name.trim() === "" || !capValid || !briefValid}
             onClick={save}
           >
             <T>Save</T>

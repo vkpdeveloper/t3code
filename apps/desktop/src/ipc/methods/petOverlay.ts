@@ -17,6 +17,7 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { m } from "../../i18n/messages.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
+  GET_SYSTEM_IDLE_SECONDS_CHANNEL,
   PET_OVERLAY_ACT_CHANNEL,
   PET_OVERLAY_ACTION_CHANNEL,
   PET_OVERLAY_DRAG_CHANNEL,
@@ -48,7 +49,7 @@ const decodeAction = Schema.decodeUnknownOption(
     Schema.Struct({ kind: Schema.Literal("switch"), key: Schema.String }),
     Schema.Struct({ kind: Schema.Literal("scale"), scale: Schema.Finite }),
     Schema.Struct({
-      kind: Schema.Literals(["voice", "stop-speaking", "dismiss-call", "hide"]),
+      kind: Schema.Literals(["voice", "stop-speaking", "dismiss-call", "brief-seen", "hide"]),
     }),
   ]),
 );
@@ -237,6 +238,16 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
           Effect.logWarning("could not show the desktop pet", { message: error.message }),
         ),
       ),
+    }),
+  );
+
+  // The app window holds the morning brief until the user is back at the computer.
+  yield* ipc.handle(
+    DesktopIpc.makeIpcMethod({
+      channel: GET_SYSTEM_IDLE_SECONDS_CHANNEL,
+      payload: Schema.Undefined,
+      result: Schema.Number,
+      handler: () => Effect.sync(() => Electron.powerMonitor.getSystemIdleTime()),
     }),
   );
 

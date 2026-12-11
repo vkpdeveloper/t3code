@@ -12,6 +12,7 @@ import {
   BotMemoryNote,
   BotMemoryNoteId,
   type BotMessageReaction,
+  BotMorningBrief,
   type BotRunOutcome,
   BotVoice,
   type MessageId,
@@ -64,6 +65,8 @@ interface BotRow {
   readonly watch_all: string;
   readonly former_thread_id: string | null;
   readonly voice_json: string | null;
+  readonly morning_brief_json: string | null;
+  readonly morning_brief_last_at: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -152,6 +155,7 @@ export type BotRecordPatch = Partial<
     | "rememberWholeConversation"
     | "watchAll"
     | "voice"
+    | "morningBrief"
   >
 >;
 
@@ -208,6 +212,11 @@ const VoiceJson = Schema.fromJsonString(BotVoice);
 const decodeVoiceJson = Schema.decodeUnknownOption(VoiceJson);
 const encodeVoiceJson = Schema.encodeSync(VoiceJson);
 const encodeVoice = (voice: BotVoice | null) => (voice === null ? null : encodeVoiceJson(voice));
+const MorningBriefJson = Schema.fromJsonString(BotMorningBrief);
+const decodeMorningBriefJson = Schema.decodeUnknownOption(MorningBriefJson);
+const encodeMorningBriefJson = Schema.encodeSync(MorningBriefJson);
+const readMorningBrief = (json: string | null) =>
+  json === null ? null : Option.getOrNull(decodeMorningBriefJson(json));
 // A bot thread with years of reactions still sends a small list.
 const MESSAGE_REACTIONS_LISTED_PER_THREAD = 1_000;
 const decodeBot = Schema.decodeUnknownEffect(Bot);
@@ -377,6 +386,16 @@ export class BotStore extends Context.Service<
     >;
     /** The thread of each reaction change; subscribers re-read it. */
     readonly messageReactionChanges: Stream.Stream<ThreadId>;
+    /** Bots with a morning brief, and when each last sent one or had it turned on. */
+    readonly listMorningBriefs: () => Effect.Effect<
+      ReadonlyArray<{
+        readonly botId: BotId;
+        readonly brief: BotMorningBrief;
+        readonly lastAtMs: number;
+      }>,
+      BotError
+    >;
+    readonly markMorningBriefSent: (botId: BotId, at: string) => Effect.Effect<void, BotError>;
   }
 >()("t3/bots/BotStore") {}
 
@@ -432,6 +451,10 @@ const make = Effect.gen(function* () {
   }
   if (!botColumns.some((column) => column.name === "voice_json")) {
     yield* sql`ALTER TABLE bots ADD COLUMN voice_json TEXT`.pipe(Effect.orDie);
+  }
+  if (!botColumns.some((column) => column.name === "morning_brief_json")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN morning_brief_json TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bots ADD COLUMN morning_brief_last_at TEXT`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
@@ -570,6 +593,7 @@ const make = Effect.gen(function* () {
       rememberWholeConversation: row.remember_whole_conversation === 1,
       watchAll: row.watch_all,
       voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
+      morningBrief: readMorningBrief(row.morning_brief_json),
       ...(row.former_thread_id === null ? {} : { formerThreadId: row.former_thread_id }),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -698,6 +722,9 @@ const make = Effect.gen(function* () {
           remember_whole_conversation = ${next.rememberWholeConversation ? 1 : 0},
           watch_all = ${next.watchAll},
           voice_json = ${encodeVoice(next.voice)},
+          morning_brief_json = ${next.morningBrief === null ? null : encodeMorningBriefJson(next.morningBrief)},
+          morning_brief_last_at = CASE WHEN ${patch.morningBrief === undefined ? 0 : 1} = 1
+            THEN ${at} ELSE morning_brief_last_at END,
           updated_at = ${at}
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
@@ -1231,6 +1258,45 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const listMorningBriefs: BotStore["Service"]["listMorningBriefs"] = Effect.fn(
+    "BotStore.listMorningBriefs",
+  )(
+    function* () {
+      const rows = yield* sql<{
+        bot_id: string;
+        morning_brief_json: string;
+        morning_brief_last_at: string | null;
+        updated_at: string;
+      }>`
+        SELECT bot_id, morning_brief_json, morning_brief_last_at, updated_at FROM bots
+        WHERE morning_brief_json IS NOT NULL AND paused = 0
+      `.pipe(NodeSqliteClient.readOnly);
+      return rows.flatMap((row) => {
+        const brief = readMorningBrief(row.morning_brief_json);
+        return brief === null
+          ? []
+          : [
+              {
+                botId: row.bot_id as BotId,
+                brief,
+                lastAtMs: Date.parse(row.morning_brief_last_at ?? row.updated_at),
+              },
+            ];
+      });
+    },
+    Effect.mapError((cause) =>
+      botError("Could not read the bots' morning briefs.", undefined, cause),
+    ),
+  );
+
+  const markMorningBriefSent: BotStore["Service"]["markMorningBriefSent"] = Effect.fn(
+    "BotStore.markMorningBriefSent",
+  )(function* (botId, at) {
+    yield* sql`UPDATE bots SET morning_brief_last_at = ${at} WHERE bot_id = ${botId}`.pipe(
+      Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)),
+    );
+  });
+
   return BotStore.of({
     botsRoot,
     folderFor,
@@ -1268,6 +1334,8 @@ const make = Effect.gen(function* () {
     listMessageReactions,
     recentUserReactions,
     messageReactionChanges: Stream.fromPubSub(reactionChangesPubSub),
+    listMorningBriefs,
+    markMorningBriefSent,
   });
 });
 

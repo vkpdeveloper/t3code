@@ -590,6 +590,22 @@ const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "desktop-pet-brief",
+    title: msg("Morning brief"),
+    to: "/settings/labs",
+    targetId: "desktop-pet",
+    searchTerms: [msg("bot pet desktop morning brief night summary handover time")],
+    desktopOnly: true,
+  },
+  {
+    id: "pets-speak-brief",
+    title: msg("Read the brief aloud"),
+    to: "/settings/labs",
+    targetId: "desktop-pet",
+    searchTerms: [msg("bot pet desktop morning brief read aloud voice speech")],
+    desktopOnly: true,
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/labs",

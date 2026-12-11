@@ -1,5 +1,10 @@
 import type { VoiceInputPhase } from "@t3tools/client-runtime/voice-input";
-import { type BotCalling, type BuiltInBotPetId, isBuiltInBotPetId } from "@t3tools/contracts";
+import {
+  type BotCalling,
+  type BotRecentRun,
+  type BuiltInBotPetId,
+  isBuiltInBotPetId,
+} from "@t3tools/contracts";
 
 /** What the pet's microphone is doing for the overlay, or null when it is not recording. */
 export function desktopPetVoice(phase: VoiceInputPhase): "listening" | "transcribing" | null {
@@ -127,4 +132,27 @@ export function callPhase(
   if (elapsedMs > CALL_FORGET_MS) return null;
   if (calling.phase === "calling") return "calling";
   return elapsedMs >= CALL_SLOW_MS ? "slow" : "answering";
+}
+
+const BRIEF_FRESH_MS = 12 * 60 * 60_000;
+/** Without keyboard or mouse input this long, the user is away and the brief waits. */
+export const BRIEF_AWAY_AFTER_SECONDS = 120;
+export const BRIEF_PRESENCE_POLL_MS = 20_000;
+
+/**
+ * The bot's latest morning brief while the user has not seen it: still running, or `ready` once
+ * it replied. Only while it is the thread's latest run, so a reply the user already answered, a
+ * quiet or failed brief, or one from an earlier day is not shown.
+ */
+export function unseenBrief(
+  runs: ReadonlyArray<Pick<BotRecentRun, "runId" | "trigger" | "outcome" | "at">>,
+  latestRunId: string | null,
+  seenRunId: string | null,
+  nowMs: number,
+): { readonly runId: string; readonly ready: boolean } | null {
+  const brief = runs.find((run) => run.trigger === "brief");
+  if (brief === undefined || brief.runId !== latestRunId || brief.runId === seenRunId) return null;
+  if (brief.outcome !== "running" && brief.outcome !== "replied") return null;
+  if (nowMs - Date.parse(brief.at) > BRIEF_FRESH_MS) return null;
+  return { runId: brief.runId, ready: brief.outcome === "replied" };
 }

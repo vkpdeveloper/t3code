@@ -8,7 +8,7 @@ import {
   type DesktopPetVisual,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { MicIcon } from "lucide-react";
+import { MicIcon, XIcon } from "lucide-react";
 import {
   type CSSProperties,
   useEffect,
@@ -161,10 +161,15 @@ function DesktopPet({
     setPrevious({ visual: pet.visual, name: pet.name });
   }
 
-  // Bubbles: one at a time. Replies already there when the pet appears are not popped.
+  // Bubbles: one at a time. Replies already there when the pet appears are not popped, except
+  // a morning brief still waiting for the user.
   const [seen, setSeen] = useState<ReadonlySet<string>>(
     () =>
-      new Set(snapshot.bubbles.flatMap((bubble) => (bubble.messageId === null ? [] : [bubble.id]))),
+      new Set(
+        snapshot.bubbles.flatMap((bubble) =>
+          bubble.messageId === null || bubble.brief === true ? [] : [bubble.id],
+        ),
+      ),
   );
   const [queue, setQueue] = useState<ReadonlyArray<DesktopPetBubble>>([]);
   const [showing, setShowing] = useState<Showing | null>(null);
@@ -172,8 +177,8 @@ function DesktopPet({
   const fresh = snapshot.bubbles.filter((bubble) => !seen.has(bubble.id));
   if (fresh.length > 0) {
     setSeen(new Set([...seen, ...fresh.map((bubble) => bubble.id)]));
-    const replies = fresh.filter((bubble) => bubble.reply);
-    const rest = fresh.filter((bubble) => !bubble.reply);
+    const replies = fresh.filter((bubble) => bubble.reply || bubble.brief === true);
+    const rest = fresh.filter((bubble) => !bubble.reply && bubble.brief !== true);
     const reply = replies.at(-1);
     if (reply !== undefined) {
       // A reply to what the user said goes first, ahead of anything waiting.
@@ -193,6 +198,7 @@ function DesktopPet({
   if (queue.some(stale)) setQueue(queue.filter((bubble) => !stale(bubble)));
 
   const next = () => {
+    if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
     const [head, ...rest] = queue;
     setShowing(head === undefined ? null : { bubble: head, tier: bubbleTier(head.text) });
     setQueue(rest);
@@ -205,7 +211,8 @@ function DesktopPet({
   const timing = useRef<{ id: string | null; remaining: number }>({ id: null, remaining: 0 });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- folds a bubble into an unread dot once read
   useEffect(() => {
-    if (showing === null || hovered) return;
+    // The morning brief stays until the user dismisses or opens it.
+    if (showing === null || hovered || showing.bubble.brief === true) return;
     if (timing.current.id !== showing.bubble.id) {
       timing.current = { id: showing.bubble.id, remaining: showing.tier.ms };
     }
@@ -238,7 +245,16 @@ function DesktopPet({
     setAnswered(showing.bubble.from === null ? "talking" : "happy");
   }
 
+  // The morning brief arrives with a greeting.
+  const [greeting, setGreeting] = useState(false);
+  const [greetedId, setGreetedId] = useState<string | null>(null);
+  if (showing?.bubble.brief === true && showing.bubble.id !== greetedId) {
+    setGreetedId(showing.bubble.id);
+    setGreeting(true);
+  }
+
   useTimeout(playing, PLAY_MS, () => setPlaying(false));
+  useTimeout(greeting, PLAY_MS, () => setGreeting(false));
   useTimeout(leaving !== null, SWAP_MS, () => setLeaving(null));
   useTimeout(errorShown !== null, ERROR_MS, () => setErrorShown(null));
   useTimeout(transcriptShown !== null, TRANSCRIPT_MS, () => setTranscriptShown(null));
@@ -346,6 +362,7 @@ function DesktopPet({
         setShowing({ bubble: unread, tier: bubbleTier(unread.text) });
         setUnread(null);
       } else {
+        if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
         setShowing(null);
         bridge.act({ kind: "voice" });
       }
@@ -361,7 +378,8 @@ function DesktopPet({
           ? "thinking"
           : snapshot.speaking
             ? "talking"
-            : (answered ?? (hovered && pet.status === "idle" ? "greeting" : pet.state));
+            : (answered ??
+              (greeting || (hovered && pet.status === "idle") ? "greeting" : pet.state));
   const animate =
     !reducedMotion &&
     (outing !== null ||
@@ -369,7 +387,8 @@ function DesktopPet({
       pet.flourish ||
       hovered ||
       snapshot.speaking ||
-      answered !== null);
+      answered !== null ||
+      greeting);
 
   const voiceText =
     snapshot.voice === "listening"
@@ -428,6 +447,14 @@ function DesktopPet({
           onClick={() => {
             if (showing.bubble.id.startsWith("relay:")) {
               bridge.act({ kind: "open", key: showing.bubble.openKey });
+            } else if (showing.bubble.brief === true) {
+              bridge.act({
+                kind: "open",
+                key: showing.bubble.openKey,
+                ...(showing.bubble.messageId === null
+                  ? {}
+                  : { messageId: showing.bubble.messageId }),
+              });
             }
             next();
           }}
@@ -462,7 +489,19 @@ function DesktopPet({
               ) : null}
             </div>
           ) : null}
-          {showing.bubble.from !== null ? (
+          {showing.bubble.brief === true ? (
+            <button
+              type="button"
+              aria-label={gt`Dismiss`}
+              className="absolute -top-2 -right-2 flex size-[1.6em] cursor-pointer items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
+              onClick={(event) => {
+                event.stopPropagation();
+                next();
+              }}
+            >
+              <XIcon aria-hidden className="size-[0.9em]" />
+            </button>
+          ) : showing.bubble.from !== null ? (
             <span className="absolute -top-2 -right-2 rounded-full border bg-popover shadow-sm">
               <BotPetAvatar
                 pet={drawable(showing.bubble.from.visual, showing.bubble.from.name)}
