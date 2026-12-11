@@ -409,7 +409,7 @@ export function botWorkingSinceMs(
  * caller plays for `BOT_AMBIENT_MOTION_MS`.
  */
 export function resolveBotPresence(input: {
-  readonly bot: Pick<Bot, "id" | "recentRuns" | "paused" | "updatedAt">;
+  readonly bot: Pick<Bot, "id" | "recentRuns" | "paused" | "updatedAt" | "pendingOks">;
   readonly shell: BotPresenceShell | null;
   readonly lastVisitedAt: string | null | undefined;
   readonly reaction: string | null;
@@ -435,11 +435,13 @@ export function resolveBotPresence(input: {
           lastVisitedAt: input.lastVisitedAt,
           latestRun: shell.latestRun,
         });
-  const threadStatus: ThreadListStatus = input.sessionsNeedYou
-    ? "approval"
-    : shell === null
-      ? "ready"
-      : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
+  // A "needs your OK" card waits on the user like a session's approval does.
+  const threadStatus: ThreadListStatus =
+    input.sessionsNeedYou || (bot.pendingOks ?? 0) > 0
+      ? "approval"
+      : shell === null
+        ? "ready"
+        : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
   const status = resolveBotPetState({
     status: threadStatus,
     paused: bot.paused,

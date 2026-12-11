@@ -1,5 +1,6 @@
 import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
+  BOT_OK_WAKE_MESSAGE_ID_PREFIX,
   BOT_REACTION_WAKE_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
@@ -25,6 +26,11 @@ import {
   type BotMessageReactionsInput,
   type BotMessageReactionsResult,
   type BotMutationResult,
+  type BotAnswerOkInput,
+  type BotOkCard,
+  type BotOkCardsInput,
+  type BotOkCardsResult,
+  type BotOkRoutine,
   type BotPetDeleteInput,
   BotPetInUseError,
   type BotPetNotFoundError,
@@ -112,6 +118,7 @@ import {
   reactionWakeText,
   type UserReaction,
 } from "./botMessageReactions.ts";
+import { OK_DECLINE_QUIET_HOURS, okApprovedWakeText, wasDeclined } from "./botOkCards.ts";
 import * as BotPets from "./pets/BotPets.ts";
 import {
   addToWatchAllBatch,
@@ -450,6 +457,23 @@ export class BotService extends Context.Service<
     readonly deletePet: (
       input: BotPetDeleteInput,
     ) => Effect.Effect<void, BotPetInUseError | BotPetNotFoundError | BotPetStorageError>;
+    /** Posts a "needs your OK" card in the bot's chat; refuses one the user just declined. */
+    readonly askOk: (input: {
+      readonly bot: Bot;
+      readonly title: string;
+      readonly detail?: string | undefined;
+      readonly link?: string | undefined;
+      readonly routine?: BotOkRoutine | undefined;
+    }) => Effect.Effect<{ readonly cardId: string }, BotError>;
+    /**
+     * The user's one answer to a card. Approving wakes the bot to act, or makes the offered
+     * routine with no turn; declining only records it, which the bot reads on its next turns.
+     */
+    readonly answerOk: (input: BotAnswerOkInput) => Effect.Effect<BotOkCardsResult, BotError>;
+    /** Every card in a bot thread, again after each change. */
+    readonly subscribeOkCards: (
+      input: BotOkCardsInput,
+    ) => Stream.Stream<BotOkCardsResult, BotError>;
     /** Marks the bot's running unattended run as quiet. */
     readonly stayQuiet: (input: {
       readonly bot: Bot;
@@ -1742,6 +1766,109 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const listOkCards = (threadId: ThreadId) =>
+    store.listOkCards(threadId).pipe(Effect.map((cards) => ({ cards })));
+
+  const askOk: BotService["Service"]["askOk"] = Effect.fn("BotService.askOk")(function* (input) {
+    const { bot, ...ask } = input;
+    const since = DateTime.formatIso(
+      DateTime.subtract(yield* DateTime.now, { hours: OK_DECLINE_QUIET_HOURS }),
+    );
+    if (wasDeclined(ask.title, yield* store.declinedOkTitles(bot.id, since))) {
+      return yield* botError("The user said not now to this today. Do not ask again yet.", bot.id);
+    }
+    const card = yield* store.insertOkCard({ ...ask, botId: bot.id, threadId: bot.threadId });
+    // A run nobody asked for notifies as needing the user, which opens the bot's chat.
+    const runId = (yield* threads
+      .getThreadShell(bot.threadId)
+      .pipe(Effect.orElseSucceed(() => null)))?.activeRunId;
+    if (runId != null) {
+      yield* store.setNotice(bot.id, runId, {
+        _tag: "needs_you",
+        threadId: bot.threadId,
+        title: card.title,
+        request: "card",
+      });
+    }
+    return { cardId: card.id };
+  });
+
+  const carryOutOk = Effect.fn("BotService.carryOutOk")(function* (
+    bot: Bot,
+    card: Pick<BotOkCard, "id" | "title" | "routine">,
+  ) {
+    if (card.routine !== undefined) {
+      yield* scheduledTasks
+        .upsert({
+          commandId: CommandId.make(`bot-ok-routine:${card.id}`),
+          title: card.title,
+          prompt: card.routine.prompt,
+          enabled: true,
+          schedule: {
+            type: "fixed_time",
+            timeOfDay: card.routine.timeOfDay,
+            ...(card.routine.weekdays === undefined ? {} : { weekdays: card.routine.weekdays }),
+          },
+          projectId: bot.projectId,
+          threadId: bot.threadId,
+          threadMode: "continue",
+          workspaceStrategy: { type: "root" },
+          modelSelection: bot.modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "user",
+          creationSource: "server",
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            botError(`Could not make the routine: ${cause.message}`, bot.id, cause),
+          ),
+        );
+      return;
+    }
+    yield* threads
+      .sendToThread({
+        projectId: bot.projectId,
+        commandId: CommandId.make(`bot-ok:${card.id}`),
+        threadId: bot.threadId,
+        messageId: MessageId.make(`${BOT_OK_WAKE_MESSAGE_ID_PREFIX}${card.id}`),
+        text: okApprovedWakeText(card),
+        attachments: [],
+        mode: "queue",
+        createdBy: "user",
+        creationSource: "server",
+      })
+      .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
+  });
+
+  const answerOk: BotService["Service"]["answerOk"] = Effect.fn("BotService.answerOk")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      const card = yield* store.answerOkCard(
+        bot.id,
+        input.cardId,
+        input.approve ? "approved" : "declined",
+      );
+      if (card === null) return yield* botError("That card was already answered.", bot.id);
+      if (input.approve) {
+        // Back to pending when it cannot be done, so the user can try again.
+        yield* carryOutOk(bot, card).pipe(
+          Effect.tapError(() => store.reopenOkCard(bot.id, card.id).pipe(Effect.ignore)),
+        );
+      }
+      return yield* listOkCards(card.threadId);
+    },
+  );
+
+  const subscribeOkCards: BotService["Service"]["subscribeOkCards"] = (input) =>
+    Stream.concat(
+      Stream.fromEffect(listOkCards(input.threadId)),
+      store.okCardChanges.pipe(
+        Stream.filter((threadId) => threadId === input.threadId),
+        Stream.mapEffect(() => listOkCards(input.threadId)),
+      ),
+    );
+
   const deletePet: BotService["Service"]["deletePet"] = Effect.fn("BotService.deletePet")(
     function* (input) {
       if (!isBuiltInBotPetId(input.petId)) {
@@ -2623,6 +2750,9 @@ const make = Effect.gen(function* () {
     reactToMessage,
     botReactToMessage,
     subscribeMessageReactions,
+    askOk,
+    answerOk,
+    subscribeOkCards,
     deletePet,
     ...requests,
   });

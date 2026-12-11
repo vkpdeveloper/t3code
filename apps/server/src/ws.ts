@@ -3277,6 +3277,8 @@ export const layerWsRpc = (
         [WS_METHODS.botsSubscribeMessageReactions]: (input) =>
           bots.subscribeMessageReactions(input),
         [WS_METHODS.botsReactToMessage]: (input) => bots.reactToMessage(input),
+        [WS_METHODS.botsSubscribeOkCards]: (input) => bots.subscribeOkCards(input),
+        [WS_METHODS.botsAnswerOk]: (input) => bots.answerOk(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

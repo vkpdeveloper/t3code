@@ -1,4 +1,6 @@
 import {
+  BOT_OK_DETAIL_MAX_LENGTH,
+  BOT_OK_TITLE_MAX_LENGTH,
   BUILT_IN_BOT_PET_IDS,
   BotAntiJobs,
   BotDailyRunCap,
@@ -360,6 +362,40 @@ const BotReactMessageTool = Tool.make("bot_react_message", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotAskOkTool = Tool.make("bot_ask_ok", {
+  ...common,
+  description:
+    "Ask the user to approve one action you prepared, as a card with Do it and Not now. Do it wakes you with `approved: <title>`; Not now is final for today. With `routine`, Do it makes that routine. End your turn after.",
+  parameters: Schema.Struct({
+    title: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_OK_TITLE_MAX_LENGTH)).annotate({
+      description: 'What you will do, e.g. "Merge PR #42".',
+    }),
+    detail: Schema.optional(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_OK_DETAIL_MAX_LENGTH)),
+    ),
+    link: Schema.optional(
+      TrimmedNonEmptyString.annotate({ description: "A thread link or pull request URL." }),
+    ),
+    routine: Schema.optional(
+      Schema.Struct({
+        prompt: TrimmedNonEmptyString,
+        at: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]?\d|2[0-3]):[0-5]\d$/)).annotate({
+          description: "HH:MM",
+        }),
+        weekdays: Schema.optional(
+          Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))).annotate({
+            description: "0 is Sunday. Default: every day.",
+          }),
+        ),
+      }),
+    ),
+  }),
+  success: Schema.Struct({ asked: Schema.Literal(true) }),
+})
+  .annotate(Tool.Title, "Ask for an OK")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotPetLearnMotionTool = Tool.make("bot_pet_learn_motion", {
   ...common,
   description:
@@ -432,6 +468,7 @@ export const BotToolkit = Toolkit.make(
   BotGiveSecretTool,
   BotReactTool,
   BotReactMessageTool,
+  BotAskOkTool,
   BotPetLearnMotionTool,
   BotPetCancelMotionTool,
   BotPetJobsTool,

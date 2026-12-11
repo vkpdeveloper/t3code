@@ -518,6 +518,9 @@ import {
   BotMemoryUpdateInput,
   BotMessageReactionsInput,
   BotMessageReactionsResult,
+  BotAnswerOkInput,
+  BotOkCardsInput,
+  BotOkCardsResult,
   BotMutationResult,
   BotReactToMessageInput,
   BotReaction,
@@ -772,6 +775,8 @@ export const WS_METHODS = {
   botsStartMaker: "bots.startMaker",
   botsSubscribeMessageReactions: "bots.subscribeMessageReactions",
   botsReactToMessage: "bots.reactToMessage",
+  botsSubscribeOkCards: "bots.subscribeOkCards",
+  botsAnswerOk: "bots.answerOk",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2851,6 +2856,17 @@ const WsBotsReactToMessageRpc = Rpc.make(WS_METHODS.botsReactToMessage, {
   success: BotMessageReactionsResult,
   error: botError,
 });
+const WsBotsSubscribeOkCardsRpc = Rpc.make(WS_METHODS.botsSubscribeOkCards, {
+  payload: BotOkCardsInput,
+  success: BotOkCardsResult,
+  error: botError,
+  stream: true,
+});
+const WsBotsAnswerOkRpc = Rpc.make(WS_METHODS.botsAnswerOk, {
+  payload: BotAnswerOkInput,
+  success: BotOkCardsResult,
+  error: botError,
+});
 
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
@@ -3031,6 +3047,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsStartMakerRpc,
   WsBotsSubscribeMessageReactionsRpc,
   WsBotsReactToMessageRpc,
+  WsBotsSubscribeOkCardsRpc,
+  WsBotsAnswerOkRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

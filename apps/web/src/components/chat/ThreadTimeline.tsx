@@ -14,6 +14,7 @@ import {
   resolveThreadSwitchTimeline,
   timelineHasEphemeralPreviewUrls,
 } from "../ChatView.logic";
+import { useBotOkCards } from "../bots/BotOkCard";
 import { MessagesTimeline } from "./MessagesTimeline";
 import type { BotChatTimelineOptions } from "./BotChatTimelineRows";
 
@@ -44,14 +45,15 @@ export function ThreadTimeline({
   detailLoading: boolean;
   /** Set in a bot's thread: the prompts that woke it and the runs it kept quiet stay out of view. */
   botHiddenRuns?: BotHiddenRuns;
-  /** Set in a bot's thread showing its chat; the live activity is read here. */
-  botChat?: Omit<BotChatTimelineOptions, "activity"> | undefined;
+  /** Set in a bot's thread showing its chat; the live activity and its cards are read here. */
+  botChat?: Omit<BotChatTimelineOptions, "activity" | "okCards"> | undefined;
 }) {
   const allTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
   const activity =
     botChat === undefined
       ? null
       : botChatActivity(allTurnItems, timelineProps.runningRunId ?? null);
+  const okCards = useBotOkCards(botChat === undefined ? null : threadDetailRef);
   const visibleTurnItems = visibleBotTurnItems(allTurnItems, botHiddenRuns ?? null);
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
@@ -81,7 +83,7 @@ export function ThreadTimeline({
       {...timelineProps}
       syncing={syncing}
       timelineEntries={displayedEntries}
-      {...(botChat === undefined ? {} : { botChat: { ...botChat, activity } })}
+      {...(botChat === undefined ? {} : { botChat: { ...botChat, activity, okCards } })}
     />
   );
 }

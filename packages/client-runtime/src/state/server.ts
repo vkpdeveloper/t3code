@@ -2212,6 +2212,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:message-reactions",
       tag: WS_METHODS.botsSubscribeMessageReactions,
     }),
+    botOkCards: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:ok-cards",
+      tag: WS_METHODS.botsSubscribeOkCards,
+    }),
     botMemory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:memory",
       tag: WS_METHODS.botsMemoryList,
@@ -2639,6 +2643,10 @@ export function createServerEnvironmentAtoms<R, E>(
     reactToBotMessage: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:react-to-message",
       tag: WS_METHODS.botsReactToMessage,
+    }),
+    answerBotOk: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:answer-ok",
+      tag: WS_METHODS.botsAnswerOk,
     }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",

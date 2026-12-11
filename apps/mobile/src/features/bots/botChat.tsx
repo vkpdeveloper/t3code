@@ -9,15 +9,17 @@ import {
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
+  type BotOkCard,
   type EnvironmentId,
   isCompactionCommandMessage,
   type RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
-import { useGT } from "gt-react-native";
-import { AsyncResult } from "effect/reactivity";
-import type { ReactNode } from "react";
+import { useGT, useMessages } from "gt-react-native";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -28,9 +30,12 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import type { EnvironmentBot } from "../../state/bots";
 import { useQuietThreadShell } from "../../state/entities";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { serverEnvironment } from "../../state/server";
 import { useSelectedThreadFeedTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { Button } from "../../components/ui/Button";
 import type { ThreadFeedRow } from "../threads/pending-thread-feed";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotReplyActions } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petSprites";
@@ -96,11 +101,12 @@ function chatEntry(entry: ThreadFeedRow): boolean {
 export function deriveBotChatFeed(
   feed: ReadonlyArray<ThreadFeedRow>,
   latestRun: ThreadFeedLatestRun | null,
+  /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
+  okCards: ReadonlyArray<BotOkCard> = [],
 ): ReadonlyArray<ThreadFeedRow> {
   const rows: ThreadFeedRow[] = [];
   let previousMs: number | null = null;
-  for (const entry of feed) {
-    if (!chatEntry(entry)) continue;
+  const push = (entry: ThreadFeedRow) => {
     const atMs = Date.parse(entry.createdAt);
     if (Number.isFinite(atMs)) {
       if (botChatTimeBreak(previousMs, atMs)) {
@@ -109,7 +115,22 @@ export function deriveBotChatFeed(
       previousMs = atMs;
     }
     rows.push(entry);
+  };
+  let nextCard = 0;
+  const pushCardsUntil = (createdAt: string | null) => {
+    while (nextCard < okCards.length) {
+      const card = okCards[nextCard]!;
+      if (createdAt !== null && card.createdAt > createdAt) return;
+      push({ type: "bot-ok", id: `bot-ok:${card.id}`, createdAt: card.createdAt, card });
+      nextCard += 1;
+    }
+  };
+  for (const entry of feed) {
+    if (!chatEntry(entry)) continue;
+    pushCardsUntil(entry.createdAt);
+    push(entry);
   }
+  pushCardsUntil(null);
   if (threadFeedRunIsUnsettled(latestRun)) {
     rows.push({
       type: "bot-status",
@@ -269,6 +290,134 @@ export function BotReplyBubble(props: {
         </BotReplyActions>
       )}
       {props.reactions}
+    </View>
+  );
+}
+
+const NO_CARDS: ReadonlyArray<BotOkCard> = [];
+const noCardsAtom = Atom.make(AsyncResult.success({ cards: NO_CARDS }));
+
+/** The bot thread's "needs your OK" cards, oldest first; none outside a bot's chat. */
+export function useBotOkCards(
+  environmentId: EnvironmentId,
+  threadId: ThreadId | null,
+): ReadonlyArray<BotOkCard> {
+  const result = useAtomValue(
+    threadId === null
+      ? noCardsAtom
+      : serverEnvironment.botOkCards({ environmentId, input: { threadId } }),
+  );
+  return Option.match(AsyncResult.value(result), {
+    onNone: () => NO_CARDS,
+    onSome: (value) => value.cards,
+  });
+}
+
+const shortWeekdayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+// A stored wall time names no date or zone, so it is formatted in UTC where nothing shifts it.
+function useRoutineLabel(routine: NonNullable<BotOkCard["routine"]>): string {
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const [hours, minutes] = routine.timeOfDay.split(":").map(Number);
+  const time = cachedFormatter(timeFormatters, `${locale}:utc`, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2000, 0, 1, hours ?? 9, minutes ?? 0)));
+  const weekdays = [...new Set(routine.weekdays ?? [])].sort((a, b) => a - b);
+  if (weekdays.length === 0 || weekdays.length === 7) return gt`Every day at ${{ time }}`;
+  const weekday = cachedFormatter(shortWeekdayFormatters, locale, {
+    weekday: "short",
+    timeZone: "UTC",
+  });
+  // 2024-01-07 was a Sunday.
+  const days = weekdays.map((day) => weekday.format(new Date(Date.UTC(2024, 0, 7 + day))));
+  return gt`${{ days: days.join(", ") }} at ${{ time }}`;
+}
+
+function BotOkRoutineLine(props: { readonly routine: NonNullable<BotOkCard["routine"]> }) {
+  const label = useRoutineLabel(props.routine);
+  return <Text className="mt-0.5 text-sm text-foreground-secondary">{label}</Text>;
+}
+
+/** An action the bot prepared: one tap to do it or not, then how the user answered. */
+export function BotOkCardBubble(props: {
+  readonly environmentId: EnvironmentId;
+  readonly card: BotOkCard;
+  readonly onOpenLink: (href: string) => void;
+}) {
+  const { card, environmentId } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const canAnswer = useAtomValue(serverEnvironment.answerBotOk.permissionAtom(environmentId));
+  const answerOk = useAtomCommand(serverEnvironment.answerBotOk, "bot answer ok");
+  const [answering, setAnswering] = useState(false);
+  const answer = async (approve: boolean) => {
+    setAnswering(true);
+    const result = await answerOk({
+      environmentId,
+      input: { botId: card.botId, cardId: card.id, approve },
+    });
+    setAnswering(false);
+    alertBotFailure(approve ? gt`Could not do it` : gt`Could not answer`, result, m);
+  };
+  const time =
+    card.answeredAt === null
+      ? ""
+      : cachedFormatter(timeFormatters, locale, { hour: "numeric", minute: "2-digit" }).format(
+          new Date(card.answeredAt),
+        );
+  const outcome =
+    card.status === "approved"
+      ? card.routine === undefined
+        ? gt`You approved · ${{ time }}`
+        : gt`Routine made · ${{ time }}`
+      : card.status === "declined"
+        ? gt`You said not now · ${{ time }}`
+        : null;
+  return (
+    <View className="mb-5 px-1">
+      <View className="max-w-[85%] self-start rounded-2xl border border-border bg-card px-3.5 py-3">
+        <Text className="font-medium text-foreground">{card.title}</Text>
+        {card.routine === undefined ? null : <BotOkRoutineLine routine={card.routine} />}
+        {card.detail === undefined ? null : (
+          <Text className="mt-1 text-sm text-foreground">{card.detail}</Text>
+        )}
+        {card.link === undefined ? null : (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => props.onOpenLink(card.link!)}
+            className="mt-1 self-start py-1"
+          >
+            <Text className="text-sm text-primary-text">{gt({
+              context: "verb, opens a link",
+            })`Open`}</Text>
+          </Pressable>
+        )}
+        {outcome !== null ? (
+          <Text className="mt-2 text-xs tabular-nums text-foreground-secondary">{outcome}</Text>
+        ) : canAnswer ? (
+          <View className="mt-3 flex-row flex-wrap gap-2">
+            <Button
+              label={gt`Do it`}
+              tone="primary"
+              size="compact"
+              disabled={answering}
+              onPress={() => void answer(true)}
+            />
+            <Button
+              label={gt`Not now`}
+              size="compact"
+              disabled={answering}
+              onPress={() => void answer(false)}
+            />
+          </View>
+        ) : (
+          <Text className="mt-2 text-xs text-foreground-secondary">{gt`Waiting for an OK`}</Text>
+        )}
+      </View>
     </View>
   );
 }

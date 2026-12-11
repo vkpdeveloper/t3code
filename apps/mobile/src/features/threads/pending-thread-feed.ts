@@ -1,4 +1,5 @@
 import {
+  type BotOkCard,
   type RunId,
   isCompactionCommandMessage,
   type ThreadGuestMessage,
@@ -84,13 +85,22 @@ export interface BotChatStatusFeedEntry {
   readonly runId: RunId;
 }
 
+/** A bot's chat: an action it asks the user to approve, and how they answered. */
+export interface BotOkFeedEntry {
+  readonly type: "bot-ok";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly card: BotOkCard;
+}
+
 /** A row of the thread feed's list. */
 export type ThreadFeedRow =
   | PendingThreadFeedEntry
   | GuestPendingFeedEntry
   | PendingFoldFeedEntry
   | BotChatTimeFeedEntry
-  | BotChatStatusFeedEntry;
+  | BotChatStatusFeedEntry
+  | BotOkFeedEntry;
 
 export type GroupedThreadFeedRow = ThreadFeedRow & {
   readonly userMessageGrouping: ReturnType<typeof resolveUserMessageGrouping>;

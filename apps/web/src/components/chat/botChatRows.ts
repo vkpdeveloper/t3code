@@ -1,5 +1,5 @@
 import { type BotChatActivity, botChatTimeBreak } from "@t3tools/client-runtime/bots";
-import { isCompactionCommandMessage, MessageId } from "@t3tools/contracts";
+import { type BotOkCard, isCompactionCommandMessage, MessageId } from "@t3tools/contracts";
 
 import type { TimelineEntry } from "../../session-logic";
 import type { ChatMessage } from "../../types";
@@ -98,21 +98,41 @@ export function deriveBotChatRows(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly isWorking: boolean;
   readonly activity: BotChatActivity | null;
+  /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
+  readonly okCards?: ReadonlyArray<BotOkCard>;
 }): MessagesTimelineRow[] {
   const rows: MessagesTimelineRow[] = [];
   let previousMs: number | null = null;
-  for (const entry of input.timelineEntries) {
-    const row = botChatRow(entry);
-    if (row === null) continue;
-    const atMs = Date.parse(entry.createdAt);
+  const push = (row: MessagesTimelineRow, createdAt: string) => {
+    const atMs = Date.parse(createdAt);
     if (Number.isFinite(atMs)) {
       if (botChatTimeBreak(previousMs, atMs)) {
-        rows.push({ kind: "bot-time", id: `bot-time:${row.id}`, createdAt: entry.createdAt });
+        rows.push({ kind: "bot-time", id: `bot-time:${row.id}`, createdAt });
       }
       previousMs = atMs;
     }
     rows.push(row);
+  };
+  const cards = input.okCards ?? [];
+  let nextCard = 0;
+  const pushCardsUntil = (createdAt: string | null) => {
+    while (nextCard < cards.length) {
+      const card = cards[nextCard]!;
+      if (createdAt !== null && card.createdAt > createdAt) return;
+      push(
+        { kind: "bot-ok", id: `bot-ok:${card.id}`, createdAt: card.createdAt, card },
+        card.createdAt,
+      );
+      nextCard += 1;
+    }
+  };
+  for (const entry of input.timelineEntries) {
+    const row = botChatRow(entry);
+    if (row === null) continue;
+    pushCardsUntil(entry.createdAt);
+    push(row, entry.createdAt);
   }
+  pushCardsUntil(null);
   if (input.isWorking && input.activity !== null) {
     rows.push({
       kind: "bot-status",

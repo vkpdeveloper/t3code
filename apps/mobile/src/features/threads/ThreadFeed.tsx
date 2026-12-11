@@ -317,8 +317,10 @@ import {
 import {
   BotChatStatus,
   BotChatTime,
+  BotOkCardBubble,
   BotReplyBubble,
   deriveBotChatFeed,
+  useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
 import { BotMessageReactions } from "../bots/BotMessageReactions";
@@ -2198,6 +2200,15 @@ function renderFeedEntry(
   const { markdownStyles, iconSubtleColor, userBubbleColor, m } = props;
 
   if (entry.type === "bot-time") return <BotChatTime createdAt={entry.createdAt} />;
+  if (entry.type === "bot-ok") {
+    return (
+      <BotOkCardBubble
+        environmentId={props.environmentId}
+        card={entry.card}
+        onOpenLink={(href) => props.markdownLinkHandlers.onLinkPress(href)}
+      />
+    );
+  }
   if (entry.type === "bot-status") {
     return props.botChat === undefined ? null : (
       <BotChatStatus runId={entry.runId} chat={props.botChat} />
@@ -4284,8 +4295,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     guestShare,
     m,
   );
+  const okCards = useBotOkCards(
+    props.environmentId,
+    props.botChat === undefined ? null : props.threadId,
+  );
   const presentedFeed =
-    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun);
+    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun, okCards);
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4330,7 +4345,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "guest-pending" ||
     row.type === "pending-fold" ||
     row.type === "bot-time" ||
-    row.type === "bot-status"
+    row.type === "bot-status" ||
+    row.type === "bot-ok"
       ? undefined
       : feedEntryHistoryEndOrdinal(row),
   );
@@ -5021,6 +5037,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "pending-fold" &&
         info.item.type !== "bot-time" &&
         info.item.type !== "bot-status" &&
+        info.item.type !== "bot-ok" &&
         info.item.pendingMessage === undefined
       }
     >
