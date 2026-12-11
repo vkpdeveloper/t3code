@@ -1,6 +1,7 @@
 import { useBotEnvironments } from "./bots/BotDialogs";
 import { useStartBotMaker } from "./bots/useStartBotMaker";
 import { openBotDialog, useEnvironmentBots } from "../state/bots";
+import { putBotOnDesktop } from "./bots/desktopPets/putBotOnDesktop";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1620,6 +1621,30 @@ function OpenCommandPaletteDialog(props: {
                 params: buildThreadRouteParams(scopeThreadRef(environmentId, bot.threadId)),
               });
             },
+          })),
+        },
+      ],
+    });
+  }
+  if (bots.length > 0 && window.desktopBridge?.setPetOverlay !== undefined) {
+    actionItems.push({
+      kind: "submenu",
+      value: "action:put-bot-on-desktop",
+      searchTerms: ["desktop", "pet", "bot", "overlay"],
+      title: gt`Put a bot on the desktop...`,
+      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      addonIcon: <BotIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "desktop-pet-bots",
+          label: gt`Bots`,
+          items: bots.map(({ environmentId, bot }) => ({
+            kind: "action" as const,
+            value: `desktop-pet:${environmentId}:${bot.id}`,
+            searchTerms: [bot.name],
+            title: bot.name,
+            icon: <BotIcon className={ITEM_ICON_CLASS} />,
+            run: () => putBotOnDesktop(environmentId, bot.id),
           })),
         },
       ],

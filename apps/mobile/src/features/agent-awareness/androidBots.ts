@@ -1,4 +1,5 @@
 import { botUnreadCount } from "@t3tools/client-runtime/bots";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   BOT_PET_BASE_STATES,
   BotPetId,
@@ -21,6 +22,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { refreshAssetUrl } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { botPetEnvironment, environmentBots } from "../../state/bots";
+import { serverEnvironment } from "../../state/server";
 import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { enqueueThreadOutboxMessage, threadOutboxManager } from "../../state/thread-outbox";
 import { environmentThreadShells } from "../../state/threads";
@@ -29,7 +31,9 @@ import {
   type AndroidBotReplyStatus,
   cacheAndroidBotPetStill,
   hasAndroidBotPetStill,
+  markAndroidBotMuteDone,
   markAndroidBotReplyQueued,
+  pendingAndroidBotMutes,
   publishAndroidBots,
   showAndroidBotReplyStatus,
   supportsAndroidBots,
@@ -117,7 +121,10 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
 
 // Native code shows this copy while JS is not running, so it follows the language of the last publish.
 const botCopy = () => ({
-  channelName: m(msg("Bots")),
+  channelName: m(msg("Bot updates")),
+  needsYouChannelName: m(msg("Bot needs you")),
+  open: m(msg({ context: "verb, opens a thread" })`Open`),
+  mute: m(msg({ context: "verb, turns a bot's notifications off" })`Mute`),
   you: m(msg("You")),
   reply: m(msg({ context: "verb, answers a message" })`Reply`),
   notSent: m(msg("Not sent yet")),
@@ -279,13 +286,65 @@ const queuePendingBotReplies = coalescedRun(async () => {
   }
 });
 
-/** Queues pending replies, then waits until the notification shows how each went. */
+const PendingMutes = Schema.Array(
+  Schema.Struct({ id: Schema.String, environmentId: Schema.String, threadId: Schema.String }),
+);
+const decodePendingMutes = Schema.decodeUnknownSync(Schema.fromJsonString(PendingMutes));
+
+/** The bot whose thread this is, once the list has loaded after a cold start. */
+function botForThread(environmentId: EnvironmentId, threadId: ThreadId) {
+  const find = () =>
+    appAtomRegistry
+      .get(environmentBots.environmentBotsAtom)
+      .find((entry) => entry.environmentId === environmentId && entry.bot.threadId === threadId)
+      ?.bot;
+  return new Promise<ReturnType<typeof find>>((resolve) => {
+    const found = find();
+    if (found !== undefined) return resolve(found);
+    const timer = setTimeout(() => {
+      stop();
+      resolve(undefined);
+    }, REPLY_WAIT_MS);
+    const stop = appAtomRegistry.subscribe(environmentBots.environmentBotsAtom, () => {
+      const bot = find();
+      if (bot === undefined) return;
+      clearTimeout(timer);
+      stop();
+      resolve(bot);
+    });
+  });
+}
+
+/** Tells the server about bots muted from a notification; one it cannot reach waits for next time. */
+const sendPendingBotMutes = coalescedRun(async () => {
+  let mutes: typeof PendingMutes.Type;
+  try {
+    mutes = decodePendingMutes(pendingAndroidBotMutes());
+  } catch (error) {
+    console.warn("[bots] could not read notification mutes", error);
+    return;
+  }
+  for (const mute of mutes) {
+    const environmentId = EnvironmentId.make(mute.environmentId);
+    const bot = await botForThread(environmentId, ThreadId.make(mute.threadId));
+    if (bot === undefined) continue;
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.updateBot,
+      { environmentId, input: { botId: bot.id, muted: true } },
+      { label: "bot notification mute", reportFailure: false, reportDefect: false },
+    );
+    if (result._tag === "Success") markAndroidBotMuteDone(mute.id);
+  }
+});
+
+/** Queues pending replies and mutes, then waits until the notification shows how each went. */
 async function sendPendingBotReplies(): Promise<void> {
-  await queuePendingBotReplies();
+  await Promise.all([queuePendingBotReplies(), sendPendingBotMutes()]);
   await Promise.all(watchedReplies);
 }
 
-// The native reply action starts this task, launching JS without a screen if the app was killed.
+// The native reply and mute actions start this task, launching JS without a screen if the app was killed.
 // App startup has already connected to every saved environment by the time it runs.
 if (supportsAndroidBots()) {
   AppRegistry.registerHeadlessTask("T3BotReply", () => () => sendPendingBotReplies());

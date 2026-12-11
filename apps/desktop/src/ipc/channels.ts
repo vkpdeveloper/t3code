@@ -1,6 +1,20 @@
 export const PICK_FOLDER_CHANNEL = "desktop:pick-folder";
 export const TO_LOCAL_BACKEND_PATH_CHANNEL = "desktop:to-local-backend-path";
 export const SET_NOTIFICATION_BADGE_CHANNEL = "desktop:set-notification-badge";
+export const SHOW_DESKTOP_NOTIFICATION_CHANNEL = "desktop:show-notification";
+export const CLOSE_DESKTOP_NOTIFICATION_CHANNEL = "desktop:close-notification";
+export const DESKTOP_NOTIFICATION_ACTION_CHANNEL = "desktop:notification-action";
+export const SET_PET_OVERLAY_CHANNEL = "desktop:set-pet-overlay";
+export const PET_OVERLAY_ACTION_CHANNEL = "desktop:pet-overlay-action";
+// The overlay window's own channels; only that window may use them.
+export const PET_OVERLAY_SNAPSHOT_CHANNEL = "pet-overlay:snapshot";
+export const PET_OVERLAY_ACT_CHANNEL = "pet-overlay:act";
+export const PET_OVERLAY_INTERACTIVE_CHANNEL = "pet-overlay:interactive";
+export const PET_OVERLAY_HIT_RECTS_CHANNEL = "pet-overlay:hit-rects";
+export const PET_OVERLAY_MENU_CHANNEL = "pet-overlay:menu";
+export const PET_OVERLAY_RESTORE_CHANNEL = "pet-overlay:restore";
+export const PET_OVERLAY_DRAG_CHANNEL = "pet-overlay:drag";
+export const PET_OVERLAY_ROAM_CHANNEL = "pet-overlay:roam";
 export const PICK_PROJECT_FAVICON_CHANNEL = "desktop:pick-project-favicon";
 export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
 export const SET_THEME_CHANNEL = "desktop:set-theme";

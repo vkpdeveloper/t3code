@@ -2,7 +2,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
-  BOT_PET_BASE_STATES,
+  BUILT_IN_BOT_PET_SHEET_STATES,
   BOT_PET_CELL_SIZE,
   BOT_PET_COLUMNS,
   BOT_PET_FRAME_MS,
@@ -82,7 +82,7 @@ const oldSheetUnit = (
   const ratios = [...drawn]
     .filter(([state]) => !drawn.has("idle") || state === "idle")
     .map(([state, frames]) => {
-      const before = old[BOT_PET_BASE_STATES.indexOf(state)]!;
+      const before = old[BUILT_IN_BOT_PET_SHEET_STATES.indexOf(state)]!;
       return bodySize(before[0]!) / (bodySize(frames[0]!) / frames[0]!.width);
     })
     .toSorted((left, right) => left - right);
@@ -106,9 +106,9 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
   for (const petId of BUILT_IN_BOT_PET_IDS) {
     const sheetPath = path.join(input.sheets, `${petId}.png`);
     const sheet = yield* decodePng(yield* fileSystem.readFile(sheetPath));
-    const old = yield* sheetStates(sheet, BOT_PET_BASE_STATES.length);
+    const old = yield* sheetStates(sheet, BUILT_IN_BOT_PET_SHEET_STATES.length);
     const drawn = new Map<BotPetBaseState, ReadonlyArray<RgbaImage>>();
-    for (const state of BOT_PET_BASE_STATES) {
+    for (const state of BUILT_IN_BOT_PET_SHEET_STATES) {
       if (Option.isNone(input.art)) break;
       const file = path.join(input.art.value, petId, `${state}.png`);
       if (!(yield* fileSystem.exists(file))) continue;
@@ -125,7 +125,7 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
 
     const unit = oldSheetUnit(old, drawn, oldCell);
     const states = layoutStates(
-      BOT_PET_BASE_STATES.map((state, index) => {
+      BUILT_IN_BOT_PET_SHEET_STATES.map((state, index) => {
         const frames = drawn.get(state);
         return frames === undefined
           ? { frames: old[index]!, unit }
@@ -141,7 +141,7 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
 
     if (drawn.size === 0) continue;
     yield* fileSystem.makeDirectory(input.review, { recursive: true });
-    const changed = BOT_PET_BASE_STATES.flatMap((state, index) =>
+    const changed = BUILT_IN_BOT_PET_SHEET_STATES.flatMap((state, index) =>
       drawn.has(state) ? [{ state, before: old[index]!, after: states[index]! }] : [],
     );
     yield* fileSystem.writeFile(
@@ -173,9 +173,9 @@ const reportStateSizes = Effect.fn("reportStateSizes")(function* (
   const idle = bodySize(states[0]![0]!);
   const ratios = states.map((frames) => bodySize(frames[0]!) / idle);
   yield* Console.log(
-    `${petId} size against idle: ${BOT_PET_BASE_STATES.map((state, index) => `${state} ${percent(ratios[index]!)}`).join(", ")}`,
+    `${petId} size against idle: ${BUILT_IN_BOT_PET_SHEET_STATES.map((state, index) => `${state} ${percent(ratios[index]!)}`).join(", ")}`,
   );
-  for (const [index, state] of BOT_PET_BASE_STATES.entries()) {
+  for (const [index, state] of BUILT_IN_BOT_PET_SHEET_STATES.entries()) {
     // A wheel or a swim changes the drawn area by design.
     if (botPetStateLoop(petId, state) === "cycle") continue;
     if (Math.abs(ratios[index]! - 1) > STATE_SIZE_SPREAD) {

@@ -7,6 +7,7 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   type BotPetId,
+  type BotVoice,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -33,6 +34,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { scheduledTaskDefaultModel } from "../settings/scheduledTaskDraft";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { BotVoiceField } from "./BotVoiceField";
 import {
   BotMachineRow,
   BotModelRow,
@@ -43,7 +45,7 @@ import {
 } from "./BotFormFields";
 import { justCreatedBotKeyAtom, useBotEnvironments, type BotEnvironment } from "./botPresence";
 import { useOpenBotThread } from "./botRoutes";
-import { useBotPet } from "./petSprites";
+import { useBotPet, usePickStartedPet } from "./petSprites";
 
 const STEPS = ["pet", "about", "where"] as const;
 type Step = (typeof STEPS)[number];
@@ -126,10 +128,12 @@ function BotCreateFlow(props: {
   const config = useEnvironmentServerConfig(environmentId);
   const petIds = useBotPetIds(environmentId);
   const [pet, setPet] = useState<BotPetId | null>(null);
+  usePickStartedPet(environmentId, setPet);
   const [name, setName] = useState("");
   const [instructions, setInstructions] = useState("");
   const [antiJobs, setAntiJobs] = useState("");
   const [antiJobsOpen, setAntiJobsOpen] = useState(false);
+  const [voice, setVoice] = useState<BotVoice | null>(null);
   const [saving, setSaving] = useState(false);
   const { value: model, reset: resetModel } = useBotModelDraft(
     MODEL_DRAFT_KEY,
@@ -169,6 +173,7 @@ function BotCreateFlow(props: {
         instructions: instructions.trim(),
         antiJobs: antiJobs.trim(),
         modelSelection: model,
+        ...(voice === null ? {} : { voice }),
       },
     });
     setSaving(false);
@@ -271,9 +276,10 @@ function BotCreateFlow(props: {
               value={instructions}
               onChange={setInstructions}
               maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-              placeholder={gt`Its one job, and how it talks`}
+              placeholder={gt`Its one job`}
               multiline
             />
+            <BotVoiceField value={voice} onChange={setVoice} borderTop />
           </ListSection>
           {instructions === "" ? (
             <View className="flex-row flex-wrap gap-2">

@@ -1,3 +1,4 @@
+import { botPetDrawFailureMessage, botPetJobMotions } from "@t3tools/client-runtime/botPetJobs";
 import type { BotPetJob, EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 
@@ -30,7 +31,57 @@ export function PetJobMachine({
   );
 }
 
-/** A determinate bar and a line of text; no looping animation. */
+/**
+ * One segment per image: drawn ones filled, the one drawing half filled, so the bar moves as soon
+ * as drawing starts. Never animates.
+ */
+export function PetDrawingBar({
+  job,
+  className,
+}: {
+  readonly job: BotPetJob;
+  readonly className?: string;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const segments = botPetJobMotions(job, m) ?? [
+    {
+      state: job.label,
+      status:
+        job.status === "ready" || job.status === "processing"
+          ? "drawn"
+          : job.status === "generating"
+            ? "drawing"
+            : "waiting",
+    },
+  ];
+  return (
+    <div
+      role="progressbar"
+      aria-label={gt`Motions drawn`}
+      aria-valuemin={0}
+      aria-valuemax={segments.length}
+      aria-valuenow={segments.filter((segment) => segment.status === "drawn").length}
+      className={cn("flex h-1.5 gap-0.5", className)}
+    >
+      {segments.map((segment) => (
+        <span
+          key={segment.state}
+          className={cn(
+            "flex-1 rounded-full",
+            segment.status === "drawn"
+              ? "bg-primary"
+              : segment.status === "drawing"
+                ? "bg-primary/45"
+                : "bg-foreground/10",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The bar and a line of text; no looping animation. */
 export function PetJobProgress({
   environmentId,
   job,
@@ -39,32 +90,16 @@ export function PetJobProgress({
   readonly job: BotPetJob;
 }) {
   const m = useMessages();
-  const fraction =
-    job.status === "ready"
-      ? 1
-      : job.progress.total === 0
-        ? 0
-        : job.progress.done / job.progress.total;
   return (
     <div className="flex flex-col gap-2">
-      {job.status === "failed" ? null : (
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={job.progress.total}
-          aria-valuenow={job.progress.done}
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
-        >
-          <div className="h-full rounded-full bg-primary" style={{ width: `${fraction * 100}%` }} />
-        </div>
-      )}
+      {job.status === "failed" ? null : <PetDrawingBar job={job} />}
       <p
         role={job.status === "failed" ? "alert" : "status"}
         className={
           job.status === "failed" ? "text-sm text-destructive" : "text-sm text-muted-foreground"
         }
       >
-        {m(petJobProgressMessage(job))}
+        {botPetDrawFailureMessage(job, m) ?? m(petJobProgressMessage(job))}
       </p>
       <PetJobMachine environmentId={environmentId} job={job} className="text-xs" />
     </div>

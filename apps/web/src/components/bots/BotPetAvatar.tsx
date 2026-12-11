@@ -33,12 +33,15 @@ export function BotPetAvatar({
   state,
   size,
   animate = false,
+  hold = false,
   className,
 }: {
   readonly pet: BotPet;
   readonly state: string;
   readonly size: number;
   readonly animate?: boolean;
+  /** Holds a still frame even in a busy state, for a surface that plays motions only briefly. */
+  readonly hold?: boolean;
   readonly className?: string;
 }) {
   const frame = petStateFrame(pet, state);
@@ -49,7 +52,7 @@ export function BotPetAvatar({
   // Whole pixels for the drawn frame and its offset keep every frame edge on a pixel boundary,
   // so the browser's smoothing never reaches into the neighbouring frame.
   const cell = Math.round(size * pet.fit.cell);
-  const moving = animate || BOT_PET_MOVING_STATES.has(state);
+  const moving = animate || (!hold && BOT_PET_MOVING_STATES.has(state));
   const rows = Math.ceil(frame.sheet.states.length / 2);
   const style = {
     left: Math.round(pet.fit.left * size),

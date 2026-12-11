@@ -1,14 +1,20 @@
 import {
   BOT_DAILY_RUN_CAP_MAX,
-  BOT_PET_BASE_STATES,
   BUILT_IN_BOT_PET_IDS,
+  BUILT_IN_BOT_PET_SHEET_STATES,
+  botPetMotionMoods,
+  botPetStateIdFromMotion,
+  learnedBotPetStates,
   isBuiltInBotPetId,
+  isOrchestrationV2WorkActive,
   type Bot,
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type BotArtifactEntry,
   type BotPetBaseState,
+  type BotPetMood,
+  type BotPetSpecies,
   type BotPetListResult,
   type BotPetOverlay,
   type BotSession,
@@ -252,19 +258,172 @@ export function botLastActiveAtMs(
   return threadActiveAt == null ? botMs : Math.max(botMs, Date.parse(threadActiveAt));
 }
 
+// A bot that has worked this long is tired.
+const BOT_TIRED_AFTER_MS = 2 * 60 * 60 * 1_000;
+const MINUTE_MS = 60_000;
+
+/** How long a flourish plays at the start of its minute before the pet goes back to its state. */
+export const BOT_AMBIENT_MOTION_MS = 2_500;
+
+// The states a pet breaks into a flourish from, and its chance in any one minute.
+const BOT_AMBIENT_CHANCE: Readonly<Partial<Record<string, number>>> = {
+  thinking: 1 / 4,
+  working: 1 / 4,
+  searching: 1 / 4,
+  idle: 1 / 10,
+};
+
 /**
- * Everything a bot's avatar and status line show, from the bot and its thread's shell. A
- * `bot_react` reaction plays over the status-driven state until the server clears it.
+ * A number in [0, 1) from the bot, the minute and what it is for, the same on every surface, so
+ * the sidebar, the header and the desktop pet pick the same flourish without talking.
+ */
+function botAmbientRoll(botId: string, slot: number, salt: string): number {
+  let hash = 0x811c9dc5;
+  for (const char of `${botId}:${slot}:${salt}`) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  }
+  // FNV-1a spreads poorly over near-identical keys; this finalizer mixes every bit.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32;
+}
+
+interface BotAmbientInput {
+  readonly botId: string;
+  /** The status-driven pet state. */
+  readonly status: string;
+  /** Epoch ms in the minute being played. */
+  readonly nowMs: number;
+  /** The viewer's local hour, 0 to 23. */
+  readonly localHour: number;
+  /** When its run or its earliest still-running watched session started; null when none runs. */
+  readonly workingSinceMs: number | null;
+  /** Its turn is waiting on sessions or subagents. */
+  readonly waitingOnOthers: boolean;
+  readonly learned: ReadonlyArray<string>;
+  readonly moods?: Readonly<Record<string, ReadonlyArray<BotPetMood>>> | undefined;
+}
+
+const workedHours = (input: Pick<BotAmbientInput, "workingSinceMs" | "nowMs">) =>
+  input.workingSinceMs !== null && input.nowMs - input.workingSinceMs >= BOT_TIRED_AFTER_MS;
+
+function botAmbientMoodWeights(
+  input: BotAmbientInput,
+): ReadonlyArray<readonly [BotPetMood, number]> {
+  if (input.status === "idle") {
+    return input.localHour >= 22 || input.localHour < 6
+      ? [
+          ["tired", 3],
+          ["bored", 1],
+        ]
+      : [
+          ["playful", 2],
+          ["bored", 2],
+          ["happy", 1],
+        ];
+  }
+  if (input.waitingOnOthers) {
+    return [
+      ["waiting", 3],
+      ["bored", 2],
+    ];
+  }
+  if (workedHours(input)) {
+    return [
+      ["tired", 4],
+      ["bored", 1],
+    ];
+  }
+  return [
+    ["playful", 2],
+    ["bored", 2],
+    ["waiting", 1],
+  ];
+}
+
+/**
+ * A learned motion that feels like `mood`, picked by `roll`. Without one, a base state stands in:
+ * tired sleeps, waiting thinks, a busy pet searches and a resting one plays its idle frames.
+ */
+function botPetMoodMotion(
+  input: Pick<BotAmbientInput, "status" | "learned" | "moods">,
+  mood: BotPetMood,
+  roll: number,
+): string {
+  const matching = input.learned.filter((stateId) =>
+    botPetMotionMoods(stateId, input.moods).includes(mood),
+  );
+  const picked = matching[Math.floor(roll * matching.length)];
+  if (picked !== undefined) return picked;
+  if (mood === "tired") return "sleeping";
+  if (mood === "waiting") return "thinking";
+  return input.status === "idle" ? "idle" : "searching";
+}
+
+/**
+ * The flourish a pet plays this minute, if any, with no model involved: a pure pick from the bot
+ * and the minute. Busy pets flourish one minute in four, resting ones one in ten, never two
+ * minutes running; anything else (talking, happy, asleep, needs you, oops) holds its state.
+ */
+export function botAmbientMotion(input: BotAmbientInput): string | null {
+  const chance = BOT_AMBIENT_CHANCE[input.status];
+  if (chance === undefined) return null;
+  const slot = Math.floor(input.nowMs / MINUTE_MS);
+  if (botAmbientRoll(input.botId, slot, "play") >= chance) return null;
+  if (botAmbientRoll(input.botId, slot - 1, "play") < chance) return null;
+  const weights = botAmbientMoodWeights(input);
+  const total = weights.reduce((sum, [, weight]) => sum + weight, 0);
+  let left = botAmbientRoll(input.botId, slot, "mood") * total;
+  const mood = weights.find(([, weight]) => (left -= weight) < 0)?.[0] ?? weights[0]![0];
+  return botPetMoodMotion(input, mood, botAmbientRoll(input.botId, slot, "motion"));
+}
+
+// States nothing plays over: the user is needed, something broke, or the bot is replying.
+const BOT_PET_UNINTERRUPTED_STATES: ReadonlySet<string> = new Set<BotPetBaseState>([
+  "needs-you",
+  "oops",
+  "talking",
+]);
+
+/**
+ * When a bot started working: its own active run, or the earliest still-running session it
+ * watches. Null when none of `shells` runs.
+ */
+export function botWorkingSinceMs(
+  shells: ReadonlyArray<Pick<EnvironmentThreadShell, "runtime"> | null>,
+): number | null {
+  let earliest: number | null = null;
+  for (const shell of shells) {
+    const startedAt = shell?.runtime?.activityStartedAt;
+    if (shell?.runtime?.activeRunId == null || startedAt == null) continue;
+    const ms = Date.parse(startedAt);
+    if (!Number.isNaN(ms) && (earliest === null || ms < earliest)) earliest = ms;
+  }
+  return earliest;
+}
+
+/**
+ * Everything a bot's avatar and status line show, from the bot and its thread's shell. On top of
+ * the status-driven state, top wins: needs-you, oops and talking; a `bot_react` reaction; a tired
+ * motion when the user checks in after hours of work; then this minute's `flourish`, which the
+ * caller plays for `BOT_AMBIENT_MOTION_MS`.
  */
 export function resolveBotPresence(input: {
-  readonly bot: Pick<Bot, "recentRuns" | "paused" | "updatedAt">;
+  readonly bot: Pick<Bot, "id" | "recentRuns" | "paused" | "updatedAt">;
   readonly shell: BotPresenceShell | null;
   readonly lastVisitedAt: string | null | undefined;
   readonly reaction: string | null;
   readonly replying: boolean;
   readonly live?: BotLiveActivity | null;
+  /** The user is checking in: hovering the pet, or opening a bot just made. */
   readonly greeting?: boolean;
   readonly nowMs: number;
+  /** A session it started waits on the user. */
+  readonly sessionsNeedYou?: boolean;
+  readonly workingSinceMs?: number | null;
+  readonly pet?: Pick<BotAmbientInput, "learned" | "moods">;
+  /** Whether a flourish may play: the app is in view and nobody hovers the pet. */
+  readonly ambient?: boolean;
 }) {
   const { bot, shell } = input;
   // Without its shell there is no visit to count from; show nothing rather than every reply.
@@ -276,12 +435,13 @@ export function resolveBotPresence(input: {
           lastVisitedAt: input.lastVisitedAt,
           latestRun: shell.latestRun,
         });
-  const status: ThreadListStatus =
-    shell === null
+  const threadStatus: ThreadListStatus = input.sessionsNeedYou
+    ? "approval"
+    : shell === null
       ? "ready"
       : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
-  const state = resolveBotPetState({
-    status,
+  const status = resolveBotPetState({
+    status: threadStatus,
     paused: bot.paused,
     unreadCount,
     hovered: input.greeting === true,
@@ -289,7 +449,35 @@ export function resolveBotPresence(input: {
     lastActiveAtMs: botLastActiveAtMs(bot, shell),
     nowMs: input.nowMs,
   });
-  return { state: input.reaction ?? state, reacting: input.reaction !== null, unreadCount };
+  const presence = (state: string, reacting: boolean, flourish: string | null = null) => ({
+    state,
+    status,
+    reacting,
+    flourish,
+    unreadCount,
+  });
+  if (BOT_PET_UNINTERRUPTED_STATES.has(status)) return presence(status, false);
+  if (input.reaction !== null) return presence(input.reaction, true);
+  const ambient = {
+    botId: bot.id,
+    status,
+    nowMs: input.nowMs,
+    // The viewer's own night, which Effect's DateTime only reaches through a zone service.
+    // @effect-diagnostics-next-line globalDate:off
+    localHour: new Date(input.nowMs).getHours(),
+    workingSinceMs: input.workingSinceMs ?? null,
+    waitingOnOthers: threadStatus === "waiting",
+    learned: input.pet?.learned ?? [],
+    moods: input.pet?.moods,
+  };
+  if (input.greeting === true && workedHours(ambient)) {
+    const slot = Math.floor(input.nowMs / MINUTE_MS);
+    return presence(
+      botPetMoodMotion(ambient, "tired", botAmbientRoll(bot.id, slot, "tired")),
+      true,
+    );
+  }
+  return presence(status, false, input.ambient === true ? botAmbientMotion(ambient) : null);
 }
 
 /** What a bot's one status line says, for the client to put in its own words. */
@@ -432,7 +620,7 @@ export function resolveBotPetSheets(
       kind: "custom",
       pet: custom,
       states: custom.states,
-      learned: custom.states.slice(BOT_PET_BASE_STATES.length),
+      learned: learnedBotPetStates(custom.states),
     };
   }
   const builtIn = isBuiltInBotPetId(petId) ? petId : BUILT_IN_BOT_PET_IDS[0];
@@ -441,7 +629,220 @@ export function resolveBotPetSheets(
     kind: "built-in",
     builtIn,
     overlay,
-    states: BOT_PET_BASE_STATES,
+    states: BUILT_IN_BOT_PET_SHEET_STATES,
     learned: overlay?.states ?? [],
   };
+}
+
+// Sent to the drawing model as written, so they stay English like the motions users type.
+const BOT_PET_STARTER_MOTIONS: Readonly<Record<BotPetSpecies, ReadonlyArray<string>>> = {
+  cat: ["stretching", "grooming", "eating", "zoomies"],
+  dog: ["tail wag", "yawning", "fetching", "rolling over"],
+  rabbit: ["binky", "nose twitch", "flopping"],
+  "guinea-pig": ["popcorning", "munching hay"],
+  hamster: ["stuffing cheeks", "yawning"],
+  mouse: ["nibbling", "whisker clean"],
+  parrot: ["head bob", "preening", "wing stretch"],
+  goldfish: ["bubble blowing", "loop the loop"],
+  other: [],
+};
+
+/** Motions to suggest teaching a pet, for its species, leaving out ones it already learned. */
+export function botPetStarterMotions(
+  list: Pick<BotPetListResult, "custom" | "overlays"> | null,
+  petId: string,
+): ReadonlyArray<string> {
+  const sheets = resolveBotPetSheets(list, petId);
+  const species = sheets.kind === "custom" ? sheets.pet.species : sheets.builtIn;
+  return BOT_PET_STARTER_MOTIONS[species].filter(
+    (motion) => !sheets.learned.includes(botPetStateIdFromMotion(motion, [])),
+  );
+}
+
+/**
+ * The one line a bot's chat shows while the bot works, in place of its work log: what it is doing
+ * in a word. `waiting` names the subagent or session it waits on when it can: by its title, or by
+ * the thread the client looks up.
+ */
+export type BotChatActivity =
+  | { readonly kind: "exploring" | "building" | "running" | "browsing" | "thinking" }
+  | {
+      readonly kind: "waiting";
+      readonly name: string | null;
+      readonly threadId: string | null;
+    };
+
+// One object per kind, so a caller's memoized props hold while the bot keeps doing the same thing.
+const BOT_CHAT_ACTIVITY = {
+  exploring: { kind: "exploring" },
+  building: { kind: "building" },
+  running: { kind: "running" },
+  browsing: { kind: "browsing" },
+  thinking: { kind: "thinking" },
+} as const satisfies Record<string, BotChatActivity>;
+
+type BotChatActivityItem = Pick<
+  OrchestrationV2TurnItem,
+  "type" | "runId" | "status" | "title" | "toolSurface"
+> & {
+  readonly streaming?: boolean;
+  readonly text?: string;
+  readonly input?: unknown;
+  readonly toolName?: string | null;
+  readonly childThreadId?: string | null;
+};
+
+// Programs that only look around; a command made of nothing else is exploring, not running.
+const BOT_CHAT_LOOKING_COMMANDS = new Set([
+  "cat",
+  "cd",
+  "echo",
+  "fd",
+  "file",
+  "find",
+  "grep",
+  "head",
+  "jq",
+  "less",
+  "ls",
+  "pwd",
+  "rg",
+  "sed",
+  "stat",
+  "tail",
+  "tree",
+  "wc",
+]);
+const BOT_CHAT_LOOKING_GIT = new Set(["blame", "diff", "log", "ls-files", "show", "status"]);
+
+function commandOnlyLooks(command: string): boolean {
+  // `bash -lc '...'` and the like wrap the command that matters.
+  const wrapped = /^\s*(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1\s*$/u.exec(command);
+  const body = wrapped?.[2] ?? command;
+  const segments = body.split(/&&|\|\||[;|\n]/u);
+  return segments.every((segment) => {
+    const words = segment.trim().split(/\s+/u);
+    const program = words[0]?.split("/").at(-1) ?? "";
+    if (program === "") return true;
+    if (program === "git") return BOT_CHAT_LOOKING_GIT.has(words[1] ?? "");
+    return BOT_CHAT_LOOKING_COMMANDS.has(program);
+  });
+}
+
+// A tool's own name, without an MCP server prefix such as `mcp__t3-code__`.
+const toolBaseName = (toolName: string) =>
+  (toolName.split("__").at(-1) ?? toolName).toLowerCase().replace(/[\s-]/gu, "_");
+
+function dynamicToolActivity(toolName: string | null | undefined, input: unknown): BotChatActivity {
+  const name = toolBaseName(toolName ?? "");
+  if (/browser|preview_|playwright|web_?fetch|web_?search|computer/u.test(name)) {
+    return BOT_CHAT_ACTIVITY.browsing;
+  }
+  if (/(^|_)wait($|_)/u.test(name)) {
+    const threadId =
+      typeof input === "object" && input !== null && "threadId" in input ? input.threadId : null;
+    return {
+      kind: "waiting",
+      name: null,
+      threadId: typeof threadId === "string" ? threadId : null,
+    };
+  }
+  if (/^(read|read_?file|grep|glob|ls|list|search|find)|_(read|search|list)($|_)/u.test(name)) {
+    return BOT_CHAT_ACTIVITY.exploring;
+  }
+  if (/^(edit|multi_?edit|write|notebook_?edit|apply_?patch)$|_(write|edit)($|_)/u.test(name)) {
+    return BOT_CHAT_ACTIVITY.building;
+  }
+  if (/^(bash|shell|terminal|exec|execute|run)/u.test(name)) return BOT_CHAT_ACTIVITY.running;
+  return BOT_CHAT_ACTIVITY.thinking;
+}
+
+export function sameBotChatActivity(
+  left: BotChatActivity | null,
+  right: BotChatActivity | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  if (left.kind === "waiting" || right.kind === "waiting") {
+    return (
+      left.kind === "waiting" &&
+      right.kind === "waiting" &&
+      left.name === right.name &&
+      left.threadId === right.threadId
+    );
+  }
+  return left.kind === right.kind;
+}
+
+/**
+ * What a bot's chat says it is doing, from the newest item of its running run. Null when no run
+ * is active, or while the run's reply streams into its own bubble. Never reads thinking text or
+ * tool output: only what kind of step runs now.
+ */
+export function botChatActivity(
+  items: ReadonlyArray<{ readonly item: BotChatActivityItem }>,
+  activeRunId: RunId | null,
+): BotChatActivity | null {
+  if (activeRunId === null) return null;
+  let latest: BotChatActivityItem | undefined;
+  let liveSubagent: BotChatActivityItem | undefined;
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const { item } = items[index]!;
+    if (item.runId !== activeRunId) {
+      // A run's items sit together; once they are behind, nothing older is this run's.
+      if (latest !== undefined) break;
+      continue;
+    }
+    // Notices and the user's own words say nothing about what the bot does.
+    if (item.type === "user_message" || item.type === "notification") continue;
+    latest ??= item;
+    if (
+      liveSubagent === undefined &&
+      item.type === "subagent" &&
+      isOrchestrationV2WorkActive(item.status)
+    ) {
+      liveSubagent = item;
+    }
+    if (latest !== undefined && liveSubagent !== undefined) break;
+  }
+  if (latest === undefined) return BOT_CHAT_ACTIVITY.thinking;
+  if (latest.type === "assistant_message" && latest.streaming === true) {
+    return (latest.text ?? "").trim() === "" ? BOT_CHAT_ACTIVITY.thinking : null;
+  }
+  const working = isOrchestrationV2WorkActive(latest.status);
+  // Once its own step is done, a run that still has a subagent out is waiting on it.
+  if (liveSubagent !== undefined && (!working || latest === liveSubagent)) {
+    return {
+      kind: "waiting",
+      name: liveSubagent.title?.trim() || null,
+      threadId: liveSubagent.childThreadId ?? null,
+    };
+  }
+  if (latest.type === "web_search" || latest.toolSurface === "browser")
+    return BOT_CHAT_ACTIVITY.browsing;
+  switch (latest.type) {
+    case "file_search":
+      return BOT_CHAT_ACTIVITY.exploring;
+    case "file_change":
+      return BOT_CHAT_ACTIVITY.building;
+    case "command_execution":
+      return typeof latest.input === "string" && commandOnlyLooks(latest.input)
+        ? BOT_CHAT_ACTIVITY.exploring
+        : BOT_CHAT_ACTIVITY.running;
+    case "dynamic_tool":
+      return dynamicToolActivity(latest.toolName, latest.input);
+    default:
+      return BOT_CHAT_ACTIVITY.thinking;
+  }
+}
+
+/** Messages this far apart in a bot's chat get a time between them, as in a messaging app. */
+export const BOT_CHAT_TIME_GAP_MS = 60 * 60 * 1_000;
+
+/** Whether a time goes above a message sent at `atMs`, after one sent at `previousMs`. */
+export function botChatTimeBreak(previousMs: number | null, atMs: number): boolean {
+  if (previousMs === null) return true;
+  if (atMs - previousMs >= BOT_CHAT_TIME_GAP_MS) return true;
+  // The viewer's own days, which Effect's DateTime only reaches through a zone service.
+  // @effect-diagnostics-next-line globalDate:off
+  return new Date(previousMs).toDateString() !== new Date(atMs).toDateString();
 }

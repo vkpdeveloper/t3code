@@ -1,4 +1,8 @@
-import { type BotHiddenRuns, visibleBotTurnItems } from "@t3tools/client-runtime/bots";
+import {
+  botChatActivity,
+  type BotHiddenRuns,
+  visibleBotTurnItems,
+} from "@t3tools/client-runtime/bots";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { type ComponentProps, useLayoutEffect } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
@@ -11,6 +15,7 @@ import {
   timelineHasEphemeralPreviewUrls,
 } from "../ChatView.logic";
 import { MessagesTimeline } from "./MessagesTimeline";
+import type { BotChatTimelineOptions } from "./BotChatTimelineRows";
 
 /**
  * The timeline with the streamed text. ChatView reads the thread through its quiet
@@ -26,8 +31,9 @@ export function ThreadTimeline({
   syncing,
   detailLoading,
   botHiddenRuns,
+  botChat,
   ...timelineProps
-}: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries"> & {
+}: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries" | "botChat"> & {
   /** Null until the thread's detail may load; see resolveThreadDetailRef. */
   threadDetailRef: ScopedThreadRef | null;
   entriesInput: Omit<TimelineEntriesInput, "visibleTurnItems">;
@@ -38,8 +44,14 @@ export function ThreadTimeline({
   detailLoading: boolean;
   /** Set in a bot's thread: the prompts that woke it and the runs it kept quiet stay out of view. */
   botHiddenRuns?: BotHiddenRuns;
+  /** Set in a bot's thread showing its chat; the live activity is read here. */
+  botChat?: Omit<BotChatTimelineOptions, "activity"> | undefined;
 }) {
   const allTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
+  const activity =
+    botChat === undefined
+      ? null
+      : botChatActivity(allTurnItems, timelineProps.runningRunId ?? null);
   const visibleTurnItems = visibleBotTurnItems(allTurnItems, botHiddenRuns ?? null);
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
@@ -65,6 +77,11 @@ export function ThreadTimeline({
     rememberReadyThreadTimeline({ threadKey: activeThreadKey, entries });
   }, [activeThreadKey, detailLoading, entries]);
   return (
-    <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
+    <MessagesTimeline
+      {...timelineProps}
+      syncing={syncing}
+      timelineEntries={displayedEntries}
+      {...(botChat === undefined ? {} : { botChat: { ...botChat, activity } })}
+    />
   );
 }

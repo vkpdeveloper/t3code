@@ -1,12 +1,12 @@
 import {
+  BOT_AMBIENT_MOTION_MS,
   type BotLiveActivity,
-  botLastActiveAtMs,
-  botUnreadCount,
-  resolveBotPetState,
+  resolveBotPresence,
 } from "@t3tools/client-runtime/bots";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
+import { useDeadlinePassed } from "../../hooks/useDeadline";
+import { useDocumentVisible } from "../../hooks/useDocumentVisible";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useQuietThreadShell } from "../../state/entities";
 import {
@@ -14,14 +14,17 @@ import {
   useBotReaction,
   useBotReplying,
   useBotSessionsNeedYou,
+  useBotWorkingSinceMs,
 } from "../../state/bots";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { useBotPet } from "./petRegistry";
 
 /**
- * What a bot's avatar shows and its new-message count, from its thread's shell. A `bot_react`
- * reaction plays over the status-driven state until the server clears it.
+ * What a bot's avatar shows and its new-message count, from its thread's shell. `state` is what
+ * to draw, `status` what the bot is doing; `reacting` asks the avatar to move for a reaction, a
+ * tired check-in or this minute's flourish. `flourish` is true while a flourish plays, so a
+ * surface with motions of its own (the desktop pet's walks) can skip it.
  */
 export function useBotPresence(
   entry: EnvironmentBot,
@@ -32,41 +35,39 @@ export function useBotPresence(
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(ref)],
   );
-  const now = useNowMinute();
+  const nowMs = Date.parse(`${useNowMinute()}Z`);
+  const visible = useDocumentVisible();
   const reaction = useBotReaction(entry);
   const replying = useBotReplying(ref);
   const sessionsNeedYou = useBotSessionsNeedYou(entry);
+  const workingSinceMs = useBotWorkingSinceMs(entry);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
-  const lastVisitedAt = resolveThreadLastVisitedAt(shell?.lastVisitedAt, localLastVisitedAt);
-  // Without its shell there is no visit to count from; show nothing rather than every reply.
-  const unreadCount =
-    shell === null
-      ? 0
-      : botUnreadCount({
-          recentRuns: entry.bot.recentRuns,
-          lastVisitedAt,
-          latestRun: shell.latestRun,
-        });
-  const status = resolveBotPetState({
-    // A session it started waiting on the user needs them as much as its own thread would.
-    status: sessionsNeedYou
-      ? "approval"
-      : shell === null
-        ? "ready"
-        : resolveThreadListRowStatus({ ...shell, lastVisitedAt }),
-    paused: entry.bot.paused,
-    unreadCount,
-    hovered: options.hovered,
-    live: options.live ?? (replying ? "reply" : null),
-    lastActiveAtMs: botLastActiveAtMs(entry.bot, shell),
-    nowMs: Date.parse(`${now}Z`),
+  const presence = resolveBotPresence({
+    bot: entry.bot,
+    shell,
+    lastVisitedAt: resolveThreadLastVisitedAt(shell?.lastVisitedAt, localLastVisitedAt),
+    reaction,
+    replying,
+    live: options.live ?? null,
+    greeting: options.hovered,
+    nowMs,
+    sessionsNeedYou,
+    workingSinceMs,
+    pet,
+    ambient: visible && !options.hovered,
   });
+  // A flourish plays at the start of its minute; one shared deadline per minute ends it.
+  const flourishDone = useDeadlinePassed(
+    presence.flourish === null ? null : nowMs + BOT_AMBIENT_MOTION_MS,
+  );
+  const flourish = presence.flourish !== null && !flourishDone ? presence.flourish : null;
   return {
     ref,
     pet,
-    status,
-    state: reaction ?? status,
-    reacting: reaction !== null,
-    unreadCount,
+    status: presence.status,
+    state: flourish ?? presence.state,
+    reacting: presence.reacting || flourish !== null,
+    flourish: flourish !== null,
+    unreadCount: presence.unreadCount,
   };
 }

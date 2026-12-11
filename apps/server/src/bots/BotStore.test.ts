@@ -5,8 +5,10 @@ import {
   BOT_MEMORY_MAX_NOTES,
   BOT_MEMORY_NOTE_MAX_LENGTH,
   BotId,
+  MessageId,
   ModelSelection,
   ProjectId,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -34,7 +36,7 @@ const modelSelection = Schema.decodeSync(ModelSelection)({
   model: "gpt-5",
 });
 
-const insertBot = (id = "bot-1") =>
+const insertBot = (id = "bot-1", dailyRunCap: number | null = null) =>
   Effect.gen(function* () {
     const store = yield* BotStore.BotStore;
     return yield* store.insert({
@@ -47,7 +49,7 @@ const insertBot = (id = "bot-1") =>
       projectId: ProjectId.make("project-scratch"),
       modelSelection,
       routineModelSelection: null,
-      dailyRunCap: null,
+      dailyRunCap,
     });
   });
 
@@ -88,6 +90,28 @@ it.layer(layer)("BotStore memory", (it) => {
       expect(entries.find((entry) => entry.id === first)?.skipCount).toBe(3);
       expect(entries.find((entry) => entry.id === after)?.skipCount).toBeUndefined();
       expect(entries).toHaveLength(4);
+    }),
+  );
+
+  it.effect("the run taking the daily cap's last slot, and a goal seen met, show on the bot", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-cap", 2);
+      const start = (runId: string) =>
+        store.startActivity({ botId: bot.id, trigger: "routine", runId: RunId.make(runId) });
+      yield* start("run-1");
+      yield* start("run-2");
+      const goal = {
+        _tag: "goal_met",
+        threadId: ThreadId.make("thread-parser"),
+        title: "PDF parser",
+      } as const;
+      expect(yield* store.setNotice(bot.id, RunId.make("run-1"), goal)).toBe(true);
+      const runs = (yield* store.get(bot.id))?.recentRuns ?? [];
+      expect(Object.fromEntries(runs.map((run) => [run.runId, run.notice]))).toEqual({
+        "run-1": goal,
+        "run-2": { _tag: "daily_limit" },
+      });
     }),
   );
 
@@ -167,6 +191,48 @@ it.layer(
       expect(
         (yield* store.update(botId, { rememberWholeConversation: true })).rememberWholeConversation,
       ).toBe(true);
+    }),
+  );
+});
+
+it.layer(layer)("BotStore message reactions and voice", (it) => {
+  it.effect("toggles one reaction per message, author and emoji", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-reactions");
+      const change = {
+        botId: bot.id,
+        threadId: bot.threadId,
+        messageId: MessageId.make("message-1"),
+        emoji: "👍",
+        by: "user" as const,
+        excerpt: "Done.",
+        on: true,
+      };
+      expect(yield* store.setMessageReaction(change)).toBe(true);
+      expect(yield* store.setMessageReaction(change)).toBe(false);
+      expect(yield* store.setMessageReaction({ ...change, by: "bot" })).toBe(true);
+      expect((yield* store.listMessageReactions(bot.threadId)).map((r) => r.by)).toEqual([
+        "user",
+        "bot",
+      ]);
+      expect(yield* store.recentUserReactions(bot.id, 5)).toEqual([
+        { emoji: "👍", excerpt: "Done." },
+      ]);
+      expect(yield* store.setMessageReaction({ ...change, on: false })).toBe(true);
+      expect(yield* store.setMessageReaction({ ...change, on: false })).toBe(false);
+      expect((yield* store.listMessageReactions(bot.threadId)).map((r) => r.by)).toEqual(["bot"]);
+    }),
+  );
+
+  it.effect("keeps a bot's voice and clears it", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-voice");
+      expect(bot.voice).toBeNull();
+      const voice = { preset: "genz" as const, custom: "short" };
+      expect((yield* store.update(bot.id, { voice })).voice).toEqual(voice);
+      expect((yield* store.update(bot.id, { voice: null })).voice).toBeNull();
     }),
   );
 });

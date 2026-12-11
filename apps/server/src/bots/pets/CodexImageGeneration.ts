@@ -1,5 +1,7 @@
 import {
+  BOT_PET_FAILURE_DETAIL_MAX_LENGTH,
   BOT_PET_IMAGE_TIMEOUT_MINUTES,
+  type BotPetDrawFailure,
   type CodexSettings,
   ImageGenerationFailedError,
   ImageGenerationUnavailableError,
@@ -13,8 +15,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { parse as parseToml } from "smol-toml";
 
 import { codexAppServerEnvironment } from "../../provider/CodexProvider.ts";
 import {
@@ -26,6 +30,8 @@ import {
 } from "../../provider/codexLaunchArgs.ts";
 
 const GENERATE_TIMEOUT = Duration.minutes(BOT_PET_IMAGE_TIMEOUT_MINUTES);
+// Drawing needs little thought, and a low effort keeps each image quick.
+const REASONING_EFFORT = "low";
 const FEATURES_TIMEOUT = "15 seconds";
 // Plugins, apps and hooks could act on a prompt that only asks for an image.
 const CODEX_QUIET_ARGS = [
@@ -52,6 +58,96 @@ const codexExecThreadId = (stdout: string) => {
     if (match) return match[1];
   }
   return undefined;
+};
+
+const CodexExecEvent = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({ type: Schema.Literal("error"), message: Schema.String }),
+    Schema.Struct({
+      type: Schema.Literal("turn.failed"),
+      error: Schema.Struct({ message: Schema.String }),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("item.completed"),
+      item: Schema.Struct({ type: Schema.Literal("agent_message"), text: Schema.String }),
+    }),
+  ]),
+);
+const decodeCodexExecEvent = Schema.decodeUnknownOption(CodexExecEvent);
+
+/** The errors `codex exec --json` reported, and its last reply. */
+const codexExecMessages = (stdout: string) => {
+  const errors: Array<string> = [];
+  let reply: string | undefined;
+  for (const line of stdout.split("\n")) {
+    const event = decodeCodexExecEvent(line);
+    if (Option.isNone(event)) continue;
+    const { value } = event;
+    if (value.type === "error") errors.push(value.message);
+    if (value.type === "turn.failed") errors.push(value.error.message);
+    if (value.type === "item.completed") reply = value.item.text;
+  }
+  return { errors, reply };
+};
+
+/**
+ * Error output fit to show and log: escape codes, home paths and anything shaped like a key or
+ * token removed, keeping the end, where the reason usually is.
+ */
+export const codexFailureExcerpt = (text: string, homeDirectory: string) => {
+  const cleaned = text
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/gu, "")
+    .replaceAll(homeDirectory, "~")
+    .replace(/\b(Bearer|Basic)\s+\S+/giu, "$1 [redacted]")
+    .replace(
+      /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)["']?\s*[:=]\s*["']?)[^\s"',}]+/giu,
+      "$1[redacted]",
+    )
+    .replace(/\b(?:sk|rk|pk|ghp|gho|ghs|github_pat|xox[abpr])[-_][\w-]{8,}/gu, "[redacted]")
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/gu, "[redacted]")
+    .replace(/[\w+/=-]{40,}/gu, "[redacted]")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== "")
+    .join("\n");
+  return cleaned.length > BOT_PET_FAILURE_DETAIL_MAX_LENGTH
+    ? `…${cleaned.slice(-(BOT_PET_FAILURE_DETAIL_MAX_LENGTH - 1))}`
+    : cleaned;
+};
+
+const FAILURE_PATTERNS: ReadonlyArray<readonly [BotPetDrawFailure, RegExp]> = [
+  ["usage-limit", /usage limit|rate.?limit|too many requests|\b429\b|quota|credits/iu],
+  [
+    "signed-out",
+    /\b401\b|unauthori[sz]ed|not (?:logged|signed) in|log ?in again|sign ?in again|refresh token|token (?:has )?expired|authenticat/iu,
+  ],
+  [
+    "model-unsupported",
+    /model.{0,80}(?:not supported|unsupported|does not support|doesn't support|not available|not allowed|does not exist|not found)|unsupported model/iu,
+  ],
+  ["image-generation-off", /image[_ ]generation.{0,40}(?:disabled|not enabled|off|unavailable)/iu],
+  [
+    "network",
+    /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network|stream disconnected|connection (?:reset|refused|closed|error)|error sending request|failed to connect|dns/iu,
+  ],
+];
+
+/** Why a `codex exec` run that drew nothing failed, from what it printed. */
+export const classifyCodexDrawFailure = (output: string): BotPetDrawFailure =>
+  FAILURE_PATTERNS.find(([, pattern]) => pattern.test(output))?.[0] ?? "codex-error";
+
+/** The model `--model`, `-m` or `-c model=` in exec launch args names. Null when none does. */
+const launchArgsModel = (args: ReadonlyArray<string>) => {
+  let model: string | null = null;
+  args.forEach((arg, index) => {
+    const next = args[index + 1];
+    if ((arg === "-m" || arg === "--model") && next !== undefined) model = next;
+    if (arg.startsWith("--model=")) model = arg.slice("--model=".length);
+    const config = (arg === "-c" || arg === "--config") && next !== undefined ? next : null;
+    const match = config === null ? null : /^model\s*=\s*"?([^"]+)"?$/u.exec(config.trim());
+    if (match) model = match[1]!;
+  });
+  return model;
 };
 
 /**
@@ -162,6 +258,34 @@ export const makeCodexImageGeneration = Effect.fn("makeCodexImageGeneration")(fu
       ),
     );
 
+  const execLaunchArgs = codexExecLaunchArgs(launchArgs);
+
+  // `codex exec` without `--model` uses the model config.toml names, or else its own default. A
+  // profile can name another, so with one the model is left unknown.
+  const runSettings = Effect.gen(function* () {
+    const fromArgs = launchArgsModel(execLaunchArgs);
+    if (fromArgs !== null) return fromArgs;
+    if (execLaunchArgs.some((arg) => arg === "-p" || arg.startsWith("--profile"))) return undefined;
+    const text = yield* fileSystem
+      .readFileString(path.join(codexHome, "config.toml"))
+      .pipe(Effect.option);
+    if (Option.isNone(text)) return undefined;
+    const config = yield* Effect.try({
+      try: (): unknown => parseToml(text.value),
+      catch: () => undefined,
+    }).pipe(Effect.orElseSucceed(() => undefined));
+    return typeof config === "object" &&
+      config !== null &&
+      "model" in config &&
+      typeof config.model === "string" &&
+      config.model.trim() !== ""
+      ? config.model.trim()
+      : undefined;
+  }).pipe(
+    Effect.map((model) => ({ model, reasoningEffort: REASONING_EFFORT })),
+    Effect.withSpan("CodexImageGeneration.runSettings"),
+  );
+
   const generate: ProviderImageGeneration["generate"] = Effect.fn("CodexImageGeneration.generate")(
     function* (input) {
       const mcpServers = yield* enabledMcpServers(input.cwd);
@@ -169,7 +293,7 @@ export const makeCodexImageGeneration = Effect.fn("makeCodexImageGeneration")(fu
         [
           "exec",
           ...input.imagePaths.flatMap((imagePath) => ["--image", imagePath]),
-          ...codexExecArgsWithMcpServersOff(codexExecLaunchArgs(launchArgs), mcpServers),
+          ...codexExecArgsWithMcpServersOff(execLaunchArgs, mcpServers),
           ...CODEX_QUIET_ARGS,
           "--json",
           "--ephemeral",
@@ -177,27 +301,58 @@ export const makeCodexImageGeneration = Effect.fn("makeCodexImageGeneration")(fu
           "-s",
           "read-only",
           "--config",
-          'model_reasoning_effort="low"',
+          `model_reasoning_effort="${REASONING_EFFORT}"`,
           "-",
         ],
         { cwd: input.cwd, stdin: input.prompt },
       ).pipe(
-        Effect.mapError((cause) => new ImageGenerationFailedError({ stage: "spawn", cause })),
+        Effect.mapError(
+          (cause) =>
+            new ImageGenerationFailedError({
+              stage: "spawn",
+              reason: "codex-unavailable",
+              detail: codexFailureExcerpt(String(cause), homeDirectory),
+              cause,
+            }),
+        ),
         Effect.timeoutOption(GENERATE_TIMEOUT),
       );
       if (Option.isNone(result)) {
-        return yield* new ImageGenerationFailedError({ stage: "timeout" });
+        return yield* new ImageGenerationFailedError({ stage: "timeout", reason: "timeout" });
       }
-      const threadId = codexExecThreadId(result.value.stdout);
-      if (result.value.exitCode !== 0 || threadId === undefined) {
+      const { stdout, stderr, exitCode } = result.value;
+      const { errors, reply } = codexExecMessages(stdout);
+      const threadId = codexExecThreadId(stdout);
+      if (exitCode !== 0 || threadId === undefined) {
+        // Codex reports a failed turn in its events; stderr holds the rest, such as a bad flag.
+        const said =
+          errors.length > 0 ? errors.join("\n") : stderr.split("\n").slice(-12).join("\n");
+        const detail = codexFailureExcerpt(
+          said.trim() === "" ? `codex exited with code ${exitCode}` : said,
+          homeDirectory,
+        );
         return yield* new ImageGenerationFailedError({
           stage: "exit",
-          cause: new Error(result.value.stderr.trim().slice(-2_000)),
+          reason: classifyCodexDrawFailure(`${errors.join("\n")}\n${stderr}`),
+          detail,
+          cause: new Error(detail),
         });
       }
-      return yield* readGeneratedImage(threadId);
+      return yield* readGeneratedImage(threadId).pipe(
+        Effect.mapError((error) =>
+          error.stage === "no-image"
+            ? new ImageGenerationFailedError({
+                stage: "no-image",
+                reason: "no-image",
+                ...(reply === undefined
+                  ? {}
+                  : { detail: codexFailureExcerpt(reply, homeDirectory) }),
+              })
+            : error,
+        ),
+      );
     },
   );
 
-  return { checkAvailable, generate } satisfies ProviderImageGeneration;
+  return { checkAvailable, runSettings, generate } satisfies ProviderImageGeneration;
 });

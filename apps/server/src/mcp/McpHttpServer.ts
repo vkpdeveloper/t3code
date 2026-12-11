@@ -1595,7 +1595,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
-const layerBotToolkit = toolkitRegistration(BotToolkit, BotHandlers.layer);
+// The attachment toolkit's instance, by layer memoization: a link's bot message claims its uploads.
+export const layerBotToolkit = toolkitRegistration(BotToolkit, BotHandlers.layer).pipe(
+  Layer.provide(PendingUploadOwners.layer),
+);
 // Layers memoize by reference, so this shares the orchestrator toolkit's service.
 const layerBotSecretToolkit = toolkitRegistration(BotSecretToolkit, BotSecretHandlers.layer).pipe(
   Layer.provide(OrchestratorMcpService.layer),

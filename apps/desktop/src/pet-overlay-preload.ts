@@ -1,0 +1,44 @@
+import type {
+  DesktopPetOverlayBridge,
+  DesktopPetOverlayLayout,
+  DesktopPetOverlaySnapshot,
+} from "@t3tools/contracts";
+import { contextBridge, ipcRenderer } from "electron";
+
+import {
+  PET_OVERLAY_ACT_CHANNEL,
+  PET_OVERLAY_DRAG_CHANNEL,
+  PET_OVERLAY_HIT_RECTS_CHANNEL,
+  PET_OVERLAY_INTERACTIVE_CHANNEL,
+  PET_OVERLAY_MENU_CHANNEL,
+  PET_OVERLAY_RESTORE_CHANNEL,
+  PET_OVERLAY_ROAM_CHANNEL,
+  PET_OVERLAY_SNAPSHOT_CHANNEL,
+} from "./ipc/channels.ts";
+
+type Update = { snapshot: DesktopPetOverlaySnapshot; layout: DesktopPetOverlayLayout };
+
+// The first update can arrive before the page subscribes, so the latest one is kept.
+let latest: Update | null = null;
+const listeners = new Set<(snapshot: Update["snapshot"], layout: Update["layout"]) => void>();
+ipcRenderer.on(PET_OVERLAY_SNAPSHOT_CHANNEL, (_event, update: Update) => {
+  latest = update;
+  for (const listener of listeners) listener(update.snapshot, update.layout);
+});
+
+contextBridge.exposeInMainWorld("petOverlay", {
+  onSnapshot: (listener) => {
+    listeners.add(listener);
+    if (latest !== null) listener(latest.snapshot, latest.layout);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+  act: (action) => ipcRenderer.send(PET_OVERLAY_ACT_CHANNEL, action),
+  restore: (anchor) => ipcRenderer.send(PET_OVERLAY_RESTORE_CHANNEL, anchor),
+  drag: (phase) => ipcRenderer.send(PET_OVERLAY_DRAG_CHANNEL, phase),
+  roam: (move) => ipcRenderer.send(PET_OVERLAY_ROAM_CHANNEL, move),
+  setInteractive: (interactive) => ipcRenderer.send(PET_OVERLAY_INTERACTIVE_CHANNEL, interactive),
+  setHitRects: (rects) => ipcRenderer.send(PET_OVERLAY_HIT_RECTS_CHANNEL, rects),
+  showMenu: (target) => ipcRenderer.send(PET_OVERLAY_MENU_CHANNEL, target),
+} satisfies DesktopPetOverlayBridge);

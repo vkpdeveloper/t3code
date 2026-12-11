@@ -1,5 +1,6 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
+import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
@@ -31,6 +32,7 @@ import { cn } from "../../lib/cn";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { useAllPetJobs } from "./BotPetJobs";
 import type { BotEnvironment } from "./botPresence";
 import { useBotPet, useBotPetList } from "./petSprites";
 
@@ -397,6 +399,11 @@ function BotPetOption(props: {
   const m = useMessages();
   const pet = useBotPet(props.environmentId, props.petId);
   const label = m(pet.label);
+  const custom = useBotPetList(props.environmentId)?.custom.find(
+    (candidate) => candidate.id === props.petId,
+  );
+  const jobs = useAllPetJobs(props.environmentId);
+  const drawing = custom === undefined ? null : botPetTileProgress(custom, jobs, m);
   return (
     <Pressable
       accessibilityRole="radio"
@@ -426,6 +433,11 @@ function BotPetOption(props: {
       >
         {label}
       </Text>
+      {drawing === null ? null : (
+        <Text className="max-w-full text-xs text-foreground-muted" numberOfLines={1}>
+          {drawing}
+        </Text>
+      )}
     </Pressable>
   );
 }

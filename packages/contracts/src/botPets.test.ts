@@ -4,7 +4,9 @@ import {
   BOT_PET_BASE_STATES,
   BUILT_IN_BOT_PET_BODIES,
   BUILT_IN_BOT_PET_IDS,
+  BUILT_IN_BOT_PET_SHEET_STATES,
   botPetFit,
+  botPetMotionMoods,
   botPetStateIdFromMotion,
   locateBotPetState,
 } from "./botPets.ts";
@@ -25,6 +27,30 @@ describe("bot pet sheets", () => {
       column: 0,
     });
     expect(locateBotPetState(pet, undefined, "zoomies")).toBeNull();
+  });
+
+  it("plays a near state for one a sheet was drawn without", () => {
+    const pet = { states: BUILT_IN_BOT_PET_SHEET_STATES };
+    expect(locateBotPetState(pet, undefined, "calling")).toEqual(
+      locateBotPetState(pet, undefined, "searching"),
+    );
+    expect(locateBotPetState(pet, undefined, "answering")).toEqual(
+      locateBotPetState(pet, undefined, "greeting"),
+    );
+    expect(locateBotPetState({ states: BOT_PET_BASE_STATES }, undefined, "calling")).toEqual({
+      sheet: "base",
+      row: 5,
+      column: 0,
+    });
+  });
+
+  it("reads a learned motion's mood from its words unless one was stored", () => {
+    expect(botPetMotionMoods("stretching")).toEqual(["tired"]);
+    expect(botPetMotionMoods("whisker-clean")).toEqual(["playful"]);
+    expect(botPetMotionMoods("tail-wag")).toEqual(["happy"]);
+    expect(botPetMotionMoods("stretching", { stretching: ["celebrating"] })).toEqual([
+      "celebrating",
+    ]);
   });
 
   it("names a learned motion without reusing a state id", () => {

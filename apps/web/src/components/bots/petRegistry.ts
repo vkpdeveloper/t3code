@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  BOT_PET_BASE_STATES,
   BUILT_IN_BOT_PET_IDS,
+  BUILT_IN_BOT_PET_SHEET_STATES,
+  learnedBotPetStates,
   botPetFit,
   BotPetId,
   builtInBotPetSheetPath,
   isBuiltInBotPetId,
   type BotPetFit,
   type BotPetListResult,
+  type BotPetMoods,
   type BuiltInBotPetId,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -36,6 +38,10 @@ export interface BotPet {
   readonly overlay: BotPetSheet | null;
   /** Motions it learned, which it can play and forget. */
   readonly learned: ReadonlyArray<string>;
+  /** Learned motions' moods, as stored when they were learned. */
+  readonly moods?: BotPetMoods | undefined;
+  /** Base states a custom pet still has to draw; they play idle until then. */
+  readonly missing?: ReadonlyArray<string>;
   /** How to draw it in a square avatar, the same for every state. */
   readonly fit: BotPetFit;
 }
@@ -76,7 +82,9 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
       custom: true,
       base: { url: ownUrl, states: custom.states },
       overlay: null,
-      learned: custom.states.slice(BOT_PET_BASE_STATES.length),
+      learned: learnedBotPetStates(custom.states),
+      moods: custom.moods,
+      missing: custom.missing ?? [],
       fit: botPetFit(null),
     };
   }
@@ -85,9 +93,10 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     id: BotPetId.make(builtIn),
     label: PET_SPECIES_LABELS[builtIn],
     custom: false,
-    base: { url: builtInSheetUrl(builtIn), states: BOT_PET_BASE_STATES },
+    base: { url: builtInSheetUrl(builtIn), states: BUILT_IN_BOT_PET_SHEET_STATES },
     overlay: overlay === undefined ? null : { url: ownUrl, states: overlay.states },
     learned: overlay?.states ?? [],
+    moods: overlay?.moods,
     fit: botPetFit(builtIn),
   };
 }

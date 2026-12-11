@@ -4,8 +4,10 @@ import * as Schema from "effect/Schema";
 import {
   BotId,
   BotMemoryNoteId,
+  EnvironmentId,
   ForwardCompatibleArray,
   IsoDateTime,
+  MessageId,
   NonNegativeInt,
   PositiveInt,
   ProjectId,
@@ -48,8 +50,23 @@ export const BotRunTrigger = Schema.Literals([
   "pr",
   /** A delegated task finished for a run nobody was watching. */
   "task",
+  /** The user reacted to one of its messages with an emoji that may need an answer. */
+  "reaction",
 ]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
+
+/** Talking styles a bot can take; the server words each for the model. */
+export const BOT_VOICE_PRESETS = ["plain", "warm", "playful", "formal", "genz"] as const;
+export const BotVoicePreset = Schema.Literals(BOT_VOICE_PRESETS);
+export type BotVoicePreset = typeof BotVoicePreset.Type;
+export const BOT_VOICE_CUSTOM_MAX_LENGTH = 300;
+
+/** How the bot talks: a preset, the user's own words, or both (the words refine the preset). */
+export const BotVoice = Schema.Struct({
+  preset: Schema.optional(BotVoicePreset),
+  custom: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_VOICE_CUSTOM_MAX_LENGTH))),
+});
+export type BotVoice = typeof BotVoice.Type;
 
 export const BotRunOutcome = Schema.Literals([
   "running",
@@ -65,6 +82,35 @@ export const BotRunOutcome = Schema.Literals([
 export type BotRunOutcome = typeof BotRunOutcome.Type;
 
 /**
+ * Which sessions wake the bot without being handed to it: none, or any on its machine that
+ * finishes, fails, stops or needs input, batched into one wake.
+ */
+export const BotWatchAll = Schema.Literals(["off", "machine"]);
+export type BotWatchAll = typeof BotWatchAll.Type;
+
+/** What a watched session waits on when it needs the user. */
+export const BotWaitingRequest = Schema.Literals(["approval", "question", "card"]);
+export type BotWaitingRequest = typeof BotWaitingRequest.Type;
+
+/**
+ * Why an unattended run matters beyond what it said, so notifications can say so: a watched
+ * session it could not answer for, a goal it saw met, or a limit that stops it.
+ */
+export const BotRunNotice = Schema.Union([
+  Schema.TaggedStruct("needs_you", {
+    threadId: ThreadId,
+    title: Schema.String,
+    request: BotWaitingRequest,
+  }),
+  Schema.TaggedStruct("goal_met", { threadId: ThreadId, title: Schema.String }),
+  /** Its last goal follow-up for the session today. */
+  Schema.TaggedStruct("follow_up_limit", { threadId: ThreadId, title: Schema.String }),
+  /** Its last unattended run today under `dailyRunCap`. */
+  Schema.TaggedStruct("daily_limit", {}),
+]);
+export type BotRunNotice = typeof BotRunNotice.Type;
+
+/**
  * An unattended run that left a run in the thread, newest first. `at` is when it finished, or
  * when it started while it is still running.
  */
@@ -74,6 +120,9 @@ export const BotRecentRun = Schema.Struct({
   trigger: Schema.optional(BotRunTrigger),
   outcome: Schema.Literals(["running", "replied", "answered", "stayed_quiet", "failed"]),
   at: IsoDateTime,
+  notice: Schema.optional(BotRunNotice),
+  /** The bot here that asked for this run, whose thread gets its answer. */
+  askedBy: Schema.optional(BotId),
 });
 export type BotRecentRun = typeof BotRecentRun.Type;
 
@@ -91,8 +140,30 @@ export const BotSession = Schema.Struct({
   goal: Schema.NullOr(BotWatchGoal).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   /** Goal follow-ups in the last day, up to `BOT_WATCH_DAILY_FOLLOW_UP_LIMIT`. */
   followUpsToday: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  /** A session on a linked machine, watched over the link. Absent for one on the bot's machine. */
+  environmentId: Schema.optional(EnvironmentId),
+  /** That machine's name as the link names it. */
+  machine: Schema.optional(Schema.String),
 });
 export type BotSession = typeof BotSession.Type;
+
+/** Why a call to another bot failed; the client words it, and an unknown reason reads as generic. */
+export type BotCallFailureReason = "not-found" | "unreachable" | "paused";
+
+/** The bot's call to another bot, from sending until the answer comes back. Never persisted. */
+export const BotCalling = Schema.Struct({
+  name: Schema.String,
+  /** Absent when it is not known, such as for a bot that was not found. */
+  pet: Schema.optional(Schema.String),
+  /** The linked machine the other bot is on. Absent for a bot on this one. */
+  machine: Schema.optional(Schema.String),
+  since: IsoDateTime,
+  /** Calling: sent, not started there yet. Answering: the other bot is working on it. */
+  phase: Schema.Literals(["calling", "answering", "failed"]),
+  /** For a failed call, usually a `BotCallFailureReason`. */
+  reason: Schema.optional(Schema.String),
+});
+export type BotCalling = typeof BotCalling.Type;
 
 export const Bot = Schema.Struct({
   id: BotId,
@@ -117,6 +188,9 @@ export const Bot = Schema.Struct({
    * its memory and recent messages, so its cost does not grow with the bot's age.
    */
   rememberWholeConversation: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  watchAll: BotWatchAll.pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
+  /** How it talks. Null: as its instructions say. */
+  voice: Schema.NullOr(BotVoice).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
@@ -124,12 +198,43 @@ export const Bot = Schema.Struct({
   sessions: Schema.optional(ForwardCompatibleArray(BotSession)),
   /** The chat its last clear replaced; a client still showing it moves to `threadId`. */
   formerThreadId: Schema.optional(ThreadId),
+  calling: Schema.optional(BotCalling),
 });
 export type Bot = typeof Bot.Type;
 
 /** A bot playing one of its pet's states for a moment, after `bot_react`. Never persisted. */
 export const BotReaction = Schema.Struct({ botId: BotId, stateId: BotPetStateId });
 export type BotReaction = typeof BotReaction.Type;
+
+export const BOT_MESSAGE_REACTION_EMOJI_MAX_LENGTH = 32;
+
+/** An emoji on a message in a bot's own thread, from the bot or the user. */
+export const BotMessageReaction = Schema.Struct({
+  messageId: MessageId,
+  emoji: Schema.String,
+  by: Schema.Literals(["bot", "user"]),
+  createdAt: IsoDateTime,
+});
+export type BotMessageReaction = typeof BotMessageReaction.Type;
+
+export const BotMessageReactionsInput = Schema.Struct({ threadId: ThreadId });
+export type BotMessageReactionsInput = typeof BotMessageReactionsInput.Type;
+
+/** Every reaction in the thread, oldest first; each emission replaces the last. */
+export const BotMessageReactionsResult = Schema.Struct({
+  reactions: ForwardCompatibleArray(BotMessageReaction),
+});
+export type BotMessageReactionsResult = typeof BotMessageReactionsResult.Type;
+
+/** Adds (`on`) or removes the user's emoji on a message in the bot's own thread. */
+export const BotReactToMessageInput = Schema.Struct({
+  botId: BotId,
+  threadId: ThreadId,
+  messageId: MessageId,
+  emoji: TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_MESSAGE_REACTION_EMOJI_MAX_LENGTH)),
+  on: Schema.Boolean,
+});
+export type BotReactToMessageInput = typeof BotReactToMessageInput.Type;
 
 export const BotListResult = Schema.Struct({
   bots: ForwardCompatibleArray(Bot),
@@ -147,6 +252,7 @@ export const BotCreateInput = Schema.Struct({
   modelSelection: ModelSelection,
   routineModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   dailyRunCap: Schema.optional(Schema.NullOr(BotDailyRunCap)),
+  voice: Schema.optional(Schema.NullOr(BotVoice)),
 });
 export type BotCreateInput = typeof BotCreateInput.Type;
 
@@ -160,6 +266,9 @@ export const BotUpdateInput = Schema.Struct({
   dailyRunCap: Schema.optional(Schema.NullOr(BotDailyRunCap)),
   muted: Schema.optional(Schema.Boolean),
   rememberWholeConversation: Schema.optional(Schema.Boolean),
+  watchAll: Schema.optional(BotWatchAll),
+  /** Null clears it. */
+  voice: Schema.optional(Schema.NullOr(BotVoice)),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 
@@ -189,10 +298,14 @@ export type BotClearChatInput = typeof BotClearChatInput.Type;
 export const BotStopWatchingInput = Schema.Struct({ botId: BotId, threadId: ThreadId });
 export type BotStopWatchingInput = typeof BotStopWatchingInput.Type;
 
-/** Starts or stops waking the bot for any thread here. `goal` omitted keeps it; null or "" clears. */
+/**
+ * Starts or stops waking the bot for any thread here, or on a linked machine with `environmentId`.
+ * `goal` omitted keeps it; null or "" clears.
+ */
 export const BotWatchThreadInput = Schema.Struct({
   botId: BotId,
   threadId: ThreadId,
+  environmentId: Schema.optional(EnvironmentId),
   watching: Schema.Boolean,
   goal: Schema.optional(Schema.NullOr(BotWatchGoal)),
 });
@@ -268,6 +381,8 @@ export const BotActivityEntry = Schema.Struct({
   runId: Schema.NullOr(RunId),
   scheduledTaskId: Schema.NullOr(ScheduledTaskId),
   fromBotId: Schema.NullOr(BotId),
+  /** The bot on a linked machine whose request or answer started this run. */
+  fromRemoteBot: Schema.optional(Schema.Struct({ name: Schema.String, machine: Schema.String })),
   /**
    * The same skip repeated with nothing run between: how many, from `startedAt` to `finishedAt`.
    * Absent for a single entry.
@@ -314,6 +429,8 @@ export const botMessageBody = (message: string) => message.replace(BOT_MESSAGE_H
 export const BOT_SESSION_WAKE_MESSAGE_ID_PREFIX = "bot-session:";
 /** The message id of a bot maker's opening brief, which clients hide: the model reads it. */
 export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
+/** Wakes the bot with the user's reactions. Under the session prefix, so clients that hide wakes hide it. */
+export const BOT_REACTION_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}reaction:`;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,

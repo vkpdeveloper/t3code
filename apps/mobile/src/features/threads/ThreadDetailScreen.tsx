@@ -250,6 +250,8 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
+import { useBotShowWork } from "../bots/botChat";
+import { useBotForThread } from "../../state/bots";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -596,6 +598,20 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const bot = useBotForThread({
+    environmentId: props.environmentId,
+    threadId: props.selectedThread.id,
+  });
+  const [botShowWork, setBotShowWork] = useBotShowWork(bot);
+  // A bot's thread reads as a chat unless the user asked to see its work.
+  const botChat =
+    bot === null || botShowWork
+      ? undefined
+      : {
+          environmentId: bot.environmentId,
+          petId: bot.bot.pet,
+          onShowWork: () => setBotShowWork(true),
+        };
   const childThreadInputs = useChildThreadInputs(
     props.draftMode
       ? null
@@ -1815,6 +1831,7 @@ function ThreadDetailBody(
                         : undefined
                     }
                     onUseArtifactTemplate={handleUseArtifactTemplate}
+                    botChat={botChat}
                   />
                 </McpServerIconsProvider>
               </ColumnWidth>

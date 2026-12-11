@@ -908,11 +908,13 @@ export const make = Effect.gen(function* () {
     if (bot === null) return null;
     const runId = thread.latestRunId;
     const unattended =
-      runId == null ? undefined : bot.recentRuns.find((run) => run.runId === runId)?.outcome;
+      runId == null ? undefined : bot.recentRuns.find((run) => run.runId === runId);
     const reply =
       runId != null &&
       !bot.muted &&
-      (unattended === undefined || unattended === "running" || unattended === "replied") &&
+      (unattended === undefined ||
+        unattended.outcome === "running" ||
+        unattended.outcome === "replied") &&
       (thread.activityRunStatus ?? thread.status) === "completed"
         ? yield* threads
             .getThreadRecords(thread.id, ["messages"], {

@@ -339,7 +339,7 @@ function Panel({
         onDeleteProjectScript={scriptResult}
         usage={{} as never}
         taskList={null}
-        bot={bot}
+        bot={bot ? { petId: "cat" } : null}
       />
     </ChatCanvasContext>
   );

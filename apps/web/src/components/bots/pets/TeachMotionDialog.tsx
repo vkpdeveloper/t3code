@@ -5,6 +5,7 @@ import {
   type BotPetId,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { botPetStarterMotions } from "@t3tools/client-runtime/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, type Msg } from "gt-react";
 import { useId, useState } from "react";
@@ -23,7 +24,7 @@ import {
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { BotPetAvatar } from "../BotPetAvatar";
-import { useBotPet } from "../petRegistry";
+import { useBotPet, useBotPetList } from "../petRegistry";
 import { PET_FAILURE_MESSAGES, petRequestFailureMessage } from "./petCopy";
 import { PetFrames } from "./PetFrames";
 import { PetJobProgress } from "./PetJobProgress";
@@ -79,7 +80,16 @@ function TeachMotionDialogPopup({
   );
   // A motion the bot asked for in chat shows here too, not only one taught from this dialog.
   const job = usePetJob(environmentId, jobId) ?? pending ?? null;
+  const petDrawing =
+    useBotPetJobs(environmentId, petId).find(
+      (candidate) =>
+        candidate.kind === "create-pet" &&
+        candidate.petId === petId &&
+        isBotPetJobActive(candidate),
+    ) ?? null;
   const pet = useBotPet(environmentId, petId);
+  const starters = botPetStarterMotions(useBotPetList(environmentId), petId);
+  const drawMissing = useAtomCommand(botPetEnvironment.drawMissing, { reportFailure: false });
   const learnMotion = useAtomCommand(botPetEnvironment.learnMotion, { reportFailure: false });
   const forgetMotion = useAtomCommand(botPetEnvironment.forgetMotion, { reportFailure: false });
   const deletePet = useAtomCommand(botPetEnvironment.delete, { reportFailure: false });
@@ -98,6 +108,16 @@ function TeachMotionDialogPopup({
     }
     setMotion("");
     setJobId(result.value.id);
+  };
+
+  const drawRest = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await drawMissing({ environmentId, input: { petId } });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
+    }
   };
 
   const forget = async (stateId: string) => {
@@ -159,6 +179,40 @@ function TeachMotionDialogPopup({
                 onChange={(event) => setMotion(event.target.value)}
               />
             </Label>
+            {atLimit || starters.length === 0 ? null : (
+              <div className="flex flex-wrap gap-1.5">
+                {starters.map((starter) => (
+                  <Button
+                    key={starter}
+                    type="button"
+                    size="xs-pill"
+                    variant="outline"
+                    disabled={busy || drawing}
+                    onClick={() => setMotion(starter)}
+                  >
+                    {starter}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {petDrawing !== null ? (
+              <PetJobProgress environmentId={environmentId} job={petDrawing} />
+            ) : (pet.missing?.length ?? 0) > 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {gt`${{ count: pet.missing?.length ?? 0 }} motions not drawn yet`}
+                </p>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void drawRest()}
+                >
+                  <T>Draw them</T>
+                </Button>
+              </div>
+            ) : null}
             {atLimit ? (
               <p className="text-sm text-muted-foreground">
                 {m(PET_FAILURE_MESSAGES["learned-state-limit"])}

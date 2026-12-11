@@ -1,7 +1,15 @@
-import { RunId } from "@t3tools/contracts";
+import { BotId, ProviderInstanceId, RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { botHiddenRuns, botUnreadCount, resolveBotPetState, visibleBotTurnItems } from "./bots.ts";
+import {
+  botAmbientMotion,
+  botChatActivity,
+  botHiddenRuns,
+  botUnreadCount,
+  resolveBotPetState,
+  resolveBotPresence,
+  visibleBotTurnItems,
+} from "./bots.ts";
 
 const quiet = RunId.make("run-quiet");
 const replied = RunId.make("run-replied");
@@ -146,5 +154,107 @@ describe("resolveBotPetState", () => {
     [{}, "idle"],
   ] as const)("%o is %s", (overrides, state) => {
     expect(resolveBotPetState({ ...base, ...overrides })).toBe(state);
+  });
+});
+
+describe("pet presence", () => {
+  const bot = {
+    id: BotId.make("bot-1"),
+    recentRuns: [],
+    paused: false,
+    updatedAt: "2026-12-10T10:00:00.000Z",
+  };
+  const nowMs = Date.parse("2026-12-10T10:05:00.000Z");
+  const presence = (overrides: Partial<Parameters<typeof resolveBotPresence>[0]>) =>
+    resolveBotPresence({
+      bot,
+      shell: null,
+      lastVisitedAt: null,
+      reaction: "happy",
+      replying: false,
+      nowMs,
+      ambient: true,
+      ...overrides,
+    });
+
+  it("never lets a reaction hide needs-you or oops", () => {
+    expect(presence({ sessionsNeedYou: true })).toMatchObject({
+      state: "needs-you",
+      reacting: false,
+      flourish: null,
+    });
+    const failed = presence({
+      shell: {
+        hasPendingApprovals: false,
+        hasPendingUserInput: false,
+        runtime: {
+          status: "failed",
+          activeRunId: null,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: null,
+          lastError: "boom",
+          updatedAt: "2026-12-10T10:04:00.000Z",
+        },
+        latestRun: null,
+        updatedAt: "2026-12-10T10:04:00.000Z",
+      },
+    });
+    expect(failed).toMatchObject({ state: "oops", reacting: false, flourish: null });
+    expect(presence({}).state).toBe("happy");
+  });
+
+  it("picks the same flourish anywhere in a minute, and never two minutes running", () => {
+    const ambient = (atMs: number) =>
+      botAmbientMotion({
+        botId: "bot-1",
+        status: "working",
+        nowMs: atMs,
+        localHour: 14,
+        workingSinceMs: null,
+        waitingOnOthers: false,
+        learned: ["zoomies"],
+      });
+    let previous: string | null = null;
+    let played = 0;
+    for (let minute = 0; minute < 600; minute += 1) {
+      const start = nowMs + minute * 60_000;
+      const pick = ambient(start);
+      expect(ambient(start + 59_000)).toBe(pick);
+      if (pick !== null) {
+        expect(previous).toBeNull();
+        played += 1;
+      }
+      previous = pick;
+    }
+    expect(played).toBeGreaterThan(0);
+  });
+});
+
+describe("botChatActivity", () => {
+  const run = RunId.make("run-live");
+  const step = (item: Record<string, unknown>) => ({
+    item: { runId: run, status: "running", title: null, ...item } as never,
+  });
+  it.each([
+    { item: { type: "command_execution", input: "rg -n deploy src | head" }, kind: "exploring" },
+    { item: { type: "command_execution", input: "vp test run" }, kind: "running" },
+    { item: { type: "file_change" }, kind: "building" },
+    { item: { type: "dynamic_tool", toolName: "mcp__t3-code__preview_open" }, kind: "browsing" },
+    { item: { type: "reasoning", text: "Hmm" }, kind: "thinking" },
+  ])("names $item.type as $kind", ({ item, kind }) => {
+    expect(botChatActivity([step(item)], run)?.kind).toBe(kind);
+  });
+
+  it("waits on a running subagent once its own step is done, and yields to a streaming reply", () => {
+    const subagent = step({ type: "subagent", title: "Release notes" });
+    const done = step({ type: "command_execution", input: "ls", status: "completed" });
+    expect(botChatActivity([subagent, done], run)).toEqual({
+      kind: "waiting",
+      name: "Release notes",
+      threadId: null,
+    });
+    const reply = step({ type: "assistant_message", streaming: true, text: "Checking" });
+    expect(botChatActivity([subagent, done, reply], run)).toBeNull();
+    expect(botChatActivity([reply], null)).toBeNull();
   });
 });

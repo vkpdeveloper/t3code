@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 
 import { EnvironmentAuthorizationError } from "./auth.ts";
-import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /**
  * A pet sheet is one PNG: 8 columns of square cells, each state 4 consecutive frames, two states
@@ -25,8 +25,27 @@ export const BOT_PET_BASE_STATES = [
   "happy",
   "needs-you",
   "oops",
+  "calling",
+  "answering",
 ] as const;
 export type BotPetBaseState = (typeof BOT_PET_BASE_STATES)[number];
+
+/**
+ * The base states a built-in pet's bundled sheet draws, in its row order. Sheets made before
+ * `calling` and `answering` stop here too; those states fall back (`BOT_PET_STATE_FALLBACKS`).
+ */
+export const BUILT_IN_BOT_PET_SHEET_STATES: ReadonlyArray<BotPetBaseState> =
+  BOT_PET_BASE_STATES.slice(0, 10);
+
+/** What a sheet without a state's row plays instead. */
+export const BOT_PET_STATE_FALLBACKS: Readonly<Partial<Record<string, BotPetBaseState>>> = {
+  calling: "searching",
+  answering: "greeting",
+};
+
+/** A sheet's learned motions: its states that are not base states, in order. */
+export const learnedBotPetStates = (states: ReadonlyArray<string>): ReadonlyArray<string> =>
+  states.filter((state) => !(BOT_PET_BASE_STATES as ReadonlyArray<string>).includes(state));
 
 export const BUILT_IN_BOT_PET_IDS = [
   "cat",
@@ -177,6 +196,22 @@ export type BotPetStateId = typeof BotPetStateId.Type;
 export const isBuiltInBotPetId = (petId: string): petId is BuiltInBotPetId =>
   (BUILT_IN_BOT_PET_IDS as ReadonlyArray<string>).includes(petId);
 
+/** What a learned motion feels like, so the pet can pick one that fits on its own. */
+export const BOT_PET_MOODS = [
+  "tired",
+  "happy",
+  "bored",
+  "playful",
+  "waiting",
+  "celebrating",
+] as const;
+export const BotPetMood = Schema.Literals(BOT_PET_MOODS);
+export type BotPetMood = typeof BotPetMood.Type;
+
+/** Learned motions' moods by state id. A motion without an entry falls back to `botPetMotionMoods`. */
+const BotPetMotionMoods = Schema.Record(BotPetStateId, Schema.Array(BotPetMood));
+export type BotPetMoods = typeof BotPetMotionMoods.Type;
+
 /** A pet the user made from a photo. `sheet` is the file name inside the pet's directory. */
 export const CustomBotPet = Schema.Struct({
   id: BotPetId,
@@ -185,6 +220,12 @@ export const CustomBotPet = Schema.Struct({
   sheet: TrimmedNonEmptyString,
   columns: Schema.Literal(BOT_PET_COLUMNS),
   states: Schema.Array(BotPetStateId),
+  /**
+   * Base states not drawn yet, while the pet is still being drawn or after a drawing failed. The
+   * sheet shows them as the idle frames, or as a placeholder until idle is drawn.
+   */
+  missing: Schema.optionalKey(Schema.Array(BotPetStateId)),
+  moods: Schema.optionalKey(BotPetMotionMoods),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -196,6 +237,7 @@ export const BotPetOverlay = Schema.Struct({
   sheet: TrimmedNonEmptyString,
   columns: Schema.Literal(BOT_PET_COLUMNS),
   states: Schema.Array(BotPetStateId),
+  moods: Schema.optionalKey(BotPetMotionMoods),
   updatedAt: IsoDateTime,
 });
 export type BotPetOverlay = typeof BotPetOverlay.Type;
@@ -228,6 +270,32 @@ export const BotPetJobFailure = Schema.Literals([
 ]);
 export type BotPetJobFailure = typeof BotPetJobFailure.Type;
 
+/** Why Codex could not draw an image, read from its run, for the client to explain. */
+export const BotPetDrawFailure = Schema.Literals([
+  "timeout",
+  "no-image",
+  "usage-limit",
+  "signed-out",
+  "image-generation-off",
+  "model-unsupported",
+  "network",
+  "codex-unavailable",
+  "codex-error",
+]);
+export type BotPetDrawFailure = typeof BotPetDrawFailure.Type;
+
+/** What draws a job: the provider instance, its model, and the reasoning effort the run asks for. */
+export const BotPetDrawnWith = Schema.Struct({
+  provider: TrimmedNonEmptyString,
+  /** The model's display name. Absent when Codex picks its own default, which only it knows. */
+  model: Schema.optionalKey(TrimmedNonEmptyString),
+  reasoningEffort: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type BotPetDrawnWith = typeof BotPetDrawnWith.Type;
+
+/** The most of a provider's error output a job keeps, trimmed and with secrets removed. */
+export const BOT_PET_FAILURE_DETAIL_MAX_LENGTH = 1_000;
+
 export const BotPetJob = Schema.Struct({
   id: TrimmedNonEmptyString,
   kind: Schema.Literals(["create-pet", "learn-motion"]),
@@ -235,15 +303,28 @@ export const BotPetJob = Schema.Struct({
   /** The pet's name for a new pet; the motion for a learned one. */
   label: TrimmedNonEmptyString,
   stateId: Schema.optionalKey(BotPetStateId),
+  /** The base states a new pet's job draws, in order. Absent: every base state. */
+  states: Schema.optionalKey(Schema.Array(BotPetStateId)),
   status: BotPetJobStatus,
   /** Images generated so far out of `total`, a determinate progress. */
   progress: Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt }),
   failure: Schema.optionalKey(BotPetJobFailure),
   /** Set on an `image-generation-failed` job whose image ran past `BOT_PET_IMAGE_TIMEOUT_MINUTES`. */
   timedOut: Schema.optionalKey(Schema.Boolean),
+  /** Why an `image-generation-failed` job's drawing failed. */
+  drawFailure: Schema.optionalKey(BotPetDrawFailure),
+  /** The provider's own words for a failure, trimmed and without secrets. */
+  failureDetail: Schema.optionalKey(Schema.String),
+  /** Set once the job starts drawing. */
+  drawnWith: Schema.optionalKey(BotPetDrawnWith),
   createdAt: IsoDateTime,
   /** When it stopped waiting in line and began drawing. */
   startedAt: Schema.optionalKey(IsoDateTime),
+  /**
+   * While generating, the image being drawn: when it began and which try this is, since malformed
+   * art is drawn again. A new pet draws `BOT_PET_BASE_STATES` in order, one image each.
+   */
+  currentImage: Schema.optionalKey(Schema.Struct({ startedAt: IsoDateTime, attempt: PositiveInt })),
   updatedAt: IsoDateTime,
 });
 export type BotPetJob = typeof BotPetJob.Type;
@@ -307,14 +388,15 @@ const RETRYABLE_BOT_PET_JOB_FAILURES: ReadonlyArray<BotPetJobFailure> = [
 ];
 
 /**
- * A failed motion can be asked for again from its label. A new pet cannot: its photo upload is
- * gone once the job ends.
+ * A failed motion can be asked for again from its label. A new pet that failed partway draws the
+ * motions it is still missing; a server that kept no partial pet has nothing to retry.
  */
-export const canRetryBotPetJob = (job: BotPetJob) =>
-  job.kind === "learn-motion" &&
+export const canRetryBotPetJob = (job: BotPetJob, list: Pick<BotPetListResult, "custom"> | null) =>
   job.status === "failed" &&
   job.failure !== undefined &&
-  RETRYABLE_BOT_PET_JOB_FAILURES.includes(job.failure);
+  RETRYABLE_BOT_PET_JOB_FAILURES.includes(job.failure) &&
+  (job.kind === "learn-motion" ||
+    (list?.custom.find((pet) => pet.id === job.petId)?.missing?.length ?? 0) > 0);
 
 export const BotPetCreateInput = Schema.Struct({
   /** A pending image upload from `attachments.createUploadUrl`. */
@@ -327,6 +409,8 @@ export type BotPetCreateInput = typeof BotPetCreateInput.Type;
 export const BotPetLearnMotionInput = Schema.Struct({
   petId: BotPetId,
   motion: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  /** Absent: read from the motion's words (`botPetMotionMoods`). */
+  moods: Schema.optionalKey(Schema.Array(BotPetMood)),
 });
 export type BotPetLearnMotionInput = typeof BotPetLearnMotionInput.Type;
 
@@ -338,6 +422,9 @@ export type BotPetForgetMotionInput = typeof BotPetForgetMotionInput.Type;
 
 export const BotPetDeleteInput = Schema.Struct({ petId: BotPetId });
 export type BotPetDeleteInput = typeof BotPetDeleteInput.Type;
+
+export const BotPetDrawMissingInput = Schema.Struct({ petId: BotPetId });
+export type BotPetDrawMissingInput = typeof BotPetDrawMissingInput.Type;
 
 export const BotPetCancelJobInput = Schema.Struct({ jobId: TrimmedNonEmptyString });
 export type BotPetCancelJobInput = typeof BotPetCancelJobInput.Type;
@@ -355,6 +442,9 @@ export class ImageGenerationFailedError extends Schema.TaggedError<ImageGenerati
   "ImageGenerationFailedError",
   {
     stage: Schema.Literals(["spawn", "exit", "timeout", "no-image", "read"]),
+    reason: Schema.optionalKey(BotPetDrawFailure),
+    /** The provider's own words, trimmed and without secrets, safe to show and log. */
+    detail: Schema.optionalKey(Schema.String),
     cause: Schema.optionalKey(Schema.Defect()),
   },
 ) {
@@ -452,6 +542,7 @@ export const BOT_PET_WS_METHODS = {
   forgetMotion: "botPets.forgetMotion",
   delete: "botPets.delete",
   cancelJob: "botPets.cancelJob",
+  drawMissing: "botPets.drawMissing",
   subscribeJobs: "botPets.subscribeJobs",
   drawingAvailability: "botPets.drawingAvailability",
 } as const;
@@ -484,6 +575,11 @@ export const BotPetRpcs = [
   }),
   Rpc.make(BOT_PET_WS_METHODS.cancelJob, {
     payload: BotPetCancelJobInput,
+    error: RpcError,
+  }),
+  Rpc.make(BOT_PET_WS_METHODS.drawMissing, {
+    payload: BotPetDrawMissingInput,
+    success: BotPetJob,
     error: RpcError,
   }),
   Rpc.make(BOT_PET_WS_METHODS.drawingAvailability, {
@@ -519,7 +615,9 @@ export const locateBotPetState = (
   const baseIndex = pet.states.indexOf(stateId);
   if (baseIndex >= 0) return { sheet: "base", ...botPetStateCell(baseIndex) };
   const overlayIndex = overlay?.states.indexOf(stateId) ?? -1;
-  return overlayIndex >= 0 ? { sheet: "overlay", ...botPetStateCell(overlayIndex) } : null;
+  if (overlayIndex >= 0) return { sheet: "overlay", ...botPetStateCell(overlayIndex) };
+  const fallback = BOT_PET_STATE_FALLBACKS[stateId];
+  return fallback === undefined ? null : locateBotPetState(pet, overlay, fallback);
 };
 
 /**
@@ -560,3 +658,26 @@ export const botPetStateIdFromMotion = (motion: string, taken: ReadonlyArray<str
  * the words back out of the slug `botPetStateIdFromMotion` made.
  */
 export const botPetMotionLabel = (stateId: string) => stateId.replaceAll("-", " ");
+
+// Read from a motion's own words when nobody said how it feels. First match wins.
+const BOT_PET_MOOD_KEYWORDS: ReadonlyArray<readonly [BotPetMood, ReadonlyArray<string>]> = [
+  ["tired", ["stretch", "yawn", "nap"]],
+  ["bored", ["eat", "groom", "lick"]],
+  ["playful", ["zoomies", "pounce", "chase"]],
+  ["celebrating", ["dance", "jump", "spin"]],
+  ["waiting", ["tap", "pace", "peek"]],
+  ["happy", ["purr", "wag"]],
+];
+
+/** A learned motion's moods: the ones stored when it was learned, else read from its words. */
+export const botPetMotionMoods = (
+  stateId: string,
+  stored?: Readonly<Record<string, ReadonlyArray<BotPetMood>>>,
+): ReadonlyArray<BotPetMood> => {
+  const own = stored?.[stateId];
+  if (own !== undefined && own.length > 0) return own;
+  const found = BOT_PET_MOOD_KEYWORDS.find(([, words]) =>
+    words.some((word) => stateId.includes(word)),
+  );
+  return [found?.[0] ?? "playful"];
+};

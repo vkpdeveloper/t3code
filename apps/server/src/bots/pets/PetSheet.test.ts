@@ -13,6 +13,7 @@ import {
   keyMagenta,
   layoutStates,
   measureBotPetBody,
+  partialPetStates,
   sheetStates,
   type RgbaImage,
 } from "./PetSheet.ts";
@@ -184,6 +185,32 @@ describe("PetSheet", () => {
         ground,
       ]);
       expect(lowestOpaqueRow(frames[6]!)).toBeLessThan(ground);
+    }),
+  );
+
+  it.effect("shows a state not drawn yet as idle, or as a placeholder before idle", () =>
+    Effect.gen(function* () {
+      const empty = partialPetStates(new Map(), 32);
+      const placeholder = empty.get("idle")!;
+      expect(lowestOpaqueRow(placeholder[0]!)).toBeGreaterThan(16);
+      expect(empty.get("happy")).toBe(placeholder);
+
+      const cut = (box: readonly [number, number, number, number]) =>
+        cutFrames(
+          grid(2, 2, 40, () => box),
+          { columns: 2, rows: 2 },
+        );
+      const idle = yield* cut([10, 8, 30, 34]);
+      const happy = yield* cut([4, 20, 36, 36]);
+      const partial = partialPetStates(
+        new Map([
+          ["idle", idle],
+          ["happy", happy],
+        ]),
+        32,
+      );
+      expect(partial.get("sleeping")).toBe(partial.get("idle"));
+      expect(partial.get("happy")).not.toBe(partial.get("idle"));
     }),
   );
 

@@ -51,7 +51,7 @@ const layerFakeCodex = (options: {
       return BotPets.BotPetImageGeneration.of({
         availability: Effect.succeed("available"),
         resolve: Effect.succeed({
-          checkAvailable: Effect.void,
+          drawnWith: Effect.succeed({ provider: "Codex", reasoningEffort: "low" }),
           generate: () =>
             Ref.updateAndGet(calls, (count) => count + 1).pipe(
               Effect.flatMap((call) =>
@@ -60,7 +60,13 @@ const layerFakeCodex = (options: {
                       Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
                     )
                   : call === failOn
-                    ? Effect.fail(new ImageGenerationFailedError({ stage: "timeout" }))
+                    ? Effect.fail(
+                        new ImageGenerationFailedError({
+                          stage: "timeout",
+                          reason: "timeout",
+                          detail: "codex took too long",
+                        }),
+                      )
                     : Effect.succeed(gridArt(2, 2)),
               ),
             ),
@@ -115,7 +121,7 @@ describe("BotPets", () => {
       });
       expect(yield* settled(pets, created.id)).toMatchObject({
         status: "ready",
-        progress: { done: 10, total: 10 },
+        progress: { done: BOT_PET_BASE_STATES.length, total: BOT_PET_BASE_STATES.length },
       });
       const [pet] = (yield* pets.list).custom;
       expect(pet).toMatchObject({ id: created.petId, label: "Miso", states: BOT_PET_BASE_STATES });
@@ -130,7 +136,10 @@ describe("BotPets", () => {
       const sheet = yield* BotPets.findBotPetSheet(created.petId);
       const fileSystem = yield* FileSystem.FileSystem;
       const image = yield* decodePng(yield* fileSystem.readFile(sheet!.path));
-      expect([image.width, image.height]).toEqual([8 * BOT_PET_CELL_SIZE, 6 * BOT_PET_CELL_SIZE]);
+      expect([image.width, image.height]).toEqual([
+        8 * BOT_PET_CELL_SIZE,
+        Math.ceil((BOT_PET_BASE_STATES.length + 1) / 2) * BOT_PET_CELL_SIZE,
+      ]);
 
       yield* pets.forgetMotion({ petId: created.petId, stateId: "zoomies" });
       const [forgotten] = (yield* pets.list).custom;
@@ -143,26 +152,49 @@ describe("BotPets", () => {
     }).pipe(Effect.provide(layerPets())),
   );
 
-  it.effect("a timed out generation fails the job and leaves no pet or staged files", () =>
-    Effect.gen(function* () {
-      const pets = yield* BotPets.BotPets;
-      const job = yield* pets.create({
-        photoAttachmentId: yield* uploadPhoto,
-        name: "Biscuit",
-        species: "dog",
-      });
-      expect(yield* settled(pets, job.id)).toMatchObject({
-        status: "failed",
-        failure: "image-generation-failed",
-        timedOut: true,
-        startedAt: expect.any(String),
-        progress: { done: 2, total: 10 },
-      });
-      expect((yield* pets.list).custom).toEqual([]);
-      const path = yield* Path.Path;
-      const petsDir = BotPets.botPetsDir(yield* ServerConfig.ServerConfig, path);
-      expect(yield* listTree(petsDir)).toEqual([".staging"]);
-    }).pipe(Effect.provide(layerPets({ failOn: 3 }))),
+  it.effect(
+    "a new pet is usable at once, and after a failure draws only what it is missing",
+    () => {
+      const calls = Ref.makeUnsafe(0);
+      return Effect.gen(function* () {
+        const pets = yield* BotPets.BotPets;
+        const job = yield* pets.create({
+          photoAttachmentId: yield* uploadPhoto,
+          name: "Biscuit",
+          species: "dog",
+        });
+        expect((yield* pets.list).custom.map((pet) => pet.id)).toEqual([job.petId]);
+        expect(yield* settled(pets, job.id)).toMatchObject({
+          status: "failed",
+          failure: "image-generation-failed",
+          timedOut: true,
+          drawFailure: "timeout",
+          failureDetail: "codex took too long",
+          drawnWith: { provider: "Codex", reasoningEffort: "low" },
+          startedAt: expect.any(String),
+          progress: { done: 2, total: BOT_PET_BASE_STATES.length },
+        });
+        // The two drawn motions stay; the rest play idle until they are drawn.
+        const [partial] = (yield* pets.list).custom;
+        expect(partial?.states).toEqual(BOT_PET_BASE_STATES);
+        expect(partial?.missing).toEqual(BOT_PET_BASE_STATES.slice(2));
+
+        const retry = yield* pets.drawMissing({ petId: job.petId });
+        expect(yield* settled(pets, retry.id)).toMatchObject({
+          status: "ready",
+          states: BOT_PET_BASE_STATES.slice(2),
+          progress: { done: BOT_PET_BASE_STATES.length - 2, total: BOT_PET_BASE_STATES.length - 2 },
+        });
+        // Two drawn, one failed, then only the missing ones.
+        expect(yield* Ref.get(calls)).toBe(1 + BOT_PET_BASE_STATES.length);
+        const [whole] = (yield* pets.list).custom;
+        expect(whole?.states).toEqual(BOT_PET_BASE_STATES);
+        expect(whole?.missing).toBeUndefined();
+        const path = yield* Path.Path;
+        const petsDir = BotPets.botPetsDir(yield* ServerConfig.ServerConfig, path);
+        expect(yield* listTree(path.join(petsDir, ".staging"))).toEqual([]);
+      }).pipe(Effect.provide(layerPets({ failOn: 3, calls })));
+    },
   );
 
   it.effect("cancelling stops the drawing run, skips the queued job, and learns nothing", () => {
@@ -174,7 +206,7 @@ describe("BotPets", () => {
       const drawing = yield* pets.learnMotion({ petId, motion: "zoomies" });
       const queued = yield* pets.learnMotion({ petId, motion: "begging" });
       yield* pets.jobs.pipe(
-        Stream.filter((jobs) => jobs.some((job) => job.status === "generating")),
+        Stream.filter((jobs) => jobs.some((job) => job.currentImage !== undefined)),
         Stream.runHead,
       );
 

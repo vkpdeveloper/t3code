@@ -315,6 +315,14 @@ import {
   WORK_GROUP_TOGGLE_HEIGHT,
 } from "./thread-work-log";
 import {
+  BotChatStatus,
+  BotChatTime,
+  BotReplyBubble,
+  deriveBotChatFeed,
+  type BotChatOptions,
+} from "../bots/botChat";
+import { BotMessageReactions } from "../bots/BotMessageReactions";
+import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
   createPendingTurnAppender,
@@ -501,6 +509,15 @@ export interface ThreadFeedProps {
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
+  /** Set in a bot's own thread: a chat of bubbles in place of the detailed feed. */
+  readonly botChat?: BotChatOptions | undefined;
+}
+
+/** A row a bot's chat draws as one of the bot's bubbles. */
+function isBotReplyRow(row: ThreadFeedRow | undefined): boolean {
+  return (
+    row?.type === "sent-message" || (row?.type === "message" && row.message.role === "assistant")
+  );
 }
 
 const USER_MESSAGE_COPY_MENU_ACTIONS = [
@@ -2171,10 +2188,21 @@ function renderFeedEntry(
     readonly workflowOpening: WorkflowOpening | null;
     readonly userMessageGrouping: GroupedThreadFeedRow["userMessageGrouping"];
     readonly m: ReturnType<typeof useMessages>;
+    /** Set in a bot's chat: its replies draw as bubbles. */
+    readonly botChat: BotChatOptions | undefined;
+    /** In a bot's chat, another reply from the bot follows directly. */
+    readonly groupedWithNextReply: boolean;
   },
 ) {
   const entry = info.item;
   const { markdownStyles, iconSubtleColor, userBubbleColor, m } = props;
+
+  if (entry.type === "bot-time") return <BotChatTime createdAt={entry.createdAt} />;
+  if (entry.type === "bot-status") {
+    return props.botChat === undefined ? null : (
+      <BotChatStatus runId={entry.runId} chat={props.botChat} />
+    );
+  }
 
   if (entry.type === "guest-pending") {
     return (
@@ -2268,6 +2296,24 @@ function renderFeedEntry(
         frameWidth={props.contentWidth}
         iconColor={iconSubtleColor}
       />
+    );
+  }
+
+  if (entry.type === "sent-message" && props.botChat !== undefined) {
+    return (
+      <BotReplyBubble text={entry.text} groupedWithNext={props.groupedWithNextReply}>
+        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+          <AssistantMarkdownContent
+            markdown={entry.text}
+            environmentId={props.environmentId}
+            markdownStyles={markdownStyles.assistant}
+            linkHandlers={props.markdownLinkHandlers}
+            onUseArtifactTemplate={props.onUseArtifactTemplate}
+            renderImage={props.renderMarkdownImage}
+            skills={props.skills}
+          />
+        </MarkdownImageAvailableWidthContext>
+      </BotReplyBubble>
     );
   }
 
@@ -2843,6 +2889,15 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
+          {props.botChat !== undefined && entry.pendingMessage === undefined ? (
+            <BotMessageReactions
+              environmentId={props.environmentId}
+              threadId={props.threadId}
+              messageId={message.id}
+              canAdd={false}
+              align="end"
+            />
+          ) : null}
         </Animated.View>
       );
     }
@@ -2853,6 +2908,55 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
+    if (props.botChat !== undefined) {
+      if (renderedText.trim().length === 0 && attachments.length === 0) return null;
+      return (
+        <BotReplyBubble
+          text={renderedText}
+          groupedWithNext={props.groupedWithNextReply}
+          {...(message.streaming
+            ? {}
+            : {
+                target: {
+                  environmentId: props.environmentId,
+                  threadId: props.threadId,
+                  messageId: message.id,
+                },
+                reactions: (
+                  <BotMessageReactions
+                    environmentId={props.environmentId}
+                    threadId={props.threadId}
+                    messageId={message.id}
+                    canAdd={false}
+                  />
+                ),
+              })}
+        >
+          {renderedText.trim().length > 0 ? (
+            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth * 0.85 - 24}>
+              <AssistantMarkdownContent
+                markdown={renderedText}
+                environmentId={props.environmentId}
+                citationSource={{ threadId: props.threadId, messageId: message.id }}
+                onCiteAssistantText={props.onCiteAssistantText}
+                markdownStyles={styles}
+                linkHandlers={props.markdownLinkHandlers}
+                reply={message.projectedItem}
+                onUseArtifactTemplate={props.onUseArtifactTemplate}
+                renderImage={props.renderMarkdownImage}
+                skills={props.skills}
+              />
+            </MarkdownImageAvailableWidthContext>
+          ) : null}
+          <MessageAttachmentList
+            attachments={attachments}
+            environmentId={props.environmentId}
+            onPressPreview={props.onPressPreview}
+            onPlaybackStart={props.onPlaybackStart}
+          />
+        </BotReplyBubble>
+      );
+    }
     return (
       <Animated.View
         className={cn(
@@ -3203,6 +3307,10 @@ function useThreadFeedPresentation(
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
   const locale = useLocale();
+  // A bot's chat leaves the work out, so it needs none of the folding below.
+  if (props.botChat !== undefined) {
+    return appendPendingThreadMessages(props.feed, props.feed, props.queuedMessages);
+  }
   return appendPendingThreadMessages(
     deriveThreadFeedPresentation(
       props.feed,
@@ -4163,15 +4271,21 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
-  const presentedFeed = appendGuestPendingMessages(
-    appendPendingTurn(
-      useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
-      { zen: props.toolCallVisibility === "zen" },
-      m,
-    ),
+  const presentation = useThreadFeedPresentation(
+    props,
+    expandedTurnIds,
+    expandedWorkGroups,
+    revealedMessageId,
+  );
+  const fullFeed = appendGuestPendingMessages(
+    props.botChat === undefined
+      ? appendPendingTurn(presentation, { zen: props.toolCallVisibility === "zen" }, m)
+      : presentation,
     guestShare,
     m,
   );
+  const presentedFeed =
+    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun);
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4213,7 +4327,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition),
   );
   const gapSeamsByRow = historyGapSeamsByRow(props.historyControls?.gaps, groupedFeed, (row) =>
-    row.type === "guest-pending" || row.type === "pending-fold"
+    row.type === "guest-pending" ||
+    row.type === "pending-fold" ||
+    row.type === "bot-time" ||
+    row.type === "bot-status"
       ? undefined
       : feedEntryHistoryEndOrdinal(row),
   );
@@ -4902,6 +5019,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         props.syncing === true &&
         info.item.type !== "guest-pending" &&
         info.item.type !== "pending-fold" &&
+        info.item.type !== "bot-time" &&
+        info.item.type !== "bot-status" &&
         info.item.pendingMessage === undefined
       }
     >
@@ -4915,7 +5034,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           >
             <ThreadMediaVisibility rowId={item.id} setRetainedRowId={setRetainedMediaRowId}>
               {gapControls(item.id)}
-              {item.type === "message" &&
+              {props.botChat === undefined &&
+              item.type === "message" &&
               item.message.projectedItem?.item.type === "user_message" &&
               showsNewSessionDivider(item.message.projectedItem.item) ? (
                 <ThreadContextDivider
@@ -4924,7 +5044,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   iconColor={iconSubtleColor}
                 />
               ) : null}
-              {item.type === "message" &&
+              {props.botChat === undefined &&
+              item.type === "message" &&
               !isCompactionCommandFeedEntry(item) &&
               item.message.projectedItem?.item.type === "user_message" &&
               item.message.projectedItem.item.modelSwitch ? (
@@ -4988,6 +5109,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   skills: props.skills,
                   workspaceRoot: props.workspaceRoot,
                   workflowOpening,
+                  botChat: props.botChat,
+                  groupedWithNextReply: isBotReplyRow(groupedFeed[info.index + 1]),
                 },
               )}
               {props.worktreeSetup && info.index === setupAnchorIndex ? (

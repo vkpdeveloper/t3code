@@ -21,11 +21,11 @@ import {
 } from "lucide-react";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
-import { isWindowsPlatform } from "../lib/utils";
+import { isMacPlatform, isWindowsPlatform, newMessageId } from "../lib/utils";
 import { environmentBotsAtom } from "../state/bots";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
-import { environmentThreadShells } from "../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
@@ -46,12 +46,16 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import {
-  botNotificationBody,
+  type BotNotification,
+  botMessagePreview,
   botRunOutcomes,
   type BotRunOutcomes,
   isUnattendedBotRun,
-  newBotReplies,
-} from "./botNotifications.logic";
+  newBotNotification,
+} from "@t3tools/shared/botNotifications";
+import { botNotificationText, botWaitingText } from "@t3tools/shared/botNotificationsCopy";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { botNotificationIcon } from "./bots/botNotificationIcon";
 import { toastManager } from "./ui/toast";
 
 interface NotificationState extends ThreadNotificationObservation {
@@ -62,6 +66,18 @@ interface NotificationState extends ThreadNotificationObservation {
 }
 
 type ToastId = ReturnType<typeof toastManager.add>;
+
+/** A bot's notification: under its name and pet, replying into its chat where the OS allows. */
+interface BotMessage {
+  readonly title: string;
+  readonly body: string;
+  /** The pet's still frame as a data URL. */
+  readonly icon: string | null;
+  readonly tone: "success" | "warning" | "error";
+  readonly replyThreadId: ThreadId;
+}
+
+const BOT_BODY_MAX_LENGTH = 140;
 
 interface WatchedEnvironment {
   unsubscribe: () => void;
@@ -83,9 +99,17 @@ export function startThreadNotifications(
     {
       environmentId: EnvironmentId;
       threadId: ThreadId;
-      notification: Notification;
+      notification: { readonly close: () => void };
       visitedAtMs: number;
     }
+  >();
+  // Shown by the desktop itself for inline Reply and Open, which only macOS offers.
+  const desktop = window.desktopBridge;
+  const nativeBotNotifications =
+    desktop?.showNotification !== undefined && isMacPlatform(navigator.platform) ? desktop : null;
+  const nativeTargets = new Map<
+    string,
+    { environmentId: EnvironmentId; threadId: ThreadId; replyThreadId: ThreadId }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
@@ -95,7 +119,7 @@ export function startThreadNotifications(
   const trackNotification = (
     environmentId: EnvironmentId,
     thread: EnvironmentThreadShell,
-    notification: Notification,
+    notification: { readonly close: () => void },
   ) => {
     const tag = threadNotificationTag(environmentId, thread.id);
     pending.get(tag)?.notification.close();
@@ -164,12 +188,44 @@ export function startThreadNotifications(
     setNotificationBadge(0);
   };
 
+  const openThread = (environmentId: EnvironmentId, threadId: ThreadId) => {
+    window.focus();
+    void window.desktopBridge?.revealWindow().catch(() => undefined);
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId, threadId },
+    });
+  };
+
+  // A reply typed into a macOS notification, queued behind whatever the bot is doing.
+  const sendBotReply = async (environmentId: EnvironmentId, threadId: ThreadId, text: string) => {
+    const raw = watched.get(environmentId)?.previous.get(threadId)?.raw;
+    if (raw === undefined) return;
+    const result = await runAtomCommand(
+      registry,
+      threadEnvironment.startTurn,
+      {
+        environmentId,
+        input: {
+          threadId,
+          message: { messageId: newMessageId(), role: "user", text, attachments: [] },
+          runtimeMode: raw.runtimeMode,
+          interactionMode: raw.interactionMode,
+          dispatchMode: "queue",
+        },
+      },
+      { label: "bot notification reply", reportFailure: false, reportDefect: false },
+    );
+    if (result._tag === "Failure") {
+      toastManager.add({ type: "error", title: m(msg("Couldn't send your reply")) });
+    }
+  };
+
   const present = (
     environmentId: EnvironmentId,
     state: NotificationState,
     kind: ThreadNotificationKind,
-    /** A bot's own message: its name and the start of what it said. */
-    message?: { readonly title: string; readonly body: string },
+    message?: BotMessage,
   ) => {
     const { thread, status } = state;
     if (
@@ -209,13 +265,17 @@ export function startThreadNotifications(
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),
-        type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+        type:
+          message?.tone ??
+          (kind === "completion" ? "success" : status === "failed" ? "error" : "warning"),
         title,
         description: body,
         data: {
           hideCopyButton: true,
           leadingIcon:
-            kind === "completion" ? (
+            message?.icon != null ? (
+              <img alt="" src={message.icon} className="size-4 rounded-sm" />
+            ) : kind === "completion" ? (
               <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
             ) : status === "approval" ? (
               <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
@@ -250,9 +310,35 @@ export function startThreadNotifications(
       return;
     const windows = isWindowsPlatform(navigator.platform);
     const tag = threadNotificationTag(environmentId, thread.id);
+    if (message !== undefined && nativeBotNotifications !== null) {
+      const id = `${tag}-${(notificationSequence += 1)}`;
+      nativeTargets.set(id, {
+        environmentId,
+        threadId: thread.id,
+        replyThreadId: message.replyThreadId,
+      });
+      void nativeBotNotifications
+        .showNotification?.({
+          id,
+          title,
+          body,
+          icon: message.icon,
+          replyLabel: m(msg({ context: "verb, answers a message" })`Reply`),
+          openLabel: m(msg({ context: "verb, opens a thread" })`Open`),
+        })
+        .catch(() => nativeTargets.delete(id));
+      trackNotification(environmentId, thread, {
+        close: () => {
+          nativeTargets.delete(id);
+          void nativeBotNotifications.closeNotification?.(id).catch(() => undefined);
+        },
+      });
+      return;
+    }
     try {
       const notification = new Notification(title, {
         body,
+        ...(message?.icon != null ? { icon: message.icon } : {}),
         // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
         // trackNotification closes the thread's previous one instead.
         tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
@@ -263,12 +349,7 @@ export function startThreadNotifications(
       trackNotification(environmentId, thread, notification);
       notification.addEventListener("click", () => {
         notification.close();
-        window.focus();
-        void window.desktopBridge?.revealWindow().catch(() => undefined);
-        void router.navigate({
-          to: "/$environmentId/$threadId",
-          params: { environmentId, threadId: thread.id },
-        });
+        openThread(environmentId, thread.id);
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
@@ -284,6 +365,55 @@ export function startThreadNotifications(
         ),
     );
 
+  const botFor = (environmentId: EnvironmentId, threadId: ThreadId) =>
+    registry
+      .get(environmentBotsAtom)
+      .find((entry) => entry.environmentId === environmentId && entry.bot.threadId === threadId)
+      ?.bot;
+
+  const presentBot = async (
+    environmentId: EnvironmentId,
+    bot: Bot,
+    target: NotificationState,
+    kind: ThreadNotificationKind,
+    text: { readonly body: string; readonly tone: BotMessage["tone"] },
+  ) => {
+    const icon = await botNotificationIcon(bot.pet);
+    present(environmentId, target, kind, {
+      title: bot.name,
+      body: text.body,
+      icon,
+      tone: text.tone,
+      replyThreadId: bot.threadId,
+    });
+  };
+
+  /** What the bot last said in its own thread, as its notification shows it. */
+  const latestReply = (state: NotificationState) => {
+    const latest = state.raw.latestVisibleMessage;
+    return latest?.role === "assistant"
+      ? botMessagePreview(latest.text, BOT_BODY_MAX_LENGTH)
+      : null;
+  };
+
+  const presentBotNotification = (
+    environmentId: EnvironmentId,
+    bot: Bot,
+    notification: BotNotification,
+  ) => {
+    const states = watched.get(environmentId)?.previous;
+    const own = states?.get(bot.threadId);
+    if (own === undefined || own.thread.archivedAt !== null) return;
+    const needsYou = notification.kind === "needs_you";
+    if (!needsYou && isSnoozedForNotification(own.thread, own.completedAt, Date.now())) return;
+    // The waiting session opens, and its tag replaces the session's own alert for the request.
+    const target = needsYou ? (states?.get(notification.threadId) ?? own) : own;
+    void presentBot(environmentId, bot, target, needsYou ? "input" : "completion", {
+      body: botNotificationText(notification, m) ?? latestReply(own) ?? own.thread.title,
+      tone: needsYou ? "warning" : notification.kind === "stopped" ? "error" : "success",
+    });
+  };
+
   // Each bot's unattended runs as last seen, by `environmentId:botId`.
   const botRuns = new Map<string, BotRunOutcomes>();
   const observeBots = () => {
@@ -291,26 +421,9 @@ export function startThreadNotifications(
     for (const { environmentId, bot } of registry.get(environmentBotsAtom)) {
       const key = `${environmentId}:${bot.id}`;
       seen.add(key);
-      const next = botRunOutcomes(bot);
-      const replies = newBotReplies(botRuns.get(key), next);
-      botRuns.set(key, next);
-      if (replies.length === 0 || bot.muted) continue;
-      const state = watched.get(environmentId)?.previous.get(bot.threadId);
-      if (
-        state === undefined ||
-        state.thread.archivedAt !== null ||
-        isSnoozedForNotification(state.thread, state.completedAt, Date.now())
-      ) {
-        continue;
-      }
-      const latest = state.raw.latestVisibleMessage;
-      present(environmentId, state, "completion", {
-        title: bot.name,
-        body:
-          latest?.role === "assistant" && latest.text.trim() !== ""
-            ? botNotificationBody(latest.text)
-            : state.thread.title,
-      });
+      const found = newBotNotification(botRuns.get(key), bot);
+      botRuns.set(key, botRunOutcomes(bot));
+      if (found !== null) presentBotNotification(environmentId, bot, found.notification);
     }
     for (const key of botRuns.keys()) if (!seen.has(key)) botRuns.delete(key);
   };
@@ -411,7 +524,27 @@ export function startThreadNotifications(
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
-        if (state) present(environmentId, state, kind);
+        if (!state) return;
+        const bot = botFor(environmentId, threadId);
+        // A bot's own thread speaks under its name: a request in its chat, or its reply to the user.
+        const body =
+          bot === undefined
+            ? null
+            : kind === "completion"
+              ? (latestReply(state) ?? state.thread.title)
+              : state.status === "approval"
+                ? botWaitingText("approval", m)
+                : state.status === "input"
+                  ? botWaitingText("question", m)
+                  : null;
+        if (bot === undefined || body === null) {
+          present(environmentId, state, kind);
+          return;
+        }
+        void presentBot(environmentId, bot, state, kind, {
+          body,
+          tone: kind === "completion" ? "success" : "warning",
+        });
       }),
     };
     let threads: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;
@@ -532,6 +665,23 @@ export function startThreadNotifications(
   ];
   const unsubscribeRoute = router.subscribe("onResolved", closeOpenedThreadToasts);
   const unsubscribeBots = registry.subscribe(environmentBotsAtom, observeBots, { immediate: true });
+  const unsubscribeNativeActions = nativeBotNotifications?.onNotificationAction?.((action) => {
+    const target = nativeTargets.get(action.id);
+    nativeTargets.delete(action.id);
+    if (target === undefined) return;
+    for (const [tag, entry] of pending) {
+      if (entry.environmentId === target.environmentId && entry.threadId === target.threadId) {
+        pending.delete(tag);
+        setNotificationBadge(pending.size);
+      }
+    }
+    if (action.kind === "open") {
+      openThread(target.environmentId, target.threadId);
+      return;
+    }
+    const text = action.text.trim();
+    if (text !== "") void sendBotReply(target.environmentId, target.replyThreadId, text);
+  });
   onSettings();
 
   return () => {
@@ -540,6 +690,7 @@ export function startThreadNotifications(
     for (const unsubscribe of unsubscribeHidden) unsubscribe();
     unsubscribeRoute();
     unsubscribeBots();
+    unsubscribeNativeActions?.();
     for (const entry of watched.values()) entry.unsubscribe();
     watched.clear();
     stopModeListeners();

@@ -122,9 +122,11 @@ function ActivityRow(props: { readonly run: BotActivityEntry; readonly first: bo
           {/* An action on a session is the bot's own doing; nothing woke it. */}
           {run.outcome === "acted"
             ? null
-            : asker === null
-              ? m(BOT_RUN_TRIGGER_LABELS[run.trigger])
-              : asker.bot.name}
+            : asker !== null
+              ? asker.bot.name
+              : run.fromRemoteBot !== undefined
+                ? `${run.fromRemoteBot.name} (${run.fromRemoteBot.machine})`
+                : m(BOT_RUN_TRIGGER_LABELS[run.trigger])}
         </Text>
         <Text className="text-xs tabular-nums text-foreground-muted">
           {run.skipCount !== undefined && run.finishedAt !== null

@@ -38,6 +38,8 @@ function bot(id: string, name: string): Bot {
     paused: false,
     muted: false,
     rememberWholeConversation: false,
+    watchAll: "off",
+    voice: null,
     createdAt: `2026-12-0${id.length}T10:00:00.000Z`,
     updatedAt: "2026-12-09T10:00:00.000Z",
     recentRuns: [],

@@ -1120,6 +1120,160 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
   pcm: Schema.Uint8Array,
 });
 
+/** A notification the desktop shows itself, for actions the renderer's notifications lack. */
+export const DesktopNotificationSchema = Schema.Struct({
+  id: Schema.String.check(Schema.isMaxLength(512)),
+  title: Schema.String.check(Schema.isMaxLength(256)),
+  body: Schema.String.check(Schema.isMaxLength(1_024)),
+  icon: Schema.NullOr(
+    Schema.String.check(
+      Schema.isMaxLength(262_144),
+      Schema.isPattern(/^data:image\/png;base64,[a-z0-9+/]+={0,2}$/i),
+    ),
+  ),
+  /** The inline reply's placeholder; null offers no reply. */
+  replyLabel: Schema.NullOr(Schema.String.check(Schema.isMaxLength(64))),
+  openLabel: Schema.String.check(Schema.isMaxLength(64)),
+});
+export type DesktopNotification = typeof DesktopNotificationSchema.Type;
+
+export type DesktopNotificationAction =
+  | { readonly id: string; readonly kind: "open" }
+  | { readonly id: string; readonly kind: "reply"; readonly text: string };
+
+const DesktopPetSheetSchema = Schema.Struct({
+  url: Schema.NullOr(Schema.String),
+  states: Schema.Array(Schema.String),
+});
+
+/** What it takes to draw one bot's pet. */
+export const DesktopPetVisualSchema = Schema.Struct({
+  petId: Schema.String,
+  base: DesktopPetSheetSchema,
+  overlay: Schema.NullOr(DesktopPetSheetSchema),
+  fit: Schema.Struct({ cell: Schema.Number, left: Schema.Number, top: Schema.Number }),
+});
+export type DesktopPetVisual = typeof DesktopPetVisualSchema.Type;
+
+/** Something the pet says in a bubble. The overlay shows each id once, one at a time. */
+export const DesktopPetBubbleSchema = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  /** A reply to the user's own voice message, shown before anything queued. */
+  reply: Schema.Boolean,
+  /** Another bot it speaks for, drawn small in the bubble's corner. */
+  from: Schema.NullOr(Schema.Struct({ name: Schema.String, visual: DesktopPetVisualSchema })),
+  /** The chat its More link opens, and the message there. */
+  openKey: Schema.String,
+  messageId: Schema.NullOr(Schema.String),
+});
+export type DesktopPetBubble = typeof DesktopPetBubbleSchema.Type;
+
+/**
+ * The one pet on the desktop and what it relays for the other bots, computed by the app window,
+ * which sees every connected machine's bots. A null `pet` closes the overlay.
+ */
+export const DesktopPetOverlaySnapshotSchema = Schema.Struct({
+  pet: Schema.NullOr(
+    Schema.Struct({
+      /** `environmentId:botId`. */
+      key: Schema.String,
+      name: Schema.String,
+      visual: DesktopPetVisualSchema,
+      /** What it draws now, which can be a short ambient flourish. */
+      state: Schema.String,
+      /** What it is doing underneath any flourish. */
+      status: Schema.String,
+      /** A flourish is playing: a stroll waits for it, without starting its wait over. */
+      flourish: Schema.Boolean,
+      unreadCount: Schema.Number,
+    }),
+  ),
+  /** The user's size for the pet, relative to the display's default. */
+  scale: Schema.Number,
+  voice: Schema.Literals(["idle", "listening", "transcribing", "sending"]),
+  /** What the user just said, shown faintly for a moment. */
+  transcript: Schema.NullOr(Schema.String),
+  voiceError: Schema.NullOr(Schema.String),
+  /** A reply is being read aloud. */
+  speaking: Schema.Boolean,
+  /** Said once, such as a stand-in for a pet that is away. */
+  notice: Schema.NullOr(Schema.String),
+  bubbles: Schema.Array(DesktopPetBubbleSchema),
+  /** Other bots that want the user: a bubble when they need the user, a badge for news. */
+  relay: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      text: Schema.NullOr(Schema.String),
+      count: Schema.Number,
+      openKey: Schema.String,
+      visual: DesktopPetVisualSchema,
+    }),
+  ),
+  /** Another bot the pet asked something, until the answer comes back. */
+  call: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      text: Schema.String,
+      phase: Schema.Literals(["calling", "answering", "slow"]),
+      visual: Schema.NullOr(DesktopPetVisualSchema),
+    }),
+  ),
+  /** Every bot it can switch to, for the pet's menu. */
+  bots: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
+});
+export type DesktopPetOverlaySnapshot = typeof DesktopPetOverlaySnapshotSchema.Type;
+
+/** What the desktop pet asks the app window to do. */
+export type DesktopPetOverlayAction =
+  | { readonly kind: "open"; readonly key: string; readonly messageId?: string }
+  | { readonly kind: "voice" }
+  | { readonly kind: "switch"; readonly key: string }
+  | { readonly kind: "scale"; readonly scale: number }
+  | { readonly kind: "stop-speaking" }
+  | { readonly kind: "dismiss-call" }
+  | { readonly kind: "hide" };
+
+export interface DesktopPetOverlayRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Where the desktop places the pet in its window, which it sizes to the display. */
+export interface DesktopPetOverlayLayout {
+  /** The pet's square, in CSS pixels. */
+  readonly size: number;
+  /** The display's default size, which `scale` multiplies. */
+  readonly baseSize: number;
+  /** The pet's left edge in the window; its bubble keeps over it however the window is clamped. */
+  readonly petLeft: number;
+  /** Near the top of the screen the bubble goes below the pet. */
+  readonly below: boolean;
+  /** The pet's bottom center on screen, to remember for next time. */
+  readonly anchor: { readonly x: number; readonly y: number };
+}
+
+/** `window.petOverlay`, exposed only to the desktop pet window. */
+export interface DesktopPetOverlayBridge {
+  onSnapshot: (
+    listener: (snapshot: DesktopPetOverlaySnapshot, layout: DesktopPetOverlayLayout) => void,
+  ) => () => void;
+  act: (action: DesktopPetOverlayAction) => void;
+  /** Places the pet where it was left last time. */
+  restore: (anchor: { readonly x: number; readonly y: number }) => void;
+  /** Dragging follows the cursor in the desktop, so moving the window never fights the pointer. */
+  drag: (phase: "start" | "move" | "end") => void;
+  /** Moves the pet by this much over `ms`, for a stroll. */
+  roam: (move: { readonly dx: number; readonly dy: number; readonly ms: number }) => void;
+  /** macOS and Windows: whether the pointer is over the pet or its bubble. */
+  setInteractive: (interactive: boolean) => void;
+  /** Linux: the only areas drawn and clickable. */
+  setHitRects: (rects: ReadonlyArray<DesktopPetOverlayRect>) => void;
+  showMenu: (target: "pet" | "call") => void;
+}
+
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
@@ -1147,6 +1301,16 @@ export interface DesktopBridge {
    * only the main process can spend a notification click's activation token.
    */
   revealWindow: () => Promise<void>;
+  /**
+   * Shows a notification with inline Reply and Open on macOS, which the renderer's
+   * `Notification` cannot offer. Absent from desktop builds older than it.
+   */
+  showNotification?: (notification: DesktopNotification) => Promise<void>;
+  closeNotification?: (id: string) => Promise<void>;
+  onNotificationAction?: (listener: (action: DesktopNotificationAction) => void) => () => void;
+  /** Publishes the bots' pets to the desktop overlay. Absent from desktop builds older than it. */
+  setPetOverlay?: (snapshot: DesktopPetOverlaySnapshot) => Promise<void>;
+  onPetOverlayAction?: (listener: (action: DesktopPetOverlayAction) => void) => () => void;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so

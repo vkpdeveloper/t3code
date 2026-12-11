@@ -5,6 +5,7 @@ import {
   type BotPetSpecies,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { BotMachinesNotReady } from "../BotMachinesNotReady";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
@@ -26,9 +27,7 @@ import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { PET_DRAWING_UNAVAILABLE, PET_SPECIES_LABELS, petRequestFailureMessage } from "./petCopy";
-import { PetJobProgress } from "./PetJobProgress";
 import { PET_PHOTO_MIME_TYPES, uploadPetPhoto } from "./petPhotoUpload";
-import { usePetJob } from "./usePetJobs";
 
 interface Photo {
   readonly file: File;
@@ -64,7 +63,10 @@ function MachineItem({ machine }: { readonly machine: Machine }) {
   );
 }
 
-/** Makes a custom pet from a photo of the user's own animal. */
+/**
+ * Makes a custom pet from a photo of the user's own animal. It closes once the drawing is queued:
+ * the pet is usable at once and its motions are drawn in the background.
+ */
 export function AddPetDialog({
   environmentId,
   machines,
@@ -78,7 +80,7 @@ export function AddPetDialog({
   readonly machines: ReadonlyArray<Machine>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Called once the new pet is ready on the bot's machine. */
+  /** Called once the new pet is queued on the bot's machine, before any of it is drawn. */
   readonly onCreated?: (petId: BotPetId) => void;
 }) {
   return (
@@ -115,11 +117,6 @@ function AddPetDialogPopup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | Msg | null>(null);
   const [machineId, setMachineId] = useState(environmentId);
-  const [started, setStarted] = useState<{
-    readonly environmentId: EnvironmentId;
-    readonly jobId: string;
-  } | null>(null);
-  const job = usePetJob(started?.environmentId ?? machineId, started?.jobId ?? null);
   const create = useAtomCommand(botPetEnvironment.create, { reportFailure: false });
   const availability = useDrawingAvailability(machineId);
   const unavailable = availability === null || availability === "available" ? null : availability;
@@ -163,11 +160,10 @@ function AddPetDialogPopup({
       setError(petRequestFailureMessage(squashAtomCommandFailure(result)));
       return;
     }
-    setStarted({ environmentId: machineId, jobId: result.value.id });
+    // A pet drawn on another machine stays there, out of this bot's reach.
+    if (machineId === environmentId) onCreated?.(result.value.petId);
+    onClose();
   };
-
-  const ready = job?.status === "ready";
-  const failed = job?.status === "failed";
 
   return (
     <DialogPopup className="sm:max-w-md">
@@ -175,12 +171,6 @@ function AddPetDialogPopup({
         className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready && job !== null) {
-            // A pet drawn on another machine stays there, out of this bot's reach.
-            if (started?.environmentId === environmentId) onCreated?.(job.petId);
-            onClose();
-            return;
-          }
           void submit();
         }}
       >
@@ -190,132 +180,118 @@ function AddPetDialogPopup({
           </DialogTitle>
         </DialogHeader>
         <DialogPanel>
-          {job === null || failed ? (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-3">
-                {photo === null ? (
-                  <div className="size-16 shrink-0 rounded-md bg-muted" />
-                ) : (
-                  <img
-                    src={photo.previewUrl}
-                    alt={gt`Photo of your pet`}
-                    className="size-16 shrink-0 rounded-md object-cover"
-                  />
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  render={<label htmlFor={`${id}-photo`} />}
-                >
-                  {photo === null ? <T>Choose a photo</T> : <T>Choose another photo</T>}
-                </Button>
-                <input
-                  id={`${id}-photo`}
-                  type="file"
-                  accept={PET_PHOTO_MIME_TYPES.join(",")}
-                  className="sr-only"
-                  onChange={(event) => choosePhoto(event.target.files?.[0])}
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              {photo === null ? (
+                <div className="size-16 shrink-0 rounded-md bg-muted" />
+              ) : (
+                <img
+                  src={photo.previewUrl}
+                  alt={gt`Photo of your pet`}
+                  className="size-16 shrink-0 rounded-md object-cover"
                 />
-              </div>
-              <Label className="flex flex-col items-stretch" htmlFor={`${id}-name`}>
-                <T>Name</T>
-                <Input
-                  nativeInput
-                  id={`${id}-name`}
-                  required
-                  maxLength={40}
-                  value={name}
-                  disabled={busy}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </Label>
-              <Label className="flex flex-col items-stretch" htmlFor={`${id}-species`}>
-                <T>Species</T>
-                <Select
-                  value={species}
-                  items={Object.fromEntries(
-                    BOT_PET_SPECIES.map((value) => [value, m(PET_SPECIES_LABELS[value])]),
-                  )}
-                  onValueChange={(value) => {
-                    const next = BOT_PET_SPECIES.find((candidate) => candidate === value);
-                    if (next !== undefined) setSpecies(next);
-                  }}
-                  disabled={busy}
-                >
-                  <SelectTrigger id={`${id}-species`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {BOT_PET_SPECIES.map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {m(PET_SPECIES_LABELS[value])}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              </Label>
-              <Label className="flex flex-col items-stretch" htmlFor={`${id}-machine`}>
-                <T>Drawn on</T>
-                <Select
-                  value={machineId}
-                  items={Object.fromEntries(
-                    machines.map((machine) => [machine.environmentId, machine.label]),
-                  )}
-                  onValueChange={(value) => {
-                    const next = machines.find((machine) => machine.environmentId === value);
-                    if (next !== undefined) setMachineId(next.environmentId);
-                  }}
-                  disabled={busy}
-                >
-                  <SelectTrigger id={`${id}-machine`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {machines.map((machine) => (
-                      <MachineItem key={machine.environmentId} machine={machine} />
-                    ))}
-                  </SelectPopup>
-                </Select>
-              </Label>
-              {unavailable !== null ? (
-                <p className="text-sm text-destructive">
-                  {m(PET_DRAWING_UNAVAILABLE[unavailable])}
-                </p>
-              ) : machineId !== environmentId && machineLabel !== null ? (
-                <p className="text-sm text-muted-foreground">
-                  {gt`Only bots on ${{ machine: machineLabel }} can use this pet.`}
-                </p>
-              ) : null}
-              {job !== null && failed ? (
-                <PetJobProgress environmentId={started?.environmentId ?? machineId} job={job} />
-              ) : null}
-              {error === null ? null : (
-                <p role="alert" className="text-sm text-destructive">
-                  {m(error)}
-                </p>
               )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                render={<label htmlFor={`${id}-photo`} />}
+              >
+                {photo === null ? <T>Choose a photo</T> : <T>Choose another photo</T>}
+              </Button>
+              <input
+                id={`${id}-photo`}
+                type="file"
+                accept={PET_PHOTO_MIME_TYPES.join(",")}
+                className="sr-only"
+                onChange={(event) => choosePhoto(event.target.files?.[0])}
+              />
             </div>
-          ) : (
-            <PetJobProgress environmentId={started?.environmentId ?? machineId} job={job} />
-          )}
+            <Label className="flex flex-col items-stretch" htmlFor={`${id}-name`}>
+              <T>Name</T>
+              <Input
+                nativeInput
+                id={`${id}-name`}
+                required
+                maxLength={40}
+                value={name}
+                disabled={busy}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Label>
+            <Label className="flex flex-col items-stretch" htmlFor={`${id}-species`}>
+              <T>Species</T>
+              <Select
+                value={species}
+                items={Object.fromEntries(
+                  BOT_PET_SPECIES.map((value) => [value, m(PET_SPECIES_LABELS[value])]),
+                )}
+                onValueChange={(value) => {
+                  const next = BOT_PET_SPECIES.find((candidate) => candidate === value);
+                  if (next !== undefined) setSpecies(next);
+                }}
+                disabled={busy}
+              >
+                <SelectTrigger id={`${id}-species`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  {BOT_PET_SPECIES.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {m(PET_SPECIES_LABELS[value])}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </Label>
+            <Label className="flex flex-col items-stretch" htmlFor={`${id}-machine`}>
+              <T>Drawn on</T>
+              <Select
+                value={machineId}
+                items={Object.fromEntries(
+                  machines.map((machine) => [machine.environmentId, machine.label]),
+                )}
+                onValueChange={(value) => {
+                  const next = machines.find((machine) => machine.environmentId === value);
+                  if (next !== undefined) setMachineId(next.environmentId);
+                }}
+                disabled={busy}
+              >
+                <SelectTrigger id={`${id}-machine`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  {machines.map((machine) => (
+                    <MachineItem key={machine.environmentId} machine={machine} />
+                  ))}
+                </SelectPopup>
+              </Select>
+            </Label>
+            <BotMachinesNotReady ready={machines} />
+            {unavailable !== null ? (
+              <p className="text-sm text-destructive">{m(PET_DRAWING_UNAVAILABLE[unavailable])}</p>
+            ) : machineId !== environmentId && machineLabel !== null ? (
+              <p className="text-sm text-muted-foreground">
+                {gt`Only bots on ${{ machine: machineLabel }} can use this pet.`}
+              </p>
+            ) : null}
+            {error === null ? null : (
+              <p role="alert" className="text-sm text-destructive">
+                {m(error)}
+              </p>
+            )}
+          </div>
         </DialogPanel>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            {job === null || failed ? <T>Cancel</T> : <T>Close</T>}
+            <T>Cancel</T>
           </Button>
-          {job === null || failed ? (
-            <Button
-              type="submit"
-              disabled={busy || unavailable !== null || photo === null || name.trim() === ""}
-            >
-              {failed ? <T>Try again</T> : <T>Make my pet</T>}
-            </Button>
-          ) : ready ? (
-            <Button type="submit">
-              <T>Done</T>
-            </Button>
-          ) : null}
+          <Button
+            type="submit"
+            disabled={busy || unavailable !== null || photo === null || name.trim() === ""}
+          >
+            <T>Make my pet</T>
+          </Button>
         </DialogFooter>
       </form>
     </DialogPopup>

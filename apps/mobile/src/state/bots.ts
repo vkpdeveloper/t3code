@@ -59,14 +59,23 @@ export function botSessionFor(entry: EnvironmentBot, threadId: ThreadId): BotSes
   return (entry.bot.sessions ?? []).find((session) => session.threadId === threadId) ?? null;
 }
 
+/** The bot's session for a thread, which may be on a machine linked to the bot's. */
+export function botSessionAt(entry: EnvironmentBot, ref: ScopedThreadRef): BotSession | null {
+  return (
+    (entry.bot.sessions ?? []).find(
+      (session) =>
+        session.threadId === ref.threadId &&
+        (session.environmentId ?? entry.environmentId) === ref.environmentId,
+    ) ?? null
+  );
+}
+
 const botWatcherAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const ref = parseThreadKey(key);
     return (
       get(environmentBots.environmentBotsAtom).find(
-        (entry) =>
-          entry.environmentId === ref.environmentId &&
-          botSessionFor(entry, ref.threadId)?.watching === true,
+        (entry) => botSessionAt(entry, ref)?.watching === true,
       ) ?? null
     );
   }),
@@ -80,15 +89,16 @@ export function useBotWatcher(ref: ScopedThreadRef | null): EnvironmentBot | nul
 const canWatchWithBotAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const ref = parseThreadKey(key);
-    if (!get(serverEnvironment.watchBotThread.permissionAtom(ref.environmentId))) return false;
-    const local = get(environmentBots.environmentBotsAtom).filter(
-      (entry) => entry.environmentId === ref.environmentId,
+    const bots = get(environmentBots.environmentBotsAtom);
+    // A bot on another machine watches it over that machine's link.
+    if (bots.some((entry) => entry.bot.threadId === ref.threadId)) return false;
+    return bots.some((entry) =>
+      get(serverEnvironment.watchBotThread.permissionAtom(entry.environmentId)),
     );
-    return local.length > 0 && local.every((entry) => entry.bot.threadId !== ref.threadId);
   }),
 );
 
-/** Whether a bot on the thread's machine can be handed this thread, which is not a bot's own. */
+/** Whether a bot can be handed this thread, which is not a bot's own. */
 export function useCanWatchWithBot(ref: ScopedThreadRef | null): boolean {
   return useAtomValue(ref === null ? CANNOT_WATCH_ATOM : canWatchWithBotAtom(threadKey(ref)));
 }
