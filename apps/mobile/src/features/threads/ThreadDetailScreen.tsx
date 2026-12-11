@@ -250,7 +250,7 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { useBotShowWork } from "../bots/botChat";
+import { BotAwayCard, useBotShowWork } from "../bots/botChat";
 import { useBotForThread } from "../../state/bots";
 
 export interface ThreadDetailScreenProps {
@@ -1773,6 +1773,8 @@ function ThreadDetailBody(
                           thread={props.selectedThread}
                           workspace={props.missingWorkspace}
                         />
+                      ) : bot !== null && botChat !== undefined ? (
+                        <BotAwayCard key={selectedThreadKey} entry={bot} />
                       ) : null
                     }
                     worktreeSetup={props.worktreeSetup}

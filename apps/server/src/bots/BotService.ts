@@ -2196,6 +2196,8 @@ const make = Effect.gen(function* () {
     yield* store.logAction(
       botId,
       launched ? `Started the session ${described}.` : `Sent a follow-up to ${described}.`,
+      launched ? "started" : "follow_up",
+      message.threadId,
     );
     if (launched) {
       // Watched from the start: the bot is woken when it finishes without having to ask.
@@ -2232,7 +2234,12 @@ const make = Effect.gen(function* () {
     const shell = yield* describeSession(input.threadId).pipe(Effect.orElseSucceed(() => null));
     if (shell === null) return;
     yield* store
-      .logAction(botId, `Stopped the session ${yield* describeForLog(shell)}.`)
+      .logAction(
+        botId,
+        `Stopped the session ${yield* describeForLog(shell)}.`,
+        "stopped",
+        input.threadId,
+      )
       .pipe(Effect.ignore);
   });
 
