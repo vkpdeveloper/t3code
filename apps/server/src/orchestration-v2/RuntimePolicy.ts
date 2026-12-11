@@ -11,6 +11,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -18,6 +19,7 @@ import * as Schema from "effect/Schema";
 
 import { buildBotMemory, buildBotPersona } from "../bots/botInstructions.ts";
 import { BOT_REACTIONS_IN_CONTEXT, buildBotReactions } from "../bots/botMessageReactions.ts";
+import { buildBotDeclinedOks, OK_DECLINE_QUIET_HOURS } from "../bots/botOkCards.ts";
 import * as BotPets from "../bots/pets/BotPets.ts";
 import * as BotSecrets from "../bots/BotSecrets.ts";
 import * as BotStore from "../bots/BotStore.ts";
@@ -183,7 +185,17 @@ export const layerFromProjectStore: Layer.Layer<
           .recentUserReactions(bot.id, BOT_REACTIONS_IN_CONTEXT)
           .pipe(Effect.orElseSucceed(() => [])),
       );
-      const memory = [buildBotMemory(notes), reactions].filter((part) => part !== "").join("\n");
+      const declinedSince = DateTime.formatIso(
+        DateTime.subtract(yield* DateTime.now, { hours: OK_DECLINE_QUIET_HOURS }),
+      );
+      const declined = buildBotDeclinedOks(
+        yield* bots.value
+          .declinedOkTitles(bot.id, declinedSince)
+          .pipe(Effect.orElseSucceed(() => [])),
+      );
+      const memory = [buildBotMemory(notes), reactions, declined]
+        .filter((part) => part !== "")
+        .join("\n");
       if (botSecrets._tag === "None") {
         return {
           persona: buildBotPersona(bot, undefined, petMotions),

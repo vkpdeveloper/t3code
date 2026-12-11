@@ -155,7 +155,7 @@ function BotsHeader(props: {
       accessibilityLabel={total > 0 ? gt`Bots, ${{ count: total }} new` : gt`Bots`}
       accessibilityState={{ expanded: !props.collapsed }}
       onPress={props.onToggle}
-      className={cn("min-h-9 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
+      className={cn("min-h-11 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
       <Text className={cn("text-xs font-t3-medium", muted)}>{gt`Bots`}</Text>
@@ -270,7 +270,7 @@ function BotStripPet(props: {
   const { entry } = props;
   const navigation = useNavigation();
   const openThread = useOpenBotThread();
-  const { state, reacting, unreadCount } = useBotPresence(entry);
+  const { state, reacting, unreadCount, celebrating } = useBotPresence(entry);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const machine = useBotMachineLabel(entry);
   const name = entry.bot.name;
@@ -297,6 +297,7 @@ function BotStripPet(props: {
           size={AVATAR_SIZE}
           motion={props.active ? "auto" : "still"}
           loop={reacting}
+          confetti={props.active && celebrating}
         />
         <UnreadBadge count={unreadCount} className="absolute -right-0.5 -top-0.5" />
       </View>
@@ -311,7 +312,13 @@ function BotStripPet(props: {
         {name}
       </Text>
       {machine === null ? null : (
-        <Text className="-mt-1 max-w-full text-[10px] text-foreground-muted" numberOfLines={1}>
+        <Text
+          className={cn(
+            "-mt-1 max-w-full text-[10px]",
+            props.pane === "sidebar" ? "text-drawer-foreground-muted" : "text-foreground-muted",
+          )}
+          numberOfLines={1}
+        >
           {machine}
         </Text>
       )}

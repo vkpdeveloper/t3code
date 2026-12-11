@@ -1,7 +1,15 @@
-import { T, useGT } from "gt-react";
+import { useAtomValue } from "@effect/atom-react";
+import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-runtime/bots";
+import type { BotMorningBrief } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
+import { useState } from "react";
 
-import { useEnvironmentBots } from "../../state/bots";
+import { type EnvironmentBot, useEnvironmentBots } from "../../state/bots";
 import { useEnvironments } from "../../state/environments";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { toastBotFailure } from "../bots/botFailureToast";
+import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
@@ -22,6 +30,7 @@ export function DesktopPetRow() {
       (environment) => environment.environmentId === entry.environmentId,
     )?.label;
     return {
+      entry,
       key: `${entry.environmentId}:${entry.bot.id}`,
       label:
         spansMachines && machine !== undefined
@@ -84,8 +93,82 @@ export function DesktopPetRow() {
               />
             }
           />
+          <MorningBriefRows key={chosen.key} entry={chosen.entry} />
         </div>
       ) : null}
     </SettingsRow>
+  );
+}
+
+/** The desktop pet's bot hands the night over at a set time, and the pet can read it aloud. */
+function MorningBriefRows({ entry }: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const m = useMessages();
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const updateBot = useAtomCommand(serverEnvironment.updateBot);
+  const canUpdate = useAtomValue(serverEnvironment.updateBot.permissionAtom(entry.environmentId));
+  const saved = entry.bot.morningBrief?.time ?? null;
+  const [draft, setDraft] = useState(saved ?? DEFAULT_MORNING_BRIEF_TIME);
+  const [lastSaved, setLastSaved] = useState(saved);
+  if (saved !== lastSaved) {
+    setLastSaved(saved);
+    if (saved !== null) setDraft(saved);
+  }
+  const save = async (morningBrief: BotMorningBrief | null) => {
+    const result = await updateBot({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, morningBrief },
+    });
+    toastBotFailure(gt`Could not save the morning brief`, result, m);
+  };
+  const saveDraft = () => {
+    const brief = localMorningBrief(draft);
+    if (brief !== null && brief.time !== saved) void save(brief);
+  };
+  return (
+    <>
+      <SettingsRow
+        {...searchableSetting("desktop-pet-brief")}
+        control={
+          <div className="flex items-center gap-2">
+            {saved === null ? null : (
+              <Input
+                type="time"
+                className="w-32"
+                value={draft}
+                disabled={!canUpdate}
+                aria-label={gt`Morning brief time`}
+                onChange={(event) => setDraft(event.target.value)}
+                onBlur={saveDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") saveDraft();
+                }}
+              />
+            )}
+            <Switch
+              checked={saved !== null}
+              disabled={!canUpdate}
+              onCheckedChange={(checked) => void save(checked ? localMorningBrief(draft) : null)}
+              aria-label={gt`Morning brief`}
+            />
+          </div>
+        }
+      />
+      {saved === null ? null : (
+        <SettingsRow
+          {...searchableSetting("pets-speak-brief")}
+          devicePreference
+          control={
+            <Switch
+              checked={settings.petsSpeakBrief}
+              onCheckedChange={(checked) => updateSettings({ petsSpeakBrief: Boolean(checked) })}
+              aria-label={gt`Read the brief aloud`}
+            />
+          }
+        />
+      )}
+    </>
   );
 }

@@ -20,7 +20,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Image } from "expo-image";
 import { useGT, useMessages, type Msg } from "gt-react-native";
 import { useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -35,6 +35,7 @@ import { Menu } from "../../components/ui/Menu";
 import { Progress } from "../../components/ui/Progress";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { uploadComposerAttachment } from "../../lib/attachmentUpload";
+import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { pickComposerImages, type DraftComposerImageAttachment } from "../../lib/composerImages";
 import { botPetEnvironment } from "../../state/bots";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -54,6 +55,8 @@ type AddPetParams = { readonly environmentId: string };
 type TeachMotionParams = { readonly environmentId: string; readonly petId: string };
 
 const EMPTY_JOBS: ReadonlyArray<BotPetJob> = [];
+const GROUP_RADIUS =
+  Platform.OS === "android" ? MOBILE_SHAPE.group.android : MOBILE_SHAPE.group.ios;
 
 function usePetJob(environmentId: EnvironmentId, jobId: string | null): BotPetJob | null {
   const jobs = useAtomValue(botPetEnvironment.jobs({ environmentId, input: {} }));
@@ -200,7 +203,8 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
         accessibilityLabel={photo === null ? gt`Choose a photo` : gt`Choose another photo`}
         disabled={busy}
         onPress={() => void choose()}
-        className="aspect-square w-full items-center justify-center overflow-hidden rounded-3xl bg-grouped-card"
+        className="aspect-square w-full max-w-[420px] items-center justify-center self-center overflow-hidden border-continuous bg-grouped-card active:opacity-80"
+        style={{ borderRadius: GROUP_RADIUS }}
       >
         {photo === null ? (
           <View className="items-center gap-2">
@@ -210,7 +214,9 @@ export function BotAddPetScreen(props: StaticScreenProps<AddPetParams>) {
               tintColorClassName="accent-foreground-muted"
               type="monochrome"
             />
-            <Text className="text-base text-foreground-muted">{gt`Choose a photo of your pet`}</Text>
+            <Text className="px-6 text-center text-base text-foreground-muted">
+              {gt`Choose a photo of your pet`}
+            </Text>
           </View>
         ) : (
           <Image
@@ -371,7 +377,10 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
 
   return (
     <StudioPage title={gt`Teach a motion`}>
-      <View className="items-center gap-3 rounded-3xl bg-grouped-card py-6">
+      <View
+        className="items-center gap-3 border-continuous bg-grouped-card py-6"
+        style={{ borderRadius: GROUP_RADIUS }}
+      >
         <BotPetAvatar
           pet={pet}
           state={playing?.state ?? "idle"}
@@ -399,7 +408,9 @@ export function BotTeachMotionScreen(props: StaticScreenProps<TeachMotionParams>
       ) : null}
       {pet.learned.length > 0 ? (
         <View className="gap-2">
-          <Text className="px-1 text-xs font-t3-medium text-foreground-muted">{gt`Learned`}</Text>
+          <Text textRole="footnote" className="px-2 font-t3-medium text-foreground-muted">
+            {gt`Learned`}
+          </Text>
           <View className="flex-row flex-wrap gap-2">
             {pet.learned.map((stateId) => (
               <Menu

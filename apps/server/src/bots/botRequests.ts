@@ -189,7 +189,7 @@ export function makeBotRequests(services: {
         return yield* botError("This is a question: answer it with `answers`.", bot.id);
       yield* respond({ answers: input.answers });
       const logged = `Answered a question in ${title}.`;
-      yield* store.logAction(bot.id, logged);
+      yield* store.logAction(bot.id, logged, "answered", input.threadId);
       return { logged };
     }
     if (request.kind === "dynamic_tool_call" || request.kind === "auth_refresh")
@@ -218,7 +218,7 @@ export function makeBotRequests(services: {
         : input.decision === "approve_for_session"
           ? `Approved ${what} for the rest of the session ${title}.`
           : `Approved ${what} in ${title}.`;
-    yield* store.logAction(bot.id, logged);
+    yield* store.logAction(bot.id, logged, "answered", input.threadId);
     return { logged };
   });
 
@@ -295,7 +295,7 @@ export function makeBotRequests(services: {
       .answer({ threadId: input.threadId, turnItemId: card.id, answer })
       .pipe(Effect.mapError((error) => botError(error.message, bot.id, error)));
     const logged = `Gave ${given.join(", ")} to "${shell.title}".`;
-    yield* store.logAction(bot.id, logged);
+    yield* store.logAction(bot.id, logged, "gave_secret", input.threadId);
     return { logged };
   });
 

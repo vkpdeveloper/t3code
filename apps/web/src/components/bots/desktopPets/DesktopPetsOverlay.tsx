@@ -1,14 +1,17 @@
+import { botPetCareMotion } from "@t3tools/client-runtime/bots";
 import {
   BotPetId,
+  type BotPetCare,
   type DesktopPetBubble,
   type DesktopPetOverlayBridge,
   type DesktopPetOverlayLayout,
   type DesktopPetOverlayRect,
   type DesktopPetOverlaySnapshot,
   type DesktopPetVisual,
+  learnedBotPetStates,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { MicIcon } from "lucide-react";
+import { MicIcon, XIcon } from "lucide-react";
 import {
   type CSSProperties,
   useEffect,
@@ -25,6 +28,7 @@ import type { BotPet } from "../petRegistry";
 import {
   bubbleTier,
   type BubbleTier,
+  CALL_SLOW_MS,
   petRoam,
   ROAM_STATES,
   roamDelayMs,
@@ -42,6 +46,8 @@ const DOUBLE_CLICK_MS = 250;
 const DRAG_THRESHOLD_PX = 4;
 const MIN_SIZE = 56;
 const MAX_SIZE = 220;
+const VISIT_WALK_PX_PER_S = 140;
+const VISIT_BYE_MS = 1_500;
 
 const reducedMotionQuery = () => window.matchMedia("(prefers-reduced-motion: reduce)");
 function subscribeReducedMotion(listener: () => void) {
@@ -75,9 +81,12 @@ const drawable = (visual: DesktopPetVisual, name: string): BotPet => ({
   custom: false,
   base: visual.base,
   overlay: visual.overlay,
-  learned: [],
+  learned: learnedBotPetStates([...visual.base.states, ...(visual.overlay?.states ?? [])]),
+  moods: visual.moods,
   fit: visual.fit,
 });
+
+type Visitor = NonNullable<DesktopPetOverlaySnapshot["visitor"]>;
 
 interface Showing {
   readonly bubble: DesktopPetBubble;
@@ -161,10 +170,15 @@ function DesktopPet({
     setPrevious({ visual: pet.visual, name: pet.name });
   }
 
-  // Bubbles: one at a time. Replies already there when the pet appears are not popped.
+  // Bubbles: one at a time. Replies already there when the pet appears are not popped, except
+  // a morning brief still waiting for the user.
   const [seen, setSeen] = useState<ReadonlySet<string>>(
     () =>
-      new Set(snapshot.bubbles.flatMap((bubble) => (bubble.messageId === null ? [] : [bubble.id]))),
+      new Set(
+        snapshot.bubbles.flatMap((bubble) =>
+          bubble.messageId === null || bubble.brief === true ? [] : [bubble.id],
+        ),
+      ),
   );
   const [queue, setQueue] = useState<ReadonlyArray<DesktopPetBubble>>([]);
   const [showing, setShowing] = useState<Showing | null>(null);
@@ -172,8 +186,8 @@ function DesktopPet({
   const fresh = snapshot.bubbles.filter((bubble) => !seen.has(bubble.id));
   if (fresh.length > 0) {
     setSeen(new Set([...seen, ...fresh.map((bubble) => bubble.id)]));
-    const replies = fresh.filter((bubble) => bubble.reply);
-    const rest = fresh.filter((bubble) => !bubble.reply);
+    const replies = fresh.filter((bubble) => bubble.reply || bubble.brief === true);
+    const rest = fresh.filter((bubble) => !bubble.reply && bubble.brief !== true);
     const reply = replies.at(-1);
     if (reply !== undefined) {
       // A reply to what the user said goes first, ahead of anything waiting.
@@ -193,6 +207,7 @@ function DesktopPet({
   if (queue.some(stale)) setQueue(queue.filter((bubble) => !stale(bubble)));
 
   const next = () => {
+    if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
     const [head, ...rest] = queue;
     setShowing(head === undefined ? null : { bubble: head, tier: bubbleTier(head.text) });
     setQueue(rest);
@@ -205,7 +220,8 @@ function DesktopPet({
   const timing = useRef<{ id: string | null; remaining: number }>({ id: null, remaining: 0 });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- folds a bubble into an unread dot once read
   useEffect(() => {
-    if (showing === null || hovered) return;
+    // The morning brief stays until the user dismisses or opens it.
+    if (showing === null || hovered || showing.bubble.brief === true) return;
     if (timing.current.id !== showing.bubble.id) {
       timing.current = { id: showing.bubble.id, remaining: showing.tier.ms };
     }
@@ -238,7 +254,63 @@ function DesktopPet({
     setAnswered(showing.bubble.from === null ? "talking" : "happy");
   }
 
+  // The morning brief arrives with a greeting.
+  const [greeting, setGreeting] = useState(false);
+  const [greetedId, setGreetedId] = useState<string | null>(null);
+  if (showing?.bubble.brief === true && showing.bubble.id !== greetedId) {
+    setGreetedId(showing.bubble.id);
+    setGreeting(true);
+  }
+  useTimeout(greeting, PLAY_MS, () => setGreeting(false));
+
+  // Feed or Pet from the menu: one motion, then back to what it was doing.
+  const [cared, setCared] = useState<{ readonly state: string; readonly beat: number } | null>(
+    null,
+  );
+  const onCare = useStableCallback((care: BotPetCare) => {
+    setCared({
+      state: botPetCareMotion(care, drawable(pet.visual, pet.name)),
+      beat: (cared?.beat ?? 0) + 1,
+    });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Feed and Pet arrive from the desktop's menu over IPC
+  useEffect(() => bridge.onCare(onCare), [bridge, onCare]);
+
+  // Another bot's pet walks over while the two bots talk, waves, and walks back. One at a time;
+  // a visitor already seen does not come back for the same talk.
+  const [visit, setVisit] = useState<{
+    readonly visitor: Visitor;
+    readonly phase: "in" | "here" | "bye" | "out";
+  } | null>(null);
+  const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
+  const incoming = snapshot.visitor;
+  const finishVisit = (id: string) => {
+    setVisited((ids) => new Set([...ids, id]));
+    setVisit(null);
+  };
+  if (visit === null && incoming !== null && !visited.has(incoming.id) && drag === null) {
+    setVisit({ visitor: incoming, phase: reducedMotion ? "here" : "in" });
+  }
+  if (visit?.phase === "here" && incoming?.id !== visit.visitor.id) {
+    if (reducedMotion) finishVisit(visit.visitor.id);
+    else setVisit({ ...visit, phase: "bye" });
+  }
+  const visiting = visit !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the desktop for room from the screen edge while a visitor is on
+  useEffect(() => {
+    bridge.visit(visiting);
+  }, [bridge, visiting]);
+
   useTimeout(playing, PLAY_MS, () => setPlaying(false));
+  useTimeout(cared !== null, PLAY_MS, () => setCared(null));
+  useTimeout(visit?.phase === "here", CALL_SLOW_MS, () => {
+    if (visit === null) return;
+    if (reducedMotion) finishVisit(visit.visitor.id);
+    else setVisit({ ...visit, phase: "bye" });
+  });
+  useTimeout(visit?.phase === "bye", VISIT_BYE_MS, () => {
+    if (visit !== null) setVisit({ ...visit, phase: "out" });
+  });
   useTimeout(leaving !== null, SWAP_MS, () => setLeaving(null));
   useTimeout(errorShown !== null, ERROR_MS, () => setErrorShown(null));
   useTimeout(transcriptShown !== null, TRANSCRIPT_MS, () => setTranscriptShown(null));
@@ -246,7 +318,9 @@ function DesktopPet({
   useTimeout(answered === "happy", 900, () => setAnswered("talking"));
   useTimeout(answered === "talking", PLAY_MS, () => setAnswered(null));
   // Waiting on another bot holds still, with one calling motion every ten seconds.
-  const calling = pet.state === "calling" && !reducedMotion;
+  const calling =
+    (pet.state === "calling" || pet.state === "answering" || visit?.phase === "here") &&
+    !reducedMotion;
   const [callBeat, setCallBeat] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one calling motion every ten seconds while the pet waits on another bot
   useEffect(() => {
@@ -273,7 +347,8 @@ function DesktopPet({
     showing === null &&
     snapshot.call === null &&
     leaving === null &&
-    outing === null;
+    outing === null &&
+    visit === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a resting pet strolls off now and then on a slow timer
   useEffect(() => {
     if (!canRoam) return;
@@ -346,6 +421,7 @@ function DesktopPet({
         setShowing({ bubble: unread, tier: bubbleTier(unread.text) });
         setUnread(null);
       } else {
+        if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
         setShowing(null);
         bridge.act({ kind: "voice" });
       }
@@ -355,21 +431,26 @@ function DesktopPet({
   const state =
     leaving !== null
       ? "greeting"
-      : outing !== null
-        ? ROAM_STATES[roam]
-        : listening
-          ? "thinking"
-          : snapshot.speaking
-            ? "talking"
-            : (answered ?? (hovered && pet.status === "idle" ? "greeting" : pet.state));
+      : cared !== null
+        ? cared.state
+        : outing !== null
+          ? ROAM_STATES[roam]
+          : listening
+            ? "thinking"
+            : snapshot.speaking
+              ? "talking"
+              : (answered ??
+                (greeting || (hovered && pet.status === "idle") ? "greeting" : pet.state));
   const animate =
     !reducedMotion &&
     (outing !== null ||
+      cared !== null ||
       playing ||
       pet.flourish ||
       hovered ||
       snapshot.speaking ||
-      answered !== null);
+      answered !== null ||
+      greeting);
 
   const voiceText =
     snapshot.voice === "listening"
@@ -391,6 +472,54 @@ function DesktopPet({
     maxWidth: Math.round(width * text),
     translate: `clamp(${4 - petCenter}px, -50%, calc(${window.innerWidth - 4 - petCenter}px - 100%)) 0`,
   });
+
+  // The visitor stands beside the pet on the side it comes from, or the other side near an edge.
+  const visitFrom = layout.visitFrom;
+  const step = Math.round(size * 0.9);
+  const nearSpot = visitFrom === "left" ? layout.petLeft - step : layout.petLeft + step;
+  const spotLeft =
+    nearSpot >= 0 && nearSpot + size <= window.innerWidth
+      ? nearSpot
+      : visitFrom === "left"
+        ? layout.petLeft + step
+        : layout.petLeft - step;
+  const edgeLeft = visitFrom === "left" ? -size : window.innerWidth;
+  const walkMs = Math.min(
+    6_000,
+    Math.max(800, (Math.abs(edgeLeft - spotLeft) / VISIT_WALK_PX_PER_S) * 1_000),
+  );
+  const visitPhase = visit?.phase ?? null;
+  const visitorId = visit?.visitor.id ?? null;
+  const visitorRef = useRef<HTMLSpanElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- walks the visitor in from the screen edge and back out, once each way
+  useLayoutEffect(() => {
+    const element = visitorRef.current;
+    if (element === null || visitorId === null || visitFrom === null) return;
+    if (visitPhase !== "in" && visitPhase !== "out") return;
+    const away = { translate: `${edgeLeft - spotLeft}px 0` };
+    const there = { translate: "0 0" };
+    const walk = element.animate(visitPhase === "in" ? [away, there] : [there, away], {
+      duration: walkMs,
+      easing: "linear",
+      fill: "forwards",
+    });
+    walk.onfinish = () => {
+      if (visitPhase === "out") {
+        setVisited((ids) => new Set([...ids, visitorId]));
+        setVisit(null);
+      } else {
+        setVisit((current) => (current === null ? null : { ...current, phase: "here" }));
+      }
+    };
+    return () => walk.cancel();
+  }, [visitPhase, visitorId, visitFrom, edgeLeft, spotLeft, walkMs]);
+  const visitorWalking = visitPhase === "in" || visitPhase === "out";
+  const visitorFacesLeft =
+    visitPhase === "in"
+      ? spotLeft < edgeLeft
+      : visitPhase === "out"
+        ? edgeLeft < spotLeft
+        : layout.petLeft < spotLeft;
 
   return (
     <div
@@ -428,6 +557,14 @@ function DesktopPet({
           onClick={() => {
             if (showing.bubble.id.startsWith("relay:")) {
               bridge.act({ kind: "open", key: showing.bubble.openKey });
+            } else if (showing.bubble.brief === true) {
+              bridge.act({
+                kind: "open",
+                key: showing.bubble.openKey,
+                ...(showing.bubble.messageId === null
+                  ? {}
+                  : { messageId: showing.bubble.messageId }),
+              });
             }
             next();
           }}
@@ -462,7 +599,19 @@ function DesktopPet({
               ) : null}
             </div>
           ) : null}
-          {showing.bubble.from !== null ? (
+          {showing.bubble.brief === true ? (
+            <button
+              type="button"
+              aria-label={gt`Dismiss`}
+              className="absolute -top-2 -right-2 flex size-[1.6em] cursor-pointer items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
+              onClick={(event) => {
+                event.stopPropagation();
+                next();
+              }}
+            >
+              <XIcon aria-hidden className="size-[0.9em]" />
+            </button>
+          ) : showing.bubble.from !== null ? (
             <span className="absolute -top-2 -right-2 rounded-full border bg-popover shadow-sm">
               <BotPetAvatar
                 pet={drawable(showing.bubble.from.visual, showing.bubble.from.name)}
@@ -491,6 +640,56 @@ function DesktopPet({
           )}
           <span>{call.text}</span>
         </div>
+      ) : null}
+      {visit !== null && visitFrom !== null ? (
+        <>
+          {visitorWalking ? (
+            // Linux draws only the reported areas, so a walk reports its whole path.
+            <span
+              data-pet-hit=""
+              className="absolute"
+              style={{
+                left: Math.max(0, Math.min(edgeLeft, spotLeft)),
+                width:
+                  Math.min(window.innerWidth, Math.max(edgeLeft, spotLeft) + size) -
+                  Math.max(0, Math.min(edgeLeft, spotLeft)),
+                height: size,
+                ...(below ? { top: 0 } : { bottom: 0 }),
+              }}
+            />
+          ) : null}
+          <span
+            ref={visitorRef}
+            {...(visitorWalking ? {} : { "data-pet-hit": "" })}
+            aria-hidden
+            className="absolute"
+            style={{
+              left: spotLeft,
+              width: size,
+              height: size,
+              ...(below ? { top: 0 } : { bottom: 0 }),
+            }}
+          >
+            <span className={cn("block", visitorFacesLeft && "-scale-x-100")}>
+              <BotPetAvatar
+                key={callBeat}
+                pet={drawable(visit.visitor.visual, visit.visitor.name)}
+                state={
+                  visitorWalking
+                    ? ROAM_STATES[petRoam(visit.visitor.visual.petId)]
+                    : visit.phase === "bye"
+                      ? "greeting"
+                      : visit.visitor.asks
+                        ? "calling"
+                        : "answering"
+                }
+                size={size}
+                animate={!reducedMotion && (visitorWalking || visit.phase === "bye" || playing)}
+                hold
+              />
+            </span>
+          </span>
+        </>
       ) : null}
       <div
         className="absolute"
@@ -566,13 +765,17 @@ function DesktopPet({
             setDrag(null);
           }}
         >
-          <span key={callBeat} className={cn("block", facingLeft && "-scale-x-100")}>
+          <span
+            key={`${callBeat}:${cared?.beat ?? 0}`}
+            className={cn("block", facingLeft && "-scale-x-100")}
+          >
             <BotPetAvatar
               pet={drawable(pet.visual, pet.name)}
               state={state}
               size={size}
               animate={animate}
               hold
+              confetti={pet.celebrating === true && state === pet.state}
             />
           </span>
           {listening ? (

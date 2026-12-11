@@ -111,6 +111,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsStartMaker]: AuthOrchestrationOperateScope,
   // A reaction can wake the bot, which runs a turn in its thread.
   [WS_METHODS.botsReactToMessage]: AuthOrchestrationOperateScope,
+  // Approving wakes the bot to act, or makes a routine.
+  [WS_METHODS.botsAnswerOk]: AuthOrchestrationOperateScope,
   // A press in a bot's page starts a run in its thread; removing the page deletes files.
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.

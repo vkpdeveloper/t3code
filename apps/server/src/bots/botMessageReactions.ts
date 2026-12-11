@@ -28,6 +28,16 @@ const ACKNOWLEDGEMENTS = new Set(["👍", "❤", "🙏", "👏", "😂", "🔥",
 const isAcknowledgement = (emoji: string) =>
   ACKNOWLEDGEMENTS.has(emoji.replaceAll(EMOJI_MODIFIERS, ""));
 
+// Reactions that thank the bot, which cheer its pet up.
+const THANKS = new Set(["👍", "❤", "🙏", "👏", "🥰", "😍", "💯", "🙌"]);
+
+export const isThanksEmoji = (emoji: string) => THANKS.has(emoji.replaceAll(EMOJI_MODIFIERS, ""));
+
+const THANK_YOU = /\b(?:thanks|thank you|thank u|thx|ty|tysm|cheers|appreciate it)\b/iu;
+
+/** A short message from the user that thanks the bot, not a request that happens to say thanks. */
+export const saysThanks = (text: string) => text.length <= 200 && THANK_YOU.test(text);
+
 // "Merge it?" asks; a URL's "?q=" does not.
 const asksQuestion = (text: string) => /\?(?:\s|$)/u.test(text);
 
@@ -75,3 +85,29 @@ export function buildBotReactions(reactions: ReadonlyArray<UserReaction>): strin
     .join("; ");
   return `<bot_reactions>\nThe user's latest reactions to your messages, newest first: ${listed}.\n</bot_reactions>`;
 }
+
+// Reactions that say the user did not want the message.
+const DISLIKES = new Set([
+  "👎",
+  "😠",
+  "😡",
+  "🤬",
+  "🙄",
+  "😒",
+  "😑",
+  "😴",
+  "🥱",
+  "💤",
+  "🛑",
+  "❌",
+  "🚫",
+  "🤢",
+  "🤮",
+  "😤",
+  "🔕",
+  "🙅",
+]);
+
+/** Whether the user's emoji says they did not want the message, such as 👎 or 🙄. */
+export const isDislikeReaction = (emoji: string) =>
+  DISLIKES.has(emoji.replaceAll(EMOJI_MODIFIERS, ""));

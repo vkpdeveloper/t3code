@@ -1,4 +1,5 @@
 import type {
+  BotPetCare,
   DesktopPetOverlayBridge,
   DesktopPetOverlayLayout,
   DesktopPetOverlaySnapshot,
@@ -7,6 +8,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 import {
   PET_OVERLAY_ACT_CHANNEL,
+  PET_OVERLAY_CARE_CHANNEL,
   PET_OVERLAY_DRAG_CHANNEL,
   PET_OVERLAY_HIT_RECTS_CHANNEL,
   PET_OVERLAY_INTERACTIVE_CHANNEL,
@@ -14,6 +16,7 @@ import {
   PET_OVERLAY_RESTORE_CHANNEL,
   PET_OVERLAY_ROAM_CHANNEL,
   PET_OVERLAY_SNAPSHOT_CHANNEL,
+  PET_OVERLAY_VISIT_CHANNEL,
 } from "./ipc/channels.ts";
 
 type Update = { snapshot: DesktopPetOverlaySnapshot; layout: DesktopPetOverlayLayout };
@@ -41,4 +44,12 @@ contextBridge.exposeInMainWorld("petOverlay", {
   setInteractive: (interactive) => ipcRenderer.send(PET_OVERLAY_INTERACTIVE_CHANNEL, interactive),
   setHitRects: (rects) => ipcRenderer.send(PET_OVERLAY_HIT_RECTS_CHANNEL, rects),
   showMenu: (target) => ipcRenderer.send(PET_OVERLAY_MENU_CHANNEL, target),
+  visit: (visiting) => ipcRenderer.send(PET_OVERLAY_VISIT_CHANNEL, visiting),
+  onCare: (listener) => {
+    const onCare = (_event: Electron.IpcRendererEvent, care: BotPetCare) => listener(care);
+    ipcRenderer.on(PET_OVERLAY_CARE_CHANNEL, onCare);
+    return () => {
+      ipcRenderer.off(PET_OVERLAY_CARE_CHANNEL, onCare);
+    };
+  },
 } satisfies DesktopPetOverlayBridge);

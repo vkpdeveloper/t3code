@@ -416,6 +416,28 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { reacted: input.emoji };
     }),
   ),
+  bot_ask_ok: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      const { routine, ...card } = input;
+      yield* bots
+        .askOk({
+          bot,
+          ...card,
+          ...(routine === undefined
+            ? {}
+            : {
+                routine: {
+                  prompt: routine.prompt,
+                  timeOfDay: routine.at,
+                  ...(routine.weekdays === undefined ? {} : { weekdays: routine.weekdays }),
+                },
+              }),
+        })
+        .pipe(Effect.mapError(botFailure));
+      return { asked: true as const };
+    }),
+  ),
   bot_pet_learn_motion: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const { bot } = yield* callingBot;

@@ -36,12 +36,15 @@ import { DEFAULT_INTERACTION_MODE } from "../../../types";
 import { useBotPet } from "../petRegistry";
 import { useBotPresence } from "../useBotPresence";
 import {
+  BRIEF_AWAY_AFTER_SECONDS,
+  BRIEF_PRESENCE_POLL_MS,
   CALL_FORGET_MS,
   CALL_SLOW_MS,
   callPhase,
   desktopPetVoice,
   firstParagraph,
   plainReply,
+  unseenBrief,
 } from "./desktopPetsLogic";
 
 /** What the publisher needs from each bot, reported by one small component per bot. */
@@ -54,15 +57,20 @@ interface BotSummary {
   readonly status: string;
   readonly flourish: boolean;
   readonly unreadCount: number;
+  readonly celebrating: boolean;
   /** It needs the user for a session it watches, not in its own chat. */
   readonly forSession: boolean;
   readonly lastActiveAtMs: number;
+  readonly latestRunId: string | null;
   /** Its newest finished reply. */
   readonly line: { readonly id: string; readonly text: string } | null;
 }
 
 const petKey = (entry: EnvironmentBot) => `${entry.environmentId}:${entry.bot.id}`;
 const READ_ALOUD_PREFIX = "desktop-pet:";
+// The morning brief the user last saw on the pet, kept across launches.
+const BRIEF_SEEN_KEY = "t3code:desktop-pet:brief-seen:v1";
+const spokenBriefs = new Set<string>();
 // Names of bots seen this session, so a pet that went away can still be named.
 const knownNames = new Map<string, string>();
 
@@ -114,6 +122,7 @@ const CLOSED: DesktopPetOverlaySnapshot = {
   relay: null,
   call: null,
   bots: [],
+  visitor: null,
 };
 
 function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
@@ -123,6 +132,10 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const scale = useClientSettings((settings) => settings.desktopPetScale);
   const speakReplies = useClientSettings((settings) => settings.petsSpeakReplies);
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
+  const speakBrief = useClientSettings((settings) => settings.petsSpeakBrief);
+  const [briefSeen, setBriefSeen] = useState(() => localStorage.getItem(BRIEF_SEEN_KEY));
+  // The brief the user was seen back at the computer for.
+  const [briefPresent, setBriefPresent] = useState<string | null>(null);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
@@ -353,6 +366,34 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
         };
 
   const line = own?.line ?? null;
+  const brief = unseenBrief(master.bot.recentRuns, own?.latestRunId ?? null, briefSeen, nowMs);
+  const readIdle = window.desktopBridge?.getSystemIdleSeconds;
+  const briefShown =
+    brief !== null &&
+    brief.ready &&
+    line !== null &&
+    (readIdle === undefined || briefPresent === brief.runId);
+  const awaitingPresence = brief?.ready === true && !briefShown ? brief.runId : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the morning brief until the desktop reports the user back at the keyboard or mouse
+  useEffect(() => {
+    if (awaitingPresence === null || readIdle === undefined) return;
+    let cancelled = false;
+    const check = () =>
+      void readIdle().then(
+        (seconds) => {
+          if (!cancelled && seconds < BRIEF_AWAY_AFTER_SECONDS) setBriefPresent(awaitingPresence);
+        },
+        () => {
+          if (!cancelled) setBriefPresent(awaitingPresence);
+        },
+      );
+    check();
+    const timer = window.setInterval(check, BRIEF_PRESENCE_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [awaitingPresence, readIdle]);
   const answersVoice =
     line !== null && askedAloud?.key === masterKey && line.id !== askedAloud.afterLineId;
   const bubbles: Array<DesktopPetBubble> = [];
@@ -380,6 +421,32 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       messageId: null,
     });
   }
+  // While the master and another bot talk, that bot's pet comes over: the one it asked, or one
+  // asking it.
+  const masterMachine = own?.machine ?? null;
+  const caller = [...summaries.values()].find((summary) => {
+    const theirs = summary.entry.bot.calling;
+    return (
+      summary.key !== masterKey &&
+      theirs !== undefined &&
+      theirs.phase !== "failed" &&
+      theirs.name.toLowerCase() === master.bot.name.toLowerCase() &&
+      (theirs.machine === undefined
+        ? summary.entry.environmentId === master.environmentId
+        : theirs.machine === masterMachine)
+    );
+  });
+  const visitor =
+    call !== null && calleeVisual !== null
+      ? { id: `asked:${call.id}`, name: callName, visual: calleeVisual, asks: false }
+      : caller?.entry.bot.calling !== undefined
+        ? {
+            id: `asks:${caller.key}:${caller.entry.bot.calling.since}`,
+            name: caller.entry.bot.name,
+            visual: caller.visual,
+            asks: true,
+          }
+        : null;
   const calleeFrom =
     shownCall === null || calleeVisual === null
       ? null
@@ -404,8 +471,10 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       messageId: null,
     });
   }
-  if (line !== null) {
+  // A brief waits, unshown, until it is ready and the user is back.
+  if (line !== null && (brief === null || briefShown)) {
     bubbles.push({
+      ...(briefShown ? { brief: true } : {}),
       id: line.id,
       text: line.text,
       reply: answersVoice,
@@ -436,11 +505,19 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
               ? { state: "needs-you", status: "needs-you", flourish: false }
               : call !== null
                 ? { state: "calling", status: "calling", flourish: false }
-                : callFailure !== null
-                  ? { state: "oops", status: "oops", flourish: false }
-                  : { state: own.state, status: own.status, flourish: own.flourish }),
+                : visitor?.asks === true
+                  ? { state: "answering", status: "answering", flourish: false }
+                  : callFailure !== null
+                    ? { state: "oops", status: "oops", flourish: false }
+                    : {
+                        state: own.state,
+                        status: own.status,
+                        flourish: own.flourish,
+                        celebrating: own.celebrating,
+                      }),
             unreadCount: own.unreadCount,
           },
+    visitor,
     scale,
     voice: sending ? "sending" : (voicePhase ?? "idle"),
     transcript,
@@ -486,6 +563,12 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       case "dismiss-call":
         setDismissedCall(call?.id ?? null);
         return;
+      case "brief-seen":
+        if (brief === null) return;
+        localStorage.setItem(BRIEF_SEEN_KEY, brief.runId);
+        setBriefSeen(brief.runId);
+        if (readAloud.id === `${READ_ALOUD_PREFIX}brief:${brief.runId}`) readAloudController.stop();
+        return;
       case "voice":
         void talk();
         return;
@@ -511,6 +594,25 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     );
   }, [spokenId, spokenText, readAloudSettings]);
 
+  const spokenBriefId = briefShown && speakBrief ? brief.runId : null;
+  const spokenBriefText = spokenBriefId === null || line === null ? null : line.text;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the morning brief aloud once when the pet shows it
+  useEffect(() => {
+    if (spokenBriefId === null || spokenBriefText === null || spokenBriefs.has(spokenBriefId)) {
+      return;
+    }
+    // Without a read-aloud voice set up, the system's speech is used if it has one.
+    if (readAloudSettings.provider === "off" && !("speechSynthesis" in window)) return;
+    spokenBriefs.add(spokenBriefId);
+    void readAloudController.start(
+      `${READ_ALOUD_PREFIX}brief:${spokenBriefId}`,
+      spokenBriefText,
+      readAloudSettings.provider === "off"
+        ? { ...readAloudSettings, provider: "system" }
+        : readAloudSettings,
+    );
+  }, [spokenBriefId, spokenBriefText, readAloudSettings]);
+
   return bots.map((entry) => (
     <BotReport key={petKey(entry)} entry={entry} petKey={petKey(entry)} report={report} />
   ));
@@ -525,7 +627,7 @@ function BotReport({
   readonly petKey: string;
   readonly report: (key: string, summary: BotSummary | null) => void;
 }) {
-  const { ref, pet, state, status, flourish, unreadCount } = useBotPresence(entry, {
+  const { ref, pet, state, status, flourish, unreadCount, celebrating } = useBotPresence(entry, {
     hovered: false,
   });
   const shell = useQuietThreadShell(ref);
@@ -538,13 +640,21 @@ function BotReport({
   const summary = {
     key,
     machine,
-    visual: { petId: pet.id, base: pet.base, overlay: pet.overlay, fit: pet.fit },
+    visual: {
+      petId: pet.id,
+      base: pet.base,
+      overlay: pet.overlay,
+      fit: pet.fit,
+      ...(pet.moods === undefined ? {} : { moods: pet.moods }),
+    },
     state,
     status,
     flourish,
     unreadCount,
+    celebrating,
     forSession,
     lastActiveAtMs: Date.parse(shell?.updatedAt ?? entry.bot.updatedAt),
+    latestRunId: shell?.latestRun?.runId ?? null,
     line: message === null || text === "" ? null : { id: message.id, text },
   };
   const serialized = JSON.stringify(summary);

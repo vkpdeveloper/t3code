@@ -128,7 +128,7 @@ function UnreadBadge({
 function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
-  const { pet, state, reacting, unreadCount } = useBotPresence(entry, { hovered });
+  const { pet, state, reacting, unreadCount, celebrating } = useBotPresence(entry, { hovered });
   const open = useOpenBot(entry);
   const active = useIsOpen(entry);
   return (
@@ -152,7 +152,13 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
             : "hover:bg-sidebar-row-hover",
         )}
       >
-        <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} />
+        <BotPetAvatar
+          pet={pet}
+          state={state}
+          size={32}
+          animate={hovered || reacting}
+          confetti={celebrating}
+        />
         <span className="min-w-0 flex-1 truncate">
           <Var>{entry.bot.name}</Var>
         </span>
@@ -167,7 +173,7 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
 function BotStripPet({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
-  const { pet, state, reacting, unreadCount } = useBotPresence(entry, { hovered });
+  const { pet, state, reacting, unreadCount, celebrating } = useBotPresence(entry, { hovered });
   const open = useOpenBot(entry);
   const active = useIsOpen(entry);
   return (
@@ -192,7 +198,13 @@ function BotStripPet({ entry }: { readonly entry: EnvironmentBot }) {
             />
           }
         >
-          <BotPetAvatar pet={pet} state={state} size={32} animate={hovered || reacting} />
+          <BotPetAvatar
+            pet={pet}
+            state={state}
+            size={32}
+            animate={hovered || reacting}
+            confetti={celebrating}
+          />
           <UnreadBadge count={unreadCount} className="absolute -top-1 -right-1.5" />
         </TooltipTrigger>
         <TooltipPopup side="top">{entry.bot.name}</TooltipPopup>

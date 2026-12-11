@@ -1,10 +1,19 @@
-import { BotId, ProviderInstanceId, RunId } from "@t3tools/contracts";
+import { BotId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  BOT_AWAY_MS,
+  BOT_PET_MOMENT_MS,
   botAmbientMotion,
+  botAwaySince,
+  botAwaySummary,
   botChatActivity,
   botHiddenRuns,
+  botPetCareMotion,
+  botPetEvents,
+  botPetMood,
+  playBotPetEvents,
   botUnreadCount,
   resolveBotPetState,
   resolveBotPresence,
@@ -228,6 +237,14 @@ describe("pet presence", () => {
     }
     expect(played).toBeGreaterThan(0);
   });
+  it("feeds with a learned eating motion and pets with a happy one, else plays happy", () => {
+    const learned = ["backflip", "eating-carrot", "tail-wag"];
+    expect(botPetCareMotion("feed", { learned })).toBe("eating-carrot");
+    expect(botPetCareMotion("pet", { learned })).toBe("tail-wag");
+    expect(botPetCareMotion("pet", { learned, moods: { backflip: ["happy"] } })).toBe("backflip");
+    expect(botPetCareMotion("feed", { learned: ["great-leap"] })).toBe("happy");
+    expect(botPetCareMotion("pet", { learned: [] })).toBe("happy");
+  });
 });
 
 describe("botChatActivity", () => {
@@ -256,5 +273,296 @@ describe("botChatActivity", () => {
     const reply = step({ type: "assistant_message", streaming: true, text: "Checking" });
     expect(botChatActivity([subagent, done, reply], run)).toBeNull();
     expect(botChatActivity([reply], null)).toBeNull();
+  });
+});
+
+describe("while you were away", () => {
+  const sinceMs = Date.parse("2026-12-10T08:00:00.000Z");
+  const before = "2026-12-10T07:00:00.000Z";
+  const at = (minutes: number) =>
+    DateTime.formatIso(DateTime.makeUnsafe(sinceMs + minutes * 60_000));
+  const session = (id: string) => ({
+    threadId: ThreadId.make(id),
+    projectId: ProjectId.make("project"),
+    title: `Session ${id}`,
+    startedAt: before,
+    watching: true,
+    startedByBot: true,
+    goal: null,
+    followUpsToday: 0,
+  });
+  const shell = (status: "completed" | "failed" | "interrupted" | null, completedAt: string) => ({
+    title: "",
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    latestRun:
+      status === null
+        ? null
+        : {
+            runId: RunId.make("run"),
+            status,
+            requestedAt: null,
+            startedAt: null,
+            completedAt,
+            assistantMessageId: null,
+          },
+  });
+
+  it("counts from the user's last visit or message, once they were away long enough", () => {
+    const nowMs = sinceMs + BOT_AWAY_MS;
+    expect(botAwaySince({ lastVisitedAt: before, lastUserMessageAt: at(0), nowMs })).toBe(sinceMs);
+    expect(botAwaySince({ lastVisitedAt: at(1), lastUserMessageAt: null, nowMs })).toBeNull();
+    expect(botAwaySince({ lastVisitedAt: null, lastUserMessageAt: undefined, nowMs })).toBeNull();
+  });
+
+  it("puts each session in one group, newest first, and leaves out what ended before", () => {
+    const summary = botAwaySummary({
+      sinceMs,
+      sessions: [
+        { session: session("old"), shell: shell("completed", before) },
+        { session: session("done-1"), shell: shell("completed", at(10)) },
+        { session: session("done-2"), shell: shell("completed", at(20)) },
+        { session: session("failed"), shell: shell("failed", at(5)) },
+        { session: session("stopped"), shell: shell("interrupted", at(5)) },
+        {
+          session: session("waiting"),
+          shell: { ...shell("completed", at(30)), hasPendingApprovals: true },
+        },
+        { session: session("limit"), shell: shell(null, "") },
+        { session: session("unseen"), shell: null },
+      ],
+      activity: [],
+      recentRuns: [
+        {
+          runId: RunId.make("run-limit"),
+          outcome: "replied",
+          at: at(40),
+          notice: { _tag: "follow_up_limit", threadId: ThreadId.make("limit"), title: "" },
+        },
+      ],
+    });
+    const ids = (group: { readonly items: ReadonlyArray<{ readonly threadId: unknown }> }) =>
+      group.items.map((item) => item.threadId);
+    expect(ids(summary!.waiting)).toEqual(["waiting"]);
+    expect(ids(summary!.finished)).toEqual(["done-2", "done-1"]);
+    expect(ids(summary!.failed)).toEqual(["failed"]);
+    expect(ids(summary!.stuck)).toEqual(["stopped", "limit"]);
+  });
+
+  it("counts every action but names each session once", () => {
+    const summary = botAwaySummary({
+      sinceMs,
+      sessions: [{ session: session("a"), shell: null }],
+      activity: [
+        {
+          outcome: "acted",
+          action: "follow_up",
+          threadId: ThreadId.make("a"),
+          startedAt: at(3),
+          reason: null,
+        },
+        {
+          outcome: "acted",
+          action: "follow_up",
+          threadId: ThreadId.make("a"),
+          startedAt: at(2),
+          reason: null,
+        },
+        { outcome: "acted", action: "answered", startedAt: at(1), reason: "Approved it." },
+        {
+          outcome: "acted",
+          action: "gave_secret",
+          threadId: ThreadId.make("a"),
+          startedAt: before,
+          reason: null,
+        },
+      ],
+      recentRuns: [],
+    });
+    expect(summary!.followUps).toEqual({
+      count: 2,
+      items: [{ threadId: "a", environmentId: undefined, title: "Session a" }],
+      more: 0,
+    });
+    expect(summary!.answered.items).toEqual([{ threadId: null, title: "Approved it." }]);
+    expect(summary!.secrets.count).toBe(0);
+  });
+
+  it("shows nothing when nothing happened", () => {
+    expect(
+      botAwaySummary({
+        sinceMs,
+        sessions: [{ session: session("old"), shell: shell("completed", before) }],
+        activity: [],
+        recentRuns: [],
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("pet reactions", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const win = { id: "goal:run-1", kind: "win" as const, atMs: at("2026-12-10T10:00:00.000Z") };
+  const loss = { id: "session:run-2:failed", kind: "loss" as const, atMs: win.atMs + 60_000 };
+
+  it("plays nothing a client already showed the first time it sees the bot", () => {
+    const first = playBotPetEvents(undefined, [win], win.atMs + 1_000);
+    expect(first).toEqual({ played: ["goal:run-1"], playing: null });
+    expect(playBotPetEvents(first, [win], win.atMs + 2_000)).toBe(first);
+  });
+
+  it("plays each new event once, newest first, one at a time", () => {
+    const seen = playBotPetEvents(undefined, [], win.atMs - 1_000);
+    const playing = playBotPetEvents(seen, [win, loss], loss.atMs);
+    expect(playing.playing).toEqual({ kind: "loss", startedAtMs: loss.atMs });
+    expect(playBotPetEvents(playing, [win, loss], loss.atMs + 1_000)).toBe(playing);
+    const next = playBotPetEvents(playing, [win, loss], loss.atMs + BOT_PET_MOMENT_MS);
+    expect(next.playing?.kind).toBe("win");
+    expect(next.played).toEqual(["session:run-2:failed", "goal:run-1"]);
+    expect(playBotPetEvents(next, [win, loss], loss.atMs + 2 * BOT_PET_MOMENT_MS)).toBe(next);
+  });
+
+  it("lets news that went stale while the client was away pass", () => {
+    const seen = playBotPetEvents(undefined, [], win.atMs - 1_000);
+    expect(playBotPetEvents(seen, [win], win.atMs + 60 * 60_000)).toBe(seen);
+  });
+
+  it("cheers green checks only right after red ones", () => {
+    const link = (checksState: "failing" | "passing", headSha: string) => ({
+      url: "https://github.com/o/r/pull/1",
+      watch: { headSha },
+      snapshot: {
+        state: "open",
+        checksState,
+        syncedAt: "2026-12-10T10:00:00.000Z",
+        updatedAt: null,
+        headBranch: "feat",
+      },
+    });
+    const eventsFor = (checks: "failing" | "passing", head: string) =>
+      botPetEvents({
+        bot: { recentRuns: [] },
+        shell: { pullRequests: [link(checks, head)] as never },
+        sessionShells: new Map(),
+      });
+    const nowMs = at("2026-12-10T10:01:00.000Z");
+    const seen = playBotPetEvents(undefined, [], nowMs);
+    expect(playBotPetEvents(seen, eventsFor("passing", "a"), nowMs)).toBe(seen);
+    const red = playBotPetEvents(seen, eventsFor("failing", "a"), nowMs);
+    expect(red.playing?.kind).toBe("loss");
+    const green = playBotPetEvents(red, eventsFor("passing", "b"), nowMs + BOT_PET_MOMENT_MS);
+    expect(green.playing?.kind).toBe("win");
+    const again = playBotPetEvents(green, eventsFor("passing", "c"), nowMs + 2 * BOT_PET_MOMENT_MS);
+    expect(again).toBe(green);
+  });
+
+  it("celebrates with confetti, and never over needs-you", () => {
+    const bot = {
+      id: BotId.make("bot-1"),
+      recentRuns: [],
+      paused: false,
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+    const base = {
+      bot,
+      shell: null,
+      lastVisitedAt: null,
+      reaction: null,
+      replying: false,
+      nowMs: at("2026-12-10T10:05:00.000Z"),
+    };
+    expect(resolveBotPresence({ ...base, moment: "win" })).toMatchObject({
+      state: "happy",
+      celebrating: true,
+    });
+    expect(resolveBotPresence({ ...base, moment: "win", pet: { learned: ["dance"] } }).state).toBe(
+      "dance",
+    );
+    expect(resolveBotPresence({ ...base, moment: "loss" })).toMatchObject({
+      state: "oops",
+      celebrating: false,
+    });
+    expect(resolveBotPresence({ ...base, moment: "win", sessionsNeedYou: true })).toMatchObject({
+      state: "needs-you",
+      celebrating: false,
+    });
+  });
+});
+
+describe("botPetMood", () => {
+  // Local times, as the viewer lives them, which Effect's DateTime only reaches through a zone.
+  // @effect-diagnostics-next-line globalDate:off
+  const local = (day: number, hour: number) => new Date(2026, 11, day, hour, 30).getTime();
+  // @effect-diagnostics-next-line globalDate:off
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const runsAt = (...times: ReadonlyArray<number>) =>
+    times.map((ms, index) => ({
+      runId: RunId.make(`run-${index}`),
+      outcome: "replied" as const,
+      at: iso(ms),
+    }));
+  const mood = (overrides: Partial<Parameters<typeof botPetMood>[0]> = {}) =>
+    botPetMood({
+      bot: { recentRuns: [] },
+      events: [],
+      lastActiveAtMs: local(10, 8),
+      nowMs: local(10, 9),
+      ...overrides,
+    });
+
+  it("is tired the morning after a night of work, and only in the morning", () => {
+    const night = runsAt(local(9, 23), local(10, 1), local(10, 3));
+    expect(mood({ bot: { recentRuns: night } })).toBe("tired");
+    expect(mood({ bot: { recentRuns: night }, nowMs: local(10, 15) })).toBeNull();
+    expect(mood({ bot: { recentRuns: runsAt(local(10, 1), local(10, 1)) } })).toBeNull();
+  });
+
+  it("is happy when thanked, playful after wins, bored after idle days", () => {
+    expect(mood({ bot: { recentRuns: [], thanks: 3 } })).toBe("happy");
+    const wins = [1, 2, 3].map((index) => ({
+      id: `goal:${index}`,
+      kind: "win" as const,
+      atMs: local(10, 8),
+    }));
+    expect(mood({ events: wins })).toBe("playful");
+    expect(mood({ lastActiveAtMs: local(7, 9) })).toBe("bored");
+    expect(mood()).toBeNull();
+  });
+
+  it("greets in its mood and leans its flourishes that way", () => {
+    const bot = {
+      id: BotId.make("bot-1"),
+      recentRuns: [],
+      paused: false,
+      updatedAt: iso(local(10, 8)),
+      thanks: 5,
+    };
+    const greeted = resolveBotPresence({
+      bot,
+      shell: null,
+      lastVisitedAt: null,
+      reaction: null,
+      replying: false,
+      greeting: true,
+      nowMs: local(10, 14),
+    });
+    expect(greeted).toMatchObject({ state: "happy", reacting: true });
+    let happyFlourishes = 0;
+    let playfulFlourishes = 0;
+    for (let minute = 0; minute < 2_000; minute += 1) {
+      const pick = botAmbientMotion({
+        botId: "bot-1",
+        status: "idle",
+        nowMs: local(10, 14) + minute * 60_000,
+        localHour: 14,
+        workingSinceMs: null,
+        waitingOnOthers: false,
+        learned: ["purr", "zoomies"],
+        mood: "happy",
+      });
+      if (pick === "purr") happyFlourishes += 1;
+      if (pick === "zoomies") playfulFlourishes += 1;
+    }
+    expect(happyFlourishes).toBeGreaterThan(playfulFlourishes);
   });
 });

@@ -52,6 +52,8 @@ export const BotRunTrigger = Schema.Literals([
   "task",
   /** The user reacted to one of its messages with an emoji that may need an answer. */
   "reaction",
+  /** Its morning brief, the night's handover. */
+  "brief",
 ]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
@@ -67,6 +69,13 @@ export const BotVoice = Schema.Struct({
   custom: Schema.optional(Schema.String.check(Schema.isMaxLength(BOT_VOICE_CUSTOM_MAX_LENGTH))),
 });
 export type BotVoice = typeof BotVoice.Type;
+
+/** When the bot hands the night over each day: a local time in the user's IANA time zone. */
+export const BotMorningBrief = Schema.Struct({
+  time: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  timeZone: TrimmedNonEmptyString,
+});
+export type BotMorningBrief = typeof BotMorningBrief.Type;
 
 export const BotRunOutcome = Schema.Literals([
   "running",
@@ -88,7 +97,10 @@ export type BotRunOutcome = typeof BotRunOutcome.Type;
 export const BotWatchAll = Schema.Literals(["off", "machine"]);
 export type BotWatchAll = typeof BotWatchAll.Type;
 
-/** What a watched session waits on when it needs the user. */
+/**
+ * What a watched session waits on when it needs the user. `card` is also the bot's own "needs
+ * your OK" card, with the bot's thread as the session.
+ */
 export const BotWaitingRequest = Schema.Literals(["approval", "question", "card"]);
 export type BotWaitingRequest = typeof BotWaitingRequest.Type;
 
@@ -191,6 +203,10 @@ export const Bot = Schema.Struct({
   watchAll: BotWatchAll.pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
   /** How it talks. Null: as its instructions say. */
   voice: Schema.NullOr(BotVoice).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Null: no morning brief. */
+  morningBrief: Schema.NullOr(BotMorningBrief).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
@@ -199,8 +215,62 @@ export const Bot = Schema.Struct({
   /** The chat its last clear replaced; a client still showing it moves to `threadId`. */
   formerThreadId: Schema.optional(ThreadId),
   calling: Schema.optional(BotCalling),
+  /** Times the user thanked it lately, by a thanks emoji or a thank-you message. */
+  thanks: Schema.optional(NonNegativeInt),
+  /** Its "needs your OK" cards still waiting on the user. Absent from older servers. */
+  pendingOks: Schema.optional(NonNegativeInt),
 });
 export type Bot = typeof Bot.Type;
+
+export const BOT_OK_TITLE_MAX_LENGTH = 120;
+export const BOT_OK_DETAIL_MAX_LENGTH = 400;
+
+/**
+ * A daily or weekly routine the bot offers to set up; approving its card makes it with no turn
+ * of the bot.
+ */
+export const BotOkRoutine = Schema.Struct({
+  prompt: TrimmedNonEmptyString,
+  timeOfDay: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]?\d|2[0-3]):[0-5]\d$/)),
+  /** 0 is Sunday. Absent: every day. */
+  weekdays: Schema.optional(
+    Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+  ),
+});
+export type BotOkRoutine = typeof BotOkRoutine.Type;
+
+/**
+ * An action the bot prepared and asks the user to approve with one tap. Answered once: "Do it"
+ * wakes the bot to carry it out (or makes the offered routine), "Not now" only records it.
+ */
+export const BotOkCard = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  botId: BotId,
+  threadId: ThreadId,
+  title: Schema.String,
+  detail: Schema.optional(Schema.String),
+  /** A thread or pull request the action is about. */
+  link: Schema.optional(Schema.String),
+  routine: Schema.optional(BotOkRoutine),
+  status: Schema.Literals(["pending", "approved", "declined"]),
+  createdAt: IsoDateTime,
+  answeredAt: Schema.NullOr(IsoDateTime),
+});
+export type BotOkCard = typeof BotOkCard.Type;
+
+export const BotOkCardsInput = Schema.Struct({ threadId: ThreadId });
+export type BotOkCardsInput = typeof BotOkCardsInput.Type;
+
+/** Every card in the bot's thread, oldest first; each emission replaces the last. */
+export const BotOkCardsResult = Schema.Struct({ cards: ForwardCompatibleArray(BotOkCard) });
+export type BotOkCardsResult = typeof BotOkCardsResult.Type;
+
+export const BotAnswerOkInput = Schema.Struct({
+  botId: BotId,
+  cardId: TrimmedNonEmptyString,
+  approve: Schema.Boolean,
+});
+export type BotAnswerOkInput = typeof BotAnswerOkInput.Type;
 
 /** A bot playing one of its pet's states for a moment, after `bot_react`. Never persisted. */
 export const BotReaction = Schema.Struct({ botId: BotId, stateId: BotPetStateId });
@@ -269,6 +339,8 @@ export const BotUpdateInput = Schema.Struct({
   watchAll: Schema.optional(BotWatchAll),
   /** Null clears it. */
   voice: Schema.optional(Schema.NullOr(BotVoice)),
+  /** Null turns it off. */
+  morningBrief: Schema.optional(Schema.NullOr(BotMorningBrief)),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 
@@ -371,6 +443,17 @@ export const BotArtifactsListResult = Schema.Struct({
 });
 export type BotArtifactsListResult = typeof BotArtifactsListResult.Type;
 
+/** What an `acted` entry did to a session. */
+export const BotSessionAction = Schema.Literals([
+  "started",
+  "stopped",
+  /** Answered an approval or a question. */
+  "answered",
+  "gave_secret",
+  "follow_up",
+]);
+export type BotSessionAction = typeof BotSessionAction.Type;
+
 export const BotActivityEntry = Schema.Struct({
   id: TrimmedNonEmptyString,
   trigger: BotRunTrigger,
@@ -388,6 +471,10 @@ export const BotActivityEntry = Schema.Struct({
    * Absent for a single entry.
    */
   skipCount: Schema.optional(PositiveInt),
+  /** Absent from servers older than this field. */
+  action: Schema.optional(BotSessionAction),
+  /** The session an `acted` entry was about. */
+  threadId: Schema.optional(ThreadId),
 });
 export type BotActivityEntry = typeof BotActivityEntry.Type;
 
@@ -417,9 +504,15 @@ const BOT_MESSAGE_HEADER = /^(?:Request|Answer) from the bot [^\n]*\n\n/u;
  * A bot-to-bot message as the receiving agent reads it. A request's reply goes back to the
  * asker as an answer; an answer asks for nothing, so two bots never thank each other forever.
  */
-export const formatBotMessage = (kind: "request" | "answer", fromName: string, text: string) =>
+export const formatBotMessage = (
+  kind: "request" | "answer",
+  fromName: string,
+  text: string,
+  /** One line the receiver reads in the header, which clients hide. */
+  note = "",
+) =>
   kind === "request"
-    ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.\n\n${text}`
+    ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.${note === "" ? "" : ` ${note}`}\n\n${text}`
     : `Answer from the bot ${fromName} to your request. It needs no reply or acknowledgement.\n\n${text}`;
 
 /** The text of a message made by `formatBotMessage`, without its header. */
@@ -431,6 +524,8 @@ export const BOT_SESSION_WAKE_MESSAGE_ID_PREFIX = "bot-session:";
 export const BOT_MAKER_MESSAGE_ID_PREFIX = "bot-maker:";
 /** Wakes the bot with the user's reactions. Under the session prefix, so clients that hide wakes hide it. */
 export const BOT_REACTION_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}reaction:`;
+/** Wakes the bot to do what the user approved on a card; hidden as a wake, the card shows it. */
+export const BOT_OK_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}ok:`;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,

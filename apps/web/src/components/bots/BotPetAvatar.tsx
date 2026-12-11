@@ -22,6 +22,42 @@ function petStateFrame(pet: BotPet, state: string) {
     : { ...idle, sheet: { ...pet.base, url: pet.base.url } };
 }
 
+const CONFETTI_COLORS = ["bg-primary", "bg-warning", "bg-success", "bg-info", "bg-destructive"];
+// Ten pieces fanned out evenly, each flying a little further than the last.
+const CONFETTI_PIECES = Array.from({ length: 10 }, (_, index) => {
+  const angle = (index / 10) * 2 * Math.PI + 0.3;
+  const reach = 0.55 + (index % 3) * 0.12;
+  return {
+    id: index,
+    x: Math.cos(angle) * reach,
+    y: Math.sin(angle) * reach - 0.15,
+    turn: (index % 2 === 0 ? 1 : -1) * (180 + index * 25),
+    color: CONFETTI_COLORS[index % CONFETTI_COLORS.length]!,
+  };
+});
+
+/** A burst of confetti around a pet cheering a win. It plays once, then holds nothing. */
+function PetConfetti({ size }: { readonly size: number }) {
+  const piece = Math.max(2, Math.round(size / 9));
+  return CONFETTI_PIECES.map((confetti) => (
+    <span
+      key={confetti.id}
+      className={cn("t3-bot-pet-confetti pointer-events-none absolute rounded-xs", confetti.color)}
+      style={
+        {
+          left: "50%",
+          top: "50%",
+          width: piece,
+          height: piece * 1.6,
+          "--confetti-x": `${Math.round(confetti.x * size)}px`,
+          "--confetti-y": `${Math.round(confetti.y * size)}px`,
+          "--confetti-turn": `${confetti.turn}deg`,
+        } as CSSProperties
+      }
+    />
+  ));
+}
+
 /**
  * One frame of a pet's sheet in a `size` square, stepping through the state's frames only while
  * the bot is busy or `animate` asks (on hover or a reaction); a resting pet holds a still frame
@@ -34,6 +70,7 @@ export function BotPetAvatar({
   size,
   animate = false,
   hold = false,
+  confetti = false,
   className,
 }: {
   readonly pet: BotPet;
@@ -42,6 +79,8 @@ export function BotPetAvatar({
   readonly animate?: boolean;
   /** Holds a still frame even in a busy state, for a surface that plays motions only briefly. */
   readonly hold?: boolean;
+  /** A one-shot burst of confetti while the pet cheers a win. */
+  readonly confetti?: boolean;
   readonly className?: string;
 }) {
   const frame = petStateFrame(pet, state);
@@ -79,6 +118,7 @@ export function BotPetAvatar({
         )}
         style={style}
       />
+      {confetti ? <PetConfetti size={size} /> : null}
     </span>
   );
 }

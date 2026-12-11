@@ -1,5 +1,6 @@
 import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
+  BOT_OK_WAKE_MESSAGE_ID_PREFIX,
   BOT_REACTION_WAKE_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
@@ -25,6 +26,11 @@ import {
   type BotMessageReactionsInput,
   type BotMessageReactionsResult,
   type BotMutationResult,
+  type BotAnswerOkInput,
+  type BotOkCard,
+  type BotOkCardsInput,
+  type BotOkCardsResult,
+  type BotOkRoutine,
   type BotPetDeleteInput,
   BotPetInUseError,
   type BotPetNotFoundError,
@@ -32,6 +38,7 @@ import {
   type BotReactToMessageInput,
   type BotReaction,
   type BotRunNotice,
+  type BotRunTrigger,
   type BotSession,
   type BotSetPausedInput,
   type BotStopWatchingInput,
@@ -49,6 +56,7 @@ import {
   type OrchestrationV2CreationSource,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  isListedThreadLineage,
   type OrchestratorMcpThreadReadResult,
   type ProjectId,
   type RunId,
@@ -72,6 +80,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -80,6 +89,7 @@ import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
 
 import { stageLocalFileAttachment } from "../assets/AttachmentUpload.ts";
 import {
@@ -96,22 +106,35 @@ import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as DueHint from "../scheduling/DueHint.ts";
+import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
+import { engagementNote, updateSource } from "./botEngagement.ts";
 import { makeBotRequests, pendingRequestText, pendingSecretWakeNote } from "./botRequests.ts";
 import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
 import type { BotWatch, RemoteBot } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
 import {
+  dueMorningBriefAt,
+  isTimeZone,
+  MORNING_BRIEF_NIGHT_MS,
+  morningBriefWakeText,
+  nextMorningBriefAt,
+  type NightEvent,
+} from "./morningBrief.ts";
+import {
   isSingleEmoji,
   REACTION_WAKE_BATCH_MS,
   reactionExcerpt,
   reactionWakesBot,
   reactionWakeText,
+  saysThanks,
   type UserReaction,
 } from "./botMessageReactions.ts";
+import { OK_DECLINE_QUIET_HOURS, okApprovedWakeText, wasDeclined } from "./botOkCards.ts";
 import * as BotPets from "./pets/BotPets.ts";
 import {
   addToWatchAllBatch,
@@ -134,6 +157,15 @@ import {
   type WatchAllEntry,
   watchAllWakeText,
 } from "./sessionWatch.ts";
+import {
+  type CommandFailure,
+  failureSignatures,
+  greenPullRequests,
+  repeatedFailures,
+  similarNewSessions,
+  type WorkNotice,
+  workNoticesText,
+} from "./workNotices.ts";
 import {
   answerStep,
   unattendedRunContext,
@@ -161,6 +193,9 @@ const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
 const STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["starting", "running", "waiting"]);
 // A bot watching every session hears of the transitions in this window in one wake.
 const WATCH_ALL_BATCH = "30 seconds";
+// How often bots watching every session look for patterns across them, beyond failing commands.
+const NOTICE_SWEEP = "30 minutes";
+const FAILURES_KEPT = 1_000;
 const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
   message.role === "user" && message.id.startsWith(PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX);
 // A bot's launch tool sends the opening prompt as it creates the thread.
@@ -450,6 +485,23 @@ export class BotService extends Context.Service<
     readonly deletePet: (
       input: BotPetDeleteInput,
     ) => Effect.Effect<void, BotPetInUseError | BotPetNotFoundError | BotPetStorageError>;
+    /** Posts a "needs your OK" card in the bot's chat; refuses one the user just declined. */
+    readonly askOk: (input: {
+      readonly bot: Bot;
+      readonly title: string;
+      readonly detail?: string | undefined;
+      readonly link?: string | undefined;
+      readonly routine?: BotOkRoutine | undefined;
+    }) => Effect.Effect<{ readonly cardId: string }, BotError>;
+    /**
+     * The user's one answer to a card. Approving wakes the bot to act, or makes the offered
+     * routine with no turn; declining only records it, which the bot reads on its next turns.
+     */
+    readonly answerOk: (input: BotAnswerOkInput) => Effect.Effect<BotOkCardsResult, BotError>;
+    /** Every card in a bot thread, again after each change. */
+    readonly subscribeOkCards: (
+      input: BotOkCardsInput,
+    ) => Stream.Stream<BotOkCardsResult, BotError>;
     /** Marks the bot's running unattended run as quiet. */
     readonly stayQuiet: (input: {
       readonly bot: Bot;
@@ -748,6 +800,16 @@ const make = Effect.gen(function* () {
     const current = yield* requireBot(input.botId);
     if (input.pet !== undefined && input.pet !== current.pet) yield* requirePet(input.pet);
     if (input.name !== undefined) yield* requireFreeName(input.name, current.id);
+    if (input.morningBrief != null && !isTimeZone(input.morningBrief.timeZone)) {
+      return yield* botError(`Unknown time zone "${input.morningBrief.timeZone}".`, current.id);
+    }
+    // Saved only when it changes, since saving starts its wait for the next brief time over.
+    const morningBrief =
+      input.morningBrief === undefined ||
+      (input.morningBrief?.time === current.morningBrief?.time &&
+        input.morningBrief?.timeZone === current.morningBrief?.timeZone)
+        ? undefined
+        : input.morningBrief;
     const bot = yield* store.update(input.botId, {
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.pet === undefined ? {} : { pet: input.pet }),
@@ -763,6 +825,7 @@ const make = Effect.gen(function* () {
         : { rememberWholeConversation: input.rememberWholeConversation }),
       ...(input.watchAll === undefined ? {} : { watchAll: input.watchAll }),
       ...(input.voice === undefined ? {} : { voice: normalizeVoice(input.voice) }),
+      ...(morningBrief === undefined ? {} : { morningBrief }),
     });
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
@@ -982,13 +1045,19 @@ const make = Effect.gen(function* () {
       return yield* botError(`${to.name} did not get the message: ${refusal}`, to.id);
     }
     const id = yield* random.uuidV4().pipe(Effect.orDie);
+    const source =
+      input.kind === "request"
+        ? updateSource("bot", "id" in from ? from.id : `${from.machine}/${from.name}`)
+        : undefined;
+    const engagement =
+      source === undefined ? "" : yield* engagementNote(store, threads, to, source);
     const sent = yield* ThreadMessageIntake.sendToThread({
       projectId: to.projectId,
       commandId: CommandId.make(`bot-message:${id}`),
       threadId: to.threadId,
       messageId: MessageId.make(`bot-message:${id}`),
       ...("id" in from ? { senderThreadId: from.threadId } : {}),
-      text: formatBotMessage(input.kind, senderName(from), input.text),
+      text: formatBotMessage(input.kind, senderName(from), input.text, engagement),
       attachments: input.attachments,
       ...(input.spoken === true && input.kind === "answer"
         ? { context: { version: 1 as const, records: [], source: "desktop-pet" as const } }
@@ -1014,6 +1083,7 @@ const make = Effect.gen(function* () {
       trigger: "bot_message",
       runId: sent.run.id,
       ...sender,
+      ...(source === undefined ? {} : { source }),
       ...(input.kind === "request" && "id" in from ? { answerToBotId: from.id } : {}),
     });
     const asker = "id" in from ? from.id : input.remoteRequest;
@@ -1607,6 +1677,17 @@ const make = Effect.gen(function* () {
     return latest.messageId;
   });
 
+  // Taking an emoji off reads its message again, for the run whose reply it was on.
+  const noteUpdateReaction = (bot: Bot, messageId: MessageId, emoji: string, on: boolean) =>
+    readMessage(bot, messageId).pipe(
+      Effect.flatMap((message) =>
+        message.role !== "assistant" || message.runId === null
+          ? Effect.void
+          : store.noteUpdateReaction(bot.id, message.runId, emoji, on),
+      ),
+      Effect.ignore({ log: true }),
+    );
+
   const listMessageReactions = (threadId: ThreadId) =>
     store.listMessageReactions(threadId).pipe(Effect.map((reactions) => ({ reactions })));
 
@@ -1688,6 +1769,7 @@ const make = Effect.gen(function* () {
     if (!input.on) {
       yield* store.setMessageReaction({ ...input, emoji, by: "user", excerpt: "", on: false });
       pendingReactionWakes.get(bot.id)?.delete(key);
+      yield* noteUpdateReaction(bot, input.messageId, emoji, false);
       return yield* listMessageReactions(bot.threadId);
     }
     const message = yield* readMessage(bot, input.messageId);
@@ -1699,6 +1781,11 @@ const make = Effect.gen(function* () {
       excerpt,
       on: true,
     });
+    if (added && message.role === "assistant" && message.runId !== null) {
+      yield* store
+        .noteUpdateReaction(bot.id, message.runId, emoji, true)
+        .pipe(Effect.ignore({ log: true }));
+    }
     // A plain thanks is only recorded; the bot reads it with its next turn.
     if (added && message.role === "assistant" && reactionWakesBot(emoji, message.text)) {
       const pending = pendingReactionWakes.get(bot.id);
@@ -1739,6 +1826,109 @@ const make = Effect.gen(function* () {
       store.messageReactionChanges.pipe(
         Stream.filter((threadId) => threadId === input.threadId),
         Stream.mapEffect(() => listMessageReactions(input.threadId)),
+      ),
+    );
+
+  const listOkCards = (threadId: ThreadId) =>
+    store.listOkCards(threadId).pipe(Effect.map((cards) => ({ cards })));
+
+  const askOk: BotService["Service"]["askOk"] = Effect.fn("BotService.askOk")(function* (input) {
+    const { bot, ...ask } = input;
+    const since = DateTime.formatIso(
+      DateTime.subtract(yield* DateTime.now, { hours: OK_DECLINE_QUIET_HOURS }),
+    );
+    if (wasDeclined(ask.title, yield* store.declinedOkTitles(bot.id, since))) {
+      return yield* botError("The user said not now to this today. Do not ask again yet.", bot.id);
+    }
+    const card = yield* store.insertOkCard({ ...ask, botId: bot.id, threadId: bot.threadId });
+    // A run nobody asked for notifies as needing the user, which opens the bot's chat.
+    const runId = (yield* threads
+      .getThreadShell(bot.threadId)
+      .pipe(Effect.orElseSucceed(() => null)))?.activeRunId;
+    if (runId != null) {
+      yield* store.setNotice(bot.id, runId, {
+        _tag: "needs_you",
+        threadId: bot.threadId,
+        title: card.title,
+        request: "card",
+      });
+    }
+    return { cardId: card.id };
+  });
+
+  const carryOutOk = Effect.fn("BotService.carryOutOk")(function* (
+    bot: Bot,
+    card: Pick<BotOkCard, "id" | "title" | "routine">,
+  ) {
+    if (card.routine !== undefined) {
+      yield* scheduledTasks
+        .upsert({
+          commandId: CommandId.make(`bot-ok-routine:${card.id}`),
+          title: card.title,
+          prompt: card.routine.prompt,
+          enabled: true,
+          schedule: {
+            type: "fixed_time",
+            timeOfDay: card.routine.timeOfDay,
+            ...(card.routine.weekdays === undefined ? {} : { weekdays: card.routine.weekdays }),
+          },
+          projectId: bot.projectId,
+          threadId: bot.threadId,
+          threadMode: "continue",
+          workspaceStrategy: { type: "root" },
+          modelSelection: bot.modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "user",
+          creationSource: "server",
+        })
+        .pipe(
+          Effect.mapError((cause) =>
+            botError(`Could not make the routine: ${cause.message}`, bot.id, cause),
+          ),
+        );
+      return;
+    }
+    yield* threads
+      .sendToThread({
+        projectId: bot.projectId,
+        commandId: CommandId.make(`bot-ok:${card.id}`),
+        threadId: bot.threadId,
+        messageId: MessageId.make(`${BOT_OK_WAKE_MESSAGE_ID_PREFIX}${card.id}`),
+        text: okApprovedWakeText(card),
+        attachments: [],
+        mode: "queue",
+        createdBy: "user",
+        creationSource: "server",
+      })
+      .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
+  });
+
+  const answerOk: BotService["Service"]["answerOk"] = Effect.fn("BotService.answerOk")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      const card = yield* store.answerOkCard(
+        bot.id,
+        input.cardId,
+        input.approve ? "approved" : "declined",
+      );
+      if (card === null) return yield* botError("That card was already answered.", bot.id);
+      if (input.approve) {
+        // Back to pending when it cannot be done, so the user can try again.
+        yield* carryOutOk(bot, card).pipe(
+          Effect.tapError(() => store.reopenOkCard(bot.id, card.id).pipe(Effect.ignore)),
+        );
+      }
+      return yield* listOkCards(card.threadId);
+    },
+  );
+
+  const subscribeOkCards: BotService["Service"]["subscribeOkCards"] = (input) =>
+    Stream.concat(
+      Stream.fromEffect(listOkCards(input.threadId)),
+      store.okCardChanges.pipe(
+        Stream.filter((threadId) => threadId === input.threadId),
+        Stream.mapEffect(() => listOkCards(input.threadId)),
       ),
     );
 
@@ -1802,16 +1992,19 @@ const make = Effect.gen(function* () {
       readonly label?: string;
       /** When the session began, so one a bot's request started counts as that request's work. */
       readonly sessionStartedAtMs?: number;
+      readonly source: string;
+      readonly trigger?: BotRunTrigger;
     },
   ) {
     const id = yield* random.uuidV4().pipe(Effect.orDie);
+    const engagement = yield* engagementNote(store, threads, bot, options.source);
     const sent = yield* threads
       .sendToThread({
         projectId: bot.projectId,
         commandId: CommandId.make(`bot-session:${id}`),
         threadId: bot.threadId,
         messageId: MessageId.make(`${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}${id}`),
-        text,
+        text: engagement === "" ? text : `${text}\n\n${engagement}`,
         attachments: [],
         mode: "queue",
         ...unattendedRunContext(bot),
@@ -1829,8 +2022,9 @@ const make = Effect.gen(function* () {
         : joinAnswer(bot.id, sent.run.id, (open) => startedAtMs >= open.startedAtMs);
     const activityId = yield* store.startActivity({
       botId: bot.id,
-      trigger: "session",
+      trigger: options.trigger ?? "session",
       runId: sent.run.id,
+      source: options.source,
       ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
       ...(options.notice === undefined ? {} : { notice: options.notice }),
     });
@@ -1897,6 +2091,7 @@ const make = Effect.gen(function* () {
         ...(extra.sessionStartedAtMs === undefined
           ? {}
           : { sessionStartedAtMs: extra.sessionStartedAtMs }),
+        source: updateSource("session", watch.threadId),
       },
     );
   });
@@ -1980,11 +2175,15 @@ const make = Effect.gen(function* () {
   // sessions only.
   const watchAllBatches = new Map<BotId, ReadonlyArray<WatchAllEntry>>();
   const watchAllSeen = new Map<BotId, Map<ThreadId, ReadonlyArray<string>>>();
+  // Patterns noticed across sessions, waiting to join each such bot's next wake.
+  const watchAllNotices = new Map<BotId, ReadonlyArray<string>>();
 
   const flushWatchAll = Effect.fn("BotService.flushWatchAll")(function* (botId: BotId) {
     const batch = watchAllBatches.get(botId) ?? [];
     watchAllBatches.delete(botId);
-    if (batch.length === 0) return;
+    const notices = watchAllNotices.get(botId) ?? [];
+    watchAllNotices.delete(botId);
+    if (batch.length === 0 && notices.length === 0) return;
     const bot = yield* store.get(botId);
     if (bot === null || bot.watchAll === "off") return;
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
@@ -1999,7 +2198,17 @@ const make = Effect.gen(function* () {
             title: waiting.session.title,
             limitReached: false,
           });
-    yield* sendWake(bot, watchAllWakeText(batch), notice === undefined ? {} : { notice });
+    const text =
+      batch.length === 0
+        ? workNoticesText(notices, "alone")
+        : notices.length === 0
+          ? watchAllWakeText(batch)
+          : `${watchAllWakeText(batch)}\n\n${workNoticesText(notices, "after-changes")}`;
+    yield* sendWake(bot, text, {
+      ...(notice === undefined ? {} : { notice }),
+      ...(batch.length === 0 ? { label: "Noticed a pattern across sessions." } : {}),
+      source: updateSource("session", "all"),
+    });
   });
 
   /** Queues a session's end or request for every bot watching all sessions here, batched. */
@@ -2056,6 +2265,88 @@ const make = Effect.gen(function* () {
       }
     }
   });
+
+  const isNoticedSession = (
+    shell: OrchestrationV2ThreadShell,
+    current: {
+      readonly botThreads: ReadonlyMap<ThreadId, BotId>;
+      readonly botProjects: ReadonlySet<ProjectId>;
+    },
+  ) =>
+    !current.botThreads.has(shell.id) &&
+    !current.botProjects.has(shell.projectId) &&
+    isListedThreadLineage(shell.lineage);
+
+  const noticeDay = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone).pipe(
+    Effect.map((now) => {
+      const start = DateTime.toUtc(DateTime.startOf(now, "day"));
+      return { sinceMs: DateTime.toEpochMillis(start), day: DateTime.formatIso(start) };
+    }),
+  );
+
+  /** Queues the notices new to each bot watching every session for its next batched wake. */
+  const deliverNotices = Effect.fn("BotService.deliverNotices")(function* (
+    notices: ReadonlyArray<WorkNotice>,
+  ) {
+    if (notices.length === 0) return;
+    for (const botId of (yield* Ref.get(index)).watchAll) {
+      const claimed = new Set(
+        yield* store.claimNotices(
+          botId,
+          notices.flatMap((notice) => notice.keys),
+        ),
+      );
+      const fresh = notices.filter((notice) => notice.keys.some((key) => claimed.has(key)));
+      if (fresh.length === 0) continue;
+      const pending = watchAllNotices.get(botId);
+      watchAllNotices.set(botId, [...(pending ?? []), ...fresh.map((notice) => notice.text)]);
+      if (pending === undefined && !watchAllBatches.has(botId)) {
+        yield* flushWatchAll(botId).pipe(
+          Effect.delay(WATCH_ALL_BATCH),
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not tell a bot what it noticed", { botId, cause }),
+          ),
+          Effect.forkIn(serviceScope),
+        );
+      }
+    }
+  });
+
+  // Failing commands seen today, in memory only: a restart starts the day's count over.
+  let failuresToday: ReadonlyArray<CommandFailure> = [];
+
+  /** Remembers a failing test or check in a session, and notices one that keeps failing. */
+  const noteCommandFailure = Effect.fn("BotService.noteCommandFailure")(function* (
+    threadId: ThreadId,
+    command: { readonly input: string; readonly output?: string | undefined },
+  ) {
+    const current = yield* Ref.get(index);
+    if (current.watchAll.length === 0 || current.botThreads.has(threadId)) return;
+    const signatures = failureSignatures(command.input, command.output ?? "");
+    if (signatures.length === 0) return;
+    const shell = yield* threads.getThreadShell(threadId);
+    if (shell === null || !isNoticedSession(shell, current)) return;
+    const { sinceMs, day } = yield* noticeDay;
+    const atMs = DateTime.toEpochMillis(yield* DateTime.now);
+    failuresToday = [
+      ...failuresToday.filter((failure) => failure.atMs >= sinceMs),
+      ...signatures.map((signature) => ({ ...signature, threadId, title: shell.title, atMs })),
+    ].slice(-FAILURES_KEPT);
+    yield* deliverNotices(repeatedFailures(failuresToday, sinceMs, day));
+  });
+
+  const sweepNotices = Effect.gen(function* () {
+    const current = yield* Ref.get(index);
+    if (current.watchAll.length === 0) return;
+    const snapshot = yield* threads.getShellSnapshot({ location: "active" });
+    const sessions = snapshot.threads.filter((shell) => isNoticedSession(shell, current));
+    const { sinceMs, day } = yield* noticeDay;
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    yield* deliverNotices([
+      ...greenPullRequests(sessions, nowMs),
+      ...similarNewSessions(sessions, sinceMs, day),
+    ]);
+  }).pipe(Effect.catch((cause) => Effect.logWarning("Could not look across sessions", { cause })));
 
   const remoteWatches: BotService["Service"]["remoteWatches"] = Effect.fn(
     "BotService.remoteWatches",
@@ -2196,6 +2487,8 @@ const make = Effect.gen(function* () {
     yield* store.logAction(
       botId,
       launched ? `Started the session ${described}.` : `Sent a follow-up to ${described}.`,
+      launched ? "started" : "follow_up",
+      message.threadId,
     );
     if (launched) {
       // Watched from the start: the bot is woken when it finishes without having to ask.
@@ -2232,7 +2525,12 @@ const make = Effect.gen(function* () {
     const shell = yield* describeSession(input.threadId).pipe(Effect.orElseSucceed(() => null));
     if (shell === null) return;
     yield* store
-      .logAction(botId, `Stopped the session ${yield* describeForLog(shell)}.`)
+      .logAction(
+        botId,
+        `Stopped the session ${yield* describeForLog(shell)}.`,
+        "stopped",
+        input.threadId,
+      )
       .pipe(Effect.ignore);
   });
 
@@ -2481,6 +2779,14 @@ const make = Effect.gen(function* () {
           yield* noteBotSend(botId, event.payload);
           return;
         }
+        const ownBot = current.botThreads.get(event.threadId);
+        if (ownBot !== undefined && isUserWritten(event.payload)) {
+          yield* store.noteUserReply(ownBot).pipe(Effect.ignore({ log: true }));
+          if (saysThanks(event.payload.text)) {
+            yield* store.noteThanks(ownBot, event.payload.id);
+            return;
+          }
+        }
         if (isUserWritten(event.payload) && current.watches.has(event.threadId)) {
           yield* checkWatchedThread(event.threadId, { userMessage: event.payload });
         }
@@ -2490,6 +2796,16 @@ const make = Effect.gen(function* () {
         if (event.payload.runId === null) return;
         if (stoppers.size > STOPPERS_KEPT) stoppers.clear();
         stoppers.set(event.payload.runId, runStopper(event.payload.message));
+        return;
+      }
+      if (event.type === "turn-item.updated" && event.payload.type === "command_execution") {
+        const item = event.payload;
+        if (
+          (item.status === "completed" || item.status === "failed") &&
+          item.monitor !== true &&
+          commandIndicatesFailure(item)
+        )
+          yield* noteCommandFailure(event.threadId, item);
         return;
       }
       if (event.type === "run.updated") {
@@ -2527,6 +2843,11 @@ const make = Effect.gen(function* () {
       Effect.catch((cause) => Effect.logWarning("Could not follow a bot session", { cause })),
     ),
   ).pipe(Effect.ignoreCause({ log: true }), Effect.forkIn(serviceScope));
+  yield* sweepNotices.pipe(
+    Effect.repeat(Schedule.spaced(NOTICE_SWEEP)),
+    Effect.delay(NOTICE_SWEEP),
+    Effect.forkIn(serviceScope),
+  );
   // Transitions while the server was down wake the bot now; the stored key keeps them single.
   yield* Effect.forEach(
     [...(yield* Ref.get(index)).watches.keys()],
@@ -2584,6 +2905,104 @@ const make = Effect.gen(function* () {
     Effect.catch((cause) => Effect.logWarning("Could not resume watching bot runs", { cause })),
   );
 
+  // Morning briefs ride the shared scheduler tick; the hint skips the query until one is due.
+  const briefsDue = DueHint.make();
+  yield* store.changes.pipe(
+    Stream.runForEach(() => briefsDue.invalidate),
+    Effect.forkIn(serviceScope),
+  );
+
+  /** What every bot here left since `sinceMs`: its sessions' states, its own runs, goals, limits. */
+  const nightEvents = Effect.fn("BotService.nightEvents")(function* (sinceMs: number) {
+    const events: Array<NightEvent> = [];
+    const seen = new Set<ThreadId>();
+    for (const bot of yield* store.list()) {
+      const night = bot.recentRuns.filter(
+        (run) => run.trigger !== "brief" && Date.parse(run.at) >= sinceMs,
+      );
+      const replied = night.filter((run) => run.outcome === "replied").length;
+      const failed = night.filter((run) => run.outcome === "failed").length;
+      if (replied + failed > 0) events.push({ kind: "runs", bot: bot.name, replied, failed });
+      for (const run of night) {
+        if (run.notice?._tag === "goal_met") {
+          events.push({ kind: "goal-met", bot: bot.name, title: run.notice.title });
+        } else if (run.notice?._tag === "daily_limit") {
+          events.push({ kind: "limit", bot: bot.name });
+        }
+      }
+      for (const session of bot.sessions ?? []) {
+        if (session.environmentId !== undefined || seen.has(session.threadId)) continue;
+        seen.add(session.threadId);
+        const shell = yield* threads
+          .getThreadShell(session.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (shell === null || DateTime.toEpochMillis(shell.updatedAt) < sinceMs) continue;
+        const state =
+          shell.pendingRuntimeRequest !== null
+            ? "needs-you"
+            : shell.activeRunId !== null
+              ? "working"
+              : shell.status === "completed"
+                ? "finished"
+                : shell.status === "failed" ||
+                    shell.status === "interrupted" ||
+                    shell.status === "cancelled"
+                  ? "failed"
+                  : null;
+        if (state === null) continue;
+        events.push({ kind: "session", bot: bot.name, title: shell.title, state });
+      }
+    }
+    const rank = (event: NightEvent) =>
+      event.kind === "session"
+        ? ["needs-you", "failed", "finished", "working"].indexOf(event.state)
+        : event.kind === "runs"
+          ? 5
+          : 4;
+    return events.toSorted((left, right) => rank(left) - rank(right));
+  });
+
+  const sendMorningBrief = Effect.fn("BotService.sendMorningBrief")(function* (
+    botId: BotId,
+    slotMs: number,
+  ) {
+    // Marked first, so a brief that fails to send is not retried every tick.
+    yield* store.markMorningBriefSent(botId, DateTime.formatIso(DateTime.makeUnsafe(slotMs)));
+    const bot = yield* store.get(botId);
+    if (bot === null) return;
+    const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+    if (refusal !== null) {
+      yield* store.startActivity({ botId, trigger: "brief", runId: null, skipped: refusal });
+      return;
+    }
+    const events = yield* nightEvents(slotMs - MORNING_BRIEF_NIGHT_MS);
+    yield* sendWake(bot, morningBriefWakeText(events), {
+      trigger: "brief",
+      label: "Morning brief.",
+      source: "brief",
+    });
+  });
+
+  const runDueBriefs = Effect.fn("BotService.runDueBriefs")(function* () {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    if (yield* briefsDue.isIdle(nowMs)) return;
+    const readVersion = yield* briefsDue.version;
+    let nextAtMs = Number.POSITIVE_INFINITY;
+    for (const { botId, brief, lastAtMs } of yield* store.listMorningBriefs()) {
+      const dueAtMs = dueMorningBriefAt(brief, lastAtMs, nowMs);
+      if (dueAtMs !== null) {
+        yield* sendMorningBrief(botId, dueAtMs).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not send a bot's morning brief", { botId, cause }),
+          ),
+        );
+      }
+      nextAtMs = Math.min(nextAtMs, nextMorningBriefAt(brief, nowMs) ?? Number.POSITIVE_INFINITY);
+    }
+    yield* briefsDue.record(readVersion, nextAtMs, nowMs);
+  });
+  yield* (yield* Scheduler.Scheduler).register("bot-morning-briefs", runDueBriefs());
+
   return BotService.of({
     list,
     subscribe,
@@ -2623,6 +3042,9 @@ const make = Effect.gen(function* () {
     reactToMessage,
     botReactToMessage,
     subscribeMessageReactions,
+    askOk,
+    answerOk,
+    subscribeOkCards,
     deletePet,
     ...requests,
   });

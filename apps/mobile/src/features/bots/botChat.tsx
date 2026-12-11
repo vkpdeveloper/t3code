@@ -1,39 +1,56 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type BotAwayGroup,
+  type BotAwaySummary,
   type BotChatActivity,
+  botAwayItemKey,
+  botAwaySince,
+  botAwaySummary,
   botChatActivity,
   botChatTimeBreak,
 } from "@t3tools/client-runtime/bots";
+import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import {
   type ThreadFeedLatestRun,
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
+  type BotOkCard,
   type EnvironmentId,
   isCompactionCommandMessage,
   type RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
-import { useGT } from "gt-react-native";
-import { AsyncResult } from "effect/reactivity";
-import type { ReactNode } from "react";
+import * as Haptics from "expo-haptics";
+import { useGT, useMessages } from "gt-react-native";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import type { EnvironmentBot } from "../../state/bots";
+import { type EnvironmentBot, environmentBots } from "../../state/bots";
 import { useQuietThreadShell } from "../../state/entities";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { environmentThreadShells } from "../../state/threads";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useSelectedThreadFeedTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { Button } from "../../components/ui/Button";
 import type { ThreadFeedRow } from "../threads/pending-thread-feed";
+import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotReplyActions } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petSprites";
+import { useOpenBotThread } from "./botRoutes";
 
 /** What a bot's chat needs beside its rows. */
 export interface BotChatOptions {
@@ -96,11 +113,12 @@ function chatEntry(entry: ThreadFeedRow): boolean {
 export function deriveBotChatFeed(
   feed: ReadonlyArray<ThreadFeedRow>,
   latestRun: ThreadFeedLatestRun | null,
+  /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
+  okCards: ReadonlyArray<BotOkCard> = [],
 ): ReadonlyArray<ThreadFeedRow> {
   const rows: ThreadFeedRow[] = [];
   let previousMs: number | null = null;
-  for (const entry of feed) {
-    if (!chatEntry(entry)) continue;
+  const push = (entry: ThreadFeedRow) => {
     const atMs = Date.parse(entry.createdAt);
     if (Number.isFinite(atMs)) {
       if (botChatTimeBreak(previousMs, atMs)) {
@@ -109,7 +127,22 @@ export function deriveBotChatFeed(
       previousMs = atMs;
     }
     rows.push(entry);
+  };
+  let nextCard = 0;
+  const pushCardsUntil = (createdAt: string | null) => {
+    while (nextCard < okCards.length) {
+      const card = okCards[nextCard]!;
+      if (createdAt !== null && card.createdAt > createdAt) return;
+      push({ type: "bot-ok", id: `bot-ok:${card.id}`, createdAt: card.createdAt, card });
+      nextCard += 1;
+    }
+  };
+  for (const entry of feed) {
+    if (!chatEntry(entry)) continue;
+    pushCardsUntil(entry.createdAt);
+    push(entry);
   }
+  pushCardsUntil(null);
   if (threadFeedRunIsUnsettled(latestRun)) {
     rows.push({
       type: "bot-status",
@@ -161,7 +194,7 @@ export function BotChatTime(props: { readonly createdAt: string }) {
           ? `${cachedFormatter(weekdayFormatters, locale, { weekday: "long" }).format(at)} ${time}`
           : `${cachedFormatter(dateFormatters, locale, { month: "short", day: "numeric" }).format(at)} ${time}`;
   return (
-    <Text className="pt-2 pb-3 text-center text-xs tabular-nums text-foreground-secondary">
+    <Text className="pb-3 pt-2 text-center text-xs font-t3-medium tabular-nums text-foreground-muted">
       {label}
     </Text>
   );
@@ -225,13 +258,17 @@ function BotChatStatusLine(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`${{ label }}. Show work`}
       onPress={props.chat.onShowWork}
-      className="mb-3 flex-row items-center gap-1.5 self-start px-1 py-0.5"
+      className="mb-3 min-h-11 flex-row items-center gap-2 self-start px-1 active:opacity-70"
     >
-      <BotPetAvatar pet={pet} state={state} size={24} />
+      <BotPetAvatar pet={pet} state={state} size={28} />
       <Text className="text-sm text-foreground-secondary">{label}</Text>
     </Pressable>
   );
 }
+
+// The user's bubbles round at 20 too; replies in a run share tighter corners on the left.
+const BUBBLE_RADIUS = 20;
+const GROUPED_CORNER_RADIUS = 6;
 
 /**
  * A reply from the bot as a bubble on the left. A long press on a reply with `target` opens its
@@ -240,21 +277,28 @@ function BotChatStatusLine(props: {
  */
 export function BotReplyBubble(props: {
   readonly text: string;
+  readonly groupedWithPrevious: boolean;
   readonly groupedWithNext: boolean;
   readonly children: ReactNode;
   readonly reactions?: ReactNode;
   readonly target?: BotMessageReactionTarget;
 }) {
   const gt = useGT();
-  const bubbleClassName = "max-w-[85%] self-start rounded-2xl bg-subtle-strong px-3.5 py-2.5";
+  const bubbleClassName = "max-w-[85%] self-start border-continuous bg-grouped-card px-3.5 py-2.5";
+  const bubbleStyle = {
+    borderRadius: BUBBLE_RADIUS,
+    borderTopLeftRadius: props.groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+    borderBottomLeftRadius: props.groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+  };
   return (
-    <View className={props.groupedWithNext ? "mb-1.5 px-1" : "mb-5 px-1"}>
+    <View className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}>
       {props.target === undefined ? (
         <Pressable
           accessibilityHint={gt`Long press to copy`}
           delayLongPress={350}
           onLongPress={() => void tryCopyTextWithHaptic(props.text)}
           className={bubbleClassName}
+          style={bubbleStyle}
         >
           {props.children}
         </Pressable>
@@ -263,12 +307,310 @@ export function BotReplyBubble(props: {
           <Pressable
             accessibilityHint={gt`Long press for reactions and copy`}
             className={bubbleClassName}
+            style={bubbleStyle}
           >
             {props.children}
           </Pressable>
         </BotReplyActions>
       )}
       {props.reactions}
+    </View>
+  );
+}
+
+// Each of the bot's sessions with its shell, null where this app cannot see it.
+const botSessionShellsAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const entry = get(environmentBots.botAtom(key));
+    if (entry === null) return [];
+    return (entry.bot.sessions ?? []).map((session) => ({
+      session,
+      shell: get(
+        environmentThreadShells.quietThreadShellAtom({
+          environmentId: session.environmentId ?? entry.environmentId,
+          threadId: session.threadId,
+        }),
+      ),
+    }));
+  }),
+);
+
+/**
+ * What the bot did while the user was away from its chat, read once as the chat opens. Goes on
+ * Dismiss and once the user writes; the next open starts a new period from that visit.
+ */
+export function BotAwayCard(props: { readonly entry: EnvironmentBot }) {
+  const { entry } = props;
+  const shell = useQuietThreadShell({
+    environmentId: entry.environmentId,
+    threadId: entry.bot.threadId,
+  });
+  const nowMs = useNowMinuteMs();
+  const [sinceMs, setSinceMs] = useState<number | null | undefined>(undefined);
+  const [dismissed, setDismissed] = useState(false);
+  // Taken from the first shell seen, before this visit moves the watermark.
+  if (shell !== null && sinceMs === undefined) {
+    setSinceMs(
+      botAwaySince({
+        lastVisitedAt: shell.lastVisitedAt,
+        lastUserMessageAt: shell.latestUserAuthoredMessageAt,
+        nowMs,
+      }),
+    );
+  }
+  const wroteSince =
+    sinceMs != null &&
+    shell?.latestUserAuthoredMessageAt != null &&
+    Date.parse(shell.latestUserAuthoredMessageAt) > sinceMs;
+  const open = sinceMs != null && !dismissed && !wroteSince;
+  const sessions = useAtomValue(
+    botSessionShellsAtom(environmentBotKey(entry.environmentId, entry.bot.id)),
+  );
+  const activity = useEnvironmentQuery(
+    open
+      ? serverEnvironment.botActivity({
+          environmentId: entry.environmentId,
+          input: { botId: entry.bot.id, limit: BOT_ACTIVITY_LIMIT },
+        })
+      : null,
+  );
+  if (!open || activity.data === null) return null;
+  const summary = botAwaySummary({
+    sinceMs,
+    sessions,
+    activity: activity.data.entries,
+    recentRuns: entry.bot.recentRuns,
+  });
+  if (summary === null) return null;
+  return <BotAwayCardView entry={entry} summary={summary} onDismiss={() => setDismissed(true)} />;
+}
+
+function BotAwayCardView(props: {
+  readonly entry: EnvironmentBot;
+  readonly summary: BotAwaySummary;
+  readonly onDismiss: () => void;
+}) {
+  const gt = useGT();
+  const { summary } = props;
+  const groups: ReadonlyArray<readonly [string, BotAwayGroup]> = [
+    [gt({ context: "sessions a bot started or watches" })`Waiting on you`, summary.waiting],
+    [gt({ context: "sessions a bot started or watches" })`Failed`, summary.failed],
+    [gt({ context: "sessions a bot started or watches" })`Stuck`, summary.stuck],
+    [gt({ context: "sessions a bot started or watches" })`Finished`, summary.finished],
+    [gt({ context: "approvals and questions a bot answered" })`Answered for you`, summary.answered],
+    [gt({ context: "secrets a bot handed to sessions" })`Gave secrets`, summary.secrets],
+    [gt({ context: "messages a bot sent to sessions" })`Sent follow-ups`, summary.followUps],
+  ];
+  return (
+    <View className="mb-5 px-1">
+      <View className="max-w-[85%] self-start rounded-[20px] border-continuous bg-grouped-card py-2 pl-3.5 pr-1.5">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text className="min-w-0 shrink text-sm font-t3-semibold text-foreground">
+            {gt`While you were away`}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Dismiss`}
+            hitSlop={8}
+            onPress={props.onDismiss}
+            className="h-7 w-7 items-center justify-center rounded-full active:bg-subtle"
+          >
+            <SymbolView
+              name="xmark"
+              size={12}
+              tintColorClassName="accent-icon"
+              type="monochrome"
+              weight="semibold"
+            />
+          </Pressable>
+        </View>
+        <View className="gap-2 pb-1.5 pr-2">
+          {groups.map(([label, group]) =>
+            group.count === 0 ? null : (
+              <AwayGroupRow key={label} entry={props.entry} label={label} group={group} />
+            ),
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function AwayGroupRow(props: {
+  readonly entry: EnvironmentBot;
+  readonly label: string;
+  readonly group: BotAwayGroup;
+}) {
+  const openThread = useOpenBotThread();
+  return (
+    <View>
+      <Text className="text-sm text-foreground-secondary">
+        {props.label}{" "}
+        <Text className="text-sm font-t3-semibold text-foreground">{props.group.count}</Text>
+      </Text>
+      <View className="flex-row flex-wrap gap-x-3">
+        {props.group.items.map((item) => {
+          const threadId = item.threadId;
+          return threadId === null ? (
+            <Text key={botAwayItemKey(item)} numberOfLines={1} className="text-sm text-foreground">
+              {item.title}
+            </Text>
+          ) : (
+            <Pressable
+              key={threadId}
+              accessibilityRole="link"
+              hitSlop={{ top: 6, bottom: 6 }}
+              onPress={() =>
+                openThread({
+                  environmentId: item.environmentId ?? props.entry.environmentId,
+                  threadId,
+                })
+              }
+              className="max-w-full active:opacity-60"
+            >
+              <Text numberOfLines={1} className="text-sm text-foreground underline">
+                {item.title}
+              </Text>
+            </Pressable>
+          );
+        })}
+        {props.group.more > 0 ? (
+          <Text className="text-sm text-foreground-secondary">+{props.group.more}</Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const NO_CARDS: ReadonlyArray<BotOkCard> = [];
+const noCardsAtom = Atom.make(AsyncResult.success({ cards: NO_CARDS }));
+
+/** The bot thread's "needs your OK" cards, oldest first; none outside a bot's chat. */
+export function useBotOkCards(
+  environmentId: EnvironmentId,
+  threadId: ThreadId | null,
+): ReadonlyArray<BotOkCard> {
+  const result = useAtomValue(
+    threadId === null
+      ? noCardsAtom
+      : serverEnvironment.botOkCards({ environmentId, input: { threadId } }),
+  );
+  return Option.match(AsyncResult.value(result), {
+    onNone: () => NO_CARDS,
+    onSome: (value) => value.cards,
+  });
+}
+
+const shortWeekdayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+// A stored wall time names no date or zone, so it is formatted in UTC where nothing shifts it.
+function useRoutineLabel(routine: NonNullable<BotOkCard["routine"]>): string {
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const [hours, minutes] = routine.timeOfDay.split(":").map(Number);
+  const time = cachedFormatter(timeFormatters, `${locale}:utc`, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2000, 0, 1, hours ?? 9, minutes ?? 0)));
+  const weekdays = [...new Set(routine.weekdays ?? [])].sort((a, b) => a - b);
+  if (weekdays.length === 0 || weekdays.length === 7) return gt`Every day at ${{ time }}`;
+  const weekday = cachedFormatter(shortWeekdayFormatters, locale, {
+    weekday: "short",
+    timeZone: "UTC",
+  });
+  // 2024-01-07 was a Sunday.
+  const days = weekdays.map((day) => weekday.format(new Date(Date.UTC(2024, 0, 7 + day))));
+  return gt`${{ days: days.join(", ") }} at ${{ time }}`;
+}
+
+function BotOkRoutineLine(props: { readonly routine: NonNullable<BotOkCard["routine"]> }) {
+  const label = useRoutineLabel(props.routine);
+  return <Text className="mt-0.5 text-sm text-foreground-secondary">{label}</Text>;
+}
+
+/** An action the bot prepared: one tap to do it or not, then how the user answered. */
+export function BotOkCardBubble(props: {
+  readonly environmentId: EnvironmentId;
+  readonly card: BotOkCard;
+  readonly onOpenLink: (href: string) => void;
+}) {
+  const { card, environmentId } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const canAnswer = useAtomValue(serverEnvironment.answerBotOk.permissionAtom(environmentId));
+  const answerOk = useAtomCommand(serverEnvironment.answerBotOk, "bot answer ok");
+  // The answer on its way, so its button spins and the other waits.
+  const [answering, setAnswering] = useState<"approve" | "decline" | null>(null);
+  const answer = async (approve: boolean) => {
+    void Haptics.impactAsync(
+      approve ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light,
+    );
+    setAnswering(approve ? "approve" : "decline");
+    const result = await answerOk({
+      environmentId,
+      input: { botId: card.botId, cardId: card.id, approve },
+    });
+    setAnswering(null);
+    alertBotFailure(approve ? gt`Could not do it` : gt`Could not answer`, result, m);
+  };
+  const time =
+    card.answeredAt === null
+      ? ""
+      : cachedFormatter(timeFormatters, locale, { hour: "numeric", minute: "2-digit" }).format(
+          new Date(card.answeredAt),
+        );
+  const outcome =
+    card.status === "approved"
+      ? card.routine === undefined
+        ? gt`You approved · ${{ time }}`
+        : gt`Routine made · ${{ time }}`
+      : card.status === "declined"
+        ? gt`You said not now · ${{ time }}`
+        : null;
+  return (
+    <View className="mb-5 px-1">
+      <View className="max-w-[85%] self-start rounded-[20px] border-continuous border border-border bg-card px-4 py-3.5">
+        <Text className="text-base font-t3-semibold text-foreground">{card.title}</Text>
+        {card.routine === undefined ? null : <BotOkRoutineLine routine={card.routine} />}
+        {card.detail === undefined ? null : (
+          <Text className="mt-1 text-sm text-foreground">{card.detail}</Text>
+        )}
+        {card.link === undefined ? null : (
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={8}
+            onPress={() => props.onOpenLink(card.link!)}
+            className="mt-1 self-start py-1 active:opacity-60"
+          >
+            <Text className="text-sm text-primary-text">{gt({
+              context: "verb, opens a link",
+            })`Open`}</Text>
+          </Pressable>
+        )}
+        {outcome !== null ? (
+          <Text className="mt-2 text-xs tabular-nums text-foreground-secondary">{outcome}</Text>
+        ) : canAnswer ? (
+          <View className="mt-3.5 flex-row flex-wrap gap-2">
+            <Button
+              label={gt`Do it`}
+              tone="primary"
+              loading={answering === "approve"}
+              disabled={answering !== null}
+              onPress={() => void answer(true)}
+            />
+            <Button
+              label={gt`Not now`}
+              loading={answering === "decline"}
+              disabled={answering !== null}
+              onPress={() => void answer(false)}
+            />
+          </View>
+        ) : (
+          <Text className="mt-2 text-xs text-foreground-secondary">{gt`Waiting for an OK`}</Text>
+        )}
+      </View>
     </View>
   );
 }

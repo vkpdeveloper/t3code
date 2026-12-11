@@ -317,8 +317,10 @@ import {
 import {
   BotChatStatus,
   BotChatTime,
+  BotOkCardBubble,
   BotReplyBubble,
   deriveBotChatFeed,
+  useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
 import { BotMessageReactions } from "../bots/BotMessageReactions";
@@ -2190,6 +2192,8 @@ function renderFeedEntry(
     readonly m: ReturnType<typeof useMessages>;
     /** Set in a bot's chat: its replies draw as bubbles. */
     readonly botChat: BotChatOptions | undefined;
+    /** In a bot's chat, another reply from the bot comes directly before. */
+    readonly groupedWithPreviousReply: boolean;
     /** In a bot's chat, another reply from the bot follows directly. */
     readonly groupedWithNextReply: boolean;
   },
@@ -2198,6 +2202,15 @@ function renderFeedEntry(
   const { markdownStyles, iconSubtleColor, userBubbleColor, m } = props;
 
   if (entry.type === "bot-time") return <BotChatTime createdAt={entry.createdAt} />;
+  if (entry.type === "bot-ok") {
+    return (
+      <BotOkCardBubble
+        environmentId={props.environmentId}
+        card={entry.card}
+        onOpenLink={(href) => props.markdownLinkHandlers.onLinkPress(href)}
+      />
+    );
+  }
   if (entry.type === "bot-status") {
     return props.botChat === undefined ? null : (
       <BotChatStatus runId={entry.runId} chat={props.botChat} />
@@ -2301,7 +2314,11 @@ function renderFeedEntry(
 
   if (entry.type === "sent-message" && props.botChat !== undefined) {
     return (
-      <BotReplyBubble text={entry.text} groupedWithNext={props.groupedWithNextReply}>
+      <BotReplyBubble
+        text={entry.text}
+        groupedWithPrevious={props.groupedWithPreviousReply}
+        groupedWithNext={props.groupedWithNextReply}
+      >
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
           <AssistantMarkdownContent
             markdown={entry.text}
@@ -2913,6 +2930,7 @@ function renderFeedEntry(
       return (
         <BotReplyBubble
           text={renderedText}
+          groupedWithPrevious={props.groupedWithPreviousReply}
           groupedWithNext={props.groupedWithNextReply}
           {...(message.streaming
             ? {}
@@ -4284,8 +4302,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     guestShare,
     m,
   );
+  const okCards = useBotOkCards(
+    props.environmentId,
+    props.botChat === undefined ? null : props.threadId,
+  );
   const presentedFeed =
-    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun);
+    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun, okCards);
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4330,7 +4352,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "guest-pending" ||
     row.type === "pending-fold" ||
     row.type === "bot-time" ||
-    row.type === "bot-status"
+    row.type === "bot-status" ||
+    row.type === "bot-ok"
       ? undefined
       : feedEntryHistoryEndOrdinal(row),
   );
@@ -5021,6 +5044,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "pending-fold" &&
         info.item.type !== "bot-time" &&
         info.item.type !== "bot-status" &&
+        info.item.type !== "bot-ok" &&
         info.item.pendingMessage === undefined
       }
     >
@@ -5110,6 +5134,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   workspaceRoot: props.workspaceRoot,
                   workflowOpening,
                   botChat: props.botChat,
+                  groupedWithPreviousReply: isBotReplyRow(groupedFeed[info.index - 1]),
                   groupedWithNextReply: isBotReplyRow(groupedFeed[info.index + 1]),
                 },
               )}

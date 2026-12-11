@@ -53,6 +53,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as BotStore from "../bots/BotStore.ts";
+import { engagementNote, updateSource } from "../bots/botEngagement.ts";
 import {
   unattendedRunContext,
   unattendedRunRefusal,
@@ -1264,6 +1265,15 @@ export const layer = Layer.effect(
             : `${active.id}:webhook:${webhook.deliveryId}`;
         const commandId = CommandId.make(`scheduled-task:${fireKey}`);
         const messageId = MessageId.make(`scheduled-task-message:${fireKey}`);
+        // A run started by hand was asked for, so only unprompted ones are weighed.
+        const botSource =
+          bot === null || trigger === "manual"
+            ? undefined
+            : updateSource(webhook === undefined ? "routine" : "webhook", active.id);
+        const engagement =
+          bot === null || botSource === undefined || botStore._tag === "None"
+            ? ""
+            : yield* engagementNote(botStore.value, threadManagement, bot, botSource);
         const prompt = webhook?.prompt ?? active.prompt;
         const threadMode = scheduledTaskThreadMode(active);
 
@@ -1281,7 +1291,7 @@ export const layer = Layer.effect(
               threadId,
               messageId,
               scheduledTaskId: active.id,
-              text: prompt,
+              text: engagement === "" ? prompt : `${prompt}\n\n${engagement}`,
               attachments: [],
               mode: "queue",
               ...(threadMode === "fresh_session" ? { freshContext: true } : {}),
@@ -1432,6 +1442,7 @@ export const layer = Layer.effect(
               trigger: webhook === undefined ? "routine" : "webhook",
               runId: botRunId,
               scheduledTaskId: active.id,
+              ...(botSource === undefined ? {} : { source: botSource }),
             })
             .pipe(
               Effect.flatMap((activityId) =>

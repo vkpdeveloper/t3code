@@ -14,12 +14,13 @@ import { plural, part, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { RelativeTime } from "../../components/RelativeTime";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { IconButton } from "../../components/ui/IconButton";
 import { ListSection } from "../../components/ui/ListSection";
+import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
@@ -113,6 +114,55 @@ function WatchAllRow(props: { readonly entry: EnvironmentBot }) {
         }
       />
     </View>
+  );
+}
+
+/** A watched session's moves behind one button, so the title keeps the row's width. */
+function WatchMenu(props: {
+  readonly title: string;
+  readonly watch: {
+    readonly onStop: () => void;
+    readonly onEditGoal: () => void;
+    readonly disabled: boolean;
+    readonly editDisabled: boolean;
+  };
+}) {
+  const gt = useGT();
+  const { watch } = props;
+  return (
+    <Menu
+      actions={[
+        {
+          id: "edit-goal",
+          title: gt`Edit goal`,
+          image: "pencil",
+          attributes: { disabled: watch.editDisabled },
+        },
+        {
+          id: "stop-watching",
+          title: gt`Stop watching`,
+          image: "eye.slash",
+          attributes: { disabled: watch.disabled },
+        },
+      ]}
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "edit-goal") watch.onEditGoal();
+        else if (nativeEvent.event === "stop-watching") watch.onStop();
+      }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`More for ${{ name: props.title }}`}
+        className="h-14 w-12 items-center justify-center active:opacity-60"
+      >
+        <SymbolView
+          name="ellipsis"
+          size={18}
+          tintColorClassName="accent-foreground-muted"
+          type="monochrome"
+        />
+      </Pressable>
+    </Menu>
   );
 }
 
@@ -370,22 +420,7 @@ function WorkRow(props: {
           </Text>
         )}
       </Pressable>
-      {props.watch === null ? null : (
-        <IconButton
-          icon="pencil"
-          accessibilityLabel={gt`Edit goal`}
-          disabled={props.watch.editDisabled}
-          onPress={props.watch.onEditGoal}
-        />
-      )}
-      {props.watch === null ? null : (
-        <IconButton
-          icon="eye.slash"
-          accessibilityLabel={gt`Stop watching`}
-          disabled={props.watch.disabled}
-          onPress={props.watch.onStop}
-        />
-      )}
+      {props.watch === null ? null : <WatchMenu title={title} watch={props.watch} />}
       {onStop === null ? null : (
         <View className="pr-3">
           <Button

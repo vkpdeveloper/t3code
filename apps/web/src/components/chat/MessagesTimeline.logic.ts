@@ -59,6 +59,7 @@ import {
 } from "../../session-logic";
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import {
+  type BotOkCard,
   idleCompactionOf,
   isCompactionCommandMessage,
   isOrchestrationV2WorkActive,
@@ -741,6 +742,13 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: null;
       activity: BotChatActivity;
+    }
+  | {
+      /** A bot's chat: an action it asks the user to approve, and how they answered. */
+      kind: "bot-ok";
+      id: string;
+      createdAt: string;
+      card: BotOkCard;
     };
 
 export interface StableMessagesTimelineRowsState {
@@ -3123,6 +3131,11 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
     case "bot-status":
       return sameBotChatActivity(a.activity, (b as typeof a).activity);
+
+    case "bot-ok": {
+      const bo = b as typeof a;
+      return a.card.status === bo.card.status && a.card.answeredAt === bo.card.answeredAt;
+    }
 
     case "event":
       return (

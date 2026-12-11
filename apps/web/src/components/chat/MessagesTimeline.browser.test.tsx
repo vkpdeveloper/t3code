@@ -2388,6 +2388,7 @@ describe("MessagesTimeline bot chat", () => {
       botName: "Goldie",
       petId: "cat",
       activity: { kind: "building" } as const,
+      okCards: [],
       onShowWork: vi.fn(),
     };
     await using screen = await renderTimeline(entries, {

@@ -18,6 +18,7 @@ import {
   useBotLiveActivity,
   useBotPresence,
   useBotStatusText,
+  useOpenGreeting,
 } from "./botPresence";
 import { useOpenBotPage } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
@@ -26,7 +27,8 @@ import { useBotPet } from "./petSprites";
 const SETTLED_STATES: ReadonlySet<string> = new Set(["idle", "happy", "sleeping"]);
 /**
  * What a bot's chat shows in its bar: the pet reacting live, the name and how it is doing. A run
- * that finishes while the chat is open ends on a happy hop, and a bot made a moment ago waves.
+ * that finishes while the chat is open ends on a happy hop, and the pet says hello in its mood
+ * when the chat opens.
  */
 export function useBotThreadHeader(entry: EnvironmentBot): {
   readonly title: string;
@@ -38,7 +40,11 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
   const openPage = useOpenBotPage();
   const active = useBotScreenActive();
   const live = useBotLiveActivity(entry);
-  const { state, reacting, statusLine } = useBotPresence(entry, { live });
+  const opening = useOpenGreeting(entry);
+  const { state, reacting, statusLine, celebrating } = useBotPresence(entry, {
+    live,
+    greeting: opening,
+  });
   const botStatus = useBotStatusText(entry, statusLine);
   const m = useMessages();
   // One job fits here; the bot's profile lists them all.
@@ -81,22 +87,23 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
         accessibilityRole="button"
         accessibilityLabel={gt`${{ name: entry.bot.name }}, ${{ status }}. Open bot`}
         onPress={openProfile}
-        className="flex-row items-center gap-2.5 py-1"
+        className="min-h-11 flex-row items-center gap-2.5 active:opacity-70"
       >
         <BotPetAvatar
           pet={pet}
           state={shown}
-          size={40}
+          size={36}
           motion={active ? "auto" : "still"}
           loop={reacting}
           once={shown === "happy" || shown === "greeting"}
           replayKey={seen.celebrate}
+          confetti={active && celebrating}
         />
         <View className="min-w-0 shrink">
           <Text className="font-t3-medium text-lg text-header-foreground" numberOfLines={1}>
             {entry.bot.name}
           </Text>
-          <Text className="text-xs text-header-foreground/70" numberOfLines={1}>
+          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
             {status}
           </Text>
         </View>

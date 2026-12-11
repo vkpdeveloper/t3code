@@ -50,7 +50,7 @@ export function clampPetAnchor(anchor: Point, workArea: Rect, size: number): Poi
  * bubble above it, or below it near the top of the screen. Clamped to the work area, so the pet
  * sits off center in it near a side.
  */
-export function petWindowLayout(anchor: Point, workArea: Rect, size: number) {
+export function petWindowLayout(anchor: Point, workArea: Rect, size: number, visiting = false) {
   const text = petTextScale(size);
   const width = Math.min(workArea.width, Math.max(size + 48, Math.round(320 * text)));
   const bubbleArea = Math.round(200 * text);
@@ -60,9 +60,27 @@ export function petWindowLayout(anchor: Point, workArea: Rect, size: number) {
     clamp(anchor.x - width / 2, workArea.x, workArea.x + workArea.width - width),
   );
   const y = Math.round(below ? anchor.y - size : anchor.y - height);
+  if (!visiting) {
+    return {
+      bounds: { x, y, width, height },
+      petLeft: Math.round(anchor.x - size / 2 - x),
+      below,
+      visitFrom: null,
+    };
+  }
+  // A visitor walks in from the nearer side and stands beside the pet, on either side.
+  const workRight = workArea.x + workArea.width;
+  const visitFrom: "left" | "right" =
+    anchor.x - workArea.x <= workRight - anchor.x ? "left" : "right";
+  const reach = Math.round(size * 1.5 + 8);
+  const left =
+    visitFrom === "left" ? workArea.x : Math.max(workArea.x, Math.min(x, anchor.x - reach));
+  const right =
+    visitFrom === "right" ? workRight : Math.min(workRight, Math.max(x + width, anchor.x + reach));
   return {
-    bounds: { x, y, width, height },
-    petLeft: Math.round(anchor.x - size / 2 - x),
+    bounds: { x: left, y, width: right - left, height },
+    petLeft: Math.round(anchor.x - size / 2 - left),
     below,
+    visitFrom,
   };
 }

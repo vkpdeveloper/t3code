@@ -1,17 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
+import { botPetCareMotion } from "@t3tools/client-runtime/bots";
 import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
+import { Menu } from "../../components/ui/Menu";
 import { ListSection } from "../../components/ui/ListSection";
 import { NavigationRow } from "../../components/ui/NavigationRow";
+import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import type { EnvironmentBot } from "../../state/bots";
+import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -27,6 +31,9 @@ import { useBotScreenActive } from "./BotsStrip";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { useBotPet } from "./petSprites";
 import { PET_FRAME_MS } from "./petTicker";
+
+const GROUP_RADIUS =
+  Platform.OS === "android" ? MOBILE_SHAPE.group.android : MOBILE_SHAPE.group.ios;
 
 /** A bot's own page: its pet, how it is doing, and everything it keeps. */
 export function BotProfileScreen(props: StaticScreenProps<BotRouteParams>) {
@@ -55,7 +62,7 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
   const active = useBotScreenActive();
   const live = useBotLiveActivity(entry);
-  const { state, reacting, statusLine } = useBotPresence(entry, { live });
+  const { state, reacting, statusLine, celebrating } = useBotPresence(entry, { live });
   const status = useBotStatusText(entry, statusLine);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   // A tap or a motion chip plays over the live state once, then the pet goes back to it.
@@ -71,22 +78,44 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
     );
   };
   return (
-    <View className="items-center gap-3 rounded-3xl bg-grouped-card px-4 pb-5 pt-6">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`Say hello to ${{ name: entry.bot.name }}`}
-        onPress={() => play("greeting")}
+    <View
+      className="items-center gap-3 border-continuous bg-grouped-card px-4 pb-5 pt-6"
+      style={{ borderRadius: GROUP_RADIUS }}
+    >
+      <Menu
+        actions={[
+          {
+            id: "feed",
+            title: gt({ context: "give a bot's pet a treat" })`Feed`,
+            image: "fork.knife",
+          },
+          { id: "pet", title: gt({ context: "stroke a bot's pet" })`Pet`, image: "heart" },
+        ]}
+        onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === "feed" || nativeEvent.event === "pet") {
+            play(botPetCareMotion(nativeEvent.event, pet));
+          }
+        }}
+        shouldOpenOnLongPress
       >
-        <BotPetAvatar
-          pet={pet}
-          state={played?.state ?? state}
-          size={160}
-          motion={active ? "auto" : "still"}
-          loop={played === null && reacting}
-          once={played !== null}
-          replayKey={played?.key ?? 0}
-        />
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Say hello to ${{ name: entry.bot.name }}`}
+          accessibilityHint={gt`Touch and hold to feed or pet it.`}
+          onPress={() => play("greeting")}
+        >
+          <BotPetAvatar
+            pet={pet}
+            state={played?.state ?? state}
+            size={160}
+            motion={active ? "auto" : "still"}
+            loop={played === null && reacting}
+            once={played !== null}
+            replayKey={played?.key ?? 0}
+            confetti={active && played === null && celebrating}
+          />
+        </Pressable>
+      </Menu>
       {pet.learned.length > 0 ? (
         <ScrollView
           horizontal
@@ -104,11 +133,11 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
           ))}
         </ScrollView>
       ) : null}
-      <View className="items-center gap-0.5">
-        <Text className="font-t3-bold text-2xl text-foreground" numberOfLines={1}>
+      <View className="w-full items-center gap-0.5">
+        <Text className="text-center font-t3-bold text-2xl text-foreground" numberOfLines={2}>
           {entry.bot.name}
         </Text>
-        <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+        <Text className="text-center text-sm text-foreground-muted" numberOfLines={2}>
           {status}
         </Text>
         <Text className="text-xs text-foreground-muted" numberOfLines={1}>
@@ -154,6 +183,7 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const { entry } = props;
   const openPage = useOpenBotPage();
+  const { smallIconSize } = useAndroidControlSizing();
   const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
   const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
   const artifacts = useEnvironmentQuery(serverEnvironment.botArtifacts(target));
@@ -204,7 +234,9 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
           <NavigationRow
             key={row.page}
             title={row.title}
-            className={index === 0 ? undefined : "border-t border-border-subtle"}
+            className={
+              index === 0 ? "bg-grouped-card" : "border-t border-border-subtle bg-grouped-card"
+            }
             leading={
               <SymbolView
                 name={row.icon}
@@ -213,10 +245,18 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
                 type="monochrome"
               />
             }
+            // A count joins the chevron, so rows still loading line up with the counted ones.
             trailing={
-              row.count === undefined ? undefined : (
-                <Text className="text-sm tabular-nums text-foreground-muted">{row.count}</Text>
-              )
+              <View className="flex-row items-center gap-2">
+                {row.count === undefined ? null : (
+                  <Text className="text-sm tabular-nums text-foreground-muted">{row.count}</Text>
+                )}
+                <SymbolView
+                  name="chevron.right"
+                  size={smallIconSize}
+                  tintColorClassName="accent-chevron"
+                />
+              </View>
             }
             onPress={() => openPage(row.page, entry)}
           />
@@ -225,6 +265,7 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
       <ListSection>
         <NavigationRow
           title={gt`Settings`}
+          className="bg-grouped-card"
           leading={
             <SymbolView
               name="gearshape"

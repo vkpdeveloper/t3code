@@ -11,8 +11,11 @@ import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
+  type BotActivityEntry,
   type BotArtifactEntry,
+  type BotMorningBrief,
   type BotPetBaseState,
+  type BotPetCare,
   type BotPetMood,
   type BotPetSpecies,
   type BotPetListResult,
@@ -20,9 +23,12 @@ import {
   type BotSession,
   type BuiltInBotPetId,
   type CustomBotPet,
+  type EnvironmentId,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type RunId,
+  type ThreadId,
+  type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -302,12 +308,29 @@ interface BotAmbientInput {
   readonly waitingOnOthers: boolean;
   readonly learned: ReadonlyArray<string>;
   readonly moods?: Readonly<Record<string, ReadonlyArray<BotPetMood>>> | undefined;
+  /** How the pet feels lately (`botPetMood`): its flourishes lean that way. */
+  readonly mood?: BotPetMood | null;
 }
 
 const workedHours = (input: Pick<BotAmbientInput, "workingSinceMs" | "nowMs">) =>
   input.workingSinceMs !== null && input.nowMs - input.workingSinceMs >= BOT_TIRED_AFTER_MS;
 
+// How much a pet's lasting mood weighs against the moods of the moment.
+const BOT_LASTING_MOOD_WEIGHT = 4;
+
 function botAmbientMoodWeights(
+  input: BotAmbientInput,
+): ReadonlyArray<readonly [BotPetMood, number]> {
+  const weights = botMomentMoodWeights(input);
+  const mood = input.mood;
+  if (mood == null) return weights;
+  return [
+    ...weights.filter(([candidate]) => candidate !== mood),
+    [mood, BOT_LASTING_MOOD_WEIGHT + (weights.find(([candidate]) => candidate === mood)?.[1] ?? 0)],
+  ];
+}
+
+function botMomentMoodWeights(
   input: BotAmbientInput,
 ): ReadonlyArray<readonly [BotPetMood, number]> {
   if (input.status === "idle") {
@@ -350,14 +373,35 @@ function botPetMoodMotion(
   mood: BotPetMood,
   roll: number,
 ): string {
-  const matching = input.learned.filter((stateId) =>
-    botPetMotionMoods(stateId, input.moods).includes(mood),
-  );
-  const picked = matching[Math.floor(roll * matching.length)];
+  const picked = learnedMoodMotion(input, [mood], roll);
   if (picked !== undefined) return picked;
   if (mood === "tired") return "sleeping";
   if (mood === "waiting") return "thinking";
   return input.status === "idle" ? "idle" : "searching";
+}
+
+function learnedMoodMotion(
+  input: Pick<BotAmbientInput, "learned" | "moods">,
+  moods: ReadonlyArray<BotPetMood>,
+  roll: number,
+): string | undefined {
+  const matching = input.learned.filter((stateId) =>
+    botPetMotionMoods(stateId, input.moods).some((mood) => moods.includes(mood)),
+  );
+  return matching[Math.floor(roll * matching.length)];
+}
+
+/** How a pet says hello in `mood`: a learned motion that fits, else a base state close to it. */
+function botPetGreetingMotion(
+  input: Pick<BotAmbientInput, "learned" | "moods">,
+  mood: BotPetMood,
+  roll: number,
+): string {
+  const picked = learnedMoodMotion(input, [mood], roll);
+  if (picked !== undefined) return picked;
+  if (mood === "tired") return "sleeping";
+  if (mood === "happy" || mood === "celebrating") return "happy";
+  return "greeting";
 }
 
 /**
@@ -376,6 +420,211 @@ export function botAmbientMotion(input: BotAmbientInput): string | null {
   let left = botAmbientRoll(input.botId, slot, "mood") * total;
   const mood = weights.find(([, weight]) => (left -= weight) < 0)?.[0] ?? weights[0]![0];
   return botPetMoodMotion(input, mood, botAmbientRoll(input.botId, slot, "motion"));
+}
+
+const BOT_PET_EATING_WORDS = ["eat", "munch", "chew", "nibbl", "snack", "food", "feed", "treat"];
+
+/**
+ * What a pet plays when the user feeds or pets it. Feeding plays a learned eating motion, read
+ * from its name; petting a learned happy, else playful, one. Without one it plays happy.
+ */
+export function botPetCareMotion(
+  care: BotPetCare,
+  pet: Pick<BotAmbientInput, "learned" | "moods">,
+): string {
+  const feels = (mood: BotPetMood) => (stateId: string) =>
+    botPetMotionMoods(stateId, pet.moods).includes(mood);
+  const picked =
+    care === "feed"
+      ? pet.learned.find((stateId) =>
+          stateId
+            .split("-")
+            .some((word) => BOT_PET_EATING_WORDS.some((eating) => word.startsWith(eating))),
+        )
+      : (pet.learned.find(feels("happy")) ?? pet.learned.find(feels("playful")));
+  return picked ?? "happy";
+}
+
+/**
+ * Something that just went well (`win`) or badly (`loss`) in work a bot owns or watches, which
+ * its pet reacts to for a moment. Ids are stable, so each plays once.
+ */
+export interface BotPetEvent {
+  readonly id: string;
+  readonly kind: "win" | "loss";
+  readonly atMs: number;
+  /** Plays only right after this pull request's checks failed: green after red. */
+  readonly afterFailedChecks?: string;
+}
+
+type BotPetEventShell = Pick<
+  EnvironmentThreadShell,
+  "latestRun" | "hasPendingApprovals" | "hasPendingUserInput" | "pullRequests"
+>;
+
+const checksEventPrefix = (url: string) => `pr:${url}:checks-`;
+
+function pullRequestEvents(link: ThreadPullRequestLink): ReadonlyArray<BotPetEvent> {
+  const snapshot = link.snapshot;
+  if (snapshot === null) return [];
+  if (snapshot.state === "merged") {
+    return [
+      {
+        id: `pr:${link.url}:merged`,
+        kind: "win",
+        atMs: Date.parse(snapshot.mergedAt ?? snapshot.syncedAt),
+      },
+    ];
+  }
+  const checks = snapshot.checksState;
+  if (snapshot.state !== "open" || (checks !== "failing" && checks !== "passing")) return [];
+  // A new push is a new head; checks that go red again on it react again.
+  const head =
+    link.watch?.headSha ?? link.endedWatch?.headSha ?? snapshot.updatedAt ?? snapshot.headBranch;
+  const prefix = checksEventPrefix(link.url);
+  const atMs = Date.parse(snapshot.syncedAt);
+  return checks === "failing"
+    ? [{ id: `${prefix}failing:${head}`, kind: "loss", atMs }]
+    : [{ id: `${prefix}passing:${head}`, kind: "win", atMs, afterFailedChecks: link.url }];
+}
+
+/**
+ * What the pet can react to, from data the client already has: goals its watched sessions met,
+ * how the sessions it started or watches last ended, and the pull requests it watches or its
+ * sessions opened.
+ */
+export function botPetEvents(input: {
+  readonly bot: Pick<Bot, "recentRuns" | "sessions">;
+  /** The bot's own thread. */
+  readonly shell: Pick<EnvironmentThreadShell, "pullRequests"> | null;
+  /** By `threadId`, the shells of the sessions it started or watches, where loaded. */
+  readonly sessionShells: ReadonlyMap<string, BotPetEventShell | null>;
+}): ReadonlyArray<BotPetEvent> {
+  const events: Array<BotPetEvent> = [];
+  for (const run of input.bot.recentRuns) {
+    if (run.notice?._tag === "goal_met") {
+      events.push({ id: `goal:${run.runId}`, kind: "win", atMs: Date.parse(run.at) });
+    }
+  }
+  for (const link of input.shell?.pullRequests ?? []) {
+    if (link.watch !== undefined || link.endedWatch !== undefined) {
+      events.push(...pullRequestEvents(link));
+    }
+  }
+  for (const session of input.bot.sessions ?? []) {
+    if (!session.startedByBot && !session.watching) continue;
+    const shell = input.sessionShells.get(session.threadId);
+    if (shell == null) continue;
+    for (const link of shell.pullRequests) events.push(...pullRequestEvents(link));
+    const run = shell.latestRun;
+    if (run === null || run.completedAt === null) continue;
+    const atMs = Date.parse(run.completedAt);
+    if (run.status === "failed") {
+      events.push({ id: `session:${run.runId}:failed`, kind: "loss", atMs });
+    } else if (
+      run.status === "completed" &&
+      session.goal === null &&
+      !shell.hasPendingApprovals &&
+      !shell.hasPendingUserInput
+    ) {
+      // A session with a goal celebrates when the goal is met, not at every stop.
+      events.push({ id: `session:${run.runId}:done`, kind: "win", atMs });
+    }
+  }
+  return events.filter((event) => !Number.isNaN(event.atMs));
+}
+
+/** How long a pet celebrates or sulks. */
+export const BOT_PET_MOMENT_MS = 4_000;
+// Older news than this is not news: a client that was away does not replay its day.
+const BOT_PET_EVENT_FRESH_MS = 15 * MINUTE_MS;
+const BOT_PET_PLAYED_KEPT = 50;
+
+/** What a client remembers of one bot's reactions, so a reload or reconnect replays none. */
+export interface BotPetMomentMemory {
+  /** Event ids already played or passed over, oldest first. */
+  readonly played: ReadonlyArray<string>;
+  readonly playing: { readonly kind: BotPetEvent["kind"]; readonly startedAtMs: number } | null;
+}
+
+function botPetEventPlayable(event: BotPetEvent, played: ReadonlyArray<string>): boolean {
+  if (played.includes(event.id)) return false;
+  if (event.afterFailedChecks === undefined) return true;
+  const prefix = checksEventPrefix(event.afterFailedChecks);
+  return played.findLast((id) => id.startsWith(prefix))?.startsWith(`${prefix}failing:`) === true;
+}
+
+/**
+ * The bot's memory after offering it `events` at `nowMs`: the newest fresh event not yet played
+ * starts, unless one is still playing. The first time a client sees a bot, everything it already
+ * shows counts as played. Returns `memory` itself when nothing changes.
+ */
+export function playBotPetEvents(
+  memory: BotPetMomentMemory | undefined,
+  events: ReadonlyArray<BotPetEvent>,
+  nowMs: number,
+): BotPetMomentMemory {
+  if (memory === undefined) {
+    return { played: events.map((event) => event.id).slice(-BOT_PET_PLAYED_KEPT), playing: null };
+  }
+  if (memory.playing !== null && nowMs < memory.playing.startedAtMs + BOT_PET_MOMENT_MS) {
+    return memory;
+  }
+  let next: BotPetEvent | undefined;
+  for (const event of events) {
+    if (nowMs - event.atMs >= BOT_PET_EVENT_FRESH_MS) continue;
+    if (!botPetEventPlayable(event, memory.played)) continue;
+    if (next === undefined || event.atMs > next.atMs) next = event;
+  }
+  if (next === undefined) return memory;
+  return {
+    played: [...memory.played, next.id].slice(-BOT_PET_PLAYED_KEPT),
+    playing: { kind: next.kind, startedAtMs: nowMs },
+  };
+}
+
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+// Hours with work between 22:00 and 6:00 that leave a pet tired the next morning.
+const BOT_TIRED_NIGHT_HOURS = 3;
+const BOT_HAPPY_THANKS = 3;
+const BOT_PLAYFUL_WINS = 3;
+const BOT_BORED_AFTER_MS = 2 * DAY_MS;
+
+/**
+ * How a pet feels lately, from what the client already has: up most of the night is tired in the
+ * morning, often thanked is happy, winning a lot is playful, and days with nothing to do is bored.
+ * Null is its plain self.
+ */
+export function botPetMood(input: {
+  readonly bot: Pick<Bot, "recentRuns" | "thanks">;
+  readonly events: ReadonlyArray<BotPetEvent>;
+  readonly lastActiveAtMs: number;
+  readonly nowMs: number;
+}): BotPetMood | null {
+  // The viewer's own night, which Effect's DateTime only reaches through a zone service.
+  // @effect-diagnostics-next-line globalDate:off
+  const morning = new Date(input.nowMs);
+  const hour = morning.getHours();
+  if (hour >= 6 && hour < 12) {
+    morning.setHours(6, 0, 0, 0);
+    const nightEndMs = morning.getTime();
+    const nightStartMs = nightEndMs - 8 * HOUR_MS;
+    const nightHours = new Set(
+      input.bot.recentRuns
+        .map((run) => Date.parse(run.at))
+        .filter((atMs) => atMs >= nightStartMs && atMs < nightEndMs)
+        .map((atMs) => Math.floor(atMs / HOUR_MS)),
+    );
+    if (nightHours.size >= BOT_TIRED_NIGHT_HOURS) return "tired";
+  }
+  if ((input.bot.thanks ?? 0) >= BOT_HAPPY_THANKS) return "happy";
+  const wins = input.events.filter(
+    (event) => event.kind === "win" && input.nowMs - event.atMs < DAY_MS,
+  ).length;
+  if (wins >= BOT_PLAYFUL_WINS) return "playful";
+  if (input.nowMs - input.lastActiveAtMs >= BOT_BORED_AFTER_MS) return "bored";
+  return null;
 }
 
 // States nothing plays over: the user is needed, something broke, or the bot is replying.
@@ -403,13 +652,12 @@ export function botWorkingSinceMs(
 }
 
 /**
- * Everything a bot's avatar and status line show, from the bot and its thread's shell. On top of
- * the status-driven state, top wins: needs-you, oops and talking; a `bot_react` reaction; a tired
- * motion when the user checks in after hours of work; then this minute's `flourish`, which the
- * caller plays for `BOT_AMBIENT_MOTION_MS`.
+ * What a bot's avatar and status line show. Top wins: needs-you, oops and talking; a `bot_react`
+ * reaction; a win (`celebrating`: confetti) or a loss; a tired or moody hello when the user checks
+ * in; then this minute's `flourish`, played for `BOT_AMBIENT_MOTION_MS`.
  */
 export function resolveBotPresence(input: {
-  readonly bot: Pick<Bot, "id" | "recentRuns" | "paused" | "updatedAt">;
+  readonly bot: Pick<Bot, "id" | "recentRuns" | "paused" | "updatedAt" | "thanks" | "pendingOks">;
   readonly shell: BotPresenceShell | null;
   readonly lastVisitedAt: string | null | undefined;
   readonly reaction: string | null;
@@ -424,6 +672,10 @@ export function resolveBotPresence(input: {
   readonly pet?: Pick<BotAmbientInput, "learned" | "moods">;
   /** Whether a flourish may play: the app is in view and nobody hovers the pet. */
   readonly ambient?: boolean;
+  /** What it can react to (`botPetEvents`), which also sways its mood. */
+  readonly events?: ReadonlyArray<BotPetEvent>;
+  /** The reaction playing now, from `playBotPetEvents`. */
+  readonly moment?: BotPetEvent["kind"] | null;
 }) {
   const { bot, shell } = input;
   // Without its shell there is no visit to count from; show nothing rather than every reply.
@@ -435,29 +687,51 @@ export function resolveBotPresence(input: {
           lastVisitedAt: input.lastVisitedAt,
           latestRun: shell.latestRun,
         });
-  const threadStatus: ThreadListStatus = input.sessionsNeedYou
-    ? "approval"
-    : shell === null
-      ? "ready"
-      : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
+  // A "needs your OK" card waits on the user like a session's approval does.
+  const threadStatus: ThreadListStatus =
+    input.sessionsNeedYou || (bot.pendingOks ?? 0) > 0
+      ? "approval"
+      : shell === null
+        ? "ready"
+        : resolveThreadListRowStatus({ ...shell, lastVisitedAt: input.lastVisitedAt });
+  const lastActiveAtMs = botLastActiveAtMs(bot, shell);
   const status = resolveBotPetState({
     status: threadStatus,
     paused: bot.paused,
     unreadCount,
     hovered: input.greeting === true,
     live: input.live ?? (input.replying ? "reply" : null),
-    lastActiveAtMs: botLastActiveAtMs(bot, shell),
+    lastActiveAtMs,
     nowMs: input.nowMs,
   });
-  const presence = (state: string, reacting: boolean, flourish: string | null = null) => ({
+  const presence = (
+    state: string,
+    reacting: boolean,
+    flourish: string | null = null,
+    celebrating = false,
+  ) => ({
     state,
     status,
     reacting,
     flourish,
     unreadCount,
+    celebrating,
   });
   if (BOT_PET_UNINTERRUPTED_STATES.has(status)) return presence(status, false);
   if (input.reaction !== null) return presence(input.reaction, true);
+  const pet = { learned: input.pet?.learned ?? [], moods: input.pet?.moods };
+  const slot = Math.floor(input.nowMs / MINUTE_MS);
+  if (input.moment === "loss") return presence("oops", true);
+  if (input.moment === "win") {
+    const roll = botAmbientRoll(bot.id, slot, "win");
+    return presence(
+      learnedMoodMotion(pet, ["celebrating", "happy"], roll) ?? "happy",
+      true,
+      null,
+      true,
+    );
+  }
+  const mood = botPetMood({ bot, events: input.events ?? [], lastActiveAtMs, nowMs: input.nowMs });
   const ambient = {
     botId: bot.id,
     status,
@@ -467,13 +741,18 @@ export function resolveBotPresence(input: {
     localHour: new Date(input.nowMs).getHours(),
     workingSinceMs: input.workingSinceMs ?? null,
     waitingOnOthers: threadStatus === "waiting",
-    learned: input.pet?.learned ?? [],
-    moods: input.pet?.moods,
+    ...pet,
+    mood,
   };
   if (input.greeting === true && workedHours(ambient)) {
-    const slot = Math.floor(input.nowMs / MINUTE_MS);
     return presence(
       botPetMoodMotion(ambient, "tired", botAmbientRoll(bot.id, slot, "tired")),
+      true,
+    );
+  }
+  if (input.greeting === true && status === "greeting" && mood !== null) {
+    return presence(
+      botPetGreetingMotion(ambient, mood, botAmbientRoll(bot.id, slot, "greeting")),
       true,
     );
   }
@@ -590,6 +869,21 @@ export function parseBotDailyRunCap(
   if (!/^\d+$/u.test(trimmed)) return { valid: false };
   const value = Number.parseInt(trimmed, 10);
   return value >= 1 && value <= BOT_DAILY_RUN_CAP_MAX ? { valid: true, value } : { valid: false };
+}
+
+export const DEFAULT_MORNING_BRIEF_TIME = "08:00";
+
+/** A morning brief at `time` (H:MM, 24-hour) in this device's time zone; null when it is not a time. */
+export function localMorningBrief(time: string): BotMorningBrief | null {
+  const match = /^(\d{1,2}):(\d{2})$/u.exec(time.trim());
+  if (match === null) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return {
+    time: `${String(hour).padStart(2, "0")}:${match[2]}`,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  };
 }
 
 /**
@@ -845,4 +1139,161 @@ export function botChatTimeBreak(previousMs: number | null, atMs: number): boole
   // The viewer's own days, which Effect's DateTime only reaches through a zone service.
   // @effect-diagnostics-next-line globalDate:off
   return new Date(previousMs).toDateString() !== new Date(atMs).toDateString();
+}
+
+/** Away from a bot's chat this long, the user is caught up on what the bot did meanwhile. */
+export const BOT_AWAY_MS = 2 * 60 * 60 * 1_000;
+const BOT_AWAY_ITEMS = 3;
+
+/**
+ * When the user was last in the bot's chat (its visit watermark or their last message), if that
+ * was at least `BOT_AWAY_MS` ago; null otherwise, or when they never were.
+ */
+export function botAwaySince(input: {
+  readonly lastVisitedAt: string | null | undefined;
+  readonly lastUserMessageAt: string | null | undefined;
+  readonly nowMs: number;
+}): number | null {
+  const seen = [input.lastVisitedAt, input.lastUserMessageAt]
+    .map((at) => (at == null ? Number.NaN : Date.parse(at)))
+    .filter(Number.isFinite);
+  if (seen.length === 0) return null;
+  const since = Math.max(...seen);
+  return input.nowMs - since >= BOT_AWAY_MS ? since : null;
+}
+
+/** A session in the away card. `threadId` is null for an action whose session is unknown. */
+export interface BotAwayThread {
+  readonly threadId: ThreadId | null;
+  /** Set for a session on a linked machine. */
+  readonly environmentId?: EnvironmentId | undefined;
+  readonly title: string;
+}
+
+/** How many, the newest few sessions to name, and how many sessions go unnamed. */
+export interface BotAwayGroup {
+  readonly count: number;
+  readonly items: ReadonlyArray<BotAwayThread>;
+  readonly more: number;
+}
+
+export interface BotAwaySummary {
+  readonly waiting: BotAwayGroup;
+  readonly failed: BotAwayGroup;
+  readonly stuck: BotAwayGroup;
+  readonly finished: BotAwayGroup;
+  /** Approvals and questions it answered. */
+  readonly answered: BotAwayGroup;
+  readonly secrets: BotAwayGroup;
+  readonly followUps: BotAwayGroup;
+}
+
+type BotAwayShell = Pick<
+  EnvironmentThreadShell,
+  "title" | "hasPendingApprovals" | "hasPendingUserInput" | "latestRun"
+>;
+
+/**
+ * What a bot did since `sinceMs`, from its sessions' shells (null when this client cannot see
+ * one), its activity log, newest first, and its recent runs. Each session lands in one group:
+ * waiting on the user, failed, stuck (stopped, or out of goal follow-ups), or finished. Null when
+ * nothing happened.
+ */
+export function botAwaySummary(input: {
+  readonly sinceMs: number;
+  readonly sessions: ReadonlyArray<{
+    readonly session: BotSession;
+    readonly shell: BotAwayShell | null;
+  }>;
+  readonly activity: ReadonlyArray<
+    Pick<BotActivityEntry, "outcome" | "action" | "threadId" | "startedAt" | "reason">
+  >;
+  readonly recentRuns: Bot["recentRuns"];
+}): BotAwaySummary | null {
+  const after = (at: string | null | undefined) => at != null && Date.parse(at) > input.sinceMs;
+  const outOfFollowUps = new Set(
+    input.recentRuns.flatMap((run) =>
+      run.notice?._tag === "follow_up_limit" && after(run.at) ? [run.notice.threadId] : [],
+    ),
+  );
+  const known = new Map(
+    input.sessions.map(({ session, shell }) => [
+      session.threadId,
+      {
+        threadId: session.threadId,
+        environmentId: session.environmentId,
+        title: shell?.title ?? session.title,
+      } satisfies BotAwayThread,
+    ]),
+  );
+  const waiting: Array<BotAwayThread> = [];
+  const failed: Array<[number, BotAwayThread]> = [];
+  const stuck: Array<[number, BotAwayThread]> = [];
+  const finished: Array<[number, BotAwayThread]> = [];
+  for (const { session, shell } of input.sessions) {
+    const thread = known.get(session.threadId)!;
+    if (shell === null) continue;
+    if (shell.hasPendingApprovals || shell.hasPendingUserInput) {
+      waiting.push(thread);
+      continue;
+    }
+    const run = shell.latestRun;
+    const endedMs = run?.completedAt == null ? Number.NaN : Date.parse(run.completedAt);
+    if (outOfFollowUps.has(session.threadId)) {
+      stuck.push([Number.isNaN(endedMs) ? input.sinceMs : endedMs, thread]);
+      continue;
+    }
+    if (run === null || !(endedMs > input.sinceMs)) continue;
+    if (run.status === "completed") finished.push([endedMs, thread]);
+    else if (run.status === "failed") failed.push([endedMs, thread]);
+    else if (run.status === "interrupted" || run.status === "cancelled") {
+      stuck.push([endedMs, thread]);
+    }
+  }
+  const newestFirst = (entries: Array<[number, BotAwayThread]>) =>
+    group([...entries].sort(([left], [right]) => right - left).map(([, thread]) => thread));
+
+  const actions = (action: NonNullable<BotActivityEntry["action"]>) => {
+    const done = input.activity.filter(
+      (entry) => entry.outcome === "acted" && entry.action === action && after(entry.startedAt),
+    );
+    const threads = done.map(
+      (entry): BotAwayThread =>
+        (entry.threadId === undefined ? undefined : known.get(entry.threadId)) ?? {
+          threadId: entry.threadId ?? null,
+          title: entry.reason ?? "",
+        },
+    );
+    return { ...group(uniqueThreads(threads)), count: done.length };
+  };
+
+  const summary: BotAwaySummary = {
+    waiting: group(waiting),
+    failed: newestFirst(failed),
+    stuck: newestFirst(stuck),
+    finished: newestFirst(finished),
+    answered: actions("answered"),
+    secrets: actions("gave_secret"),
+    followUps: actions("follow_up"),
+  };
+  return Object.values(summary).some((entry) => entry.count > 0) ? summary : null;
+}
+
+const group = (threads: ReadonlyArray<BotAwayThread>): BotAwayGroup => ({
+  count: threads.length,
+  items: threads.slice(0, BOT_AWAY_ITEMS),
+  more: Math.max(0, threads.length - BOT_AWAY_ITEMS),
+});
+
+/** A key unique among a group's items: its session, or its text for an unknown session. */
+export const botAwayItemKey = (thread: BotAwayThread) => thread.threadId ?? `text:${thread.title}`;
+
+function uniqueThreads(threads: ReadonlyArray<BotAwayThread>): ReadonlyArray<BotAwayThread> {
+  const seen = new Set<string>();
+  return threads.filter((thread) => {
+    const key = botAwayItemKey(thread);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

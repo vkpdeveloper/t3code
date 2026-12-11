@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botShellIsReplying, botWorkingSinceMs } from "@t3tools/client-runtime/bots";
+import {
+  type BotPetEvent,
+  botPetEvents,
+  botShellIsReplying,
+  botWorkingSinceMs,
+} from "@t3tools/client-runtime/bots";
+import { createBotPetMoments } from "@t3tools/client-runtime/state/botPetMoments";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type {
@@ -218,6 +224,62 @@ const botWorkingSinceAtom = Atom.family((key: string) =>
 
 export function useBotWorkingSinceMs(entry: EnvironmentBot): number | null {
   return useAtomValue(botWorkingSinceAtom(`${entry.environmentId}:${entry.bot.id}`));
+}
+
+const EMPTY_PET_EVENTS: ReadonlyArray<BotPetEvent> = [];
+
+// What the bot's pet can react to; a new array only when an event changes.
+const botPetEventsAtom = Atom.family((key: string) => {
+  let previous = EMPTY_PET_EVENTS;
+  return Atom.make((get) => {
+    const entry = get(environmentBotsAtom).find(
+      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
+    );
+    if (entry === undefined) return EMPTY_PET_EVENTS;
+    const sessionShells = new Map(
+      (entry.bot.sessions ?? []).map((session) => [
+        session.threadId,
+        get(
+          environmentThreadShells.quietThreadShellAtom({
+            environmentId: session.environmentId ?? entry.environmentId,
+            threadId: session.threadId,
+          }),
+        ),
+      ]),
+    );
+    const shell = get(
+      environmentThreadShells.quietThreadShellAtom({
+        environmentId: entry.environmentId,
+        threadId: entry.bot.threadId,
+      }),
+    );
+    const next = botPetEvents({ bot: entry.bot, shell, sessionShells });
+    if (
+      next.length !== previous.length ||
+      next.some(
+        (event, index) => event.id !== previous[index]?.id || event.atMs !== previous[index]?.atMs,
+      )
+    ) {
+      previous = next.length === 0 ? EMPTY_PET_EVENTS : next;
+    }
+    return previous;
+  }).pipe(Atom.withLabel(`web-bot-pet-events:${key}`));
+});
+
+// Reading localStorage throws where the browser blocks storage; the pets then just forget.
+function petMomentStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export const botPetMoments = createBotPetMoments(petMomentStorage());
+
+export function useBotPetEvents(entry: EnvironmentBot): ReadonlyArray<BotPetEvent> {
+  return useAtomValue(botPetEventsAtom(`${entry.environmentId}:${entry.bot.id}`));
 }
 
 export type BotDialog =

@@ -28,4 +28,15 @@ describe("desktop pet layout", () => {
     expect(high.below).toBe(true);
     expect(high.bounds.y).toBe(25);
   });
+
+  it("stretches to the nearer screen edge for a visitor, with room on both sides", () => {
+    const size = 72;
+    const visit = petWindowLayout({ x: 1000, y: 890 }, macBookAir, size, true);
+    expect(visit.visitFrom).toBe("right");
+    expect(visit.bounds.x + visit.bounds.width).toBe(1440);
+    expect(visit.petLeft).toBeGreaterThanOrEqual(size * 1.5);
+    const corner = petWindowLayout({ x: 1392, y: 890 }, macBookAir, size, true);
+    expect(corner.visitFrom).toBe("right");
+    expect(corner.petLeft).toBeGreaterThanOrEqual(size * 1.4);
+  });
 });
