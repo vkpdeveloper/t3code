@@ -15,6 +15,7 @@ import {
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
+  type BotId,
   type BotOkCard,
   type EnvironmentId,
   isCompactionCommandMessage,
@@ -55,6 +56,7 @@ import { useOpenBotThread } from "./botRoutes";
 /** What a bot's chat needs beside its rows. */
 export interface BotChatOptions {
   readonly environmentId: EnvironmentId;
+  readonly botId: BotId;
   readonly petId: string;
   /** Opens the full timeline, for the work the chat leaves out. */
   readonly onShowWork: () => void;
@@ -247,12 +249,16 @@ function BotChatStatusLine(props: {
   const gt = useGT();
   const pet = useBotPet(props.chat.environmentId, props.chat.petId);
   const label = useActivityLabel(props.chat.environmentId, props.activity);
+  const reaction = useAtomValue(
+    environmentBots.botReactionAtom(environmentBotKey(props.chat.environmentId, props.chat.botId)),
+  );
   const state =
-    props.activity.kind === "exploring" || props.activity.kind === "browsing"
+    reaction ??
+    (props.activity.kind === "exploring" || props.activity.kind === "browsing"
       ? "searching"
       : props.activity.kind === "thinking" || props.activity.kind === "waiting"
         ? "thinking"
-        : "working";
+        : "working");
   return (
     <Pressable
       accessibilityRole="button"
@@ -260,7 +266,7 @@ function BotChatStatusLine(props: {
       onPress={props.chat.onShowWork}
       className="mb-3 min-h-11 flex-row items-center gap-2 self-start px-1 active:opacity-70"
     >
-      <BotPetAvatar pet={pet} state={state} size={28} />
+      <BotPetAvatar pet={pet} state={state} size={28} loop={reaction !== null} />
       <Text className="text-sm text-foreground-secondary">{label}</Text>
     </Pressable>
   );

@@ -42,7 +42,7 @@ export function useBotPresence(
   );
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   const visible = useDocumentVisible();
-  const reaction = useBotReaction(entry);
+  const reaction = useBotReaction(entry.environmentId, entry.bot.id);
   const replying = useBotReplying(ref);
   const sessionsNeedYou = useBotSessionsNeedYou(entry);
   const workingSinceMs = useBotWorkingSinceMs(entry);

@@ -342,7 +342,10 @@ const BotReactTool = Tool.make("bot_react", {
   ...common,
   description: "Play one of your pet's states or learned motions for a few seconds.",
   parameters: Schema.Struct({ state: BotPetStateId }),
-  success: Schema.Struct({ playing: Schema.String }),
+  success: Schema.Struct({
+    playing: Schema.optional(Schema.String),
+    skipped: Schema.optional(Schema.String),
+  }),
 })
   .annotate(Tool.Title, "React")
   .annotate(Tool.Destructive, false)

@@ -627,7 +627,7 @@ function BotReport({
   readonly petKey: string;
   readonly report: (key: string, summary: BotSummary | null) => void;
 }) {
-  const { ref, pet, state, status, flourish, unreadCount, celebrating } = useBotPresence(entry, {
+  const { ref, pet, state, status, reacting, unreadCount, celebrating } = useBotPresence(entry, {
     hovered: false,
   });
   const shell = useQuietThreadShell(ref);
@@ -649,7 +649,8 @@ function BotReport({
     },
     state,
     status,
-    flourish,
+    // A reaction or win animates like a flourish, and a stroll waits for it the same way.
+    flourish: reacting,
     unreadCount,
     celebrating,
     forSession,

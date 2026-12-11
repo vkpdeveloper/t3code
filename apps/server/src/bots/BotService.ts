@@ -180,9 +180,10 @@ const BOT_MESSAGE_MAX_LENGTH = 8_000;
 const BOT_MESSAGE_MAX_FILES = 8;
 // Long enough to notice in the sidebar, short enough that the status shows again soon.
 const BOT_REACTION_DURATION = "3 seconds";
-// A reaction inside this long after the bot's last one is dropped, so a chatty model cannot
-// keep its pet bouncing. It still succeeds, which gives the model nothing to retry.
-const BOT_REACTION_COOLDOWN_MS = 20_000;
+// Two reactions in a row (a beat and its answer) both play; a third this soon is skipped, so a
+// chatty model cannot keep its pet bouncing. The model is told, without an error to retry.
+const BOT_REACTION_WINDOW_MS = 20_000;
+const BOT_REACTIONS_PER_WINDOW = 2;
 const SEEN_MESSAGES_KEPT = 5_000;
 const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
   "completed",
@@ -461,11 +462,11 @@ export class BotService extends Context.Service<
     readonly stopWatching: (
       input: BotStopWatchingInput,
     ) => Effect.Effect<BotMutationResult, BotError>;
-    /** Plays one of the bot's pet states on its avatar for a moment. */
+    /** Plays one of the bot's pet states on its avatar for a moment; false when skipped. */
     readonly react: (input: {
       readonly bot: Bot;
       readonly stateId: string;
-    }) => Effect.Effect<void, BotError>;
+    }) => Effect.Effect<boolean, BotError>;
     readonly reactions: Stream.Stream<ReadonlyArray<BotReaction>>;
     /** The user's emoji on or off a message in the bot's own thread; may wake the bot. */
     readonly reactToMessage: (
@@ -541,7 +542,7 @@ const make = Effect.gen(function* () {
     | DocumentText.DocumentText
   >();
   const reactionsRef = yield* SubscriptionRef.make<ReadonlyArray<BotReaction>>([]);
-  const lastReactionMs = new Map<string, number>();
+  const recentReactionMs = new Map<string, ReadonlyArray<number>>();
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -1618,9 +1619,11 @@ const make = Effect.gen(function* () {
       );
     }
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    const lastMs = lastReactionMs.get(input.bot.id);
-    if (lastMs !== undefined && nowMs - lastMs < BOT_REACTION_COOLDOWN_MS) return;
-    lastReactionMs.set(input.bot.id, nowMs);
+    const recent = (recentReactionMs.get(input.bot.id) ?? []).filter(
+      (atMs) => nowMs - atMs < BOT_REACTION_WINDOW_MS,
+    );
+    if (recent.length >= BOT_REACTIONS_PER_WINDOW) return false;
+    recentReactionMs.set(input.bot.id, [...recent, nowMs]);
     const reaction: BotReaction = { botId: input.bot.id, stateId: input.stateId };
     yield* SubscriptionRef.update(reactionsRef, (current) => [
       ...current.filter((entry) => entry.botId !== input.bot.id),
@@ -1634,6 +1637,7 @@ const make = Effect.gen(function* () {
       ),
       Effect.forkIn(serviceScope),
     );
+    return true;
   });
 
   const requireEmoji = (bot: Bot, emoji: string) =>

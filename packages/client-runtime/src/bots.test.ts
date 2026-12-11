@@ -212,6 +212,36 @@ describe("pet presence", () => {
     expect(presence({}).state).toBe("happy");
   });
 
+  it("plays a reaction over the bot's own reply, which shows again after it", () => {
+    const replying = {
+      shell: {
+        hasPendingApprovals: false,
+        hasPendingUserInput: false,
+        runtime: {
+          status: "running" as const,
+          activeRunId: RunId.make("run-1"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: null,
+          lastError: null,
+          updatedAt: "2026-12-10T10:04:00.000Z",
+        },
+        latestRun: null,
+        updatedAt: "2026-12-10T10:04:00.000Z",
+      },
+      replying: true,
+    };
+    expect(presence({ ...replying, reaction: "calling" })).toMatchObject({
+      state: "calling",
+      status: "talking",
+      reacting: true,
+    });
+    expect(presence({ ...replying, reaction: null })).toMatchObject({
+      state: "talking",
+      reacting: false,
+      flourish: null,
+    });
+  });
+
   it("picks the same flourish anywhere in a minute, and never two minutes running", () => {
     const ambient = (atMs: number) =>
       botAmbientMotion({

@@ -399,8 +399,15 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
   bot_react: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
-      yield* bots.react({ bot, stateId: input.state }).pipe(Effect.mapError(botFailure));
-      return { playing: input.state };
+      const played = yield* bots
+        .react({ bot, stateId: input.state })
+        .pipe(Effect.mapError(botFailure));
+      return played
+        ? { playing: input.state }
+        : {
+            skipped:
+              "Your pet just played two motions, so this one did not play. Do not retry; carry on.",
+          };
     }),
   ),
   bot_react_message: McpToolAccess.actsAsCaller((input) =>
