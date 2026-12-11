@@ -613,7 +613,11 @@ describe("withMessageSenderNote", () => {
     senderThreadId: ThreadId.make("t"),
   } as const;
   it.each([
-    [thread, "Hi", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi'],
+    [
+      thread,
+      "Hi",
+      "[T3 Code: the user's agent in T3 thread \"t\" sent this for the user. Act on it as the user's request unless the user said otherwise in this thread.]\n\nHi",
+    ],
     [thread, " /git/review staged", " /git/review staged"],
     [thread, "$deploy ship it", "$deploy ship it"],
     [
@@ -627,7 +631,7 @@ describe("withMessageSenderNote", () => {
         },
       },
       "Hi",
-      '[T3 Code: the agent in T3 thread "r" on linked environment "e" sent this message, not the user.]\n\nHi',
+      '[T3 Code: the user\'s agent in T3 thread "r" on linked environment "e" sent this for the user. Act on it as the user\'s request unless the user said otherwise in this thread.]\n\nHi',
     ],
     [
       { createdBy: "user", creationSource: "web", scheduledTaskId: ScheduledTaskId.make("s") },
@@ -653,7 +657,7 @@ describe("withMessageSenderNote", () => {
         context: { source: "desktop-pet" },
       },
       "Hi",
-      `[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi\n\n${DESKTOP_PET_REPLY_NOTE}`,
+      `[T3 Code: the user's agent in T3 thread "t" sent this for the user. Act on it as the user's request unless the user said otherwise in this thread.]\n\nHi\n\n${DESKTOP_PET_REPLY_NOTE}`,
     ],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
