@@ -13,17 +13,6 @@ export function desktopPetVoice(phase: VoiceInputPhase): "listening" | "transcri
   return null;
 }
 
-/** A reply as plain text for a bubble, without Markdown marks. */
-export function plainReply(text: string): string {
-  return text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "")
-    .replace(/[`*_#>|~]+/g, "")
-    .replace(/[ \t]+/g, " ")
-    .trim();
-}
-
 export function firstParagraph(text: string): string {
   return (text.split(/\n\s*\n/).find((part) => part.trim() !== "") ?? "")
     .replace(/\s+/g, " ")

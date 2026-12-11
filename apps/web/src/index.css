@@ -134,6 +134,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   animation: t3-bot-pet-pingpong calc(6 * var(--pet-frame-ms)) step-end infinite;
 }
 
+/* A pet greeting you from a notification plays its motion a few times, then holds still. */
+.t3-bot-pet-brief :is(.t3-bot-pet-cycle, .t3-bot-pet-pingpong) {
+  animation-iteration-count: 3;
+}
+
 /* Confetti around a pet cheering a win: each piece flies out once and fades, then holds still. */
 @keyframes t3-bot-pet-confetti {
   from {

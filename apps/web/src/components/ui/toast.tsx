@@ -40,6 +40,8 @@ export type ThreadToastData = {
   threadRef?: ScopedThreadRef | null;
   threadId?: ThreadId | null;
   leadingIcon?: ReactNode;
+  /** Replaces the whole body: title, description and actions. The title still names the toast. */
+  content?: ReactNode;
   tooltipStyle?: boolean;
   onClose?: (() => void) | undefined;
   dismissAfterVisibleMs?: number;
@@ -710,21 +712,34 @@ function Toasts({ position }: { position: ToastPosition }) {
                 className={cn(
                   // overflow-x:clip preserves visible vertical overflow; hidden would force overflow-y:auto
                   // and clip detail panels.
-                  "pointer-events-auto min-h-0 overflow-y-visible pl-3.5 text-sm transition-opacity duration-250 [overflow-x:clip] data-expanded:opacity-100",
-                  stackedActionLayout
-                    ? "flex flex-col gap-2 py-2.5 pr-3.5"
-                    : cn("py-3", "flex items-center justify-between gap-1.5", inlineContentEndPad),
+                  "pointer-events-auto min-h-0 overflow-y-visible text-sm transition-opacity duration-250 [overflow-x:clip] data-expanded:opacity-100",
+                  toast.data?.content !== undefined
+                    ? "p-3 pr-8"
+                    : stackedActionLayout
+                      ? "flex flex-col gap-2 py-2.5 pr-3.5 pl-3.5"
+                      : cn(
+                          "py-3 pl-3.5",
+                          "flex items-center justify-between gap-1.5",
+                          inlineContentEndPad,
+                        ),
                   hideCollapsedContent &&
                     "not-data-expanded:pointer-events-none not-data-expanded:opacity-0",
                 )}
               >
-                <ToastBodyContent
-                  {...bodyDescriptor}
-                  actionProps={toast.actionProps}
-                  toastData={toast.data}
-                  toastDescription={toast.description}
-                  toastType={toast.type}
-                />
+                {toast.data?.content !== undefined ? (
+                  <>
+                    <Toast.Title className="sr-only" data-slot="toast-title" />
+                    {toast.data.content}
+                  </>
+                ) : (
+                  <ToastBodyContent
+                    {...bodyDescriptor}
+                    actionProps={toast.actionProps}
+                    toastData={toast.data}
+                    toastDescription={toast.description}
+                    toastType={toast.type}
+                  />
+                )}
               </Toast.Content>
             </Toast.Root>
           );

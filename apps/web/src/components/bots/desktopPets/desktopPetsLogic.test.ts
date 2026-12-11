@@ -1,7 +1,7 @@
 import { RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { bubbleTier, callPhase, plainReply, unseenBrief } from "./desktopPetsLogic";
+import { bubbleTier, callPhase, unseenBrief } from "./desktopPetsLogic";
 
 describe("bubbleTier", () => {
   it("keeps a short answer whole in a small bubble, longer reading time for longer text", () => {
@@ -18,14 +18,6 @@ describe("bubbleTier", () => {
     expect(tier.text.length).toBeLessThanOrEqual(280);
     expect(tier.text.endsWith(".")).toBe(true);
     expect(tier.text).not.toContain("detail");
-  });
-});
-
-describe("plainReply", () => {
-  it("drops Markdown marks and code from a reply", () => {
-    expect(plainReply("**Done.** See [the PR](https://x.y).\n```\ncode\n```")).toBe(
-      "Done. See the PR.",
-    );
   });
 });
 

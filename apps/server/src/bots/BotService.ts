@@ -95,6 +95,7 @@ import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { botReplyExcerpt } from "@t3tools/shared/botNotifications";
 import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
 
 import { stageLocalFileAttachment } from "../assets/AttachmentUpload.ts";
@@ -221,6 +222,8 @@ const BOT_ANSWER_HOLD_MAX = "2 hours";
 // A call to another bot shows on the desktop pet until answered, at most this long.
 const CALL_FORGET_MS = 10 * 60_000;
 const CALL_FAILED_SHOWN_MS = 30_000;
+/** About three lines of a notification card. */
+const BOT_LAST_REPLY_MAX_LENGTH = 280;
 // How long a linked machine's answer waits here to be collected.
 const REMOTE_ANSWER_KEPT = "1 hour";
 // A clear the bot asked for waits this long for its turn; then the deletion stops that turn.
@@ -730,7 +733,9 @@ const make = Effect.gen(function* () {
   // Each bot's latest call to another bot. In memory, like the answer trackers: a restart
   // forgets the call along with the answer it waits for.
   const calls = new Map<BotId, BotCalling>();
-  const callChanges = yield* PubSub.sliding<void>(1);
+  // Each bot's latest finished message, also in memory: the shell rows carry no message text.
+  const lastReplies = new Map<BotId, NonNullable<Bot["lastReply"]>>();
+  const liveChanges = yield* PubSub.sliding<void>(1);
 
   const updateCall: BotService["Service"]["updateCall"] = Effect.fn("BotService.updateCall")(
     function* (botId, next) {
@@ -763,9 +768,19 @@ const make = Effect.gen(function* () {
           Effect.forkIn(serviceScope),
         );
       }
-      yield* PubSub.publish(callChanges, undefined);
+      yield* PubSub.publish(liveChanges, undefined);
     },
   );
+
+  const noteReply = Effect.fn("BotService.noteReply")(function* (
+    botId: BotId,
+    message: OrchestrationV2ConversationMessage,
+  ) {
+    const text = botReplyExcerpt(message.text, BOT_LAST_REPLY_MAX_LENGTH);
+    if (text === null || lastReplies.get(botId)?.text === text) return;
+    lastReplies.set(botId, { text, at: DateTime.formatIso(message.updatedAt) });
+    yield* PubSub.publish(liveChanges, undefined);
+  });
 
   /** Shows `botId`'s call as being answered once `from` starts on it. */
   const callAnswering = (botId: BotId, from: string) =>
@@ -789,7 +804,12 @@ const make = Effect.gen(function* () {
     return {
       bots: yield* Effect.forEach(bots, (bot) => {
         const calling = calls.get(bot.id);
-        return withThreadModel(calling === undefined ? bot : { ...bot, calling });
+        const lastReply = lastReplies.get(bot.id);
+        return withThreadModel({
+          ...bot,
+          ...(calling === undefined ? {} : { calling }),
+          ...(lastReply === undefined ? {} : { lastReply }),
+        });
       }),
     };
   });
@@ -797,7 +817,7 @@ const make = Effect.gen(function* () {
   const subscribe: BotService["Service"]["subscribe"] = () =>
     Stream.concat(
       Stream.fromEffect(list()),
-      Stream.merge(store.changes, Stream.fromPubSub(callChanges)).pipe(
+      Stream.merge(store.changes, Stream.fromPubSub(liveChanges)).pipe(
         Stream.mapEffect(() => list()),
       ),
     );
@@ -3229,6 +3249,12 @@ const make = Effect.gen(function* () {
         if (botId === undefined || runId === null || seenBotSends.has(event.payload.id)) return;
         seenBotSends.add(event.payload.id);
         yield* followPullRequestWake(botId, runId);
+        return;
+      }
+      if (event.type === "message.updated" && event.payload.role === "assistant") {
+        const replier = current.botThreads.get(event.threadId);
+        if (replier !== undefined && !event.payload.streaming)
+          yield* noteReply(replier, event.payload);
         return;
       }
       if (event.type === "message.updated") {
