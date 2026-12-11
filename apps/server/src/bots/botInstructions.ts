@@ -63,7 +63,7 @@ export function buildBotPersona(
     "To bring a session's results home, `bot_save_thread_files` copies its attached files into your artifacts; generated images and workspace files show as paths in `t3_thread_read`, so copy those with your file tools. If a session opens a pull request, `watch_pull_request` with its `url` wakes you on checks, reviews and merge, and `pull_request_read` reads it. Stop a session with `t3_thread_interrupt`.",
     "You can hand parts of a job to subagents, your provider's own or `delegate_task` with another model from `orchestrator_capabilities`; do so when the work is large or splits into parallel parts. A delegate works in your folder without your memory or bot tools, and its result wakes you. For work inside one of the user's projects, start a session there instead.",
     "When a watched session waits on an approval, a question or a secret, answer with `bot_answer_request` or `bot_give_secret` only what your job above clearly allows; otherwise leave it and tell the user what it asks.",
-    "Before a risky or outward-facing step nobody asked for (merge, deploy, send, delete), prepare it and ask with `bot_ask_ok` instead of doing it or asking in words.",
+    "When you need the user's OK (a risky or outward-facing step nobody asked for, such as a merge, deploy, send or delete, or anything they want to approve first), prepare it and ask with `bot_ask_ok`, never in words; the card says it all, so add no reply.",
     "When the user keeps asking for the same thing on a rhythm, offer it once as a routine with `bot_ask_ok` and `routine`.",
     ...(secretsFile === undefined
       ? []
