@@ -78,6 +78,7 @@ import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model"
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
   lazy,
+  type ReactNode,
   memo,
   Suspense,
   use,
@@ -393,6 +394,8 @@ export interface ChatComposerHandle {
   stepReasoningEffort: (direction: 1 | -1) => void;
   toggleModelPicker: () => void;
   openControl: (command: KeybindingCommand) => void;
+  /** Opens the file picker the paperclip opens. */
+  openAttachPicker: () => void;
   isModelPickerOpen: () => boolean;
   isVoiceInputActive: () => boolean;
   isCaretAtStart: () => boolean;
@@ -511,7 +514,8 @@ export interface ChatComposerProps {
   threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   onComposerOverlayHeightChange: (height: number) => void;
   /** The new-thread strip names the permissions, so the controls row hides its chip. */
-  permissionsShownInStrip: boolean;
+  /** The thread's place (project, branch, machine), shown in the footer beside the paperclip. */
+  place: ReactNode;
 
   promptRef: React.RefObject<string>;
   composerImagesRef: React.RefObject<ComposerImageAttachment[]>;
@@ -2960,7 +2964,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         handleRuntimeModeChange={handleRuntimeModeChange}
         composerControlsCollapsed={composerControlsCollapsed}
         effortDisplay={settings.effortDisplay}
-        permissionsShownInStrip={props.permissionsShownInStrip}
         composerControlsHidden={composerMenusClosed}
         restingHiddenBlockCount={restingHiddenBlockCount}
         iconOnlyBlockCount={iconOnlyBlockCount}
@@ -3950,6 +3953,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (command === "composer.effort") markOpenToEffort(trigger);
         trigger.click();
       },
+      openAttachPicker: () => composerAttachInputRef.current?.click(),
       compactContext: compactThreadContextStable,
       isModelPickerOpen: () => isComposerModelPickerOpen,
       isVoiceInputActive: () => voiceInputActive,
@@ -4193,6 +4197,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
       onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
+      shortcutLabel={shortcutLabelForCommand(keybindings, "composer.attach")}
     />
   ) : null;
   // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
@@ -4327,7 +4332,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             data-chat-composer-surface="true"
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
-              "rounded-2xl transition-[background-color] duration-200",
+              "rounded-xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
@@ -4654,7 +4659,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton && !dictationTakesFooter ? (
-                  <div className="me-2">{composerAttachButton}</div>
+                  <div className="me-1">{composerAttachButton}</div>
+                ) : null}
+                {props.place && !dictationTakesFooter ? (
+                  <div
+                    data-chat-composer-place="true"
+                    className="flex min-w-24 flex-[1_1_0%] items-center"
+                  >
+                    {props.place}
+                  </div>
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
@@ -4662,7 +4675,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   data-chat-composer-primary-actions-compact={
                     isComposerPrimaryActionsCompact ? "true" : "false"
                   }
-                  className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
+                  className={cn(
+                    "flex min-w-0 flex-nowrap items-center justify-end gap-2",
+                    props.place && !dictationTakesFooter ? "flex-[0_1_auto]" : "flex-1",
+                  )}
                 >
                   <div
                     ref={attachExpandedComposerControls}

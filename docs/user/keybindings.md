@@ -16,12 +16,13 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 | Send and go to next thread  | `mod+Enter`     | In an idle thread. Add `Shift` if sending needs `mod+Enter`.                                                                             |
 | Send first queued message   | `Ctrl+Enter`    | Empty or unfocused composer on Windows/Linux; `mod+Shift+Enter` also works while typing. Steers if running, or starts a turn if stopped. |
 | Pick model                  | `mod+shift+m`   | `mod+shift+up/down` switches providers inside the picker.                                                                                |
-| Pick host / environment     | `mod+shift+h`   | Bind **Composer: Cycle Host** to step without a menu.                                                                                    |
+| Attach a file               | `mod+shift+u`   | Opens the same file picker as the paperclip.                                                                                             |
+| Pick host / environment     | `mod+shift+h`   | On a new thread, opens the place picker on Machine. Bind **Composer: Cycle Host** to step without a menu.                                |
 | Pick effort                 | `mod+shift+e`   | Bind **Increase/Decrease Effort** to step without a menu.                                                                                |
 | Pick permissions            | `mod+shift+a`   |                                                                                                                                          |
-| Pick workspace mode         | `mod+shift+x`   | `mod+shift+l` reuses the previous worktree directly.                                                                                     |
+| Pick project                | `mod+shift+x`   | On a new thread, opens the place picker on Project. Arrow keys move across Project, Branch and Machine; typing filters; `Enter` picks.   |
 | Toggle new worktree         | `mod+alt+x`     | Switches a new thread between the current checkout and a worktree.                                                                       |
-| Pick Git branch             | `mod+shift+g`   |                                                                                                                                          |
+| Pick Git branch             | `mod+shift+g`   | On a new thread the Branch column also holds current checkout, new worktree and the previous worktree (`mod+shift+l`).                   |
 
 Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat → Send shortcut** (`Shift+Enter` always inserts a newline).
 

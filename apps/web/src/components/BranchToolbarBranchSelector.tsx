@@ -17,7 +17,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
-import { GitBranchIcon } from "~/lib/icons";
+import { GitBranchIcon, PlusIcon } from "~/lib/icons";
+import { createPortal } from "react-dom";
 import { useAtomValue } from "@effect/atom-react";
 import {
   useEffect,
@@ -83,17 +84,32 @@ import { MiddleTruncate } from "./ui/middle-truncate";
 import { closeOpenPopups } from "./ui/open-popups";
 import { PickerRowContent } from "./ui/picker-row-content";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
+import { isPlaceRowActive, PlaceNote, PlaceRow } from "./chat/ComposerPlace";
+import { RefreshIcon } from "./ui/refresh-icon";
+import { Switch } from "./ui/switch";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 export interface BranchToolbarBranchSelectorHandle {
   open: () => void;
 }
 
+/** Draws the refs as rows of the place picker's Branch column, which owns the query and highlight. */
+interface BranchSelectorColumn {
+  /** Where the rows go; null while the picker is closed. */
+  readonly container: HTMLElement | null;
+  readonly query: string;
+  /** The highlighted ref row. Null highlights nothing here; undefined means another column has it. */
+  readonly active: number | null | undefined;
+  readonly onClose: () => void;
+}
+
 interface BranchToolbarBranchSelectorProps {
   forceNewWorktree?: boolean;
   ref?: Ref<BranchToolbarBranchSelectorHandle>;
   className?: string;
-  displayMode?: "toolbar" | "panel";
+  /** `place` is a started thread's quiet branch label in the composer; its picker opens by key or menu. */
+  displayMode?: "toolbar" | "panel" | "place";
+  column?: BranchSelectorColumn | undefined;
   environmentId: EnvironmentId;
   threadId: ThreadId;
   draftId?: DraftId;
@@ -123,6 +139,7 @@ export function BranchToolbarBranchSelector({
   ref,
   className,
   displayMode = "toolbar",
+  column,
   environmentId,
   threadId,
   draftId,
@@ -270,8 +287,10 @@ export function BranchToolbarBranchSelector({
     return true;
   };
 
-  const [isBranchMenuOpen, setIsBranchMenuOpen] = useState(false);
-  const [branchQuery, setBranchQuery] = useState("");
+  const [ownBranchMenuOpen, setIsBranchMenuOpen] = useState(false);
+  const [ownBranchQuery, setBranchQuery] = useState("");
+  const isBranchMenuOpen = column ? column.container !== null : ownBranchMenuOpen;
+  const branchQuery = column ? column.query : ownBranchQuery;
   // The server sets started threads' branches; defaulting here would detach the agent from its worktree.
   const threadStarted = serverSession !== null;
   const needsDefaultWorktreeBaseBranch =
@@ -449,13 +468,17 @@ export function BranchToolbarBranchSelector({
     if (!api) return;
     event.preventDefault();
     event.stopPropagation();
-    const items: ContextMenuItem<"copy-branch-name">[] = [
+    const items: ContextMenuItem<"copy-branch-name" | "switch-branch">[] = [
+      ...(displayMode === "place" && canChangeThreadBranch
+        ? [{ id: "switch-branch" as const, label: gt`Switch branch` }]
+        : []),
       { id: "copy-branch-name", label: gt`Copy branch name`, icon: "copy" },
     ];
     void api.contextMenu
       .show(items, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event))
       .then((action) => {
         if (action === "copy-branch-name") copyBranchName(branchName);
+        if (action === "switch-branch") openPicker();
       });
   };
 
@@ -748,6 +771,10 @@ export function BranchToolbarBranchSelector({
   ]);
 
   const handleOpenChange = (open: boolean) => {
+    if (column) {
+      if (!open) column.onClose();
+      return;
+    }
     setIsBranchMenuOpen(open);
     if (open && !isBranchMenuOpen && branchCwd !== null) {
       void refreshLocalStatusForPicker({
@@ -760,17 +787,19 @@ export function BranchToolbarBranchSelector({
     }
   };
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      open: () => {
-        if (isInitialBranchesLoadPending || isBranchActionPending || isBranchMenuOpen) return;
-        closeOpenPopups();
-        handleOpenChange(true);
-      },
-    }),
-    [handleOpenChange, isBranchActionPending, isBranchMenuOpen, isInitialBranchesLoadPending],
-  );
+  const openPicker = () => {
+    if (column) {
+      // The place picker opens itself; this only brings the refs up to date for it.
+      if (branchCwd !== null) {
+        void refreshLocalStatusForPicker({ environmentId, input: { cwd: branchCwd } });
+      }
+      return;
+    }
+    if (isInitialBranchesLoadPending || isBranchActionPending || isBranchMenuOpen) return;
+    closeOpenPopups();
+    handleOpenChange(true);
+  };
+  useImperativeHandle(ref, () => ({ open: openPicker }), [openPicker]);
 
   const triggerLabel = resolveBranchTriggerLabel(
     {
@@ -897,6 +926,116 @@ export function BranchToolbarBranchSelector({
     );
   }
 
+  if (column) {
+    if (!column.container) return null;
+    return createPortal(
+      <>
+        {filteredBranchPickerItems.map((itemValue, index) => {
+          const active = isPlaceRowActive(column.active ?? undefined, index, false);
+          if (itemValue === checkoutPullRequestItemValue) {
+            return (
+              <PlaceRow
+                key={itemValue}
+                icon={<SourceControlIcon className="size-4 text-muted-foreground" />}
+                note={prReference}
+                active={active}
+                onClick={() => selectPickerItem(itemValue)}
+              >
+                {gt`Checkout ${select(
+                  { term: changeRequestTermKind(sourceControlPresentation.terminology) },
+                  { mr: "merge request", cr: "change request", other: "pull request" },
+                )}`}
+              </PlaceRow>
+            );
+          }
+          if (itemValue === createBranchItemValue) {
+            return (
+              <PlaceRow
+                key={itemValue}
+                icon={<PlusIcon className="size-4 text-muted-foreground" />}
+                active={active}
+                onClick={() => selectPickerItem(itemValue)}
+              >
+                <T>
+                  Create new ref &quot;<Var>{newRefName}</Var>&quot;
+                </T>
+              </PlaceRow>
+            );
+          }
+          const refName = branchByName.get(itemValue);
+          if (!refName) return null;
+          const inOtherWorktree =
+            refName.worktreePath && activeProjectCwd && refName.worktreePath !== activeProjectCwd;
+          return (
+            <PlaceRow
+              key={itemValue}
+              icon={<GitBranchIcon className="size-4 text-muted-foreground" />}
+              note={
+                refName.current
+                  ? gt({ context: "git ref badge, the checked-out branch" })`current`
+                  : inOtherWorktree
+                    ? gt({ context: "git ref badge, checked out in another worktree" })`worktree`
+                    : refName.isRemote
+                      ? gt({ context: "git ref badge, a remote branch" })`remote`
+                      : refName.isDefault
+                        ? gt({ context: "git ref badge, the default branch" })`default`
+                        : null
+              }
+              selected={itemValue === resolvedActiveBranch}
+              active={active}
+              disabled={
+                !canUpdateThreadBranch ||
+                (!canWriteSourceControl &&
+                  !isSelectingWorktreeBase &&
+                  (!activeProjectCwd ||
+                    !resolveBranchSelectionTarget({
+                      activeProjectCwd,
+                      activeProjectCheckoutRoot,
+                      activeWorktreePath,
+                      refName,
+                    }).reuseExistingWorktree)) ||
+                isWorktreeChangeBlockedForRef(refName)
+              }
+              onClick={() => selectPickerItem(itemValue)}
+              onContextMenu={(event) => handleBranchContextMenu(event, itemValue)}
+            >
+              {itemValue}
+            </PlaceRow>
+          );
+        })}
+        {hasNextPage ? (
+          <PlaceRow disabled={isFetchingNextPage} onClick={branchRefState.loadNext}>
+            {gt`Load more`}
+          </PlaceRow>
+        ) : null}
+        {branchRefState.isLoadingFirstPage ? (
+          <PlaceNote>{gt`Loading refs...`}</PlaceNote>
+        ) : filteredBranchPickerItems.length === 0 ? (
+          <PlaceNote>
+            <T>No refs found.</T>
+          </PlaceNote>
+        ) : null}
+        {isSelectingWorktreeBase ? (
+          <label className="sticky bottom-0 mt-auto flex shrink-0 cursor-pointer items-center justify-between gap-3 border-hairline border-t bg-popover px-2 py-1.5 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <RefreshIcon aria-hidden="true" className="size-3 shrink-0" />
+              <span className="truncate">
+                <T>Start from remote</T>
+              </span>
+            </span>
+            <Switch
+              checked={startFromOrigin}
+              size="sm"
+              aria-label={gt`Start worktree from remote`}
+              onCheckedChange={(checked) => onStartFromOriginChange(Boolean(checked))}
+            />
+          </label>
+        ) : null}
+      </>,
+      column.container,
+    );
+  }
+
   return (
     <BranchPicker
       items={branchPickerItems}
@@ -931,10 +1070,10 @@ export function BranchToolbarBranchSelector({
           : undefined
       }
       popupProps={{
-        align: displayMode === "panel" ? "start" : "end",
+        align: displayMode === "toolbar" ? "end" : "start",
         side: displayMode === "panel" ? "bottom" : "top",
         className: cn("flex flex-col", displayMode === "panel" ? "w-(--anchor-width)" : "w-80"),
-        ...(displayMode === "toolbar" ? composerFloatingLayerProps : {}),
+        ...(displayMode !== "panel" ? composerFloatingLayerProps : {}),
       }}
     >
       <div
@@ -944,6 +1083,21 @@ export function BranchToolbarBranchSelector({
           className,
         )}
       >
+        {displayMode === "place" ? (
+          <span
+            className="relative flex min-w-0 items-center gap-1.5"
+            onContextMenu={(event) => handleBranchContextMenu(event, resolvedActiveBranch)}
+          >
+            <GitBranchIcon className="size-3.5 shrink-0 opacity-70" />
+            <MiddleTruncate value={triggerLabel} className="max-w-48 min-w-0" />
+            {/* Anchors the picker over the label. The label is not a control: the branch key and the menu open it. */}
+            <ComboboxTrigger
+              tabIndex={-1}
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+            />
+          </span>
+        ) : null}
         {displayMode !== "panel" ? (
           <ThreadPullRequestBadgeControl
             render={<ComposerControl size="xs" />}
@@ -960,56 +1114,58 @@ export function BranchToolbarBranchSelector({
             }}
           />
         ) : null}
-        <SharedTooltipTrigger
-          render={
-            <span
-              className="flex min-w-0"
-              onMouseDownCapture={(event) => {
-                if (event.button !== 0 || event.ctrlKey) {
-                  event.stopPropagation();
-                }
-              }}
-              onContextMenu={(event) => handleBranchContextMenu(event, resolvedActiveBranch)}
-            />
-          }
-          // The panel row spells out the branch already; the composer chip can truncate it.
-          disabled={displayMode === "panel"}
-          label={
-            <>
-              {triggerLabel}
-              {shortcutLabel ? ` · ${shortcutLabel}` : null}
-            </>
-          }
-        >
-          <ComboboxTrigger
+        {displayMode === "place" ? null : (
+          <SharedTooltipTrigger
             render={
-              displayMode === "panel" ? (
-                <ThreadDetailsControl part="select" />
-              ) : (
-                <ComposerControl size="xs" />
-              )
-            }
-            className="min-w-0 max-w-full active:scale-100"
-            disabled={isInitialBranchesLoadPending || isBranchActionPending}
-            // NVDA browse mode re-reads a combobox when its attributes change, not when its text does.
-            aria-label={gt`Branch: ${{ branch: triggerLabel }}`}
-          >
-            <GitBranchIcon
-              className={cn(
-                "size-3 shrink-0",
-                displayMode === "panel" && THREAD_DETAILS_PANEL_ICON_CLASS,
-              )}
-            />
-            <ComposerContextLabel displayMode={displayMode}>
-              <MiddleTruncate
-                value={triggerLabel}
-                variant="cap-aligned"
-                className="w-full"
-                aria-hidden
+              <span
+                className="flex min-w-0"
+                onMouseDownCapture={(event) => {
+                  if (event.button !== 0 || event.ctrlKey) {
+                    event.stopPropagation();
+                  }
+                }}
+                onContextMenu={(event) => handleBranchContextMenu(event, resolvedActiveBranch)}
               />
-            </ComposerContextLabel>
-          </ComboboxTrigger>
-        </SharedTooltipTrigger>
+            }
+            // The panel row spells out the branch already; the composer chip can truncate it.
+            disabled={displayMode === "panel"}
+            label={
+              <>
+                {triggerLabel}
+                {shortcutLabel ? ` · ${shortcutLabel}` : null}
+              </>
+            }
+          >
+            <ComboboxTrigger
+              render={
+                displayMode === "panel" ? (
+                  <ThreadDetailsControl part="select" />
+                ) : (
+                  <ComposerControl size="xs" />
+                )
+              }
+              className="min-w-0 max-w-full active:scale-100"
+              disabled={isInitialBranchesLoadPending || isBranchActionPending}
+              // NVDA browse mode re-reads a combobox when its attributes change, not when its text does.
+              aria-label={gt`Branch: ${{ branch: triggerLabel }}`}
+            >
+              <GitBranchIcon
+                className={cn(
+                  "size-3 shrink-0",
+                  displayMode === "panel" && THREAD_DETAILS_PANEL_ICON_CLASS,
+                )}
+              />
+              <ComposerContextLabel displayMode={displayMode}>
+                <MiddleTruncate
+                  value={triggerLabel}
+                  variant="cap-aligned"
+                  className="w-full"
+                  aria-hidden
+                />
+              </ComposerContextLabel>
+            </ComboboxTrigger>
+          </SharedTooltipTrigger>
+        )}
         {displayMode === "panel" ? (
           <ThreadDetailsThreadPrRows
             threadRef={threadRef}
