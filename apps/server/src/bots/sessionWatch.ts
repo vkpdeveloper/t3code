@@ -428,7 +428,7 @@ export function botSessionWakeText(input: {
       ? `${read}. ${answer}`
       : userStepped
         ? `The user stepped in: do not restart or follow it up unless they asked you to. Tell them only what they would want to know; otherwise ${QUIET}.`
-        : `${read} and act on it as your instructions ask: tell the user the outcome, or follow up with \`t3_thread_send\`. If you already told them this outcome, or nothing in it is worth their attention, ${QUIET}.`;
+        : `${read} and act on it as your instructions ask: tell the user the outcome in a sentence or two (not its report), or follow up with \`t3_thread_send\`. If you already told them this outcome, or nothing in it is worth their attention, ${QUIET}.`;
     return `${what} ${next}`;
   }
   const goal = `Its goal:\n${input.goal}`;
