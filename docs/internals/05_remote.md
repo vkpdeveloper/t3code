@@ -53,7 +53,10 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain. A bot's watch of a linked thread
   follows that stream too, so it wakes as fast as a local watch; reads on a timer only cover a
-  link that is down.
+  link that is down. The bot answers that thread's approvals, questions and secret cards over
+  the link (`bot_peer_answer_request`, `bot_peer_give_secret`), which needs a full-access link;
+  its own machine checks that it watches the thread and logs the answer, and the secret's value
+  is read there and sent as the card's answer.
 
 ## Hosted web is a client
 

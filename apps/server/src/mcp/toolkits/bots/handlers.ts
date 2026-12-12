@@ -2,6 +2,7 @@ import {
   BOT_PET_IMAGE_TIMEOUT_MINUTES,
   BOT_PET_MAX_LEARNED_STATES,
   botPetJobsForPet,
+  type Bot,
   type BotError,
   type BotPetDrawFailure,
   type BotPetJob,
@@ -9,6 +10,7 @@ import {
   type EnvironmentId,
   type OrchestrationV2ThreadShell,
   OrchestratorMcpFailure,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -161,6 +163,11 @@ const sessionStatus = (shell: OrchestrationV2ThreadShell) => {
   if (wake !== null) return wake.kind;
   return shell.activeRunId === null ? ("idle" as const) : ("working" as const);
 };
+
+const isRemoteSession = (bot: Bot, threadId: ThreadId) =>
+  bot.sessions?.some(
+    (session) => session.threadId === threadId && session.environmentId !== undefined,
+  ) === true;
 
 /** A session on a linked machine, read there for the status a session here gets. */
 const remoteSessionStatus = Effect.fn("BotToolkit.remoteSessionStatus")(function* (
@@ -432,11 +439,14 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { saved };
     }),
   ),
+  // A session on a linked machine is answered there, over the link.
   bot_answer_request: McpToolAccess.writesThreads(
     (input) => [input.threadId],
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
+        if (isRemoteSession(bot, input.threadId))
+          return yield* (yield* RemoteBots.RemoteBots).answerRequest(bot, input);
         return yield* bots.answerRequest({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
   ),
@@ -445,6 +455,8 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
+        if (isRemoteSession(bot, input.threadId))
+          return yield* (yield* RemoteBots.RemoteBots).giveSecret(bot, input);
         return yield* bots.giveSecret({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
   ),
@@ -685,6 +697,24 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         .receiveLinkedWake({ to: input.to, machine: linkedMachineName(scope), text: input.text })
         .pipe(Effect.mapError(botFailure));
       return { woke: true as const };
+    }),
+  ),
+  // Bots run in full access, so only a full-access link answers for one; its machine checks
+  // that the bot watches the session and logs the answer.
+  bot_peer_answer_request: McpToolAccess.writesOwnerWork("answer sessions here for bots", (input) =>
+    Effect.gen(function* () {
+      yield* linkedCaller;
+      const bots = yield* BotService.BotService;
+      const logged = yield* bots.answerInSession(input).pipe(Effect.mapError(botFailure));
+      return { logged };
+    }),
+  ),
+  bot_peer_give_secret: McpToolAccess.writesOwnerWork("answer sessions here for bots", (input) =>
+    Effect.gen(function* () {
+      yield* linkedCaller;
+      const bots = yield* BotService.BotService;
+      const title = yield* bots.fillSecretCard(input).pipe(Effect.mapError(botFailure));
+      return { title };
     }),
   ),
   bot_peer_note: McpToolAccess.writesThreads(

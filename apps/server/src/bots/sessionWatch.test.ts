@@ -32,8 +32,7 @@ describe("botSessionWake", () => {
       { ...rest, activeRunId: run, status: "running" as const, pendingRuntimeRequest: request() },
       "needs-input",
     ],
-    // Still working, a question it keeps working past, or never run: nothing to report.
-    [{ ...rest, activeRunId: run, status: "running" as const }, null],
+    // A question the run keeps working past still wants its answer now, mid-run.
     [
       {
         ...rest,
@@ -41,8 +40,10 @@ describe("botSessionWake", () => {
         status: "running" as const,
         pendingRuntimeRequest: request(false),
       },
-      null,
+      "needs-input",
     ],
+    // Still working, or never run: nothing to report.
+    [{ ...rest, activeRunId: run, status: "running" as const }, null],
     [{ ...rest, latestRunId: null, status: "idle" as const }, null],
   ])("%o wakes for %s", (shell, kind) => {
     expect(botSessionWake(shell)?.kind ?? null).toBe(kind);
