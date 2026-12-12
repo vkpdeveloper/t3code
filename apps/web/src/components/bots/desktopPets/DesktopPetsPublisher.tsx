@@ -78,6 +78,14 @@ const spokenBriefs = new Set<string>();
 // Names of bots seen this session, so a pet that went away can still be named.
 const knownNames = new Map<string, string>();
 
+const screenImage = (capture: DesktopPetScreenCapture): UploadChatAttachment => ({
+  type: "image",
+  name: "screen.jpg",
+  mimeType: capture.mimeType,
+  sizeBytes: capture.sizeBytes,
+  dataUrl: capture.dataUrl,
+});
+
 /**
  * Feeds the desktop pet from the app window, which sees every connected machine's bots, and
  * acts on its clicks: talk to it through the app's own voice input, open a chat, switch or
@@ -171,6 +179,8 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const [dismissedCall, setDismissedCall] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const draftRef = useRef("");
+  // The screen as it was when the user started talking; it goes with what they say.
+  const askedScreenRef = useRef<UploadChatAttachment | null>(null);
 
   for (const entry of bots) knownNames.set(petKey(entry), entry.bot.name);
   const master =
@@ -261,15 +271,14 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
 
   const watching = master.bot.screenWatch !== undefined;
   // What the pet saw. A look the user asked for goes into the chat like a screenshot they sent,
-  // so the bot answers there and the pet says it; a look while watching is a quiet glance.
+  // so the bot answers there and the pet says it; a picture taken as they start talking waits for
+  // their words; a look while watching is a quiet glance.
   const showScreen = async (capture: DesktopPetScreenCapture) => {
-    const image: UploadChatAttachment = {
-      type: "image",
-      name: "screen.jpg",
-      mimeType: capture.mimeType,
-      sizeBytes: capture.sizeBytes,
-      dataUrl: capture.dataUrl,
-    };
+    const image = screenImage(capture);
+    if (capture.trigger === "ask") {
+      askedScreenRef.current = image;
+      return;
+    }
     if (capture.trigger === "click") {
       const where =
         capture.windowTitle === "" ? capture.appName : `${capture.appName}: ${capture.windowTitle}`;
@@ -343,7 +352,11 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     setVoiceError(null);
     readAloudController.stop();
     if (voice.blocksSubmission) {
-      voice.submitAfterDictation((text) => void send(text));
+      voice.submitAfterDictation((text) => {
+        const screen = askedScreenRef.current;
+        askedScreenRef.current = null;
+        void send(text, screen === null ? [] : [screen]);
+      });
       return;
     }
     if (!voice.available || voice.setup.open) {
@@ -353,6 +366,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       return;
     }
     draftRef.current = "";
+    askedScreenRef.current = null;
     setTranscript(null);
     await voice.start();
   };
