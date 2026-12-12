@@ -47,7 +47,9 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   back. Waking a bot there requires a full-access link, since bots run in full access.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
-  read-only so there is no second transcript schema to maintain.
+  read-only so there is no second transcript schema to maintain. A bot's watch of a linked thread
+  follows that stream too, so it wakes as fast as a local watch; reads on a timer only cover a
+  link that is down.
 
 ## Hosted web is a client
 
