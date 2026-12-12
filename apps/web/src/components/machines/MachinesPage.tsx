@@ -1,21 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { MachineEntry } from "@t3tools/client-runtime/state/machines";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   AuthSettingsWriteScope,
   LOCAL_MACHINE_CARD_ID,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type HostResourcesSnapshot,
   type MachineCard as AgentCard,
   type MachineHistoryPoint,
+  type ThreadId,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
-import { T, plural, part, useGT } from "gt-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { isElectron } from "../../env";
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
+import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   deriveProviderInstanceEntries,
@@ -36,6 +41,7 @@ import {
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { MachineLoadRows, useLiveMachineLoad } from "../chat/ThreadDetailsMachineLoad";
@@ -60,6 +66,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { AddSshMachineDialog } from "./AddSshMachineDialog";
 import { MachineDetailsDialog } from "./MachineDetailsDialog";
 import {
+  CpuGraph,
   MachineAgentLoad,
   MachineAgentStatus,
   MachineDetailRows,
@@ -117,21 +124,21 @@ export function MachinesPage() {
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
-        <WorkspacePageHeader electron={isElectron} className="border-b border-border">
+        <WorkspacePageHeader electron={isElectron} className="border-b border-hairline">
           <WorkspaceBreadcrumb ariaLabel={gt`Machines breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
-              <h1 className="truncate">
+              <h1 className="truncate text-sm font-semibold">
                 <T context="page title, list of connected computers">Machines</T>
               </h1>
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
-          <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {gt`${{ count: online }} online`}
           </span>
           <div className="min-w-0 flex-1" />
           <div className="flex items-center [-webkit-app-region:no-drag]">
             <Menu>
-              <MenuTrigger render={<Button size="sm" variant="outline" />}>
+              <MenuTrigger render={<Button size="sm" />}>
                 <PlusIcon />
                 <T>Add machine</T>
               </MenuTrigger>
@@ -155,13 +162,13 @@ export function MachinesPage() {
         </WorkspacePageHeader>
 
         <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <WorkspacePageContainer width="expanded">
+          <WorkspacePageContainer width="expanded" className="max-w-none gap-4 pt-4">
             {machines.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 <T>No machines connected.</T>
               </p>
             ) : (
-              <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {direct.map((environment) => (
                   <EnvironmentMachineCard
                     key={environment.environmentId}
@@ -204,8 +211,34 @@ function EnvironmentMachineCard(props: {
   );
 }
 
+const CARD_CLASS =
+  "panel-surface flex min-w-0 flex-col gap-3 rounded-xl p-4 motion-safe:animate-rise-in";
+const ICON_TILE_CLASS =
+  "flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-secondary-label";
+const SECTION_CLASS = "flex min-w-0 flex-col gap-1.5 border-t border-hairline pt-3";
+const SECTION_LABEL_CLASS = "text-xs text-muted-foreground";
 const DETAIL_LIST_CLASS =
-  "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-2 border-t border-border/60 pt-3 text-xs";
+  "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1.5 border-t border-hairline pt-3 text-xs";
+
+// The server's own sample carries no history, so the card keeps the samples its existing
+// subscription delivers: 15 minutes at most, and nothing is fetched for it.
+const SAMPLE_HISTORY_LIMIT = 90;
+type CpuPoint = Pick<MachineHistoryPoint, "sampledAt" | "cpuUtilization">;
+const sampleHistory = new Map<EnvironmentId, ReadonlyArray<CpuPoint>>();
+
+function recordCpuSample(
+  environmentId: EnvironmentId,
+  sample: HostResourcesSnapshot | null,
+): ReadonlyArray<CpuPoint> {
+  const held = sampleHistory.get(environmentId) ?? [];
+  if (sample === null || sample.sampledAt <= (held.at(-1)?.sampledAt ?? 0)) return held;
+  const next = [
+    ...held,
+    { sampledAt: sample.sampledAt, cpuUtilization: sample.cpuUtilization },
+  ].slice(-SAMPLE_HISTORY_LIMIT);
+  sampleHistory.set(environmentId, next);
+  return next;
+}
 
 function MachineCard({
   environment,
@@ -239,17 +272,18 @@ function MachineCard({
       : gt`Up ${{ duration: formatElapsedDurationLabel(new Date(sampledAt - uptimeSeconds * 1000).toISOString(), sampledAt) }}`,
   ].filter((detail) => detail !== null);
   const temperature = sample?.cpuTemperatureCelsius ?? null;
+  const sampled = recordCpuSample(environmentId, sample);
   const [showingDetails, setShowingDetails] = useState(false);
 
   return (
-    <li className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-4 shadow-xs/5">
+    <li className={cn(CARD_CLASS, !connected && "opacity-60")}>
       <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">
-          <EnvironmentMachineIcon kind={machineKind} className="size-5 text-muted-foreground" />
+        <span className={ICON_TILE_CLASS}>
+          <EnvironmentMachineIcon kind={machineKind} className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-sm font-medium">{environment.label}</h2>
+            <h2 className="truncate text-sm font-semibold">{environment.label}</h2>
             <ConnectionStatusDot
               dotClassName={connectionPhaseDotClassName(environment.connection.phase)}
               tooltipText={connected ? gt`Online` : gt`Offline`}
@@ -290,7 +324,11 @@ function MachineCard({
         </>
       ) : sample !== null ? (
         <div className="-mx-2.5 grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-          <MachineLoadRows snapshot={sample} pressure={load?.pressure} />
+          <MachineLoadRows
+            snapshot={sample}
+            pressure={load?.pressure}
+            afterCpu={<CpuGraph points={sampled} />}
+          />
           {temperature !== null ? (
             <UsageRow
               label={gt({ context: "machine load row label" })`Temperature`}
@@ -306,63 +344,109 @@ function MachineCard({
       ) : null}
 
       {connected ? (
-        <dl className={DETAIL_LIST_CLASS}>
-          <dt className="text-muted-foreground">
-            <T>Running</T>
-          </dt>
-          <dd>
+        <>
+          <section className={SECTION_CLASS}>
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className={SECTION_LABEL_CLASS}>
+                <T>Running here</T>
+              </h3>
+              <span className="ml-auto flex">
+                <MachineAgents environmentId={environmentId} />
+              </span>
+            </div>
             <RunningThreads environmentId={environmentId} />
-          </dd>
-          <dt className="text-muted-foreground">
-            <T>Agents</T>
-          </dt>
-          <dd>
-            <MachineAgents environmentId={environmentId} />
-          </dd>
-          {agent !== null ? <AgentDetailRows card={agent} /> : null}
-        </dl>
+          </section>
+          {agent !== null ? <AgentDetails card={agent} /> : null}
+        </>
       ) : null}
     </li>
   );
 }
 
+const RUNNING_THREAD_LIMIT = 4;
+
+/**
+ * The machine's threads that are at work or waiting on the user, as one string, so the card
+ * renders again only when a title or a status changes and not on every thread update.
+ */
+function runningThreadsKey(
+  shells: ReadonlyArray<EnvironmentThreadShell>,
+  environmentId: EnvironmentId,
+): string {
+  const rows: string[] = [];
+  for (const shell of shells) {
+    if (shell.environmentId !== environmentId) continue;
+    const needsUser =
+      shell.hasPendingApprovals ||
+      shell.hasPendingUserInput ||
+      shell.pendingSubagentRequest != null;
+    if (!needsUser && !isThreadWorking(shell)) continue;
+    rows.push(JSON.stringify([shell.id, needsUser, shell.title]));
+  }
+  return rows.join("\n");
+}
+
 function RunningThreads({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  // A count, so the card re-renders only when it changes, not on every thread update.
-  const count = useAtomValue(
-    environmentThreadShells.threadShellsAtom,
-    (shells) =>
-      shells.filter((shell) => shell.environmentId === environmentId && isThreadWorking(shell))
-        .length,
+  const key = useAtomValue(environmentThreadShells.threadShellsAtom, (shells) =>
+    runningThreadsKey(shells, environmentId),
   );
-  if (count === 0) {
+  if (key === "") {
     return (
-      <span className="text-muted-foreground">
-        <T>Idle</T>
-      </span>
+      <p className="text-xs text-muted-foreground/70">
+        <T context="machine has no running threads">Idle</T>
+      </p>
     );
   }
-  return gt`${plural(
-    { count },
-    {
-      one: part`${{ count }} thread`,
-      other: part`${{ count }} threads`,
-    },
-  )}`;
+  const threads = key
+    .split("\n")
+    .map((row) => JSON.parse(row) as [id: ThreadId, needsUser: boolean, title: string])
+    // Threads waiting on the user lead: they are the ones to act on.
+    .toSorted((left, right) => Number(right[1]) - Number(left[1]));
+  const hidden = threads.length - RUNNING_THREAD_LIMIT;
+  return (
+    <ul className="-mx-1.5 flex min-w-0 flex-col">
+      {threads.slice(0, RUNNING_THREAD_LIMIT).map(([id, needsUser, title]) => (
+        <li key={id} className="min-w-0">
+          <Link
+            to="/$environmentId/$threadId"
+            params={buildThreadRouteParams(scopeThreadRef(environmentId, id))}
+            className="flex h-7 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm outline-none transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "size-1.5 shrink-0 rounded-full",
+                needsUser ? "bg-warning" : "bg-primary",
+              )}
+            />
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span
+              className={cn(
+                "shrink-0 text-xs",
+                needsUser ? "text-warning-foreground" : "text-muted-foreground",
+              )}
+            >
+              {needsUser
+                ? gt({ context: "thread status, waiting on the user" })`Needs you`
+                : gt({ context: "thread status" })`Working`}
+            </span>
+          </Link>
+        </li>
+      ))}
+      {hidden > 0 ? (
+        <li className="px-1.5 text-xs text-muted-foreground/70">{gt`${{ count: hidden }} more`}</li>
+      ) : null}
+    </ul>
+  );
 }
 
 function MachineAgents({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const providers = useEnvironmentProviders().get(environmentId) ?? [];
   const agents = deriveProviderInstanceEntries(providers).filter(isProviderInstancePickerReady);
-  if (agents.length === 0) {
-    return (
-      <span className="text-muted-foreground">
-        <T>None</T>
-      </span>
-    );
-  }
+  if (agents.length === 0) return null;
   return (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className="flex flex-wrap items-center gap-1.5">
       {agents.map((agent) => (
         <SharedTooltipTrigger
           key={agent.instanceId}
@@ -383,11 +467,7 @@ function MachineAgents({ environmentId }: { readonly environmentId: EnvironmentI
   );
 }
 
-function AgentDetailRows({ card }: { readonly card: AgentCard }) {
-  return <MachineDetailRows rows={useMachineDetailRows(card)} />;
-}
-
-function SshMachineDetails({ card }: { readonly card: AgentCard }) {
+function AgentDetails({ card }: { readonly card: AgentCard }) {
   const rows = useMachineDetailRows(card);
   if (rows.length === 0) return null;
   return (
@@ -437,14 +517,14 @@ function ReportedMachineCard({ entry }: { readonly entry: MachineEntry }) {
   const viaLabel = via === null ? null : gt`via ${{ name: via.label }}`;
 
   return (
-    <li className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-4 shadow-xs/5">
+    <li className={cn(CARD_CLASS, card?.status !== "online" && "opacity-60")}>
       <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">
-          <EnvironmentMachineIcon kind="server" className="size-5 text-muted-foreground" />
+        <span className={ICON_TILE_CLASS}>
+          <EnvironmentMachineIcon kind="server" className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-sm font-medium">{entry.label}</h2>
+            <h2 className="truncate text-sm font-semibold">{entry.label}</h2>
             <ConnectionStatusDot
               dotClassName={connectionPhaseDotClassName(
                 card === null ? "offline" : AGENT_DOT_PHASE[card.status],
@@ -490,7 +570,7 @@ function ReportedMachineCard({ entry }: { readonly entry: MachineEntry }) {
         <>
           <MachineAgentLoad card={card} snapshot={snapshot} history={history} />
           <MachineTopProcesses snapshot={snapshot} />
-          <SshMachineDetails card={card} />
+          <AgentDetails card={card} />
         </>
       ) : null}
 
