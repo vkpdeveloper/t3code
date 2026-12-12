@@ -346,6 +346,39 @@ export const OrchestratorMcpEnvironmentTarget = Schema.optional(
   }),
 );
 
+/**
+ * `OrchestratorMcpEnvironmentTarget` for a lookup, which answers for this
+ * environment and every linked one when the call names none.
+ */
+export const OrchestratorMcpLookupTarget = Schema.optional(
+  EnvironmentId.annotate({
+    description: "Look in one linked environment only. Omit for this one and every linked one.",
+  }),
+);
+
+/** A linked environment that did not answer a lookup in time, or refused it. */
+export const OrchestratorMcpUnreachableEnvironment = Schema.Struct({
+  environmentId: EnvironmentId,
+  name: Schema.String,
+  reason: Schema.String,
+});
+export type OrchestratorMcpUnreachableEnvironment =
+  typeof OrchestratorMcpUnreachableEnvironment.Type;
+
+/**
+ * What a lookup across linked environments adds to this environment's own
+ * answer: each one that answered, with `fields` from its answer, and those
+ * that did not. Absent when nothing is linked.
+ */
+export const orchestratorMcpLinkedLookupFields = <const Fields extends Schema.Struct.Fields>(
+  fields: Fields,
+) => ({
+  linked: Schema.optional(
+    Schema.Array(Schema.Struct({ environmentId: EnvironmentId, name: Schema.String, ...fields })),
+  ),
+  unreachable: Schema.optional(Schema.Array(OrchestratorMcpUnreachableEnvironment)),
+});
+
 // Codex hides `minimum` and `maximum` from the model, so a value above the maximum clamps on
 // decode instead of failing the call; pagination returns the rest. Values below 1 still fail:
 // 0 asks for nothing, and answering it with one item would be a different request.
@@ -361,7 +394,7 @@ export const clampedPositiveInt = (maximum: number) =>
   );
 
 export const OrchestratorMcpThreadListInput = Schema.Struct({
-  environmentId: OrchestratorMcpEnvironmentTarget,
+  environmentId: OrchestratorMcpLookupTarget,
   projectId: OrchestratorMcpProjectTarget,
   allProjects: Schema.optional(Schema.Boolean),
   statuses: Schema.optional(
@@ -444,6 +477,11 @@ export const OrchestratorMcpThreadListResult = Schema.Struct({
   threads: Schema.Array(OrchestratorMcpThreadListItem),
   nextCursor: Schema.NullOr(NonNegativeInt),
   total: NonNegativeInt,
+  ...orchestratorMcpLinkedLookupFields({
+    threads: Schema.Array(OrchestratorMcpThreadListItem),
+    nextCursor: Schema.NullOr(NonNegativeInt),
+    total: NonNegativeInt,
+  }),
 });
 export type OrchestratorMcpThreadListResult = typeof OrchestratorMcpThreadListResult.Type;
 

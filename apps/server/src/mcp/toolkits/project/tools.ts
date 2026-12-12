@@ -19,6 +19,8 @@ import {
   OrchestratorMcpClientRequestId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+  OrchestratorMcpLookupTarget,
+  orchestratorMcpLinkedLookupFields,
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
   OrchestratorMcpThreadImportInput,
@@ -58,15 +60,20 @@ const shared = {
 };
 const ProjectListTool = Tool.make("t3_project_list", {
   ...shared,
-  description: "List projects. Pages can shift.",
+  description:
+    "List projects here and, under `linked`, on every linked machine; act on one there with its `environmentId`. A `cursor` pages one machine. Pages can shift.",
   parameters: Schema.Struct({
-    environmentId: OrchestratorMcpEnvironmentTarget,
+    environmentId: OrchestratorMcpLookupTarget,
     cursor: Schema.optional(NonNegativeInt),
     limit: Schema.optional(clampedPositiveInt(100)),
   }),
   success: Schema.Struct({
     projects: Schema.Array(Project),
     nextCursor: Schema.NullOr(NonNegativeInt),
+    ...orchestratorMcpLinkedLookupFields({
+      projects: Schema.Array(Project),
+      nextCursor: Schema.NullOr(NonNegativeInt),
+    }),
   }),
 })
   .annotate(Tool.Readonly, true)
