@@ -13,6 +13,7 @@ import type {
   Bot,
   BotReaction,
   BotSession,
+  BotSessionActivity,
   EnvironmentId,
   ScopedThreadRef,
   ThreadId,
@@ -205,6 +206,10 @@ export interface BotSessionState {
   readonly title: string;
   /** Null before it has run, or while this client does not have its thread. */
   readonly status: "needs-input" | "working" | "done" | "failed" | "stopped" | null;
+  /** What its run does now, while it works; null where the server does not say. */
+  readonly activity: BotSessionActivity | null;
+  /** When its current or latest run started. */
+  readonly runStartedAt: string | null;
 }
 
 const EMPTY_SESSION_STATES: ReadonlyArray<BotSessionState> = [];
@@ -229,6 +234,8 @@ const botSessionStatesAtom = Atom.family((key: string) => {
         ref,
         title: shell?.title ?? session.title,
         status: status === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : status,
+        activity: status === "working" ? (session.activity ?? null) : null,
+        runStartedAt: shell?.runtime?.activityStartedAt ?? shell?.latestRun?.startedAt ?? null,
       };
     });
     if (
@@ -237,7 +244,8 @@ const botSessionStatesAtom = Atom.family((key: string) => {
         (state, index) =>
           state.session !== previous[index]?.session ||
           state.status !== previous[index]?.status ||
-          state.title !== previous[index]?.title,
+          state.title !== previous[index]?.title ||
+          state.runStartedAt !== previous[index]?.runStartedAt,
       )
     ) {
       previous = next.length === 0 ? EMPTY_SESSION_STATES : next;
@@ -248,6 +256,77 @@ const botSessionStatesAtom = Atom.family((key: string) => {
 
 export function useBotSessionStates(entry: EnvironmentBot): ReadonlyArray<BotSessionState> {
   return useAtomValue(botSessionStatesAtom(`${entry.environmentId}:${entry.bot.id}`));
+}
+
+export function useBotSessionStatesOf(
+  environmentId: EnvironmentId,
+  botId: Bot["id"],
+): ReadonlyArray<BotSessionState> {
+  return useAtomValue(botSessionStatesAtom(`${environmentId}:${botId}`));
+}
+
+export interface BotSessionStart {
+  readonly ref: ScopedThreadRef;
+  readonly startedAt: string;
+}
+
+const EMPTY_SESSION_STARTS: ReadonlyArray<BotSessionStart> = [];
+
+// Where its sessions sit in its chat; a new array only when one is added or dropped, not as they work.
+// Sessions from before its chat began (a cleared chat) have no message to sit under.
+const botSessionStartsAtom = Atom.family((key: string) => {
+  let previous = EMPTY_SESSION_STARTS;
+  return Atom.make((get) => {
+    const entry = get(environmentBotsAtom).find(
+      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
+    );
+    const chatStartedAt =
+      entry === undefined
+        ? null
+        : (get(
+            environmentThreadShells.quietThreadShellAtom({
+              environmentId: entry.environmentId,
+              threadId: entry.bot.threadId,
+            }),
+          )?.createdAt ?? null);
+    const sessions = (entry?.bot.sessions ?? []).filter(
+      (session) => chatStartedAt !== null && session.startedAt >= chatStartedAt,
+    );
+    const next = sessions.map((session) => ({
+      ref: {
+        environmentId: session.environmentId ?? entry!.environmentId,
+        threadId: session.threadId,
+      },
+      startedAt: session.startedAt,
+    }));
+    if (
+      next.length !== previous.length ||
+      next.some(
+        (start, index) =>
+          threadKey(start.ref) !== threadKey(previous[index]!.ref) ||
+          start.startedAt !== previous[index]!.startedAt,
+      )
+    ) {
+      previous = next.length === 0 ? EMPTY_SESSION_STARTS : next;
+    }
+    return previous;
+  }).pipe(Atom.withLabel(`web-bot-session-starts:${key}`));
+});
+
+const NO_SESSION_STARTS_ATOM = Atom.make(EMPTY_SESSION_STARTS).pipe(
+  Atom.withLabel("web-no-bot-session-starts"),
+);
+
+/** Null ids, outside a bot's chat, read none. */
+export function useBotSessionStarts(
+  environmentId: EnvironmentId | null,
+  botId: Bot["id"] | null,
+): ReadonlyArray<BotSessionStart> {
+  return useAtomValue(
+    environmentId === null || botId === null
+      ? NO_SESSION_STARTS_ATOM
+      : botSessionStartsAtom(`${environmentId}:${botId}`),
+  );
 }
 
 // When the bot's run or its earliest still-running watched session started; null when none runs.

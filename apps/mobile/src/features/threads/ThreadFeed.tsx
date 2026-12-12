@@ -320,11 +320,13 @@ import {
   BotChatStatus,
   BotChatTime,
   BotOkCardBubble,
+  BOT_SENT_ENTERING,
   BotReplyBubble,
   deriveBotChatFeed,
   useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
+import { BotSessionPills, useBotSessionStarts } from "../bots/BotSessionPills";
 import { BotMessageTapback } from "../bots/BotMessageReactions";
 import {
   appendGuestPendingMessages,
@@ -2235,6 +2237,16 @@ function renderFeedEntry(
       <BotChatStatus runId={entry.runId} chat={props.botChat} />
     );
   }
+  if (entry.type === "bot-sessions") {
+    return props.botChat === undefined ? null : (
+      <BotSessionPills
+        environmentId={props.botChat.environmentId}
+        botId={props.botChat.botId}
+        refs={entry.refs}
+        onShowAll={props.botChat.onShowSessions}
+      />
+    );
+  }
 
   if (entry.type === "guest-pending") {
     return (
@@ -2759,7 +2771,12 @@ function renderFeedEntry(
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
           className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
-          {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
+          {...(enterAnimated
+            ? {
+                entering:
+                  props.botChat === undefined ? FadeInDown.duration(220) : BOT_SENT_ENTERING,
+              }
+            : {})}
         >
           {presentation.attribution === "t3code" ? (
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
@@ -2954,6 +2971,7 @@ function renderFeedEntry(
           text={renderedText}
           groupedWithPrevious={props.groupedWithPreviousReply}
           groupedWithNext={props.groupedWithNextReply}
+          enterAnimated={enterAnimated}
           {...(message.streaming
             ? {}
             : {
@@ -4320,12 +4338,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     props.environmentId,
     props.botChat === undefined ? null : props.threadId,
   );
+  const sessionStarts = useBotSessionStarts(
+    props.botChat?.environmentId ?? null,
+    props.botChat?.botId ?? null,
+  );
   const botNotes = useBotThreadNotes({
     environmentId: props.environmentId,
     threadId: props.threadId,
   }).notes;
   const presentedFeed = withBotNoteFeedRows(
-    props.botChat === undefined ? fullFeed : deriveBotChatFeed(fullFeed, props.latestRun, okCards),
+    props.botChat === undefined
+      ? fullFeed
+      : deriveBotChatFeed(fullFeed, props.latestRun, okCards, sessionStarts),
     botNotes,
   );
   const pendingFoldMessageId =
@@ -4374,6 +4398,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "bot-time" ||
     row.type === "bot-status" ||
     row.type === "bot-ok" ||
+    row.type === "bot-sessions" ||
     row.type === "bot-note"
       ? undefined
       : feedEntryHistoryEndOrdinal(row),
@@ -5066,6 +5091,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "bot-time" &&
         info.item.type !== "bot-status" &&
         info.item.type !== "bot-ok" &&
+        info.item.type !== "bot-sessions" &&
         info.item.type !== "bot-note" &&
         info.item.pendingMessage === undefined
       }

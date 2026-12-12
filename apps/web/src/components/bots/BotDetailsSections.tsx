@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botChatActivity, type BotChatActivity } from "@t3tools/client-runtime/bots";
+import { botChatActivity, type BotChatActivity } from "@t3tools/shared/botChatActivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   BotActivityEntry,
@@ -79,6 +79,7 @@ import { Input } from "../ui/input";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastBotFailure } from "./botFailureToast";
 import { useBotOkCards } from "./BotOkCard";
+import { BotSessionStatusIcon, useBotSessionPhrase } from "./BotSessionPill";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotShowWork } from "./botShowWork";
 import { BotSecretsSection } from "./BotSecretsSection";
@@ -208,7 +209,7 @@ export function BotNeedsYouSection({ entry }: { readonly entry: EnvironmentBot }
           <li key={state.session.threadId}>
             <BotThreadRow
               open={state.ref}
-              icon={<SessionStatusIcon status={state.status} />}
+              icon={<BotSessionStatusIcon state={state} />}
               title={state.title}
               detail={gt({ context: "status of a session a bot started" })`Needs input`}
             />
@@ -220,45 +221,6 @@ export function BotNeedsYouSection({ entry }: { readonly entry: EnvironmentBot }
 }
 
 const SESSIONS_SHOWN = 3;
-
-const SESSION_DOT_CLASS: Record<NonNullable<BotSessionState["status"]>, string> = {
-  "needs-input": "bg-warning",
-  working: "bg-info",
-  done: "bg-success",
-  failed: "bg-destructive",
-  stopped: "bg-muted-foreground/40",
-};
-
-function SessionStatusIcon({ status }: { readonly status: BotSessionState["status"] }) {
-  return (
-    <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center">
-      <span
-        className={cn(
-          "size-2 rounded-full",
-          status === null ? "bg-muted-foreground/40" : SESSION_DOT_CLASS[status],
-        )}
-      />
-    </span>
-  );
-}
-
-function useSessionStatusLabel(status: BotSessionState["status"]): string | null {
-  const gt = useGT();
-  switch (status) {
-    case "needs-input":
-      return gt({ context: "status of a session a bot started" })`Needs input`;
-    case "working":
-      return gt({ context: "status of a session a bot started" })`Working`;
-    case "done":
-      return gt({ context: "status of a session a bot started" })`Done`;
-    case "failed":
-      return gt({ context: "status of a session a bot started" })`Failed`;
-    case "stopped":
-      return gt({ context: "status of a session a bot started" })`Stopped`;
-    case null:
-      return null;
-  }
-}
 
 /** A row that opens a thread, with an optional muted second line. */
 function BotThreadRow(props: {
@@ -294,7 +256,7 @@ function BotThreadRow(props: {
 }
 
 function BotSessionSummaryRow({ state }: { readonly state: BotSessionState }) {
-  const status = useSessionStatusLabel(state.status);
+  const status = useBotSessionPhrase(state);
   const detail = [status, state.session.goal, state.session.machine]
     .filter((text): text is string => typeof text === "string" && text.length > 0)
     .join(" · ");
@@ -302,7 +264,7 @@ function BotSessionSummaryRow({ state }: { readonly state: BotSessionState }) {
     <li>
       <BotThreadRow
         open={state.ref}
-        icon={<SessionStatusIcon status={state.status} />}
+        icon={<BotSessionStatusIcon state={state} />}
         title={state.title}
         detail={detail === "" ? null : detail}
       />

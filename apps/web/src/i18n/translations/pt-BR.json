@@ -9552,10 +9552,6 @@
   "4b4347a583a51a97": "Precisa de você",
   "7afb89d2451a7bae": [["count"], " aguardando seu OK"],
   "3d408e9c5ecdccfb": "Precisa de resposta",
-  "5110b5bfe0c5610e": "Em andamento",
-  "241a116365776348": "Concluída",
-  "7fe84bcd7cd3083d": "Falhou",
-  "1164d705f572395c": "Parada",
   "74f2a3cac928b01b": "Mostrar tudo",
   "5e86ed2338772555": "Rotinas",
   "cb42df13dee0dc91": "Segredos",
@@ -9597,6 +9593,9 @@
   "352caaed8376354f": "Não foi possível parar",
   "37cf0f199f9afac1": "Parar de acompanhar",
   "844cea36721e694a": "Editar objetivo",
+  "5110b5bfe0c5610e": "Em andamento",
+  "241a116365776348": "Concluída",
+  "1164d705f572395c": "Parada",
   "ed5a45c65726a200": [
     [
       "count",
@@ -9705,6 +9704,19 @@
   ],
   "e9efbbe654d02804": "Os comandos do bot deixam de recebê-lo.",
   "aba29e77e52bca46": "Excluir",
+  "93c829b7fc7a2148": "Precisa de você",
+  "550c5d682e227060": "Concluído",
+  "1d4eb9f62e631026": "Falhou",
+  "d27dd6d4caf170d0": "Parado",
+  "53da771525e3dcfb": "Iniciando",
+  "cb28d15feda5bf87": "Executando um comando",
+  "d6dd508f52026d79": "Editando arquivos",
+  "367dd6d1a5c8638b": "Lendo arquivos",
+  "8eead23c7fdc6226": "Navegando",
+  "299d44cc20412b53": "Pensando",
+  "e20bd1f06ab750b7": "Aguardando",
+  "6e6ef6894d45ff35": "Trabalhando",
+  "53ae11ac35051433": ["+", ["count"], " a mais"],
   "2340157dca00dc14": "Ações de acompanhamento",
   "8deb437239aaf7dc": "Sem objetivo. Ele acompanha quando a sessão para ou precisa de resposta.",
   "b7d8c63c01a657f3": ["Acompanhado por ", ["name"]],
@@ -22069,9 +22081,18 @@
   "9648647691fbd9e4": "Alterar atalho",
   "5d79960ab601b701": "Escolher atalho",
   "b2ca0e216db9d297": [["name"], ", ", ["count"], " novas"],
+  "cada1a1a9b350eeb": ["Ocultar as conversas de ", ["name"]],
+  "b95bc764a44b6d2f": ["Mostrar as conversas de ", ["name"]],
   "b6363a52eb8619d8": "Bots",
   "4ad21010a8b7d61a": "Criar pelo chat",
   "ba1e7928d900f31d": "Criar manualmente",
+  "bd3386b20bcef1b8": [
+    "Mais ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "2fbd421139ce3c29": "Voltar",
   "c4828c33d09ed09c": "Avançar",
   "18600b36873c0a35": "Início do T3 Code",
@@ -23498,13 +23519,6 @@
   "7784f289f7b1858f": "Observando sua tela",
   "ffcfc3d5389fdadb": "Abrir chat",
   "191733cdbbea0571": "Mais",
-  "bd3386b20bcef1b8": [
-    "Mais ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "b47b09fb789997d3": "Não entendi. Segure-me e tente de novo.",
   "cf6bac88ad59b1af": "Não foi possível enviar sua mensagem.",
   "7a6797d370da27c2": ["Olhe minha tela (", ["where"], "). O que você vê, e pode ajudar?"],

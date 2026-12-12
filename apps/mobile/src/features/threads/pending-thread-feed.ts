@@ -2,6 +2,7 @@ import {
   type BotOkCard,
   type BotThreadNote,
   type RunId,
+  type ScopedThreadRef,
   isCompactionCommandMessage,
   type ThreadGuestMessage,
   type ThreadGuestShare,
@@ -86,6 +87,14 @@ export interface BotChatStatusFeedEntry {
   readonly runId: RunId;
 }
 
+/** A bot's chat: the sessions it started or watches, under the reply that says so. */
+export interface BotSessionsFeedEntry {
+  readonly type: "bot-sessions";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly refs: ReadonlyArray<ScopedThreadRef>;
+}
+
 /** A bot's chat: an action it asks the user to approve, and how they answered. */
 export interface BotOkFeedEntry {
   readonly type: "bot-ok";
@@ -110,6 +119,7 @@ export type ThreadFeedRow =
   | BotChatTimeFeedEntry
   | BotChatStatusFeedEntry
   | BotOkFeedEntry
+  | BotSessionsFeedEntry
   | BotNoteFeedEntry;
 
 export type GroupedThreadFeedRow = ThreadFeedRow & {

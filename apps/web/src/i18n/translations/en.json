@@ -9369,10 +9369,6 @@
   "4b4347a583a51a97": "Needs you",
   "7afb89d2451a7bae": [["count"], " waiting for your OK"],
   "3d408e9c5ecdccfb": "Needs input",
-  "5110b5bfe0c5610e": "Working",
-  "241a116365776348": "Done",
-  "7fe84bcd7cd3083d": "Failed",
-  "1164d705f572395c": "Stopped",
   "74f2a3cac928b01b": "Show all",
   "5e86ed2338772555": "Routines",
   "cb42df13dee0dc91": "Secrets",
@@ -9414,6 +9410,9 @@
   "352caaed8376354f": "Could not stop it",
   "37cf0f199f9afac1": "Stop watching",
   "844cea36721e694a": "Edit goal",
+  "5110b5bfe0c5610e": "Working",
+  "241a116365776348": "Done",
+  "1164d705f572395c": "Stopped",
   "ed5a45c65726a200": [
     [
       "count",
@@ -9522,6 +9521,19 @@
   ],
   "e9efbbe654d02804": "The bot's commands stop getting it.",
   "aba29e77e52bca46": "Delete",
+  "93c829b7fc7a2148": "Needs you",
+  "550c5d682e227060": "Done",
+  "1d4eb9f62e631026": "Failed",
+  "d27dd6d4caf170d0": "Stopped",
+  "53da771525e3dcfb": "Starting",
+  "cb28d15feda5bf87": "Running a command",
+  "d6dd508f52026d79": "Editing files",
+  "367dd6d1a5c8638b": "Reading files",
+  "8eead23c7fdc6226": "Browsing",
+  "299d44cc20412b53": "Thinking",
+  "e20bd1f06ab750b7": "Waiting",
+  "6e6ef6894d45ff35": "Working",
+  "53ae11ac35051433": ["+", ["count"], " more"],
   "2340157dca00dc14": "Watch actions",
   "8deb437239aaf7dc": "No goal. It follows up when the session stops or needs input.",
   "b7d8c63c01a657f3": ["Watched by ", ["name"]],
@@ -21783,9 +21795,18 @@
   "9648647691fbd9e4": "Change shortcut",
   "5d79960ab601b701": "Choose shortcut",
   "b2ca0e216db9d297": [["name"], ", ", ["count"], " new"],
+  "cada1a1a9b350eeb": ["Hide ", ["name"], "'s threads"],
+  "b95bc764a44b6d2f": ["Show ", ["name"], "'s threads"],
   "b6363a52eb8619d8": "Bots",
   "4ad21010a8b7d61a": "Create with chat",
   "ba1e7928d900f31d": "Create manually",
+  "bd3386b20bcef1b8": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " more"
+  ],
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
   "18600b36873c0a35": "T3 Code home",
@@ -23193,13 +23214,6 @@
   "7784f289f7b1858f": "Watching your screen",
   "ffcfc3d5389fdadb": "Open chat",
   "191733cdbbea0571": "More",
-  "bd3386b20bcef1b8": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " more"
-  ],
   "b47b09fb789997d3": "I didn't catch that. Hold me and try again.",
   "cf6bac88ad59b1af": "Could not send your message.",
   "7a6797d370da27c2": ["Look at my screen (", ["where"], "). What do you see, and can you help?"],

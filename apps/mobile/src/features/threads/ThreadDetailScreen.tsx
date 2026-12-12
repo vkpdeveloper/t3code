@@ -252,6 +252,7 @@ import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input"
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { BotAwayCard, useBotShowWork } from "../bots/botChat";
 import { useBotForThread } from "../../state/bots";
+import { useOpenBotPage } from "../bots/botRoutes";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -603,6 +604,7 @@ function ThreadDetailBody(
     threadId: props.selectedThread.id,
   });
   const [botShowWork, setBotShowWork] = useBotShowWork(bot);
+  const openBotPage = useOpenBotPage();
   // A bot's thread reads as a chat unless the user asked to see its work.
   const botChat =
     bot === null || botShowWork
@@ -612,6 +614,7 @@ function ThreadDetailBody(
           botId: bot.bot.id,
           petId: bot.bot.pet,
           onShowWork: () => setBotShowWork(true),
+          onShowSessions: () => openBotPage("BotSessions", bot),
         };
   const childThreadInputs = useChildThreadInputs(
     props.draftMode

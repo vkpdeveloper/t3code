@@ -2,13 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type BotAwayGroup,
   type BotAwaySummary,
-  type BotChatActivity,
   botAwayItemKey,
   botAwaySince,
   botAwaySummary,
-  botChatActivity,
   botChatTimeBreak,
 } from "@t3tools/client-runtime/bots";
+import { type BotChatActivity, botChatActivity } from "@t3tools/shared/botChatActivity";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import {
   type ThreadFeedLatestRun,
@@ -20,6 +19,7 @@ import {
   type EnvironmentId,
   isCompactionCommandMessage,
   type RunId,
+  type ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
@@ -29,6 +29,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
+import Animated, { Easing, FadeIn, Keyframe, ReduceMotion, ZoomIn } from "react-native-reanimated";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -60,6 +61,8 @@ export interface BotChatOptions {
   readonly petId: string;
   /** Opens the full timeline, for the work the chat leaves out. */
   readonly onShowWork: () => void;
+  /** Opens every session it started or watches. */
+  readonly onShowSessions: () => void;
 }
 
 /**
@@ -117,6 +120,11 @@ export function deriveBotChatFeed(
   latestRun: ThreadFeedLatestRun | null,
   /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
   okCards: ReadonlyArray<BotOkCard> = [],
+  /**
+   * The sessions it started or watches. Each goes under the bot's first reply after it began,
+   * which says it started, or at the end while that reply is still to come.
+   */
+  sessions: ReadonlyArray<{ readonly ref: ScopedThreadRef; readonly startedAt: string }> = [],
 ): ReadonlyArray<ThreadFeedRow> {
   const rows: ThreadFeedRow[] = [];
   let previousMs: number | null = null;
@@ -139,12 +147,38 @@ export function deriveBotChatFeed(
       nextCard += 1;
     }
   };
+  // `slice` copies before sorting; Hermes has no `toSorted`.
+  const placed = sessions
+    .slice()
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
+  let nextSession = 0;
+  const pushSessionsUntil = (createdAt: string | null) => {
+    const refs: ScopedThreadRef[] = [];
+    while (nextSession < placed.length) {
+      const session = placed[nextSession]!;
+      if (createdAt !== null && session.startedAt > createdAt) break;
+      refs.push(session.ref);
+      nextSession += 1;
+    }
+    const [first] = refs;
+    if (first === undefined) return;
+    rows.push({
+      type: "bot-sessions",
+      id: `bot-sessions:${first.environmentId}:${first.threadId}`,
+      createdAt: createdAt ?? rows.at(-1)?.createdAt ?? "",
+      refs,
+    });
+  };
   for (const entry of feed) {
     if (!chatEntry(entry)) continue;
     pushCardsUntil(entry.createdAt);
     push(entry);
+    if (entry.type === "message" && entry.message.role === "assistant") {
+      pushSessionsUntil(entry.createdAt);
+    }
   }
   pushCardsUntil(null);
+  pushSessionsUntil(null);
   if (threadFeedRunIsUnsettled(latestRun)) {
     rows.push({
       type: "bot-status",
@@ -260,21 +294,50 @@ function BotChatStatusLine(props: {
         ? "thinking"
         : "working");
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={gt`${{ label }}. Show work`}
-      onPress={props.chat.onShowWork}
-      className="mb-3 min-h-11 flex-row items-center gap-2 self-start px-1 active:opacity-70"
-    >
-      <BotPetAvatar pet={pet} state={state} size={28} loop={reaction !== null} />
-      <Text className="text-sm text-foreground-secondary">{label}</Text>
-    </Pressable>
+    <Animated.View entering={BOT_PILL_ENTERING} className="mb-3 self-start">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`${{ label }}. Show work`}
+        onPress={props.chat.onShowWork}
+        className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 active:opacity-70"
+      >
+        <BotPetAvatar pet={pet} state={state} size={26} loop={reaction !== null} />
+        <Animated.View key={label} entering={BOT_WORDS_ENTERING}>
+          <Text className="text-sm text-foreground-secondary">{label}</Text>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 // The user's bubbles round at 20 too; replies in a run share tighter corners on the left.
 const BUBBLE_RADIUS = 20;
 const GROUPED_CORNER_RADIUS = 6;
+
+// A status pill grows in and its words fade in after; a new reply opens out of its corner; the
+// user's message rises out of the composer. All one-shot, and still with Reduce Motion.
+const BOT_PILL_ENTERING = ZoomIn.duration(260).reduceMotion(ReduceMotion.System);
+const BOT_WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
+const BOT_REPLY_ENTERING = new Keyframe({
+  0: { opacity: 0, transform: [{ translateX: -24 }, { translateY: 16 }, { scale: 0.7 }] },
+  100: {
+    opacity: 1,
+    transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
+    easing: Easing.out(Easing.cubic),
+  },
+})
+  .duration(300)
+  .reduceMotion(ReduceMotion.System);
+export const BOT_SENT_ENTERING = new Keyframe({
+  0: { opacity: 0.4, transform: [{ translateY: 56 }, { scale: 0.96 }] },
+  100: {
+    opacity: 1,
+    transform: [{ translateY: 0 }, { scale: 1 }],
+    easing: Easing.bezier(0.32, 0.72, 0, 1),
+  },
+})
+  .duration(340)
+  .reduceMotion(ReduceMotion.System);
 
 /**
  * A reply from the bot as a bubble on the left. With `target`, a long press opens its reactions
@@ -286,6 +349,8 @@ export function BotReplyBubble(props: {
   readonly groupedWithNext: boolean;
   readonly children: ReactNode;
   readonly target?: BotMessageReactionTarget;
+  /** A reply that just arrived opens out of its corner. */
+  readonly enterAnimated?: boolean;
 }) {
   const gt = useGT();
   const bubbleClassName = "max-w-[85%] self-start border-continuous bg-grouped-card px-3.5 py-2.5";
@@ -296,7 +361,10 @@ export function BotReplyBubble(props: {
   };
   const hint = gt`Long press to copy`;
   return (
-    <View className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}>
+    <Animated.View
+      className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}
+      {...(props.enterAnimated === true ? { entering: BOT_REPLY_ENTERING } : {})}
+    >
       {props.target === undefined ? (
         <Pressable
           accessibilityHint={hint}
@@ -318,7 +386,7 @@ export function BotReplyBubble(props: {
           {props.children}
         </BotReplyReactable>
       )}
-    </View>
+    </Animated.View>
   );
 }
 

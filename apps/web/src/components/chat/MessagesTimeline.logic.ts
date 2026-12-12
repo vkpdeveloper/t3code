@@ -22,7 +22,7 @@ import {
   IDLE_COMPACTION_TITLES,
 } from "@t3tools/client-runtime/user-message";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
-import { type BotChatActivity, sameBotChatActivity } from "@t3tools/client-runtime/bots";
+import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
   commandDisplayText,
@@ -71,6 +71,7 @@ import {
   type RunAttemptId,
   type RuntimeRequestId,
   RunId,
+  type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
@@ -743,6 +744,13 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: null;
       activity: BotChatActivity;
+    }
+  | {
+      /** A bot's chat: the sessions it started or watches, under the reply that says so. */
+      kind: "bot-sessions";
+      id: string;
+      createdAt: null;
+      refs: ReadonlyArray<ScopedThreadRef>;
     }
   | {
       /** A bot's chat: an action it asks the user to approve, and how they answered. */
@@ -3139,6 +3147,18 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
     case "bot-status":
       return sameBotChatActivity(a.activity, (b as typeof a).activity);
+
+    case "bot-sessions": {
+      const bs = b as typeof a;
+      return (
+        a.refs.length === bs.refs.length &&
+        a.refs.every(
+          (ref, index) =>
+            ref.threadId === bs.refs[index]?.threadId &&
+            ref.environmentId === bs.refs[index]?.environmentId,
+        )
+      );
+    }
 
     case "bot-ok": {
       const bo = b as typeof a;

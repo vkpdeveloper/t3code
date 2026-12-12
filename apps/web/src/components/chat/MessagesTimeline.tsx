@@ -766,7 +766,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
       toolCallVisibility,
       revealedMessageId,
     },
-    botChat === undefined ? undefined : { activity: botChat.activity, okCards: botChat.okCards },
+    botChat === undefined
+      ? undefined
+      : { activity: botChat.activity, okCards: botChat.okCards, sessions: botChat.sessions },
   );
   const botNotes = useBotThreadNotes(citationThreadRef).notes;
   const rows = useStableRows(withBotNoteRows(rawRows, botNotes), listIdentityKey);

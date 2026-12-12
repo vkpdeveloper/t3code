@@ -1,10 +1,16 @@
-import type { BotChatActivity } from "@t3tools/client-runtime/bots";
-import { type BotId, type BotOkCard, type EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { BotChatActivity } from "@t3tools/shared/botChatActivity";
+import {
+  type BotId,
+  type BotOkCard,
+  type EnvironmentId,
+  type ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { useGT, useMessages } from "gt-react";
 import { createContext, memo, use, useRef } from "react";
 
-import { useBotReaction } from "../../state/bots";
+import { type BotSessionStart, useBotReaction } from "../../state/bots";
 import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
 import { formatChatSeparatorTimestamp } from "../../timestampFormat";
 import { cn } from "~/lib/utils";
@@ -16,6 +22,8 @@ import {
 } from "../bots/BotMessageReactions";
 import { BotOkCardView } from "../bots/BotOkCard";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
+import { BotChatWords, BotSessionPills } from "../bots/BotSessionPill";
+import { replyBubbleEntrance, sentBubbleRef } from "../bots/botChatMotion";
 import { useBotPet } from "../bots/petRegistry";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { MessageCopyButton } from "./MessageCopyButton";
@@ -33,44 +41,51 @@ export interface BotChatTimelineOptions {
   readonly activity: BotChatActivity | null;
   /** Its "needs your OK" cards, oldest first. */
   readonly okCards: ReadonlyArray<BotOkCard>;
+  /** Where the sessions it started or watches sit among its messages. */
+  readonly sessions: ReadonlyArray<BotSessionStart>;
   /** Opens the full timeline, for the work the chat leaves out. */
   readonly onShowWork: () => void;
 }
 
-type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards">;
+type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards" | "sessions">;
 
 export const BotChatCtx = createContext<BotChatContext | null>(null);
+
+type BotChatRowKind = "message" | "bot-time" | "bot-status" | "bot-ok" | "bot-sessions";
 
 /** The rows a bot's chat draws itself; the rest (published pages, apps) draw as in any thread. */
 export function isBotChatRow(
   row: TimelineRow,
-): row is Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" | "bot-ok" }> {
+): row is Extract<TimelineRow, { kind: BotChatRowKind }> {
   return (
     row.kind === "message" ||
     row.kind === "bot-time" ||
     row.kind === "bot-status" ||
-    row.kind === "bot-ok"
+    row.kind === "bot-ok" ||
+    row.kind === "bot-sessions"
   );
 }
 
 function BotUserMessage({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   return (
-    <UserMessageContent
-      row={row}
-      bubbleOverlay={
-        ctx.threadRef === null ? null : (
-          <BotMessageTapback threadRef={ctx.threadRef} messageId={row.message.id} />
-        )
-      }
-    />
+    <div ref={sentBubbleRef(row.message.id, row.message.createdAt)}>
+      <UserMessageContent
+        row={row}
+        bubbleOverlay={
+          ctx.threadRef === null ? null : (
+            <BotMessageTapback threadRef={ctx.threadRef} messageId={row.message.id} />
+          )
+        }
+      />
+    </div>
   );
 }
 
 export const BotChatRowContent = memo(function BotChatRowContent({
   row,
 }: {
-  row: Extract<TimelineRow, { kind: "message" | "bot-time" | "bot-status" | "bot-ok" }>;
+  row: Extract<TimelineRow, { kind: BotChatRowKind }>;
 }) {
   return (
     <div
@@ -82,6 +97,7 @@ export const BotChatRowContent = memo(function BotChatRowContent({
       {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
       {row.kind === "bot-status" ? <BotChatStatus activity={row.activity} /> : null}
       {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
+      {row.kind === "bot-sessions" ? <BotSessionsRow refs={row.refs} /> : null}
       {row.kind === "message" && row.message.role === "user" ? (
         <div className={row.groupedWithNext ? "pb-1" : "pb-3"}>
           <BotUserMessage row={row} />
@@ -93,6 +109,21 @@ export const BotChatRowContent = memo(function BotChatRowContent({
     </div>
   );
 });
+
+/** The sessions the reply above started or watches, each a pill that opens it. */
+function BotSessionsRow({ refs }: { readonly refs: ReadonlyArray<ScopedThreadRef> }) {
+  const ctx = use(TimelineRowCtx);
+  const bot = use(BotChatCtx)!;
+  if (ctx.threadRef === null) return null;
+  return (
+    <BotSessionPills
+      environmentId={bot.environmentId}
+      botId={bot.botId}
+      botThreadRef={ctx.threadRef}
+      refs={refs}
+    />
+  );
+}
 
 /** A card the bot asks the user to approve, on the bot's side like its replies. */
 function BotOkCardRow({ card }: { readonly card: BotOkCard }) {
@@ -193,11 +224,11 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
         type="button"
         onClick={bot.onShowWork}
         aria-label={gt`${{ label }}. Show work`}
-        className="flex items-center gap-1.5 rounded-full py-0.5 pe-2 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="t3-bot-pill-in flex h-8 items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         data-bot-chat-status=""
       >
         <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
-        <span>{label}</span>
+        <BotChatWords text={label} />
       </button>
     </div>
   );
@@ -215,6 +246,7 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
     row.projectedItem?.item.id,
   );
   const text = liveText ?? row.message.text;
+  const enter = replyBubbleEntrance(row.message.id, row.message.createdAt);
   if (text.trim() === "") return null;
   return (
     <div
@@ -231,7 +263,10 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
           // A tapback hangs off the bottom corner; this keeps it clear of what follows.
           "has-[>[data-bubble-tapback]]:mb-2",
         )}
-        ref={bubbleRef}
+        ref={(element) => {
+          bubbleRef.current = element;
+          enter(element);
+        }}
         data-bot-reply-bubble=""
       >
         <MessageAuthorHeading>{bot.botName}</MessageAuthorHeading>
