@@ -4,7 +4,7 @@ import type {
   DesktopPetOverlayLayout,
   DesktopPetOverlaySnapshot,
 } from "@t3tools/contracts";
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import {
   PET_OVERLAY_ACT_CHANNEL,
@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld("petOverlay", {
   drag: (phase) => ipcRenderer.send(PET_OVERLAY_DRAG_CHANNEL, phase),
   roam: (move) => ipcRenderer.send(PET_OVERLAY_ROAM_CHANNEL, move),
   setRoom: (room) => ipcRenderer.send(PET_OVERLAY_ROOM_CHANNEL, room),
+  zoomFactor: () => webFrame.getZoomFactor(),
   setInteractive: (interactive) => ipcRenderer.send(PET_OVERLAY_INTERACTIVE_CHANNEL, interactive),
   setHitRects: (rects) => ipcRenderer.send(PET_OVERLAY_HIT_RECTS_CHANNEL, rects),
   showMenu: (target) => ipcRenderer.send(PET_OVERLAY_MENU_CHANNEL, target),

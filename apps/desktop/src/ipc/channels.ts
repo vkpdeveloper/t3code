@@ -7,6 +7,8 @@ export const DESKTOP_NOTIFICATION_ACTION_CHANNEL = "desktop:notification-action"
 export const SET_PET_OVERLAY_CHANNEL = "desktop:set-pet-overlay";
 export const PET_OVERLAY_ACTION_CHANNEL = "desktop:pet-overlay-action";
 export const GET_SYSTEM_IDLE_SECONDS_CHANNEL = "desktop:get-system-idle-seconds";
+export const GET_PET_PERMISSIONS_CHANNEL = "desktop:get-pet-permissions";
+export const REQUEST_PET_PERMISSION_CHANNEL = "desktop:request-pet-permission";
 // The overlay window's own channels; only that window may use them.
 export const PET_OVERLAY_SNAPSHOT_CHANNEL = "pet-overlay:snapshot";
 export const PET_OVERLAY_ACT_CHANNEL = "pet-overlay:act";

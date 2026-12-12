@@ -160,6 +160,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   setPetOverlay: (snapshot) => ipcRenderer.invoke(IpcChannels.SET_PET_OVERLAY_CHANNEL, snapshot),
   getSystemIdleSeconds: () => ipcRenderer.invoke(IpcChannels.GET_SYSTEM_IDLE_SECONDS_CHANNEL),
+  getPetPermissions: () => ipcRenderer.invoke(IpcChannels.GET_PET_PERMISSIONS_CHANNEL),
+  requestPetPermission: (permission) =>
+    ipcRenderer.invoke(IpcChannels.REQUEST_PET_PERMISSION_CHANNEL, permission),
   onPetOverlayAction: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, action: DesktopPetOverlayAction) =>
       listener(action);

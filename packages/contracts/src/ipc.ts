@@ -1256,6 +1256,8 @@ export type DesktopPetOverlayAction =
   | { readonly kind: "look" }
   /** From the pet: start or stop watching the user's screen. */
   | { readonly kind: "watch" }
+  /** From the pet: open the app on the desktop pet's settings, to grant what it needs. */
+  | { readonly kind: "open-settings" }
   /** From the desktop to the app window: what the pet saw, to send to its bot. */
   | { readonly kind: "screen"; readonly capture: DesktopPetScreenCapture }
   /** From the desktop to the app window: the pet was dropped here, in page pixels. */
@@ -1312,7 +1314,23 @@ export interface DesktopPetOverlayLayout {
   readonly anchor: { readonly x: number; readonly y: number };
   /** While a visitor is on, the window reaches the screen edge it walks in from. */
   readonly visitFrom: "left" | "right" | null;
+  /** The pet may look at the user's windows: clicks look and watch only when it can. */
+  readonly canSee: boolean;
 }
+
+/** What the desktop pet may do on this computer, each granted in Settings. */
+export interface DesktopPetPermissions {
+  /** The pet can look at windows on this system at all: macOS and Windows. */
+  readonly screenSupported: boolean;
+  /** Look at the window the user is in. */
+  readonly screenRecording: boolean;
+  /** Read the text in that window. */
+  readonly accessibility: boolean;
+  /** Hear the user when they hold the pet to talk. */
+  readonly microphone: boolean;
+}
+
+export type DesktopPetPermission = "screen-recording" | "accessibility" | "microphone";
 
 /** `window.petOverlay`, exposed only to the desktop pet window. */
 export interface DesktopPetOverlayBridge {
@@ -1337,6 +1355,11 @@ export interface DesktopPetOverlayBridge {
   visit: (visiting: boolean) => void;
   /** Feed or Pet from the pet's menu. */
   onCare: (listener: (care: BotPetCare) => void) => () => void;
+  /**
+   * The page's zoom. The app window's zoom applies to every page of its origin, this one too, so
+   * the pet undoes it to draw in the desktop's pixels.
+   */
+  zoomFactor: () => number;
   /** While watching, the desktop asks the pet to walk this far toward the user's window. */
   onFollow: (listener: (dx: number) => void) => () => void;
   /** The look the user asked for failed, with why (for example, no screen access yet). */
@@ -1382,6 +1405,10 @@ export interface DesktopBridge {
   onPetOverlayAction?: (listener: (action: DesktopPetOverlayAction) => void) => () => void;
   /** Seconds since the user last used the keyboard or mouse anywhere. */
   getSystemIdleSeconds?: () => Promise<number>;
+  /** What the desktop pet may do here. Absent from desktop builds older than it. */
+  getPetPermissions?: () => Promise<DesktopPetPermissions>;
+  /** Asks the system for one of the pet's permissions, or opens where the user grants it. */
+  requestPetPermission?: (permission: DesktopPetPermission) => Promise<void>;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so
