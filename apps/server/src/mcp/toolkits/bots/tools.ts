@@ -36,7 +36,9 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { McpAttachmentInput } from "../attachment/input.ts";
 import {
+  BotPeerAnswerRequestTool,
   BotPeerAnswerTool,
+  BotPeerGiveSecretTool,
   BotPeerListTool,
   BotPeerMessageTool,
   BotPeerNoteTool,
@@ -513,7 +515,9 @@ export const BotToolkit = Toolkit.make(
   BotPetJobsTool,
   BotPeerListTool,
   BotPeerMessageTool,
+  BotPeerAnswerRequestTool,
   BotPeerAnswerTool,
+  BotPeerGiveSecretTool,
   BotPeerTagTool,
   BotPeerWakeTool,
   BotPeerNoteTool,

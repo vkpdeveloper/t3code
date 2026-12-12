@@ -165,11 +165,13 @@ import {
   freshWakes,
   goalWakeStep,
   isActionableWake,
+  isUserWritten,
   lostContactWake,
   rememberWakeKeys,
   remoteSessionWakes,
   runEndWake,
   runStopper,
+  sentToUserWake,
   sessionWakeNotice,
   userMessageWake,
   type WakeSession,
@@ -317,19 +319,11 @@ export interface RemoteSessionWatch {
 /** What a watched thread's event tells the check beyond its current state. */
 type WatchSignal =
   | { readonly run: OrchestrationV2Run }
-  | { readonly userMessage: OrchestrationV2ConversationMessage };
+  | { readonly userMessage: OrchestrationV2ConversationMessage }
+  | { readonly wake: BotSessionWake };
 
 // A stop's reason is the only record of who asked for it; this many runs' stoppers are kept.
 const STOPPERS_KEPT = 1_000;
-
-/** Written by the user, not sent by an agent, a routine, a wake or another machine. */
-const isUserWritten = (message: OrchestrationV2ConversationMessage) =>
-  message.role === "user" &&
-  message.createdBy === "user" &&
-  !message.streaming &&
-  message.senderThreadId === undefined &&
-  message.linkedSender === undefined &&
-  message.scheduledTaskId === undefined;
 
 export interface BotRoutineInput {
   readonly title: string;
@@ -511,6 +505,34 @@ export class BotService extends Context.Service<
       readonly machine: string;
       readonly read: OrchestratorMcpThreadReadResult;
     }) => Effect.Effect<void>;
+    /**
+     * What a watched session on a linked machine just showed on its live stream, such as a
+     * request it opened: wakes its bots for what is new. `seen` keys are remembered with it, so a
+     * later read there does not wake them again for the same thing.
+     */
+    readonly remoteSessionWake: (input: {
+      readonly environmentId: EnvironmentId;
+      readonly machine: string;
+      readonly threadId: ThreadId;
+      readonly title: string;
+      readonly wakes: ReadonlyArray<BotSessionWake>;
+      readonly seen?: ReadonlyArray<string>;
+      readonly note?: string;
+    }) => Effect.Effect<void>;
+    /** A bot's own follow-up in a session it watches on a linked machine, as `botSentKey` marks it. */
+    readonly remoteBotSent: (input: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly botThreadId: ThreadId;
+      readonly messageId: MessageId;
+    }) => Effect.Effect<void>;
+    /** Logs an answer the bot gave a session it watches on a linked machine. */
+    readonly logRemoteAnswer: (input: {
+      readonly bot: Bot;
+      readonly threadId: ThreadId;
+      readonly logged: string;
+      readonly kind: "answered" | "gave_secret";
+    }) => Effect.Effect<void, BotError>;
     /** A step in a watched session's run on a linked machine, or null once the run ends. */
     readonly remoteSessionStep: (
       threadId: ThreadId,
@@ -647,6 +669,12 @@ export class BotService extends Context.Service<
     readonly answerRequest: ReturnType<typeof makeBotRequests>["answerRequest"];
     /** Fills a watched session's secret card with the bot's stored secrets, by name. */
     readonly giveSecret: ReturnType<typeof makeBotRequests>["giveSecret"];
+    /** Answers a session's approval or question here for a linked machine's bot that watches it. */
+    readonly answerInSession: ReturnType<typeof makeBotRequests>["answerInSession"];
+    /** Fills a session's secret card here with values a linked machine's bot sent. */
+    readonly fillSecretCard: ReturnType<typeof makeBotRequests>["fillSecretCard"];
+    /** The bot's secrets a `bot_give_secret` names, read here to fill a card on a linked machine. */
+    readonly readSecrets: ReturnType<typeof makeBotRequests>["readSecrets"];
   }
 >()("t3/bots/BotService") {}
 
@@ -2367,7 +2395,9 @@ const make = Effect.gen(function* () {
     const fromMessage =
       signal !== undefined && "userMessage" in signal
         ? userMessageWake(signal.userMessage.id, signal.userMessage.text)
-        : null;
+        : signal !== undefined && "wake" in signal
+          ? signal.wake
+          : null;
     return [fromRun, ...botSessionWakes(shell), fromMessage].filter((wake) => wake !== null);
   };
 
@@ -2620,34 +2650,26 @@ const make = Effect.gen(function* () {
     });
   });
 
-  const remoteSessionRead: BotService["Service"]["remoteSessionRead"] = (input) =>
+  const remoteSessionWake: BotService["Service"]["remoteSessionWake"] = (input) =>
     watchLock.withPermits(1)(
       Effect.gen(function* () {
-        const threadId = input.read.thread.threadId;
+        const { environmentId, machine, threadId, title } = input;
         const watches = (yield* store.listWatches()).filter(
           (watch) =>
             watch.threadId === threadId && watch.remote?.environmentId === input.environmentId,
         );
-        const candidates = remoteSessionWakes(input.read);
-        const keys = candidates.map((wake) => wake.key);
+        const keys = [...input.wakes.map((wake) => wake.key), ...(input.seen ?? [])];
         for (const watch of watches) {
-          const fresh = freshWakes(candidates, watch.recentWakeKeys);
+          const fresh = freshWakes(input.wakes, watch.recentWakeKeys);
           if (fresh.length === 0) continue;
           yield* store.setWakeKeys(
             watch.botId,
             threadId,
             rememberWakeKeys(watch.recentWakeKeys, keys),
           );
-          yield* wakeForSession(
-            watch,
-            {
-              threadId,
-              title: input.read.thread.title,
-              machine: input.machine,
-              environmentId: input.environmentId,
-            },
-            fresh,
-          );
+          yield* wakeForSession(watch, { threadId, title, machine, environmentId }, fresh, {
+            note: input.note ?? "",
+          });
         }
       }).pipe(
         Effect.catch((cause) =>
@@ -2655,6 +2677,43 @@ const make = Effect.gen(function* () {
         ),
       ),
     );
+
+  const remoteSessionRead: BotService["Service"]["remoteSessionRead"] = (input) =>
+    remoteSessionWake({
+      environmentId: input.environmentId,
+      machine: input.machine,
+      threadId: input.read.thread.threadId,
+      title: input.read.thread.title,
+      wakes: remoteSessionWakes(input.read),
+    });
+
+  const remoteBotSent: BotService["Service"]["remoteBotSent"] = (input) =>
+    watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const botId = (yield* Ref.get(index)).botThreads.get(input.botThreadId);
+        if (botId === undefined) return;
+        const watch = (yield* store.listWatches()).find(
+          (candidate) =>
+            candidate.botId === botId &&
+            candidate.threadId === input.threadId &&
+            candidate.remote?.environmentId === input.environmentId,
+        );
+        const key = botSentKey(input.messageId);
+        if (watch === undefined || watch.recentWakeKeys.includes(key)) return;
+        yield* store.setWakeKeys(
+          botId,
+          input.threadId,
+          rememberWakeKeys(watch.recentWakeKeys, [key]),
+        );
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not note a bot's follow-up on a linked machine", { cause }),
+        ),
+      ),
+    );
+
+  const logRemoteAnswer: BotService["Service"]["logRemoteAnswer"] = (input) =>
+    store.logAction(input.bot.id, input.logged, input.kind, input.threadId);
 
   const remoteSessionStep: BotService["Service"]["remoteSessionStep"] = (threadId, item) =>
     item === null ? endSessionSteps(threadId) : noteSessionStep(threadId, item);
@@ -3423,6 +3482,8 @@ const make = Effect.gen(function* () {
       }
       if (event.type === "turn-item.updated" && current.watches.has(event.threadId)) {
         yield* noteSessionStep(event.threadId, event.payload);
+        const said = sentToUserWake(event.payload);
+        if (said !== null) yield* checkWatchedThread(event.threadId, { wake: said });
       }
       if (event.type === "turn-item.updated" && event.payload.type === "run_interrupt_request") {
         if (event.payload.runId === null) return;
@@ -3680,6 +3741,9 @@ const make = Effect.gen(function* () {
     stopWatching,
     remoteWatches,
     remoteSessionRead,
+    remoteSessionWake,
+    remoteBotSent,
+    logRemoteAnswer,
     remoteSessionStep,
     remoteContactLost,
     logSessionStop,

@@ -30,7 +30,20 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { attachmentUploadFor, stageAttachmentBytes } from "../assets/AttachmentUpload.ts";
+import {
+  type BotRequestAnswer,
+  type BotSecretValues,
+  secretCardNote,
+} from "../bots/botRequests.ts";
 import * as BotService from "../bots/BotService.ts";
+import {
+  isUserWritten,
+  openedRequestWake,
+  remotePendingKey,
+  requestCardText,
+  sentToUserWake,
+  userMessageWake,
+} from "../bots/sessionWatch.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
@@ -38,7 +51,9 @@ import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import type { McpAttachmentInput } from "../mcp/toolkits/attachment/input.ts";
 import { AttachmentToolkit } from "../mcp/toolkits/attachment/tools.ts";
 import {
+  BotPeerAnswerRequestTool,
   BotPeerAnswerTool,
+  BotPeerGiveSecretTool,
   BotPeerListTool,
   BotPeerMessageTool,
   BotPeerNoteTool,
@@ -69,14 +84,25 @@ const LIVE_RETRY_MIN = Duration.seconds(5);
 const LIVE_RETRY_MAX = Duration.minutes(5);
 const RUN_ENDED: ReadonlySet<string> = new Set(["completed", "failed", "interrupted", "cancelled"]);
 
-/** A live event in a watched session that may wake its bots, as a watch here wakes them. */
-const asksBots = (event: OrchestrationV2DomainEvent) =>
+/**
+ * A live event in a watched session that needs a read there to wake its bots: a run's end (for
+ * its reply) or the user setting it aside. Requests, mid-run messages and the user's messages
+ * wake them from the event itself, with no read.
+ */
+const readsForBots = (event: OrchestrationV2DomainEvent) =>
   (event.type === "run.updated" && RUN_ENDED.has(event.payload.status)) ||
-  event.type === "runtime-request.updated" ||
-  (event.type === "turn-item.updated" && event.payload.type === "secret_request") ||
   event.type === "thread.archived" ||
   event.type === "thread.settled" ||
   event.type === "thread.snoozed";
+
+/** Recent message bodies and request cards each stream keeps, for the wakes that quote them. */
+const LIVE_TEXTS_KEPT = 16;
+
+const remember = (memory: Map<string, string>, key: string, value: string) => {
+  memory.delete(key);
+  memory.set(key, value);
+  if (memory.size > LIVE_TEXTS_KEPT) memory.delete(memory.keys().next().value ?? key);
+};
 
 /** The bots of one linked machine, or why they could not be listed. */
 export type RemoteBotListing = {
@@ -164,6 +190,19 @@ export interface RemoteBotsShape {
     readonly threadId: ThreadId;
     readonly text: string;
   }) => Effect.Effect<{ readonly noteId: string }, BotError>;
+  /** `bot_answer_request` for a session the bot watches on a linked machine, answered there. */
+  readonly answerRequest: (
+    bot: Bot,
+    input: BotRequestAnswer,
+  ) => Effect.Effect<{ readonly logged: string }, OrchestratorMcpFailure>;
+  /**
+   * `bot_give_secret` for a session the bot watches on a linked machine: its secrets are read
+   * here and fill the card there, never reaching the model.
+   */
+  readonly giveSecret: (
+    bot: Bot,
+    input: BotSecretValues,
+  ) => Effect.Effect<{ readonly logged: string }, OrchestratorMcpFailure>;
 }
 
 /**
@@ -187,6 +226,14 @@ export const RemoteBots = Context.Reference<RemoteBotsShape>("t3/peer/RemoteBots
     tagInto: () =>
       Effect.fail(
         new BotError({ message: "Sessions on other machines cannot be reached from here." }),
+      ),
+    answerRequest: () =>
+      Effect.fail(
+        failure("capability_denied", "Sessions on other machines cannot be answered from here."),
+      ),
+    giveSecret: () =>
+      Effect.fail(
+        failure("capability_denied", "Sessions on other machines cannot be answered from here."),
       ),
   }),
 });
@@ -595,12 +642,77 @@ const make = Effect.gen(function* () {
       );
 
   /**
+   * Wakes a watched session's bots for what one live event shows, as a watch here wakes them:
+   * a request it opens, a message its agent sends the user mid-run, the user writing in it, or
+   * the bot's own follow-up, which makes the user's next message read as taking over. Untraced:
+   * it runs for each event on the stream, inside `followLive`'s span.
+   */
+  const wakeFromEvent = Effect.fnUntraced(function* (
+    watched: Watched,
+    event: OrchestrationV2DomainEvent,
+    texts: {
+      readonly messages: Map<string, string>;
+      readonly cards: Map<string, string>;
+      runId: string | undefined;
+    },
+  ) {
+    const { environmentId, threadId } = watched;
+    const session = {
+      environmentId,
+      machine: watched.machine,
+      threadId,
+      title:
+        watched.bot.sessions?.find((candidate) => candidate.threadId === threadId)?.title ??
+        threadId,
+    };
+    if (event.type === "message.updated") {
+      const message = event.payload;
+      if (message.role === "assistant") remember(texts.messages, message.id, message.text);
+      if (isUserWritten(message))
+        yield* bots.remoteSessionWake({
+          ...session,
+          wakes: [userMessageWake(message.id, message.text)],
+        });
+      else if (message.role === "user" && message.linkedSender?.environmentId === hereId)
+        yield* bots.remoteBotSent({
+          environmentId,
+          threadId,
+          botThreadId: message.linkedSender.threadId,
+          messageId: message.id,
+        });
+      return;
+    }
+    if (event.type === "turn-item.updated") {
+      const item = event.payload;
+      if (item.runId !== null) texts.runId = item.runId;
+      const asked = requestCardText(item);
+      if (asked !== undefined && "requestId" in item) remember(texts.cards, item.requestId, asked);
+      const said = sentToUserWake(item, (id) => texts.messages.get(id));
+      if (said !== null) yield* bots.remoteSessionWake({ ...session, wakes: [said] });
+    }
+    const opened = openedRequestWake(event, (requestId) => texts.cards.get(requestId));
+    if (opened === null) return;
+    yield* bots.remoteSessionWake({
+      ...session,
+      wakes: [opened],
+      seen: [remotePendingKey(event.runId ?? texts.runId)],
+      ...(event.type === "turn-item.updated" ? { note: secretCardNote(event.payload) } : {}),
+    });
+  });
+
+  /**
    * Follows a watched session over the link as clients here read it, waking its bots as soon as
-   * it ends a run, asks for input or is set aside. A dropped stream opens again with a backoff.
+   * it ends a run, asks for input, messages the user, hears from the user or is set aside. A
+   * dropped stream opens again with a backoff.
    */
   const followLive = Effect.fn("RemoteBots.followLive")(function* (watched: Watched) {
     const key = liveKey(watched);
     let retry = LIVE_RETRY_MIN;
+    const texts = {
+      messages: new Map<string, string>(),
+      cards: new Map<string, string>(),
+      runId: undefined as string | undefined,
+    };
     while (true) {
       yield* relay
         .subscribe({
@@ -625,7 +737,8 @@ const make = Effect.gen(function* () {
                 yield* bots.remoteSessionStep(watched.threadId, event.payload);
               if (event.type === "run.updated" && RUN_ENDED.has(event.payload.status))
                 yield* bots.remoteSessionStep(watched.threadId, null);
-              if (asksBots(event)) yield* readWatched(watched);
+              yield* wakeFromEvent(watched, event, texts);
+              if (readsForBots(event)) yield* readWatched(watched);
             }),
           ),
           Effect.ignore,
@@ -978,6 +1091,84 @@ const make = Effect.gen(function* () {
     return { noteId: noteId ?? "" };
   });
 
+  /** The bot's watched session on a linked machine, and that machine's link. */
+  const watchedThere = Effect.fn("RemoteBots.watchedThere")(function* (
+    bot: Bot,
+    threadId: ThreadId,
+  ) {
+    const session = bot.sessions?.find(
+      (candidate) => candidate.threadId === threadId && candidate.environmentId !== undefined,
+    );
+    if (session?.environmentId === undefined || !session.watching)
+      return yield* failure(
+        "invalid_request",
+        "You can only answer in a session you watch. Tell the user what it needs instead.",
+      );
+    if (!(yield* links.enabled)) return yield* PeerForwarding.linkedEnvironmentsOff;
+    const { environmentId } = session;
+    const link = (yield* linkedMachines).find(
+      (candidate) => candidate.environmentId === environmentId,
+    );
+    if (link === undefined)
+      return yield* failure(
+        "invalid_request",
+        `${session.machine ?? "Its machine"} is no longer linked to this one. ${NOT_LINKED_HINT}`,
+      );
+    return link;
+  });
+
+  const logThere = (
+    bot: Bot,
+    threadId: ThreadId,
+    machine: string,
+    logged: string,
+    kind: "answered" | "gave_secret",
+  ) => {
+    const line = `On ${machine}: ${logged}`;
+    return bots.logRemoteAnswer({ bot, threadId, logged: line, kind }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not log a bot's answer on a linked machine", {
+          botId: bot.id,
+          error: error.message,
+        }),
+      ),
+      Effect.as({ logged: line }),
+    );
+  };
+
+  const answerRequest: RemoteBotsShape["answerRequest"] = Effect.fn("RemoteBots.answerRequest")(
+    function* (bot, input) {
+      const link = yield* watchedThere(bot, input.threadId);
+      const { logged } = yield* forwarding
+        .call(botScope(bot), BotPeerAnswerRequestTool, link.environmentId, input)
+        .pipe(
+          Effect.mapError((error) => failure(error.code, `On ${link.label}: ${error.message}`)),
+        );
+      return yield* logThere(bot, input.threadId, link.label, logged, "answered");
+    },
+  );
+
+  const giveSecret: RemoteBotsShape["giveSecret"] = Effect.fn("RemoteBots.giveSecret")(
+    function* (bot, input) {
+      const link = yield* watchedThere(bot, input.threadId);
+      const { values, given } = yield* bots
+        .readSecrets(bot, input)
+        .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
+      const { title } = yield* forwarding
+        .call(botScope(bot), BotPeerGiveSecretTool, link.environmentId, values)
+        .pipe(
+          Effect.mapError((error) => failure(error.code, `On ${link.label}: ${error.message}`)),
+        );
+      return yield* logThere(
+        bot,
+        input.threadId,
+        link.label,
+        `Gave ${given.join(", ")} to "${title}".`,
+        "gave_secret",
+      );
+    },
+  );
+
   // A change in a thread here that a linked machine's bot watches, told to that bot there.
   yield* Stream.runForEach(bots.linkedWakes, (wake) =>
     forwarding
@@ -993,7 +1184,16 @@ const make = Effect.gen(function* () {
       ),
   ).pipe(Effect.forkIn(followers));
 
-  return { list, message, watch, linkedBots, tagThere, tagInto } satisfies RemoteBotsShape;
+  return {
+    list,
+    message,
+    watch,
+    linkedBots,
+    tagThere,
+    tagInto,
+    answerRequest,
+    giveSecret,
+  } satisfies RemoteBotsShape;
 });
 
 export const layer = Layer.effect(RemoteBots, make);
