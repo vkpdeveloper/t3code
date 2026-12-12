@@ -7,6 +7,7 @@ import {
   type BotId,
   type BotPetId,
   type EnvironmentId,
+  type OrchestrationV2DomainEvent,
   OrchestratorMcpFailure,
   type PeerLinkName,
   type ThreadId,
@@ -15,6 +16,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -46,6 +48,7 @@ import {
 import { OrchestratorToolkit } from "../mcp/toolkits/orchestrator/tools.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import * as PeerThreadRelay from "./PeerThreadRelay.ts";
 
 /** One answer wait there; short enough to survive any route, as `t3_thread_wait` is. */
 const ANSWER_WAIT_MS = 30_000;
@@ -53,12 +56,27 @@ const ANSWER_WAIT_MS = 30_000;
 const ANSWER_FOLLOW_MAX = Duration.hours(6);
 /** How long a listing waits on one machine before calling it unreachable. */
 const LIST_TIMEOUT = Duration.seconds(8);
-/** How often bots' watched sessions on linked machines are read there; no model runs for it. */
+/**
+ * How often bots' watched sessions on linked machines that are not followed live are read there,
+ * as while the link is down; no model runs for it.
+ */
 const WATCH_POLL = Duration.seconds(45);
 const WATCH_POLL_MAX_BACKOFF_MS = 10 * 60 * 1000;
 /** Failed reads in a row before a machine counts as lost, so one dropped read wakes nobody. */
 const WATCH_LOST_AFTER = 3;
 const WATCH_READ = { limit: 5, runLimit: 3, view: "messages", maxCharsPerItem: 2_000 } as const;
+const LIVE_RETRY_MIN = Duration.seconds(5);
+const LIVE_RETRY_MAX = Duration.minutes(5);
+const RUN_ENDED: ReadonlySet<string> = new Set(["completed", "failed", "interrupted", "cancelled"]);
+
+/** A live event in a watched session that may wake its bots, as a watch here wakes them. */
+const asksBots = (event: OrchestrationV2DomainEvent) =>
+  (event.type === "run.updated" && RUN_ENDED.has(event.payload.status)) ||
+  event.type === "runtime-request.updated" ||
+  (event.type === "turn-item.updated" && event.payload.type === "secret_request") ||
+  event.type === "thread.archived" ||
+  event.type === "thread.settled" ||
+  event.type === "thread.snoozed";
 
 /** The bots of one linked machine, or why they could not be listed. */
 export type RemoteBotListing = {
@@ -110,7 +128,7 @@ export interface RemoteBotsShape {
   >;
   /**
    * Starts a bot's watch of a thread on a linked machine, read there once for its title and
-   * state; this service then reads it there every so often and wakes the bot as a watch here
+   * state; this service then follows it live over the link and wakes the bot as a watch here
    * does. `scope` is the bot's own call; without one, the bot's thread reads it.
    */
   readonly watch: (
@@ -120,6 +138,8 @@ export interface RemoteBotsShape {
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
       readonly goal?: string | null | undefined;
+      /** The bot just launched it there. */
+      readonly startedByBot?: boolean;
     },
   ) => Effect.Effect<
     { readonly threadId: ThreadId; readonly title: string; readonly machine: string },
@@ -186,6 +206,7 @@ const NOT_LINKED_HINT =
 const make = Effect.gen(function* () {
   const forwarding = yield* PeerForwarding.PeerForwarding;
   const links = yield* PeerLinks.PeerLinks;
+  const relay = yield* PeerThreadRelay.PeerThreadRelay;
   const bots = yield* BotService.BotService;
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
@@ -532,6 +553,104 @@ const make = Effect.gen(function* () {
     issuedAt: 0,
   });
 
+  type Watched = {
+    readonly bot: Bot;
+    readonly environmentId: EnvironmentId;
+    readonly machine: string;
+    readonly threadId: ThreadId;
+  };
+  const liveKey = (watched: Pick<Watched, "environmentId" | "threadId">) =>
+    `${watched.environmentId}:${watched.threadId}`;
+
+  // Each machine's reads in a row that failed, and when it is read next.
+  const reachability = new Map<
+    EnvironmentId,
+    { readonly failures: number; readonly nextAtMs: number; readonly lost: boolean }
+  >();
+  // One live stream per watched session there, and the ones open now, which need no polling.
+  const liveStreams = yield* FiberMap.make<string>();
+  const live = new Set<string>();
+
+  const readWatched = (watched: Watched) =>
+    forwarding
+      .readThread(botScope(watched.bot), watched.environmentId, {
+        threadId: watched.threadId,
+        ...WATCH_READ,
+      })
+      .pipe(
+        Effect.flatMap((read) =>
+          bots.remoteSessionRead({
+            environmentId: watched.environmentId,
+            machine: watched.machine,
+            read,
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.logWarning("Could not read a watched session on a linked machine", {
+            environmentId: watched.environmentId,
+            threadId: watched.threadId,
+            error: error.message,
+          }),
+        ),
+      );
+
+  /**
+   * Follows a watched session over the link as clients here read it, waking its bots as soon as
+   * it ends a run, asks for input or is set aside. A dropped stream opens again with a backoff.
+   */
+  const followLive = Effect.fn("RemoteBots.followLive")(function* (watched: Watched) {
+    const key = liveKey(watched);
+    let retry = LIVE_RETRY_MIN;
+    while (true) {
+      yield* relay
+        .subscribe({
+          environmentId: watched.environmentId,
+          threadId: watched.threadId,
+          acceptCompactTurnItems: true,
+          acceptDedupedBodies: true,
+        })
+        .pipe(
+          Stream.runForEach((item) =>
+            Effect.gen(function* () {
+              if (item.kind === "snapshot") {
+                live.add(key);
+                reachability.delete(watched.environmentId);
+                retry = LIVE_RETRY_MIN;
+                // Whatever changed before the stream opened.
+                return yield* readWatched(watched);
+              }
+              if (item.kind !== "event") return;
+              const { event } = item;
+              if (event.type === "turn-item.updated")
+                yield* bots.remoteSessionStep(watched.threadId, event.payload);
+              if (event.type === "run.updated" && RUN_ENDED.has(event.payload.status))
+                yield* bots.remoteSessionStep(watched.threadId, null);
+              if (asksBots(event)) yield* readWatched(watched);
+            }),
+          ),
+          Effect.ignore,
+          Effect.ensuring(
+            Effect.suspend(() => {
+              live.delete(key);
+              return bots.remoteSessionStep(watched.threadId, null);
+            }),
+          ),
+        );
+      yield* Effect.sleep(retry);
+      retry = Duration.min(Duration.times(retry, 2), LIVE_RETRY_MAX);
+    }
+  });
+
+  /** One live stream per watched session, and none for a session no longer watched. */
+  const followAll = Effect.fn("RemoteBots.followAll")(function* (watches: ReadonlyArray<Watched>) {
+    const wanted = new Map(watches.map((watched) => [liveKey(watched), watched]));
+    const stale = Array.from(liveStreams, ([key]) => key).filter((key) => !wanted.has(key));
+    for (const key of stale) yield* FiberMap.remove(liveStreams, key);
+    for (const [key, watched] of wanted) {
+      yield* FiberMap.run(liveStreams, key, followLive(watched), { onlyIfMissing: true });
+    }
+  });
+
   const watch: RemoteBotsShape["watch"] = Effect.fn("RemoteBots.watch")(function* (scope, input) {
     if (!(yield* links.enabled)) return yield* PeerForwarding.linkedEnvironmentsOff;
     const link = (yield* linkedMachines).find(
@@ -560,31 +679,42 @@ const make = Effect.gen(function* () {
           title: read.thread.title,
           projectId: read.thread.projectId,
           read,
+          ...(input.startedByBot === true ? { startedByBot: true } : {}),
         },
       })
       .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
+    yield* FiberMap.run(
+      liveStreams,
+      liveKey(input),
+      followLive({
+        bot: input.bot,
+        environmentId: input.environmentId,
+        machine: link.label,
+        threadId: input.threadId,
+      }),
+      { onlyIfMissing: true },
+    );
     return { threadId: session.threadId, title: session.title, machine: link.label };
   });
 
-  // Each machine's reads in a row that failed, and when it is read next.
-  const reachability = new Map<
-    EnvironmentId,
-    { readonly failures: number; readonly nextAtMs: number; readonly lost: boolean }
-  >();
-
-  /** Reads every watched session on each linked machine due, waking bots for what changed. */
+  /**
+   * Keeps a live stream open for each watched session on linked machines, and reads the ones
+   * without one when due (a machine down or too old to stream), so a lost machine is noticed.
+   */
   const pollWatches = Effect.gen(function* () {
-    if (!(yield* links.enabled)) return;
+    if (!(yield* links.enabled)) return yield* FiberMap.clear(liveStreams);
     const watches = yield* bots.remoteWatches().pipe(Effect.orElseSucceed(() => []));
+    yield* followAll(watches);
+    const unfollowed = watches.filter((watched) => !live.has(liveKey(watched)));
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    const machines = new Set(watches.map((watched) => watched.environmentId));
+    const machines = new Set(unfollowed.map((watched) => watched.environmentId));
     for (const environmentId of reachability.keys()) {
       if (!machines.has(environmentId)) reachability.delete(environmentId);
     }
     for (const environmentId of machines) {
       const state = reachability.get(environmentId) ?? { failures: 0, nextAtMs: 0, lost: false };
       if (state.nextAtMs > nowMs) continue;
-      const there = watches.filter((watched) => watched.environmentId === environmentId);
+      const there = unfollowed.filter((watched) => watched.environmentId === environmentId);
       const machine = there[0]?.machine ?? String(environmentId);
       const threads = new Map(there.map((watched) => [watched.threadId, watched.bot]));
       let lostBecause: string | undefined;

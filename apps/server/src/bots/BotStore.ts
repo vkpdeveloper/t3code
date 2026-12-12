@@ -127,7 +127,7 @@ export interface BotWatch {
 type WatchedSession = Pick<
   BotSession,
   "threadId" | "projectId" | "title" | "watching" | "environmentId" | "machine"
->;
+> & { readonly startedByBot?: boolean };
 
 // Kept newline-separated in `last_wake_key`, which once held one key.
 const decodeWakeKeys = (stored: string | null) =>
@@ -1328,10 +1328,11 @@ const make = Effect.gen(function* () {
           started_by_bot, environment_id, machine
         )
         VALUES (${botId}, ${session.threadId}, ${session.projectId}, ${session.title}, ${at},
-          ${session.watching ? 1 : 0}, ${keys}, ${goal ?? null}, 0,
+          ${session.watching ? 1 : 0}, ${keys}, ${goal ?? null}, ${session.startedByBot ? 1 : 0},
           ${session.environmentId ?? null}, ${session.machine ?? null})
         ON CONFLICT (bot_id, thread_id) DO UPDATE SET
           watching = excluded.watching,
+          started_by_bot = MAX(started_by_bot, excluded.started_by_bot),
           last_wake_key = COALESCE(excluded.last_wake_key, last_wake_key),
           goal = CASE WHEN ${goal === undefined ? 1 : 0} THEN goal ELSE excluded.goal END
       `.pipe(Effect.mapError(sessionError(botId)));
