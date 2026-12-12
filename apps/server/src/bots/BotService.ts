@@ -788,7 +788,26 @@ const make = Effect.gen(function* () {
   ) {
     const text = botReplyExcerpt(message.text, BOT_LAST_REPLY_MAX_LENGTH);
     if (text === null || lastReplies.get(botId)?.text === text) return;
-    lastReplies.set(botId, { text, at: DateTime.formatIso(message.updatedAt) });
+    // The run's opening message tells a reply to the pet from one to a typed chat or a wake.
+    const opening =
+      message.runId === null
+        ? undefined
+        : yield* threads
+            .getThreadRecords(message.threadId, ["messages"], {
+              messageRoles: ["user"],
+              messageRunIds: [message.runId],
+            })
+            .pipe(
+              Effect.map((records) => records.messages[0]),
+              Effect.orElseSucceed(() => undefined),
+            );
+    const answers =
+      opening === undefined || opening.createdBy !== "user"
+        ? ("self" as const)
+        : opening.context?.source === "desktop-pet"
+          ? ("pet" as const)
+          : ("chat" as const);
+    lastReplies.set(botId, { text, at: DateTime.formatIso(message.updatedAt), answers });
     yield* PubSub.publish(liveChanges, undefined);
   });
 

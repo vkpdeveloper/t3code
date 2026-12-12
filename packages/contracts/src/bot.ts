@@ -229,7 +229,18 @@ export const Bot = Schema.Struct({
    * The start of its latest finished message in its own chat, as plain text, for notifications
    * and the pet's speech. Absent until it replies after the server starts.
    */
-  lastReply: Schema.optional(Schema.Struct({ text: Schema.String, at: IsoDateTime })),
+  lastReply: Schema.optional(
+    Schema.Struct({
+      text: Schema.String,
+      at: IsoDateTime,
+      /**
+       * What the reply answers: something the user said or showed through the desktop pet, a
+       * message they typed in a chat, or nothing (the bot spoke up on its own, such as a routine
+       * or a glance). Absent from servers older than it.
+       */
+      answers: Schema.optional(Schema.Literals(["pet", "chat", "self"])),
+    }),
+  ),
   /** Present while the user has it watching their screen, from its desktop pet. */
   screenWatch: Schema.optional(Schema.Struct({ since: IsoDateTime })),
 });

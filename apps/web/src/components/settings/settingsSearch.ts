@@ -27,6 +27,7 @@ export type SettingsPath =
   | "/settings/diffs"
   | "/settings/keybindings"
   | "/settings/snap-shot"
+  | "/settings/pet"
   | "/settings/providers"
   | "/settings/tools"
   | "/settings/threads"
@@ -109,6 +110,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
+  "/settings/pet": msg("Desktop pet"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
@@ -153,6 +155,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/keybindings",
       "/settings/voice",
       "/settings/snap-shot",
+      "/settings/pet",
     ],
   },
   {
@@ -567,16 +570,23 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta bot agent pet persona memory routine sidebar")],
   },
   {
+    id: "pet-permissions",
+    title: msg("Desktop pet permissions"),
+    to: "/settings/pet",
+    searchTerms: [msg("pet screen recording accessibility microphone permission allow watch look")],
+    desktopOnly: true,
+  },
+  {
     id: "desktop-pet",
     title: msg("Show a pet on the desktop"),
-    to: "/settings/labs",
+    to: "/settings/pet",
     searchTerms: [msg("bot pet desktop overlay float always on top voice talk")],
     desktopOnly: true,
   },
   {
     id: "desktop-pet-bot",
     title: msg("Desktop pet"),
-    to: "/settings/labs",
+    to: "/settings/pet",
     targetId: "desktop-pet",
     searchTerms: [msg("bot pet desktop switch which bot")],
     desktopOnly: true,
@@ -584,7 +594,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "pets-speak-replies",
     title: msg("Pets speak replies"),
-    to: "/settings/labs",
+    to: "/settings/pet",
     targetId: "desktop-pet",
     searchTerms: [msg("bot pet desktop read aloud voice speech answer")],
     desktopOnly: true,
@@ -592,7 +602,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "desktop-pet-brief",
     title: msg("Morning brief"),
-    to: "/settings/labs",
+    to: "/settings/pet",
     targetId: "desktop-pet",
     searchTerms: [msg("bot pet desktop morning brief night summary handover time")],
     desktopOnly: true,
@@ -600,7 +610,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "pets-speak-brief",
     title: msg("Read the brief aloud"),
-    to: "/settings/labs",
+    to: "/settings/pet",
     targetId: "desktop-pet",
     searchTerms: [msg("bot pet desktop morning brief read aloud voice speech")],
     desktopOnly: true,
@@ -1689,6 +1699,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/chat": null,
   "/settings/diffs": null,
   "/settings/snap-shot": null,
+  "/settings/pet": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,

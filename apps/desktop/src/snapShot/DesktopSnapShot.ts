@@ -192,6 +192,8 @@ export interface DesktopSnapShotPeekOptions {
   readonly maxSize: Electron.Size;
   /** Reads the window's text through accessibility too, which takes longer. */
   readonly withText: boolean;
+  /** Looks at T3 Code's own windows too, as when the user asks while in the app. */
+  readonly ownWindows: boolean;
 }
 
 export interface DesktopSnapShotPeek {
@@ -1048,7 +1050,7 @@ export const make = Effect.gen(function* () {
   /**
    * A quiet look at the window the user is in, for the desktop pet: no flash, no animation, no
    * pending snapshot. Null where a window cannot be captured quietly (Linux asks every time), when
-   * no window is active, or when it is one of T3 Code's own.
+   * no window is active, or when it is one of T3 Code's own and `ownWindows` is off.
    */
   const peek = Effect.fn("desktop.snapShot.peek")(function* (options: DesktopSnapShotPeekOptions) {
     const platform = environment.platform;
@@ -1061,7 +1063,8 @@ export const make = Effect.gen(function* () {
     return yield* Effect.tryPromise({
       try: async (): Promise<DesktopSnapShotPeek | null> => {
         const active = await activeWindow(platform);
-        if (active === undefined || active.owner.processId === process.pid) return null;
+        if (active === undefined) return null;
+        if (!options.ownWindows && active.owner.processId === process.pid) return null;
         const { source, png } =
           platform === "darwin"
             ? await captureMacWindowSnapshot(active, imageTempPath, options.maxSize)

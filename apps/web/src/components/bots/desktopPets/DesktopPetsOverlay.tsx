@@ -63,6 +63,11 @@ const BUBBLE_GAP = 6;
 const mirrored = (facingRight: boolean) => facingRight && "-scale-x-100";
 
 const reducedMotionQuery = () => window.matchMedia("(prefers-reduced-motion: reduce)");
+// A zoom change resizes the page's viewport, so a resize is when to read it again.
+function subscribeResize(listener: () => void) {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+}
 function subscribeReducedMotion(listener: () => void) {
   const query = reducedMotionQuery();
   query.addEventListener("change", listener);
@@ -139,6 +144,9 @@ function DesktopPet({
   const pet = snapshot.pet!;
   const size = layout.size;
   const text = Math.min(Math.max(size / 96, 1), 1.3);
+  // The app's zoom reaches this page too; the pet draws at the inverse so its numbers are the
+  // desktop's pixels, and what it measures is scaled back before the desktop hears it.
+  const zoom = useSyncExternalStore(subscribeResize, () => bridge.zoomFactor());
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     () => reducedMotionQuery().matches,
@@ -455,7 +463,7 @@ function DesktopPet({
     const room =
       box === undefined
         ? { width: 0, height: 0 }
-        : { width: Math.ceil(box.width) + 16, height: Math.ceil(box.height) + 8 };
+        : { width: Math.ceil(box.width * zoom) + 16, height: Math.ceil(box.height * zoom) + 8 };
     const serialized = `${room.width}x${room.height}`;
     if (serialized === sentRoom.current) return;
     sentRoom.current = serialized;
@@ -470,7 +478,12 @@ function DesktopPet({
     const rects: Array<DesktopPetOverlayRect> = [];
     for (const element of root.current?.querySelectorAll("[data-pet-hit]") ?? []) {
       const box = element.getBoundingClientRect();
-      rects.push({ x: box.x, y: box.y, width: box.width, height: box.height });
+      rects.push({
+        x: box.x * zoom,
+        y: box.y * zoom,
+        width: box.width * zoom,
+        height: box.height * zoom,
+      });
     }
     const serialized = JSON.stringify(rects);
     if (serialized === sentRects.current) return;
@@ -499,14 +512,15 @@ function DesktopPet({
     [],
   );
 
-  // A click looks at the user's window, a double click starts or stops watching, and holding
-  // the pet down talks to it. A first click on a dozing pet only wakes it.
+  // With screen access, a click looks at the user's window and a double click starts or stops
+  // watching; without it, a click talks and a double click opens the chat. Holding the pet always
+  // talks, and a first click on a dozing pet only wakes it.
   const onClick = () => {
     if (clickTimer.current !== null) {
       window.clearTimeout(clickTimer.current);
       clickTimer.current = null;
       setAsleep(false);
-      bridge.act({ kind: "watch" });
+      bridge.act(layout.canSee ? { kind: "watch" } : { kind: "open", key: pet.key });
       return;
     }
     clickTimer.current = window.setTimeout(() => {
@@ -518,15 +532,19 @@ function DesktopPet({
       } else if (listening) {
         bridge.act({ kind: "voice" });
       } else if (unread !== null) {
-        // A reply that folded away plays again first; the next click looks.
+        // A reply that folded away plays again first; the next click looks or listens.
         setShowing({ bubble: unread, tier: bubbleTier(unread.text) });
         setUnread(null);
       } else {
         if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
         setShowing(null);
         setErrorShown(null);
-        setLooking(true);
-        bridge.act({ kind: "look" });
+        if (layout.canSee) {
+          setLooking(true);
+          bridge.act({ kind: "look" });
+        } else {
+          bridge.act({ kind: "voice" });
+        }
       }
     }, DOUBLE_CLICK_MS);
   };
@@ -658,7 +676,7 @@ function DesktopPet({
     <div
       ref={root}
       className="pointer-events-none fixed inset-0 overflow-hidden"
-      style={{ fontSize: Math.round(12 * text) }}
+      style={{ fontSize: Math.round(12 * text), zoom: 1 / zoom }}
     >
       <div className="absolute" style={frameStyle}>
         {travel === null ? null : (

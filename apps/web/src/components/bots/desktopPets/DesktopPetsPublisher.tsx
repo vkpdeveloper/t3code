@@ -15,7 +15,7 @@ import {
   type ScopedThreadRef,
   type UploadChatAttachment,
 } from "@t3tools/contracts";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { msg, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -145,8 +145,6 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     reportFailure: false,
   });
   const watchThread = useAtomCommand(serverEnvironment.watchBotThread, { reportFailure: false });
-  // The open thread, for a pet dropped on the chat rather than on a row in the sidebar.
-  const openParams = useParams({ strict: false });
   const [handedOver, setHandedOver] = useState<{
     readonly id: string;
     readonly text: string;
@@ -300,7 +298,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     });
   };
 
-  /** The thread under a dropped pet: a sidebar row there, or else the open chat. */
+  /** The thread row under a dropped pet, if it landed on one in the sidebar. */
   const threadAtPoint = (drop: {
     readonly x: number;
     readonly y: number;
@@ -311,13 +309,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       .elementFromPoint(drop.x * scale, drop.y * scale)
       ?.closest("[data-thread-item]")
       ?.getAttribute("data-thread-item");
-    if (row != null) return parseScopedThreadKey(row);
-    const { environmentId, threadId } = openParams as {
-      readonly environmentId?: string;
-      readonly threadId?: string;
-    };
-    if (environmentId === undefined || threadId === undefined) return null;
-    return parseScopedThreadKey(`${environmentId}:${threadId}`);
+    return row == null ? null : parseScopedThreadKey(row);
   };
 
   /** A thread the pet was dropped on goes to its bot to watch, and the pet says so. */
@@ -683,6 +675,9 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
         return;
       case "look":
         return;
+      case "open-settings":
+        void navigate({ to: "/settings/pet" });
+        return;
       case "drop": {
         const target = threadAtPoint(action);
         if (target === null) return;
@@ -797,9 +792,11 @@ function BotReport({
     forSession,
     lastActiveAtMs: Date.parse(shell?.updatedAt ?? entry.bot.updatedAt),
     latestRunId: shell?.latestRun?.runId ?? null,
-    // A reply still being written is not a line yet, so the pet is not resent every token.
+    // A reply still being written is not a line yet, so the pet is not resent every token. A
+    // reply to something typed in a chat stays in that chat; the pet says what it was asked
+    // through the pet, and what the bot brings up on its own.
     line:
-      lastReply === undefined || status === "talking"
+      lastReply === undefined || status === "talking" || lastReply.answers === "chat"
         ? null
         : { id: lastReply.at, text: lastReply.text },
   };

@@ -1,23 +1,123 @@
 import { useAtomValue } from "@effect/atom-react";
 import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-runtime/bots";
 import type { BotMorningBrief } from "@t3tools/contracts";
+import type { DesktopPetPermission } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
+import { MicIcon, MonitorIcon, TextCursorInputIcon } from "lucide-react";
 import { useState } from "react";
 
+import { isElectron } from "~/env";
 import { type EnvironmentBot, useEnvironmentBots } from "../../state/bots";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { toastBotFailure } from "../bots/botFailureToast";
+import { PermissionChecklist, type PermissionItem } from "../permissions/PermissionChecklist";
+import { usePermissionStatus } from "../permissions/usePermissionStatus";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
-import { SettingsRow } from "./settingsLayout";
+import {
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+  SettingsUnavailableGroup,
+} from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
+/** Settings, Desktop pet: the pet itself, and what it may do on this computer. */
+export function DesktopPetSettingsPage() {
+  const gt = useGT();
+  return (
+    <SettingsPageContainer>
+      <SettingsSection id="desktop-pet-section" title={gt`Desktop pet`}>
+        <SettingsUnavailableGroup
+          message={isElectron ? undefined : gt`The desktop pet lives in the T3 Code desktop app.`}
+        >
+          {isElectron ? <DesktopPetRow /> : null}
+        </SettingsUnavailableGroup>
+      </SettingsSection>
+      {window.desktopBridge?.getPetPermissions === undefined ? null : <PetPermissionsSection />}
+    </SettingsPageContainer>
+  );
+}
+
+const NO_PERMISSIONS = {
+  supported: true,
+  "screen-recording": false,
+  accessibility: false,
+  microphone: false,
+};
+
+/** Each permission the pet uses, its status checked live, with Allow for what is missing. */
+function PetPermissionsSection() {
+  const gt = useGT();
+  const bridge = window.desktopBridge;
+  const permissions = usePermissionStatus(async () => {
+    const current = await bridge!.getPetPermissions!();
+    return {
+      supported: current.screenSupported,
+      "screen-recording": current.screenRecording,
+      accessibility: current.accessibility,
+      microphone: current.microphone,
+    };
+  }, NO_PERMISSIONS);
+  const allow = (permission: DesktopPetPermission) => () =>
+    void bridge?.requestPetPermission?.(permission);
+  const icon = "size-4 shrink-0 text-muted-foreground";
+  const items: Array<PermissionItem> = [
+    ...(permissions.status.supported
+      ? [
+          {
+            id: "screen-recording",
+            icon: <MonitorIcon className={icon} aria-hidden />,
+            title: gt`Screen recording`,
+            description: gt`Lets your pet look at the window you're in when you click it, and keep watching it when you ask.`,
+            granted: permissions.status["screen-recording"],
+            onAllow: allow("screen-recording"),
+          },
+          {
+            id: "accessibility",
+            icon: <TextCursorInputIcon className={icon} aria-hidden />,
+            title: gt`Accessibility`,
+            description: gt`Lets it read the text in that window, so it understands what you're looking at.`,
+            granted: permissions.status.accessibility,
+            onAllow: allow("accessibility"),
+          },
+        ]
+      : []),
+    {
+      id: "microphone",
+      icon: <MicIcon className={icon} aria-hidden />,
+      title: gt`Microphone`,
+      description: gt`Lets you talk to it by holding it down.`,
+      granted: permissions.status.microphone,
+      onAllow: allow("microphone"),
+    },
+  ];
+  return (
+    <SettingsSection
+      id="pet-permissions"
+      title={gt`Permissions`}
+      description={
+        permissions.status.supported
+          ? gt`Your pet only looks at your screen when you click it or ask it to watch. Your system may ask you to reopen T3 Code after you allow screen recording.`
+          : gt`Your pet can't look at your screen on Linux yet.`
+      }
+    >
+      <div className="px-3 py-3 sm:px-4">
+        <PermissionChecklist permissions={items} />
+        {permissions.error === null ? null : (
+          <p className="mt-2 text-xs text-muted-foreground">{permissions.error}</p>
+        )}
+      </div>
+    </SettingsSection>
+  );
+}
+
 /** The one bot pet on the desktop: on or off, which bot, and whether it reads replies aloud. */
-export function DesktopPetRow() {
+function DesktopPetRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -43,7 +143,7 @@ export function DesktopPetRow() {
     <SettingsRow
       {...searchableSetting("desktop-pet")}
       devicePreference
-      description={gt`One bot's pet stays on your desktop. Click it to talk, double-click to open its chat, right-click to switch, resize or hide it.`}
+      description={gt`One bot's pet stays on your desktop, wherever you drag it. Hold it to talk and right-click for more. With screen access, a click has it look at your screen and a double click has it watch.`}
       control={
         <Switch
           checked={settings.desktopPetsEnabled}
