@@ -19,6 +19,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -302,6 +303,8 @@ function ReactionBar(props: {
 }) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  // The overlay spans the whole window, keyboard included, so it keeps clear of an open keyboard.
+  const keyboard = useKeyboardState((state) => (state.isVisible ? state.height : 0));
   const [overlay, setOverlay] = useState<LayoutRectangle | null>(null);
   const overlayRef = useRef<ViewInstance>(null);
   const [bar, setBar] = useState<Size | null>(null);
@@ -316,7 +319,7 @@ function ReactionBar(props: {
     const top = props.anchor.y - overlay.y;
     const bottom = top + props.anchor.height;
     const minTop = insets.top + SCREEN_MARGIN;
-    const maxBottom = overlay.height - insets.bottom - SCREEN_MARGIN;
+    const maxBottom = overlay.height - Math.max(insets.bottom, keyboard) - SCREEN_MARGIN;
     const left = (width: number) =>
       Math.max(
         SCREEN_MARGIN,

@@ -171,16 +171,30 @@ function BotReplyTapbackFor({
   const label = useReactionLabel(entry);
   const { pills, chosen, canReact, pick } = useReactToBotMessage(entry, threadRef, messageId);
   if (pills.length === 0) return null;
+  // Without leave to react, the badge still names who reacted on hover, but opens nothing.
+  if (!canReact) {
+    return (
+      <SharedTooltipTrigger
+        render={
+          <span
+            role="img"
+            aria-label={label(pills)}
+            data-bubble-tapback=""
+            className={cn(TAPBACK, "start-3")}
+          />
+        }
+        label={label(pills)}
+      >
+        <TapbackEmoji pills={pills} />
+      </SharedTooltipTrigger>
+    );
+  }
   const badge = (
     <button
       type="button"
-      disabled={!canReact}
       aria-label={label(pills)}
       data-bubble-tapback=""
-      className={cn(
-        TAPBACK,
-        "start-3 transition-transform hover:scale-105 disabled:cursor-default",
-      )}
+      className={cn(TAPBACK, "start-3 transition-transform hover:scale-105")}
     />
   );
   return (
