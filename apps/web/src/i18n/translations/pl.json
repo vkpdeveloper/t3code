@@ -10507,6 +10507,7 @@
   "58962c323331b73c": "Oznaczony w sesji",
   "6477f3f1392e7dce": "Twoja reakcja",
   "755b77e32d4a084e": "Poranne podsumowanie",
+  "762b0941c610756b": "Spojrzał na twój ekran",
   "f60414ca5dac99b1": "Trwa",
   "4ddd79c492f3872a": "Odpowiedział",
   "add6664d3c00a549": "Odpowiedział botowi",
@@ -25118,8 +25119,9 @@
   "819c3ca502415a0b": "Lokalne środowisko jest wyłączone.",
   "79183ccad52902e4": "Wejście terminala",
   "44d5235a44eca3e1": "Historia przewijania terminala",
-  "ab106ca96a92fb69": "Słucham. Kliknij mnie, aby wysłać.",
+  "61516c72933ca8ca": "Słucham. Puść, aby wysłać.",
   "9065cba039773fb9": "Zapisuję…",
+  "7784f289f7b1858f": "Obserwuje twój ekran",
   "ffcfc3d5389fdadb": "Otwórz czat",
   "191733cdbbea0571": "Więcej",
   "bd3386b20bcef1b8": [
@@ -25129,8 +25131,12 @@
       "v": "v"
     }
   ],
-  "abd889d6ce9f4a2a": "Nie dosłyszałem. Kliknij mnie i spróbuj ponownie.",
+  "b47b09fb789997d3": "Nie zrozumiałem. Przytrzymaj mnie i spróbuj ponownie.",
   "cf6bac88ad59b1af": "Nie udało się wysłać wiadomości.",
+  "7a6797d370da27c2": ["Spójrz na mój ekran (", ["where"], "). Co widzisz i czy możesz pomóc?"],
+  "0f0a9fa73572669e": "Będę to obserwować.",
+  "86f4423df5730842": ["Będę obserwować ", ["title"], "."],
+  "75e4c0155b4217b4": "Nie mogłem tego przejąć.",
   "5a999baed53cbac8": "Najpierw skonfiguruj wprowadzanie głosowe w Ustawieniach.",
   "de2cfa0217223364": ["Wołam ", ["name"]],
   "2119bb5ac31d4d68": ["Wołam ", ["name"], " na ", ["machine"]],

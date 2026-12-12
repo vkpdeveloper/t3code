@@ -210,8 +210,12 @@ object AgentNotifications {
       )
       val visibleThread = threadOnScreen
       val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
+      // With the app open, its own card announces a bot's news; a system alert would repeat it.
+      val botCardShown = resumed && data["alert_group"]?.takeIf { it.isNotBlank() }
+        ?.let { Bots.forGroup(context, it) ?: Bots.forPath(context, data["alert_path"]) } != null
       val current = advanceThreadAlert(prefs, data)
-      val channel = if (!onScreen && current) postAlert(context, scheme, data, alertId) else null
+      val channel =
+        if (!onScreen && !botCardShown && current) postAlert(context, scheme, data, alertId) else null
       prefs.edit().remove("seenAlerts").putString(
         "seenAlertsOrdered",
         (seen.takeLast(63) + alertId).joinToString("\n")

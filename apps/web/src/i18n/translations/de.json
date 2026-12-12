@@ -9630,6 +9630,7 @@
   "58962c323331b73c": "In einer Sitzung markiert",
   "6477f3f1392e7dce": "Deine Reaktion",
   "755b77e32d4a084e": "Morgenbericht",
+  "762b0941c610756b": "Hat deinen Bildschirm angesehen",
   "f60414ca5dac99b1": "Läuft",
   "4ddd79c492f3872a": "Geantwortet",
   "add6664d3c00a549": "Bot geantwortet",
@@ -23548,8 +23549,9 @@
   "819c3ca502415a0b": "Die lokale Umgebung ist deaktiviert.",
   "79183ccad52902e4": "Terminal-Eingabe",
   "44d5235a44eca3e1": "Terminal-Verlauf",
-  "ab106ca96a92fb69": "Ich höre zu. Klicke mich zum Senden an.",
+  "61516c72933ca8ca": "Ich höre zu. Loslassen zum Senden.",
   "9065cba039773fb9": "Ich schreibe das auf…",
+  "7784f289f7b1858f": "Beobachtet deinen Bildschirm",
   "ffcfc3d5389fdadb": "Chat öffnen",
   "191733cdbbea0571": "Mehr",
   "bd3386b20bcef1b8": [
@@ -23559,8 +23561,16 @@
     },
     " weitere"
   ],
-  "abd889d6ce9f4a2a": "Das habe ich nicht verstanden. Klicke mich an und versuche es noch einmal.",
+  "b47b09fb789997d3": "Das habe ich nicht verstanden. Halte mich gedrückt und versuch es noch mal.",
   "cf6bac88ad59b1af": "Deine Nachricht konnte nicht gesendet werden.",
+  "7a6797d370da27c2": [
+    "Sieh dir meinen Bildschirm an (",
+    ["where"],
+    "). Was siehst du, und kannst du helfen?"
+  ],
+  "0f0a9fa73572669e": "Ich behalte das im Auge.",
+  "86f4423df5730842": ["Ich behalte ", ["title"], " im Auge."],
+  "75e4c0155b4217b4": "Das konnte ich nicht übernehmen.",
   "5a999baed53cbac8": "Richte zuerst die Spracheingabe in den Einstellungen ein.",
   "de2cfa0217223364": ["Rufe ", ["name"], " an"],
   "2119bb5ac31d4d68": ["Rufe ", ["name"], " auf ", ["machine"], " an"],
