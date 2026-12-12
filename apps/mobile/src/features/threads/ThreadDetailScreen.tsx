@@ -603,7 +603,7 @@ function ThreadDetailBody(
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
   });
-  const [botShowWork, setBotShowWork] = useBotShowWork(bot);
+  const [botShowWork] = useBotShowWork(bot);
   const openBotPage = useOpenBotPage();
   // A bot's thread reads as a chat unless the user asked to see its work.
   const botChat =
@@ -613,7 +613,6 @@ function ThreadDetailBody(
           environmentId: bot.environmentId,
           botId: bot.bot.id,
           petId: bot.bot.pet,
-          onShowWork: () => setBotShowWork(true),
           onShowSessions: () => openBotPage("BotSessions", bot),
         };
   const childThreadInputs = useChildThreadInputs(

@@ -43,8 +43,6 @@ export interface BotChatTimelineOptions {
   readonly okCards: ReadonlyArray<BotOkCard>;
   /** Where the sessions it started or watches sit among its messages. */
   readonly sessions: ReadonlyArray<BotSessionStart>;
-  /** Opens the full timeline, for the work the chat leaves out. */
-  readonly onShowWork: () => void;
 }
 
 type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards" | "sessions">;
@@ -207,7 +205,6 @@ export function useBotChatActivityLabel(
 /** One line while the bot works: its pet in motion and a word for what it does. */
 function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
   const bot = use(BotChatCtx)!;
-  const gt = useGT();
   const pet = useBotPet(bot.environmentId, bot.petId);
   const label = useBotChatActivityLabel(bot.environmentId, activity);
   const reaction = useBotReaction(bot.environmentId, bot.botId);
@@ -220,16 +217,15 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
         : "working");
   return (
     <div className="pb-3">
-      <button
-        type="button"
-        onClick={bot.onShowWork}
-        aria-label={gt`${{ label }}. Show work`}
-        className="t3-bot-pill-in flex h-8 items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      <div
+        role="status"
+        aria-label={label}
+        className="t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm"
         data-bot-chat-status=""
       >
         <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
         <BotChatWords text={label} />
-      </button>
+      </div>
     </div>
   );
 }

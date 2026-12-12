@@ -106,6 +106,8 @@ const FLASH_ANIMATION_DURATION_MS = 180;
 const FLASH_STATIC_DURATION_MS = 60;
 const FLASH_FRAME_INTERVAL_MS = 16;
 const FLASH_PEAK_OPACITY = 0.08;
+// A see-through window still shows in a grab taken before the compositor draws the next frames.
+const PEEK_HIDE_SETTLE_MS = 100;
 const MAC_SCREEN_CAPTURE_SETTINGS_URL = MAC_PERMISSION_SETTINGS_URLS["screen-recording"];
 const MAC_SCREEN_CAPTURE_PERMISSION_MESSAGE =
   "Allow Screen Recording in System Settings, then restart T3 Code.";
@@ -192,19 +194,31 @@ export interface DesktopSnapShotPeekOptions {
   readonly maxSize: Electron.Size;
   /** Reads the window's text through accessibility too, which takes longer. */
   readonly withText: boolean;
-  /** Looks at T3 Code's own windows too, as when the user asks while in the app. */
-  readonly ownWindows: boolean;
 }
 
-export interface DesktopSnapShotPeek {
-  readonly png: Buffer;
-  readonly appName: string;
-  readonly windowTitle: string;
-  readonly accessibleText: string | undefined;
+export interface DesktopSnapShotPeek extends DesktopSnapShotScreenPeek {
   /** Changes when the user moves to another window. */
   readonly windowKey: string;
   readonly bounds: Electron.Rectangle;
 }
+
+export interface DesktopSnapShotScreenPeekOptions {
+  /** The `Electron.Display` to capture. */
+  readonly displayId: number;
+  readonly maxSize: Electron.Size;
+  /** Turned see-through just while the screen is grabbed, so it stays out of the picture. */
+  readonly hide: Electron.BrowserWindow | null;
+}
+
+export interface DesktopSnapShotScreenPeek {
+  readonly png: Buffer;
+  /** The app and window the user is in; empty when no window could be found. */
+  readonly appName: string;
+  readonly windowTitle: string;
+  readonly accessibleText: string | undefined;
+}
+
+const NO_WINDOW_CONTEXT = { appName: "", windowTitle: "", accessibleText: undefined };
 
 export class DesktopSnapShot extends Context.Service<
   DesktopSnapShot,
@@ -232,6 +246,10 @@ export class DesktopSnapShot extends Context.Service<
     readonly peek: (
       options: DesktopSnapShotPeekOptions,
     ) => Effect.Effect<DesktopSnapShotPeek | null, DesktopSnapShotError>;
+    /** A quiet look at a whole display for the desktop pet; see `peekScreen` in `make`. */
+    readonly peekScreen: (
+      options: DesktopSnapShotScreenPeekOptions,
+    ) => Effect.Effect<DesktopSnapShotScreenPeek, DesktopSnapShotError>;
     readonly listPending: Effect.Effect<
       ReadonlyArray<DesktopPendingSnapShot>,
       DesktopSnapShotError
@@ -1050,7 +1068,7 @@ export const make = Effect.gen(function* () {
   /**
    * A quiet look at the window the user is in, for the desktop pet: no flash, no animation, no
    * pending snapshot. Null where a window cannot be captured quietly (Linux asks every time), when
-   * no window is active, or when it is one of T3 Code's own and `ownWindows` is off.
+   * no window is active, or when it is one of T3 Code's own.
    */
   const peek = Effect.fn("desktop.snapShot.peek")(function* (options: DesktopSnapShotPeekOptions) {
     const platform = environment.platform;
@@ -1063,8 +1081,7 @@ export const make = Effect.gen(function* () {
     return yield* Effect.tryPromise({
       try: async (): Promise<DesktopSnapShotPeek | null> => {
         const active = await activeWindow(platform);
-        if (active === undefined) return null;
-        if (!options.ownWindows && active.owner.processId === process.pid) return null;
+        if (active === undefined || active.owner.processId === process.pid) return null;
         const { source, png } =
           platform === "darwin"
             ? await captureMacWindowSnapshot(active, imageTempPath, options.maxSize)
@@ -1088,6 +1105,67 @@ export const make = Effect.gen(function* () {
       },
       catch: (cause) => captureFailure(cause, id),
     }).pipe(Effect.ensuring(fileSystem.remove(imageTempPath, { force: true }).pipe(Effect.ignore)));
+  });
+
+  /**
+   * A quiet picture of a whole display for the desktop pet, so it works whatever app or Space the
+   * user is in, with the window they are in as context when one can be found. Only the grab fails.
+   */
+  const peekScreen = Effect.fn("desktop.snapShot.peekScreen")(function* (
+    options: DesktopSnapShotScreenPeekOptions,
+  ) {
+    const platform = environment.platform;
+    const hidden = options.hide;
+    const setHiddenOpacity = (opacity: number) =>
+      Effect.sync(() => {
+        if (hidden !== null && !hidden.isDestroyed()) hidden.setOpacity(opacity);
+      });
+    const grab = setHiddenOpacity(0).pipe(
+      Effect.andThen(Effect.sleep(PEEK_HIDE_SETTLE_MS)),
+      Effect.andThen(
+        Effect.tryPromise({
+          try: async () => {
+            const sources = await Electron.desktopCapturer.getSources({
+              types: ["screen"],
+              thumbnailSize: options.maxSize,
+            });
+            // `display_id` can be empty on some systems; any screen beats no look.
+            const source =
+              sources.find((candidate) => candidate.display_id === String(options.displayId)) ??
+              sources[0];
+            if (source === undefined || source.thumbnail.isEmpty()) {
+              throw new Error("No screen picture was returned.");
+            }
+            return source.thumbnail.toPNG();
+          },
+          catch: (cause) => captureFailure(cause),
+        }),
+      ),
+      Effect.ensuring(setHiddenOpacity(1)),
+    );
+    const context = Effect.tryPromise({
+      try: async () => {
+        const active = await activeWindow(platform);
+        if (active === undefined) return NO_WINDOW_CONTEXT;
+        const read = await accessibilityProcessPool.read({
+          active,
+          platform,
+          sourceTitle: active.title.trim() || active.owner.name.trim() || "Window",
+          imageSize: {
+            width: Math.max(1, Math.round(active.bounds.width)),
+            height: Math.max(1, Math.round(active.bounds.height)),
+          },
+        }).result;
+        return {
+          appName: snapShotAppName(active, undefined, ""),
+          windowTitle: active.title.trim(),
+          accessibleText: read?.accessibleText,
+        };
+      },
+      catch: (cause) => captureFailure(cause),
+    }).pipe(Effect.orElseSucceed(() => NO_WINDOW_CONTEXT));
+    const [png, seen] = yield* Effect.all([grab, context], { concurrency: "unbounded" });
+    return { png, ...seen };
   });
 
   const capture = Effect.gen(function* () {
@@ -1798,6 +1876,7 @@ export const make = Effect.gen(function* () {
     setShortcutSuppressed,
     capture: startupReady.whenOpen(capture),
     peek,
+    peekScreen,
     listPending: fileSystem.readDirectory(captureDirectory).pipe(
       Effect.catchTags({
         PlatformError: (cause) =>

@@ -1252,7 +1252,7 @@ export type DesktopPetOverlayAction =
   | { readonly kind: "dismiss-call" }
   | { readonly kind: "brief-seen" }
   | { readonly kind: "hide" }
-  /** From the pet: look at the user's window now. */
+  /** From the pet: look at the user's screen now. */
   | { readonly kind: "look" }
   /** From the pet: start or stop watching the user's screen. */
   | { readonly kind: "watch" }
@@ -1269,13 +1269,14 @@ export type DesktopPetOverlayAction =
       readonly width: number;
     };
 
-/** A picture of the window the user is in, taken for their desktop pet's bot. */
+/** A picture taken for the desktop pet's bot: the screen on a click, the window while watching. */
 export interface DesktopPetScreenCapture {
   /** `click`: the user asked the pet to look. `change`: the watched window changed. */
   readonly trigger: "click" | "change";
   readonly dataUrl: string;
   readonly mimeType: "image/jpeg";
   readonly sizeBytes: number;
+  /** The app the user is in; empty when a look at the screen found no window. */
   readonly appName: string;
   readonly windowTitle: string;
   /** The window's text, read through accessibility where the system allows it. */

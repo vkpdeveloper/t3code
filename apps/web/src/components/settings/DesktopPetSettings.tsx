@@ -73,7 +73,7 @@ function PetPermissionsSection() {
             id: "screen-recording",
             icon: <MonitorIcon className={icon} aria-hidden />,
             title: gt`Screen recording`,
-            description: gt`Lets your pet look at the window you're in when you click it, and keep watching it when you ask.`,
+            description: gt`Lets your pet look at your screen when you click it, and watch the window you're in when you ask.`,
             granted: permissions.status["screen-recording"],
             onAllow: allow("screen-recording"),
           },
