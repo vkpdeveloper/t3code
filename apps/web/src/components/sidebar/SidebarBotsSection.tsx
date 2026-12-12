@@ -1,14 +1,22 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { type EnvironmentBot, openBotDialog, useEnvironmentBots } from "../../state/bots";
+import {
+  type BotSessionState,
+  type EnvironmentBot,
+  openBotDialog,
+  useBotSessionStates,
+  useEnvironmentBots,
+} from "../../state/bots";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { useBotEnvironments } from "../bots/BotDialogs";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
+import { BotSessionStatusIcon, useBotSessionPhrase } from "../bots/BotSessionPill";
 import { BotPetJobMark } from "../bots/pets/PetJobStatus";
 import { useBotPresence } from "../bots/useBotPresence";
 import { useStartBotMaker } from "../bots/useStartBotMaker";
@@ -131,40 +139,137 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
   const { pet, state, reacting, unreadCount, celebrating } = useBotPresence(entry, { hovered });
   const open = useOpenBot(entry);
   const active = useIsOpen(entry);
+  const sessions = useBotSessionStates(entry);
+  const threadsKey = `sidebar-bot-threads:${entry.environmentId}:${entry.bot.id}`;
+  const threadsShown = useUiStateStore((ui) => ui.projectExpandedById[threadsKey] ?? false);
+  const setProjectExpanded = useUiStateStore((ui) => ui.setProjectExpanded);
   return (
     <li>
-      <button
-        type="button"
-        onClick={open}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          onClick={open}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          aria-current={active ? "page" : undefined}
+          aria-label={
+            unreadCount > 0
+              ? gt`${{ name: entry.bot.name }}, ${{ count: unreadCount }} new`
+              : entry.bot.name
+          }
+          // Matches the thread rows' hover, open and focus treatment.
+          className={cn(
+            "flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            active
+              ? "bg-sidebar-row-active light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+              : "hover:bg-sidebar-row-hover",
+          )}
+        >
+          <BotPetAvatar
+            pet={pet}
+            state={state}
+            size={32}
+            animate={hovered || reacting}
+            confetti={celebrating}
+          />
+          <span className="min-w-0 flex-1 truncate">
+            <Var>{entry.bot.name}</Var>
+          </span>
+          <BotPetJobMark environmentId={entry.environmentId} petId={entry.bot.pet} />
+          <UnreadBadge count={unreadCount} />
+        </button>
+        {sessions.length === 0 ? null : (
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-expanded={threadsShown}
+            aria-label={
+              threadsShown
+                ? gt`Hide ${{ name: entry.bot.name }}'s threads`
+                : gt`Show ${{ name: entry.bot.name }}'s threads`
+            }
+            onClick={() => setProjectExpanded(threadsKey, !threadsShown)}
+          >
+            <ChevronRightIcon
+              className={cn("size-3.5 transition-transform", threadsShown && "rotate-90")}
+            />
+          </Button>
+        )}
+      </div>
+      {threadsShown && sessions.length > 0 ? (
+        <BotThreadList entry={entry} states={sessions} />
+      ) : null}
+    </li>
+  );
+}
+
+const SIDEBAR_THREADS_SHOWN = 8;
+
+/** The threads a bot started or watches, newest first, each with what it does now. */
+function BotThreadList({
+  entry,
+  states,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly states: ReadonlyArray<BotSessionState>;
+}) {
+  const hidden = states.length - SIDEBAR_THREADS_SHOWN;
+  return (
+    <ul className="ms-6 flex flex-col gap-px border-s border-sidebar-border ps-1.5 pb-1">
+      {states.slice(0, SIDEBAR_THREADS_SHOWN).map((state) => (
+        <BotThreadRow key={`${state.ref.environmentId}:${state.ref.threadId}`} state={state} />
+      ))}
+      {hidden > 0 ? (
+        <li>
+          <button
+            type="button"
+            className="flex h-7 w-full items-center rounded-md px-2 text-left text-muted-foreground text-xs hover:bg-sidebar-row-hover hover:text-foreground"
+            onClick={() =>
+              useRightPanelStore
+                .getState()
+                .openBotSection(
+                  { environmentId: entry.environmentId, threadId: entry.bot.threadId },
+                  "sessions",
+                )
+            }
+          >
+            <T>
+              <Var>{hidden}</Var> more
+            </T>
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+function BotThreadRow({ state }: { readonly state: BotSessionState }) {
+  const params = useParams({ strict: false });
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const phrase = useBotSessionPhrase(state);
+  const active =
+    params.environmentId === state.ref.environmentId && params.threadId === state.ref.threadId;
+  return (
+    <li>
+      <Link
+        to="/$environmentId/$threadId"
+        params={buildThreadRouteParams(state.ref)}
+        onClick={() => {
+          if (isMobile) setOpenMobile(false);
+        }}
         aria-current={active ? "page" : undefined}
-        aria-label={
-          unreadCount > 0
-            ? gt`${{ name: entry.bot.name }}, ${{ count: unreadCount }} new`
-            : entry.bot.name
-        }
-        // Matches the thread rows' hover, open and focus treatment.
+        title={`${state.title} · ${phrase}`}
         className={cn(
-          "flex h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          active
-            ? "bg-sidebar-row-active light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-            : "hover:bg-sidebar-row-hover",
+          "flex h-7 w-full items-center gap-2 rounded-md px-2 text-sidebar-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          active ? "bg-sidebar-row-active" : "hover:bg-sidebar-row-hover",
         )}
       >
-        <BotPetAvatar
-          pet={pet}
-          state={state}
-          size={32}
-          animate={hovered || reacting}
-          confetti={celebrating}
-        />
-        <span className="min-w-0 flex-1 truncate">
-          <Var>{entry.bot.name}</Var>
-        </span>
-        <BotPetJobMark environmentId={entry.environmentId} petId={entry.bot.pet} />
-        <UnreadBadge count={unreadCount} />
-      </button>
+        <BotSessionStatusIcon state={state} />
+        <span className="min-w-0 flex-1 truncate">{state.title}</span>
+        {state.status === "working" || state.status === "needs-input" ? (
+          <span className="shrink-0 text-muted-foreground">{phrase}</span>
+        ) : null}
+      </Link>
     </li>
   );
 }

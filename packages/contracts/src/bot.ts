@@ -144,6 +144,17 @@ export const BotRecentRun = Schema.Struct({
 });
 export type BotRecentRun = typeof BotRecentRun.Type;
 
+/** The kind of step a session's run takes now, as a bot's chat words its own work. */
+export const BotSessionActivity = Schema.Literals([
+  "exploring",
+  "building",
+  "running",
+  "browsing",
+  "thinking",
+  "waiting",
+]);
+export type BotSessionActivity = typeof BotSessionActivity.Type;
+
 /** A thread the bot started, which it can keep managing. */
 export const BotSession = Schema.Struct({
   threadId: ThreadId,
@@ -162,6 +173,11 @@ export const BotSession = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId),
   /** That machine's name as the link names it. */
   machine: Schema.optional(Schema.String),
+  /**
+   * What its run is doing now, for a session on the bot's machine; clients show it only while
+   * the thread works. Kept in memory and absent from older servers.
+   */
+  activity: Schema.optional(BotSessionActivity),
 });
 export type BotSession = typeof BotSession.Type;
 

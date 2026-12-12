@@ -145,7 +145,69 @@
   animation: t3-pet-swim 1800ms ease-in-out infinite;
 }
 
+/* A bot's chat: a status pill grows out of a dot, then its words fade in one by one. */
+@keyframes t3-bot-pill-in {
+  from {
+    clip-path: inset(0 calc(100% - 1.75rem) 0 0 round 999px);
+    scale: 0.6;
+    opacity: 0;
+  }
+  35% {
+    clip-path: inset(0 calc(100% - 1.75rem) 0 0 round 999px);
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 999px);
+  }
+}
+
+@keyframes t3-bot-word-in {
+  from {
+    opacity: 0;
+    translate: 0 2px;
+  }
+}
+
+/* A reply opens from a small pill at its corner into the full bubble. */
+@keyframes t3-bot-bubble-in {
+  from {
+    clip-path: inset(calc(100% - 2.5rem) calc(100% - 3.5rem) 0 0 round 1.25rem);
+    opacity: 0.6;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 1rem);
+  }
+}
+
+@keyframes t3-bot-bubble-text-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.t3-bot-pill-in {
+  transform-origin: left center;
+  animation: t3-bot-pill-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.t3-bot-word-in {
+  animation: t3-bot-word-in 220ms ease-out both;
+}
+
+.t3-bot-bubble-in {
+  animation: t3-bot-bubble-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.t3-bot-bubble-in > * {
+  animation: t3-bot-bubble-text-in 260ms ease-out 120ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .t3-bot-pill-in,
+  .t3-bot-word-in,
+  .t3-bot-bubble-in,
+  .t3-bot-bubble-in > *,
   .t3-bot-pet-cycle,
   .t3-bot-pet-pingpong,
   .t3-pet-roam-walk,

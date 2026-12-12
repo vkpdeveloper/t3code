@@ -1,4 +1,4 @@
-import { type BotChatActivity, sameBotChatActivity } from "@t3tools/client-runtime/bots";
+import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
 import type { BotOkCard } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import {
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import type { BotSessionStart } from "../../state/bots";
 import { deriveBotChatRows } from "./botChatRows";
 
 const EMPTY_TIMELINE_RUNS: ReadonlyArray<HandoffTimelineRun> = [];
@@ -89,6 +90,7 @@ function createBotChatRowsProjector() {
       previous?.input.timelineEntries === input.timelineEntries &&
       previous.input.isWorking === input.isWorking &&
       previous.input.okCards === input.okCards &&
+      previous.input.sessions === input.sessions &&
       sameBotChatActivity(previous.input.activity, input.activity)
     ) {
       return previous.rows;
@@ -109,6 +111,7 @@ export function useIncrementalTimelineRows(
   botChat?: {
     readonly activity: BotChatActivity | null;
     readonly okCards: ReadonlyArray<BotOkCard>;
+    readonly sessions: ReadonlyArray<BotSessionStart>;
   },
 ): MessagesTimelineRow[] {
   // Keyed on the locale: without a GTProvider, useMessages() returns a new function every render.
@@ -122,6 +125,7 @@ export function useIncrementalTimelineRows(
       isWorking: input.isWorking,
       activity: botChat.activity,
       okCards: botChat.okCards,
+      sessions: botChat.sessions,
     });
   }
   return project(identity, locale, input, resolve);

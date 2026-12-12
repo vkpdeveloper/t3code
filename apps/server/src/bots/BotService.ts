@@ -42,6 +42,7 @@ import {
   type BotRunTrigger,
   type BotScreenGlanceInput,
   type BotSession,
+  type BotSessionActivity,
   type BotSetPausedInput,
   type BotSetScreenWatchInput,
   type BotStopThreadWatcherInput,
@@ -63,6 +64,7 @@ import {
   type OrchestrationV2CreationSource,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadShell,
   isListedThreadLineage,
   type OrchestratorMcpThreadReadResult,
@@ -97,6 +99,7 @@ import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { botChatActivity } from "@t3tools/shared/botChatActivity";
 import { botReplyExcerpt } from "@t3tools/shared/botNotifications";
 import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
 
@@ -202,6 +205,8 @@ const BOT_REACTION_DURATION = "3 seconds";
 const BOT_REACTION_WINDOW_MS = 20_000;
 const BOT_REACTIONS_PER_WINDOW = 2;
 const SEEN_MESSAGES_KEPT = 5_000;
+// Often enough to follow a session's steps, rare enough to keep bot-list pushes cheap.
+const SESSION_ACTIVITY_PUBLISH_MS = 1_500;
 const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
   "completed",
   "failed",
@@ -746,6 +751,37 @@ const make = Effect.gen(function* () {
   // Each bot's latest finished message, also in memory: the shell rows carry no message text.
   const lastReplies = new Map<BotId, NonNullable<Bot["lastReply"]>>();
   const liveChanges = yield* PubSub.sliding<void>(1);
+  // What each watched session's run does now, in memory: clients word it under the bot's message.
+  const sessionActivity = new Map<ThreadId, BotSessionActivity>();
+  let activityPublishPending = false;
+
+  // Every publish resends the whole bot list, so a session's steps coalesce into one per window.
+  const publishActivity = Effect.suspend(() => {
+    if (activityPublishPending) return Effect.void;
+    activityPublishPending = true;
+    return Effect.sleep(SESSION_ACTIVITY_PUBLISH_MS).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          activityPublishPending = false;
+          return PubSub.publish(liveChanges, undefined);
+        }),
+      ),
+      Effect.forkIn(serviceScope),
+      Effect.asVoid,
+    );
+  });
+
+  const noteSessionStep = (threadId: ThreadId, item: OrchestrationV2TurnItem) => {
+    if (item.runId === null) return Effect.void;
+    const next = botChatActivity([{ item }], item.runId)?.kind;
+    // A streaming reply wraps up the run; the step before it says more.
+    if (next === undefined || sessionActivity.get(threadId) === next) return Effect.void;
+    sessionActivity.set(threadId, next);
+    return publishActivity;
+  };
+
+  const endSessionSteps = (threadId: ThreadId) =>
+    sessionActivity.delete(threadId) ? publishActivity : Effect.void;
 
   const updateCall: BotService["Service"]["updateCall"] = Effect.fn("BotService.updateCall")(
     function* (botId, next) {
@@ -838,6 +874,17 @@ const make = Effect.gen(function* () {
           ...bot,
           ...(calling === undefined ? {} : { calling }),
           ...(lastReply === undefined ? {} : { lastReply }),
+          ...(bot.sessions === undefined
+            ? {}
+            : {
+                sessions: bot.sessions.map((session) => {
+                  const activity =
+                    session.environmentId === undefined
+                      ? sessionActivity.get(session.threadId)
+                      : undefined;
+                  return activity === undefined ? session : { ...session, activity };
+                }),
+              }),
         });
       }),
     };
@@ -3360,6 +3407,9 @@ const make = Effect.gen(function* () {
         }
         return;
       }
+      if (event.type === "turn-item.updated" && current.watches.has(event.threadId)) {
+        yield* noteSessionStep(event.threadId, event.payload);
+      }
       if (event.type === "turn-item.updated" && event.payload.type === "run_interrupt_request") {
         if (event.payload.runId === null) return;
         if (stoppers.size > STOPPERS_KEPT) stoppers.clear();
@@ -3388,8 +3438,10 @@ const make = Effect.gen(function* () {
           yield* checkWatchedThread(event.threadId, { run: event.payload });
         if ((yield* Ref.get(linkedWatched)).has(event.threadId))
           yield* checkLinkedWatchers(event.threadId, { run: event.payload });
-        if (TERMINAL_RUN_STATUSES.has(event.payload.status))
+        if (TERMINAL_RUN_STATUSES.has(event.payload.status)) {
           yield* noteForWatchAll(event.threadId, event.payload);
+          yield* endSessionSteps(event.threadId);
+        }
         return;
       }
       const opensRequest =

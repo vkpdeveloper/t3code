@@ -9579,10 +9579,6 @@
   "4b4347a583a51a97": "A besoin de vous",
   "7afb89d2451a7bae": [["count"], " en attente de votre accord"],
   "3d408e9c5ecdccfb": "Attend une réponse",
-  "5110b5bfe0c5610e": "En cours",
-  "241a116365776348": "Terminée",
-  "7fe84bcd7cd3083d": "Échec",
-  "1164d705f572395c": "Arrêtée",
   "74f2a3cac928b01b": "Tout afficher",
   "5e86ed2338772555": "Routines",
   "cb42df13dee0dc91": "Secrets",
@@ -9624,6 +9620,9 @@
   "352caaed8376354f": "Impossible de l'arrêter",
   "37cf0f199f9afac1": "Arrêter la surveillance",
   "844cea36721e694a": "Modifier l'objectif",
+  "5110b5bfe0c5610e": "En cours",
+  "241a116365776348": "Terminée",
+  "1164d705f572395c": "Arrêtée",
   "ed5a45c65726a200": [
     [
       "count",
@@ -9732,6 +9731,19 @@
   ],
   "e9efbbe654d02804": "Les commandes du bot ne le recevront plus.",
   "aba29e77e52bca46": "Supprimer",
+  "93c829b7fc7a2148": "A besoin de toi",
+  "550c5d682e227060": "Terminé",
+  "1d4eb9f62e631026": "Échec",
+  "d27dd6d4caf170d0": "Arrêté",
+  "53da771525e3dcfb": "Démarrage",
+  "cb28d15feda5bf87": "Exécute une commande",
+  "d6dd508f52026d79": "Modifie des fichiers",
+  "367dd6d1a5c8638b": "Lit des fichiers",
+  "8eead23c7fdc6226": "Navigue",
+  "299d44cc20412b53": "Réfléchit",
+  "e20bd1f06ab750b7": "En attente",
+  "6e6ef6894d45ff35": "Au travail",
+  "53ae11ac35051433": ["+", ["count"], " de plus"],
   "2340157dca00dc14": "Actions de surveillance",
   "8deb437239aaf7dc": "Pas d'objectif. Il relance quand la session s'arrête ou attend une réponse.",
   "b7d8c63c01a657f3": ["Surveillé par ", ["name"]],
@@ -22166,9 +22178,18 @@
   "9648647691fbd9e4": "Changer le raccourci",
   "5d79960ab601b701": "Choisir un raccourci",
   "b2ca0e216db9d297": [["name"], ", ", ["count"], " nouveaux"],
+  "cada1a1a9b350eeb": ["Masquer les fils de ", ["name"]],
+  "b95bc764a44b6d2f": ["Afficher les fils de ", ["name"]],
   "b6363a52eb8619d8": "Bots",
   "4ad21010a8b7d61a": "Créer par chat",
   "ba1e7928d900f31d": "Créer manuellement",
+  "bd3386b20bcef1b8": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " de plus"
+  ],
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
   "18600b36873c0a35": "Accueil T3 Code",
@@ -23598,13 +23619,6 @@
   "7784f289f7b1858f": "Regarde ton écran",
   "ffcfc3d5389fdadb": "Ouvrir la discussion",
   "191733cdbbea0571": "Plus",
-  "bd3386b20bcef1b8": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " de plus"
-  ],
   "b47b09fb789997d3": "Je n'ai pas compris. Maintiens-moi appuyé et réessaie.",
   "cf6bac88ad59b1af": "Impossible d'envoyer votre message.",
   "7a6797d370da27c2": ["Regarde mon écran (", ["where"], "). Que vois-tu, et peux-tu aider ?"],

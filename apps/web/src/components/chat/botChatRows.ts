@@ -1,5 +1,11 @@
-import { type BotChatActivity, botChatTimeBreak } from "@t3tools/client-runtime/bots";
-import { type BotOkCard, isCompactionCommandMessage, MessageId } from "@t3tools/contracts";
+import { botChatTimeBreak } from "@t3tools/client-runtime/bots";
+import type { BotChatActivity } from "@t3tools/shared/botChatActivity";
+import {
+  type BotOkCard,
+  isCompactionCommandMessage,
+  MessageId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 
 import type { TimelineEntry } from "../../session-logic";
 import type { ChatMessage } from "../../types";
@@ -100,6 +106,11 @@ export function deriveBotChatRows(input: {
   readonly activity: BotChatActivity | null;
   /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
   readonly okCards?: ReadonlyArray<BotOkCard>;
+  /**
+   * The sessions it started or watches. Each goes under the bot's first reply after it began,
+   * which says it started, or at the end while that reply is still to come.
+   */
+  readonly sessions?: ReadonlyArray<{ readonly ref: ScopedThreadRef; readonly startedAt: string }>;
 }): MessagesTimelineRow[] {
   const rows: MessagesTimelineRow[] = [];
   let previousMs: number | null = null;
@@ -126,13 +137,38 @@ export function deriveBotChatRows(input: {
       nextCard += 1;
     }
   };
+  const sessions = (input.sessions ?? []).toSorted((left, right) =>
+    left.startedAt.localeCompare(right.startedAt),
+  );
+  let nextSession = 0;
+  const pushSessionsUntil = (createdAt: string | null) => {
+    const refs: ScopedThreadRef[] = [];
+    while (nextSession < sessions.length) {
+      const session = sessions[nextSession]!;
+      if (createdAt !== null && session.startedAt > createdAt) break;
+      refs.push(session.ref);
+      nextSession += 1;
+    }
+    const [first] = refs;
+    if (first === undefined) return;
+    rows.push({
+      kind: "bot-sessions",
+      id: `bot-sessions:${first.environmentId}:${first.threadId}`,
+      createdAt: null,
+      refs,
+    });
+  };
   for (const entry of input.timelineEntries) {
     const row = botChatRow(entry);
     if (row === null) continue;
     pushCardsUntil(entry.createdAt);
     push(row, entry.createdAt);
+    if (row.kind === "message" && row.message.role === "assistant") {
+      pushSessionsUntil(entry.createdAt);
+    }
   }
   pushCardsUntil(null);
+  pushSessionsUntil(null);
   if (input.isWorking && input.activity !== null) {
     rows.push({
       kind: "bot-status",

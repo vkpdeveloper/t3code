@@ -9468,10 +9468,6 @@
   "4b4347a583a51a97": "Behöver dig",
   "7afb89d2451a7bae": [["count"], " väntar på ditt OK"],
   "3d408e9c5ecdccfb": "Behöver svar",
-  "5110b5bfe0c5610e": "Pågår",
-  "241a116365776348": "Klar",
-  "7fe84bcd7cd3083d": "Misslyckades",
-  "1164d705f572395c": "Stoppad",
   "74f2a3cac928b01b": "Visa alla",
   "5e86ed2338772555": "Rutiner",
   "cb42df13dee0dc91": "Hemligheter",
@@ -9513,6 +9509,9 @@
   "352caaed8376354f": "Det gick inte att stoppa",
   "37cf0f199f9afac1": "Sluta bevaka",
   "844cea36721e694a": "Redigera mål",
+  "5110b5bfe0c5610e": "Pågår",
+  "241a116365776348": "Klar",
+  "1164d705f572395c": "Stoppad",
   "ed5a45c65726a200": [
     [
       "count",
@@ -9621,6 +9620,19 @@
   ],
   "e9efbbe654d02804": "Botens kommandon får den inte längre.",
   "aba29e77e52bca46": "Ta bort",
+  "93c829b7fc7a2148": "Behöver dig",
+  "550c5d682e227060": "Klar",
+  "1d4eb9f62e631026": "Misslyckades",
+  "d27dd6d4caf170d0": "Stoppad",
+  "53da771525e3dcfb": "Startar",
+  "cb28d15feda5bf87": "Kör ett kommando",
+  "d6dd508f52026d79": "Redigerar filer",
+  "367dd6d1a5c8638b": "Läser filer",
+  "8eead23c7fdc6226": "Surfar",
+  "299d44cc20412b53": "Tänker",
+  "e20bd1f06ab750b7": "Väntar",
+  "6e6ef6894d45ff35": "Arbetar",
+  "53ae11ac35051433": ["+", ["count"], " till"],
   "2340157dca00dc14": "Bevakningsåtgärder",
   "8deb437239aaf7dc": "Inget mål. Den följer upp när sessionen stannar eller behöver svar.",
   "b7d8c63c01a657f3": ["Bevakas av ", ["name"]],
@@ -21938,9 +21950,18 @@
   "9648647691fbd9e4": "Ändra kortkommando",
   "5d79960ab601b701": "Välj kortkommando",
   "b2ca0e216db9d297": [["name"], ", ", ["count"], " nya"],
+  "cada1a1a9b350eeb": ["Dölj trådar för ", ["name"]],
+  "b95bc764a44b6d2f": ["Visa trådar för ", ["name"]],
   "b6363a52eb8619d8": "Bottar",
   "4ad21010a8b7d61a": "Skapa via chatt",
   "ba1e7928d900f31d": "Skapa manuellt",
+  "bd3386b20bcef1b8": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " till"
+  ],
   "2fbd421139ce3c29": "Gå tillbaka",
   "c4828c33d09ed09c": "Gå framåt",
   "18600b36873c0a35": "T3 Code start",
@@ -23332,13 +23353,6 @@
   "7784f289f7b1858f": "Tittar på din skärm",
   "ffcfc3d5389fdadb": "Öppna chatt",
   "191733cdbbea0571": "Mer",
-  "bd3386b20bcef1b8": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " till"
-  ],
   "b47b09fb789997d3": "Jag hörde inte. Håll in mig och försök igen.",
   "cf6bac88ad59b1af": "Det gick inte att skicka meddelandet.",
   "7a6797d370da27c2": ["Titta på min skärm (", ["where"], "). Vad ser du, och kan du hjälpa till?"],

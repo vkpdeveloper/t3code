@@ -10484,10 +10484,6 @@
   "4b4347a583a51a97": "Potrzebuje Ciebie",
   "7afb89d2451a7bae": [["count"], " czeka na Twoją zgodę"],
   "3d408e9c5ecdccfb": "Wymaga odpowiedzi",
-  "5110b5bfe0c5610e": "W toku",
-  "241a116365776348": "Gotowe",
-  "7fe84bcd7cd3083d": "Niepowodzenie",
-  "1164d705f572395c": "Zatrzymana",
   "74f2a3cac928b01b": "Pokaż wszystkie",
   "5e86ed2338772555": "Rutyny",
   "cb42df13dee0dc91": "Sekrety",
@@ -10531,6 +10527,9 @@
   "352caaed8376354f": "Nie udało się zatrzymać",
   "37cf0f199f9afac1": "Przestań obserwować",
   "844cea36721e694a": "Edytuj cel",
+  "5110b5bfe0c5610e": "W toku",
+  "241a116365776348": "Gotowe",
+  "1164d705f572395c": "Zatrzymana",
   "ed5a45c65726a200": [
     [
       "count",
@@ -10641,6 +10640,19 @@
   ],
   "e9efbbe654d02804": "Polecenia bota przestaną go dostawać.",
   "aba29e77e52bca46": "Usuń",
+  "93c829b7fc7a2148": "Potrzebuje ciebie",
+  "550c5d682e227060": "Gotowe",
+  "1d4eb9f62e631026": "Niepowodzenie",
+  "d27dd6d4caf170d0": "Zatrzymano",
+  "53da771525e3dcfb": "Uruchamianie",
+  "cb28d15feda5bf87": "Uruchamia polecenie",
+  "d6dd508f52026d79": "Edytuje pliki",
+  "367dd6d1a5c8638b": "Czyta pliki",
+  "8eead23c7fdc6226": "Przegląda",
+  "299d44cc20412b53": "Myśli",
+  "e20bd1f06ab750b7": "Czeka",
+  "6e6ef6894d45ff35": "Pracuje",
+  "53ae11ac35051433": ["+", ["count"], " więcej"],
   "2340157dca00dc14": "Działania obserwacji",
   "8deb437239aaf7dc": "Brak celu. Reaguje, gdy sesja się zatrzyma lub będzie potrzebować odpowiedzi.",
   "b7d8c63c01a657f3": ["Obserwowane przez ", ["name"]],
@@ -23588,9 +23600,18 @@
   "9648647691fbd9e4": "Zmień skrót",
   "5d79960ab601b701": "Wybierz skrót",
   "b2ca0e216db9d297": [["name"], ", nowe: ", ["count"]],
+  "cada1a1a9b350eeb": ["Ukryj wątki: ", ["name"]],
+  "b95bc764a44b6d2f": ["Pokaż wątki: ", ["name"]],
   "b6363a52eb8619d8": "Boty",
   "4ad21010a8b7d61a": "Utwórz przez czat",
   "ba1e7928d900f31d": "Utwórz ręcznie",
+  "bd3386b20bcef1b8": [
+    "Jeszcze ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
   "18600b36873c0a35": "Strona główna T3 Code",
@@ -25133,13 +25154,6 @@
   "7784f289f7b1858f": "Obserwuje twój ekran",
   "ffcfc3d5389fdadb": "Otwórz czat",
   "191733cdbbea0571": "Więcej",
-  "bd3386b20bcef1b8": [
-    "Jeszcze ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "b47b09fb789997d3": "Nie zrozumiałem. Przytrzymaj mnie i spróbuj ponownie.",
   "cf6bac88ad59b1af": "Nie udało się wysłać wiadomości.",
   "7a6797d370da27c2": ["Spójrz na mój ekran (", ["where"], "). Co widzisz i czy możesz pomóc?"],
