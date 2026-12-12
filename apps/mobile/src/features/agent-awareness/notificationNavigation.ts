@@ -8,11 +8,25 @@ import { routeAgentNotificationResponseOnce, threadDeepLinkOnScreen } from "./no
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
 let deepLinkOnScreen: string | null = null;
+const onScreenListeners = new Set<(deepLink: string | null) => void>();
 
 /** Called with the workspace pathname on every root navigation state change. */
 export function setAgentNotificationPathname(pathname: string): void {
-  deepLinkOnScreen = threadDeepLinkOnScreen(pathname);
-  setAndroidThreadOnScreen(deepLinkOnScreen);
+  const next = threadDeepLinkOnScreen(pathname);
+  const changed = next !== deepLinkOnScreen;
+  deepLinkOnScreen = next;
+  setAndroidThreadOnScreen(next);
+  if (changed) for (const listener of onScreenListeners) listener(next);
+}
+
+/** The thread on screen as a notification deep link, or null when no thread is. */
+export const threadDeepLinkOnScreenNow = () => deepLinkOnScreen;
+
+export function subscribeThreadDeepLinkOnScreen(
+  listener: (deepLink: string | null) => void,
+): () => void {
+  onScreenListeners.add(listener);
+  return () => onScreenListeners.delete(listener);
 }
 
 /**
@@ -20,12 +34,16 @@ export function setAgentNotificationPathname(pathname: string): void {
  * thread already on screen, and taps (including the cold-start tap) open the
  * notification's deep link through `navigate`.
  */
-export function installAgentNotificationNavigation(navigate: (href: string) => void): () => void {
+export function installAgentNotificationNavigation(
+  navigate: (href: string) => void,
+  /** Threads that show their own card in the app instead of a banner while it is open. */
+  shownInApp: () => ReadonlySet<string> = () => new Set(),
+): () => void {
   let disposed = false;
   const handledResponseIds = new Set<string>();
   Notifications.setNotificationHandler({
     handleNotification: (notification) =>
-      Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen)),
+      Promise.resolve(foregroundNotificationBehavior(notification, deepLinkOnScreen, shownInApp())),
   });
 
   const handleResponse = (response: Notifications.NotificationResponse): void => {
