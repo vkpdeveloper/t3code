@@ -12,7 +12,7 @@ export type IconProps = SVGProps<SVGSVGElement> & {
 
 export type AppIcon = (props: IconProps) => ReactElement;
 
-export function icon(svg: IconSvgElement): AppIcon {
+function icon(svg: IconSvgElement): AppIcon {
   return function Icon({ strokeWidth = 1.5, ...props }) {
     return (
       <HugeiconsIcon
@@ -338,7 +338,3 @@ export const XIcon = icon(H.Cancel01Icon);
 export const ZapIcon = icon(H.ZapIcon);
 export const MagicWandIcon = icon(H.MagicWand01Icon);
 export const WebhookIcon = icon(H.WebhookIcon);
-export const CommandIcon = icon(H.CommandIcon);
-export const StopIcon = icon(H.StopIcon);
-export const KanbanIcon = icon(H.KanbanIcon);
-export const TaskIcon = icon(H.TaskDaily01Icon);

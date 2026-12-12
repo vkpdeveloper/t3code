@@ -37,7 +37,7 @@ function hostResourcesFromAgent(
 }
 
 /** CPU over the last 15 minutes, drawn from the samples the card already holds. */
-export function CpuSparkline({
+function CpuSparkline({
   points,
   className,
 }: {

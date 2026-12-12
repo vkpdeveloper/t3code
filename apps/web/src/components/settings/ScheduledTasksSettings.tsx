@@ -387,7 +387,7 @@ export function ScheduledTasksSettings(target: {
 }
 
 /** The task list and editor without the settings page chrome, so the Automations page can host it. */
-export function ScheduledTasksContent(target: {
+function ScheduledTasksContent(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
 }) {
