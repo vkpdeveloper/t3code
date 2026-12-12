@@ -3801,14 +3801,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
-          {isSearchingThreads ? null : (
-            <>
-              <SidebarBotsSection />
-              <div className="section-label flex h-7 shrink-0 items-center px-2">
-                <T>Threads</T>
-              </div>
-            </>
-          )}
+          {isSearchingThreads ? null : <SidebarBotsSection />}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
