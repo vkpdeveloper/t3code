@@ -27,6 +27,7 @@ import {
   PET_OVERLAY_MENU_CHANNEL,
   PET_OVERLAY_RESTORE_CHANNEL,
   PET_OVERLAY_ROAM_CHANNEL,
+  PET_OVERLAY_ROOM_CHANNEL,
   PET_OVERLAY_SNAPSHOT_CHANNEL,
   PET_OVERLAY_VISIT_CHANNEL,
   SET_PET_OVERLAY_CHANNEL,
@@ -34,9 +35,12 @@ import {
 import {
   clampPetAnchor,
   defaultPetAnchor,
+  NO_ROOM,
+  type PetRoom,
   petBaseSize,
   petSize,
-  petWindowLayout,
+  petWindowPin,
+  petWindowSpan,
 } from "./petOverlayLayout.ts";
 
 const Point = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
@@ -56,7 +60,10 @@ const decodeAction = Schema.decodeUnknownOption(
   ]),
 );
 const decodeRoam = Schema.decodeUnknownOption(
-  Schema.Struct({ dx: Schema.Finite, dy: Schema.Finite, ms: Schema.Finite }),
+  Schema.Struct({ dx: Schema.Finite, ms: Schema.Finite }),
+);
+const decodeRoom = Schema.decodeUnknownOption(
+  Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
 );
 const decodeRects = Schema.decodeUnknownOption(
   Schema.Array(
@@ -74,14 +81,15 @@ const SIZE_PRESETS = [
   { scale: 1, label: () => m(msg({ context: "desktop pet size" })`Medium`) },
   { scale: 1.4, label: () => m(msg({ context: "desktop pet size" })`Large`) },
 ] as const;
-const ROAM_FRAME_MS = 33;
+const MAX_STROLL_MS = 20_000;
 
 type Anchor = typeof Point.Type;
 
 /**
- * One bot's pet in a small always-on-top window that only takes clicks on the pet. The app
- * window decides what it shows and runs its voice input; this window holds no connection.
- * It moves by moving the window, so a resting pet costs nothing.
+ * One bot's pet in an always-on-top window no bigger than the pet and what shows beside it, which
+ * only takes clicks on the pet. The app window decides what it shows and runs its voice input;
+ * this window holds no connection. A drag moves the window. A stroll widens it to cover both ends
+ * while the page glides the pet across, then shrinks it back, so the walk is smooth.
  */
 export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
@@ -99,11 +107,30 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
   let anchor: Anchor | null = null;
   let drag: { readonly cursor: Anchor; readonly anchor: Anchor } | null = null;
   let roaming: Fiber.Fiber<void> | null = null;
+  let stroll: {
+    readonly from: Anchor;
+    readonly to: Anchor;
+    readonly startedAt: number;
+    readonly ms: number;
+  } | null = null;
+  // Where a stroll under way ends, which the window covers too.
+  let trail: Anchor | null = null;
   let visiting = false;
+  let room: PetRoom = NO_ROOM;
+  let lastBounds: Electron.Rectangle | null = null;
 
+  /** Ends a stroll where the pet has got to; the page glides it at an even pace. */
   const stopRoam = () => {
     if (roaming !== null) runFork(Fiber.interrupt(roaming));
     roaming = null;
+    if (stroll === null) return;
+    const progress = Math.min(1, (performance.now() - stroll.startedAt) / stroll.ms);
+    anchor = {
+      x: Math.round(stroll.from.x + (stroll.to.x - stroll.from.x) * progress),
+      y: stroll.from.y,
+    };
+    stroll = null;
+    trail = null;
   };
   const close = () => {
     stopRoam();
@@ -112,6 +139,8 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     overlay = null;
     shown = false;
     visiting = false;
+    room = NO_ROOM;
+    lastBounds = null;
     if (window !== null && !window.isDestroyed()) window.destroy();
   };
 
@@ -124,11 +153,33 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     const baseSize = petBaseSize(workArea);
     const size = petSize(baseSize, snapshot.scale);
     anchor = clampPetAnchor(anchor ?? defaultPetAnchor(workArea, size), workArea, size);
-    const { bounds, petLeft, below, visitFrom } = petWindowLayout(anchor, workArea, size, visiting);
+    const { bounds, petLeft, petTop, below, visitFrom } = petWindowSpan(
+      anchor,
+      trail,
+      workArea,
+      size,
+      room,
+      visiting,
+    );
+    const pin = petWindowPin(lastBounds, bounds);
+    lastBounds = bounds;
     window.setBounds(bounds);
     // A window stretched to the screen edge moves the pet inside it, so the page hears every move.
     if ((!send && !visiting) || window.webContents.isLoadingMainFrame()) return;
-    const layout: DesktopPetOverlayLayout = { size, baseSize, petLeft, below, anchor, visitFrom };
+    const travel = stroll === null ? null : { dx: stroll.to.x - stroll.from.x, ms: stroll.ms };
+    const layout: DesktopPetOverlayLayout = {
+      size,
+      baseSize,
+      width: bounds.width,
+      height: bounds.height,
+      petLeft,
+      petTop,
+      pin,
+      below,
+      anchor,
+      visitFrom,
+      travel,
+    };
     window.webContents.send(PET_OVERLAY_SNAPSHOT_CHANNEL, { snapshot, layout });
   };
 
@@ -306,6 +357,8 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       PET_OVERLAY_RESTORE_CHANNEL,
       (raw) =>
         Option.map(decodePoint(raw), (point) => {
+          stopRoam();
+          trail = null;
           anchor = point;
           place(true);
         }),
@@ -316,7 +369,10 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
         const cursor = Electron.screen.getCursorScreenPoint();
         if (raw === "start" && anchor !== null) {
           stopRoam();
+          trail = null;
           drag = { cursor, anchor };
+          // The page hears the pet's spot in the narrower window before the window follows the cursor.
+          place(true);
         } else if (drag !== null && (raw === "move" || raw === "end")) {
           anchor = {
             x: drag.anchor.x + cursor.x - drag.cursor.x,
@@ -332,20 +388,45 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       PET_OVERLAY_ROAM_CHANNEL,
       (raw) =>
         Option.map(decodeRoam(raw), (move) => {
-          if (anchor === null || drag !== null) return;
+          if (anchor === null || drag !== null || snapshot === null) return;
           stopRoam();
-          const from = anchor;
-          const steps = Math.max(1, Math.round(Math.min(move.ms, 20_000) / ROAM_FRAME_MS));
+          const workArea = Electron.screen.getDisplayNearestPoint(anchor).workArea;
+          const size = petSize(petBaseSize(workArea), snapshot.scale);
+          const from = clampPetAnchor(anchor, workArea, size);
+          const to = clampPetAnchor({ x: from.x + move.dx, y: from.y }, workArea, size);
+          const wanted = Math.abs(move.dx);
+          const going = Math.abs(to.x - from.x);
+          if (wanted === 0 || going < 1) return;
+          // Kept at the asked pace when the screen edge cuts the stroll short.
+          const ms = Math.max(1, Math.round(Math.min(move.ms, MAX_STROLL_MS) * (going / wanted)));
+          anchor = from;
+          trail = to;
+          stroll = { from, to, startedAt: performance.now(), ms };
+          place(true);
           roaming = runFork(
-            Effect.gen(function* () {
-              for (let step = 1; step <= steps; step++) {
-                yield* Effect.sleep(ROAM_FRAME_MS);
-                const progress = step / steps;
-                anchor = { x: from.x + move.dx * progress, y: from.y + move.dy * progress };
-                place(step === steps);
-              }
-            }),
+            Effect.sleep(ms).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  roaming = null;
+                  stroll = null;
+                  anchor = to;
+                  trail = null;
+                  place(true);
+                }),
+              ),
+            ),
           );
+        }),
+    ],
+    [
+      PET_OVERLAY_ROOM_CHANNEL,
+      (raw) =>
+        Option.map(decodeRoom(raw), (next) => {
+          const width = Math.max(0, Math.ceil(next.width));
+          const height = Math.max(0, Math.ceil(next.height));
+          if (width === room.width && height === room.height) return;
+          room = { width, height };
+          place(true);
         }),
     ],
     [

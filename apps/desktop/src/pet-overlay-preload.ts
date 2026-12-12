@@ -15,6 +15,7 @@ import {
   PET_OVERLAY_MENU_CHANNEL,
   PET_OVERLAY_RESTORE_CHANNEL,
   PET_OVERLAY_ROAM_CHANNEL,
+  PET_OVERLAY_ROOM_CHANNEL,
   PET_OVERLAY_SNAPSHOT_CHANNEL,
   PET_OVERLAY_VISIT_CHANNEL,
 } from "./ipc/channels.ts";
@@ -41,6 +42,7 @@ contextBridge.exposeInMainWorld("petOverlay", {
   restore: (anchor) => ipcRenderer.send(PET_OVERLAY_RESTORE_CHANNEL, anchor),
   drag: (phase) => ipcRenderer.send(PET_OVERLAY_DRAG_CHANNEL, phase),
   roam: (move) => ipcRenderer.send(PET_OVERLAY_ROAM_CHANNEL, move),
+  setRoom: (room) => ipcRenderer.send(PET_OVERLAY_ROOM_CHANNEL, room),
   setInteractive: (interactive) => ipcRenderer.send(PET_OVERLAY_INTERACTIVE_CHANNEL, interactive),
   setHitRects: (rects) => ipcRenderer.send(PET_OVERLAY_HIT_RECTS_CHANNEL, rects),
   showMenu: (target) => ipcRenderer.send(PET_OVERLAY_MENU_CHANNEL, target),

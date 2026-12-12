@@ -54,58 +54,73 @@ export function bubbleTier(reply: string): BubbleTier {
   return { text: shown, width: 300, ms: readingMs(shown), more: true };
 }
 
-export type PetRoam = "walk" | "flutter" | "swim";
+export type PetRoam = "walk" | "hop" | "flutter" | "swim";
 
 const ROAMS: Record<BuiltInBotPetId, PetRoam> = {
   cat: "walk",
   dog: "walk",
-  "guinea-pig": "walk",
-  rabbit: "walk",
-  hamster: "walk",
-  mouse: "walk",
+  "guinea-pig": "hop",
+  rabbit: "hop",
+  hamster: "hop",
+  mouse: "hop",
   parrot: "flutter",
   goldfish: "swim",
 };
 
-/** How a pet moves around on its own. A custom pet walks. */
+/** How a pet moves around on its own. A custom pet hops, which suits any sitting pose. */
 export function petRoam(petId: string): PetRoam {
-  return isBuiltInBotPetId(petId) ? ROAMS[petId] : "walk";
+  return isBuiltInBotPetId(petId) ? ROAMS[petId] : "hop";
 }
 
-/** The row a strolling pet plays: no sheet has a walk row, so each uses its busiest motion. */
-export const ROAM_STATES: Record<PetRoam, string> = {
-  walk: "searching",
+/** The row a strolling pet plays without a walk cycle: the cat and dog stand up, small pets sit. */
+const ROAM_STATES: Record<PetRoam, string> = {
+  walk: "happy",
+  hop: "idle",
   flutter: "happy",
   swim: "working",
 };
 
+/** Whether the pet's sheet draws a walk cycle (legs, wings or fins moving in place). */
+export const hasWalkCycle = (visual: {
+  readonly base: { readonly states: ReadonlyArray<string> };
+  readonly overlay: { readonly states: ReadonlyArray<string> } | null;
+}) => visual.base.states.includes("walking") || visual.overlay?.states.includes("walking") === true;
+
+/**
+ * The row a strolling pet plays: its walk cycle where its sheet has one. Otherwise a stand-in
+ * pose, and the overlay adds a step, hop, flutter or sway.
+ */
+export function roamState(roam: PetRoam, visual: Parameters<typeof hasWalkCycle>[0]): string {
+  return hasWalkCycle(visual) ? "walking" : ROAM_STATES[roam];
+}
+
 /** Pixels per second. */
-const ROAM_SPEEDS: Record<PetRoam, number> = { walk: 60, flutter: 160, swim: 24 };
+const ROAM_SPEEDS: Record<PetRoam, number> = { walk: 60, hop: 70, flutter: 160, swim: 24 };
 
 /** Waits between two strolls, so a resting pet wakes a few times a minute at most. */
 export function roamDelayMs(random: () => number): number {
   return 20_000 + Math.round(random() * 40_000);
 }
 
-/**
- * The next stroll: land pets go sideways along the ground, the parrot hops somewhere near, the
- * goldfish drifts a little. The desktop keeps it on screen.
- */
+/** Waits between two small idle moments (a blink, a look around), so a resting pet looks alive. */
+export function fidgetDelayMs(random: () => number): number {
+  return 5_000 + Math.round(random() * 6_000);
+}
+
+/** The next stroll: sideways along the bottom of the screen. The desktop keeps it on screen. */
 export function roamMove(
   roam: PetRoam,
   random: () => number,
-): { readonly dx: number; readonly dy: number; readonly ms: number } {
+): { readonly dx: number; readonly ms: number } {
   const direction = random() < 0.5 ? -1 : 1;
-  const dx =
-    direction *
-    (roam === "swim"
+  const distance =
+    roam === "swim"
       ? 16 + random() * 24
-      : roam === "walk"
-        ? 80 + random() * 160
-        : 60 + random() * 200);
-  const dy = roam === "flutter" ? (random() - 0.5) * 120 : 0;
-  const ms = Math.round((Math.hypot(dx, dy) / ROAM_SPEEDS[roam]) * 1_000);
-  return { dx: Math.round(dx), dy: Math.round(dy), ms };
+      : roam === "flutter"
+        ? 60 + random() * 200
+        : 80 + random() * 160;
+  const dx = Math.round(direction * distance);
+  return { dx, ms: Math.round((Math.abs(dx) / ROAM_SPEEDS[roam]) * 1_000) };
 }
 
 export const CALL_SLOW_MS = 45_000;

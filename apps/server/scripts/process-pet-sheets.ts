@@ -9,8 +9,8 @@ import {
   BOT_PET_FRAME_MS,
   BUILT_IN_BOT_PET_IDS,
   botPetStateLoop,
-  type BotPetBaseState,
   type BuiltInBotPetId,
+  type BuiltInBotPetSheetState,
 } from "@t3tools/contracts";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
@@ -77,7 +77,7 @@ const readStateArt = Effect.fn("readStateArt")(function* (file: string, label: s
  */
 const oldSheetUnit = (
   old: ReadonlyArray<ReadonlyArray<RgbaImage>>,
-  drawn: ReadonlyMap<BotPetBaseState, ReadonlyArray<RgbaImage>>,
+  drawn: ReadonlyMap<BuiltInBotPetSheetState, ReadonlyArray<RgbaImage>>,
   oldCell: number,
 ) => {
   const ratios = [...drawn]
@@ -118,7 +118,7 @@ export const processPetSheets = Effect.fn("processPetSheets")(function* (input: 
         oldStates[index] ??
         oldStates[BUILT_IN_BOT_PET_SHEET_STATES.indexOf(BOT_PET_STATE_FALLBACKS[state] ?? "idle")]!,
     );
-    const drawn = new Map<BotPetBaseState, ReadonlyArray<RgbaImage>>();
+    const drawn = new Map<BuiltInBotPetSheetState, ReadonlyArray<RgbaImage>>();
     for (const state of BUILT_IN_BOT_PET_SHEET_STATES) {
       if (Option.isNone(input.art)) break;
       const file = path.join(input.art.value, petId, `${state}.png`);
