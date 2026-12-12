@@ -111,6 +111,7 @@ const SIZE_PRESETS = [
 ] as const;
 const MAX_STROLL_MS = 20_000;
 const STROLL_RANGE = 220;
+const ASK_AFTER_LOOK_MS = 15_000;
 
 type Anchor = typeof Point.Type;
 
@@ -271,30 +272,51 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     });
   };
 
-  // A look the user asks for takes the whole screen under the pet, so it works whatever app or
-  // Space they are in; the pet steps out of the picture for it.
+  // A look takes the whole screen under the pet, so it works whatever app or Space the user is in;
+  // the pet steps out of the picture for it.
+  const peekUnderPet = Effect.suspend(() =>
+    snapShot.peekScreen({
+      displayId: Electron.screen.getDisplayNearestPoint(
+        anchor ?? Electron.screen.getCursorScreenPoint(),
+      ).id,
+      maxSize: { width: 1920, height: 1200 },
+      hide: overlay,
+    }),
+  );
+  let lookedAtMs = Number.NEGATIVE_INFINITY;
   const lookForUser = Effect.gen(function* () {
     if (!canSee()) {
       tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, noAccessMessage());
       return;
     }
-    const display = Electron.screen.getDisplayNearestPoint(
-      anchor ?? Electron.screen.getCursorScreenPoint(),
+    yield* peekUnderPet.pipe(
+      Effect.map((seen) => {
+        lookedAtMs = performance.now();
+        tellSeen("click", seen);
+      }),
+      Effect.catch((error) => {
+        tellPet(
+          PET_OVERLAY_LOOK_FAILED_CHANNEL,
+          m(msg("I couldn't take a picture of your screen.")),
+        );
+        return Effect.logWarning("the desktop pet could not look at the screen", {
+          message: error.message,
+        });
+      }),
     );
-    yield* snapShot
-      .peekScreen({ displayId: display.id, maxSize: { width: 1920, height: 1200 }, hide: overlay })
-      .pipe(
-        Effect.map((seen) => tellSeen("click", seen)),
-        Effect.catch((error) => {
-          tellPet(
-            PET_OVERLAY_LOOK_FAILED_CHANNEL,
-            m(msg("I couldn't take a picture of your screen.")),
-          );
-          return Effect.logWarning("the desktop pet could not look at the screen", {
-            message: error.message,
-          });
+  });
+  // Talking to the pet sends what the user is looking at with their words. It stays quiet without
+  // screen access or when the grab fails, and skips the picture right after a look already sent one.
+  const lookForAsk = Effect.suspend(() => {
+    if (!canSee() || performance.now() - lookedAtMs < ASK_AFTER_LOOK_MS) return Effect.void;
+    return peekUnderPet.pipe(
+      Effect.map((seen) => tellSeen("ask", seen)),
+      Effect.catch((error) =>
+        Effect.logWarning("the desktop pet could not see the screen for a question", {
+          message: error.message,
         }),
-      );
+      ),
+    );
   });
 
   // While the pet watches, a tiny capture every few seconds tells whether the user's window
@@ -388,6 +410,8 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       return;
     }
     tellApp(action);
+    // The same action stops listening; only the one that starts it takes a picture.
+    if (action.kind === "voice" && snapshot?.voice === "idle") runFork(lookForAsk);
     if (action.kind !== "open" && action.kind !== "open-settings") return;
     runFork(
       electronWindow.main.pipe(

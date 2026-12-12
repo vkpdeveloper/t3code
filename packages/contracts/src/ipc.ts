@@ -1271,10 +1271,16 @@ export type DesktopPetOverlayAction =
       readonly width: number;
     };
 
-/** A picture taken for the desktop pet's bot: the screen on a click, the window while watching. */
+/**
+ * A picture taken for the desktop pet's bot: the screen on a click or when the user starts talking,
+ * the window while watching.
+ */
 export interface DesktopPetScreenCapture {
-  /** `click`: the user asked the pet to look. `change`: the watched window changed. */
-  readonly trigger: "click" | "change";
+  /**
+   * `click`: the user asked the pet to look. `change`: the watched window changed. `ask`: the user
+   * started talking to the pet, so what they ask goes with what they were looking at.
+   */
+  readonly trigger: "click" | "change" | "ask";
   readonly dataUrl: string;
   readonly mimeType: "image/jpeg";
   readonly sizeBytes: number;
