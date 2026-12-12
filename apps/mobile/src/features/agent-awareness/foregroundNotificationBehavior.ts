@@ -19,9 +19,11 @@ const SUPPRESS: NotificationBehavior = {
 export function foregroundNotificationBehavior(
   notification: Notification,
   deepLinkOnScreen: string | null,
+  /** Threads that show their own card in the app instead. */
+  shownInApp: ReadonlySet<string>,
 ): NotificationBehavior {
   const target = extractAgentNotificationDeepLink({ notification });
-  if (target !== null && target === deepLinkOnScreen) {
+  if (target !== null && (target === deepLinkOnScreen || shownInApp.has(target))) {
     return SUPPRESS;
   }
   return SHOW;

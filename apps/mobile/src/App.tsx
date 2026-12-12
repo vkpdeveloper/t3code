@@ -40,6 +40,8 @@ import {
 } from "./features/agent-awareness/notificationNavigation";
 import { installAndroidBackgroundConnection } from "./features/agent-awareness/androidBackgroundConnection";
 import { installAndroidBots, republishAndroidBots } from "./features/agent-awareness/androidBots";
+import { BotNotificationHost } from "./features/bots/BotNotificationCard";
+import { botThreadDeepLinks, installBotInAppNotices } from "./features/bots/botInAppNotices";
 import {
   installAppShortcuts,
   republishAppShortcuts,
@@ -254,9 +256,10 @@ const appServiceDisposers = [
   installThreadOutboxDelivery(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
-  installAgentNotificationNavigation(linkToAppPath),
+  installAgentNotificationNavigation(linkToAppPath, botThreadDeepLinks),
   installAndroidBackgroundConnection(),
   installAndroidBots(),
+  installBotInAppNotices(),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
@@ -372,6 +375,7 @@ function AppContent() {
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
             <OverlayPortalHost />
+            <BotNotificationHost onOpen={linkToAppPath} />
           </SafeAreaProvider>
         </KeyboardProvider>
       </GestureHandlerRootView>
