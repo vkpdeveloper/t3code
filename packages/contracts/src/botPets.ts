@@ -30,8 +30,18 @@ export const BOT_PET_BASE_STATES = [
 ] as const;
 export type BotPetBaseState = (typeof BOT_PET_BASE_STATES)[number];
 
-/** The base states a built-in pet's bundled sheet draws, in its row order. */
-export const BUILT_IN_BOT_PET_SHEET_STATES: ReadonlyArray<BotPetBaseState> = BOT_PET_BASE_STATES;
+/**
+ * Motions only the built-in pets' sheets draw, after the base states: how each gets around (a
+ * walk, a hop, a flight or a swim), drawn in place for the desktop pet to play as it moves.
+ */
+export const BUILT_IN_BOT_PET_MOTIONS = ["walking"] as const;
+export type BuiltInBotPetSheetState = BotPetBaseState | (typeof BUILT_IN_BOT_PET_MOTIONS)[number];
+
+/** The states a built-in pet's bundled sheet draws, in its row order. */
+export const BUILT_IN_BOT_PET_SHEET_STATES: ReadonlyArray<BuiltInBotPetSheetState> = [
+  ...BOT_PET_BASE_STATES,
+  ...BUILT_IN_BOT_PET_MOTIONS,
+];
 
 /** What a sheet without a state's row (one made before `calling` and `answering`) plays instead. */
 export const BOT_PET_STATE_FALLBACKS: Readonly<Partial<Record<string, BotPetBaseState>>> = {
@@ -39,9 +49,11 @@ export const BOT_PET_STATE_FALLBACKS: Readonly<Partial<Record<string, BotPetBase
   answering: "greeting",
 };
 
-/** A sheet's learned motions: its states that are not base states, in order. */
+/** A sheet's learned motions: its states that are not drawn with the pet, in order. */
 export const learnedBotPetStates = (states: ReadonlyArray<string>): ReadonlyArray<string> =>
-  states.filter((state) => !(BOT_PET_BASE_STATES as ReadonlyArray<string>).includes(state));
+  states.filter(
+    (state) => !(BUILT_IN_BOT_PET_SHEET_STATES as ReadonlyArray<string>).includes(state),
+  );
 
 export const BUILT_IN_BOT_PET_IDS = [
   "cat",
@@ -89,18 +101,18 @@ export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBod
   },
   "guinea-pig": {
     cell: 192,
-    rest: { left: 10, top: 43, right: 182, bottom: 182, area: 16585 },
-    reach: { left: 10, top: 28, right: 182, bottom: 182 },
+    rest: { left: 11, top: 46, right: 180, bottom: 182, area: 15982 },
+    reach: { left: 11, top: 31, right: 180, bottom: 182 },
   },
   rabbit: {
     cell: 192,
-    rest: { left: 23, top: 24, right: 168, bottom: 182, area: 15595 },
-    reach: { left: 10, top: 14, right: 182, bottom: 182 },
+    rest: { left: 27, top: 33, right: 164, bottom: 182, area: 13943 },
+    reach: { left: 14, top: 23, right: 177, bottom: 182 },
   },
   hamster: {
     cell: 192,
-    rest: { left: 23, top: 17, right: 168, bottom: 182, area: 15719 },
-    reach: { left: 17, top: 10, right: 174, bottom: 182 },
+    rest: { left: 27, top: 26, right: 164, bottom: 182, area: 14091 },
+    reach: { left: 22, top: 20, right: 170, bottom: 182 },
   },
   mouse: {
     cell: 192,
@@ -109,8 +121,8 @@ export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBod
   },
   parrot: {
     cell: 192,
-    rest: { left: 30, top: 17, right: 161, bottom: 182, area: 11384 },
-    reach: { left: 21, top: 10, right: 171, bottom: 182 },
+    rest: { left: 33, top: 24, right: 159, bottom: 182, area: 10554 },
+    reach: { left: 24, top: 17, right: 168, bottom: 182 },
   },
   goldfish: {
     cell: 192,
@@ -159,17 +171,21 @@ export type BotPetFit = ReturnType<typeof botPetFit>;
 /**
  * How a state's 4 frames loop. Most generated motions end away from where they start, so they
  * play forward and back (1 2 3 4 3 2) instead of popping from the last frame to the first; a
- * true cycle, like the hamster's wheel or the goldfish's swim, plays straight through.
+ * true cycle, like the hamster's wheel or any pet's walk, plays straight through.
  */
-const BUILT_IN_BOT_PET_CYCLES: Readonly<Partial<Record<BuiltInBotPetId, ReadonlyArray<string>>>> = {
-  hamster: ["working"],
-  goldfish: ["working"],
+const BUILT_IN_BOT_PET_CYCLES: Readonly<Record<BuiltInBotPetId, ReadonlyArray<string>>> = {
+  cat: ["walking"],
+  dog: ["walking"],
+  "guinea-pig": ["walking"],
+  rabbit: ["walking"],
+  hamster: ["working", "walking"],
+  mouse: ["walking"],
+  parrot: ["walking"],
+  goldfish: ["working", "walking"],
 };
 
 export const botPetStateLoop = (petId: string, state: string): "cycle" | "pingpong" =>
-  isBuiltInBotPetId(petId) && BUILT_IN_BOT_PET_CYCLES[petId]?.includes(state) === true
-    ? "cycle"
-    : "pingpong";
+  isBuiltInBotPetId(petId) && BUILT_IN_BOT_PET_CYCLES[petId].includes(state) ? "cycle" : "pingpong";
 
 /** Milliseconds each frame shows while a pet moves. */
 export const BOT_PET_FRAME_MS = 140;

@@ -1,6 +1,7 @@
 import {
   BOT_PET_CELL_SIZE,
   BOT_PET_BASE_STATES,
+  BUILT_IN_BOT_PET_SHEET_STATES,
   learnedBotPetStates,
   BOT_PET_COLUMNS,
   BOT_PET_MAX_LEARNED_STATES,
@@ -795,7 +796,7 @@ const make = Effect.gen(function* () {
                     limit: BOT_PET_MAX_LEARNED_STATES,
                   });
                 }
-                const taken = [...BOT_PET_BASE_STATES, ...latest.states];
+                const taken = [...BUILT_IN_BOT_PET_SHEET_STATES, ...latest.states];
                 const stateId = botPetStateIdFromMotion(input.motion, taken);
                 yield* commitSheet({
                   petId: input.petId,

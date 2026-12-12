@@ -29,8 +29,10 @@ import {
   bubbleTier,
   type BubbleTier,
   CALL_SLOW_MS,
+  fidgetDelayMs,
+  hasWalkCycle,
   petRoam,
-  ROAM_STATES,
+  roamState,
   roamDelayMs,
   roamMove,
 } from "./desktopPetsLogic";
@@ -48,6 +50,11 @@ const MIN_SIZE = 56;
 const MAX_SIZE = 220;
 const VISIT_WALK_PX_PER_S = 140;
 const VISIT_BYE_MS = 1_500;
+// Two loops of a sitting motion: a blink, a head tilt, a look around.
+const FIDGET_MS = 1_700;
+const BUBBLE_GAP = 6;
+// Built-in sheets draw pets facing left, so facing right mirrors them.
+const mirrored = (facingRight: boolean) => facingRight && "-scale-x-100";
 
 const reducedMotionQuery = () => window.matchMedia("(prefers-reduced-motion: reduce)");
 function subscribeReducedMotion(listener: () => void) {
@@ -94,9 +101,9 @@ interface Showing {
 }
 
 /**
- * The one pet on the desktop. Its window is just big enough for the pet and a bubble, and only
- * those take clicks. It plays a motion briefly when something changes and otherwise holds a
- * still frame, so a resting pet costs no repaints.
+ * The one pet on the desktop. Its window is clear and only the pet and its bubble take clicks. It
+ * plays a motion briefly when something changes, fidgets now and then at rest, and otherwise holds
+ * a still frame, so a resting pet costs almost no repaints. A stroll glides it across the window.
  */
 export function DesktopPetsOverlay({ bridge }: { readonly bridge: DesktopPetOverlayBridge }) {
   const [update, setUpdate] = useState<{
@@ -138,8 +145,12 @@ function DesktopPet({
     readonly startY: number;
     readonly moved: boolean;
   } | null>(null);
-  const [outing, setOuting] = useState<{ readonly ms: number } | null>(null);
-  const [facingLeft, setFacingLeft] = useState(false);
+  const travel = layout.travel;
+  const walking = travel !== null;
+  const [facingRight, setFacingRight] = useState(false);
+  if (travel !== null && travel.dx !== 0 && travel.dx > 0 !== facingRight) {
+    setFacingRight(travel.dx > 0);
+  }
   const clickTimer = useRef<number | null>(null);
 
   // Remembers where the pet was left, for the next launch.
@@ -288,7 +299,13 @@ function DesktopPet({
     setVisited((ids) => new Set([...ids, id]));
     setVisit(null);
   };
-  if (visit === null && incoming !== null && !visited.has(incoming.id) && drag === null) {
+  if (
+    visit === null &&
+    incoming !== null &&
+    !visited.has(incoming.id) &&
+    drag === null &&
+    !walking
+  ) {
     setVisit({ visitor: incoming, phase: reducedMotion ? "here" : "in" });
   }
   if (visit?.phase === "here" && incoming?.id !== visit.visitor.id) {
@@ -314,7 +331,6 @@ function DesktopPet({
   useTimeout(leaving !== null, SWAP_MS, () => setLeaving(null));
   useTimeout(errorShown !== null, ERROR_MS, () => setErrorShown(null));
   useTimeout(transcriptShown !== null, TRANSCRIPT_MS, () => setTranscriptShown(null));
-  useTimeout(outing !== null, outing?.ms ?? 0, () => setOuting(null));
   useTimeout(answered === "happy", 900, () => setAnswered("talking"));
   useTimeout(answered === "talking", PLAY_MS, () => setAnswered(null));
   // Waiting on another bot holds still, with one calling motion every ten seconds.
@@ -347,7 +363,7 @@ function DesktopPet({
     showing === null &&
     snapshot.call === null &&
     leaving === null &&
-    outing === null &&
+    !walking &&
     visit === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a resting pet strolls off now and then on a slow timer
   useEffect(() => {
@@ -359,14 +375,61 @@ function DesktopPet({
         timer = window.setTimeout(stroll, 2_000);
         return;
       }
-      const move = roamMove(roam, Math.random);
-      setFacingLeft(move.dx < 0);
-      setOuting({ ms: move.ms });
-      bridge.roam(move);
+      bridge.roam(roamMove(roam, Math.random));
+      // The desktop may not take it (near an edge, mid-drag); the stroll starts this wait over.
+      timer = window.setTimeout(stroll, roamDelayMs(Math.random));
     };
     timer = window.setTimeout(stroll, roamDelayMs(Math.random));
     return () => window.clearTimeout(timer);
   }, [canRoam, roam, bridge]);
+
+  // A resting pet blinks or looks around every few seconds, so it never looks frozen.
+  const [fidget, setFidget] = useState<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a resting pet's next small motion, on a slow timer
+  useEffect(() => {
+    if (!canRoam || fidget !== null) return;
+    const timer = window.setTimeout(
+      () => setFidget(Math.random() < 0.65 ? "idle" : "searching"),
+      fidgetDelayMs(Math.random),
+    );
+    return () => window.clearTimeout(timer);
+  }, [canRoam, fidget]);
+  useTimeout(fidget !== null, FIDGET_MS, () => setFidget(null));
+  const fidgeting = fidget !== null && canRoam;
+
+  // Glides the pet and its bubble across the window for a stroll; the window does not move.
+  const mover = useRef<HTMLDivElement>(null);
+  const travelDx = travel?.dx ?? 0;
+  const travelMs = travel?.ms ?? 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs the stroll the desktop placed the window for
+  useLayoutEffect(() => {
+    const element = mover.current;
+    if (element === null || travelMs === 0) return;
+    const glide = element.animate(
+      [{ translate: "0 0" }, { translate: `${travelDx}px 0` }],
+      // Even pace: the desktop works out where the pet got to from the time alone.
+      { duration: travelMs, easing: "linear", fill: "forwards" },
+    );
+    // The stroll's end arrives with the pet's new spot, in the same frame this lets go.
+    return () => glide.cancel();
+  }, [travelDx, travelMs]);
+
+  // Tells the desktop how big the bubble is, so the window makes just enough room for it.
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const sentRoom = useRef("");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sizes the desktop window to what shows beside the pet
+  useLayoutEffect(() => {
+    const box = bubbleRef.current?.getBoundingClientRect();
+    // A little extra for the corner badge a bubble can wear.
+    const room =
+      box === undefined
+        ? { width: 0, height: 0 }
+        : { width: Math.ceil(box.width) + 16, height: Math.ceil(box.height) + 8 };
+    const serialized = `${room.width}x${room.height}`;
+    if (serialized === sentRoom.current) return;
+    sentRoom.current = serialized;
+    bridge.setRoom(room);
+  });
 
   // Tells the desktop which parts of the window are the pet, so the rest lets clicks through.
   const root = useRef<HTMLDivElement>(null);
@@ -433,17 +496,22 @@ function DesktopPet({
       ? "greeting"
       : cared !== null
         ? cared.state
-        : outing !== null
-          ? ROAM_STATES[roam]
+        : walking
+          ? roamState(roam, pet.visual)
           : listening
             ? "thinking"
             : snapshot.speaking
               ? "talking"
               : (answered ??
-                (greeting || (hovered && pet.status === "idle") ? "greeting" : pet.state));
+                (greeting || (hovered && pet.status === "idle")
+                  ? "greeting"
+                  : fidgeting
+                    ? fidget
+                    : pet.state));
   const animate =
     !reducedMotion &&
-    (outing !== null ||
+    (walking ||
+      fidgeting ||
       cared !== null ||
       playing ||
       pet.flourish ||
@@ -464,29 +532,38 @@ function DesktopPet({
   const relay = snapshot.relay;
   const call = snapshot.call;
   const shoulder = Math.round(24 * text);
-  const place: CSSProperties = below ? { top: size + 4 } : { bottom: size + 4 };
-  // Centered over the pet, kept inside the window; the tail stays at the pet.
+  // The pet's square, placed from the window edge the last resize kept still, so the pet never
+  // jumps whether the window or this page updates first. Everything else is placed from it.
+  const frameStyle: CSSProperties = {
+    width: size,
+    height: size,
+    ...(layout.pin.x === "left"
+      ? { left: layout.petLeft }
+      : layout.pin.x === "right"
+        ? { right: layout.width - layout.petLeft - size }
+        : { left: `calc(50% + ${layout.petLeft - layout.width / 2}px)` }),
+    ...(layout.pin.y === "top"
+      ? { top: layout.petTop }
+      : { bottom: layout.height - layout.petTop - size }),
+  };
+  // Centered over the pet (or under it near the top of the screen), kept inside the window.
   const bubbleStyle = (width: number): CSSProperties => ({
-    ...place,
-    left: petCenter,
+    ...(below
+      ? { top: `calc(100% + ${BUBBLE_GAP}px)` }
+      : { bottom: `calc(100% + ${BUBBLE_GAP}px)` }),
+    left: "50%",
     maxWidth: Math.round(width * text),
-    translate: `clamp(${4 - petCenter}px, -50%, calc(${window.innerWidth - 4 - petCenter}px - 100%)) 0`,
+    translate: `clamp(${4 - petCenter}px, -50%, calc(${layout.width - 4 - petCenter}px - 100%)) 0`,
   });
 
-  // The visitor stands beside the pet on the side it comes from, or the other side near an edge.
+  // The visitor walks in from the screen edge the window reaches and stands beside the pet.
   const visitFrom = layout.visitFrom;
   const step = Math.round(size * 0.9);
-  const nearSpot = visitFrom === "left" ? layout.petLeft - step : layout.petLeft + step;
-  const spotLeft =
-    nearSpot >= 0 && nearSpot + size <= window.innerWidth
-      ? nearSpot
-      : visitFrom === "left"
-        ? layout.petLeft + step
-        : layout.petLeft - step;
-  const edgeLeft = visitFrom === "left" ? -size : window.innerWidth;
+  const spot = visitFrom === "left" ? -step : step;
+  const edge = visitFrom === "left" ? -(layout.petLeft + size) : layout.width - layout.petLeft;
   const walkMs = Math.min(
     6_000,
-    Math.max(800, (Math.abs(edgeLeft - spotLeft) / VISIT_WALK_PX_PER_S) * 1_000),
+    Math.max(800, (Math.abs(edge - spot) / VISIT_WALK_PX_PER_S) * 1_000),
   );
   const visitPhase = visit?.phase ?? null;
   const visitorId = visit?.visitor.id ?? null;
@@ -496,7 +573,7 @@ function DesktopPet({
     const element = visitorRef.current;
     if (element === null || visitorId === null || visitFrom === null) return;
     if (visitPhase !== "in" && visitPhase !== "out") return;
-    const away = { translate: `${edgeLeft - spotLeft}px 0` };
+    const away = { translate: `${edge - spot}px 0` };
     const there = { translate: "0 0" };
     const walk = element.animate(visitPhase === "in" ? [away, there] : [there, away], {
       duration: walkMs,
@@ -512,14 +589,11 @@ function DesktopPet({
       }
     };
     return () => walk.cancel();
-  }, [visitPhase, visitorId, visitFrom, edgeLeft, spotLeft, walkMs]);
+  }, [visitPhase, visitorId, visitFrom, edge, spot, walkMs]);
   const visitorWalking = visitPhase === "in" || visitPhase === "out";
-  const visitorFacesLeft =
-    visitPhase === "in"
-      ? spotLeft < edgeLeft
-      : visitPhase === "out"
-        ? edgeLeft < spotLeft
-        : layout.petLeft < spotLeft;
+  // In from the left it walks right; out again it walks left; standing by, it faces the pet.
+  const visitorFacesRight = visitPhase === "out" ? visitFrom === "right" : visitFrom === "left";
+  const visitorRoam = visit === null ? null : petRoam(visit.visitor.visual.petId);
 
   return (
     <div
@@ -527,304 +601,328 @@ function DesktopPet({
       className="pointer-events-none fixed inset-0 overflow-hidden"
       style={{ fontSize: Math.round(12 * text) }}
     >
-      {transcriptShown !== null && bubbleText === null && showing === null ? (
-        <p
-          className="absolute w-max truncate rounded-full bg-popover/80 px-2 text-muted-foreground italic"
-          style={bubbleStyle(260)}
-        >
-          {transcriptShown}
-        </p>
-      ) : null}
-      {bubbleText !== null ? (
-        <div
-          data-pet-hit=""
-          role="status"
-          className={cn(
-            "pointer-events-auto absolute w-max rounded-xl border bg-popover px-3 py-2 leading-snug text-popover-foreground shadow-md",
-            errorShown !== null && "text-destructive-foreground",
-          )}
-          style={bubbleStyle(260)}
-        >
-          {bubbleText}
-        </div>
-      ) : showing !== null ? (
-        <div
-          data-pet-hit=""
-          className="pointer-events-auto absolute w-max cursor-pointer rounded-xl border bg-popover px-3 py-2 leading-snug text-popover-foreground shadow-md"
-          style={bubbleStyle(showing.tier.width)}
-          onPointerEnter={() => setHovered(true)}
-          onPointerLeave={() => setHovered(false)}
-          onClick={() => {
-            if (showing.bubble.id.startsWith("relay:")) {
-              bridge.act({ kind: "open", key: showing.bubble.openKey });
-            } else if (showing.bubble.brief === true) {
-              bridge.act({
-                kind: "open",
-                key: showing.bubble.openKey,
-                ...(showing.bubble.messageId === null
-                  ? {}
-                  : { messageId: showing.bubble.messageId }),
-              });
-            }
-            next();
-          }}
-        >
-          <p className="line-clamp-5 break-words">{showing.tier.text}</p>
-          {showing.tier.more || queue.length > 0 ? (
-            <div className="mt-1 flex items-center gap-3 text-muted-foreground">
-              {showing.tier.more ? (
-                <button
-                  type="button"
-                  className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    bridge.act({
-                      kind: "open",
-                      key: showing.bubble.openKey,
-                      ...(showing.bubble.messageId === null
-                        ? {}
-                        : { messageId: showing.bubble.messageId }),
-                    });
-                  }}
-                >
-                  <T>More</T>
-                </button>
-              ) : null}
-              {queue.length > 0 ? (
-                <span>
-                  <T>
-                    <Var>{queue.length}</Var> more
-                  </T>
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {showing.bubble.brief === true ? (
-            <button
-              type="button"
-              aria-label={gt`Dismiss`}
-              className="absolute -top-2 -right-2 flex size-[1.6em] cursor-pointer items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
-              onClick={(event) => {
-                event.stopPropagation();
-                next();
-              }}
-            >
-              <XIcon aria-hidden className="size-[0.9em]" />
-            </button>
-          ) : showing.bubble.from !== null ? (
-            <span className="absolute -top-2 -right-2 rounded-full border bg-popover shadow-sm">
-              <BotPetAvatar
-                pet={drawable(showing.bubble.from.visual, showing.bubble.from.name)}
-                state="idle"
-                size={shoulder}
-              />
-            </span>
-          ) : null}
-        </div>
-      ) : call !== null && call.phase !== "slow" ? (
-        <div
-          data-pet-hit=""
-          className="pointer-events-auto absolute flex w-max items-center gap-1.5 rounded-full border bg-popover py-0.5 ps-0.5 pe-2.5 text-popover-foreground shadow-sm"
-          style={bubbleStyle(260)}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            bridge.showMenu("call");
-          }}
-        >
-          {call.visual === null ? null : (
-            <BotPetAvatar
-              pet={drawable(call.visual, call.text)}
-              state="idle"
-              size={Math.round(20 * text)}
-            />
-          )}
-          <span>{call.text}</span>
-        </div>
-      ) : null}
-      {visit !== null && visitFrom !== null ? (
-        <>
-          {visitorWalking ? (
-            // Linux draws only the reported areas, so a walk reports its whole path.
-            <span
-              data-pet-hit=""
-              className="absolute"
-              style={{
-                left: Math.max(0, Math.min(edgeLeft, spotLeft)),
-                width:
-                  Math.min(window.innerWidth, Math.max(edgeLeft, spotLeft) + size) -
-                  Math.max(0, Math.min(edgeLeft, spotLeft)),
-                height: size,
-                ...(below ? { top: 0 } : { bottom: 0 }),
-              }}
-            />
-          ) : null}
+      <div className="absolute" style={frameStyle}>
+        {travel === null ? null : (
+          // Linux draws only the reported areas, so a stroll reports its whole path.
           <span
-            ref={visitorRef}
-            {...(visitorWalking ? {} : { "data-pet-hit": "" })}
-            aria-hidden
+            data-pet-hit=""
             className="absolute"
             style={{
-              left: spotLeft,
-              width: size,
+              left: Math.min(0, travel.dx),
+              top: 0,
+              width: size + Math.abs(travel.dx),
               height: size,
-              ...(below ? { top: 0 } : { bottom: 0 }),
+            }}
+          />
+        )}
+        {visit !== null && visitFrom !== null ? (
+          <>
+            {visitorWalking ? (
+              // Linux draws only the reported areas, so a walk reports its whole path.
+              <span
+                data-pet-hit=""
+                className="absolute"
+                style={{
+                  left: Math.min(edge, spot),
+                  width: Math.abs(edge - spot) + size,
+                  height: size,
+                  top: 0,
+                }}
+              />
+            ) : null}
+            <span
+              ref={visitorRef}
+              {...(visitorWalking ? {} : { "data-pet-hit": "" })}
+              aria-hidden
+              className="absolute"
+              style={{ left: spot, top: 0, width: size, height: size }}
+            >
+              <span
+                className={cn(
+                  "block",
+                  mirrored(visitorFacesRight),
+                  visitorWalking &&
+                    visitorRoam !== null &&
+                    !hasWalkCycle(visit.visitor.visual) &&
+                    `t3-pet-roam-${visitorRoam}`,
+                )}
+              >
+                <BotPetAvatar
+                  key={callBeat}
+                  pet={drawable(visit.visitor.visual, visit.visitor.name)}
+                  state={
+                    visitorWalking && visitorRoam !== null
+                      ? roamState(visitorRoam, visit.visitor.visual)
+                      : visit.phase === "bye"
+                        ? "greeting"
+                        : visit.visitor.asks
+                          ? "calling"
+                          : "answering"
+                  }
+                  size={size}
+                  animate={!reducedMotion && (visitorWalking || visit.phase === "bye" || playing)}
+                  hold
+                />
+              </span>
+            </span>
+          </>
+        ) : null}
+      </div>
+      <div ref={mover} className="absolute" style={frameStyle}>
+        {transcriptShown !== null && bubbleText === null && showing === null ? (
+          <p
+            ref={bubbleRef}
+            className="absolute w-max truncate rounded-full bg-popover/80 px-2 text-muted-foreground italic"
+            style={bubbleStyle(260)}
+          >
+            {transcriptShown}
+          </p>
+        ) : null}
+        {bubbleText !== null ? (
+          <div
+            ref={bubbleRef}
+            data-pet-hit=""
+            role="status"
+            className={cn(
+              "pointer-events-auto absolute w-max rounded-xl border bg-popover px-3 py-2 leading-snug text-popover-foreground shadow-md",
+              errorShown !== null && "text-destructive-foreground",
+            )}
+            style={bubbleStyle(260)}
+          >
+            {bubbleText}
+          </div>
+        ) : showing !== null ? (
+          <div
+            ref={bubbleRef}
+            data-pet-hit=""
+            className="pointer-events-auto absolute w-max cursor-pointer rounded-xl border bg-popover px-3 py-2 leading-snug text-popover-foreground shadow-md"
+            style={bubbleStyle(showing.tier.width)}
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => setHovered(false)}
+            onClick={() => {
+              if (showing.bubble.id.startsWith("relay:")) {
+                bridge.act({ kind: "open", key: showing.bubble.openKey });
+              } else if (showing.bubble.brief === true) {
+                bridge.act({
+                  kind: "open",
+                  key: showing.bubble.openKey,
+                  ...(showing.bubble.messageId === null
+                    ? {}
+                    : { messageId: showing.bubble.messageId }),
+                });
+              }
+              next();
             }}
           >
-            <span className={cn("block", visitorFacesLeft && "-scale-x-100")}>
-              <BotPetAvatar
-                key={callBeat}
-                pet={drawable(visit.visitor.visual, visit.visitor.name)}
-                state={
-                  visitorWalking
-                    ? ROAM_STATES[petRoam(visit.visitor.visual.petId)]
-                    : visit.phase === "bye"
-                      ? "greeting"
-                      : visit.visitor.asks
-                        ? "calling"
-                        : "answering"
-                }
-                size={size}
-                animate={!reducedMotion && (visitorWalking || visit.phase === "bye" || playing)}
-                hold
-              />
-            </span>
-          </span>
-        </>
-      ) : null}
-      <div
-        className="absolute"
-        style={{
-          left: layout.petLeft,
-          width: size,
-          height: size,
-          ...(below ? { top: 0 } : { bottom: 0 }),
-        }}
-      >
-        {leaving !== null ? (
-          <span className="pointer-events-none absolute inset-0 opacity-60">
-            <BotPetAvatar
-              pet={drawable(leaving.visual, leaving.name)}
-              state="sleeping"
-              size={size}
-              animate={!reducedMotion}
-            />
-          </span>
-        ) : null}
-        <button
-          type="button"
-          data-pet-hit=""
-          aria-label={pet.name}
-          className={cn(
-            "pointer-events-auto relative block size-full cursor-pointer touch-none outline-none",
-            leaving !== null && "opacity-0",
-          )}
-          onPointerEnter={() => setHovered(true)}
-          onPointerLeave={() => setHovered(false)}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            bridge.showMenu("pet");
-          }}
-          onWheel={(event) => {
-            if (!event.metaKey && !event.ctrlKey) return;
-            const steps = event.deltaY < 0 ? 1 : -1;
-            const scale = Math.min(
-              Math.max(snapshot.scale * 1.08 ** steps, MIN_SIZE / layout.baseSize),
-              MAX_SIZE / layout.baseSize,
-            );
-            bridge.act({ kind: "scale", scale: Math.round(scale * 100) / 100 });
-          }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            setDrag({
-              pointerId: event.pointerId,
-              startX: event.screenX,
-              startY: event.screenY,
-              moved: false,
-            });
-          }}
-          onPointerMove={(event) => {
-            if (drag === null || drag.pointerId !== event.pointerId) return;
-            if (!drag.moved) {
-              const distance = Math.hypot(event.screenX - drag.startX, event.screenY - drag.startY);
-              if (distance < DRAG_THRESHOLD_PX) return;
-              setDrag({ ...drag, moved: true });
-              setOuting(null);
-              bridge.drag("start");
-            }
-            bridge.drag("move");
-          }}
-          onPointerUp={(event) => {
-            if (drag === null || drag.pointerId !== event.pointerId) return;
-            setDrag(null);
-            if (drag.moved) bridge.drag("end");
-            else onClick();
-          }}
-          onPointerCancel={() => {
-            if (drag?.moved === true) bridge.drag("end");
-            setDrag(null);
-          }}
-        >
-          <span
-            key={`${callBeat}:${cared?.beat ?? 0}`}
-            className={cn("block", facingLeft && "-scale-x-100")}
-          >
-            <BotPetAvatar
-              pet={drawable(pet.visual, pet.name)}
-              state={state}
-              size={size}
-              animate={animate}
-              hold
-              confetti={pet.celebrating === true && state === pet.state}
-            />
-          </span>
-          {listening ? (
-            <span className="absolute right-0 bottom-1 flex size-[1.6em] items-center justify-center rounded-full bg-destructive text-white shadow-sm">
-              <MicIcon aria-hidden className="size-[1em]" />
-            </span>
-          ) : unread !== null ? (
-            <span className="absolute top-[8%] right-[8%] size-[0.8em] rounded-full bg-primary shadow-sm" />
-          ) : null}
-        </button>
-        {relay !== null ? (
-          <button
-            type="button"
-            data-pet-hit=""
-            aria-label={relay.text ?? gt`Open chat`}
-            className="pointer-events-auto absolute cursor-pointer rounded-full border bg-popover shadow-sm"
-            style={{ right: -shoulder / 3, top: -shoulder / 4 }}
-            onClick={() => bridge.act({ kind: "open", key: relay.openKey })}
-          >
-            <BotPetAvatar
-              pet={drawable(relay.visual, relay.openKey)}
-              state="idle"
-              size={shoulder}
-            />
-            {relay.count > 1 ? (
-              <span className="absolute -right-1 -bottom-1 rounded-full bg-primary px-1 text-xs leading-tight font-medium text-primary-foreground tabular-nums">
-                {relay.count}
-              </span>
-            ) : relay.text !== null ? (
-              <span className="absolute -right-0.5 -bottom-0.5 size-[0.7em] rounded-full bg-warning" />
+            <p className="line-clamp-5 break-words">{showing.tier.text}</p>
+            {showing.tier.more || queue.length > 0 ? (
+              <div className="mt-1 flex items-center gap-3 text-muted-foreground">
+                {showing.tier.more ? (
+                  <button
+                    type="button"
+                    className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      bridge.act({
+                        kind: "open",
+                        key: showing.bubble.openKey,
+                        ...(showing.bubble.messageId === null
+                          ? {}
+                          : { messageId: showing.bubble.messageId }),
+                      });
+                    }}
+                  >
+                    <T>More</T>
+                  </button>
+                ) : null}
+                {queue.length > 0 ? (
+                  <span>
+                    <T>
+                      <Var>{queue.length}</Var> more
+                    </T>
+                  </span>
+                ) : null}
+              </div>
             ) : null}
-          </button>
-        ) : null}
-        {call?.phase === "slow" ? (
-          <span
+            {showing.bubble.brief === true ? (
+              <button
+                type="button"
+                aria-label={gt`Dismiss`}
+                className="absolute -top-2 -right-2 flex size-[1.6em] cursor-pointer items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  next();
+                }}
+              >
+                <XIcon aria-hidden className="size-[0.9em]" />
+              </button>
+            ) : showing.bubble.from !== null ? (
+              <span className="absolute -top-2 -right-2 rounded-full border bg-popover shadow-sm">
+                <BotPetAvatar
+                  pet={drawable(showing.bubble.from.visual, showing.bubble.from.name)}
+                  state="idle"
+                  size={shoulder}
+                />
+              </span>
+            ) : null}
+          </div>
+        ) : call !== null && call.phase !== "slow" ? (
+          <div
+            ref={bubbleRef}
             data-pet-hit=""
-            aria-label={call.text}
-            className="pointer-events-auto absolute rounded-full border bg-popover shadow-sm"
-            style={{ left: -shoulder / 3, top: -shoulder / 4 }}
+            className="pointer-events-auto absolute flex w-max items-center gap-1.5 rounded-full border bg-popover py-0.5 ps-0.5 pe-2.5 text-popover-foreground shadow-sm"
+            style={bubbleStyle(260)}
             onContextMenu={(event) => {
               event.preventDefault();
               bridge.showMenu("call");
             }}
           >
             {call.visual === null ? null : (
-              <BotPetAvatar pet={drawable(call.visual, call.text)} state="idle" size={shoulder} />
+              <BotPetAvatar
+                pet={drawable(call.visual, call.text)}
+                state="idle"
+                size={Math.round(20 * text)}
+              />
             )}
-          </span>
+            <span>{call.text}</span>
+          </div>
         ) : null}
+        <div className="absolute inset-0">
+          {leaving !== null ? (
+            <span className="pointer-events-none absolute inset-0 opacity-60">
+              <BotPetAvatar
+                pet={drawable(leaving.visual, leaving.name)}
+                state="sleeping"
+                size={size}
+                animate={!reducedMotion}
+              />
+            </span>
+          ) : null}
+          <button
+            type="button"
+            data-pet-hit=""
+            aria-label={pet.name}
+            className={cn(
+              "pointer-events-auto relative block size-full cursor-pointer touch-none outline-none",
+              leaving !== null && "opacity-0",
+            )}
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => setHovered(false)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              bridge.showMenu("pet");
+            }}
+            onWheel={(event) => {
+              if (!event.metaKey && !event.ctrlKey) return;
+              const steps = event.deltaY < 0 ? 1 : -1;
+              const scale = Math.min(
+                Math.max(snapshot.scale * 1.08 ** steps, MIN_SIZE / layout.baseSize),
+                MAX_SIZE / layout.baseSize,
+              );
+              bridge.act({ kind: "scale", scale: Math.round(scale * 100) / 100 });
+            }}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setDrag({
+                pointerId: event.pointerId,
+                startX: event.screenX,
+                startY: event.screenY,
+                moved: false,
+              });
+            }}
+            onPointerMove={(event) => {
+              if (drag === null || drag.pointerId !== event.pointerId) return;
+              if (!drag.moved) {
+                const distance = Math.hypot(
+                  event.screenX - drag.startX,
+                  event.screenY - drag.startY,
+                );
+                if (distance < DRAG_THRESHOLD_PX) return;
+                setDrag({ ...drag, moved: true });
+                bridge.drag("start");
+              }
+              bridge.drag("move");
+            }}
+            onPointerUp={(event) => {
+              if (drag === null || drag.pointerId !== event.pointerId) return;
+              setDrag(null);
+              if (drag.moved) bridge.drag("end");
+              else onClick();
+            }}
+            onPointerCancel={() => {
+              if (drag?.moved === true) bridge.drag("end");
+              setDrag(null);
+            }}
+          >
+            <span
+              key={`${callBeat}:${cared?.beat ?? 0}`}
+              className={cn("block", mirrored(facingRight))}
+            >
+              <span
+                className={cn(
+                  "block",
+                  walking && !reducedMotion && !hasWalkCycle(pet.visual) && `t3-pet-roam-${roam}`,
+                )}
+              >
+                <BotPetAvatar
+                  pet={drawable(pet.visual, pet.name)}
+                  state={state}
+                  size={size}
+                  animate={animate}
+                  hold
+                  confetti={pet.celebrating === true && state === pet.state}
+                />
+              </span>
+            </span>
+            {listening ? (
+              <span className="absolute right-0 bottom-1 flex size-[1.6em] items-center justify-center rounded-full bg-destructive text-white shadow-sm">
+                <MicIcon aria-hidden className="size-[1em]" />
+              </span>
+            ) : unread !== null ? (
+              <span className="absolute top-[8%] right-[8%] size-[0.8em] rounded-full bg-primary shadow-sm" />
+            ) : null}
+          </button>
+          {relay !== null ? (
+            <button
+              type="button"
+              data-pet-hit=""
+              aria-label={relay.text ?? gt`Open chat`}
+              className="pointer-events-auto absolute cursor-pointer rounded-full border bg-popover shadow-sm"
+              style={{ right: -shoulder / 3, top: -shoulder / 4 }}
+              onClick={() => bridge.act({ kind: "open", key: relay.openKey })}
+            >
+              <BotPetAvatar
+                pet={drawable(relay.visual, relay.openKey)}
+                state="idle"
+                size={shoulder}
+              />
+              {relay.count > 1 ? (
+                <span className="absolute -right-1 -bottom-1 rounded-full bg-primary px-1 text-xs leading-tight font-medium text-primary-foreground tabular-nums">
+                  {relay.count}
+                </span>
+              ) : relay.text !== null ? (
+                <span className="absolute -right-0.5 -bottom-0.5 size-[0.7em] rounded-full bg-warning" />
+              ) : null}
+            </button>
+          ) : null}
+          {call?.phase === "slow" ? (
+            <span
+              data-pet-hit=""
+              aria-label={call.text}
+              className="pointer-events-auto absolute rounded-full border bg-popover shadow-sm"
+              style={{ left: -shoulder / 3, top: -shoulder / 4 }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                bridge.showMenu("call");
+              }}
+            >
+              {call.visual === null ? null : (
+                <BotPetAvatar pet={drawable(call.visual, call.text)} state="idle" size={shoulder} />
+              )}
+            </span>
+          ) : null}
+        </div>
       </div>
     </div>
   );

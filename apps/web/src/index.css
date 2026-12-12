@@ -157,9 +157,96 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   animation: t3-bot-pet-confetti 900ms ease-out;
 }
 
+/* A desktop pet's body on a stroll, over its sprite's frames: a light step for a cat or dog, a
+   squash-and-hop for small pets, a wing bob, a slow swim sway. Only while it strolls. */
+@keyframes t3-pet-step {
+  0%,
+  50%,
+  100% {
+    translate: 0 0;
+  }
+  25%,
+  75% {
+    translate: 0 -3%;
+  }
+}
+
+@keyframes t3-pet-hop {
+  0% {
+    translate: 0 0;
+    scale: 1.06 0.94;
+    animation-timing-function: ease-out;
+  }
+  14% {
+    translate: 0 0;
+    scale: 0.96 1.05;
+    animation-timing-function: ease-out;
+  }
+  50% {
+    translate: 0 -22%;
+    scale: 1 1;
+    animation-timing-function: ease-in;
+  }
+  86% {
+    translate: 0 0;
+    scale: 0.98 1.02;
+  }
+  100% {
+    translate: 0 0;
+    scale: 1.06 0.94;
+  }
+}
+
+@keyframes t3-pet-flutter {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7%;
+  }
+}
+
+@keyframes t3-pet-swim {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  25% {
+    translate: 0 -4%;
+    rotate: -3deg;
+  }
+  75% {
+    translate: 0 3%;
+    rotate: 2deg;
+  }
+}
+
+.t3-pet-roam-walk {
+  animation: t3-pet-step 560ms ease-in-out infinite;
+}
+
+.t3-pet-roam-hop {
+  transform-origin: 50% 100%;
+  animation: t3-pet-hop 460ms infinite;
+}
+
+.t3-pet-roam-flutter {
+  animation: t3-pet-flutter 280ms ease-in-out infinite;
+}
+
+.t3-pet-roam-swim {
+  animation: t3-pet-swim 1800ms ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .t3-bot-pet-cycle,
-  .t3-bot-pet-pingpong {
+  .t3-bot-pet-pingpong,
+  .t3-pet-roam-walk,
+  .t3-pet-roam-hop,
+  .t3-pet-roam-flutter,
+  .t3-pet-roam-swim {
     animation: none;
   }
 

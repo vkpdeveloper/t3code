@@ -1,6 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { BOT_PET_BASE_STATES, BUILT_IN_BOT_PET_IDS } from "@t3tools/contracts";
+import {
+  BOT_PET_BASE_STATES,
+  BUILT_IN_BOT_PET_IDS,
+  BUILT_IN_BOT_PET_SHEET_STATES,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -100,7 +104,11 @@ describe("process-pet-sheets", () => {
       expect(failure).toMatchObject({ _tag: "PetSheetsFailedError", failed: 1 });
 
       const cat = yield* decodePng(yield* fileSystem.readFile(path.join(sheets, "cat.png")));
-      expect([cat.width, cat.height]).toEqual([8 * 32, 5 * 32]);
+      // Two states to a row, the walk after the base states.
+      expect([cat.width, cat.height]).toEqual([
+        8 * 32,
+        Math.ceil(BUILT_IN_BOT_PET_SHEET_STATES.length / 2) * 32,
+      ]);
       const states = yield* sheetStates(cat, BOT_PET_BASE_STATES.length);
       const color = (state: (typeof BOT_PET_BASE_STATES)[number]) =>
         meanColor(states[BOT_PET_BASE_STATES.indexOf(state)]![0]!);

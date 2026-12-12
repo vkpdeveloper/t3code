@@ -1258,14 +1258,25 @@ export interface DesktopPetOverlayRect {
   readonly height: number;
 }
 
-/** Where the desktop places the pet in its window, which it sizes to the display. */
+/**
+ * Where the desktop places the pet in its window. The window holds just the pet and what shows
+ * beside it, so it changes size often; the pet is placed from `pin`, the edge that stays put.
+ */
 export interface DesktopPetOverlayLayout {
   /** The pet's square, in CSS pixels. */
   readonly size: number;
   /** The display's default size, which `scale` multiplies. */
   readonly baseSize: number;
-  /** The pet's left edge in the window; its bubble keeps over it however the window is clamped. */
+  /** The window's size. */
+  readonly width: number;
+  readonly height: number;
+  /** The pet's left and top edges in the window. */
   readonly petLeft: number;
+  readonly petTop: number;
+  /** The window edges this update kept in place on screen. */
+  readonly pin: { readonly x: "left" | "right" | "center"; readonly y: "top" | "bottom" };
+  /** A stroll under way: the pet glides this far from its spot over `ms`, inside the window. */
+  readonly travel: { readonly dx: number; readonly ms: number } | null;
   /** Near the top of the screen the bubble goes below the pet. */
   readonly below: boolean;
   /** The pet's bottom center on screen, to remember for next time. */
@@ -1284,8 +1295,10 @@ export interface DesktopPetOverlayBridge {
   restore: (anchor: { readonly x: number; readonly y: number }) => void;
   /** Dragging follows the cursor in the desktop, so moving the window never fights the pointer. */
   drag: (phase: "start" | "move" | "end") => void;
-  /** Moves the pet by this much over `ms`, for a stroll. */
-  roam: (move: { readonly dx: number; readonly dy: number; readonly ms: number }) => void;
+  /** Moves the pet sideways by this much over `ms`, for a stroll. */
+  roam: (move: { readonly dx: number; readonly ms: number }) => void;
+  /** The size of what shows beside the pet (a bubble), so the window makes room for it. */
+  setRoom: (room: { readonly width: number; readonly height: number }) => void;
   /** macOS and Windows: whether the pointer is over the pet or its bubble. */
   setInteractive: (interactive: boolean) => void;
   /** Linux: the only areas drawn and clickable. */

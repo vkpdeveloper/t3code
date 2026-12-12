@@ -17,6 +17,7 @@ export const PET_OVERLAY_RESTORE_CHANNEL = "pet-overlay:restore";
 export const PET_OVERLAY_DRAG_CHANNEL = "pet-overlay:drag";
 export const PET_OVERLAY_ROAM_CHANNEL = "pet-overlay:roam";
 export const PET_OVERLAY_VISIT_CHANNEL = "pet-overlay:visit";
+export const PET_OVERLAY_ROOM_CHANNEL = "pet-overlay:room";
 export const PET_OVERLAY_CARE_CHANNEL = "pet-overlay:care";
 export const PICK_PROJECT_FAVICON_CHANNEL = "desktop:pick-project-favicon";
 export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
