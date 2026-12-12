@@ -196,6 +196,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      3xs is 10px. Provider icon overlays use 4xs (8px) and 5xs (7px) to fit
      their smaller badges. Registered with tailwind-merge in
      lib/utils.ts so cn() treats them as font sizes, not colours. */
+  /* 13 is the row and card size, 15 the page title. */
+  --text-13: 0.8125rem;
+  --text-13--line-height: calc(1.25 / 0.8125);
+  --text-15: 0.9375rem;
+  --text-15--line-height: calc(1.375 / 0.9375);
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: calc(1 / 0.6875);
   --text-3xs: 0.625rem;
@@ -2986,5 +2991,42 @@ code {
   .animate-rise-in,
   .animate-fade-in {
     animation: none;
+  }
+}
+
+/* Reading type for replies on Midnight: soft off-white body, the brightest text kept for
+   bold and headings, quiet links and inline code with no box. Imported themes set their own. */
+@variant dark {
+  html:is(:not([data-theme-id]), [data-theme-id=""]) .chat-markdown {
+    color: #d8d8dc;
+
+    & :is(strong, b, h1, h2, h3, h4, h5, h6) {
+      color: #ececf0;
+    }
+    & li::marker {
+      color: #5f5f69;
+    }
+    & a {
+      color: #8aa2ff;
+      text-decoration: none;
+    }
+    & a:hover {
+      color: #b4c3ff;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+    & :not(pre) > code {
+      border: none;
+      background: rgb(255 255 255 / 3.5%);
+      box-shadow: none;
+      color: #a9d1f5;
+    }
+    & blockquote {
+      border: none;
+      border-left: 2px solid #2a2a30;
+      background: transparent;
+      color: #a1a1aa;
+    }
   }
 }

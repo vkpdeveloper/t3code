@@ -25,6 +25,8 @@ import {
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
+import { openCommandPalette } from "../../commandPaletteBus";
 import {
   SidebarFooter,
   SidebarMenu,
@@ -61,6 +63,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     environmentIdentificationMode === "pill"
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
       : null;
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const paletteShortcutLabel = shortcutLabelForCommand(keybindings, "commandPalette.toggle");
 
   return (
     <div
@@ -95,6 +99,22 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           </div>
         ) : null}
       </div>
+      {paletteShortcutLabel && backdropVariant === null ? (
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-label={gt`Search and commands`}
+              onClick={() => openCommandPalette()}
+              className="relative z-10 hidden shrink-0 cursor-pointer rounded-md outline-none [-webkit-app-region:no-drag] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:flex"
+            />
+          }
+          label={gt`Search and commands`}
+          side="bottom"
+        >
+          <Kbd>{paletteShortcutLabel}</Kbd>
+        </SharedTooltipTrigger>
+      ) : null}
     </div>
   );
 });

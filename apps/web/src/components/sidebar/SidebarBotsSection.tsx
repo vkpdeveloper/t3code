@@ -143,6 +143,8 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
   const threadsKey = `sidebar-bot-threads:${entry.environmentId}:${entry.bot.id}`;
   const threadsShown = useUiStateStore((ui) => ui.projectExpandedById[threadsKey] ?? false);
   const setProjectExpanded = useUiStateStore((ui) => ui.setProjectExpanded);
+  const running = sessions.filter((session) => session.status === "working").length;
+  const needsYou = sessions.some((session) => session.status === "needs-input");
   return (
     <li>
       <div className="flex items-center gap-0.5">
@@ -159,16 +161,16 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
           }
           // Matches the thread rows' hover, open and focus treatment.
           className={cn(
-            "flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            "flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-13 text-sidebar-foreground outline-none transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             active
-              ? "bg-sidebar-row-active light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+              ? "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border/70 dark:ring-input/70"
               : "hover:bg-sidebar-row-hover",
           )}
         >
           <BotPetAvatar
             pet={pet}
             state={state}
-            size={32}
+            size={24}
             animate={hovered || reacting}
             confetti={celebrating}
           />
@@ -176,6 +178,15 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
             <Var>{entry.bot.name}</Var>
           </span>
           <BotPetJobMark environmentId={entry.environmentId} petId={entry.bot.pet} />
+          {needsYou ? (
+            <span className="shrink-0 text-2xs text-warning-foreground">
+              <T context="status of a bot that waits for the user's answer">needs you</T>
+            </span>
+          ) : running > 0 ? (
+            <span className="shrink-0 text-2xs tabular-nums text-sidebar-muted-foreground">
+              {gt`${{ count: running }} running`}
+            </span>
+          ) : null}
           <UnreadBadge count={unreadCount} />
         </button>
         {sessions.length === 0 ? null : (
