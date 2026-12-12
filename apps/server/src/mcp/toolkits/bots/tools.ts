@@ -221,8 +221,6 @@ const BotSessionStatus = Schema.Literals([
   "lost-contact",
   "idle",
   "gone",
-  /** On a linked machine: read it there with `environmentId`. */
-  "remote",
 ]);
 
 const BotWatchThreadTool = Tool.make("bot_watch_thread", {

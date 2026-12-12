@@ -174,8 +174,8 @@ export const BotSession = Schema.Struct({
   /** That machine's name as the link names it. */
   machine: Schema.optional(Schema.String),
   /**
-   * What its run is doing now, for a session on the bot's machine; clients show it only while
-   * the thread works. Kept in memory and absent from older servers.
+   * What its run is doing now; clients show it only while the thread works. Kept in memory and
+   * absent from older servers.
    */
   activity: Schema.optional(BotSessionActivity),
 });

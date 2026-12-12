@@ -310,6 +310,8 @@ export interface RemoteSessionWatch {
   readonly title: string;
   readonly projectId: ProjectId;
   readonly read: OrchestratorMcpThreadReadResult;
+  /** The bot launched it there, so it lists as its own session. */
+  readonly startedByBot?: boolean;
 }
 
 /** What a watched thread's event tells the check beyond its current state. */
@@ -509,6 +511,11 @@ export class BotService extends Context.Service<
       readonly machine: string;
       readonly read: OrchestratorMcpThreadReadResult;
     }) => Effect.Effect<void>;
+    /** A step in a watched session's run on a linked machine, or null once the run ends. */
+    readonly remoteSessionStep: (
+      threadId: ThreadId,
+      item: OrchestrationV2TurnItem | null,
+    ) => Effect.Effect<void>;
     /** A linked machine with watched sessions stopped answering; each bot watching there hears once. */
     readonly remoteContactLost: (input: {
       readonly environmentId: EnvironmentId;
@@ -878,10 +885,7 @@ const make = Effect.gen(function* () {
             ? {}
             : {
                 sessions: bot.sessions.map((session) => {
-                  const activity =
-                    session.environmentId === undefined
-                      ? sessionActivity.get(session.threadId)
-                      : undefined;
+                  const activity = sessionActivity.get(session.threadId);
                   return activity === undefined ? session : { ...session, activity };
                 }),
               }),
@@ -2190,7 +2194,7 @@ const make = Effect.gen(function* () {
     const bots = yield* store.list();
     const watches = yield* store.listWatches();
     const byThread = new Map<ThreadId, Array<BotWatch>>();
-    // Sessions on linked machines are read there by `RemoteBots`, not followed here.
+    // Sessions on linked machines are followed over the link by `RemoteBots`, not here.
     for (const watch of watches.filter((candidate) => candidate.remote === null)) {
       byThread.set(watch.threadId, [...(byThread.get(watch.threadId) ?? []), watch]);
     }
@@ -2652,6 +2656,9 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const remoteSessionStep: BotService["Service"]["remoteSessionStep"] = (threadId, item) =>
+    item === null ? endSessionSteps(threadId) : noteSessionStep(threadId, item);
+
   const remoteContactLost: BotService["Service"]["remoteContactLost"] = (input) =>
     watchLock.withPermits(1)(
       Effect.gen(function* () {
@@ -2879,10 +2886,17 @@ const make = Effect.gen(function* () {
       };
       yield* store.setWatching(
         input.bot.id,
-        session,
+        { ...session, startedByBot: remote.startedByBot === true },
         seenNow(remoteSessionWakes(remote.read)),
         goal,
       );
+      if (remote.startedByBot === true)
+        yield* store.logAction(
+          input.bot.id,
+          `Started the session "${remote.title}" on ${remote.machine}.`,
+          "started",
+          input.threadId,
+        );
       yield* reloadIndex;
       if (checkNow)
         yield* remoteSessionRead({
@@ -3666,6 +3680,7 @@ const make = Effect.gen(function* () {
     stopWatching,
     remoteWatches,
     remoteSessionRead,
+    remoteSessionStep,
     remoteContactLost,
     logSessionStop,
     saveThreadFiles,

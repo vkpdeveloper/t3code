@@ -6,6 +6,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import { modelSelectionCommandType, modelSelectionsEqual } from "@t3tools/shared/model";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -85,11 +86,14 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
     return input.label === undefined ? plain : [input.label, plain].filter(Boolean).join(" ");
   };
   if (status === "completed") {
+    const completedAt = waited._tag === "Success" ? waited.success.run?.completedAt : null;
     yield* store.finishActivity({
       activityId: input.activityId,
       outcome:
         quietReason !== null ? "stayed_quiet" : input.answer === undefined ? "replied" : "answered",
       reason: labelled(quietReason),
+      // The run's own end, which a visit to the thread reaches; now is later, so it never would.
+      finishedAt: completedAt == null ? null : DateTime.formatIso(completedAt),
     });
   } else {
     yield* store.finishActivity({

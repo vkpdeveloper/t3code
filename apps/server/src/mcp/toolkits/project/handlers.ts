@@ -1,5 +1,6 @@
 import {
   CommandId,
+  type EnvironmentId,
   linkOriginIsFenced,
   MessageId,
   type ModelSelection,
@@ -51,7 +52,9 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
+import * as BotService from "../../../bots/BotService.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as RemoteBots from "../../../peer/RemoteBots.ts";
 import * as SpawnGroup from "../../spawnGroup.ts";
 import {
   loadCaller,
@@ -572,11 +575,35 @@ const launchesThread = McpToolAccess.startsThreads(
   "stamped",
 );
 
+/** A session a bot launches on a linked machine is its own and watched from the start, as here. */
+const watchBotLaunch = Effect.fn("ProjectToolkit.watchBotLaunch")(
+  function* (environmentId: EnvironmentId, threadId: ThreadId) {
+    const scope = yield* McpInvocationContext.McpInvocationContext;
+    const bots = yield* Effect.serviceOption(BotService.BotService);
+    if (scope.botThread !== true || scope.thread === undefined || Option.isNone(bots)) return;
+    const bot = yield* bots.value.findByThreadId(scope.thread.threadId);
+    if (bot === null) return;
+    yield* (yield* RemoteBots.RemoteBots).watch(scope, {
+      bot,
+      environmentId,
+      threadId,
+      startedByBot: true,
+    });
+  },
+  Effect.catch((error) =>
+    Effect.logWarning("Could not watch a bot's session on a linked machine", {
+      error: error.message,
+    }),
+  ),
+);
+
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   t3_thread_launch: McpToolAccess.afterForwarding(
     launchesThread,
     (input, environmentId, launched) =>
       Effect.gen(function* () {
+        if (input.delegatedFrom === undefined && input.workflowRun === undefined)
+          yield* watchBotLaunch(environmentId, launched.threadId);
         const { scope, threads, caller } = yield* loadCaller();
         const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
         // A task or a workflow step there belongs to its run here, not to a group.
