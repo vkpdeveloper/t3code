@@ -9,7 +9,7 @@ import {
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { XIcon } from "lucide-react";
+import { XIcon } from "~/lib/icons";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 

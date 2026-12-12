@@ -1,6 +1,6 @@
 import type { AgentMcpServer, EnvironmentId, McpServerConfig } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "~/lib/icons";
 import { useId, useRef, useState } from "react";
 
 import { formatEnvironmentQueryError } from "../../state/query";

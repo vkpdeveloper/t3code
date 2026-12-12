@@ -3,7 +3,7 @@ import {
   OPTIONAL_NAVIGATION_ENTRIES,
 } from "@t3tools/client-runtime/navigation-entries";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ChartNoAxesColumnIcon, ChevronDownIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, ChevronDownIcon } from "~/lib/icons";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";

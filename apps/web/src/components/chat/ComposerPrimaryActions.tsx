@@ -14,7 +14,7 @@ import {
   PlayIcon,
   CornerUpRightIcon,
   ListPlusIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { MessageResolver } from "~/i18n/messages";

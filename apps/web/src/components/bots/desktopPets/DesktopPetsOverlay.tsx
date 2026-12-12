@@ -11,7 +11,7 @@ import {
   learnedBotPetStates,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { EyeIcon, MicIcon, XIcon } from "lucide-react";
+import { EyeIcon, MicIcon, XIcon } from "~/lib/icons";
 import {
   type CSSProperties,
   useEffect,

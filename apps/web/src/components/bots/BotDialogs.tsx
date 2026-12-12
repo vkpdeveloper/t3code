@@ -16,7 +16,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { PlusIcon, PawPrintIcon } from "lucide-react";
+import { PlusIcon, PawPrintIcon } from "~/lib/icons";
 import { useId, useState } from "react";
 
 import { buildThreadRouteParams } from "../../threadRoutes";

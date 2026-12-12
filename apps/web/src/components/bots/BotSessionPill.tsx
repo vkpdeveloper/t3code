@@ -12,7 +12,7 @@ import {
   SquareIcon,
   SquareTerminalIcon,
   XIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";

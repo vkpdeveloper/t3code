@@ -3,7 +3,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { ChevronDownIcon, EyeOffIcon, PencilIcon } from "lucide-react";
+import { ChevronDownIcon, EyeOffIcon, PencilIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import {

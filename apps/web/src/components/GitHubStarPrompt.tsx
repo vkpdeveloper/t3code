@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
-import { StarIcon } from "lucide-react";
+import { StarIcon } from "~/lib/icons";
 
 import { environmentCatalog } from "../connection/catalog";
 import {

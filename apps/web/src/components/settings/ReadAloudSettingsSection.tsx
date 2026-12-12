@@ -45,7 +45,7 @@ import {
   Trash2Icon,
   UnplugIcon,
   XIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";

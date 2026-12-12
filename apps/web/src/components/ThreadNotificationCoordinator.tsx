@@ -19,7 +19,7 @@ import {
   CircleCheckIcon,
   MessageCircleQuestionIcon,
   ShieldQuestionIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isMacPlatform, isWindowsPlatform, newMessageId } from "../lib/utils";

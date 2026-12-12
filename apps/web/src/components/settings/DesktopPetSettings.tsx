@@ -3,7 +3,7 @@ import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-r
 import type { BotMorningBrief } from "@t3tools/contracts";
 import type { DesktopPetPermission } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { MicIcon, MonitorIcon, TextCursorInputIcon } from "lucide-react";
+import { MicIcon, MonitorIcon, TextCursorInputIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { isElectron } from "~/env";

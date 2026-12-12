@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
-import { Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "~/lib/icons";
 
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";

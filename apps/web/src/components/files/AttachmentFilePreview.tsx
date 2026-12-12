@@ -26,7 +26,7 @@ import {
   CopyIcon,
   EyeIcon,
   Table2Icon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

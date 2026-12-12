@@ -26,7 +26,7 @@ import type {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowDownUpIcon, LayersIcon, Plug2Icon } from "lucide-react";
+import { ArrowDownUpIcon, LayersIcon, Plug2Icon } from "~/lib/icons";
 import { msg, T, useGT, useMessages, select } from "gt-react";
 
 import { m } from "~/i18n/messages";

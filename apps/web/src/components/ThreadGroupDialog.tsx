@@ -6,7 +6,7 @@ import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import type { ThreadGroup } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { ListTreeIcon } from "lucide-react";
+import { ListTreeIcon } from "~/lib/icons";
 import { useState } from "react";
 import { create } from "zustand";
 

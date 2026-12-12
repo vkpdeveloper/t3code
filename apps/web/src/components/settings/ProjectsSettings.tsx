@@ -1,7 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { LayersIcon } from "lucide-react";
+import { LayersIcon } from "~/lib/icons";
 
 import { Button } from "../ui/button";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";

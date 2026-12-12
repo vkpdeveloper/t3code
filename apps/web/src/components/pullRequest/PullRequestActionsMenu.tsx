@@ -25,7 +25,7 @@ import {
   RotateCcwIcon,
   ScrollTextIcon,
   Trash2Icon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { Select, msg, T, useGT, useMessages, select } from "gt-react";
 import { useId, useState } from "react";
 

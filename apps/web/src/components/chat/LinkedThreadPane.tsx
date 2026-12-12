@@ -1,7 +1,7 @@
 import { isLinkedThreadWorking, linkedThreadFailure } from "@t3tools/client-runtime/linked-thread";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { EyeIcon, PlugIcon } from "lucide-react";
+import { EyeIcon, PlugIcon } from "~/lib/icons";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";

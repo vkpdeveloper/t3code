@@ -236,11 +236,21 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       transparent calc(var(--chat-composer-attachment-overlap) + 10px)
     );
   --color-zinc-25: oklch(99.2% 0 0);
-  --animate-skeleton: skeleton 2.4s infinite;
+  /* Nothing repaints continuously: spinners, pulses and skeletons hold still, and the
+     labels beside them say what is happening. Arrivals are one shot. */
+  --animate-spin: none;
+  --animate-pulse: none;
+  --animate-ping: none;
+  --animate-bounce: none;
+  --animate-skeleton: none;
+  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pop-in: pop-in 140ms var(--ease-snap);
+  --animate-rise-in: rise-in 180ms var(--ease-snap);
+  --animate-fade-in: fade-in 140ms ease-out;
   /* Duty-cycled indicator animations: long holds with stepped ramps, so the
      compositor updates discrete frames instead of every vsync. */
-  --animate-status-pulse: status-pulse 2s infinite;
-  --animate-status-ping: status-ping 2s infinite;
+  --animate-status-pulse: none;
+  --animate-status-ping: none;
   /* Stash pulses hold a highlight for 1.2s; the row then eases back over 200ms, the count snaps.
      The row alternates two identical keyframes so each stash restarts it without a remount. */
   --animate-stash-pulse-row: stash-pulse-row 1400ms;
@@ -313,6 +323,23 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
   @keyframes skeleton {
     /* The single loading-bar breath used by every skeleton: one opacity pulse
        per container, stepped so however many bars sit under it, the compositor
@@ -654,17 +681,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @utility live-tool-shine {
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    color: transparent;
-    background-image:
-      linear-gradient(to right, transparent, var(--contrast-foreground), transparent),
-      linear-gradient(var(--contrast-secondary-label), var(--contrast-secondary-label));
-    background-size:
-      4.5rem 100%,
-      100% 100%;
-    background-repeat: no-repeat;
-    background-clip: text;
-    animation: live-tool-shine 2.2s steps(30) infinite;
-    animation-play-state: var(--visible-animation-state, paused);
+    color: var(--contrast-secondary-label);
   }
 }
 
@@ -722,9 +739,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     transparent 100%
   );
   mask-repeat: no-repeat;
-  animation: live-activity-focus 2.2s steps(30) infinite;
-  animation-play-state: var(--visible-animation-state, paused);
-  will-change: var(--visible-animation-will-change, auto);
+  /* Held still: the sweep was a loop, and the label beside it already says what is running. */
+  animation: none;
+  opacity: 0;
 
   @media (prefers-reduced-motion: reduce), (forced-colors: active) {
     animation: none;
@@ -735,9 +752,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @utility live-activity-focus-counter {
   width: 100%;
-  animation: live-activity-focus-counter 2.2s steps(30) infinite;
-  animation-play-state: var(--visible-animation-state, paused);
-  will-change: var(--visible-animation-will-change, auto);
+  animation: none;
 
   @media (prefers-reduced-motion: reduce), (forced-colors: active) {
     animation: none;
@@ -1293,48 +1308,63 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   @variant dark {
     color-scheme: dark;
-    /* The canvas is true black, matching the sidebar. Raised surfaces keep the tone they had
-       over neutral-950, so cards, popovers, and the composer still lift. Borders and hover
-       states provide separation without milky gray fills. */
+    /* Midnight: a true black canvas with layered near-black surfaces. Fills do the
+       separating; borders are hairlines and the accent is kept for the primary action. */
     --background: #000;
-    --surface-raised: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
-    --foreground: var(--color-neutral-100);
-    --card: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
-    --card-foreground: var(--color-neutral-100);
-    --popover: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
-    --popover-foreground: var(--color-neutral-100);
-    --primary: oklch(0.571 0.21 264);
-    --secondary: --alpha(var(--color-white) / 3%);
-    --secondary-foreground: var(--color-neutral-100);
-    --muted: --alpha(var(--color-white) / 3%);
-    --muted-foreground: var(--color-neutral-400);
-    --accent: --alpha(var(--color-white) / 4%);
-    --accent-foreground: var(--color-neutral-100);
-    /* A user turn sits above the composer tone, level with the selected sidebar row. */
-    --message-surface: color-mix(in srgb, var(--color-neutral-950) 92%, var(--color-white));
-    --error: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
-    --error-foreground: var(--color-red-400);
+    --surface-raised: #111113;
+    --foreground: #f4f4f5;
+    --card: #0a0a0b;
+    --card-foreground: #f4f4f5;
+    --popover: #0c0c0e;
+    --popover-foreground: #f4f4f5;
+    --primary: #4c6ef5;
+    --secondary: #16161a;
+    --secondary-foreground: #f4f4f5;
+    --muted: #121214;
+    --muted-foreground: #a1a1aa;
+    --placeholder: #7a7a83;
+    --secondary-label: #b4b4bc;
+    --icon-muted: #8b8b94;
+    --accent: #18181b;
+    --accent-foreground: #f4f4f5;
+    --message-surface: #131316;
+    --message-foreground: #e4e4e7;
+    --error: #f87171;
+    --error-foreground: #f87171;
     --tool-error-icon: #fca5a5;
-    --error-surface: color-mix(in srgb, var(--error) 16%, transparent);
-    --border: --alpha(var(--color-white) / 8%);
-    --input: --alpha(var(--color-white) / 11%);
+    --error-surface: #1a0b0b;
+    --border: #1f1f24;
+    --input: #2e2e33;
+    --ring: #6b8afd;
     --info-foreground: var(--color-blue-400);
     --read-aloud-block: color-mix(in srgb, var(--info) 22%, transparent);
     --read-aloud-word: color-mix(in srgb, var(--info) 55%, transparent);
     --guest-foreground: var(--color-fuchsia-300);
-    --success-foreground: var(--color-emerald-400);
+    --success: #4ade80;
+    --success-foreground: #4ade80;
     --thread-group: var(--color-teal-300);
-    --warning-foreground: var(--color-amber-400);
-    --warning-surface: color-mix(in srgb, var(--warning) 16%, transparent);
-    --update-foreground: var(--color-blue-400);
-    --sidebar: var(--card);
-    --sidebar-control-surface: var(--muted);
-    --sidebar-row-hover: var(--accent);
-    --sidebar-row-active: var(--accent);
-    --sidebar-row-selected: var(--muted);
-    --sidebar-stage-fade: var(--card);
-    --terminal-cursor: rgb(180 203 255);
-    --terminal-selection-background: rgb(180 203 255 / 25%);
+    --warning: #fbbf24;
+    --warning-foreground: #fbbf24;
+    --warning-surface: #1a1405;
+    --update: #6b8afd;
+    --update-foreground: #8aa2ff;
+    --sidebar: #000;
+    --sidebar-foreground: #e4e4e7;
+    --sidebar-muted-foreground: #8b8b94;
+    --sidebar-control-surface: #0d0d0f;
+    --sidebar-row-hover: #0d0d10;
+    --sidebar-row-active: #131316;
+    --sidebar-row-selected: #131316;
+    --sidebar-border: #18181b;
+    --sidebar-stage-fade: #000;
+    --code-background: #0b0b0d;
+    --code-foreground: #e4e4e7;
+    --terminal-background: #050506;
+    --terminal-foreground: #e4e4e7;
+    --terminal-cursor: #8aa2ff;
+    --terminal-selection-background: #1c2440;
+    --hairline: #1c1c21;
+    --hairline-top: #2d2d34;
   }
 }
 
@@ -1364,31 +1394,40 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   @variant dark {
     --background: #000;
-    --foreground: #f1f3f7;
+    --foreground: #e4e4e7;
     --card: #000;
     --card-foreground: var(--foreground);
-    --accent: #191a1d;
-    --accent-foreground: #f7f9ff;
-    --muted: #0a0a0a;
-    --muted-foreground: #a3a3a3;
-    --border: rgb(255 255 255 / 8%);
-    --input: rgb(255 255 255 / 18%);
-    --sidebar: var(--card);
+    --accent: #131316;
+    --accent-foreground: #f4f4f5;
+    --muted: #0d0d0f;
+    --muted-foreground: #8b8b94;
+    --border: #18181b;
+    --input: #2e2e33;
+    --sidebar: #000;
     --sidebar-foreground: var(--foreground);
     --sidebar-muted-foreground: var(--muted-foreground);
-    --sidebar-control-surface: var(--muted);
-    --sidebar-row-hover: color-mix(in srgb, var(--contrast-foreground) 8%, transparent);
-    --sidebar-row-active: color-mix(in srgb, var(--contrast-foreground) 11%, transparent);
-    --sidebar-row-selected: color-mix(in srgb, var(--contrast-foreground) 7%, transparent);
-    --sidebar-border: var(--border);
-    --sidebar-stage-fade: var(--card);
-    /* Row metadata sits a step below read titles (75% white). */
-    --secondary-label: #8f8f8f;
+    --sidebar-control-surface: #0d0d0f;
+    --sidebar-row-hover: #0d0d10;
+    --sidebar-row-active: #131316;
+    --sidebar-row-selected: #131316;
+    --sidebar-border: #18181b;
+    --sidebar-stage-fade: #000;
+    --secondary-label: #8b8b94;
   }
 }
 
 /* Modified files get a muted blue so added and deleted files lead. Built from the info token,
    which themes do not override, so it stays blue in every theme. */
+:root {
+  --hairline: var(--border);
+  --hairline-top: var(--border);
+}
+
+html[data-theme-id]:not([data-theme-id=""]) {
+  --hairline: var(--border);
+  --hairline-top: color-mix(in srgb, var(--border) 82%, var(--foreground));
+}
+
 :root {
   --diff-modified-icon: color-mix(in srgb, var(--info-foreground) 50%, var(--muted-foreground));
 
@@ -1858,14 +1897,6 @@ body {
 [data-preview-url-input],
 [data-script-command-input] {
   font-variant-ligatures: none;
-}
-
-/* Lighter default icon stroke. In the base layer so stroke-* utilities still win; any
-   CSS beats lucide's stroke-width="2" attribute. */
-@layer base {
-  :where(svg.lucide[stroke-width="2"]) {
-    stroke-width: 1.75;
-  }
 }
 
 html,
@@ -2861,4 +2892,97 @@ code {
 
 .messages-timeline-scroll:focus-visible {
   outline: none;
+}
+
+/* Midnight surfaces. */
+
+/* A card on the canvas: near-black fill, hairline edge, the top edge a touch lighter. */
+@utility panel-surface {
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-top-color: var(--hairline-top);
+}
+
+/* Quiet section label: Bots, Threads, Running here, settings groups. */
+@utility section-label {
+  color: color-mix(in srgb, var(--contrast-muted-foreground) 72%, transparent);
+  font-size: var(--text-2xs);
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* One halftone dot field for the window, pinned to the viewport so the grid lines up
+   across every surface that shows it. Drawn once: nothing here moves. */
+@utility dot-field {
+  @variant dark {
+    background:
+      linear-gradient(var(--dot-wash, rgb(5 5 6 / 74%)), var(--dot-wash, rgb(5 5 6 / 74%))),
+      radial-gradient(circle at 1px 1px, rgb(255 255 255 / 15%) 0.9px, transparent 1.3px) 0 0 / 11px
+        11px fixed,
+      #050506;
+  }
+}
+
+@variant dark {
+  html:is(:not([data-theme-id]), [data-theme-id=""]) {
+    & :is([data-workspace-area="conversation"], [data-workspace-area="panel"], [data-chat-header]) {
+      background:
+        linear-gradient(var(--dot-wash, rgb(5 5 6 / 74%)), var(--dot-wash, rgb(5 5 6 / 74%))),
+        radial-gradient(circle at 1px 1px, rgb(255 255 255 / 15%) 0.9px, transparent 1.3px) 0 0 /
+          11px 11px fixed,
+        #050506;
+    }
+    /* A new thread has nothing to read yet, so the dots show at near full strength. */
+    &
+      [data-workspace-area="conversation"]:not(
+        :has([data-timeline-row-id], [data-timeline-loading])
+      ) {
+      --dot-wash: rgb(5 5 6 / 28%);
+    }
+    /* The sidebar shows the same dots only in a band along the edge beside the thread. */
+    & [data-slot="sidebar-inner"] {
+      background:
+        linear-gradient(to left, rgb(0 0 0 / 74%) 0%, rgb(0 0 0 / 90%) 16%, #000 38%),
+        radial-gradient(circle at 1px 1px, rgb(255 255 255 / 15%) 0.9px, transparent 1.3px) 0 0 /
+          11px 11px fixed,
+        #000;
+    }
+  }
+
+  /* Blur re-renders whatever is behind it on every frame; on black a solid panel looks the same. */
+  .dropdown-glass,
+  .dialog-glass,
+  .surface-glass {
+    background: var(--popover);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .dropdown-glass,
+  .dialog-glass {
+    border-color: #2a2a30;
+    border-top-color: #3a3a42;
+    box-shadow:
+      0 0 0 1px #000,
+      0 16px 48px rgb(0 0 0 / 55%);
+  }
+  .dialog-backdrop {
+    background: rgb(0 0 0 / 60%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  ::selection {
+    background: #2a3f9e;
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-in,
+  .animate-rise-in,
+  .animate-fade-in {
+    animation: none;
+  }
 }

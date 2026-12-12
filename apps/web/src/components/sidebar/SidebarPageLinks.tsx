@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { CalendarClockIcon, MonitorIcon, SquareKanbanIcon } from "lucide-react";
+import { CalendarClockIcon, MonitorIcon, SquareKanbanIcon } from "~/lib/icons";
 import type { ReactNode } from "react";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebarMobile } from "../ui/sidebar";

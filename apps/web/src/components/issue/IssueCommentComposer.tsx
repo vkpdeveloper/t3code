@@ -13,7 +13,7 @@ import type {
   IssueRef,
 } from "@t3tools/contracts";
 import { msg, useGT } from "gt-react";
-import { ArrowUpIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, ChevronDownIcon, XIcon } from "~/lib/icons";
 import { useContext, type RefObject } from "react";
 import { flushSync } from "react-dom";
 

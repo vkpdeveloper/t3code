@@ -86,7 +86,7 @@ import {
   FolderPlusIcon,
   PlusIcon,
   SettingsIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import {
   useEffect,
   useLayoutEffect,

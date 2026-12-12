@@ -16,7 +16,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, Var } from "gt-react";
-import { CalendarIcon, ChevronDownIcon, Link2Icon, XIcon } from "lucide-react";
+import { CalendarIcon, ChevronDownIcon, Link2Icon, XIcon } from "~/lib/icons";
 import { useState, type ReactNode } from "react";
 
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";

@@ -26,7 +26,7 @@ import {
   HourglassIcon,
   MoonIcon,
   SquareIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { secondTick } from "@t3tools/client-runtime/clock";
 import {
   createContext,

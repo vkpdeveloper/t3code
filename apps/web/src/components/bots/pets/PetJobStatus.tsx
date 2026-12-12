@@ -16,7 +16,7 @@ import {
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { useGT, useMessages } from "gt-react";
 import type { ReactElement } from "react";
-import { CheckIcon, ChevronRightIcon, PawPrintIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, PawPrintIcon, RotateCcwIcon, XIcon } from "~/lib/icons";
 
 import { useNowMinute } from "../../../hooks/useNowMinute";
 import { cn } from "../../../lib/utils";

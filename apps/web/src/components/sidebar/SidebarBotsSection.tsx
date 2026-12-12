@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";

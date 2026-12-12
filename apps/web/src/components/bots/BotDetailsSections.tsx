@@ -31,7 +31,7 @@ import {
   SunriseIcon,
   Trash2Icon,
   TriangleAlertIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 

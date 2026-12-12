@@ -1,5 +1,5 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { ArrowDownUpIcon, LanguagesIcon, SearchIcon } from "lucide-react";
+import { ArrowDownUpIcon, LanguagesIcon, SearchIcon } from "~/lib/icons";
 import { T, useGT, useLocale } from "gt-react";
 import { useState } from "react";
 import { Button } from "../ui/button";

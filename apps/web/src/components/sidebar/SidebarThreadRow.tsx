@@ -63,7 +63,7 @@ import {
   UnplugIcon,
   UserRoundIcon,
   XIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import {
   memo,
   Fragment,

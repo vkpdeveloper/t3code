@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, plural, part, useGT } from "gt-react";
-import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { EllipsisIcon, PlusIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { isElectron } from "../../env";

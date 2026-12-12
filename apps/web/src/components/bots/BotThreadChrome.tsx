@@ -22,7 +22,7 @@ import {
   PawPrintIcon,
   TextSearchIcon,
   UserPlusIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";

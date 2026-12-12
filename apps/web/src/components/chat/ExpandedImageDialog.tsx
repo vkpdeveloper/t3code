@@ -9,7 +9,7 @@ import {
   PencilIcon,
   TextIcon,
   XIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
