@@ -49,7 +49,7 @@ const SWAP_MS = 700;
 const DOUBLE_CLICK_MS = 250;
 // Pressing the pet this long without moving talks to it; letting go sends.
 const HOLD_TO_TALK_MS = 400;
-// The pet looks around while it takes a look at the user's window.
+// The pet looks around while it takes a look at the user's screen.
 const LOOKING_MS = 2_400;
 const DRAG_THRESHOLD_PX = 4;
 const MIN_SIZE = 56;
@@ -512,7 +512,7 @@ function DesktopPet({
     [],
   );
 
-  // With screen access, a click looks at the user's window and a double click starts or stops
+  // With screen access, a click looks at the user's screen and a double click starts or stops
   // watching; without it, a click talks and a double click opens the chat. Holding the pet always
   // talks, and a first click on a dozing pet only wakes it.
   const onClick = () => {

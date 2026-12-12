@@ -59,8 +59,6 @@ export interface BotChatOptions {
   readonly environmentId: EnvironmentId;
   readonly botId: BotId;
   readonly petId: string;
-  /** Opens the full timeline, for the work the chat leaves out. */
-  readonly onShowWork: () => void;
   /** Opens every session it started or watches. */
   readonly onShowSessions: () => void;
 }
@@ -280,7 +278,6 @@ function BotChatStatusLine(props: {
   readonly chat: BotChatOptions;
   readonly activity: BotChatActivity;
 }) {
-  const gt = useGT();
   const pet = useBotPet(props.chat.environmentId, props.chat.petId);
   const label = useActivityLabel(props.chat.environmentId, props.activity);
   const reaction = useAtomValue(
@@ -295,17 +292,16 @@ function BotChatStatusLine(props: {
         : "working");
   return (
     <Animated.View entering={BOT_PILL_ENTERING} className="mb-3 self-start">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`${{ label }}. Show work`}
-        onPress={props.chat.onShowWork}
-        className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 active:opacity-70"
+      <View
+        accessibilityRole="text"
+        accessibilityLabel={label}
+        className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3"
       >
         <BotPetAvatar pet={pet} state={state} size={26} loop={reaction !== null} />
         <Animated.View key={label} entering={BOT_WORDS_ENTERING}>
           <Text className="text-sm text-foreground-secondary">{label}</Text>
         </Animated.View>
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }

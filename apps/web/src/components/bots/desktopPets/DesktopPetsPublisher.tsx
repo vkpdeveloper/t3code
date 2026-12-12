@@ -273,9 +273,11 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     if (capture.trigger === "click") {
       const where =
         capture.windowTitle === "" ? capture.appName : `${capture.appName}: ${capture.windowTitle}`;
-      await send(m(msg`Look at my screen (${{ where }}). What do you see, and can you help?`), [
-        image,
-      ]);
+      const ask =
+        where === ""
+          ? m(msg("Look at my screen. What do you see, and can you help?"))
+          : m(msg`Look at my screen (${{ where }}). What do you see, and can you help?`);
+      await send(ask, [image]);
       return;
     }
     const stored = await persistAttachments({
