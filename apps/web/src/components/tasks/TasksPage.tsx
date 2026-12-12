@@ -339,7 +339,7 @@ export function TasksPage() {
             reserveNativeControls={!panelOpen}
             className="gap-3 border-b border-hairline"
           >
-            <h1 className="shrink-0 text-base font-semibold">
+            <h1 className="shrink-0 text-15 font-semibold">
               <T context="page title, a board of Plane work items">Tasks</T>
             </h1>
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [-webkit-app-region:no-drag]">
@@ -440,7 +440,7 @@ export function TasksPage() {
           >
             <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline px-3 [-webkit-app-region:no-drag]">
               <PlaneIcon aria-hidden className="size-3.5 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{scope.name}</span>
+              <span className="min-w-0 flex-1 truncate text-13 font-medium">{scope.name}</span>
               <Button
                 size="icon-xs"
                 variant="ghost"
@@ -469,7 +469,7 @@ export function TasksPage() {
 
 function TasksMessage({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-13 text-muted-foreground">
       {children}
     </div>
   );
@@ -875,7 +875,7 @@ function BoardColumn({
         if (key) onDrop(key);
       }}
     >
-      <h2 className="flex h-8 shrink-0 items-center gap-2 px-2 text-sm font-semibold">
+      <h2 className="flex h-8 shrink-0 items-center gap-2 px-2 text-13 font-semibold">
         {state.color === undefined ? (
           <presentation.Icon
             aria-hidden
@@ -1109,7 +1109,7 @@ function TaskCard({
           <span className="shrink-0 font-mono text-2xs text-muted-foreground">
             {task.displayKey}
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate text-13 text-muted-foreground">
             {task.title}
           </span>
           {threadChip}
@@ -1124,7 +1124,7 @@ function TaskCard({
             {task.priority === undefined ? null : <TaskPriority priority={task.priority} />}
             <span className="pointer-events-auto -mr-1 flex shrink-0">{menu}</span>
           </div>
-          <span className="line-clamp-3 text-sm leading-snug font-medium">{task.title}</span>
+          <span className="line-clamp-3 text-13 leading-snug font-medium">{task.title}</span>
           {task.labels.length > 0 || days !== null ? (
             <div className="flex items-center gap-1">
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">

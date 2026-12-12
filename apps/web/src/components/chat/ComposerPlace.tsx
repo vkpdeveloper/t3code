@@ -107,7 +107,7 @@ export function PlaceRow({
       data-place-row=""
       data-active={active ? "" : undefined}
       className={cn(
-        "flex h-8 w-full min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-foreground/85 text-sm outline-none transition-colors duration-120 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-45 data-active:bg-accent data-active:text-foreground [&_svg]:shrink-0",
+        "flex h-8 w-full min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-foreground/85 text-13 outline-none transition-colors duration-120 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-45 data-active:bg-accent data-active:text-foreground [&_svg]:shrink-0",
         className,
       )}
       {...props}

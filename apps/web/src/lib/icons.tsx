@@ -1,5 +1,6 @@
 // The app's icon set. Every icon is a Hugeicons glyph behind a stable local name, so a
 // surface imports from here and never from an icon package directly.
+/* oxlint-disable eslint/no-restricted-imports -- This module is the one place that reads the icon package. */
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import * as H from "@hugeicons/core-free-icons";
 import type { ReactElement, SVGProps } from "react";

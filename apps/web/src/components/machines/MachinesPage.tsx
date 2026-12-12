@@ -127,7 +127,7 @@ export function MachinesPage() {
         <WorkspacePageHeader electron={isElectron} className="border-b border-hairline">
           <WorkspaceBreadcrumb ariaLabel={gt`Machines breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
-              <h1 className="truncate text-sm font-semibold">
+              <h1 className="truncate text-15 font-semibold">
                 <T context="page title, list of connected computers">Machines</T>
               </h1>
             </WorkspaceBreadcrumbItem>
@@ -164,7 +164,7 @@ export function MachinesPage() {
         <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
           <WorkspacePageContainer width="expanded" className="max-w-none gap-4 pt-4">
             {machines.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-13 text-muted-foreground">
                 <T>No machines connected.</T>
               </p>
             ) : (
@@ -283,7 +283,7 @@ function MachineCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-sm font-semibold">{environment.label}</h2>
+            <h2 className="truncate text-13 font-semibold">{environment.label}</h2>
             <ConnectionStatusDot
               dotClassName={connectionPhaseDotClassName(environment.connection.phase)}
               tooltipText={connected ? gt`Online` : gt`Offline`}
@@ -411,7 +411,7 @@ function RunningThreads({ environmentId }: { readonly environmentId: Environment
           <Link
             to="/$environmentId/$threadId"
             params={buildThreadRouteParams(scopeThreadRef(environmentId, id))}
-            className="flex h-7 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm outline-none transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex h-7 min-w-0 items-center gap-2 rounded-md px-1.5 text-13 outline-none transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <span
               aria-hidden
@@ -524,7 +524,7 @@ function ReportedMachineCard({ entry }: { readonly entry: MachineEntry }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-sm font-semibold">{entry.label}</h2>
+            <h2 className="truncate text-13 font-semibold">{entry.label}</h2>
             <ConnectionStatusDot
               dotClassName={connectionPhaseDotClassName(
                 card === null ? "offline" : AGENT_DOT_PHASE[card.status],

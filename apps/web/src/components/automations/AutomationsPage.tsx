@@ -13,7 +13,7 @@ import {
   type ScheduledTask,
   type ThreadId,
 } from "@t3tools/contracts";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useLocale, useMessages, type Msg } from "gt-react";
 import { useState } from "react";
@@ -51,7 +51,10 @@ import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionS
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { EnvironmentTransportLabel } from "../settings/EnvironmentRow";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
-import { ScheduledTaskEditorDialog } from "../settings/ScheduledTasksSettings";
+import {
+  ScheduledTaskEditorDialog,
+  WebhookDeliveriesDialog,
+} from "../settings/ScheduledTasksSettings";
 import { scheduledRelativeLabel, scheduleLabel } from "../settings/scheduledTasksSettings.logic";
 import { SettingsScopeProvider, useSettingsScope } from "../settings/SettingsScopeContext";
 import { Button } from "../ui/button";
@@ -157,7 +160,7 @@ function AutomationsContent() {
         <WorkspacePageHeader electron={isElectron} className="border-b border-hairline">
           <WorkspaceBreadcrumb ariaLabel={gt`Automations breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
-              <h1 className="truncate text-sm font-semibold">
+              <h1 className="truncate text-15 font-semibold">
                 <T context="page title, list of scheduled and webhook tasks">Automations</T>
               </h1>
             </WorkspaceBreadcrumbItem>
@@ -370,7 +373,7 @@ function AutomationGroup({
   const status = connectionStatusTitle(environment.connection, messages);
   return (
     <section className={cn("panel-surface overflow-hidden rounded-xl", !connected && "opacity-60")}>
-      <header className="flex h-10 min-w-0 items-center gap-2 px-4 text-sm">
+      <header className="flex h-10 min-w-0 items-center gap-2 px-4 text-13">
         <EnvironmentMachineIcon
           kind={resolveEnvironmentMachineKind(environment.serverConfig)}
           className="size-3.5 shrink-0 text-muted-foreground"
@@ -459,7 +462,7 @@ function AutomationRow({
   const messages = useMessages();
   const locale = useLocale();
   const gt = useGT();
-  const navigate = useNavigate();
+  const [showingDeliveries, setShowingDeliveries] = useState(false);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
@@ -512,7 +515,7 @@ function AutomationRow({
         onCheckedChange={() => void act("toggle")}
       />
       <div className="min-w-0">
-        <h3 className="truncate text-sm font-medium">{task.title}</h3>
+        <h3 className="truncate text-13 font-medium">{task.title}</h3>
         <p className="truncate text-xs text-muted-foreground">{task.prompt}</p>
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
           <ScheduleIcon className="size-3 shrink-0" />
@@ -594,15 +597,7 @@ function AutomationRow({
             <T>Edit</T>
           </MenuItem>
           {isWebhook ? (
-            // The deliveries dialog is private to the settings page, so this opens the task there.
-            <MenuItem
-              onClick={() =>
-                void navigate({
-                  to: "/settings/scheduled-tasks",
-                  search: { environmentId },
-                })
-              }
-            >
+            <MenuItem onClick={() => setShowingDeliveries(true)}>
               <InboxIcon />
               <T>Deliveries</T>
             </MenuItem>
@@ -619,6 +614,13 @@ function AutomationRow({
           </MenuItem>
         </MenuPopup>
       </Menu>
+      {showingDeliveries ? (
+        <WebhookDeliveriesDialog
+          environmentId={environmentId}
+          task={task}
+          onClose={() => setShowingDeliveries(false)}
+        />
+      ) : null}
     </li>
   );
 }
