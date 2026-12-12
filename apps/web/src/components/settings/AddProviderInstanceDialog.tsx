@@ -549,11 +549,11 @@ export function AddProviderInstanceDialog({
                       />
                       {!acpRegistryAllowed ? null : (
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          <div aria-hidden className="flex-1 border-t border-border/70" />
+                          <div aria-hidden className="flex-1 border-t border-hairline" />
                           <span>
                             <T>Or choose from ACP Registry</T>
                           </span>
-                          <div aria-hidden className="flex-1 border-t border-border/70" />
+                          <div aria-hidden className="flex-1 border-t border-hairline" />
                         </div>
                       )}
                       {!acpRegistryAllowed ? null : isAcpRegistry && isManualAcpConfiguration ? (
@@ -623,7 +623,7 @@ export function AddProviderInstanceDialog({
               ) : null}
 
               {isAcpRegistry && wizardStep === 1 && selectedAcp ? (
-                <div className="mb-4 flex items-start justify-between gap-3 border-b border-border/70 pb-3">
+                <div className="mb-4 flex items-start justify-between gap-3 border-b border-hairline pb-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">
                       {selectedAcp.name}

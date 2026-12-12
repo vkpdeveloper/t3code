@@ -106,7 +106,7 @@ function PetPermissionsSection() {
           : gt`Your pet can't look at your screen on Linux yet.`
       }
     >
-      <div className="px-3 py-3 sm:px-4">
+      <div className="px-4 py-2.5">
         <PermissionChecklist permissions={items} />
         {permissions.error === null ? null : (
           <p className="mt-2 text-xs text-muted-foreground">{permissions.error}</p>
@@ -153,7 +153,7 @@ function DesktopPetRow() {
       }
     >
       {settings.desktopPetsEnabled && chosen !== undefined ? (
-        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
+        <div className="mt-2 mb-2 border-l-2 border-hairline ps-3">
           <SettingsRow
             {...searchableSetting("desktop-pet-bot")}
             devicePreference

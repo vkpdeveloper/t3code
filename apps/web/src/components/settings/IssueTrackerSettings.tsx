@@ -186,7 +186,7 @@ function TrackerRow({
 
   return (
     <div className="first:rounded-t-xl last:rounded-b-xl transition-colors hover:bg-muted/20">
-      <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="relative inline-flex size-5 shrink-0 items-center justify-center">
@@ -230,7 +230,7 @@ function TrackerRow({
         <CollapsibleContent keepMounted>
           {/* Locked while saving, so an edit made mid-request is not overwritten by the saved value. */}
           <fieldset disabled={!canEdit || busy} className="contents">
-            <div className="px-3 pb-4 pt-1 sm:px-4">
+            <div className="px-4 pb-4 pt-1">
               <CredentialFieldRows
                 tracker={tracker}
                 inputId={inputId}

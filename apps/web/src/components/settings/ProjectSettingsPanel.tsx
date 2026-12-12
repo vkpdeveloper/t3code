@@ -461,7 +461,7 @@ function ProjectDetail({
   );
   const checkoutChoices = (
     <SettingsSection title={gt`Checkouts`}>
-      <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
+      <p className="px-4 py-2.5 text-xs text-muted-foreground">
         <T>
           Grouping rule decides how each checkout joins project groups in the sidebar. Changing it
           can move a checkout to a different project.
@@ -548,7 +548,7 @@ function ProjectDetail({
         </Alert>
         <SettingsSection id="project-overview" title={gt`Project`} hideTitle>
           {!canEditGroup ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
+            <p className="px-4 py-2 text-sm text-muted-foreground">
               {group.memberProjects.length > 1
                 ? gt`Shared settings require permission to change every checkout in this group.`
                 : gt`This connection cannot change this project.`}

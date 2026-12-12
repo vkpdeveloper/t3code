@@ -356,7 +356,7 @@ export function SettingInheritance({
         />
       </SharedTooltipTrigger>
       <PopoverPopup align="start" width="md" padding="none">
-        <div className="divide-y divide-border/60">
+        <div className="divide-y divide-hairline">
           {groups.map((members) => {
             const first = members[0];
             if (!first) return null;
@@ -537,7 +537,7 @@ export function SettingInheritance({
                     </ul>
                   );
                   return (
-                    <div className="mt-2 border-t border-border/60 pt-2">
+                    <div className="mt-2 border-t border-hairline pt-2">
                       {foldOverrides ? (
                         <Collapsible>
                           {header}

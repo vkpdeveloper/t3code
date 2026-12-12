@@ -133,7 +133,7 @@ function AccessScopeSummary({
 
 function endpointRowClassName(isAvailable: boolean) {
   return cn(
-    "relative first:rounded-t-xl last:rounded-b-xl px-3 py-3 sm:px-4",
+    "relative first:rounded-t-xl last:rounded-b-xl px-4 py-2.5",
     !isAvailable && "bg-muted/15",
   );
 }
@@ -367,7 +367,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                   onClick={(event) => event.currentTarget.select()}
                 />
                 {isRevealValueUrl && isRevealValueQrShareable ? (
-                  <div className="flex justify-center rounded-xl border border-border/60 bg-muted/30 p-4">
+                  <div className="flex justify-center rounded-xl border border-hairline bg-muted/30 p-4">
                     <QRCodeSvg
                       value={revealValue}
                       size={132}
@@ -403,7 +403,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
       {isQrPanelOpen && qrPairingUrl !== null ? (
         <div
           id={qrPanelId}
-          className="mt-3 flex flex-col gap-4 border-t border-border/50 pt-3 sm:flex-row sm:items-start sm:justify-between"
+          className="mt-3 flex flex-col gap-4 border-t border-hairline pt-3 sm:flex-row sm:items-start sm:justify-between"
         >
           <div className="min-w-0 flex-1 space-y-3">
             {endpointCopyOptions.length > 1 ? (
@@ -427,7 +427,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                         "flex w-full items-baseline gap-2 rounded-lg border px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         isSelected
                           ? "border-foreground/60 bg-muted/30"
-                          : "border-border/50 hover:bg-muted/20",
+                          : "border-hairline hover:bg-muted/20",
                       )}
                       onClick={() => setQrEndpointId(option.id)}
                     >
@@ -447,7 +447,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                 })}
               </div>
             ) : null}
-            <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5">
+            <div className="flex items-center gap-2 rounded-lg border border-hairline bg-muted/30 px-2.5 py-1.5">
               <SharedTooltipTrigger
                 render={
                   <code className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
@@ -480,7 +480,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
               />
             </div>
           ) : (
-            <div className="flex size-[192px] shrink-0 items-center justify-center self-center rounded-xl border border-border/50 p-4 sm:self-start">
+            <div className="flex size-[192px] shrink-0 items-center justify-center self-center rounded-xl border border-hairline p-4 sm:self-start">
               <p className="text-center text-2xs text-muted-foreground/70">
                 <T>
                   No QR for this endpoint. Another device scanning a loopback link would dial
@@ -546,7 +546,7 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
             />
             <h3 className="text-sm font-medium text-foreground">{primaryLabel}</h3>
             {clientSession.current ? (
-              <span className="text-3xs text-muted-foreground/80 rounded-md border border-border/50 bg-muted/50 px-1 py-0.5">
+              <span className="text-3xs text-muted-foreground/80 rounded-md border border-hairline bg-muted/50 px-1 py-0.5">
                 <T>This device</T>
               </span>
             ) : null}
@@ -778,7 +778,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
                   </Button>
                 </div>
               </div>
-              <div className="divide-y divide-border/60 rounded-lg border border-input bg-muted/25">
+              <div className="divide-y divide-hairline rounded-lg border border-input bg-muted/25">
                 {PAIRING_SCOPE_OPTIONS.filter(({ scope }) => delegatableScopes.includes(scope)).map(
                   ({ scope, title, description }) => (
                     <label
@@ -963,7 +963,7 @@ export const AdvertisedEndpointListRow = memo(function AdvertisedEndpointListRow
             />
           ) : null}
           {!isAvailable ? (
-            <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-border/70 px-1.5 text-3xs text-muted-foreground">
+            <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-hairline px-1.5 text-3xs text-muted-foreground">
               <T>Setup required</T>
             </span>
           ) : null}

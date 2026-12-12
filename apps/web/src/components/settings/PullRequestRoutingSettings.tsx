@@ -82,7 +82,7 @@ export function PullRequestRoutingSettings({
         ) ?? gt({ context: "pull request routing permission" })`Off`
       }
     >
-      <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
+      <p className="px-4 py-2.5 text-xs text-muted-foreground">
         <T>
           Machines you trust here can read PR data through each other's source control access.
           Enable both machines. Read and act may use broader permissions than the machine that owns

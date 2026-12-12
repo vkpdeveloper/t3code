@@ -160,7 +160,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
         }
       />
       {folders.length === 0 ? (
-        <p className="px-3 py-2 text-base text-muted-foreground sm:px-4 sm:text-sm">
+        <p className="px-4 py-2 text-base text-muted-foreground sm:text-sm">
           <T>
             Repositories inside this folder are part of the project as soon as they are there. Add a
             folder to bring in one from somewhere else.
@@ -234,7 +234,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
         />
       ))}
       {listQuery.error ? (
-        <p role="alert" className="px-3 py-2 text-xs text-warning-foreground sm:px-4">
+        <p role="alert" className="px-4 py-2 text-xs text-warning-foreground">
           {listQuery.error}
         </p>
       ) : null}

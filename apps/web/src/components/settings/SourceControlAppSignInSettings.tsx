@@ -221,7 +221,7 @@ export function SourceControlAppSignInSettings({
     <div
       className={cn(
         "overflow-hidden rounded-xl border bg-card",
-        state.status === "failed" && !signedIn ? "border-destructive/40" : "border-border",
+        state.status === "failed" && !signedIn ? "border-destructive/40" : "border-hairline",
       )}
     >
       <div className="flex items-center gap-3 p-3">

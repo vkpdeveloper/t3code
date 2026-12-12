@@ -59,7 +59,7 @@ export function ProviderSetupSection(props: ProviderSetupSectionProps) {
   return (
     <section
       aria-label={gt`${{ name }} setup`}
-      className="@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
+      className="@container/setup divide-y divide-hairline text-xs [&_[data-slot=settings-row]]:rounded-none"
     >
       <SettingsRow
         className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
@@ -212,7 +212,7 @@ function ProviderSetupActions({
   }
 
   return (
-    <div className="divide-y divide-border/50">
+    <div className="divide-y divide-hairline">
       {/* Keep the live region first so sibling divider rules do not add a divider after the last visible
        * row. */}
       <p className="sr-only" role="status">
@@ -349,7 +349,7 @@ function ProviderSetupActions({
       />
 
       {error || queryError ? (
-        <div className="grid gap-2 px-3 py-3 sm:px-4">
+        <div className="grid gap-2 px-4 py-2.5">
           <p role="alert" className="text-destructive [overflow-wrap:anywhere]">
             {error ?? queryError}
           </p>

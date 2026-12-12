@@ -635,7 +635,7 @@ function ManagedCodexSetup({
     ) : null;
   const callbackHelpContent =
     callbackCompletion && callbackHelpOpen ? (
-      <div id={callbackHelpId} className="w-full border-t border-border/50 pt-3">
+      <div id={callbackHelpId} className="w-full border-t border-hairline pt-3">
         {callbackCompletion}
       </div>
     ) : null;
@@ -679,7 +679,7 @@ function ManagedCodexSetup({
     auth?.phase === "idle" && auth.message?.startsWith("Signed out locally.") ? auth.message : null;
 
   return (
-    <section aria-label={gt`Codex setup`} className="divide-y divide-border/50">
+    <section aria-label={gt`Codex setup`} className="divide-y divide-hairline">
       {accountPicker}
       <SettingsRow
         title={gt`ChatGPT account`}
@@ -800,18 +800,18 @@ function ManagedCodexSetup({
         }
       />
       {authenticated ? (
-        <div className="flex justify-end px-3 py-1 sm:px-4">
+        <div className="flex justify-end px-4 py-1">
           <ChatGptUsageButton />
         </div>
       ) : null}
       {logoutWarning ? (
-        <p role="alert" className="px-3 py-2 text-xs text-muted-foreground sm:px-4">
+        <p role="alert" className="px-4 py-2 text-xs text-muted-foreground">
           {logoutWarning}
         </p>
       ) : null}
-      {callbackFallback ? <div className="px-3 py-3 sm:px-4">{callbackFallback}</div> : null}
+      {callbackFallback ? <div className="px-4 py-2.5">{callbackFallback}</div> : null}
       {error || authQuery.error || installQuery.error || installation?.phase === "failed" ? (
-        <p role="alert" className="px-3 py-2 text-xs text-destructive sm:px-4">
+        <p role="alert" className="px-4 py-2 text-xs text-destructive">
           {error ??
             (installation?.phase === "failed"
               ? installation.message

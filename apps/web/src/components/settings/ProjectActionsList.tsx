@@ -21,7 +21,7 @@ export function ProjectActionsList({
   const gt = useGT();
   if (scripts.length === 0)
     return (
-      <p className="px-3 py-2 text-base text-muted-foreground sm:px-4 sm:text-sm">
+      <p className="px-4 py-2 text-base text-muted-foreground sm:text-sm">
         <T>No actions configured.</T>
       </p>
     );
@@ -36,17 +36,17 @@ export function ProjectActionsList({
             <ScriptIcon icon={script.icon} className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 truncate">{script.name}</span>
             {script.runOnWorktreeCreate ? (
-              <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
+              <span className="shrink-0 rounded-sm border border-hairline px-1.5 py-px text-2xs font-normal text-muted-foreground">
                 {gt({ context: "badge, action runs when a worktree is created" })`setup`}
               </span>
             ) : null}
             {script.runOnSettle ? (
-              <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
+              <span className="shrink-0 rounded-sm border border-hairline px-1.5 py-px text-2xs font-normal text-muted-foreground">
                 <T>on settle</T>
               </span>
             ) : null}
             {script.previewUrl ? (
-              <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground max-sm:hidden">
+              <span className="shrink-0 rounded-sm border border-hairline px-1.5 py-px text-2xs font-normal text-muted-foreground max-sm:hidden">
                 <T>preview · desktop only</T>
               </span>
             ) : null}

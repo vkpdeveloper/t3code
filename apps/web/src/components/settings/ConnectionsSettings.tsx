@@ -206,7 +206,7 @@ function AccessSettings() {
   const accessEnvironmentId = accessEnvironment?.environmentId ?? null;
   const picker =
     candidates.length > 1 && accessEnvironmentId !== null ? (
-      <div className="flex min-w-0 items-center gap-1.5 px-3 text-sm text-muted-foreground sm:px-4">
+      <div className="flex min-w-0 items-center gap-1.5 px-4 text-sm text-muted-foreground">
         <span className="shrink-0">
           <T>Showing access for</T>
         </span>
@@ -1374,7 +1374,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             }
           >
             {accessServerConfig?.managedPolicy ? (
-              <div className="px-3 py-2 sm:px-4">
+              <div className="px-4 py-2">
                 <ManagedByOrganization policy={accessServerConfig.managedPolicy} />
               </div>
             ) : null}
@@ -1469,7 +1469,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               />
             ) : null}
             {accessEnvironment ? (
-              <details className="group px-3 sm:px-4">
+              <details className="group px-4">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                   <T>Permissions</T>
                   <ChevronRightIcon
@@ -1791,7 +1791,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                     <T>Enter a port from 1 to 65535.</T>
                   </p>
                 ) : null}
-                <div className="rounded-md border border-border/70 bg-muted/20 px-3 py-2">
+                <div className="rounded-md border border-hairline bg-muted/20 px-3 py-2">
                   <p className="text-xs font-medium text-muted-foreground">
                     <T>HTTPS endpoint</T>
                   </p>
@@ -1932,12 +1932,12 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               return (
                 <Fragment key={environment.environmentId}>
                   {showPinnedHeading ? (
-                    <div className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:px-4">
+                    <div className="bg-muted/20 px-4 py-1.5 text-xs font-medium text-muted-foreground">
                       <T context="section heading for pinned environments">Pinned</T>
                     </div>
                   ) : null}
                   {showOtherHeading ? (
-                    <div className="bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:px-4">
+                    <div className="bg-muted/20 px-4 py-1.5 text-xs font-medium text-muted-foreground">
                       <T context="section heading for unpinned environments">Other environments</T>
                     </div>
                   ) : null}
