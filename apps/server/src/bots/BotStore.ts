@@ -347,6 +347,8 @@ export class BotStore extends Context.Service<
       readonly activityId: string;
       readonly outcome: Extract<BotRunOutcome, "replied" | "answered" | "failed" | "stayed_quiet">;
       readonly reason?: string | null;
+      /** When the run ended, if known; otherwise now. */
+      readonly finishedAt?: string | null;
     }) => Effect.Effect<void, BotError>;
     /** Marks the unattended run as quiet; false when no unattended run of the bot has that id. */
     readonly markQuiet: (
@@ -1167,7 +1169,7 @@ const make = Effect.gen(function* () {
   const finishActivity: BotStore["Service"]["finishActivity"] = Effect.fn(
     "BotStore.finishActivity",
   )(function* (input) {
-    const at = yield* nowIso;
+    const at = input.finishedAt ?? (yield* nowIso);
     yield* sql`
       UPDATE bot_activity SET
         outcome = ${input.outcome},

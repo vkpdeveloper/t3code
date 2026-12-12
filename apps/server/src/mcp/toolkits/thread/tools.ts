@@ -1,5 +1,7 @@
 import {
   OrchestratorMcpEnvironmentTarget,
+  OrchestratorMcpLookupTarget,
+  orchestratorMcpLinkedLookupFields,
   ScheduledTaskId,
   ScheduledTask,
   OrchestrationSearchThreadsInput,
@@ -211,28 +213,31 @@ const ThreadTransferTool = Tool.make("t3_thread_transfer", {
   ]),
 }).annotate(Tool.Destructive, true);
 
+const ThreadSearchMatches = Schema.Array(
+  Schema.Struct({
+    threadId: OrchestrationThreadSearchMatch.fields.threadId,
+    projectId: OrchestrationThreadSearchMatch.fields.projectId,
+    title: Schema.String,
+    link: Schema.optional(Schema.String),
+    source: Schema.Literals(["title", "user", "assistant"]),
+    snippet: Schema.optional(OrchestrationThreadSearchMatch.fields.snippet),
+    messageCreatedAt: Schema.optional(OrchestrationThreadSearchMatch.fields.messageCreatedAt),
+  }),
+);
+
 const ThreadSearchTool = Tool.make("t3_thread_search", {
   ...commandTool,
   description:
-    "Search active threads by title, branch, PR, project, then message text. Skips subagent threads. `projectId`: one project, else yours, else all outside a thread. Not exhaustive.",
+    "Search active threads by title, branch, PR, project, then message text. Skips subagent threads. `projectId`: one project, else yours, else all outside a thread; without it, linked machines' matches come under `linked`. Not exhaustive.",
   parameters: Schema.Struct({
-    environmentId: OrchestratorMcpEnvironmentTarget,
+    environmentId: OrchestratorMcpLookupTarget,
     ...OrchestrationSearchThreadsInput.fields,
     projectId: Schema.optional(ProjectId),
   }),
   success: Schema.Struct({
     currentThreadId: Schema.optional(Schema.NullOr(ThreadId)),
-    matches: Schema.Array(
-      Schema.Struct({
-        threadId: OrchestrationThreadSearchMatch.fields.threadId,
-        projectId: OrchestrationThreadSearchMatch.fields.projectId,
-        title: Schema.String,
-        link: Schema.optional(Schema.String),
-        source: Schema.Literals(["title", "user", "assistant"]),
-        snippet: Schema.optional(OrchestrationThreadSearchMatch.fields.snippet),
-        messageCreatedAt: Schema.optional(OrchestrationThreadSearchMatch.fields.messageCreatedAt),
-      }),
-    ),
+    matches: ThreadSearchMatches,
+    ...orchestratorMcpLinkedLookupFields({ matches: ThreadSearchMatches }),
   }),
   dependencies: [...commandTool.dependencies, ThreadSearch.ThreadSearch],
 })

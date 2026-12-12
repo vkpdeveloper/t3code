@@ -45,6 +45,10 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   ([`RemoteBots`](../../apps/server/src/peer/RemoteBots.ts)) sends through `bot_peer_message`
   and then collects the answer with `bot_peer_answer`; the other machine never needs a link
   back. Waking a bot there requires a full-access link, since bots run in full access.
+- **Agent lookups span every link.** A lookup that names no environment
+  (`McpToolAccess.looksAcrossLinks`) asks every linked environment at once with a short timeout,
+  and names the ones that did not answer instead of failing. Work a link started asks none, so a
+  lookup never travels back over the link it came from.
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain. A bot's watch of a linked thread

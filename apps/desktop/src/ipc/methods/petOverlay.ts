@@ -3,6 +3,7 @@ import {
   type DesktopPetOverlayLayout,
   type DesktopPetOverlaySnapshot,
   DesktopPetOverlaySnapshotSchema,
+  type DesktopPetScreenCapture,
 } from "@t3tools/contracts";
 import * as Electron from "electron";
 import * as Effect from "effect/Effect";
@@ -250,18 +251,12 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       ? m(msg("I can't see your screen on Linux yet."))
       : m(msg("Let me see your screen in Settings, under Desktop pet."));
 
-  /**
-   * A look at the user's window, sized for the bot to read, sent to the app window. A look the
-   * user asked for may be at T3 Code itself; a watching look skips it.
-   */
-  const lookNow = Effect.fn("desktop.petOverlay.look")(function* (trigger: "click" | "change") {
-    const peek = yield* snapShot.peek({
-      maxSize: { width: 1440, height: 1000 },
-      withText: true,
-      ownWindows: trigger === "click",
-    });
-    if (peek === null) return false;
-    const jpeg = Electron.nativeImage.createFromBuffer(peek.png).toJPEG(72);
+  /** Sends what the pet saw to the app window as a JPEG. */
+  const tellSeen = (
+    trigger: DesktopPetScreenCapture["trigger"],
+    seen: DesktopSnapShot.DesktopSnapShotScreenPeek,
+  ) => {
+    const jpeg = Electron.nativeImage.createFromBuffer(seen.png).toJPEG(72);
     tellApp({
       kind: "screen",
       capture: {
@@ -269,33 +264,50 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
         dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
         mimeType: "image/jpeg",
         sizeBytes: jpeg.byteLength,
-        appName: peek.appName,
-        windowTitle: peek.windowTitle,
-        accessibleText: peek.accessibleText ?? null,
+        appName: seen.appName,
+        windowTitle: seen.windowTitle,
+        accessibleText: seen.accessibleText ?? null,
       },
     });
-    return true;
-  });
+  };
 
+  // A look the user asks for takes the whole screen under the pet, so it works whatever app or
+  // Space they are in; the pet steps out of the picture for it.
   const lookForUser = Effect.gen(function* () {
     if (!canSee()) {
       tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, noAccessMessage());
       return;
     }
-    const looked = yield* lookNow("click").pipe(
-      Effect.map((found) => (found ? "looked" : "no-window")),
-      Effect.orElseSucceed(() => "failed" as const),
+    const display = Electron.screen.getDisplayNearestPoint(
+      anchor ?? Electron.screen.getCursorScreenPoint(),
     );
-    if (looked === "no-window") {
-      tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, m(msg("I couldn't find a window to look at.")));
-    } else if (looked === "failed") {
-      tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, m(msg("I couldn't take a picture of that window.")));
-    }
+    yield* snapShot
+      .peekScreen({ displayId: display.id, maxSize: { width: 1920, height: 1200 }, hide: overlay })
+      .pipe(
+        Effect.map((seen) => tellSeen("click", seen)),
+        Effect.catch((error) => {
+          tellPet(
+            PET_OVERLAY_LOOK_FAILED_CHANNEL,
+            m(msg("I couldn't take a picture of your screen.")),
+          );
+          return Effect.logWarning("the desktop pet could not look at the screen", {
+            message: error.message,
+          });
+        }),
+      );
   });
 
   // While the pet watches, a tiny capture every few seconds tells whether the user's window
   // changed; a full look follows once it settles, at most every 45 s, never while they are away.
+  // Watching stays on the window, not the screen: it follows the window, skips T3 Code's own, and
+  // never blinks the pet out of the picture every few seconds.
   let watching: Fiber.Fiber<void> | null = null;
+  const glance = snapShot.peek({ maxSize: { width: 1440, height: 1000 }, withText: true }).pipe(
+    Effect.map((seen) => {
+      if (seen !== null) tellSeen("change", seen);
+    }),
+    Effect.ignore,
+  );
   const watchLoop = Effect.gen(function* () {
     if (!canSee()) {
       tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, noAccessMessage());
@@ -306,7 +318,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       yield* Effect.sleep(WATCH_CHECK_MS);
       if (Electron.powerMonitor.getSystemIdleTime() >= WATCH_AWAY_SECONDS) continue;
       const small = yield* snapShot
-        .peek({ maxSize: { width: 320, height: 200 }, withText: false, ownWindows: false })
+        .peek({ maxSize: { width: 320, height: 200 }, withText: false })
         .pipe(Effect.orElseSucceed(() => null));
       if (small === null) continue;
       const bitmap = Electron.nativeImage
@@ -320,7 +332,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       });
       progress = step.progress;
       if (step.movedWindow) follow(small.bounds);
-      if (step.look) yield* lookNow("change").pipe(Effect.ignore);
+      if (step.look) yield* glance;
     }
   });
   const syncWatching = (want: boolean) => {

@@ -2390,7 +2390,6 @@ describe("MessagesTimeline bot chat", () => {
       activity: { kind: "building" } as const,
       okCards: [],
       sessions: [],
-      onShowWork: vi.fn(),
     };
     await using screen = await renderTimeline(entries, {
       isWorking: true,
@@ -2402,8 +2401,8 @@ describe("MessagesTimeline bot chat", () => {
     expect(screen.text()).not.toContain("deploy:status");
     expect(screen.text()).not.toContain("(empty response)");
     expect(screen.container.querySelectorAll("[data-bot-reply-bubble]")).toHaveLength(1);
-    await click(screen.button("Building. Show work"));
-    expect(botChat.onShowWork).toHaveBeenCalledOnce();
+    // The status line says what the bot is doing; it is not a control.
+    expect(screen.container.querySelector("[data-bot-chat-status]")?.tagName).toBe("DIV");
 
     // The same thread without the chat keeps its work rows.
     await using normal = await renderTimeline(entries);
