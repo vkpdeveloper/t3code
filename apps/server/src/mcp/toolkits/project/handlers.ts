@@ -712,15 +712,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
     // A moved thread carries the link that moved it, like a launch.
     "stamped",
   ),
-  t3_project_list: McpToolAccess.reads((input) =>
-    Effect.gen(function* () {
-      const projects = yield* access;
-      // Identities are resolved: linked environments find this side's project by repository.
-      const page = yield* projects
-        .listPage({ cursor: input.cursor ?? 0, limit: input.limit ?? 20 })
-        .pipe(Effect.mapError(unavailable));
-      return { ...page, projects: page.projects.map(yield* withSavedProjectSettings) };
-    }),
+  t3_project_list: McpToolAccess.looksAcrossLinks(
+    McpToolAccess.reads((input) =>
+      Effect.gen(function* () {
+        const projects = yield* access;
+        // Identities are resolved: linked environments find this side's project by repository.
+        const page = yield* projects
+          .listPage({ cursor: input.cursor ?? 0, limit: input.limit ?? 20 })
+          .pipe(Effect.mapError(unavailable));
+        return { ...page, projects: page.projects.map(yield* withSavedProjectSettings) };
+      }),
+    ),
+    // A cursor pages one environment, so code paging through this one passes `cursor: 0`.
+    {
+      when: (input) => input.cursor === undefined,
+      linked: ({ projects, nextCursor }) => ({ projects, nextCursor }),
+    },
   ),
   t3_project_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {

@@ -183,7 +183,11 @@ const layerTools = Layer.mergeAll(
   ),
   Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
   Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-  Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+  Layer.provide(
+    Layer.mock(PeerForwarding.PeerForwarding)({
+      acrossLinks: () => Effect.succeed({ answered: [], unreachable: [] }),
+    }),
+  ),
   Layer.provide(
     Layer.merge(
       Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
