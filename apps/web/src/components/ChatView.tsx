@@ -1221,14 +1221,13 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeBot = useBotForThread(embedded ? null : activeThreadRef);
-  const [botShowWork, setBotShowWork] = useBotShowWork(
+  const [botShowWork] = useBotShowWork(
     activeBot === null
       ? null
       : { environmentId: activeBot.environmentId, threadId: activeBot.bot.threadId },
   );
   // A bot's thread reads as a chat unless the user asked to see its work.
   const botChatActive = activeBot !== null && !botShowWork;
-  const showBotWorkStable = useStableCallback(() => setBotShowWork(true));
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
   );
@@ -3993,7 +3992,6 @@ export default function ChatView(props: ChatViewProps) {
                           botId: activeBot.bot.id,
                           botName: activeBot.bot.name,
                           petId: activeBot.bot.pet,
-                          onShowWork: showBotWorkStable,
                         },
                       })}
                   draftEntries={isServerThread ? null : draftTimelineEntries}

@@ -3,6 +3,7 @@ import {
   type OrchestrationV2LinkOrigin,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+  OrchestratorMcpLookupTarget,
   type ProviderInteractionMode,
   type RuntimeMode,
   type ThreadId,
@@ -57,6 +58,7 @@ let declare: <P, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
   remote: RemoteCheck<P> | undefined,
   forwarded?: Forwarded<P, A, E, R>,
+  lookup?: Lookup<P, A>,
 ) => Declaration<(params: P) => Effect.Effect<A, E, R>>;
 
 /**
@@ -79,6 +81,17 @@ let forwardedOf: <Handler>(
   declaration: Declaration<Handler>,
 ) => Forwarded<never, unknown, unknown, unknown> | undefined;
 
+/**
+ * A lookup that answers for every linked environment too when the call names
+ * none and `when` holds: each one's answer, reduced by `linked`, goes under
+ * `linked` beside this environment's own.
+ */
+interface Lookup<P, A> {
+  readonly when: (params: P) => boolean;
+  readonly linked: (result: A) => object;
+}
+let lookupOf: <Handler>(declaration: Declaration<Handler>) => Lookup<never, unknown> | undefined;
+
 type CheckedHandlerOf<D> = D extends Declaration<infer Handler> ? Handler : never;
 
 interface CheckedHandler extends Struct.Lambda {
@@ -96,28 +109,33 @@ export class Declaration<out Handler> {
   readonly #handle: Handler;
   readonly #remote: RemoteCheck<never> | undefined;
   readonly #forwarded: Forwarded<never, unknown, unknown, unknown> | undefined;
+  readonly #lookup: Lookup<never, unknown> | undefined;
   private constructor(
     token: typeof builtHere,
     handle: Handler,
     remote: RemoteCheck<never> | undefined,
     forwarded: Forwarded<never, unknown, unknown, unknown> | undefined,
+    lookup: Lookup<never, unknown> | undefined,
   ) {
     refuseOutsideConstruction(token);
     this.#handle = handle;
     this.#remote = remote;
     this.#forwarded = forwarded;
+    this.#lookup = lookup;
   }
   static {
-    declare = (handle, remote, forwarded) =>
+    declare = (handle, remote, forwarded, lookup) =>
       new Declaration(
         builtHere,
         handle,
         remote,
         forwarded as Forwarded<never, unknown, unknown, unknown> | undefined,
+        lookup as Lookup<never, unknown> | undefined,
       );
     checkedHandler = Struct.lambda<CheckedHandler>((declaration) => declaration.#handle);
     remoteCheckOf = (declaration) => declaration.#remote;
     forwardedOf = (declaration) => declaration.#forwarded;
+    lookupOf = (declaration) => declaration.#lookup;
   }
 }
 
@@ -350,6 +368,19 @@ export const afterForwarding = <P, A, E, R, E2, R2>(
     checkedHandler(declaration) as (params: P) => Effect.Effect<A, E | E2, R | R2>,
     remoteCheckOf(declaration) as RemoteCheck<P> | undefined,
     forwarded,
+    lookupOf(declaration) as Lookup<P, A> | undefined,
+  );
+
+/** The read `declaration`, answering for every linked environment too; see `Lookup`. */
+export const looksAcrossLinks = <P, A, E, R>(
+  declaration: Declaration<(params: P) => Effect.Effect<A, E, R>>,
+  lookup: Lookup<P, A>,
+) =>
+  declare(
+    checkedHandler(declaration),
+    remoteCheckOf(declaration) as RemoteCheck<P> | undefined,
+    forwardedOf(declaration) as Forwarded<P, A, E, R> | undefined,
+    lookup,
   );
 
 const fullAccessRequired =
@@ -425,16 +456,17 @@ const checkedHandlers = <Handlers>(declarations: Declarations<Handlers>): Handle
   Struct.map(declarations, checkedHandler);
 
 /**
- * A tool runs in a linked environment when its parameters take this target
- * as `environmentId`. Other tools may name an environment for their own
- * reasons, such as the one to link or to move a thread to.
+ * A tool runs in a linked environment when its parameters take one of these
+ * targets as `environmentId`. Other tools may name an environment for their
+ * own reasons, such as the one to link or to move a thread to.
  */
 const takesLinkedEnvironment = (tool: Tool.Any) => {
   const parameters: unknown = tool.parametersSchema;
   return (
     Predicate.hasProperty(parameters, "fields") &&
     Predicate.hasProperty(parameters.fields, "environmentId") &&
-    parameters.fields.environmentId === OrchestratorMcpEnvironmentTarget
+    (parameters.fields.environmentId === OrchestratorMcpEnvironmentTarget ||
+      parameters.fields.environmentId === OrchestratorMcpLookupTarget)
   );
 };
 
@@ -448,6 +480,38 @@ const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenWithoutBackgroundWait,
   McpInvocationContext.botThreadsOnly,
 ]);
+
+/**
+ * This environment's answer with every linked one's beside it, asked at once.
+ * Each linked answer goes through `forwarded` as a single forwarded call does.
+ */
+const lookAcrossLinks = Effect.fn("McpToolAccess.lookAcrossLinks")(function* <E>(
+  scope: McpInvocationContext.McpInvocationScope,
+  forwarding: PeerForwarding.PeerForwarding["Service"],
+  tool: Tool.Any,
+  params: object,
+  options: {
+    readonly here: Effect.Effect<unknown, E>;
+    readonly forwarded: Forwarded<object, unknown, E, never> | undefined;
+    readonly lookup: Lookup<object, unknown>;
+  },
+) {
+  const [own, across] = yield* Effect.all(
+    [options.here, forwarding.acrossLinks(scope, tool, params as never)],
+    { concurrency: "unbounded" },
+  );
+  const linked = yield* Effect.forEach(across.answered, ({ environmentId, name, result }) =>
+    (options.forwarded === undefined
+      ? Effect.succeed(result)
+      : options.forwarded(params, environmentId, result)
+    ).pipe(Effect.map((answer) => ({ environmentId, name, ...options.lookup.linked(answer) }))),
+  );
+  return {
+    ...(own as object),
+    ...(linked.length === 0 ? {} : { linked }),
+    ...(across.unreachable.length === 0 ? {} : { unreachable: across.unreachable }),
+  };
+});
 
 /**
  * Every tool that takes a linked environment runs there the same way: its
@@ -478,6 +542,7 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
     const forwarded = forwardedOf(declaration) as
       | Forwarded<object, unknown, Tool.Failure<Tools[keyof Tools]>, never>
       | undefined;
+    const lookup = lookupOf(declaration) as Lookup<object, unknown> | undefined;
     if (remote === undefined)
       return yield* Effect.die(
         `${name} takes a linked environment, but it acts as its calling thread, which is here.`,
@@ -489,7 +554,20 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const target = PeerForwarding.remoteTarget(scope, environmentId);
-        if (target === undefined) return yield* here(params);
+        if (target === undefined) {
+          if (
+            environmentId !== undefined ||
+            lookup === undefined ||
+            !lookup.when(params) ||
+            Option.isNone(forwarding)
+          )
+            return yield* here(params);
+          return yield* lookAcrossLinks(scope, forwarding.value, tool, params, {
+            here: here(params),
+            forwarded,
+            lookup,
+          });
+        }
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
         yield* (remote as RemoteCheck<typeof params>)(params);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;

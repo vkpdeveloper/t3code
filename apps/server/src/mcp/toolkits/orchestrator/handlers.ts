@@ -164,18 +164,25 @@ const handlers = {
       return yield* service.createThreads(scope, input);
     }),
   ),
-  t3_thread_list: McpToolAccess.afterForwarding(
-    McpToolAccess.readsHistory((input) =>
-      Effect.gen(function* () {
-        const scope = yield* McpInvocationContext.McpInvocationContext;
-        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        return yield* service.listThreads(scope, input);
-      }),
-    ),
-    (_input, _environmentId, listed) =>
-      Effect.map(groupsHidden, (hidden) =>
-        hidden ? { ...listed, threads: listed.threads.map(withoutGroup) } : listed,
+  t3_thread_list: McpToolAccess.looksAcrossLinks(
+    McpToolAccess.afterForwarding(
+      McpToolAccess.readsHistory((input) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          return yield* service.listThreads(scope, input);
+        }),
       ),
+      (_input, _environmentId, listed) =>
+        Effect.map(groupsHidden, (hidden) =>
+          hidden ? { ...listed, threads: listed.threads.map(withoutGroup) } : listed,
+        ),
+    ),
+    // One project's list names a project here, and a cursor pages one environment.
+    {
+      when: (input) => input.allProjects === true && input.cursor === undefined,
+      linked: ({ threads, nextCursor, total }) => ({ threads, nextCursor, total }),
+    },
   ),
   t3_thread_read: McpToolAccess.afterForwarding(
     McpToolAccess.readsHistory((input) =>

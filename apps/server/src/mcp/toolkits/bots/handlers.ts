@@ -2,12 +2,15 @@ import {
   BOT_PET_IMAGE_TIMEOUT_MINUTES,
   BOT_PET_MAX_LEARNED_STATES,
   botPetJobsForPet,
+  type Bot,
   type BotError,
   type BotPetDrawFailure,
   type BotPetJob,
   type BotPetJobFailure,
+  type EnvironmentId,
   type OrchestrationV2ThreadShell,
   OrchestratorMcpFailure,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -21,6 +24,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as BotPets from "../../../bots/pets/BotPets.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import { LINK_CLIENT_NAME_PREFIX } from "../../../peer/PeerLinks.ts";
 import * as RemoteBots from "../../../peer/RemoteBots.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
@@ -159,6 +163,39 @@ const sessionStatus = (shell: OrchestrationV2ThreadShell) => {
   if (wake !== null) return wake.kind;
   return shell.activeRunId === null ? ("idle" as const) : ("working" as const);
 };
+
+const isRemoteSession = (bot: Bot, threadId: ThreadId) =>
+  bot.sessions?.some(
+    (session) => session.threadId === threadId && session.environmentId !== undefined,
+  ) === true;
+
+/** A session on a linked machine, read there for the status a session here gets. */
+const remoteSessionStatus = Effect.fn("BotToolkit.remoteSessionStatus")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+  environmentId: EnvironmentId,
+  threadId: OrchestrationV2ThreadShell["id"],
+) {
+  const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
+  if (Option.isNone(forwarding)) return "lost-contact" as const;
+  const read = yield* forwarding.value
+    .readThread(scope, environmentId, { threadId, limit: 1, runLimit: 1 })
+    .pipe(Effect.result);
+  if (read._tag === "Failure")
+    return read.failure.code === "thread_not_found" ? ("gone" as const) : ("lost-contact" as const);
+  const { thread, recentRuns } = read.success;
+  if (thread.pendingRequestCount > 0) return "needs-input" as const;
+  if (thread.activeRunId !== null) return "working" as const;
+  switch (recentRuns[0]?.status) {
+    case "completed":
+      return "finished" as const;
+    case "failed":
+    case "interrupted":
+    case "cancelled":
+      return "failed" as const;
+    default:
+      return "idle" as const;
+  }
+});
 
 export const layer = McpToolAccess.toLayer(BotToolkit, {
   // A bot runs in full access with nobody watching, so only a caller at the broadest mode makes one.
@@ -335,36 +372,40 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       const { bot } = yield* callingBot;
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const threads = yield* ThreadManagementService.ThreadManagementService;
-      const sessions = yield* Effect.forEach(bot.sessions ?? [], (session) =>
-        Effect.gen(function* () {
-          const listed = {
-            threadId: session.threadId,
-            watching: session.watching,
-            startedAt: session.startedAt,
-          };
-          if (session.environmentId !== undefined) {
+      const sessions = yield* Effect.forEach(
+        bot.sessions ?? [],
+        (session) =>
+          Effect.gen(function* () {
+            const listed = {
+              threadId: session.threadId,
+              watching: session.watching,
+              startedAt: session.startedAt,
+            };
+            if (session.environmentId !== undefined) {
+              return {
+                ...listed,
+                title: `${session.title} (on ${session.machine ?? "a linked machine"})`,
+                link: McpInvocationContext.threadLinkFor(
+                  { ...scope, environmentId: session.environmentId },
+                  session.threadId,
+                  session.title,
+                ),
+                status: yield* remoteSessionStatus(scope, session.environmentId, session.threadId),
+                environmentId: session.environmentId,
+              };
+            }
+            const shell = yield* threads
+              .getThreadShell(session.threadId)
+              .pipe(Effect.orElseSucceed(() => null));
             return {
               ...listed,
-              title: `${session.title} (on ${session.machine ?? "a linked machine"})`,
-              link: McpInvocationContext.threadLinkFor(
-                { ...scope, environmentId: session.environmentId },
-                session.threadId,
-                session.title,
-              ),
-              status: "remote" as const,
-              environmentId: session.environmentId,
+              title: shell?.title ?? session.title,
+              link: McpInvocationContext.threadLinkFor(scope, session.threadId, session.title),
+              status: shell === null ? ("gone" as const) : sessionStatus(shell),
             };
-          }
-          const shell = yield* threads
-            .getThreadShell(session.threadId)
-            .pipe(Effect.orElseSucceed(() => null));
-          return {
-            ...listed,
-            title: shell?.title ?? session.title,
-            link: McpInvocationContext.threadLinkFor(scope, session.threadId, session.title),
-            status: shell === null ? ("gone" as const) : sessionStatus(shell),
-          };
-        }),
+          }),
+        // Sessions on linked machines are read there, so one slow machine does not hold the rest.
+        { concurrency: 8 },
       );
       return { sessions };
     }),
@@ -398,11 +439,14 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return { saved };
     }),
   ),
+  // A session on a linked machine is answered there, over the link.
   bot_answer_request: McpToolAccess.writesThreads(
     (input) => [input.threadId],
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
+        if (isRemoteSession(bot, input.threadId))
+          return yield* (yield* RemoteBots.RemoteBots).answerRequest(bot, input);
         return yield* bots.answerRequest({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
   ),
@@ -411,6 +455,8 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
+        if (isRemoteSession(bot, input.threadId))
+          return yield* (yield* RemoteBots.RemoteBots).giveSecret(bot, input);
         return yield* bots.giveSecret({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
   ),
@@ -651,6 +697,24 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         .receiveLinkedWake({ to: input.to, machine: linkedMachineName(scope), text: input.text })
         .pipe(Effect.mapError(botFailure));
       return { woke: true as const };
+    }),
+  ),
+  // Bots run in full access, so only a full-access link answers for one; its machine checks
+  // that the bot watches the session and logs the answer.
+  bot_peer_answer_request: McpToolAccess.writesOwnerWork("answer sessions here for bots", (input) =>
+    Effect.gen(function* () {
+      yield* linkedCaller;
+      const bots = yield* BotService.BotService;
+      const logged = yield* bots.answerInSession(input).pipe(Effect.mapError(botFailure));
+      return { logged };
+    }),
+  ),
+  bot_peer_give_secret: McpToolAccess.writesOwnerWork("answer sessions here for bots", (input) =>
+    Effect.gen(function* () {
+      yield* linkedCaller;
+      const bots = yield* BotService.BotService;
+      const title = yield* bots.fillSecretCard(input).pipe(Effect.mapError(botFailure));
+      return { title };
     }),
   ),
   bot_peer_note: McpToolAccess.writesThreads(

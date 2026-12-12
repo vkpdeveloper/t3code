@@ -1,13 +1,18 @@
 import {
   BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
   type BotRunNotice,
+  type MessageId,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  type OrchestrationV2TurnItem,
   type OrchestratorMcpThreadDetail,
   type OrchestratorMcpThreadRun,
   type OrchestratorMcpThreadTimelineItem,
   RUN_STOPPED_BY_USER_REASON,
 } from "@t3tools/contracts";
+import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 
 export type BotSessionWakeKind =
@@ -17,6 +22,7 @@ export type BotSessionWakeKind =
   | "needs-input"
   | "set-aside"
   | "user-message"
+  | "sent-to-user"
   | "lost-contact";
 
 export interface BotSessionWake {
@@ -27,7 +33,7 @@ export interface BotSessionWake {
   readonly detail: string;
   /** A run that started after this one ended: sent by the user, by an agent, or unknown. */
   readonly nextRun?: "user" | "agent" | "run";
-  /** Its latest reply, what it asks, or what the user wrote. */
+  /** Its latest reply, what it asks, what it sent the user, or what the user wrote. */
   readonly excerpt?: string;
 }
 
@@ -60,10 +66,10 @@ export function botSessionWake(
     OrchestrationV2ThreadShell,
     "status" | "activeRunId" | "latestRunId" | "pendingRuntimeRequest"
   >,
-): BotSessionWake | null {
+): (BotSessionWake & { readonly kind: "needs-input" | "finished" | "failed" }) | null {
   const request = shell.pendingRuntimeRequest;
-  // A question the run keeps working past does not need the bot yet.
-  if (request !== null && request.blocking !== false) {
+  // Includes a question the run keeps working past: its answer is wanted while it runs.
+  if (request !== null) {
     // A user-only request is a card such as a secret, not a provider question or approval.
     const detail = request.userOnly === true ? "user_only" : request.kind;
     return { kind: "needs-input", key: `request:${request.id}`, detail };
@@ -169,6 +175,15 @@ export function runEndWake(
   return { ...ended, key, nextRun: userAfter ? "user" : "agent" };
 }
 
+/** Written by the user, not sent by an agent, a routine, a wake or another machine. */
+export const isUserWritten = (message: OrchestrationV2ConversationMessage) =>
+  message.role === "user" &&
+  message.createdBy === "user" &&
+  !message.streaming &&
+  message.senderThreadId === undefined &&
+  message.linkedSender === undefined &&
+  message.scheduledTaskId === undefined;
+
 /** The user writing in a session the bot has been following up, so it knows they took over. */
 export const userMessageWake = (messageId: string, text: string): BotSessionWake => ({
   kind: "user-message",
@@ -176,6 +191,65 @@ export const userMessageWake = (messageId: string, text: string): BotSessionWake
   detail: "",
   excerpt: excerpt(text),
 });
+
+/**
+ * A message the agent sent the user mid-run apart from its answer: `send_to_user`, or a
+ * provider's async delivery. Agents send one only when the user must read something before the
+ * run ends, such as what a question refers to, so it wakes the bot at once; no other step does.
+ * `messageText` fills in a body a deduped stream left out.
+ */
+export function sentToUserWake(
+  item: OrchestrationV2TurnItem,
+  messageText?: (id: MessageId) => string | undefined,
+): BotSessionWake | null {
+  let text: string | undefined;
+  if (item.type === "dynamic_tool" && item.status === "completed")
+    text = sentMessageFromToolItem(item);
+  else if (item.type === "assistant_message" && item.delivery === "async" && !item.streaming)
+    text = item.textOmitted === true ? messageText?.(item.messageId) : item.text;
+  else return null;
+  if (text === undefined) return null;
+  return {
+    kind: "sent-to-user",
+    key: `said:${item.id}`,
+    detail: "",
+    ...(text.trim() === "" ? {} : { excerpt: excerpt(text) }),
+  };
+}
+
+/** What an approval or question card asks. */
+export function requestCardText(item: OrchestrationV2TurnItem): string | undefined {
+  if (item.type === "approval_request") return item.prompt ?? item.title ?? undefined;
+  if (item.type === "user_input_request")
+    return item.questions.map((question) => question.question).join(" / ");
+  return undefined;
+}
+
+/**
+ * The request a live event opens in a session on a linked machine, keyed as one here is so each
+ * wakes the bot once: an approval or question (`asked` gives what its card asks), or a secret card.
+ */
+export function openedRequestWake(
+  event: OrchestrationV2DomainEvent,
+  asked: (requestId: string) => string | undefined,
+): BotSessionWake | null {
+  if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
+    const text = asked(event.payload.id)?.trim();
+    return {
+      kind: "needs-input",
+      key: `request:${event.payload.id}`,
+      detail: event.payload.kind,
+      ...(text === undefined || text === "" ? {} : { excerpt: excerpt(text) }),
+    };
+  }
+  if (
+    event.type === "turn-item.updated" &&
+    event.payload.type === "secret_request" &&
+    event.payload.secretStatus === "pending"
+  )
+    return { kind: "needs-input", key: `request:${event.payload.id}`, detail: "user_only" };
+  return null;
+}
 
 /** Marks the bot's own follow-up in a session it watches; only a user message after one wakes it. */
 export const botSentKey = (messageId: string) => `sent:${messageId}`;
@@ -280,11 +354,17 @@ export function remoteSessionWakes(read: {
   if (thread.pendingRequestCount > 0)
     wakes.push({
       kind: "needs-input",
-      key: `pending:${thread.activeRunId ?? thread.latestRunId ?? "none"}`,
+      key: remotePendingKey(thread.activeRunId ?? thread.latestRunId),
       detail: "request",
     });
   return wakes;
 }
+
+/**
+ * A read over the link counts a run's open requests, not which, so a run with any wakes once;
+ * a request its live stream already woke the bot for marks this key seen.
+ */
+export const remotePendingKey = (runId: string | null | undefined) => `pending:${runId ?? "none"}`;
 
 /**
  * What a wake's run means to the user if the bot speaks up: a session it may not answer for, or
@@ -375,6 +455,8 @@ function describeWake(wake: BotSessionWake): string {
       return `was ${wake.detail} by the user.`;
     case "user-message":
       return `got a message from the user, who may be taking over from you.${quoted("They wrote", wake.excerpt)}`;
+    case "sent-to-user":
+      return `sent the user a message while it works.${quoted("It wrote", wake.excerpt)}`;
     case "lost-contact":
       return `can no longer be followed: its machine stopped answering (${wake.detail}). You will be woken again once it is back.`;
   }
@@ -400,6 +482,8 @@ const quietNext = (wakes: ReadonlyArray<BotSessionWake>) => {
     return `The user set it aside: stop watching it with \`bot_watch_thread\` (\`watch: false\`) unless your instructions say to keep watching, then ${QUIET}.`;
   if (wakes.some((wake) => wake.kind === "user-message"))
     return `Do not follow up on top of them. Unless what they wrote changes what your instructions ask of you, ${QUIET}.`;
+  if (wakes.some((wake) => wake.kind === "sent-to-user"))
+    return `If it asks something your instructions let you answer, answer it with \`t3_thread_send\`; if the user should see it, tell them; otherwise ${QUIET}.`;
   return `Tell the user only if they are waiting on it; otherwise ${QUIET}.`;
 };
 
@@ -416,9 +500,8 @@ export function botSessionWakeText(input: {
   const read = remote
     ? `Read it with \`t3_thread_read\` (\`environmentId\` ${session.environmentId ?? ""})`
     : "Read it with `t3_thread_read`";
-  const answer = remote
-    ? "You cannot answer a session on another machine: tell the user what it needs."
-    : "Answer it with `bot_answer_request`, or `bot_give_secret` for a secret, only if your instructions from the user allow it; otherwise tell the user what it needs.";
+  const answer =
+    "Answer it with `bot_answer_request`, or `bot_give_secret` for a secret, only if your instructions from the user allow it; otherwise tell the user what it needs.";
   const actionable = wakes.filter(isActionableWake);
   const userStepped = wakes.some((wake) => wake.kind === "stopped" || wake.kind === "user-message");
   const waiting = actionable.some((wake) => wake.kind === "needs-input");
@@ -428,7 +511,7 @@ export function botSessionWakeText(input: {
       ? `${read}. ${answer}`
       : userStepped
         ? `The user stepped in: do not restart or follow it up unless they asked you to. Tell them only what they would want to know; otherwise ${QUIET}.`
-        : `${read} and act on it as your instructions ask: tell the user the outcome, or follow up with \`t3_thread_send\`. If you already told them this outcome, or nothing in it is worth their attention, ${QUIET}.`;
+        : `${read} and act on it as your instructions ask: tell the user the outcome in a sentence or two (not its report), or follow up with \`t3_thread_send\`. If you already told them this outcome, or nothing in it is worth their attention, ${QUIET}.`;
     return `${what} ${next}`;
   }
   const goal = `Its goal:\n${input.goal}`;

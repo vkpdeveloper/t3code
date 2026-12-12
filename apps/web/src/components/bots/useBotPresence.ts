@@ -58,10 +58,11 @@ export function useBotPresence(
     if (playing !== null && !momentDone) return;
     botPetMoments.play(appAtomRegistry, momentKey, events, Date.now());
   }, [momentKey, events, playing, momentDone]);
+  const lastVisitedAt = resolveThreadLastVisitedAt(shell?.lastVisitedAt, localLastVisitedAt);
   const presence = resolveBotPresence({
     bot: entry.bot,
     shell,
-    lastVisitedAt: resolveThreadLastVisitedAt(shell?.lastVisitedAt, localLastVisitedAt),
+    lastVisitedAt,
     reaction,
     replying,
     live: options.live ?? null,
@@ -88,6 +89,7 @@ export function useBotPresence(
     flourish: flourish !== null,
     unreadCount: presence.unreadCount,
     celebrating: presence.celebrating,
+    lastVisitedAt,
   };
 }
 

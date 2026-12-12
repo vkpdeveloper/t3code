@@ -66,8 +66,8 @@ interface BotSummary {
   readonly forSession: boolean;
   readonly lastActiveAtMs: number;
   readonly latestRunId: string | null;
-  /** Its newest finished reply. */
-  readonly line: { readonly id: string; readonly text: string } | null;
+  /** Its newest finished reply; `read` once the user has seen it in its chat. */
+  readonly line: { readonly id: string; readonly text: string; readonly read: boolean } | null;
 }
 
 const petKey = (entry: EnvironmentBot) => `${entry.environmentId}:${entry.bot.id}`;
@@ -273,9 +273,11 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     if (capture.trigger === "click") {
       const where =
         capture.windowTitle === "" ? capture.appName : `${capture.appName}: ${capture.windowTitle}`;
-      await send(m(msg`Look at my screen (${{ where }}). What do you see, and can you help?`), [
-        image,
-      ]);
+      const ask =
+        where === ""
+          ? m(msg("Look at my screen. What do you see, and can you help?"))
+          : m(msg`Look at my screen (${{ where }}). What do you see, and can you help?`);
+      await send(ask, [image]);
       return;
     }
     const stored = await persistAttachments({
@@ -594,6 +596,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
           : null,
       openKey: masterKey,
       messageId: line.id,
+      ...(line.read ? { read: true } : {}),
     });
   }
 
@@ -766,9 +769,8 @@ function BotReport({
   readonly petKey: string;
   readonly report: (key: string, summary: BotSummary | null) => void;
 }) {
-  const { ref, pet, state, status, reacting, unreadCount, celebrating } = useBotPresence(entry, {
-    hovered: false,
-  });
+  const { ref, pet, state, status, reacting, unreadCount, celebrating, lastVisitedAt } =
+    useBotPresence(entry, { hovered: false });
   const shell = useQuietThreadShell(ref);
   const forSession = useBotSessionsNeedYou(entry);
   const machine = useEnvironment(entry.environmentId)?.label ?? null;
@@ -798,7 +800,11 @@ function BotReport({
     line:
       lastReply === undefined || status === "talking" || lastReply.answers === "chat"
         ? null
-        : { id: lastReply.at, text: lastReply.text },
+        : {
+            id: lastReply.at,
+            text: lastReply.text,
+            read: lastVisitedAt != null && Date.parse(lastVisitedAt) >= Date.parse(lastReply.at),
+          },
   };
   const serialized = JSON.stringify(summary);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands this bot's state to the desktop pet publisher

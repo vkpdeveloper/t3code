@@ -127,7 +127,7 @@ export interface BotWatch {
 type WatchedSession = Pick<
   BotSession,
   "threadId" | "projectId" | "title" | "watching" | "environmentId" | "machine"
->;
+> & { readonly startedByBot?: boolean };
 
 // Kept newline-separated in `last_wake_key`, which once held one key.
 const decodeWakeKeys = (stored: string | null) =>
@@ -347,6 +347,8 @@ export class BotStore extends Context.Service<
       readonly activityId: string;
       readonly outcome: Extract<BotRunOutcome, "replied" | "answered" | "failed" | "stayed_quiet">;
       readonly reason?: string | null;
+      /** When the run ended, if known; otherwise now. */
+      readonly finishedAt?: string | null;
     }) => Effect.Effect<void, BotError>;
     /** Marks the unattended run as quiet; false when no unattended run of the bot has that id. */
     readonly markQuiet: (
@@ -1167,7 +1169,7 @@ const make = Effect.gen(function* () {
   const finishActivity: BotStore["Service"]["finishActivity"] = Effect.fn(
     "BotStore.finishActivity",
   )(function* (input) {
-    const at = yield* nowIso;
+    const at = input.finishedAt ?? (yield* nowIso);
     yield* sql`
       UPDATE bot_activity SET
         outcome = ${input.outcome},
@@ -1328,10 +1330,11 @@ const make = Effect.gen(function* () {
           started_by_bot, environment_id, machine
         )
         VALUES (${botId}, ${session.threadId}, ${session.projectId}, ${session.title}, ${at},
-          ${session.watching ? 1 : 0}, ${keys}, ${goal ?? null}, 0,
+          ${session.watching ? 1 : 0}, ${keys}, ${goal ?? null}, ${session.startedByBot ? 1 : 0},
           ${session.environmentId ?? null}, ${session.machine ?? null})
         ON CONFLICT (bot_id, thread_id) DO UPDATE SET
           watching = excluded.watching,
+          started_by_bot = MAX(started_by_bot, excluded.started_by_bot),
           last_wake_key = COALESCE(excluded.last_wake_key, last_wake_key),
           goal = CASE WHEN ${goal === undefined ? 1 : 0} THEN goal ELSE excluded.goal END
       `.pipe(Effect.mapError(sessionError(botId)));

@@ -8,21 +8,24 @@ import {
   OrchestratorMcpThreadReadResult,
   OrchestratorMcpThreadWaitInput,
   OrchestratorMcpThreadWaitResult,
+  type OrchestratorMcpUnreachableEnvironment,
   type PeerLinkError,
   RuntimeMode,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
 
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
-import { assertNotLinked } from "../mcp/linkOrigin.ts";
+import { assertNotLinked, callerLinkOrigin } from "../mcp/linkOrigin.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { readCaller, unavailable } from "../mcp/threadAccess.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -33,7 +36,20 @@ import * as PeerMcpClient from "./PeerMcpClient.ts";
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
 const MAX_WAIT_TIMEOUT_MS = 45_000;
 
+/** How long a lookup across linked environments waits for each one before naming it unreachable. */
+const LOOKUP_TIMEOUT = Duration.seconds(5);
+
 type Scope = McpInvocationContext.McpInvocationScope;
+
+/** Each linked environment's answer to one lookup, and those that gave none. */
+export interface LinkedAnswers<A> {
+  readonly answered: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly name: string;
+    readonly result: A;
+  }>;
+  readonly unreachable: ReadonlyArray<OrchestratorMcpUnreachableEnvironment>;
+}
 
 /**
  * Runs T3 MCP tools in a linked environment for an agent here. The tool's own
@@ -72,6 +88,17 @@ export class PeerForwarding extends Context.Service<
       environmentId: EnvironmentId,
       input: OrchestratorMcpThreadWaitInput,
     ) => Effect.Effect<OrchestratorMcpThreadWaitResult, OrchestratorMcpFailure>;
+    /**
+     * Runs the read `tool` in every linked environment at once, each bounded
+     * by a short timeout. Never fails: one that refuses, errs or is slow is
+     * named in `unreachable`. Work a link started asks nothing, so a lookup
+     * never travels back over the link it came from.
+     */
+    readonly acrossLinks: <T extends Tool.Any>(
+      scope: Scope,
+      tool: T,
+      params: Tool.Parameters<T>,
+    ) => Effect.Effect<LinkedAnswers<Tool.Success<T>>>;
     /** The environments this one links to, as an agent sees them. */
     readonly links: (
       scope: Scope,
@@ -309,8 +336,49 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const acrossLinks: PeerForwarding["Service"]["acrossLinks"] = Effect.fn(
+    "PeerForwarding.acrossLinks",
+  )(function* <T extends Tool.Any>(scope: Scope, tool: T, params: Tool.Parameters<T>) {
+    const none: LinkedAnswers<Tool.Success<T>> = { answered: [], unreachable: [] };
+    if (scope.linkedEnvironments === false || !(yield* links.enabled)) return none;
+    const caller = yield* readCaller().pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provideService(ThreadManagement.ThreadManagementService, threads),
+      Effect.option,
+    );
+    if (Option.isNone(caller) || callerLinkOrigin(caller.value) !== undefined) return none;
+    const named = yield* links.names.pipe(Effect.orElseSucceed(() => []));
+    const outcomes = yield* Effect.forEach(
+      named,
+      (link) =>
+        call(scope, tool, link.environmentId, params).pipe(
+          Effect.timeoutOption(LOOKUP_TIMEOUT),
+          Effect.result,
+          Effect.map((outcome) => ({ link, outcome })),
+        ),
+      { concurrency: "unbounded" },
+    );
+    const answered: Array<LinkedAnswers<Tool.Success<T>>["answered"][number]> = [];
+    const unreachable: Array<OrchestratorMcpUnreachableEnvironment> = [];
+    for (const { link, outcome } of outcomes) {
+      const machine = { environmentId: link.environmentId, name: link.label };
+      if (Result.isFailure(outcome)) {
+        unreachable.push({ ...machine, reason: outcome.failure.message });
+      } else if (Option.isNone(outcome.success)) {
+        unreachable.push({
+          ...machine,
+          reason: `No answer within ${Duration.format(LOOKUP_TIMEOUT)}.`,
+        });
+      } else {
+        answered.push({ ...machine, result: outcome.success.value });
+      }
+    }
+    return { answered, unreachable };
+  });
+
   return PeerForwarding.of({
     call,
+    acrossLinks,
     readThread,
     interruptThread,
     waitForThread,

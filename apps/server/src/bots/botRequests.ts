@@ -15,16 +15,31 @@ import type * as ThreadManagementService from "../orchestration-v2/ThreadManagem
 import type * as SecretRequests from "../secrets/SecretRequests.ts";
 import type * as BotSecrets from "./BotSecrets.ts";
 import type * as BotStore from "./BotStore.ts";
+import { requestCardText } from "./sessionWatch.ts";
 
 /**
- * A bot answering what a session it watches waits on: an approval, a question, or a secret card.
- * What it may answer is the user's call, written in the bot's instructions. Here it may act only
- * in threads it watches, each answer is logged, and a secret goes by name from the bot's store
- * into the card as the user's typed value would; its value never reaches the model or a log.
+ * A bot answers only sessions it watches (its machine checks, for one on a linked machine), each
+ * answer is logged, and a secret goes by name from the bot's store into the card as the user's
+ * typed value would; its value never reaches the model or a log.
  */
 
 export const BOT_APPROVAL_CHOICES = ["approve", "approve_for_session", "deny"] as const;
 export type BotApprovalChoice = (typeof BOT_APPROVAL_CHOICES)[number];
+
+/** What a bot answers to a session's open approval or question. */
+export interface BotRequestAnswer {
+  readonly threadId: ThreadId;
+  readonly requestId?: RuntimeRequestId | undefined;
+  readonly decision?: BotApprovalChoice | undefined;
+  readonly answers?: Readonly<Record<string, string | ReadonlyArray<string>>> | undefined;
+}
+
+/** A secret card's values: `secret` for a card without fields, else one per field name. */
+export interface BotSecretValues {
+  readonly threadId: ThreadId;
+  readonly secret?: string | undefined;
+  readonly fields?: Readonly<Record<string, string>> | undefined;
+}
 
 const DECISIONS = {
   approve: "accept",
@@ -42,8 +57,12 @@ const LOGGED_TEXT_MAX_LENGTH = 120;
 
 type SecretRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "secret_request" }>;
 
-const botError = (message: string, botId: Bot["id"], cause?: unknown) =>
-  new BotError({ message, botId, ...(cause === undefined ? {} : { cause }) });
+const botError = (message: string, botId?: Bot["id"], cause?: unknown) =>
+  new BotError({
+    message,
+    ...(botId === undefined ? {} : { botId }),
+    ...(cause === undefined ? {} : { cause }),
+  });
 
 const clip = (text: string) => {
   const line = text.trim().split("\n")[0]?.trim() ?? "";
@@ -51,6 +70,16 @@ const clip = (text: string) => {
     ? `${line.slice(0, LOGGED_TEXT_MAX_LENGTH - 1)}…`
     : line;
 };
+
+/** What a pending secret card asks for, by label and field names only, for the wake about it. */
+export function secretCardNote(item: OrchestrationV2TurnItem): string {
+  if (item.type !== "secret_request" || item.secretStatus !== "pending") return "";
+  const fields =
+    item.fields === undefined
+      ? ""
+      : ` with fields ${item.fields.map((field) => `\`${field.name}\` (${field.label})`).join(", ")}`;
+  return `\n\nIt is waiting on a secret card, not a question: "${item.label}"${fields}. Secret cards never show in \`t3_pending_request\`. If the user's instructions or the goal allow it, fill it now with \`bot_give_secret\` (\`bot_secret_names\` lists yours); otherwise tell the user.`;
+}
 
 /** What a watched session's pending secret card asks for, by label and field names only. */
 export const pendingSecretWakeNote = Effect.fn("BotService.pendingSecretWakeNote")(function* (
@@ -68,12 +97,7 @@ export const pendingSecretWakeNote = Effect.fn("BotService.pendingSecretWakeNote
   // A secret card shows in the shell under its turn item's id.
   const cardId: string = pending.id;
   const item = records?.turnItems.find((candidate) => candidate.id === cardId);
-  if (item?.type !== "secret_request" || item.secretStatus !== "pending") return "";
-  const fields =
-    item.fields === undefined
-      ? ""
-      : ` with fields ${item.fields.map((field) => `\`${field.name}\` (${field.label})`).join(", ")}`;
-  return `\n\nIt is waiting on a secret card, not a question: "${item.label}"${fields}. Secret cards never show in \`t3_pending_request\`. If the user's instructions or the goal allow it, fill it now with \`bot_give_secret\` (\`bot_secret_names\` lists yours); otherwise tell the user.`;
+  return item === undefined ? "" : secretCardNote(item);
 });
 
 /** What a session's open question or approval asks, for the wake that tells the bot about it. */
@@ -94,10 +118,7 @@ export const pendingRequestText = Effect.fn("BotService.pendingRequestText")(fun
       (candidate.type === "approval_request" || candidate.type === "user_input_request") &&
       candidate.requestId === pending.id,
   );
-  if (item?.type === "approval_request") return item.prompt ?? item.title ?? undefined;
-  if (item?.type === "user_input_request")
-    return item.questions.map((question) => question.question).join(" / ");
-  return undefined;
+  return item === undefined ? undefined : requestCardText(item);
 });
 
 export function makeBotRequests(services: {
@@ -107,6 +128,18 @@ export function makeBotRequests(services: {
   readonly secretRequests: SecretRequests.SecretRequests["Service"];
 }) {
   const { store, threads, secrets, secretRequests } = services;
+
+  const sessionShell = Effect.fn("BotService.sessionShell")(function* (
+    threadId: ThreadId,
+    botId: Bot["id"] | undefined,
+  ) {
+    const shell = yield* threads
+      .getThreadShell(threadId)
+      .pipe(Effect.mapError((cause) => botError("Could not read that session.", botId, cause)));
+    if (shell === null || shell.deletedAt !== null)
+      return yield* botError("That session is gone.", botId);
+    return shell;
+  });
 
   const watchedSession = Effect.fn("BotService.watchedSession")(function* (
     bot: Bot,
@@ -120,33 +153,24 @@ export function makeBotRequests(services: {
         "You can only answer in a session you watch. Tell the user what it needs instead.",
         bot.id,
       );
-    const shell = yield* threads
-      .getThreadShell(threadId)
-      .pipe(Effect.mapError((cause) => botError("Could not read that session.", bot.id, cause)));
-    if (shell === null || shell.deletedAt !== null)
-      return yield* botError("That session is gone.", bot.id);
-    return shell;
+    return yield* sessionShell(threadId, bot.id);
   });
 
-  const answerRequest = Effect.fn("BotService.answerRequest")(function* (input: {
-    readonly bot: Bot;
-    readonly threadId: ThreadId;
-    readonly requestId?: RuntimeRequestId | undefined;
-    readonly decision?: BotApprovalChoice | undefined;
-    readonly answers?: Readonly<Record<string, string | ReadonlyArray<string>>> | undefined;
-  }) {
-    const { bot } = input;
-    yield* Effect.annotateCurrentSpan({
-      "bot.id": bot.id,
-      "orchestration_v2.thread_id": input.threadId,
-    });
-    const shell = yield* watchedSession(bot, input.threadId);
+  /**
+   * Answers a session's open approval or question here, for a bot here (`botId`) or on a linked
+   * machine. Returns the line its bot logs.
+   */
+  const answerInSession = Effect.fn("BotService.answerInSession")(function* (
+    input: BotRequestAnswer & { readonly botId?: Bot["id"] | undefined },
+  ) {
+    const { botId } = input;
+    const shell = yield* sessionShell(input.threadId, botId);
     const records = yield* threads
       .getThreadRecords(input.threadId, ["runtimeRequests", "turnItems"], {
         turnItemTypes: ["approval_request", "user_input_request", "secret_request"],
         messageRoles: [],
       })
-      .pipe(Effect.mapError((cause) => botError("Could not read that session.", bot.id, cause)));
+      .pipe(Effect.mapError((cause) => botError("Could not read that session.", botId, cause)));
     const requestId: string | undefined = input.requestId ?? shell.pendingRuntimeRequest?.id;
     const request = records.runtimeRequests.find(
       (candidate) => candidate.id === requestId && candidate.status === "pending",
@@ -162,7 +186,7 @@ export function makeBotRequests(services: {
         secretCard
           ? "That is a secret request: fill it with `bot_give_secret`."
           : "That session is not waiting on an approval or question.",
-        bot.id,
+        botId,
       );
     }
     const title = `"${shell.title}"`;
@@ -173,30 +197,28 @@ export function makeBotRequests(services: {
       threads
         .dispatch({
           type: "runtime-request.respond",
-          commandId: CommandId.make(`bot-answer:${bot.id}:${request.id}`),
+          commandId: CommandId.make(`bot-answer:${botId ?? "linked"}:${request.id}`),
           threadId: input.threadId,
           requestId: request.id,
           ...fields,
         })
         .pipe(
           Effect.mapError((cause) =>
-            botError("The session did not take the answer. Tell the user.", bot.id, cause),
+            botError("The session did not take the answer. Tell the user.", botId, cause),
           ),
         );
 
     if (request.kind === "user_input") {
       if (input.answers === undefined)
-        return yield* botError("This is a question: answer it with `answers`.", bot.id);
+        return yield* botError("This is a question: answer it with `answers`.", botId);
       yield* respond({ answers: input.answers });
-      const logged = `Answered a question in ${title}.`;
-      yield* store.logAction(bot.id, logged, "answered", input.threadId);
-      return { logged };
+      return `Answered a question in ${title}.`;
     }
     if (request.kind === "dynamic_tool_call" || request.kind === "auth_refresh")
-      return yield* botError("Only the user can answer this request.", bot.id);
+      return yield* botError("Only the user can answer this request.", botId);
 
     if (input.decision === undefined)
-      return yield* botError("This is an approval: answer it with `decision`.", bot.id);
+      return yield* botError("This is an approval: answer it with `decision`.", botId);
     const item = records.turnItems.find(
       (candidate) => candidate.type === "approval_request" && candidate.requestId === request.id,
     );
@@ -208,40 +230,32 @@ export function makeBotRequests(services: {
         `This approval does not offer that. It offers: ${BOT_APPROVAL_CHOICES.filter((choice) =>
           offered.includes(DECISIONS[choice]),
         ).join(", ")}.`,
-        bot.id,
+        botId,
       );
     yield* respond({ decision });
     const what = `"${clip(approval?.prompt ?? approval?.title ?? request.kind)}"`;
-    const logged =
-      input.decision === "deny"
-        ? `Denied ${what} in ${title}.`
-        : input.decision === "approve_for_session"
-          ? `Approved ${what} for the rest of the session ${title}.`
-          : `Approved ${what} in ${title}.`;
-    yield* store.logAction(bot.id, logged, "answered", input.threadId);
-    return { logged };
+    return input.decision === "deny"
+      ? `Denied ${what} in ${title}.`
+      : input.decision === "approve_for_session"
+        ? `Approved ${what} for the rest of the session ${title}.`
+        : `Approved ${what} in ${title}.`;
   });
 
-  const giveSecret = Effect.fn("BotService.giveSecret")(function* (input: {
-    readonly bot: Bot;
-    readonly threadId: ThreadId;
-    /** The secret's name, for a card without fields. */
-    readonly secret?: string | undefined;
-    /** Field name to secret name, for a card with fields. */
-    readonly fields?: Readonly<Record<string, string>> | undefined;
-  }) {
-    const { bot } = input;
-    yield* Effect.annotateCurrentSpan({
-      "bot.id": bot.id,
-      "orchestration_v2.thread_id": input.threadId,
-    });
-    const shell = yield* watchedSession(bot, input.threadId);
+  /**
+   * Fills a session's pending secret card here with values already read from a bot's store, for
+   * a bot here (`botId`) or on a linked machine. Returns the session's title.
+   */
+  const fillSecretCard = Effect.fn("BotService.fillSecretCard")(function* (
+    input: BotSecretValues & { readonly botId?: Bot["id"] | undefined },
+  ) {
+    const { botId } = input;
+    const shell = yield* sessionShell(input.threadId, botId);
     const records = yield* threads
       .getThreadRecords(input.threadId, ["turnItems"], {
         turnItemTypes: ["secret_request"],
         messageRoles: [],
       })
-      .pipe(Effect.mapError((cause) => botError("Could not read that session.", bot.id, cause)));
+      .pipe(Effect.mapError((cause) => botError("Could not read that session.", botId, cause)));
     const pending = records.turnItems.filter(
       (item): item is SecretRequestItem =>
         item.type === "secret_request" && item.secretStatus === "pending",
@@ -252,52 +266,108 @@ export function makeBotRequests(services: {
       pending.find((item) => item.id === shownId) ??
       pending.toSorted((left, right) => right.ordinal - left.ordinal)[0];
     if (card === undefined)
-      return yield* botError("That session has no pending secret request.", bot.id);
+      return yield* botError("That session has no pending secret request.", botId);
 
+    let answer: SecretRequestAnswerInput["answer"];
+    if (card.fields === undefined) {
+      if (input.secret === undefined || input.fields !== undefined)
+        return yield* botError(
+          "This request asks for one value: name the secret with `secret`.",
+          botId,
+        );
+      answer = { type: "save", secret: input.secret };
+    } else {
+      const extra = Object.keys(input.fields ?? {}).find(
+        (key) => !card.fields?.some((field) => field.name === key),
+      );
+      if (extra !== undefined)
+        return yield* botError(`This request has no field named ${extra}.`, botId);
+      const values: Record<string, string> = {};
+      for (const field of card.fields) {
+        const value = input.fields?.[field.name];
+        if (value === undefined || input.secret !== undefined)
+          return yield* botError(
+            `This request asks for ${card.fields.map((each) => `\`${each.name}\``).join(", ")}: map each to a secret name with \`fields\`.`,
+            botId,
+          );
+        values[field.name] = value;
+      }
+      answer = { type: "save", values };
+    }
+    yield* secretRequests
+      .answer({ threadId: input.threadId, turnItemId: card.id, answer })
+      .pipe(Effect.mapError((error) => botError(error.message, botId, error)));
+    return shell.title;
+  });
+
+  /**
+   * The bot's secrets that `input` names, as the values a card takes, and the names given.
+   * Trimmed as the card's own answer is when the user types it.
+   */
+  const readSecrets = Effect.fn("BotService.readSecrets")(function* (
+    bot: Bot,
+    input: BotSecretValues,
+  ) {
     const stored = yield* secrets.env(bot.id);
-    // Trimmed as the card's own answer is when the user types it.
     const read = (name: string) => {
       const value = stored[name];
       return value === undefined
         ? botError(`You have no secret named ${name}. \`bot_secret_names\` lists yours.`, bot.id)
         : Effect.succeed(value.trim());
     };
-    const given: Array<string> = [];
-    let answer: SecretRequestAnswerInput["answer"];
-    if (card.fields === undefined) {
-      if (input.secret === undefined || input.fields !== undefined)
-        return yield* botError(
-          "This request asks for one value: name the secret with `secret`.",
-          bot.id,
-        );
-      answer = { type: "save", secret: yield* read(input.secret) };
-      given.push(input.secret);
-    } else {
-      const values: Record<string, string> = {};
-      const extra = Object.keys(input.fields ?? {}).find(
-        (key) => !card.fields?.some((field) => field.name === key),
-      );
-      if (extra !== undefined)
-        return yield* botError(`This request has no field named ${extra}.`, bot.id);
-      for (const field of card.fields) {
-        const name = input.fields?.[field.name];
-        if (name === undefined || input.secret !== undefined)
-          return yield* botError(
-            `This request asks for ${card.fields.map((each) => `\`${each.name}\``).join(", ")}: map each to a secret name with \`fields\`.`,
-            bot.id,
-          );
-        values[field.name] = yield* read(name);
-        if (!given.includes(name)) given.push(name);
-      }
-      answer = { type: "save", values };
+    const given = new Set<string>();
+    let secret: string | undefined;
+    if (input.secret !== undefined) {
+      secret = yield* read(input.secret);
+      given.add(input.secret);
     }
-    yield* secretRequests
-      .answer({ threadId: input.threadId, turnItemId: card.id, answer })
-      .pipe(Effect.mapError((error) => botError(error.message, bot.id, error)));
-    const logged = `Gave ${given.join(", ")} to "${shell.title}".`;
+    let fields: Record<string, string> | undefined;
+    if (input.fields !== undefined) {
+      fields = {};
+      for (const [field, name] of Object.entries(input.fields)) {
+        fields[field] = yield* read(name);
+        given.add(name);
+      }
+    }
+    return {
+      values: {
+        threadId: input.threadId,
+        ...(secret === undefined ? {} : { secret }),
+        ...(fields === undefined ? {} : { fields }),
+      } satisfies BotSecretValues,
+      given: [...given],
+    };
+  });
+
+  const answerRequest = Effect.fn("BotService.answerRequest")(function* (
+    input: BotRequestAnswer & { readonly bot: Bot },
+  ) {
+    const { bot, ...answer } = input;
+    yield* Effect.annotateCurrentSpan({
+      "bot.id": bot.id,
+      "orchestration_v2.thread_id": input.threadId,
+    });
+    yield* watchedSession(bot, input.threadId);
+    const logged = yield* answerInSession({ ...answer, botId: bot.id });
+    yield* store.logAction(bot.id, logged, "answered", input.threadId);
+    return { logged };
+  });
+
+  const giveSecret = Effect.fn("BotService.giveSecret")(function* (
+    input: BotSecretValues & { readonly bot: Bot },
+  ) {
+    const { bot } = input;
+    yield* Effect.annotateCurrentSpan({
+      "bot.id": bot.id,
+      "orchestration_v2.thread_id": input.threadId,
+    });
+    yield* watchedSession(bot, input.threadId);
+    const { values, given } = yield* readSecrets(bot, input);
+    const title = yield* fillSecretCard({ ...values, botId: bot.id });
+    const logged = `Gave ${given.join(", ")} to "${title}".`;
     yield* store.logAction(bot.id, logged, "gave_secret", input.threadId);
     return { logged };
   });
 
-  return { answerRequest, giveSecret };
+  return { answerRequest, giveSecret, answerInSession, fillSecretCard, readSecrets };
 }

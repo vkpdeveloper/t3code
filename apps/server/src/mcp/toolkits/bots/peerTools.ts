@@ -4,6 +4,7 @@ import {
   BotName,
   BotPetId,
   OrchestratorMcpFailure,
+  RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
@@ -12,6 +13,7 @@ import { McpSchema, Tool } from "effect/ai";
 
 import * as AssetSigner from "../../../assets/AssetSigner.ts";
 import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
+import { BOT_APPROVAL_CHOICES } from "../../../bots/botRequests.ts";
 import * as BotService from "../../../bots/BotService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -130,6 +132,37 @@ export const BotPeerWakeTool = Tool.make("bot_peer_wake", {
   success: Schema.Struct({ woke: Schema.Literal(true) }),
 })
   .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
+export const BotPeerAnswerRequestTool = Tool.make("bot_peer_answer_request", {
+  ...peer,
+  description:
+    "Answer the approval or question a thread here waits on, for a linked environment's bot that watches it.",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    requestId: Schema.optional(RuntimeRequestId),
+    decision: Schema.optional(Schema.Literals(BOT_APPROVAL_CHOICES)),
+    answers: Schema.optional(
+      Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+    ),
+  }),
+  success: Schema.Struct({ logged: Schema.String }),
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
+
+export const BotPeerGiveSecretTool = Tool.make("bot_peer_give_secret", {
+  ...peer,
+  description:
+    "Fill the secret request a thread here waits on with values a linked environment's bot that watches it sent: `secret`, or `fields` (field name to value).",
+  parameters: Schema.Struct({
+    threadId: ThreadId,
+    secret: Schema.optional(TrimmedNonEmptyString),
+    fields: Schema.optional(Schema.Record(Schema.String, TrimmedNonEmptyString)),
+  }),
+  success: Schema.Struct({ title: Schema.String }),
+})
+  .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
 
 export const BotPeerNoteTool = Tool.make("bot_peer_note", {

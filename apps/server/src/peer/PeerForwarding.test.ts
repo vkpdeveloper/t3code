@@ -51,7 +51,20 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
+const desk = descriptorOf("environment-desk", "Desk");
 const boxProject = ProjectId.make("project:box");
+const laptopProject = ProjectId.make("project:laptop");
+
+const projectRecord = (id: ProjectId, workspaceRoot: string) => ({
+  id,
+  title: "t3code",
+  workspaceRoot,
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: "2026-10-18T00:00:00.000Z",
+  updatedAt: "2026-10-18T00:00:00.000Z",
+  deletedAt: null,
+});
 const boxThread = ThreadId.make("thread:box-auto");
 const boxRun = RunId.make("run:box-auto");
 
@@ -190,19 +203,10 @@ const boxProjects = (seen: Ref.Ref<Seen>) =>
     Layer.mock(ProjectService.ProjectService)({
       getById: (id) =>
         Effect.succeed(
-          id === boxProject
-            ? Option.some({
-                id,
-                title: "t3code",
-                workspaceRoot: "/box/t3code",
-                defaultModelSelection: null,
-                scripts: [],
-                createdAt: "2026-10-18T00:00:00.000Z",
-                updatedAt: "2026-10-18T00:00:00.000Z",
-                deletedAt: null,
-              })
-            : Option.none(),
+          id === boxProject ? Option.some(projectRecord(id, "/box/t3code")) : Option.none(),
         ),
+      listPage: () =>
+        Effect.succeed({ projects: [projectRecord(boxProject, "/box/t3code")], nextCursor: null }),
       create: (input) =>
         Ref.update(seen, (current) => ({
           ...current,
@@ -237,9 +241,9 @@ const boxProjects = (seen: Ref.Ref<Seen>) =>
  * OAuth. `linkSession` is filled in once A links, so B's fixture thread reads
  * as one that link started.
  */
-const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
+const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>, descriptor = box) =>
   servePeer(
-    box,
+    descriptor,
     Layer.mergeAll(
       McpHttpServer.layerOrchestratorToolkit,
       McpHttpServer.layerProjectRegistration,
@@ -269,7 +273,12 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
       Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
       Layer.provide(ServerSettings.layerTest()),
-      Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+      // A lookup the laptop's link asks for never goes on over the box's own links.
+      Layer.provide(
+        Layer.mock(PeerForwarding.PeerForwarding)({
+          acrossLinks: () => Effect.succeed({ answered: [], unreachable: [] }),
+        }),
+      ),
       Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
       Layer.provide(
         Layer.merge(
@@ -354,7 +363,13 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ProviderRegistry.ProviderRegistry)({}),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(ProjectService.ProjectService)({
+          listPage: () =>
+            Effect.succeed({
+              projects: [projectRecord(laptopProject, "/laptop/t3code")],
+              nextCursor: null,
+            }),
+        }),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         ServerSettings.layerTest(),
@@ -413,7 +428,12 @@ const makeLaptop = Effect.gen(function* () {
       }),
       Effect.provideService(McpSchema.McpServerClient, mcpClient),
     );
-  return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
+  return {
+    links: Context.get(linking, PeerLinks.PeerLinks),
+    sql: Context.get(linking, SqlClient.SqlClient),
+    call,
+    callAsClient,
+  };
 });
 
 const failureOf = (result: McpSchema.CallToolResult) => {
@@ -763,6 +783,56 @@ it.effect("runs any tool that takes a linked environment there", () =>
         threadId: "thread:laptop-full",
         runtimeMode: "full-access",
       });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("looks up projects on every linked machine, naming one that does not answer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveBox(yield* Ref.make<Seen>(nothingSeen), yield* Ref.make(""));
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "auto");
+      // A second link whose only address now answers as the box, as when that machine is gone.
+      yield* a.sql`
+        INSERT INTO peer_environment_links (
+          environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
+          last_reached_at, last_error, fenced
+        )
+        SELECT ${desk.environmentId}, secret_name, 'Desk', urls_json, access,
+          linked_at, expires_at, last_reached_at, last_error, fenced
+        FROM peer_environment_links WHERE environment_id = ${box.environmentId}
+      `;
+
+      const listed = yield* a.call("thread:laptop-full", "t3_project_list", {});
+      expect(listed.structuredContent).toMatchObject({
+        projects: [{ id: laptopProject }],
+        linked: [
+          {
+            environmentId: box.environmentId,
+            name: "Box",
+            projects: [{ id: boxProject }],
+            nextCursor: null,
+          },
+        ],
+        unreachable: [{ environmentId: desk.environmentId, name: "Desk" }],
+      });
+      expect(listed.structuredContent).toHaveProperty(
+        "unreachable.0.reason",
+        expect.stringContaining("Desk did not answer"),
+      );
+
+      // A cursor pages this machine alone, and work a link started never looks back over links.
+      for (const [caller, args] of [
+        ["thread:laptop-full", { cursor: 0 }],
+        ["thread:laptop-from-desk", {}],
+      ] as const) {
+        const here = yield* a.call(caller, "t3_project_list", args);
+        expect(here.structuredContent).toEqual({
+          projects: [expect.objectContaining({ id: laptopProject })],
+          nextCursor: null,
+        });
+      }
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
