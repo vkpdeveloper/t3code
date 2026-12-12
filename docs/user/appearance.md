@@ -12,9 +12,9 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 
 To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
 
-## Composer context
+## Where a thread runs
 
-Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.
+On web and desktop the composer shows the thread's project, branch and machine in its bottom row. On a new thread that text is a button: it opens one picker with Project, Branch and Machine columns. Once the thread starts the place is fixed and shown as plain text; right-click it to switch branch or copy the path.
 
 ## Math
 
