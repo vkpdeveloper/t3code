@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGT } from "gt-react";
-import { Volume2Icon } from "lucide-react";
+import { Volume2Icon } from "~/lib/icons";
 import { useClientSettings } from "../../hooks/useSettings";
 import { readAloudButtonAction } from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "../../speech/readAloud";

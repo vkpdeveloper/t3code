@@ -17,12 +17,14 @@ export function SettingsGroup({
       {...props}
       className={cn(
         "relative overflow-visible text-foreground",
+        // A group inside a group goes flat: a second card pressed against the first one's
+        // edges reads as a double outline, so it keeps only the rules above and below.
         variant === "grouped"
-          ? "rounded-xl border border-border/60 bg-card/40 shadow-xs/5"
+          ? "panel-surface rounded-xl [[data-slot=settings-group]_&]:rounded-none [[data-slot=settings-group]_&]:border-x-0 [[data-slot=settings-group]_&]:border-y-hairline [[data-slot=settings-group]_&]:bg-transparent"
           : "space-y-1",
         variant === "grouped" &&
           divided &&
-          "*:not-first:border-t *:not-first:border-border/50 [&>[data-slot=settings-row]]:rounded-none",
+          "*:not-first:border-t *:not-first:border-hairline [&>[data-slot=settings-row]]:rounded-none",
         className,
       )}
     />

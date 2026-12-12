@@ -5,7 +5,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import type { ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { foldLatinDiacritics } from "@t3tools/shared/path";
 import { T, useGT } from "gt-react";
-import { FolderXIcon, SearchIcon } from "lucide-react";
+import { FolderXIcon, SearchIcon } from "~/lib/icons";
 import { useRef, useState } from "react";
 
 import { m } from "../../i18n/messages";

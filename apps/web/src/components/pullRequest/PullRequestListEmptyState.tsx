@@ -1,6 +1,6 @@
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { T, useGT, Var } from "gt-react";
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "~/lib/icons";
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { Button } from "../ui/button";

@@ -85,7 +85,7 @@ const RESTRICTED_UI_VARIANT_PATTERNS = [
 ];
 
 const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
-  name: "lucide-react",
+  name: "~/lib/icons",
   importNames: [
     "GitMerge",
     "GitMergeIcon",
@@ -105,6 +105,16 @@ const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
   message:
     "Pick a glyph by meaning from PullRequestGlyph in apps/web/src/components/pullRequest/pullRequestIcons.tsx so every surface draws the same pull request the same way.",
 };
+
+const RESTRICTED_ICON_PACKAGE_IMPORTS = [
+  "lucide-react",
+  "@hugeicons/react",
+  "@hugeicons/core-free-icons",
+].map((name) => ({
+  name,
+  message:
+    "Import icons from ~/lib/icons so every surface draws the same set; add a missing icon there.",
+}));
 
 // Vite+ supports remote configuration before its published types include it.
 const cacheUrl = remoteCacheUrl(import.meta.dirname);
@@ -433,7 +443,11 @@ export default defineConfig({
           "eslint/no-restricted-imports": [
             "error",
             {
-              paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS],
+              paths: [
+                ...RESTRICTED_IMPORT_PATHS,
+                RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS,
+                ...RESTRICTED_ICON_PACKAGE_IMPORTS,
+              ],
               patterns: RESTRICTED_UI_VARIANT_PATTERNS,
             },
           ],

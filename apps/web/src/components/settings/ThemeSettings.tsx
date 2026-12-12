@@ -8,7 +8,7 @@ import {
   SunIcon,
   Trash2Icon,
   UploadIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { useState, type ReactElement } from "react";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
@@ -157,7 +157,7 @@ function ThemeLibraryCard({
       render={
         <div
           className={cn(
-            "cursor-pointer overflow-hidden rounded-xl border border-border/70 bg-card/60 transition-colors hover:bg-accent/10",
+            "cursor-pointer overflow-hidden panel-surface rounded-xl transition-colors hover:bg-accent/10",
             isActive && "bg-accent/30",
           )}
           data-theme-library-card={theme.id}
@@ -233,7 +233,7 @@ function ThemeLibraryCard({
                             />
                           ) : null}
                           {isActive ? (
-                            <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-border/70 bg-background text-foreground shadow-sm">
+                            <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-hairline bg-background text-foreground shadow-sm">
                               {mode === "light" ? (
                                 <SunIcon className="size-2.5" />
                               ) : (
@@ -732,7 +732,7 @@ export function ThemeLibrary({
               "flex cursor-pointer flex-col items-stretch gap-1.5 rounded-xl border p-2 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-7 focus-visible:outline-foreground/60",
               isActive
                 ? "border-transparent bg-accent/30 ring-2 ring-inset ring-ring"
-                : "border-border/70 bg-card/60 hover:bg-accent/10",
+                : "border-hairline bg-card/60 hover:bg-accent/10",
             )}
             key={mode}
             onClick={() => setMode(mode)}
@@ -875,13 +875,13 @@ export function ThemeLibrary({
   );
 
   return (
-    <div className="space-y-3">
-      <h3 className="flex min-h-7 items-center px-3 text-base font-semibold text-foreground sm:px-4">
+    <div className="space-y-2">
+      <h3 className="section-label flex min-h-5 items-center px-4">
         {setting("color-scheme").title}
       </h3>
       {renderModeTiles()}
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 pt-5 sm:px-4">
-        <h3 className="text-base font-semibold text-foreground">{setting("theme").title}</h3>
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-4 pt-4">
+        <h3 className="section-label">{setting("theme").title}</h3>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             size="xs"
@@ -982,7 +982,7 @@ export function ThemeLibrary({
                 const checkboxId = `remove-theme-${customTheme.id}`;
                 return (
                   <label
-                    className="group relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-border/70 bg-muted/25 p-3 has-checked:border-ring has-checked:bg-accent/20 hover:bg-muted/40"
+                    className="group relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-hairline bg-muted/25 p-3 has-checked:border-ring has-checked:bg-accent/20 hover:bg-muted/40"
                     htmlFor={checkboxId}
                     key={customTheme.id}
                   >

@@ -15,7 +15,7 @@ import {
   PlayIcon,
   PlusIcon,
   Trash2Icon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { type ReactNode, useRef, useState } from "react";
 import type {
   EnvironmentId,
@@ -387,7 +387,7 @@ export function ScheduledTasksSettings(target: {
 }
 
 /** The task list and editor without the settings page chrome, so the Automations page can host it. */
-export function ScheduledTasksContent(target: {
+function ScheduledTasksContent(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
 }) {
@@ -597,7 +597,7 @@ function ScheduledTaskEnvironmentList({
       {populated.map(({ environment, tasks, timeZone }) => {
         const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
         return (
-          <div key={environment.environmentId} className="divide-y divide-border/50">
+          <div key={environment.environmentId} className="divide-y divide-hairline">
             <EnvironmentRow
               kind={resolveEnvironmentMachineKind(environment.serverConfig)}
               label={primary}
@@ -648,10 +648,7 @@ function ScheduledTaskEnvironmentList({
           <SharedTooltipTrigger
             key={label}
             render={
-              <p
-                className="truncate px-3 py-2.5 text-xs text-muted-foreground sm:px-4"
-                role="status"
-              />
+              <p className="truncate px-4 py-2.5 text-xs text-muted-foreground" role="status" />
             }
             label={summary}
           >
@@ -766,14 +763,10 @@ function ScheduledTaskRowsSkeleton() {
     <div
       role="status"
       aria-label={gt`Loading scheduled tasks…`}
-      className="divide-y divide-border/50"
+      className="divide-y divide-hairline"
     >
       {SKELETON_ROWS.map((row) => (
-        <div
-          key={row}
-          aria-hidden
-          className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4"
-        >
+        <div key={row} aria-hidden className="flex items-center justify-between gap-3 px-4 py-2.5">
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton shape="pill" className="h-4 w-40" />
             <Skeleton shape="pill" className="h-3 w-full max-w-sm" />
@@ -965,7 +958,7 @@ function ScheduledTaskThreadLink({
   );
 }
 
-function WebhookDeliveriesDialog({
+export function WebhookDeliveriesDialog({
   environmentId,
   task,
   onClose,

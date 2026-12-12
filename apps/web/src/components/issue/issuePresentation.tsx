@@ -10,7 +10,7 @@ import {
   SignalLowIcon,
   SignalMediumIcon,
   TicketIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 
 import { cn } from "~/lib/utils";
 import { JiraIcon, LinearIcon, PlaneIcon, type Icon } from "~/components/Icons";

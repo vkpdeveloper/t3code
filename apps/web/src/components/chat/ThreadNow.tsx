@@ -1,4 +1,4 @@
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, RefreshCwIcon } from "~/lib/icons";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { observeResize } from "~/lib/observeResize";

@@ -9,7 +9,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import { msg, T, useGT, Var } from "gt-react";
-import { CheckIcon, ExternalLinkIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon, CopyIcon } from "~/lib/icons";
 import { useState, type ReactNode } from "react";
 
 import { T3AppIcon } from "~/components/T3AppIcon";
@@ -221,7 +221,7 @@ export function SourceControlAppSignInSettings({
     <div
       className={cn(
         "overflow-hidden rounded-xl border bg-card",
-        state.status === "failed" && !signedIn ? "border-destructive/40" : "border-border",
+        state.status === "failed" && !signedIn ? "border-destructive/40" : "border-hairline",
       )}
     >
       <div className="flex items-center gap-3 p-3">

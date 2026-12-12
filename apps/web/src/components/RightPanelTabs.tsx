@@ -69,7 +69,7 @@ import {
   FolderIcon,
   HistoryIcon,
   ListTreeIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,

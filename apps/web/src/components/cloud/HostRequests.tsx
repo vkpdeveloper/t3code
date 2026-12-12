@@ -9,7 +9,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { RelayHostRequest } from "@t3tools/contracts/relay";
-import { MonitorSmartphoneIcon } from "lucide-react";
+import { MonitorSmartphoneIcon } from "~/lib/icons";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 

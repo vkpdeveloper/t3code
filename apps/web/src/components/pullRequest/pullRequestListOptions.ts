@@ -10,7 +10,7 @@ import {
   Minimize2Icon,
   PenLineIcon,
   UserLockIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { msg, type Msg } from "gt-react";
 
 import type { MessageResolver, Unresolved } from "~/i18n/messages";

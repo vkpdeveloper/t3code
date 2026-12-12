@@ -50,7 +50,7 @@ import {
   ExternalLinkIcon,
   XIcon,
   RotateCcwIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { Button, InlineButton } from "../ui/button";
 import { useAssetUrls } from "../../assets/assetUrls";
 import { observeResize } from "../../lib/observeResize";

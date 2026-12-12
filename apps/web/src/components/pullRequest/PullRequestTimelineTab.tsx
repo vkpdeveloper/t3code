@@ -22,7 +22,7 @@ import {
   GitCommitHorizontalIcon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 
 import { m } from "~/i18n/messages";

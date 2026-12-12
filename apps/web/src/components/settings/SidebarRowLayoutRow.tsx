@@ -22,7 +22,7 @@ import {
   SquareDashedIcon,
   TerminalIcon,
   TypeIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -751,7 +751,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
         </span>
       </div>
       {/* The whole box scrolls, so the wheel works anywhere over the preview. */}
-      <div className="flex max-h-96 justify-center overflow-y-auto overscroll-contain rounded-lg border border-border/60 bg-muted/60 px-4 py-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex max-h-96 justify-center overflow-y-auto overscroll-contain rounded-lg border border-hairline bg-muted/60 px-4 py-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div
           className="relative h-fit max-w-full shrink-0 rounded-md bg-sidebar text-sidebar-foreground"
           style={{ width }}

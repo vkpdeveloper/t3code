@@ -17,7 +17,7 @@ import {
   X,
   MoonIcon,
   SunIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { T, useGT, useMessages, msg } from "gt-react";
 import type { ReactNode } from "react";
 import { Button } from "~/components/ui/button";

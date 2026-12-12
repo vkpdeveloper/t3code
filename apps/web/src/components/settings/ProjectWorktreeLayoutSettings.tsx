@@ -116,7 +116,7 @@ function CheckoutWorktreeLayout({
 
   return (
     <SettingsSection id="project-worktree-layout" title={gt`Worktree layout`}>
-      <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
+      <p className="px-4 py-2.5 text-xs text-muted-foreground">
         {policyDenial ?? (
           <T>
             This project's <code>t3.json</code> sets up worktree threads with its own commands. They
@@ -180,12 +180,12 @@ function CheckoutWorktreeLayout({
         </SettingsRow>
       ))}
       {!canApprove ? (
-        <p className="px-3 py-2 text-xs text-muted-foreground sm:px-4">
+        <p className="px-4 py-2 text-xs text-muted-foreground">
           <T>This connection cannot approve commands. Use a client that can use the terminal.</T>
         </p>
       ) : null}
       {query.error ? (
-        <p role="alert" className="px-3 py-2 text-xs text-warning-foreground sm:px-4">
+        <p role="alert" className="px-4 py-2 text-xs text-warning-foreground">
           {query.error}
         </p>
       ) : null}

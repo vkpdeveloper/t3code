@@ -5,33 +5,49 @@ import {
   issueTrackerBindings,
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
+  AuthOrchestrationOperateScope,
   IssueTrackerKind,
+  type ContextMenuItem,
   type EnvironmentId,
   type IssueListEntry,
   type IssueState,
   type IssueTrackerConnection,
   type IssueTrackerConnectionList,
+  type IssuePriority,
   type ProjectId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, Var } from "gt-react";
-import { CalendarIcon, ChevronDownIcon, Link2Icon, XIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+  CalendarIcon,
+  ChevronDownIcon,
+  CircleCheckIcon,
+  EllipsisIcon,
+  ExternalLinkIcon,
+  FlagIcon,
+  Link2Icon,
+  ListFilterIcon,
+  MagicWandIcon,
+  MessageSquareIcon,
+  XIcon,
+} from "~/lib/icons";
+import { useState, type MouseEvent, type ReactNode } from "react";
+
+import { contextMenuSourceOf } from "~/contextMenuSource";
+import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { linkIssueOnFirstSend } from "~/components/issue/pendingThreadIssueLinks";
 
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
-import {
-  IssuePriorityLabel,
-  issueDayRange,
-  issueStatePresentation,
-} from "~/components/issue/issuePresentation";
+import { issueDayRange, issueStatePresentation } from "~/components/issue/issuePresentation";
 import { PullRequestMarkdownPanelContext } from "~/components/pullRequest/PullRequestMarkdown";
 import {
   PullRequestActorAvatar,
   PullRequestLabelChip,
 } from "~/components/pullRequest/pullRequestPresentation";
 import { readableFailure } from "~/components/pullRequest/pullRequestDetail.logic";
-import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { PlaneIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
@@ -40,9 +56,14 @@ import {
   MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
+  MenuItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
   MenuTrigger,
 } from "~/components/ui/menu";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -50,15 +71,18 @@ import { SidebarInset } from "~/components/ui/sidebar";
 import { toastManager } from "~/components/ui/toast";
 import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
+import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { ISSUES_PANEL_REF } from "~/rightPanelStore";
-import { useProjects } from "~/state/entities";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { issueTrackerEnvironment } from "~/state/issueTrackers";
 import { issueEnvironment, refreshIssueLists, useIssueList } from "~/state/issues";
 import { useIssueStateOf, useMoveIssue } from "~/state/issueMoves";
 import { useEnvironmentQuery } from "~/state/query";
+import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { tasksSearchFromUrl, type TasksSearch } from "./tasksSearch";
@@ -153,14 +177,19 @@ export function TasksPage() {
           ...(account.accountId === undefined ? {} : { accountId: account.accountId }),
         };
 
+  const mine = search.mine === "1";
+  const involvement = mine ? ({ involvement: "assigned" } as const) : {};
   const issues = useIssueList(
     environmentId === null || from === null
       ? []
       : [
-          { environmentId, input: { state: "open", from, host: PLANE_HOST, limit: OPEN_LIMIT } },
           {
             environmentId,
-            input: { state: "closed", from, host: PLANE_HOST, limit: CLOSED_LIMIT },
+            input: { state: "open", from, host: PLANE_HOST, limit: OPEN_LIMIT, ...involvement },
+          },
+          {
+            environmentId,
+            input: { state: "closed", from, host: PLANE_HOST, limit: CLOSED_LIMIT, ...involvement },
           },
         ],
   );
@@ -279,23 +308,20 @@ export function TasksPage() {
         </TasksMessage>
       );
     }
+    if (from === null) return null;
     return (
-      <div className="flex min-h-0 flex-1 snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-3 pb-4 max-sm:snap-mandatory">
-        {columns.map((state) => (
-          <BoardColumn
-            key={state.name}
-            state={state}
-            tasks={tasks.filter((task) => stateOf(task).name === state.name)}
-            capped={capped.has(state.category)}
-            selectedKey={selected?.key ?? search.task ?? null}
-            onOpen={(task) => updateSearch({ task: task.key })}
-            onDrop={(key) => {
-              const task = entries.get(key);
-              if (task !== undefined) void moveTask(task, state);
-            }}
-          />
-        ))}
-      </div>
+      <TaskBoard
+        environmentId={environmentId}
+        from={from}
+        columns={columns}
+        tasks={tasks}
+        capped={capped}
+        stateOf={stateOf}
+        selectedKey={selected?.key ?? search.task ?? null}
+        runProjects={linked.length > 0 ? linked : projects}
+        onOpen={(task) => updateSearch({ task: task.key })}
+        onMove={(task, state) => void moveTask(task, state)}
+      />
     );
   })();
 
@@ -311,39 +337,15 @@ export function TasksPage() {
           <WorkspacePageHeader
             electron={isElectron}
             reserveNativeControls={!panelOpen}
-            className="border-b border-border"
+            className="gap-3 border-b border-hairline"
           >
-            <WorkspaceBreadcrumb ariaLabel={gt`Tasks breadcrumb`}>
-              <WorkspaceBreadcrumbItem current>
-                <h1 className="truncate">
-                  <T context="page title, a board of Plane work items">Tasks</T>
-                </h1>
-              </WorkspaceBreadcrumbItem>
-            </WorkspaceBreadcrumb>
-            <div className="min-w-0 flex-1" />
-            {from !== null ? (
-              <div className="flex items-center [-webkit-app-region:no-drag]">
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={gt`Refresh tasks`}
-                  disabled={issues.isPending}
-                  onClick={() => {
-                    issues.refresh();
-                    candidates.refresh();
-                  }}
-                >
-                  <RefreshIcon size="md" refreshing={issues.isPending} />
-                </Button>
-              </div>
-            ) : null}
-          </WorkspacePageHeader>
-
-          {environmentId !== null && (account !== null || capable.length > 1) ? (
-            <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-              {capable.length > 1 ? (
+            <h1 className="shrink-0 text-15 font-semibold">
+              <T context="page title, a board of Plane work items">Tasks</T>
+            </h1>
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [-webkit-app-region:no-drag]">
+              {environmentId !== null && capable.length > 1 ? (
                 <Picker
-                  label={gt`Server`}
+                  label={gt`Machine`}
                   value={environmentId}
                   options={capable.map((candidate) => ({
                     value: candidate.environmentId,
@@ -374,7 +376,7 @@ export function TasksPage() {
                   }
                 />
               ) : null}
-              {scope !== null ? (
+              {account !== null && scope !== null ? (
                 <Picker
                   label={gt`Plane project`}
                   icon={<PlaneIcon aria-hidden className="size-3.5" />}
@@ -386,7 +388,7 @@ export function TasksPage() {
                   onChange={(project) => updateSearch({ project, task: undefined })}
                 />
               ) : null}
-              {account !== null && scope !== null && reader !== null ? (
+              {environmentId !== null && account !== null && scope !== null && reader !== null ? (
                 <LinkedProjectsMenu
                   environments={capable}
                   environmentId={environmentId}
@@ -400,19 +402,45 @@ export function TasksPage() {
                 <span className="min-w-0 truncate text-xs text-destructive">{listError}</span>
               ) : null}
             </div>
-          ) : null}
+            {from !== null ? (
+              <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+                <Button
+                  size="compact"
+                  variant="outline"
+                  aria-pressed={mine}
+                  data-pressed={mine ? "" : undefined}
+                  onClick={() => updateSearch({ mine: mine ? undefined : "1", task: undefined })}
+                >
+                  <ListFilterIcon aria-hidden className="size-3.5" />
+                  <T context="filter, tasks assigned to me">Mine</T>
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={gt`Refresh tasks`}
+                  disabled={issues.isPending}
+                  onClick={() => {
+                    issues.refresh();
+                    candidates.refresh();
+                  }}
+                >
+                  <RefreshIcon size="md" refreshing={issues.isPending} />
+                </Button>
+              </div>
+            ) : null}
+          </WorkspacePageHeader>
 
           {body}
         </div>
 
         {panelOpen && environmentId !== null ? (
           <aside
-            className="flex w-full shrink-0 flex-col border-l border-border bg-background max-md:fixed max-md:inset-0 max-md:z-40 md:w-[min(44rem,50%)]"
+            className="flex w-full shrink-0 animate-fade-in flex-col border-l border-hairline bg-background max-md:fixed max-md:inset-0 max-md:z-40 md:w-[min(44rem,50%)]"
             aria-label={gt`Task`}
           >
-            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 [-webkit-app-region:no-drag]">
+            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline px-3 [-webkit-app-region:no-drag]">
               <PlaneIcon aria-hidden className="size-3.5 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{scope.name}</span>
+              <span className="min-w-0 flex-1 truncate text-13 font-medium">{scope.name}</span>
               <Button
                 size="icon-xs"
                 variant="ghost"
@@ -441,7 +469,7 @@ export function TasksPage() {
 
 function TasksMessage({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-13 text-muted-foreground">
       {children}
     </div>
   );
@@ -465,7 +493,7 @@ function Picker({
     <Menu>
       <MenuTrigger
         aria-label={`${label}: ${current?.label ?? ""}`}
-        render={<Button size="sm" variant="outline" className="max-w-64" />}
+        render={<Button size="compact" variant="outline" className="max-w-56 shrink-0" />}
       >
         {icon}
         <span className="min-w-0 truncate">{current?.label ?? label}</span>
@@ -522,7 +550,10 @@ function LinkedProjectsMenu({
 
   return (
     <Menu>
-      <MenuTrigger aria-label={gt`Linked projects`} render={<Button size="sm" variant="outline" />}>
+      <MenuTrigger
+        aria-label={gt`Linked projects`}
+        render={<Button size="compact" variant="outline" className="shrink-0" />}
+      >
         <Link2Icon aria-hidden className="size-3.5" />
         {/* The count covers this server only, so it is left out once other servers are listed. */}
         {others.length > 0
@@ -688,20 +719,138 @@ function LinkedProjectItems({
   );
 }
 
+type TaskProject = { readonly id: ProjectId; readonly title: string };
+type LinkedThread = { readonly threadId: ThreadId; readonly title: string };
+type TaskScopeRef = {
+  readonly projectId: ProjectId;
+  readonly tracker: IssueTrackerKind;
+  readonly host: string;
+  readonly scope: string;
+};
+
+/** What the new thread's composer opens with; the agent reads the rest with `read_issue`. */
+function taskPrompt(task: IssueListEntry) {
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- prompt sent to the agent
+  return `Work on ${task.displayKey}: ${task.title}\n${task.url}\n\nRead the full issue with read_issue first, including its images and attachments.`;
+}
+
+function TaskBoard({
+  environmentId,
+  from,
+  columns,
+  tasks,
+  capped,
+  stateOf,
+  selectedKey,
+  runProjects,
+  onOpen,
+  onMove,
+}: {
+  environmentId: EnvironmentId;
+  from: TaskScopeRef;
+  columns: ReadonlyArray<IssueState>;
+  tasks: ReadonlyArray<IssueListEntry>;
+  capped: ReadonlySet<IssueState["category"]>;
+  stateOf: (task: IssueListEntry) => IssueState;
+  selectedKey: string | null;
+  /** Where "Run with agent" may start a thread: the linked projects, else every project. */
+  runProjects: ReadonlyArray<TaskProject>;
+  onOpen: (task: IssueListEntry) => void;
+  onMove: (task: IssueListEntry, state: IssueState) => void;
+}) {
+  const navigate = useNavigate();
+  const newThread = useNewThreadHandler();
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  // Thread shells are already in the client store and carry their issue links, so the chip
+  // costs no request. The quiet list holds still through streaming ticks.
+  const shells = useQuietThreadShells();
+  const linkedThreads = new Map<string, LinkedThread>();
+  for (const shell of shells) {
+    if (shell.environmentId !== environmentId || shell.archivedAt !== null) continue;
+    for (const issue of shell.issues ?? []) {
+      if (issue.tracker !== from.tracker || issue.scope !== from.scope) continue;
+      if (!linkedThreads.has(issue.key)) {
+        linkedThreads.set(issue.key, { threadId: shell.id, title: shell.title });
+      }
+    }
+  }
+
+  const openThread = (threadId: ThreadId) =>
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams({ environmentId, threadId }),
+    });
+  const runWithAgent = async (task: IssueListEntry, projectId: ProjectId) => {
+    const opened = await newThread(scopeProjectRef(environmentId, projectId), {
+      prompt: taskPrompt(task),
+    }).catch(() => null);
+    if (opened === null) return;
+    linkIssueOnFirstSend(opened.draftId, {
+      tracker: from.tracker,
+      host: from.host,
+      scope: from.scope,
+      key: task.key,
+      projectId: from.projectId,
+      url: task.url,
+      displayKey: task.displayKey,
+      title: task.title,
+    });
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pt-3 pb-4 max-sm:snap-mandatory">
+      {columns.map((state) => (
+        <BoardColumn
+          key={state.name}
+          state={state}
+          states={columns}
+          tasks={tasks.filter((task) => stateOf(task).name === state.name)}
+          capped={capped.has(state.category)}
+          selectedKey={selectedKey}
+          linkedThreads={linkedThreads}
+          runProjects={canOperate ? runProjects : NO_PROJECTS}
+          onOpen={onOpen}
+          onOpenThread={openThread}
+          onRun={(task, projectId) => void runWithAgent(task, projectId)}
+          onMove={onMove}
+          onDrop={(key) => {
+            const task = tasks.find((candidate) => candidate.key === key);
+            if (task !== undefined) onMove(task, state);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const NO_PROJECTS: ReadonlyArray<TaskProject> = [];
+
 function BoardColumn({
   state,
+  states,
   tasks,
   capped,
   selectedKey,
+  linkedThreads,
+  runProjects,
   onOpen,
+  onOpenThread,
+  onRun,
+  onMove,
   onDrop,
 }: {
   state: IssueState;
+  states: ReadonlyArray<IssueState>;
   tasks: ReadonlyArray<IssueListEntry>;
   /** Only the newest tasks of this column were read. */
   capped: boolean;
   selectedKey: string | null;
+  linkedThreads: ReadonlyMap<string, LinkedThread>;
+  runProjects: ReadonlyArray<TaskProject>;
   onOpen: (task: IssueListEntry) => void;
+  onOpenThread: (threadId: ThreadId) => void;
+  onRun: (task: IssueListEntry, projectId: ProjectId) => void;
+  onMove: (task: IssueListEntry, state: IssueState) => void;
   onDrop: (key: string) => void;
 }) {
   const [dropping, setDropping] = useState(false);
@@ -709,8 +858,8 @@ function BoardColumn({
   return (
     <section
       className={cn(
-        "flex min-h-0 w-72 shrink-0 snap-start flex-col rounded-xl bg-muted/40 max-sm:w-[85vw]",
-        dropping && "ring-2 ring-ring/40",
+        "flex min-h-0 w-72 shrink-0 animate-rise-in snap-start flex-col rounded-xl transition-colors duration-150 max-sm:w-[85vw]",
+        dropping && "bg-accent/60",
       )}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -726,7 +875,7 @@ function BoardColumn({
         if (key) onDrop(key);
       }}
     >
-      <h2 className="flex shrink-0 items-center gap-2 px-3 py-2.5 text-sm font-medium">
+      <h2 className="flex h-8 shrink-0 items-center gap-2 px-2 text-13 font-semibold">
         {state.color === undefined ? (
           <presentation.Icon
             aria-hidden
@@ -735,20 +884,32 @@ function BoardColumn({
         ) : (
           <span
             aria-hidden
-            className="size-2.5 shrink-0 rounded-full"
+            className="size-2 shrink-0 rounded-full"
             style={{ backgroundColor: state.color }}
           />
         )}
         <span className="min-w-0 truncate">{state.name}</span>
-        <span className="text-muted-foreground tabular-nums">
+        <span className="font-normal text-muted-foreground tabular-nums">
           {tasks.length}
           {capped && tasks.length > 0 ? "+" : null}
         </span>
       </h2>
-      <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-1 pb-2">
         {tasks.map((task) => (
           <li key={task.key}>
-            <TaskCard task={task} selected={task.key === selectedKey} onOpen={() => onOpen(task)} />
+            <TaskCard
+              task={task}
+              compact={state.category === "closed"}
+              selected={task.key === selectedKey}
+              states={states}
+              currentState={state.name}
+              linkedThread={linkedThreads.get(task.key) ?? null}
+              runProjects={runProjects}
+              onOpen={onOpen}
+              onOpenThread={onOpenThread}
+              onRun={onRun}
+              onMove={onMove}
+            />
           </li>
         ))}
       </ol>
@@ -756,61 +917,245 @@ function BoardColumn({
   );
 }
 
+const PRIORITY_TONE: Record<IssuePriority, string> = {
+  urgent: "text-destructive",
+  high: "text-warning",
+  medium: "text-primary",
+  low: "text-muted-foreground",
+};
+
+function TaskPriority({ priority }: { priority: IssuePriority }) {
+  const gt = useGT();
+  const label = {
+    urgent: gt({ context: "issue priority" })`Urgent`,
+    high: gt({ context: "issue priority" })`High`,
+    medium: gt({ context: "issue priority" })`Medium`,
+    low: gt({ context: "issue priority" })`Low`,
+  }[priority];
+  return (
+    <span
+      className={cn("inline-flex shrink-0 items-center gap-1 text-2xs", PRIORITY_TONE[priority])}
+    >
+      <FlagIcon aria-hidden className="size-3.5 shrink-0" />
+      {label}
+    </span>
+  );
+}
+
 function TaskCard({
   task,
+  compact,
   selected,
+  states,
+  currentState,
+  linkedThread,
+  runProjects,
   onOpen,
+  onOpenThread,
+  onRun,
+  onMove,
 }: {
   task: IssueListEntry;
+  /** One line: the finished columns only need the key and the title. */
+  compact: boolean;
   selected: boolean;
-  onOpen: () => void;
+  states: ReadonlyArray<IssueState>;
+  currentState: string;
+  linkedThread: LinkedThread | null;
+  runProjects: ReadonlyArray<TaskProject>;
+  onOpen: (task: IssueListEntry) => void;
+  onOpenThread: (threadId: ThreadId) => void;
+  onRun: (task: IssueListEntry, projectId: ProjectId) => void;
+  onMove: (task: IssueListEntry, state: IssueState) => void;
 }) {
+  const gt = useGT();
   const days = issueDayRange(task.startDate, task.dueDate);
+  const moveTargets = states.filter((state) => state.name !== currentState);
+  const openInPlane = () => void readLocalApi()?.shell.openExternal(task.url);
+
+  const showContextMenu = async (event: MouseEvent) => {
+    const api = readLocalApi();
+    if (api === undefined) return;
+    event.preventDefault();
+    const items: ContextMenuItem<string>[] = [{ id: "open", label: gt`Open task` }];
+    if (runProjects.length === 1) {
+      items.push({ id: `run:${runProjects[0]!.id}`, label: gt`Run with agent` });
+    } else if (runProjects.length > 1) {
+      items.push({
+        id: "run",
+        label: gt`Run with agent`,
+        children: runProjects.map((project) => ({ id: `run:${project.id}`, label: project.title })),
+      });
+    }
+    if (linkedThread !== null) items.push({ id: "thread", label: gt`Open linked thread` });
+    if (moveTargets.length > 0) {
+      items.push({
+        id: "move",
+        label: gt`Move to`,
+        children: moveTargets.map((state) => ({ id: `move:${state.name}`, label: state.name })),
+      });
+    }
+    items.push({ id: "plane", label: gt`Open in Plane`, separatorBefore: true });
+    const action = await api.contextMenu.show(
+      items,
+      { x: event.clientX, y: event.clientY },
+      contextMenuSourceOf(event),
+    );
+    if (action === null) return;
+    if (action === "open") onOpen(task);
+    else if (action === "thread" && linkedThread !== null) onOpenThread(linkedThread.threadId);
+    else if (action === "plane") openInPlane();
+    else if (action.startsWith("run:")) {
+      const project = runProjects.find((candidate) => `run:${candidate.id}` === action);
+      if (project !== undefined) onRun(task, project.id);
+    } else if (action.startsWith("move:")) {
+      const state = moveTargets.find((candidate) => `move:${candidate.name}` === action);
+      if (state !== undefined) onMove(task, state);
+    }
+  };
+
+  const menu = (
+    <Menu>
+      <MenuTrigger
+        aria-label={gt`Actions for ${{ task: task.displayKey }}`}
+        render={<Button size="icon-micro" variant="ghost-muted" />}
+      >
+        <EllipsisIcon aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {runProjects.length === 1 ? (
+          <MenuItem onClick={() => onRun(task, runProjects[0]!.id)}>
+            <MagicWandIcon aria-hidden />
+            {gt`Run with agent`}
+          </MenuItem>
+        ) : runProjects.length > 1 ? (
+          <MenuSub>
+            <MenuSubTrigger>
+              <MagicWandIcon aria-hidden />
+              {gt`Run with agent`}
+            </MenuSubTrigger>
+            <MenuSubPopup className="max-h-80">
+              {runProjects.map((project) => (
+                <MenuItem key={project.id} onClick={() => onRun(task, project.id)}>
+                  <span className="min-w-0 truncate">{project.title}</span>
+                </MenuItem>
+              ))}
+            </MenuSubPopup>
+          </MenuSub>
+        ) : null}
+        {linkedThread === null ? null : (
+          <MenuItem onClick={() => onOpenThread(linkedThread.threadId)}>
+            <MessageSquareIcon aria-hidden />
+            {gt`Open linked thread`}
+          </MenuItem>
+        )}
+        {moveTargets.length > 0 ? (
+          <MenuSub>
+            <MenuSubTrigger>{gt`Move to`}</MenuSubTrigger>
+            <MenuSubPopup className="max-h-80">
+              {moveTargets.map((state) => (
+                <MenuItem key={state.name} onClick={() => onMove(task, state)}>
+                  <span className="min-w-0 truncate">{state.name}</span>
+                </MenuItem>
+              ))}
+            </MenuSubPopup>
+          </MenuSub>
+        ) : null}
+        <MenuSeparator />
+        <MenuItem onClick={openInPlane}>
+          <ExternalLinkIcon aria-hidden />
+          {gt`Open in Plane`}
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+
+  const threadChip =
+    linkedThread === null ? null : (
+      <button
+        type="button"
+        aria-label={gt`Open linked thread: ${{ title: linkedThread.title }}`}
+        onClick={() => onOpenThread(linkedThread.threadId)}
+        className="pointer-events-auto inline-flex h-5 max-w-36 min-w-0 items-center gap-1 rounded-md border border-hairline px-1.5 text-2xs text-muted-foreground outline-none transition-colors duration-150 hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <MessageSquareIcon aria-hidden className="size-3 shrink-0" />
+        <span className="min-w-0 truncate">{linkedThread.title}</span>
+      </button>
+    );
+
+  // The whole card opens the task through a button stretched under its content, so the menu
+  // and the thread chip stay real buttons instead of nesting inside one.
   return (
-    <button
-      type="button"
+    <article
       draggable
+      data-selected={selected}
       onDragStart={(event) => {
         event.dataTransfer.setData(DRAG_TYPE, task.key);
         event.dataTransfer.effectAllowed = "move";
       }}
-      onClick={onOpen}
-      aria-pressed={selected}
-      className={cn(
-        "flex w-full flex-col gap-2 rounded-lg border border-border bg-card p-3 text-left shadow-xs/5 outline-none transition-colors hover:border-ring/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        selected && "border-ring/60 bg-accent/40",
-      )}
+      onContextMenu={(event) => void showContextMenu(event)}
+      className="panel-surface relative rounded-xl transition-colors duration-150 hover:bg-accent data-[selected=true]:border-input data-[selected=true]:bg-accent"
     >
-      <span className="font-mono text-xs text-muted-foreground">{task.displayKey}</span>
-      <span className="line-clamp-3 text-sm font-medium leading-snug">{task.title}</span>
-      {task.priority !== undefined ||
-      days !== null ||
-      task.labels.length > 0 ||
-      task.assignees.length > 0 ? (
-        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          {task.priority === undefined ? null : <IssuePriorityLabel priority={task.priority} />}
-          {days === null ? null : (
-            <span className="inline-flex items-center gap-1">
-              <CalendarIcon aria-hidden className="size-3.5" />
-              {days}
+      <button
+        type="button"
+        aria-label={`${task.displayKey} ${task.title}`}
+        aria-pressed={selected}
+        onClick={() => onOpen(task)}
+        className="absolute inset-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      />
+      {compact ? (
+        <div className="pointer-events-none relative flex h-9 items-center gap-2 pr-2 pl-3">
+          <CircleCheckIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="shrink-0 font-mono text-2xs text-muted-foreground">
+            {task.displayKey}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-13 text-muted-foreground">
+            {task.title}
+          </span>
+          {threadChip}
+          <span className="pointer-events-auto flex shrink-0">{menu}</span>
+        </div>
+      ) : (
+        <div className="pointer-events-none relative flex flex-col gap-2 p-3">
+          <div className="flex h-5 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+              {task.displayKey}
             </span>
-          )}
-          {task.labels.map((label) => (
-            <PullRequestLabelChip key={label.name} label={label} className="max-w-32" />
-          ))}
-          {task.assignees.length > 0 ? (
-            <span className="ml-auto flex items-center -space-x-1">
-              {task.assignees.slice(0, 4).map((actor) => (
-                <PullRequestActorAvatar
-                  key={actor.login}
-                  actor={actor}
-                  className="size-5 ring-2 ring-card"
-                />
-              ))}
-            </span>
+            {task.priority === undefined ? null : <TaskPriority priority={task.priority} />}
+            <span className="pointer-events-auto -mr-1 flex shrink-0">{menu}</span>
+          </div>
+          <span className="line-clamp-3 text-13 leading-snug font-medium">{task.title}</span>
+          {task.labels.length > 0 || days !== null ? (
+            <div className="flex items-center gap-1">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                {task.labels.map((label) => (
+                  <PullRequestLabelChip key={label.name} label={label} className="max-w-32" />
+                ))}
+              </span>
+              {days === null ? null : (
+                <span className="inline-flex shrink-0 items-center gap-1 self-start text-2xs text-muted-foreground">
+                  <CalendarIcon aria-hidden className="size-3.5" />
+                  {days}
+                </span>
+              )}
+            </div>
           ) : null}
-        </span>
-      ) : null}
-    </button>
+          {task.assignees.length > 0 || threadChip !== null ? (
+            <div className="flex h-5 items-center gap-2">
+              <span className="flex min-w-0 flex-1 items-center -space-x-1">
+                {task.assignees.slice(0, 4).map((actor) => (
+                  <PullRequestActorAvatar
+                    key={actor.login}
+                    actor={actor}
+                    className="size-5 ring-2 ring-card"
+                  />
+                ))}
+              </span>
+              {threadChip}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </article>
   );
 }

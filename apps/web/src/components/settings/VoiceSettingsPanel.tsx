@@ -55,7 +55,7 @@ import {
   Trash2Icon,
   UnplugIcon,
   XIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } from "gt-react";
 
@@ -435,7 +435,7 @@ function DictionaryEditor(props: {
           {words.map(({ term, aliases }) => (
             <li
               key={term}
-              className="flex items-center gap-1 rounded-md border border-border/60 bg-muted/30 py-0.5 pl-2 pr-0.5 text-xs"
+              className="flex items-center gap-1 rounded-md border border-hairline bg-muted/30 py-0.5 pl-2 pr-0.5 text-xs"
             >
               <span className="font-medium">{term}</span>
               {aliases.length > 0 ? (
@@ -1038,7 +1038,7 @@ function SpeechModelBrowser(props: {
         onDownloadedOnly={setDownloadedOnly}
       />
       <div
-        className="mt-2 mb-2 max-h-96 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60"
+        className="mt-2 mb-2 max-h-96 divide-y divide-hairline overflow-y-auto rounded-lg border border-hairline"
         role="region"
         aria-label={gt`Transcription models`}
         tabIndex={0}
@@ -1196,7 +1196,7 @@ function TranscriptionTest(props: {
         }
       >
         {showTranscript ? (
-          <div className="mt-3 flex items-start gap-3 rounded-lg border border-border/60 bg-muted/30 py-1 ps-3 pe-1">
+          <div className="mt-3 flex items-start gap-3 rounded-lg border border-hairline bg-muted/30 py-1 ps-3 pe-1">
             <div className="min-w-0 flex-1 py-1.5">
               {speech.preview || transcript !== null ? null : (
                 <p className="text-xs text-muted-foreground">

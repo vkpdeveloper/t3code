@@ -39,7 +39,7 @@ import {
 import { usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { isValidSearchUrlTemplate } from "@t3tools/shared/preview";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
-import { MoreVertical, Plus as PlusIcon } from "lucide-react";
+import { MoreVertical, Plus as PlusIcon } from "~/lib/icons";
 import * as Schema from "effect/Schema";
 import { useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
@@ -1448,7 +1448,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
         </Menu>
       }
     >
-      <div className="mt-2 mb-2 overflow-hidden rounded-lg border border-border/60">
+      <div className="mt-2 mb-2 overflow-hidden rounded-lg border border-hairline">
         {listedProfiles.map((profile, index) => {
           const builtIn = isBuiltInBrowserProfileId(profile.id);
           const isDefault = profile.id === resolvedDefaultId;
@@ -1457,7 +1457,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
               key={profile.id}
               className={cn(
                 "flex items-center gap-3 px-3 py-2",
-                index > 0 && "border-t border-border/60",
+                index > 0 && "border-t border-hairline",
               )}
             >
               <span className="flex min-w-0 flex-1 items-center gap-2">

@@ -25,7 +25,7 @@ import {
   LinkIcon,
   MoreHorizontalIcon,
   PlusIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { LegendList } from "@legendapp/list/react";
 import { msg, T, useGT, useMessages, Var, select, plural, part, type Msg } from "gt-react";
 import { memo, useState } from "react";

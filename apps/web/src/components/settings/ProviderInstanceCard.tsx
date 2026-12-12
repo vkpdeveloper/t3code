@@ -13,7 +13,7 @@ import {
   XIcon,
   LockIcon,
   LockOpenIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
@@ -1179,7 +1179,7 @@ export function ProviderInstanceCard({
             </div>
           ) : null}
           {updateCommand ? (
-            <div className="flex min-w-0 items-center gap-1 rounded-md border border-border/70 bg-muted/40 py-0.5 pr-0.5 pl-2">
+            <div className="flex min-w-0 items-center gap-1 rounded-md border border-hairline bg-muted/40 py-0.5 pr-0.5 pl-2">
               <code className="min-w-0 flex-1 truncate font-mono text-2xs text-foreground">
                 {updateCommand}
               </code>
@@ -1214,8 +1214,10 @@ export function ProviderInstanceCard({
       <div
         data-slot="settings-row"
         className={cn(
-          "group relative flex min-h-18 items-center gap-3 px-3 py-3 transition-colors sm:px-4",
-          selected ? "bg-foreground/[0.06]" : "hover:bg-muted/25",
+          "group relative flex items-center gap-3 px-4 py-2.5 transition-colors duration-150",
+          selected
+            ? "bg-sidebar-row-selected ring-1 ring-inset ring-hairline"
+            : "hover:bg-sidebar-row-hover",
         )}
       >
         <div
@@ -1242,7 +1244,7 @@ export function ProviderInstanceCard({
               ) : null}
               {versionAdvisoryNode}
             </span>
-            <span className="mt-0.5 flex items-start gap-1.5 text-xs leading-normal text-muted-foreground/80">
+            <span className="mt-0.5 flex min-w-0 items-start gap-1.5 text-xs leading-normal text-muted-foreground/80">
               {statusDotNode && !updateProgress ? (
                 <span className="flex h-[1.45em] shrink-0 items-center">{statusDotNode}</span>
               ) : null}
@@ -1250,7 +1252,7 @@ export function ProviderInstanceCard({
                 <span
                   tabIndex={statusDiagnostic ? 0 : undefined}
                   aria-live="polite"
-                  className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
+                  className="pointer-events-auto block min-w-0 truncate"
                 >
                   {updateProgress ? (
                     gt`Updating · ${{ progress: updateProgress }}`
@@ -1558,7 +1560,7 @@ export function ProviderInstanceCard({
 
       {driverOption !== undefined ? (
         <SettingsSection title={gt`Models`}>
-          <div className="px-3 py-3 sm:px-4">
+          <div className="px-4 py-2.5">
             <p className="mb-3 text-xs text-muted-foreground">
               <T>
                 Model preferences and custom models are saved on the selected environment and shared

@@ -4,7 +4,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { useGT, useMessages } from "gt-react";
-import { CheckIcon, RepeatIcon } from "lucide-react";
+import { CheckIcon, RepeatIcon } from "~/lib/icons";
 import { type ReactNode, useState } from "react";
 
 import { serverEnvironment } from "../../state/server";

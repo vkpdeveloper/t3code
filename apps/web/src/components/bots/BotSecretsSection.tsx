@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type BotSecretSummary, botSecretNameProblem } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { PencilIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, Trash2Icon } from "~/lib/icons";
 import { useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";

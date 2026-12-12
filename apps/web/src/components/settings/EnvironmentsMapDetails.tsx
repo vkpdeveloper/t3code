@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages, plural, part, n } from "gt-react";
-import { ArrowRightIcon, ClockAlertIcon, PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, ClockAlertIcon, PlusIcon, TriangleAlertIcon, XIcon } from "~/lib/icons";
 import { LegendList } from "@legendapp/list/react";
 import { type ReactNode, useRef, useState } from "react";
 
@@ -140,7 +140,7 @@ export interface FleetDetailsProps {
   readonly onAddEnvironment: (target: AddEnvironmentPrefill) => void;
 }
 
-const SECTION = "px-3 py-3 sm:px-4";
+const SECTION = "px-4 py-2.5";
 
 /** What is selected on the map, with the controls the list keeps on each row. */
 export function FleetDetails(props: FleetDetailsProps) {
@@ -167,7 +167,7 @@ export function FleetDetails(props: FleetDetailsProps) {
       tabIndex={-1}
       role="group"
       aria-label={gt`Details`}
-      className="min-h-20 border-t border-border/60 text-xs outline-none"
+      className="min-h-20 border-t border-hairline text-xs outline-none"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || selection === null || event.target !== panel.current) return;
         // Base UI's dialog closes on a document Esc listener.
@@ -177,7 +177,7 @@ export function FleetDetails(props: FleetDetailsProps) {
       }}
     >
       {connectProblem ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border/60 px-3 py-2 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-hairline px-4 py-2">
           <p className="min-w-0 flex-1 text-muted-foreground">
             <span className="font-medium text-destructive">
               <T>Could not load T3 Connect environments</T>
@@ -732,7 +732,7 @@ function NodeDetails({
     return (
       <>
         {renderConnectMachine(node.environmentId)}
-        <div className={cn(SECTION, "space-y-3 border-t border-border/60")}>
+        <div className={cn(SECTION, "space-y-3 border-t border-hairline")}>
           <p className="max-w-2xl text-muted-foreground">
             {gt`Add ${{ label: node.label }} to this app to connect to it.`}
           </p>
@@ -802,7 +802,7 @@ function NodeDetails({
             }
           />
         ) : null)}
-      <div className={cn(SECTION, "space-y-3 border-t border-border/60")}>
+      <div className={cn(SECTION, "space-y-3 border-t border-hairline")}>
         {environment && saved !== null ? <Reconnect environment={environment} /> : null}
         {note ? <p className="max-w-2xl text-muted-foreground">{note}</p> : null}
         <LinkList

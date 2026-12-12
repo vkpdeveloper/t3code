@@ -45,13 +45,13 @@ import {
   ChevronDownIcon,
   DownloadIcon,
   EyeIcon,
-  type LucideIcon,
+  type AppIcon,
   MessagesSquareIcon,
   MonitorUpIcon,
   Redo2Icon,
   PencilIcon,
   LinkIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { Button, InlineButton } from "../ui/button";
 import { markdownPlainText } from "./timelineMinimapItems";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -463,7 +463,7 @@ export function useScheduledTaskTitle(
 }
 
 export function FoldedMessageHeader(props: {
-  icon: LucideIcon;
+  icon: AppIcon;
   label: string;
   /** A generic label (not a thread title) never truncates, whatever its length in the UI language. */
   fitLabel?: boolean;

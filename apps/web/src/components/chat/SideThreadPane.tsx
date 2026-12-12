@@ -9,7 +9,7 @@ import {
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { T, useGT } from "gt-react";
-import { Trash2Icon, XIcon } from "lucide-react";
+import { Trash2Icon, XIcon } from "~/lib/icons";
 import { useEffect, useState } from "react";
 
 import { useClosedViewStore } from "../../closedViewStore";

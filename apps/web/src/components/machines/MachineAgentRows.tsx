@@ -36,39 +36,56 @@ function hostResourcesFromAgent(
   };
 }
 
-/** CPU over the last 15 minutes, one point per 30 s. */
-function CpuGraph({ points }: { readonly points: ReadonlyArray<MachineHistoryPoint> }) {
+/** CPU over the last 15 minutes, drawn from the samples the card already holds. */
+function CpuSparkline({
+  points,
+  className,
+}: {
+  readonly points: ReadonlyArray<Pick<MachineHistoryPoint, "sampledAt" | "cpuUtilization">>;
+  readonly className?: string;
+}) {
   const gt = useGT();
   const end = points.at(-1)?.sampledAt ?? 0;
   const recent = points.filter(
     (point) => point.cpuUtilization !== null && point.sampledAt >= end - GRAPH_WINDOW_MS,
   );
   if (recent.length < 2) return null;
-  const line = recent
-    .map((point) => {
-      const x = ((point.sampledAt - (end - GRAPH_WINDOW_MS)) / GRAPH_WINDOW_MS) * 100;
-      const y = 24 - Math.min(1, Math.max(0, point.cpuUtilization ?? 0)) * 22;
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
+  const coordinates = recent.map((point) => {
+    const x = ((point.sampledAt - (end - GRAPH_WINDOW_MS)) / GRAPH_WINDOW_MS) * 100;
+    const y = 27 - Math.min(1, Math.max(0, point.cpuUtilization ?? 0)) * 25;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  });
+  const line = coordinates.join(" ");
+  const firstX = coordinates[0]!.split(",")[0];
   return (
-    <div className="col-span-3 px-2.5 pb-1">
-      <svg
-        role="img"
-        aria-label={gt`CPU over the last 15 minutes`}
-        viewBox="0 0 100 25"
-        preserveAspectRatio="none"
-        className="block h-8 w-full text-muted-foreground"
-      >
-        <polyline
-          points={line}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          vectorEffect="non-scaling-stroke"
-          strokeLinejoin="round"
-        />
-      </svg>
+    <svg
+      role="img"
+      aria-label={gt`CPU over the last 15 minutes`}
+      viewBox="0 0 100 28"
+      preserveAspectRatio="none"
+      className={cn("block h-7 w-full text-primary", className)}
+    >
+      <polygon points={`${line} 100,28 ${firstX},28`} fill="currentColor" opacity="0.08" />
+      <polyline
+        points={line}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function CpuGraph({
+  points,
+}: {
+  readonly points: ReadonlyArray<Pick<MachineHistoryPoint, "sampledAt" | "cpuUtilization">>;
+}) {
+  return (
+    <div className="col-span-3 px-2.5 pb-1 empty:hidden">
+      <CpuSparkline points={points} />
     </div>
   );
 }
@@ -85,7 +102,7 @@ function ProcessList({
   if (groups.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <h3 className="text-muted-foreground">{title}</h3>
+      <h3 className="text-muted-foreground/80">{title}</h3>
       <ul className="flex flex-col gap-0.5">
         {groups.map((group) => (
           <li key={group.name} className="flex min-w-0 items-baseline gap-2">
@@ -222,7 +239,7 @@ export function MachineTopProcesses({ snapshot }: { readonly snapshot: MachineSn
   const gt = useGT();
   if (snapshot.topByCpu.length === 0 && snapshot.topByMemory.length === 0) return null;
   return (
-    <div className="@container/processes border-t border-border/60 pt-3 text-xs">
+    <div className="@container/processes border-t border-hairline pt-3 text-xs">
       <div className="grid gap-3 @md/processes:grid-cols-2">
         <ProcessList
           title={gt`Top CPU`}

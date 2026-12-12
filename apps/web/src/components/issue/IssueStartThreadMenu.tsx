@@ -6,7 +6,7 @@ import {
   type IssueRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { MessageSquarePlusIcon } from "lucide-react";
+import { MessageSquarePlusIcon } from "~/lib/icons";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useProjects } from "~/state/entities";

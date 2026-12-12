@@ -35,7 +35,7 @@ import {
   Maximize2Icon,
   PanelsTopLeftIcon,
   WorkflowIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";

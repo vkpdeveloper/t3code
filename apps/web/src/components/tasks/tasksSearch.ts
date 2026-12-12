@@ -7,6 +7,8 @@ export interface TasksSearch {
   readonly project?: string;
   /** A work item identifier, such as `ENG-12`. */
   readonly task?: string;
+  /** `1` shows only the tasks assigned to the signed-in Plane account. */
+  readonly mine?: string;
 }
 
 const text = (value: unknown) =>
@@ -17,10 +19,12 @@ export function tasksSearchFromUrl(search: Record<string, unknown>): TasksSearch
   const account = text(search["account"]);
   const project = text(search["project"]);
   const task = text(search["task"]);
+  const mine = text(search["mine"]) === "1" ? "1" : undefined;
   return {
     ...(env === undefined ? {} : { env }),
     ...(account === undefined ? {} : { account }),
     ...(project === undefined ? {} : { project }),
     ...(task === undefined ? {} : { task }),
+    ...(mine === undefined ? {} : { mine }),
   };
 }

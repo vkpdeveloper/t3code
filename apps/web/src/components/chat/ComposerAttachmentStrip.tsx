@@ -16,7 +16,7 @@ import {
   PaperclipIcon,
   PlayIcon,
   XIcon,
-} from "lucide-react";
+} from "~/lib/icons";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
 
 import {
@@ -45,7 +45,7 @@ import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "../ui/menu";
 import { ComposerImageThumbnail } from "./ComposerImageThumbnail";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import type { PreparingComposerImage } from "./preparingComposerImages";
@@ -148,7 +148,13 @@ function SnapShotAttachmentFrame({
   );
 }
 
-/** Image, SnapShot and video tiles above the composer editor. */
+// A small card inside the composer's box: a 28px thumbnail, the name, and remove on hover.
+const ATTACHMENT_CARD_CLASS =
+  "relative flex h-9 max-w-56 min-w-0 items-center gap-2 rounded-lg border border-hairline bg-accent/40 py-1 ps-1 pe-1";
+const ATTACHMENT_CARD_REMOVE_CLASS =
+  "flex shrink-0 opacity-0 transition-opacity duration-120 pointer-coarse:opacity-100 group-hover/attachment:opacity-100 group-focus-within/attachment:opacity-100";
+
+/** Image, SnapShot and video cards above the composer editor. */
 export function ComposerAttachmentMediaRow({
   images,
   expandedImages,
@@ -221,6 +227,16 @@ export function ComposerAttachmentMediaRow({
             source?.kind === "snap-shot" && pendingSnapShotIdSet.has(image.id);
           const snapShotArrival =
             source?.kind === "snap-shot" && shouldAnimateSnapShotArrival(source.capturedAt);
+          const isSnapShot = source?.kind === "snap-shot";
+          const pending = !ready || upload?.status === "uploading";
+          const pendingLabel =
+            upload?.status === "uploading" ? (
+              <ComposerAttachmentUploadProgress id={image.id} upload={upload} />
+            ) : (
+              gt({
+                context: "attachment status while an image is being processed",
+              })`Preparing`
+            );
           return (
             <SnapShotAttachmentFrame
               key={image.id}
@@ -232,17 +248,20 @@ export function ComposerAttachmentMediaRow({
               animationId={snapShotAnimationPending ? image.id : undefined}
               animationSource={snapShotAnimationPending ? source : undefined}
               className={cn(
-                "group/attachment shrink-0 snap-start bg-background",
-                source?.kind === "snap-shot"
-                  ? SNAP_SHOT_ATTACHMENT_FRAME_CLASS
-                  : "relative h-16 w-16 overflow-hidden rounded-lg border border-border/80",
+                "group/attachment shrink-0 snap-start",
+                isSnapShot
+                  ? cn(SNAP_SHOT_ATTACHMENT_FRAME_CLASS, "bg-background")
+                  : ATTACHMENT_CARD_CLASS,
                 snapShotAnimationPending && "invisible",
               )}
             >
               {!ready || ready.previewUrl ? (
                 <button
                   type="button"
-                  className={cn("h-full w-full", ready && "cursor-zoom-in")}
+                  className={cn(
+                    isSnapShot ? "h-full w-full" : "size-7 shrink-0 overflow-hidden rounded-md",
+                    ready && "cursor-zoom-in",
+                  )}
                   aria-label={gt`Preview ${{ name: image.name }}`}
                   disabled={!ready}
                   onClick={() => {
@@ -276,7 +295,14 @@ export function ComposerAttachmentMediaRow({
                   />
                 </button>
               ) : (
-                <ComposerImageFallback />
+                <span className={isSnapShot ? "contents" : "size-7 shrink-0"}>
+                  <ComposerImageFallback />
+                </span>
+              )}
+              {isSnapShot ? null : (
+                <span className="min-w-0 flex-1 truncate text-foreground/85 text-xs">
+                  {pending ? pendingLabel : image.name}
+                </span>
               )}
               {source?.kind === "snap-shot" ? (
                 <SnapShotAttachmentDetails
@@ -308,24 +334,18 @@ export function ComposerAttachmentMediaRow({
                   }
                 />
               )}
-              {(!ready || upload?.status === "uploading") && (
+              {isSnapShot && pending ? (
                 <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/85 px-1 text-center text-3xs text-foreground">
-                  {upload?.status === "uploading" ? (
-                    <ComposerAttachmentUploadProgress id={image.id} upload={upload} />
-                  ) : (
-                    gt({
-                      context: "attachment status while an image is being processed",
-                    })`Preparing`
-                  )}
+                  {pendingLabel}
                 </span>
-              )}
+              ) : null}
               {ready && upload?.status === "failed" && (
                 <SharedTooltipTrigger
                   render={
                     <Button
-                      variant="overlay"
+                      variant={isSnapShot ? "overlay" : "ghost"}
                       size="icon-xs"
-                      className="absolute bottom-1 left-1"
+                      className={isSnapShot ? "absolute bottom-1 left-1" : "shrink-0"}
                       onClick={() =>
                         retryAttachmentUpload({
                           environmentId,
@@ -343,14 +363,14 @@ export function ComposerAttachmentMediaRow({
                 </SharedTooltipTrigger>
               )}
               <span
-                className={cn(
-                  "absolute right-1 top-1 flex",
-                  source?.kind === "snap-shot" &&
-                    "opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/attachment:opacity-100 group-focus-within/attachment:opacity-100",
-                )}
+                className={
+                  isSnapShot
+                    ? "absolute right-1 top-1 flex opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/attachment:opacity-100 group-focus-within/attachment:opacity-100"
+                    : ATTACHMENT_CARD_REMOVE_CLASS
+                }
               >
                 <Button
-                  variant="media-close"
+                  variant={isSnapShot ? "media-close" : "ghost"}
                   size="icon-xs"
                   onClick={() => onRemoveImage(image.id)}
                   aria-label={gt`Remove ${{ name: image.name }}`}
@@ -386,11 +406,11 @@ export function ComposerAttachmentMediaRow({
         return (
           <div
             key={file.id}
-            className="relative h-16 w-16 shrink-0 snap-start overflow-hidden rounded-lg border border-border/80 bg-black"
+            className={cn("group/attachment shrink-0 snap-start", ATTACHMENT_CARD_CLASS)}
           >
             <button
               type="button"
-              className="flex h-full w-full cursor-zoom-in flex-col items-center justify-center gap-1 px-1 text-white"
+              className="relative flex size-7 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-md bg-black text-white"
               aria-label={gt`Play ${{ name: file.name }}`}
               onClick={() => {
                 if (file.file !== null) {
@@ -405,23 +425,25 @@ export function ComposerAttachmentMediaRow({
               {file.file && (
                 <>
                   <ComposerVideoThumbnail file={file.file} />
-                  <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/10" />
+                  <span className="pointer-events-none absolute inset-0 bg-black/35" />
                 </>
               )}
-              <PlayIcon className="relative z-10 size-4 fill-current drop-shadow-md" />
+              <PlayIcon className="relative z-10 size-3 fill-current" />
             </button>
-            {upload?.status === "uploading" && (
-              <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/85 px-1 text-center text-3xs text-foreground">
+            <span className="min-w-0 flex-1 truncate text-foreground/85 text-xs">
+              {upload?.status === "uploading" ? (
                 <ComposerAttachmentUploadProgress id={file.id} upload={upload} />
-              </span>
-            )}
+              ) : (
+                file.name
+              )}
+            </span>
             {upload?.status === "failed" && (
               <SharedTooltipTrigger
                 render={
                   <Button
-                    variant="overlay"
+                    variant="ghost"
                     size="icon-xs"
-                    className="absolute bottom-1 left-1"
+                    className="shrink-0"
                     onClick={() =>
                       retryAttachmentUpload({
                         environmentId,
@@ -438,15 +460,16 @@ export function ComposerAttachmentMediaRow({
                 <RefreshIcon />
               </SharedTooltipTrigger>
             )}
-            <Button
-              variant="media-close"
-              size="icon-xs"
-              className="absolute right-1 top-1"
-              onClick={() => onRemoveFile(file.id)}
-              aria-label={gt`Remove ${{ name: file.name }}`}
-            >
-              <XIcon />
-            </Button>
+            <span className={ATTACHMENT_CARD_REMOVE_CLASS}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onRemoveFile(file.id)}
+                aria-label={gt`Remove ${{ name: file.name }}`}
+              >
+                <XIcon />
+              </Button>
+            </span>
           </div>
         );
       })}
@@ -454,7 +477,7 @@ export function ComposerAttachmentMediaRow({
   );
 }
 
-/** Non-media file attachments, listed under the media row. */
+/** Non-media file attachments, as cards under the media row. */
 export function ComposerAttachmentFileList({
   files,
   resolvedTheme,
@@ -483,7 +506,7 @@ export function ComposerAttachmentFileList({
   const locale = useFormattingLocale();
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   return (
-    <div className="mb-3 flex flex-col gap-1">
+    <div className="mb-3 flex flex-wrap gap-2">
       {files.map((file) => {
         const fileCanUpload =
           supportsAttachmentUploads &&
@@ -495,18 +518,21 @@ export function ComposerAttachmentFileList({
         return (
           <div
             key={file.id}
-            className="flex min-w-0 items-center gap-2 py-1 text-sm text-foreground"
+            className={cn(
+              "group/attachment max-w-72 ps-2 text-foreground/85 text-xs",
+              ATTACHMENT_CARD_CLASS,
+            )}
           >
             <PierreEntryIcon pathValue={file.name} kind="file" theme={resolvedTheme} />
             <button
               type="button"
               disabled={needsReattach}
-              className="min-w-0 flex-1 truncate text-left hover:underline focus-visible:outline-2"
+              className="min-w-0 flex-1 cursor-pointer truncate text-left hover:text-foreground focus-visible:outline-2"
               onClick={() => onPreviewFile(file.id)}
             >
               {file.name}
             </button>
-            <span className="shrink-0 text-xs text-secondary-label">
+            <span className="shrink-0 text-2xs text-muted-foreground">
               {needsReattach ? (
                 canReattachFile ? (
                   gt`Attach again`
@@ -545,14 +571,16 @@ export function ComposerAttachmentFileList({
                 <RefreshIcon />
               </SharedTooltipTrigger>
             ) : null}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => onRemoveFile(file.id)}
-              aria-label={gt`Remove ${{ name: file.name }}`}
-            >
-              <XIcon />
-            </Button>
+            <span className={ATTACHMENT_CARD_REMOVE_CLASS}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onRemoveFile(file.id)}
+                aria-label={gt`Remove ${{ name: file.name }}`}
+              >
+                <XIcon />
+              </Button>
+            </span>
           </div>
         );
       })}
@@ -773,8 +801,11 @@ export function ComposerAttachInput({
 export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
+  shortcutLabel,
 }: {
   readonly onOpenPicker: () => void;
+  /** The attach key, shown in the tooltip and the menu. */
+  readonly shortcutLabel?: string | null | undefined;
   /** Present when a folder can be attached; the button then opens a Files / Folder menu. */
   readonly onPickFolder?: (() => void) | undefined;
 }) {
@@ -797,6 +828,7 @@ export function ComposerAttachButton({
         label={
           <>
             <T>Attach files</T>
+            {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
         }
       >
@@ -822,6 +854,7 @@ export function ComposerAttachButton({
         label={
           <>
             <T>Attach files or a folder</T>
+            {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
         }
       >
@@ -831,6 +864,7 @@ export function ComposerAttachButton({
         <MenuItem onClick={onOpenPicker}>
           <FileIcon />
           <T context="attach menu item, opens a file picker">Files…</T>
+          {shortcutLabel ? <MenuShortcut>{shortcutLabel}</MenuShortcut> : null}
         </MenuItem>
         <MenuItem onClick={onPickFolder}>
           <FolderIcon />

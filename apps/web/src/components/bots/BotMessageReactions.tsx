@@ -8,7 +8,7 @@ import {
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { PlusIcon, SmilePlusIcon } from "lucide-react";
+import { PlusIcon, SmilePlusIcon } from "~/lib/icons";
 import { useState, type ReactNode, type RefObject } from "react";
 import { Atom } from "effect/reactivity";
 

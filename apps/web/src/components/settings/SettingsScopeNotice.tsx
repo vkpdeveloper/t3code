@@ -1,7 +1,7 @@
 import { resolveEnvironmentMachineKind, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { ChevronRightIcon, LayersIcon } from "lucide-react";
+import { ChevronRightIcon, LayersIcon } from "~/lib/icons";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
@@ -166,7 +166,7 @@ export function SettingsScopeNotice({
   };
   const notice = (
     <div className="space-y-3">
-      <p role="status" className="px-3 text-sm text-muted-foreground sm:px-4">
+      <p role="status" className="px-4 text-sm text-muted-foreground">
         {children}
       </p>
       <div className="space-y-4">

@@ -7,7 +7,7 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
-import { EllipsisIcon, PencilIcon, ReplyIcon, Trash2Icon } from "lucide-react";
+import { EllipsisIcon, PencilIcon, ReplyIcon, Trash2Icon } from "~/lib/icons";
 import { useState } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";

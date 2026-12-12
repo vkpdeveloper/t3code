@@ -10,6 +10,7 @@ const COMPOSER_SHORTCUT_KEYS = [
   "composer.increaseEffort",
   "composer.decreaseEffort",
   "composer.host",
+  "composer.attach",
   "composer.effort",
   "composer.mode",
   "composer.workspace",
@@ -45,10 +46,17 @@ export function composerShortcutCommands(
     "composer.decreaseEffort": ({ event }) => {
       if (!event.repeat) composerRef.current?.stepReasoningEffort(-1);
     },
-    "composer.host": openControl(composerRef, "composer.host"),
+    "composer.host": ({ event }) => {
+      if (!event.repeat) branchToolbarRef.current?.openPlace("machine");
+    },
+    "composer.attach": ({ event }) => {
+      if (!event.repeat) composerRef.current?.openAttachPicker();
+    },
     "composer.effort": openControl(composerRef, "composer.effort"),
     "composer.mode": openControl(composerRef, "composer.mode"),
-    "composer.workspace": openControl(composerRef, "composer.workspace"),
+    "composer.workspace": ({ event }) => {
+      if (!event.repeat) branchToolbarRef.current?.openPlace("project");
+    },
     "composer.branch": ({ event }) => {
       if (!event.repeat) branchToolbarRef.current?.openBranchPicker();
     },

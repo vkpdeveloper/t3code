@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { XIcon } from "lucide-react";
+import { XIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
