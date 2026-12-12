@@ -208,10 +208,16 @@ export function botUnreadCount(input: {
   const visitedMs =
     input.lastVisitedAt == null ? Number.NEGATIVE_INFINITY : Date.parse(input.lastVisitedAt);
   const after = (at: string | null) => at !== null && Date.parse(at) > visitedMs;
-  const unattended = input.recentRuns.filter(
-    (run) => run.outcome === "replied" && after(run.at),
-  ).length;
   const latest = input.latestRun;
+  // A visit records the thread's updatedAt, which reaches its latest run's end. Older servers log
+  // an unattended run's end a moment later, which no visit reaches, so prefer the run's own end.
+  const endedAt = (run: Bot["recentRuns"][number]) =>
+    latest !== null && latest.runId === run.runId && latest.completedAt !== null
+      ? latest.completedAt
+      : run.at;
+  const unattended = input.recentRuns.filter(
+    (run) => run.outcome === "replied" && after(endedAt(run)),
+  ).length;
   const attendedReply =
     latest !== null &&
     latest.status === "completed" &&

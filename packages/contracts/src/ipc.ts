@@ -1169,6 +1169,8 @@ export const DesktopPetBubbleSchema = Schema.Struct({
   /** The chat its More link opens, and the message there. */
   openKey: Schema.String,
   messageId: Schema.NullOr(Schema.String),
+  /** The user has seen the message in its chat, so it leaves no unread dot. */
+  read: Schema.optionalKey(Schema.Boolean),
   /** The morning brief: the pet greets with it, and it stays until dismissed. */
   brief: Schema.optionalKey(Schema.Boolean),
 });
