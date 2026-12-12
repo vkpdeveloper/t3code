@@ -22,6 +22,8 @@ export class DesktopState extends Context.Service<
     readonly canInstallUpdates: Ref.Ref<boolean>;
     readonly primaryBackendStartup: SubscriptionRef.SubscriptionRef<PrimaryBackendStartup>;
     readonly databaseMigrationProgress: Ref.Ref<DatabaseMigrationProgress | null>;
+    /** The desktop pet is out; closing the app window then only hides it, so the pet lives on. */
+    readonly petOut: Ref.Ref<boolean>;
   }
 >()("@t3tools/desktop/app/DesktopState") {}
 
@@ -31,6 +33,7 @@ const make = Effect.all({
   canInstallUpdates: Ref.make(false),
   primaryBackendStartup: SubscriptionRef.make<PrimaryBackendStartup>({ _tag: "Starting" }),
   databaseMigrationProgress: Ref.make<DatabaseMigrationProgress | null>(null),
+  petOut: Ref.make(false),
 });
 
 export const layer = Layer.effect(DesktopState, make);

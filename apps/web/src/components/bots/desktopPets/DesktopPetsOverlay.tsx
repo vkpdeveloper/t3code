@@ -11,7 +11,7 @@ import {
   learnedBotPetStates,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { MicIcon, XIcon } from "lucide-react";
+import { EyeIcon, MicIcon, XIcon } from "lucide-react";
 import {
   type CSSProperties,
   useEffect,
@@ -30,6 +30,8 @@ import {
   type BubbleTier,
   CALL_SLOW_MS,
   fidgetDelayMs,
+  fidgetState,
+  followMove,
   hasWalkCycle,
   petRoam,
   roamState,
@@ -45,6 +47,10 @@ const ERROR_MS = 6_000;
 const TRANSCRIPT_MS = 2_000;
 const SWAP_MS = 700;
 const DOUBLE_CLICK_MS = 250;
+// Pressing the pet this long without moving talks to it; letting go sends.
+const HOLD_TO_TALK_MS = 400;
+// The pet looks around while it takes a look at the user's window.
+const LOOKING_MS = 2_400;
 const DRAG_THRESHOLD_PX = 4;
 const MIN_SIZE = 56;
 const MAX_SIZE = 220;
@@ -349,6 +355,24 @@ function DesktopPet({
   }, [calling]);
 
   const listening = snapshot.voice !== "idle";
+  const watching = pet.watching === true;
+  // Told to stop watching, the pet dozes off where it is until the user wakes it.
+  const [asleep, setAsleep] = useState(false);
+  const [wasWatching, setWasWatching] = useState(watching);
+  if (wasWatching !== watching) {
+    setWasWatching(watching);
+    setAsleep(!watching);
+  }
+  const dozing =
+    asleep && pet.status === "idle" && showing === null && !listening && !snapshot.speaking;
+  const [looking, setLooking] = useState(false);
+  useTimeout(looking, LOOKING_MS, () => setLooking(false));
+  const onLookFailed = useStableCallback((reason: string) => {
+    setLooking(false);
+    setErrorShown(reason);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a failed look arrives from the desktop over IPC
+  useEffect(() => bridge.onLookFailed(onLookFailed), [bridge, onLookFailed]);
   const flourishing = useRef(pet.flourish);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets a waiting stroll see a flourish without restarting its wait
   useLayoutEffect(() => {
@@ -364,6 +388,7 @@ function DesktopPet({
     snapshot.call === null &&
     leaving === null &&
     !walking &&
+    !dozing &&
     visit === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a resting pet strolls off now and then on a slow timer
   useEffect(() => {
@@ -383,15 +408,21 @@ function DesktopPet({
     return () => window.clearTimeout(timer);
   }, [canRoam, roam, bridge]);
 
+  // While watching, the desktop sends the pet over to sit by the window the user moved to.
+  const onFollow = useStableCallback((dx: number) => {
+    if (drag !== null || walking || visit !== null || showing !== null || dozing) return;
+    bridge.roam(followMove(roam, dx));
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow requests arrive from the desktop over IPC
+  useEffect(() => bridge.onFollow(onFollow), [bridge, onFollow]);
+
   // A resting pet blinks or looks around every few seconds, so it never looks frozen.
-  const [fidget, setFidget] = useState<string | null>(null);
+  // A roll that picks which motion, kept so the pet's sheet decides the motion at render.
+  const [fidget, setFidget] = useState<number | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a resting pet's next small motion, on a slow timer
   useEffect(() => {
     if (!canRoam || fidget !== null) return;
-    const timer = window.setTimeout(
-      () => setFidget(Math.random() < 0.65 ? "idle" : "searching"),
-      fidgetDelayMs(Math.random),
-    );
+    const timer = window.setTimeout(() => setFidget(Math.random()), fidgetDelayMs(Math.random));
     return () => window.clearTimeout(timer);
   }, [canRoam, fidget]);
   useTimeout(fidget !== null, FIDGET_MS, () => setFidget(null));
@@ -468,28 +499,50 @@ function DesktopPet({
     [],
   );
 
+  // A click looks at the user's window, a double click starts or stops watching, and holding
+  // the pet down talks to it. A first click on a dozing pet only wakes it.
   const onClick = () => {
     if (clickTimer.current !== null) {
       window.clearTimeout(clickTimer.current);
       clickTimer.current = null;
-      bridge.act({ kind: "open", key: pet.key });
+      setAsleep(false);
+      bridge.act({ kind: "watch" });
       return;
     }
     clickTimer.current = window.setTimeout(() => {
       clickTimer.current = null;
-      if (snapshot.speaking) {
+      if (dozing) {
+        setAsleep(false);
+      } else if (snapshot.speaking) {
         bridge.act({ kind: "stop-speaking" });
-      } else if (unread !== null && !listening) {
-        // A reply that folded away plays again first; the next click listens.
+      } else if (listening) {
+        bridge.act({ kind: "voice" });
+      } else if (unread !== null) {
+        // A reply that folded away plays again first; the next click looks.
         setShowing({ bubble: unread, tier: bubbleTier(unread.text) });
         setUnread(null);
       } else {
         if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
         setShowing(null);
-        bridge.act({ kind: "voice" });
+        setErrorShown(null);
+        setLooking(true);
+        bridge.act({ kind: "look" });
       }
     }, DOUBLE_CLICK_MS);
   };
+  const holdTimer = useRef<number | null>(null);
+  const [holding, setHolding] = useState(false);
+  const cancelHold = () => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears a pending hold when the pet goes
+  useEffect(
+    () => () => {
+      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    },
+    [],
+  );
 
   const state =
     leaving !== null
@@ -500,17 +553,23 @@ function DesktopPet({
           ? roamState(roam, pet.visual)
           : listening
             ? "thinking"
-            : snapshot.speaking
-              ? "talking"
-              : (answered ??
-                (greeting || (hovered && pet.status === "idle")
-                  ? "greeting"
-                  : fidgeting
-                    ? fidget
-                    : pet.state));
+            : looking
+              ? "searching"
+              : dozing
+                ? "sleeping"
+                : snapshot.speaking
+                  ? "talking"
+                  : (answered ??
+                    (greeting || (hovered && pet.status === "idle")
+                      ? "greeting"
+                      : fidgeting
+                        ? fidgetState(pet.visual, () => fidget ?? 0)
+                        : pet.state));
   const animate =
     !reducedMotion &&
+    !dozing &&
     (walking ||
+      looking ||
       fidgeting ||
       cared !== null ||
       playing ||
@@ -522,7 +581,7 @@ function DesktopPet({
 
   const voiceText =
     snapshot.voice === "listening"
-      ? gt`Listening. Click me to send.`
+      ? gt`Listening. Let go to send.`
       : snapshot.voice === "transcribing"
         ? gt`Writing that down…`
         : null;
@@ -830,6 +889,13 @@ function DesktopPet({
                 startY: event.screenY,
                 moved: false,
               });
+              cancelHold();
+              holdTimer.current = window.setTimeout(() => {
+                holdTimer.current = null;
+                setHolding(true);
+                setAsleep(false);
+                if (!listening) bridge.act({ kind: "voice" });
+              }, HOLD_TO_TALK_MS);
             }}
             onPointerMove={(event) => {
               if (drag === null || drag.pointerId !== event.pointerId) return;
@@ -838,7 +904,8 @@ function DesktopPet({
                   event.screenX - drag.startX,
                   event.screenY - drag.startY,
                 );
-                if (distance < DRAG_THRESHOLD_PX) return;
+                if (distance < DRAG_THRESHOLD_PX || holding) return;
+                cancelHold();
                 setDrag({ ...drag, moved: true });
                 bridge.drag("start");
               }
@@ -846,11 +913,18 @@ function DesktopPet({
             }}
             onPointerUp={(event) => {
               if (drag === null || drag.pointerId !== event.pointerId) return;
+              cancelHold();
               setDrag(null);
-              if (drag.moved) bridge.drag("end");
+              if (holding) {
+                // Letting go sends what the user said.
+                setHolding(false);
+                if (listening) bridge.act({ kind: "voice" });
+              } else if (drag.moved) bridge.drag("end");
               else onClick();
             }}
             onPointerCancel={() => {
+              cancelHold();
+              setHolding(false);
               if (drag?.moved === true) bridge.drag("end");
               setDrag(null);
             }}
@@ -881,6 +955,15 @@ function DesktopPet({
               </span>
             ) : unread !== null ? (
               <span className="absolute top-[8%] right-[8%] size-[0.8em] rounded-full bg-primary shadow-sm" />
+            ) : null}
+            {watching ? (
+              <span
+                role="img"
+                aria-label={gt`Watching your screen`}
+                className="absolute bottom-1 left-0 flex size-[1.6em] items-center justify-center rounded-full bg-popover text-foreground shadow-sm"
+              >
+                <EyeIcon aria-hidden className="size-[1em]" />
+              </span>
             ) : null}
           </button>
           {relay !== null ? (

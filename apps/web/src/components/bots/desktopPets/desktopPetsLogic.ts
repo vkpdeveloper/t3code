@@ -80,11 +80,25 @@ const ROAM_STATES: Record<PetRoam, string> = {
   swim: "working",
 };
 
-/** Whether the pet's sheet draws a walk cycle (legs, wings or fins moving in place). */
-export const hasWalkCycle = (visual: {
+type SheetStates = {
   readonly base: { readonly states: ReadonlyArray<string> };
   readonly overlay: { readonly states: ReadonlyArray<string> } | null;
-}) => visual.base.states.includes("walking") || visual.overlay?.states.includes("walking") === true;
+};
+
+const sheetHas = (visual: SheetStates, state: string) =>
+  visual.base.states.includes(state) || visual.overlay?.states.includes(state) === true;
+
+/** Whether the pet's sheet draws a walk cycle (legs, wings or fins moving in place). */
+export const hasWalkCycle = (visual: SheetStates) => sheetHas(visual, "walking");
+
+/**
+ * A resting pet's next small motion: its own resting row (a blink, a stretch, a tail flick) where
+ * its sheet draws one, else a calm idle or a look around.
+ */
+export function fidgetState(visual: SheetStates, random: () => number): string {
+  if (sheetHas(visual, "resting")) return "resting";
+  return random() < 0.65 ? "idle" : "searching";
+}
 
 /**
  * The row a strolling pet plays: its walk cycle where its sheet has one. Otherwise a stand-in
@@ -120,6 +134,14 @@ export function roamMove(
         ? 60 + random() * 200
         : 80 + random() * 160;
   const dx = Math.round(direction * distance);
+  return { dx, ms: Math.round((Math.abs(dx) / ROAM_SPEEDS[roam]) * 1_000) };
+}
+
+/** A walk of `dx` at the pet's own pace, such as over to the window the user moved to. */
+export function followMove(
+  roam: PetRoam,
+  dx: number,
+): { readonly dx: number; readonly ms: number } {
   return { dx, ms: Math.round((Math.abs(dx) / ROAM_SPEEDS[roam]) * 1_000) };
 }
 

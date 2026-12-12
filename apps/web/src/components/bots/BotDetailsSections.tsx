@@ -876,6 +876,7 @@ function ActivityRow({
     tag: gt({ context: "what started a bot's run" })`Tagged in a session`,
     reaction: gt({ context: "what started a bot's run" })`Your reaction`,
     brief: gt({ context: "what started a bot's run" })`Morning brief`,
+    glance: gt({ context: "what started a bot's run" })`Looked at your screen`,
   }[run.trigger];
   const outcome = {
     running: gt({ context: "bot run outcome" })`Running`,

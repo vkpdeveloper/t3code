@@ -8,10 +8,14 @@ import * as Electron from "electron";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import * as DesktopState from "../../app/DesktopState.ts";
+import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
+import * as ElectronApp from "../../electron/ElectronApp.ts";
 import { getDesktopUrl } from "../../electron/ElectronProtocol.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { m } from "../../i18n/messages.ts";
@@ -22,6 +26,8 @@ import {
   PET_OVERLAY_ACTION_CHANNEL,
   PET_OVERLAY_CARE_CHANNEL,
   PET_OVERLAY_DRAG_CHANNEL,
+  PET_OVERLAY_FOLLOW_CHANNEL,
+  PET_OVERLAY_LOOK_FAILED_CHANNEL,
   PET_OVERLAY_HIT_RECTS_CHANNEL,
   PET_OVERLAY_INTERACTIVE_CHANNEL,
   PET_OVERLAY_MENU_CHANNEL,
@@ -42,6 +48,15 @@ import {
   petWindowPin,
   petWindowSpan,
 } from "./petOverlayLayout.ts";
+import {
+  brightnessSignature,
+  followDistance,
+  SIGNATURE_SIZE,
+  WATCH_AWAY_SECONDS,
+  WATCH_CHECK_MS,
+  WATCH_START,
+  watchStep,
+} from "./petWatch.ts";
 
 const Point = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
 const decodePoint = Schema.decodeUnknownOption(Point);
@@ -55,7 +70,15 @@ const decodeAction = Schema.decodeUnknownOption(
     Schema.Struct({ kind: Schema.Literal("switch"), key: Schema.String }),
     Schema.Struct({ kind: Schema.Literal("scale"), scale: Schema.Finite }),
     Schema.Struct({
-      kind: Schema.Literals(["voice", "stop-speaking", "dismiss-call", "brief-seen", "hide"]),
+      kind: Schema.Literals([
+        "voice",
+        "stop-speaking",
+        "dismiss-call",
+        "brief-seen",
+        "hide",
+        "look",
+        "watch",
+      ]),
     }),
   ]),
 );
@@ -95,6 +118,9 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
   const ipc = yield* DesktopIpc.DesktopIpc;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
+  const desktopState = yield* DesktopState.DesktopState;
+  const electronApp = yield* ElectronApp.ElectronApp;
+  const snapShot = yield* DesktopSnapShot.DesktopSnapShot;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const platform = environment.platform;
   // Linux has no forwarded mouse moves while a window ignores the mouse, so it cuts the
@@ -133,6 +159,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     trail = null;
   };
   const close = () => {
+    syncWatching(false);
     stopRoam();
     drag = null;
     const window = overlay;
@@ -142,6 +169,19 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
     room = NO_ROOM;
     lastBounds = null;
     if (window !== null && !window.isDestroyed()) window.destroy();
+    // The app window only hid while the pet was out; with the pet gone it comes back.
+    runFork(
+      Ref.set(desktopState.petOut, false).pipe(
+        Effect.andThen(electronWindow.main),
+        Effect.flatMap(
+          Option.match({
+            onNone: () => Effect.void,
+            onSome: (main) =>
+              main.isDestroyed() || main.isVisible() ? Effect.void : electronWindow.reveal(main),
+          }),
+        ),
+      ),
+    );
   };
 
   /** Places the window for `anchor` on the display it is on, and tells the page. */
@@ -188,7 +228,138 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       publisher.send(PET_OVERLAY_ACTION_CHANNEL, action);
     }
   };
+  const tellPet = (channel: string, value: unknown) => {
+    if (overlay !== null && !overlay.isDestroyed()) overlay.webContents.send(channel, value);
+  };
+
+  /** Asks macOS for screen and accessibility access once, the first time the pet needs it. */
+  const ensureScreenAccess = Effect.gen(function* () {
+    if (platform !== "darwin") return true;
+    if (Electron.systemPreferences.getMediaAccessStatus("screen") === "granted") return true;
+    yield* snapShot.requestPermissions(true);
+    return Electron.systemPreferences.getMediaAccessStatus("screen") === "granted";
+  });
+
+  /** A look at the user's window, sized for the bot to read, sent to the app window. */
+  const lookNow = Effect.fn("desktop.petOverlay.look")(function* (trigger: "click" | "change") {
+    const peek = yield* snapShot.peek({ maxSize: { width: 1440, height: 1000 }, withText: true });
+    if (peek === null) return false;
+    const jpeg = Electron.nativeImage.createFromBuffer(peek.png).toJPEG(72);
+    tellApp({
+      kind: "screen",
+      capture: {
+        trigger,
+        dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+        mimeType: "image/jpeg",
+        sizeBytes: jpeg.byteLength,
+        appName: peek.appName,
+        windowTitle: peek.windowTitle,
+        accessibleText: peek.accessibleText ?? null,
+      },
+    });
+    return true;
+  });
+
+  const lookForUser = Effect.gen(function* () {
+    if (!(yield* ensureScreenAccess)) {
+      tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, m(msg("I need screen access first.")));
+      return;
+    }
+    const looked = yield* lookNow("click").pipe(Effect.orElseSucceed(() => false));
+    if (!looked) {
+      tellPet(
+        PET_OVERLAY_LOOK_FAILED_CHANNEL,
+        platform === "linux"
+          ? m(msg("I can't see your screen on Linux yet."))
+          : m(msg("I couldn't see a window to look at.")),
+      );
+    }
+  });
+
+  // While the pet watches, a tiny capture every few seconds tells whether the user's window
+  // changed; a full look follows once it settles, at most every 45 s, never while they are away.
+  let watching: Fiber.Fiber<void> | null = null;
+  const watchLoop = Effect.gen(function* () {
+    if (!(yield* ensureScreenAccess)) {
+      tellPet(PET_OVERLAY_LOOK_FAILED_CHANNEL, m(msg("I need screen access to watch.")));
+      return;
+    }
+    let progress = WATCH_START;
+    while (true) {
+      yield* Effect.sleep(WATCH_CHECK_MS);
+      if (Electron.powerMonitor.getSystemIdleTime() >= WATCH_AWAY_SECONDS) continue;
+      const small = yield* snapShot
+        .peek({ maxSize: { width: 320, height: 200 }, withText: false })
+        .pipe(Effect.orElseSucceed(() => null));
+      if (small === null) continue;
+      const bitmap = Electron.nativeImage
+        .createFromBuffer(small.png)
+        .resize(SIGNATURE_SIZE)
+        .toBitmap();
+      const step = watchStep(progress, {
+        windowKey: small.windowKey,
+        signature: brightnessSignature(bitmap),
+        nowMs: performance.now(),
+      });
+      progress = step.progress;
+      if (step.movedWindow) follow(small.bounds);
+      if (step.look) yield* lookNow("change").pipe(Effect.ignore);
+    }
+  });
+  const syncWatching = (want: boolean) => {
+    if (want && watching === null) watching = runFork(watchLoop);
+    if (!want && watching !== null) {
+      runFork(Fiber.interrupt(watching));
+      watching = null;
+    }
+  };
+
+  /** Walks the pet over to sit by the user's window, when it is far and the pet is free. */
+  const follow = (window: Electron.Rectangle) => {
+    if (anchor === null || drag !== null || stroll !== null || snapshot === null) return;
+    const workArea = Electron.screen.getDisplayNearestPoint(anchor).workArea;
+    const dx = followDistance({
+      petX: anchor.x,
+      petSize: petSize(petBaseSize(workArea), snapshot.scale),
+      window,
+      workArea,
+    });
+    if (dx !== 0) tellPet(PET_OVERLAY_FOLLOW_CHANNEL, dx);
+  };
+
+  /**
+   * A pet dropped on the app window hands the bot whatever thread is under it, then hops back to
+   * where it was picked up, so it never sits on top of the app.
+   */
+  const dropOnApp = (cursor: Anchor, from: Anchor) =>
+    electronWindow.main.pipe(
+      Effect.map((main) => {
+        if (Option.isNone(main)) return;
+        const window = main.value;
+        if (window.isDestroyed() || !window.isVisible() || window.isMinimized()) return;
+        const content = window.getContentBounds();
+        const inside =
+          cursor.x >= content.x &&
+          cursor.x < content.x + content.width &&
+          cursor.y >= content.y &&
+          cursor.y < content.y + content.height;
+        if (!inside) return;
+        tellApp({
+          kind: "drop",
+          x: cursor.x - content.x,
+          y: cursor.y - content.y,
+          width: content.width,
+        });
+        anchor = from;
+        place(true);
+      }),
+    );
+
   const act = (action: DesktopPetOverlayAction) => {
+    if (action.kind === "look") {
+      runFork(lookForUser);
+      return;
+    }
     tellApp(action);
     if (action.kind !== "open") return;
     runFork(
@@ -290,6 +461,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
           }
           yield* ensureOverlay;
           place(true);
+          syncWatching(input.pet.watching === true);
         },
         Effect.catch((error) =>
           Effect.logWarning("could not show the desktop pet", { message: error.message }),
@@ -323,6 +495,14 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
         })),
       },
       { label: m(msg("Open Chat")), click: () => act({ kind: "open", key }) },
+      { label: m(msg("Look at My Screen")), click: () => act({ kind: "look" }) },
+      {
+        label:
+          current.pet.watching === true
+            ? m(msg("Stop Watching My Screen"))
+            : m(msg("Watch My Screen")),
+        click: () => act({ kind: "watch" }),
+      },
       { type: "separator" },
       {
         label: m(msg({ context: "give a desktop pet a treat" })`Feed`),
@@ -343,6 +523,8 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
       },
       { type: "separator" },
       { label: m(msg("Hide Pet")), click: () => act({ kind: "hide" }) },
+      // With the pet out, closing the app window only hides it, so quitting lives here too.
+      { label: m(msg("Quit T3 Code")), click: () => runFork(electronApp.quit) },
     ]).popup({ window });
   };
 
@@ -374,6 +556,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
           // The page hears the pet's spot in the narrower window before the window follows the cursor.
           place(true);
         } else if (drag !== null && (raw === "move" || raw === "end")) {
+          const from = drag.anchor;
           anchor = {
             x: drag.anchor.x + cursor.x - drag.cursor.x,
             y: drag.anchor.y + cursor.y - drag.cursor.y,
@@ -381,6 +564,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
           if (raw === "end") drag = null;
           // The page hears the new layout at the end, or when the display changes its size.
           place(raw === "end");
+          if (raw === "end") runFork(dropOnApp(cursor, from));
         }
       },
     ],
@@ -464,6 +648,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
           // Shown once the page has drawn the pet in place, so it never flashes empty.
           if (!shown) {
             shown = true;
+            runFork(Ref.set(desktopState.petOut, true));
             window.showInactive();
           }
         });

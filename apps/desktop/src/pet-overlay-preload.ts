@@ -10,8 +10,10 @@ import {
   PET_OVERLAY_ACT_CHANNEL,
   PET_OVERLAY_CARE_CHANNEL,
   PET_OVERLAY_DRAG_CHANNEL,
+  PET_OVERLAY_FOLLOW_CHANNEL,
   PET_OVERLAY_HIT_RECTS_CHANNEL,
   PET_OVERLAY_INTERACTIVE_CHANNEL,
+  PET_OVERLAY_LOOK_FAILED_CHANNEL,
   PET_OVERLAY_MENU_CHANNEL,
   PET_OVERLAY_RESTORE_CHANNEL,
   PET_OVERLAY_ROAM_CHANNEL,
@@ -52,6 +54,20 @@ contextBridge.exposeInMainWorld("petOverlay", {
     ipcRenderer.on(PET_OVERLAY_CARE_CHANNEL, onCare);
     return () => {
       ipcRenderer.off(PET_OVERLAY_CARE_CHANNEL, onCare);
+    };
+  },
+  onFollow: (listener) => {
+    const onFollow = (_event: Electron.IpcRendererEvent, dx: number) => listener(dx);
+    ipcRenderer.on(PET_OVERLAY_FOLLOW_CHANNEL, onFollow);
+    return () => {
+      ipcRenderer.off(PET_OVERLAY_FOLLOW_CHANNEL, onFollow);
+    };
+  },
+  onLookFailed: (listener) => {
+    const onFailed = (_event: Electron.IpcRendererEvent, reason: string) => listener(reason);
+    ipcRenderer.on(PET_OVERLAY_LOOK_FAILED_CHANNEL, onFailed);
+    return () => {
+      ipcRenderer.off(PET_OVERLAY_LOOK_FAILED_CHANNEL, onFailed);
     };
   },
 } satisfies DesktopPetOverlayBridge);

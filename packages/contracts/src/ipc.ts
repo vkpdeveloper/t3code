@@ -1194,6 +1194,8 @@ export const DesktopPetOverlaySnapshotSchema = Schema.Struct({
       unreadCount: Schema.Number,
       /** Something it owns just went well: a burst of confetti plays once. */
       celebrating: Schema.optional(Schema.Boolean),
+      /** The user has it watching their screen: the desktop looks when their window changes. */
+      watching: Schema.optional(Schema.Boolean),
     }),
   ),
   /** The user's size for the pet, relative to the display's default. */
@@ -1249,7 +1251,34 @@ export type DesktopPetOverlayAction =
   | { readonly kind: "stop-speaking" }
   | { readonly kind: "dismiss-call" }
   | { readonly kind: "brief-seen" }
-  | { readonly kind: "hide" };
+  | { readonly kind: "hide" }
+  /** From the pet: look at the user's window now. */
+  | { readonly kind: "look" }
+  /** From the pet: start or stop watching the user's screen. */
+  | { readonly kind: "watch" }
+  /** From the desktop to the app window: what the pet saw, to send to its bot. */
+  | { readonly kind: "screen"; readonly capture: DesktopPetScreenCapture }
+  /** From the desktop to the app window: the pet was dropped here, in page pixels. */
+  | {
+      readonly kind: "drop";
+      readonly x: number;
+      readonly y: number;
+      /** The app window's content width in desktop pixels, to turn the point into page pixels. */
+      readonly width: number;
+    };
+
+/** A picture of the window the user is in, taken for their desktop pet's bot. */
+export interface DesktopPetScreenCapture {
+  /** `click`: the user asked the pet to look. `change`: the watched window changed. */
+  readonly trigger: "click" | "change";
+  readonly dataUrl: string;
+  readonly mimeType: "image/jpeg";
+  readonly sizeBytes: number;
+  readonly appName: string;
+  readonly windowTitle: string;
+  /** The window's text, read through accessibility where the system allows it. */
+  readonly accessibleText: string | null;
+}
 
 export interface DesktopPetOverlayRect {
   readonly x: number;
@@ -1308,6 +1337,10 @@ export interface DesktopPetOverlayBridge {
   visit: (visiting: boolean) => void;
   /** Feed or Pet from the pet's menu. */
   onCare: (listener: (care: BotPetCare) => void) => () => void;
+  /** While watching, the desktop asks the pet to walk this far toward the user's window. */
+  onFollow: (listener: (dx: number) => void) => () => void;
+  /** The look the user asked for failed, with why (for example, no screen access yet). */
+  onLookFailed: (listener: (reason: string) => void) => () => void;
 }
 
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
