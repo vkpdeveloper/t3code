@@ -77,6 +77,7 @@ const sourceNoun = (source: string) => {
   if (source.startsWith("webhook:")) return "this webhook";
   if (source === "session:all") return "session news";
   if (source === "brief") return "the morning brief";
+  if (source === "glance") return "your screen glances";
   if (source.startsWith("session:")) return "this session";
   return "this bot's requests";
 };

@@ -157,6 +157,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsSubscribeThreadNotes]: "bots",
   [WS_METHODS.botsLinkedList]: "bots",
   [WS_METHODS.botsStopThreadWatcher]: "bots",
+  [WS_METHODS.botSetScreenWatch]: "bots",
+  [WS_METHODS.botScreenGlance]: "bots",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
   [WS_METHODS.scheduledTasksSetEnabled]: "scheduledTasks",

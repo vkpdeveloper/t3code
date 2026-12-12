@@ -40,8 +40,10 @@ import {
   type BotReaction,
   type BotRunNotice,
   type BotRunTrigger,
+  type BotScreenGlanceInput,
   type BotSession,
   type BotSetPausedInput,
+  type BotSetScreenWatchInput,
   type BotStopThreadWatcherInput,
   type BotStopWatchingInput,
   type BotThreadGuest,
@@ -186,6 +188,7 @@ import {
   unattendedRunRefusal,
   watchUnattendedRun,
 } from "./unattendedRun.ts";
+import { nextScreenWatch, screenGlanceStep, screenGlanceWakeText } from "./screenWatch.ts";
 
 const ARTIFACT_LIST_LIMIT = 1_000;
 const ARTIFACT_MAX_DEPTH = 8;
@@ -368,6 +371,13 @@ export class BotService extends Context.Service<
     >;
     readonly update: (input: BotUpdateInput) => Effect.Effect<BotMutationResult, BotError>;
     readonly setPaused: (input: BotSetPausedInput) => Effect.Effect<BotMutationResult, BotError>;
+    /** Starts or stops the bot watching the user's screen; starting again keeps its start. */
+    readonly setScreenWatch: (input: BotSetScreenWatchInput) => Effect.Effect<Bot, BotError>;
+    /**
+     * What the user's screen shows now, from their desktop. Wakes a watching bot to say something
+     * only if it is useful; dropped when it is not watching or glanced just now.
+     */
+    readonly screenGlance: (input: BotScreenGlanceInput) => Effect.Effect<void, BotError>;
     readonly delete: (input: BotDeleteInput) => Effect.Effect<BotDeleteResult, BotError>;
     /**
      * Gives the bot a blank chat: a new thread, so no history, provider session or side context
@@ -982,6 +992,22 @@ const make = Effect.gen(function* () {
       return { bot: yield* withThreadModel(bot) };
     },
   );
+
+  const setScreenWatch: BotService["Service"]["setScreenWatch"] = Effect.fn(
+    "BotService.setScreenWatch",
+  )(function* (input) {
+    const current = yield* requireBot(input.botId);
+    const next = nextScreenWatch(
+      current.screenWatch,
+      input.on,
+      DateTime.formatIso(yield* DateTime.now),
+    );
+    const bot =
+      next?.since === current.screenWatch?.since
+        ? current
+        : yield* store.setScreenWatch(current.id, next?.since ?? null);
+    return yield* withThreadModel(bot);
+  });
 
   const remove: BotService["Service"]["delete"] = Effect.fn("BotService.delete")(function* (input) {
     const bot = yield* requireBot(input.botId);
@@ -2128,6 +2154,7 @@ const make = Effect.gen(function* () {
       readonly sessionStartedAtMs?: number;
       readonly source: string;
       readonly trigger?: BotRunTrigger;
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
     },
   ) {
     const id = yield* random.uuidV4().pipe(Effect.orDie);
@@ -2139,7 +2166,7 @@ const make = Effect.gen(function* () {
         threadId: bot.threadId,
         messageId: MessageId.make(`${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}${id}`),
         text: engagement === "" ? text : `${text}\n\n${engagement}`,
-        attachments: [],
+        attachments: options.attachments ?? [],
         mode: "queue",
         ...unattendedRunContext(bot),
         ...(bot.routineModelSelection === null
@@ -2181,6 +2208,34 @@ const make = Effect.gen(function* () {
           }),
     }).pipe(Effect.forkIn(serviceScope));
   });
+
+  // When each bot last took a glance, to drop the ones that come too soon after it.
+  const lastGlanceAtMs = new Map<BotId, number>();
+
+  const screenGlance: BotService["Service"]["screenGlance"] = Effect.fn("BotService.screenGlance")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const step = screenGlanceStep({ bot, lastGlanceAtMs: lastGlanceAtMs.get(bot.id), nowMs });
+      if (step !== "wake") return;
+      lastGlanceAtMs.set(bot.id, nowMs);
+      const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+      if (refusal !== null) {
+        yield* store.startActivity({
+          botId: bot.id,
+          trigger: "glance",
+          runId: null,
+          skipped: refusal,
+        });
+        return;
+      }
+      yield* sendWake(bot, screenGlanceWakeText(input), {
+        trigger: "glance",
+        source: "glance",
+        attachments: input.attachments,
+      });
+    },
+  );
 
   const skipWake = (bot: Bot, refusal: string) =>
     store.startActivity({ botId: bot.id, trigger: "session", runId: null, skipped: refusal });
@@ -3517,6 +3572,8 @@ const make = Effect.gen(function* () {
     create,
     update,
     setPaused,
+    setScreenWatch,
+    screenGlance,
     delete: remove,
     clearChat,
     listMemory,

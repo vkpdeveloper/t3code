@@ -15,8 +15,10 @@ import {
   ScheduledTaskId,
   ThreadId,
   TrimmedNonEmptyString,
+  TrimmedString,
 } from "./baseSchemas.ts";
 import { BotPetId, BotPetStateId } from "./botPets.ts";
+import { ChatAttachment } from "./chatAttachment.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
 export const BOT_NAME_MAX_LENGTH = 48;
@@ -56,6 +58,8 @@ export const BotRunTrigger = Schema.Literals([
   "brief",
   /** The user tagged it in a session; its answer shows there, so its chat leaves the run out. */
   "tag",
+  /** It looked at the user's screen while watching it. */
+  "glance",
 ]);
 export type BotRunTrigger = typeof BotRunTrigger.Type;
 
@@ -226,6 +230,8 @@ export const Bot = Schema.Struct({
    * and the pet's speech. Absent until it replies after the server starts.
    */
   lastReply: Schema.optional(Schema.Struct({ text: Schema.String, at: IsoDateTime })),
+  /** Present while the user has it watching their screen, from its desktop pet. */
+  screenWatch: Schema.optional(Schema.Struct({ since: IsoDateTime })),
 });
 export type Bot = typeof Bot.Type;
 
@@ -452,6 +458,35 @@ export const BotSetPausedInput = Schema.Struct({
   paused: Schema.Boolean,
 });
 export type BotSetPausedInput = typeof BotSetPausedInput.Type;
+
+export const BotSetScreenWatchInput = Schema.Struct({
+  botId: BotId,
+  on: Schema.Boolean,
+});
+export type BotSetScreenWatchInput = typeof BotSetScreenWatchInput.Type;
+
+export const BOT_SCREEN_GLANCE_APP_NAME_MAX_LENGTH = 200;
+export const BOT_SCREEN_GLANCE_WINDOW_TITLE_MAX_LENGTH = 300;
+export const BOT_SCREEN_GLANCE_WINDOW_TEXT_MAX_LENGTH = 6_000;
+
+/** What the user's screen shows now, sent by their desktop while a bot watches it. */
+export const BotScreenGlanceInput = Schema.Struct({
+  botId: BotId,
+  /** A picture of the window, persisted into the bot's thread first. */
+  attachments: Schema.Array(ChatAttachment).check(Schema.isMaxLength(1)),
+  appName: Schema.optional(
+    TrimmedString.check(Schema.isMaxLength(BOT_SCREEN_GLANCE_APP_NAME_MAX_LENGTH)),
+  ),
+  windowTitle: Schema.optional(
+    TrimmedString.check(Schema.isMaxLength(BOT_SCREEN_GLANCE_WINDOW_TITLE_MAX_LENGTH)),
+  ),
+  /** The window's text, read through accessibility. */
+  windowText: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(BOT_SCREEN_GLANCE_WINDOW_TEXT_MAX_LENGTH)),
+  ),
+  trigger: Schema.Literal("change"),
+});
+export type BotScreenGlanceInput = typeof BotScreenGlanceInput.Type;
 
 export const BotMutationResult = Schema.Struct({ bot: Bot });
 export type BotMutationResult = typeof BotMutationResult.Type;

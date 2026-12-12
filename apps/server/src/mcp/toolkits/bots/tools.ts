@@ -376,6 +376,17 @@ const BotReactTool = Tool.make("bot_react", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
+const BotWatchScreenTool = Tool.make("bot_watch_screen", {
+  ...common,
+  description:
+    "Turn watching the user's screen on or off. It only works while the user has your pet out on their desktop. Use it when the user asks you to watch them or to stop.",
+  parameters: Schema.Struct({ on: Schema.Boolean }),
+  success: Schema.Struct({ watching: Schema.Boolean }),
+})
+  .annotate(Tool.Title, "Watch the screen")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
 const BotReactMessageTool = Tool.make("bot_react_message", {
   ...common,
   description:
@@ -497,6 +508,7 @@ export const BotToolkit = Toolkit.make(
   BotGiveSecretTool,
   BotReactTool,
   BotReactMessageTool,
+  BotWatchScreenTool,
   BotAskOkTool,
   BotPetLearnMotionTool,
   BotPetCancelMotionTool,
