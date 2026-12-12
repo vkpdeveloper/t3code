@@ -12,6 +12,11 @@ Don't style a raw `<button>`, `<input>`, `<select>`, or `<textarea>` to look lik
 primitive provides. Raw elements are right when the element isn't that control: semantic rows, tabs,
 resize handles, swatches, editor surfaces, anything whose behavior or geometry differs by design.
 
+Icons come from [`lib/icons`](../../apps/web/src/lib/icons.tsx), which gives each Hugeicons glyph
+a local name; lint rejects an icon package imported anywhere else, so one surface never mixes two
+icon styles. Add a missing icon there. `lucide-react` remains only to resolve project icons that
+users saved by name.
+
 ## Styles
 
 Style with Tailwind classes in the component that renders the element.
@@ -23,6 +28,12 @@ Style with Tailwind classes in the component that renders the element.
 - No `style={{ ... }}` or inline `<style>` for static values a class covers. Values computed at
   runtime are fine.
 - Theme-only rules use `@variant dark` and `@variant light`, not `.dark` selectors.
+- Nothing repaints continuously. `animate-spin`, `animate-pulse` and the status loops are set to
+  `none` in the theme, so a new loop has to be argued for; arrivals use the one-shot
+  `animate-pop-in`, `animate-rise-in` and `animate-fade-in`.
+- Sizes come from one scale: `text-2xs` (11px) labels, `text-xs` secondary, `text-13` rows and cards,
+  `text-15` page titles. Cards use `panel-surface`, section labels `section-label`, and edges
+  `border-hairline`.
 
 ## Composition
 
