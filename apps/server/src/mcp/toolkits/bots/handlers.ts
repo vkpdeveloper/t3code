@@ -428,6 +428,15 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           };
     }),
   ),
+  bot_watch_screen: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      const updated = yield* bots
+        .setScreenWatch({ botId: bot.id, on: input.on })
+        .pipe(Effect.mapError(botFailure));
+      return { watching: updated.screenWatch !== undefined };
+    }),
+  ),
   bot_react_message: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;

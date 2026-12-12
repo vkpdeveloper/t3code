@@ -39,6 +39,11 @@ export type ToastProps = {
   readonly tone?: "default" | "success" | "warning" | "danger";
   readonly busy?: boolean;
   readonly action?: { readonly label: string; readonly onPress: () => void };
+  /** Replaces the status symbol, such as with a bot's pet. */
+  readonly leading?: ReactNode;
+  readonly descriptionLines?: number;
+  /** Always shown under the message, such as a reply field. */
+  readonly footer?: ReactNode;
   /** Details a chevron beside the message reveals below it while `expanded`. */
   readonly children?: ReactNode;
   readonly expanded?: boolean;
@@ -107,7 +112,9 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
             Platform.OS === "ios" && props.onExpandedChange && "pl-3",
           )}
         >
-          {props.busy ? (
+          {props.leading ? (
+            props.leading
+          ) : props.busy ? (
             <AppActivityIndicator />
           ) : (
             <SymbolView
@@ -136,7 +143,11 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
               {message}
             </AppText>
             {props.description && !props.singleLine ? (
-              <AppText textRole="label" className="text-foreground-muted">
+              <AppText
+                textRole="label"
+                className="text-foreground-muted"
+                numberOfLines={props.descriptionLines}
+              >
                 {props.description}
               </AppText>
             ) : null}
@@ -157,6 +168,9 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
           ) : null}
         </View>
         {action && !inlineAction ? <View className="mt-2 self-end">{action}</View> : null}
+        {props.footer ? (
+          <View className={Platform.OS === "ios" ? "px-3 pt-2 pb-1" : "pt-3"}>{props.footer}</View>
+        ) : null}
       </View>
       {props.children ? (
         <ToastExpansion expanded={props.expanded === true}>{props.children}</ToastExpansion>

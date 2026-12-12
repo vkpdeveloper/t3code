@@ -1,8 +1,10 @@
 import { botUnreadCount } from "@t3tools/client-runtime/bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
-  BOT_PET_BASE_STATES,
+  type Bot,
   BotPetId,
+  BUILT_IN_BOT_PET_SHEET_STATES,
   CommandId,
   EnvironmentId,
   isBuiltInBotPetId,
@@ -49,11 +51,16 @@ interface AndroidBot {
   readonly unread: number;
 }
 
-/** Where a bot's still frame comes from: a sheet bundled with the app, or one its server keeps. */
-interface AndroidBotPet {
-  /** Names one revision of the pet, so a still is cropped once. */
+interface AndroidBotStill {
+  /** Names one pose of one revision of the pet, so a still is cropped once. */
   readonly key: string;
   readonly cell: { readonly column: number; readonly row: number };
+}
+
+/** Where a bot's still frames come from: a sheet bundled with the app, or one its server keeps. */
+interface AndroidBotPet {
+  /** Its current pose first, then idle, which shows while the pose's still is not saved yet. */
+  readonly stills: ReadonlyArray<AndroidBotStill>;
   readonly sheet:
     | { readonly kind: "bundled"; readonly source: number }
     | { readonly kind: "server"; readonly environmentId: EnvironmentId; readonly petId: BotPetId };
@@ -65,10 +72,32 @@ interface AndroidBotRow {
   readonly pet: AndroidBotPet | null;
 }
 
-const idleCell = (states: ReadonlyArray<string>) => {
-  const idle = locateBotPetState({ states }, undefined, "idle");
-  return { column: idle?.column ?? 0, row: idle?.row ?? 0 };
+type AndroidBotPose = "idle" | "needs-you" | "calling";
+
+/** The still a bot's notification shows: it waits on the user, calls another bot, or rests. */
+const botPose = (bot: Bot, status: string | null): AndroidBotPose => {
+  if (
+    (bot.pendingOks ?? 0) > 0 ||
+    status === "approval" ||
+    status === "input" ||
+    status === "request"
+  ) {
+    return "needs-you";
+  }
+  return bot.calling?.phase === "calling" ? "calling" : "idle";
 };
+
+// Idle keeps the bare revision key, so stills saved before poses existed still count.
+const poseStills = (revision: string, states: ReadonlyArray<string>, pose: AndroidBotPose) =>
+  [...new Set([pose, "idle"])].map((state): AndroidBotStill => {
+    const cell =
+      locateBotPetState({ states }, undefined, state) ??
+      locateBotPetState({ states }, undefined, "idle");
+    return {
+      key: state === "idle" ? revision : `${revision}:${state}`,
+      cell: { column: cell?.column ?? 0, row: cell?.row ?? 0 },
+    };
+  });
 
 const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
   get(environmentBots.environmentBotsAtom).map(({ environmentId, bot }): AndroidBotRow => {
@@ -83,13 +112,17 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
             lastVisitedAt: shell.lastVisitedAt,
             latestRun: shell.latestRun,
           });
+    const pose = botPose(bot, shell === null ? null : resolveThreadListRowStatus(shell));
     let pet: AndroidBotPet | null = null;
     const petId: string = bot.pet;
     if (isBuiltInBotPetId(petId)) {
       const source = BUILT_IN_SHEETS[petId];
       pet = {
-        key: `built-in:${petId}:${Asset.fromModule(source).hash ?? ""}`,
-        cell: idleCell(BOT_PET_BASE_STATES),
+        stills: poseStills(
+          `built-in:${petId}:${Asset.fromModule(source).hash ?? ""}`,
+          BUILT_IN_BOT_PET_SHEET_STATES,
+          pose,
+        ),
         sheet: { kind: "bundled", source },
       };
     } else {
@@ -101,8 +134,11 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
       const custom = list?.custom.find((candidate) => candidate.id === bot.pet);
       if (custom !== undefined) {
         pet = {
-          key: `custom:${environmentId}:${custom.id}:${custom.updatedAt}`,
-          cell: idleCell(custom.states),
+          stills: poseStills(
+            `custom:${environmentId}:${custom.id}:${custom.updatedAt}`,
+            custom.states,
+            pose,
+          ),
           sheet: { kind: "server", environmentId, petId: custom.id },
         };
       }
@@ -133,24 +169,29 @@ const botCopy = () => ({
   create: m(msg("Create a bot")),
 });
 
-/** Saves the pet's still frame natively; a server sheet is downloaded for the crop and dropped. */
-async function cacheStill(pet: AndroidBotPet): Promise<boolean> {
+/** Saves the pet's stills natively; a server sheet is downloaded once for the crops, then dropped. */
+async function cacheStills(
+  pet: AndroidBotPet,
+  stills: ReadonlyArray<AndroidBotStill>,
+): Promise<void> {
+  const crop = async (sheetUri: string) => {
+    for (const still of stills) await cacheAndroidBotPetStill(still.key, sheetUri, still.cell);
+  };
   if (pet.sheet.kind === "bundled") {
     const asset = await Asset.fromModule(pet.sheet.source).downloadAsync();
-    return (
-      asset.localUri !== null && (await cacheAndroidBotPetStill(pet.key, asset.localUri, pet.cell))
-    );
+    if (asset.localUri !== null) await crop(asset.localUri);
+    return;
   }
   const url = await refreshAssetUrl(pet.sheet.environmentId, {
     _tag: "bot-pet-sheet",
     petId: pet.sheet.petId,
   });
-  if (url === null) return false;
+  if (url === null) return;
   const { File, Paths } = await import("expo-file-system");
   const file = new File(Paths.cache, `t3-bot-pet-sheet-${Date.now()}.png`);
   try {
     await File.downloadFileAsync(url, file);
-    return await cacheAndroidBotPetStill(pet.key, file.uri, pet.cell);
+    await crop(file.uri);
   } finally {
     if (file.exists) file.delete();
   }
@@ -161,27 +202,45 @@ let publishedJson: string | null = null;
 // Tried once per launch, so an unreachable server is not asked on every list change.
 const triedStills = new Set<string>();
 
-const syncNative = coalescedRun(async () => {
-  const current = rows;
+// A pose whose still is not saved yet shows idle until it is.
+const shownStill = (pet: AndroidBotPet) =>
+  pet.stills.find((still) => hasAndroidBotPetStill(still.key)) ?? pet.stills[0];
+
+async function publish(current: ReadonlyArray<AndroidBotRow>): Promise<void> {
   const published = {
-    bots: current.map(({ bot, pet }) => (pet === null ? bot : { ...bot, petKey: pet.key })),
+    bots: current.map(({ bot, pet }) => {
+      const still = pet === null ? undefined : shownStill(pet);
+      return still === undefined ? bot : { ...bot, petKey: still.key };
+    }),
     copy: botCopy(),
   };
   const json = JSON.stringify(published);
-  if (json !== publishedJson) {
-    try {
-      await publishAndroidBots(published);
-      publishedJson = json;
-    } catch (error) {
-      console.warn("[bots] could not hand the bot list to Android", error);
-    }
+  if (json === publishedJson) return;
+  try {
+    await publishAndroidBots(published);
+    publishedJson = json;
+  } catch (error) {
+    console.warn("[bots] could not hand the bot list to Android", error);
   }
-  // Native code redraws the widget as each still is saved.
+}
+
+// Notifications take the pet still native code has when they post; a pose changes only with the
+// list, never by reposting, since Android rate-limits notification updates.
+const syncNative = coalescedRun(async () => {
+  const current = rows;
+  await publish(current);
+  let cached = false;
   for (const { pet } of current) {
-    if (pet === null || triedStills.has(pet.key) || hasAndroidBotPetStill(pet.key)) continue;
-    triedStills.add(pet.key);
-    await cacheStill(pet).catch(() => false);
+    if (pet === null) continue;
+    const missing = pet.stills.filter(
+      (still) => !triedStills.has(still.key) && !hasAndroidBotPetStill(still.key),
+    );
+    if (missing.length === 0) continue;
+    for (const still of missing) triedStills.add(still.key);
+    await cacheStills(pet, missing).catch(() => undefined);
+    cached = true;
   }
+  if (cached) await publish(current);
 });
 
 /** Republishes the copy native code shows, after the app language changes. */

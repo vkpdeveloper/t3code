@@ -3318,6 +3318,8 @@ export const layerWsRpc = (
         [WS_METHODS.botsSubscribeThreadNotes]: (input) => bots.subscribeThreadNotes(input),
         [WS_METHODS.botsLinkedList]: () => remoteBots.linkedBots(),
         [WS_METHODS.botsStopThreadWatcher]: (input) => bots.stopThreadWatcher(input),
+        [WS_METHODS.botSetScreenWatch]: (input) => bots.setScreenWatch(input),
+        [WS_METHODS.botScreenGlance]: (input) => bots.screenGlance(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

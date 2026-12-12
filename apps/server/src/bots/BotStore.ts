@@ -73,6 +73,7 @@ interface BotRow {
   readonly voice_json: string | null;
   readonly morning_brief_json: string | null;
   readonly morning_brief_last_at: string | null;
+  readonly screen_watch_since: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -319,6 +320,8 @@ export class BotStore extends Context.Service<
     readonly remove: (botId: BotId) => Effect.Effect<void, BotError>;
     /** Points the bot at a new thread, keeping the one it replaces as `formerThreadId`. */
     readonly moveThread: (botId: BotId, threadId: ThreadId) => Effect.Effect<Bot, BotError>;
+    /** Since when the user has the bot watching their screen; null stops it. */
+    readonly setScreenWatch: (botId: BotId, since: string | null) => Effect.Effect<Bot, BotError>;
     /** Fires after any bot or activity change; subscribers re-read. */
     readonly changes: Stream.Stream<void>;
     readonly listMemory: (botId: BotId) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
@@ -557,6 +560,9 @@ const make = Effect.gen(function* () {
     yield* sql`ALTER TABLE bots ADD COLUMN morning_brief_json TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bots ADD COLUMN morning_brief_last_at TEXT`.pipe(Effect.orDie);
   }
+  if (!botColumns.some((column) => column.name === "screen_watch_since")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN screen_watch_since TEXT`.pipe(Effect.orDie);
+  }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
       bot_id TEXT NOT NULL,
@@ -753,6 +759,9 @@ const make = Effect.gen(function* () {
       watchAll: row.watch_all,
       voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
       morningBrief: readMorningBrief(row.morning_brief_json),
+      ...(row.screen_watch_since === null
+        ? {}
+        : { screenWatch: { since: row.screen_watch_since } }),
       ...(row.former_thread_id === null ? {} : { formerThreadId: row.former_thread_id }),
       ...(thanks === 0 ? {} : { thanks }),
       createdAt: row.created_at,
@@ -895,6 +904,16 @@ const make = Effect.gen(function* () {
       return yield* requireBot(botId);
     },
   );
+
+  const setScreenWatch: BotStore["Service"]["setScreenWatch"] = Effect.fn(
+    "BotStore.setScreenWatch",
+  )(function* (botId, since) {
+    yield* sql`UPDATE bots SET screen_watch_since = ${since} WHERE bot_id = ${botId}`.pipe(
+      Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)),
+    );
+    yield* notify;
+    return yield* requireBot(botId);
+  });
 
   const moveThread: BotStore["Service"]["moveThread"] = Effect.fn("BotStore.moveThread")(
     function* (botId, threadId) {
@@ -1659,6 +1678,7 @@ const make = Effect.gen(function* () {
     findByThreadId,
     insert,
     update,
+    setScreenWatch,
     remove,
     moveThread,
     changes: Stream.fromPubSub(changesPubSub),

@@ -73,6 +73,10 @@ function normalizeThreadDeepLink(value: string): string | null {
   }
 }
 
+/** A thread's deep link, as notifications carry it and `threadDeepLinkOnScreen` reports it. */
+export const threadDeepLink = (environmentId: string, threadId: string) =>
+  `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
+
 export function threadDeepLinkOnScreen(pathname: string): string | null {
   const match = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
   if (!match?.[1] || !match[2]) {

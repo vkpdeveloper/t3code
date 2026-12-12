@@ -895,8 +895,24 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
-    window.on("close", () => {
+    window.on("close", (event) => {
       runFork(flushBoundsPersist);
+      // The pet's bot state and voice run in this window, so with the pet out closing only hides it.
+      const keepForPet = Effect.runSyncWith(context)(
+        Effect.zipWith(
+          Ref.get(desktopState.petOut),
+          Ref.get(desktopState.quitting),
+          (petOut, quitting) => petOut && !quitting,
+        ),
+      );
+      if (!keepForPet) return;
+      event.preventDefault();
+      // Hidden, the renderer's timers would slow to a crawl and the pet would lag.
+      window.webContents.setBackgroundThrottling(false);
+      window.hide();
+    });
+    window.on("show", () => {
+      if (!window.isDestroyed()) window.webContents.setBackgroundThrottling(true);
     });
 
     if (environment.platform === "darwin") {

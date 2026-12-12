@@ -129,6 +129,18 @@ it.layer(layer)("BotStore memory", (it) => {
     }),
   );
 
+  it.effect("a screen watch is saved with the bot until it is turned off", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-screen");
+      const since = "2026-12-12T09:00:00.000Z";
+      yield* store.setScreenWatch(bot.id, since);
+      expect((yield* store.get(bot.id))?.screenWatch).toEqual({ since });
+      yield* store.setScreenWatch(bot.id, null);
+      expect((yield* store.get(bot.id))?.screenWatch).toBeUndefined();
+    }),
+  );
+
   it.effect("records the user's answers on a source's updates only", () =>
     Effect.gen(function* () {
       const store = yield* BotStore.BotStore;

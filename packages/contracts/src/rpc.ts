@@ -527,10 +527,13 @@ import {
   BotTagResult,
   BotThreadNotesInput,
   BotThreadNotesResult,
+  Bot,
   BotMutationResult,
   BotReactToMessageInput,
   BotReaction,
+  BotScreenGlanceInput,
   BotSetPausedInput,
+  BotSetScreenWatchInput,
   BotStartMakerInput,
   BotStartMakerResult,
   BotStopWatchingInput,
@@ -787,6 +790,8 @@ export const WS_METHODS = {
   botsSubscribeThreadNotes: "bots.subscribeThreadNotes",
   botsLinkedList: "bots.linkedList",
   botsStopThreadWatcher: "bots.stopThreadWatcher",
+  botSetScreenWatch: "bots.setScreenWatch",
+  botScreenGlance: "bots.screenGlance",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2898,6 +2903,16 @@ const WsBotsStopThreadWatcherRpc = Rpc.make(WS_METHODS.botsStopThreadWatcher, {
   success: BotThreadNotesResult,
   error: botError,
 });
+const WsBotSetScreenWatchRpc = Rpc.make(WS_METHODS.botSetScreenWatch, {
+  payload: BotSetScreenWatchInput,
+  success: Bot,
+  error: botError,
+});
+const WsBotScreenGlanceRpc = Rpc.make(WS_METHODS.botScreenGlance, {
+  payload: BotScreenGlanceInput,
+  success: Schema.Void,
+  error: botError,
+});
 
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
@@ -3083,6 +3098,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSubscribeThreadNotesRpc,
   WsBotsLinkedListRpc,
   WsBotsStopThreadWatcherRpc,
+  WsBotSetScreenWatchRpc,
+  WsBotScreenGlanceRpc,
   WsBotsAnswerOkRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,

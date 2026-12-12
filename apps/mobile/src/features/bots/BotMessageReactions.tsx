@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { Sheet } from "../../components/ui/Sheet";
 import { useHardwareBack } from "../../lib/backHandler";
@@ -61,8 +62,8 @@ function useReactionLabel(entry: EnvironmentBot) {
 
 /**
  * Reactions on the user's own message in a bot's chat: just the emoji, on the bubble's bottom
- * corner, with who reacted in its label. Place it inside the bubble. Renders nothing in any other
- * thread.
+ * corner, with who reacted in its label and a long press. Place it inside the bubble. Renders
+ * nothing in any other thread.
  */
 export function BotMessageTapback(props: {
   readonly environmentId: EnvironmentId;
@@ -80,18 +81,37 @@ function BotMessageTapbackFor(props: {
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
 }) {
+  const gt = useGT();
   const label = useReactionLabel(props.entry);
-  const pills = useAtomValue(reactionAtoms.messageReactionsAtom(props));
+  const { pills, canReact, pick } = useReactToBotMessage(props.entry, props);
+  const [whoOpen, setWhoOpen] = useState(false);
   if (pills.length === 0) return null;
   return (
-    <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label(pills)}
-      className={cn(BADGE, "absolute -bottom-3.5 -left-2")}
-    >
-      <BadgeEmoji pills={pills} />
-    </View>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label(pills)}
+        accessibilityHint={gt`Long press to see who reacted`}
+        delayLongPress={350}
+        hitSlop={6}
+        onLongPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          setWhoOpen(true);
+        }}
+        className={cn(BADGE, "absolute -bottom-3.5 -left-2")}
+      >
+        <BadgeEmoji pills={pills} />
+      </Pressable>
+      {whoOpen ? (
+        <WhoReactedSheet
+          entry={props.entry}
+          pills={pills}
+          canRemove={canReact}
+          onRemove={(emoji) => void pick(emoji)}
+          onClose={() => setWhoOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -128,6 +148,52 @@ function useReactToBotMessage(entry: EnvironmentBot, target: BotMessageReactionT
     alertBotFailure(gt`Could not react`, result, m);
   };
   return { pills, canReact, pick };
+}
+
+/** Each emoji on a message with who left it; the user's own come off from here. */
+function WhoReactedSheet(props: {
+  readonly entry: EnvironmentBot;
+  readonly pills: ReadonlyArray<BotMessageReactionPill>;
+  readonly canRemove: boolean;
+  readonly onRemove: (emoji: string) => void;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const who = useReactionAuthor(props.entry);
+  return (
+    <Sheet title={gt`Reactions`} onClose={props.onClose}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="gap-1 px-4 pt-2"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      >
+        {props.pills.map((pill) => (
+          <View key={pill.emoji} className="min-h-14 flex-row items-center gap-3">
+            <Text className="text-2xl" accessibilityElementsHidden importantForAccessibility="no">
+              {pill.emoji}
+            </Text>
+            <Text
+              className="min-w-0 flex-1"
+              numberOfLines={1}
+              accessibilityLabel={gt`${{ name: who(pill) }} reacted ${{ emoji: pill.emoji }}`}
+            >
+              {who(pill)}
+            </Text>
+            {props.canRemove && pill.byUser ? (
+              <Button
+                label={gt({ context: "verb, takes back the user's own reaction" })`Remove`}
+                accessibilityLabel={gt`Remove your ${{ emoji: pill.emoji }} reaction`}
+                tone="secondary"
+                size="compact"
+                onPress={() => props.onRemove(pill.emoji)}
+              />
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+    </Sheet>
+  );
 }
 
 /** Every emoji the picker offers, in a grid. */
@@ -214,6 +280,7 @@ function BotReplyReactableFor(props: {
   const [bubble, setBubble] = useState<ViewInstance | null>(null);
   const [anchor, setAnchor] = useState<LayoutRectangle | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [whoOpen, setWhoOpen] = useState(false);
   const chosen = new Set(pills.filter((pill) => pill.byUser).map((pill) => pill.emoji));
   const open = () => {
     bubble?.measureInWindow((x, y, width, height) => {
@@ -240,10 +307,18 @@ function BotReplyReactableFor(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={label(pills)}
-          accessibilityHint={canReact ? gt`Opens reactions` : undefined}
-          disabled={!canReact}
+          accessibilityHint={
+            canReact
+              ? gt`Opens reactions. Long press to see who reacted`
+              : gt`Long press to see who reacted`
+          }
           hitSlop={6}
-          onPress={open}
+          delayLongPress={350}
+          onPress={canReact ? open : undefined}
+          onLongPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setWhoOpen(true);
+          }}
           // Overlaps the bubble's bottom edge, and still takes room so the next row clears it.
           className={cn(BADGE, "-mt-2.5 ml-3 self-start active:opacity-70")}
         >
@@ -277,6 +352,15 @@ function BotReplyReactableFor(props: {
             void pick(emoji);
           }}
           onClose={() => setMoreOpen(false)}
+        />
+      ) : null}
+      {whoOpen && pills.length > 0 ? (
+        <WhoReactedSheet
+          entry={props.entry}
+          pills={pills}
+          canRemove={canReact}
+          onRemove={(emoji) => void pick(emoji)}
+          onClose={() => setWhoOpen(false)}
         />
       ) : null}
     </>

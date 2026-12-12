@@ -187,6 +187,23 @@ function captureFailure(cause: unknown, captureId?: string): DesktopSnapShotErro
   return new DesktopSnapShotError({ operation, captureId, cause });
 }
 
+export interface DesktopSnapShotPeekOptions {
+  /** The image fits in this; a small size makes a cheap check for whether the window changed. */
+  readonly maxSize: Electron.Size;
+  /** Reads the window's text through accessibility too, which takes longer. */
+  readonly withText: boolean;
+}
+
+export interface DesktopSnapShotPeek {
+  readonly png: Buffer;
+  readonly appName: string;
+  readonly windowTitle: string;
+  readonly accessibleText: string | undefined;
+  /** Changes when the user moves to another window. */
+  readonly windowKey: string;
+  readonly bounds: Electron.Rectangle;
+}
+
 export class DesktopSnapShot extends Context.Service<
   DesktopSnapShot,
   {
@@ -209,6 +226,10 @@ export class DesktopSnapShot extends Context.Service<
     ) => Effect.Effect<DesktopSnapShotShortcutAvailability>;
     readonly setShortcutSuppressed: (suppressed: boolean) => Effect.Effect<void>;
     readonly capture: Effect.Effect<void, DesktopSnapShotError>;
+    /** A quiet look at the user's current window for the desktop pet; see `peek` in `make`. */
+    readonly peek: (
+      options: DesktopSnapShotPeekOptions,
+    ) => Effect.Effect<DesktopSnapShotPeek | null, DesktopSnapShotError>;
     readonly listPending: Effect.Effect<
       ReadonlyArray<DesktopPendingSnapShot>,
       DesktopSnapShotError
@@ -1024,6 +1045,48 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((cause) => captureFailure(cause, id)));
   });
 
+  /**
+   * A quiet look at the window the user is in, for the desktop pet: no flash, no animation, no
+   * pending snapshot. Null where a window cannot be captured quietly (Linux asks every time), when
+   * no window is active, or when it is one of T3 Code's own.
+   */
+  const peek = Effect.fn("desktop.snapShot.peek")(function* (options: DesktopSnapShotPeekOptions) {
+    const platform = environment.platform;
+    if (platform !== "darwin" && platform !== "win32") return null;
+    const id = yield* random.uuidV4().pipe(Effect.mapError((cause) => captureFailure(cause)));
+    const imageTempPath = path.join(captureDirectory, `peek-${id}.png`);
+    yield* fileSystem
+      .makeDirectory(captureDirectory, { recursive: true })
+      .pipe(Effect.mapError((cause) => captureFailure(cause, id)));
+    return yield* Effect.tryPromise({
+      try: async (): Promise<DesktopSnapShotPeek | null> => {
+        const active = await activeWindow(platform);
+        if (active === undefined || active.owner.processId === process.pid) return null;
+        const { source, png } =
+          platform === "darwin"
+            ? await captureMacWindowSnapshot(active, imageTempPath, options.maxSize)
+            : await captureRegionWindowSnapshot(regionSnapShotPool, active, options.maxSize);
+        const context = options.withText
+          ? await accessibilityProcessPool.read({
+              active,
+              platform,
+              sourceTitle: source.name,
+              imageSize: snapShotImageSize(png, active.bounds),
+            }).result
+          : undefined;
+        return {
+          png,
+          appName: snapShotAppName(active, undefined, source.name),
+          windowTitle: active.title.trim(),
+          accessibleText: context?.accessibleText,
+          windowKey: `${active.id}:${active.title}`,
+          bounds: active.bounds,
+        };
+      },
+      catch: (cause) => captureFailure(cause, id),
+    }).pipe(Effect.ensuring(fileSystem.remove(imageTempPath, { force: true }).pipe(Effect.ignore)));
+  });
+
   const capture = Effect.gen(function* () {
     const settings = yield* Ref.get(settingsRef);
     if (!settings.snapShotEnabled) {
@@ -1731,6 +1794,7 @@ export const make = Effect.gen(function* () {
     checkShortcut,
     setShortcutSuppressed,
     capture: startupReady.whenOpen(capture),
+    peek,
     listPending: fileSystem.readDirectory(captureDirectory).pipe(
       Effect.catchTags({
         PlatformError: (cause) =>

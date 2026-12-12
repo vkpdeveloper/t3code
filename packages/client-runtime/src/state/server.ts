@@ -2664,6 +2664,19 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:stop-thread-watcher",
       tag: WS_METHODS.botsStopThreadWatcher,
     }),
+    setBotScreenWatch: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:set-screen-watch",
+      tag: WS_METHODS.botSetScreenWatch,
+    }),
+    sendBotScreenGlance: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:screen-glance",
+      tag: WS_METHODS.botScreenGlance,
+    }),
+    // Stores images in a thread ahead of a message that refers to them, such as a screen glance.
+    persistChatAttachments: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:assets:persist-chat-attachments",
+      tag: WS_METHODS.assetsPersistChatAttachments,
+    }),
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",
       tag: WS_METHODS.botsMemoryDelete,

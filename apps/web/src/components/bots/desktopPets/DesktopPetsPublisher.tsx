@@ -3,16 +3,19 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type BotCalling,
   DEFAULT_RUNTIME_MODE,
   type DesktopPetBubble,
   type DesktopPetOverlayAction,
   type DesktopPetOverlaySnapshot,
+  type DesktopPetScreenCapture,
   type DesktopPetVisual,
+  type ScopedThreadRef,
+  type UploadChatAttachment,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { msg, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -28,6 +31,8 @@ import {
   useEnvironmentBots,
 } from "../../../state/bots";
 import { readThreadShell, useQuietThreadShell } from "../../../state/entities";
+import { serverEnvironment } from "../../../state/server";
+import { useAtomCommand } from "../../../state/use-atom-command";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../../state/environments";
 import { threadEnvironment } from "../../../state/threads";
 import { useOrchestrationCommand } from "../../../state/use-orchestration-command";
@@ -139,6 +144,22 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
+  const watchThread = useAtomCommand(serverEnvironment.watchBotThread, { reportFailure: false });
+  // The open thread, for a pet dropped on the chat rather than on a row in the sidebar.
+  const openParams = useParams({ strict: false });
+  const [handedOver, setHandedOver] = useState<{
+    readonly id: string;
+    readonly text: string;
+  } | null>(null);
+  const setScreenWatch = useAtomCommand(serverEnvironment.setBotScreenWatch, {
+    reportFailure: false,
+  });
+  const persistAttachments = useAtomCommand(serverEnvironment.persistChatAttachments, {
+    reportFailure: false,
+  });
+  const sendGlance = useAtomCommand(serverEnvironment.sendBotScreenGlance, {
+    reportFailure: false,
+  });
   const [summaries, setSummaries] = useState<ReadonlyMap<string, BotSummary>>(new Map());
   const [sending, setSending] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -200,10 +221,10 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       }),
     });
 
-  const send = async (text: string) => {
+  const send = async (text: string, attachments: ReadonlyArray<UploadChatAttachment> = []) => {
     const message = text.trim();
     if (message === "") {
-      setVoiceError(m(msg("I didn't catch that. Click me and try again.")));
+      setVoiceError(m(msg("I didn't catch that. Hold me and try again.")));
       return;
     }
     const shell = readThreadShell(scopeThreadRef(master.environmentId, master.bot.threadId));
@@ -223,7 +244,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
           messageId: newMessageId(),
           role: "user",
           text: message,
-          attachments: [],
+          attachments: [...attachments],
           context: { version: 1, records: [], source: "desktop-pet" },
         },
         runtimeMode: shell?.runtimeMode ?? DEFAULT_RUNTIME_MODE,
@@ -238,6 +259,90 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
           m(msg("Could not send your message.")),
       );
     }
+  };
+
+  const watching = master.bot.screenWatch !== undefined;
+  // What the pet saw. A look the user asked for goes into the chat like a screenshot they sent,
+  // so the bot answers there and the pet says it; a look while watching is a quiet glance.
+  const showScreen = async (capture: DesktopPetScreenCapture) => {
+    const image: UploadChatAttachment = {
+      type: "image",
+      name: "screen.jpg",
+      mimeType: capture.mimeType,
+      sizeBytes: capture.sizeBytes,
+      dataUrl: capture.dataUrl,
+    };
+    if (capture.trigger === "click") {
+      const where =
+        capture.windowTitle === "" ? capture.appName : `${capture.appName}: ${capture.windowTitle}`;
+      await send(m(msg`Look at my screen (${{ where }}). What do you see, and can you help?`), [
+        image,
+      ]);
+      return;
+    }
+    const stored = await persistAttachments({
+      environmentId: master.environmentId,
+      input: { threadId: master.bot.threadId, messageId: newMessageId(), attachments: [image] },
+    });
+    if (stored._tag !== "Success") return;
+    await sendGlance({
+      environmentId: master.environmentId,
+      input: {
+        botId: master.bot.id,
+        attachments: stored.value.attachments,
+        appName: capture.appName.slice(0, 200).trim(),
+        windowTitle: capture.windowTitle.slice(0, 300).trim(),
+        ...(capture.accessibleText === null
+          ? {}
+          : { windowText: capture.accessibleText.slice(0, 6_000) }),
+        trigger: "change",
+      },
+    });
+  };
+
+  /** The thread under a dropped pet: a sidebar row there, or else the open chat. */
+  const threadAtPoint = (drop: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+  }) => {
+    const scale = drop.width > 0 ? window.innerWidth / drop.width : 1;
+    const row = document
+      .elementFromPoint(drop.x * scale, drop.y * scale)
+      ?.closest("[data-thread-item]")
+      ?.getAttribute("data-thread-item");
+    if (row != null) return parseScopedThreadKey(row);
+    const { environmentId, threadId } = openParams as {
+      readonly environmentId?: string;
+      readonly threadId?: string;
+    };
+    if (environmentId === undefined || threadId === undefined) return null;
+    return parseScopedThreadKey(`${environmentId}:${threadId}`);
+  };
+
+  /** A thread the pet was dropped on goes to its bot to watch, and the pet says so. */
+  const handOver = async (target: ScopedThreadRef) => {
+    const result = await watchThread({
+      environmentId: master.environmentId,
+      input: {
+        botId: master.bot.id,
+        threadId: target.threadId,
+        ...(target.environmentId === master.environmentId
+          ? {}
+          : { environmentId: target.environmentId }),
+        watching: true,
+      },
+    });
+    const title = readThreadShell(target)?.title ?? null;
+    setHandedOver({
+      id: `handed:${newMessageId()}`,
+      text:
+        result._tag === "Success"
+          ? title === null
+            ? m(msg("I'll keep an eye on that one."))
+            : m(msg`I'll keep an eye on ${{ title }}.`)
+          : m(msg("I couldn't take that one.")),
+    });
   };
 
   const talk = async () => {
@@ -396,6 +501,16 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const answersVoice =
     line !== null && askedAloud?.key === masterKey && line.id !== askedAloud.afterLineId;
   const bubbles: Array<DesktopPetBubble> = [];
+  if (handedOver !== null) {
+    bubbles.push({
+      id: handedOver.id,
+      text: handedOver.text,
+      reply: false,
+      from: null,
+      openKey: masterKey,
+      messageId: null,
+    });
+  }
   if (missingName !== null) {
     const name = knownNames.get(missingName);
     bubbles.push({
@@ -515,6 +630,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
                         celebrating: own.celebrating,
                       }),
             unreadCount: own.unreadCount,
+            watching,
           },
     visitor,
     scale,
@@ -547,8 +663,37 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const onAction = useStableCallback((action: DesktopPetOverlayAction) => {
     switch (action.kind) {
       case "hide":
+        // Put away, the pet cannot see the screen, so it stops watching too.
+        if (watching) {
+          void setScreenWatch({
+            environmentId: master.environmentId,
+            input: { botId: master.bot.id, on: false },
+          });
+        }
         void updateClientSettings({ desktopPetsEnabled: false });
         return;
+      case "watch":
+        void setScreenWatch({
+          environmentId: master.environmentId,
+          input: { botId: master.bot.id, on: !watching },
+        });
+        return;
+      case "screen":
+        void showScreen(action.capture);
+        return;
+      case "look":
+        return;
+      case "drop": {
+        const target = threadAtPoint(action);
+        if (target === null) return;
+        if (
+          target.environmentId === master.environmentId &&
+          target.threadId === master.bot.threadId
+        )
+          return;
+        void handOver(target);
+        return;
+      }
       case "switch":
         if (voice.blocksSubmission) voice.cancel();
         void updateClientSettings({ desktopPetKey: action.key });

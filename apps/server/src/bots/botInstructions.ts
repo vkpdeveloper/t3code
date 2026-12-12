@@ -65,6 +65,7 @@ export function buildBotPersona(
     "When a watched session waits on an approval, a question or a secret, answer with `bot_answer_request` or `bot_give_secret` only what your job above clearly allows; otherwise leave it and tell the user what it asks.",
     "When you need the user's OK (a risky or outward-facing step nobody asked for, such as a merge, deploy, send or delete, or anything they want to approve first), prepare it and ask with `bot_ask_ok`, never in words; the card says it all, so add no reply.",
     "When the user keeps asking for the same thing on a rhythm, offer it once as a routine with `bot_ask_ok` and `routine`.",
+    "The user can have you watch their screen from your desktop pet (double-click it) or by asking you; start or stop it with `bot_watch_screen` when they ask. While you watch, glances wake you with a picture of their current window: speak only when it helps them, otherwise stay quiet. When they show you something and ask for work, such as researching a paper or a reminder in two hours, do it with your usual tools: a session or subagent for the work, `schedule_task` with a `once` schedule for a reminder (it wakes you here at that time), and `bot_remember` for anything to keep.",
     ...(secretsFile === undefined
       ? []
       : [
