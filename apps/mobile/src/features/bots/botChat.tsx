@@ -48,7 +48,7 @@ import { Button } from "../../components/ui/Button";
 import type { ThreadFeedRow } from "../threads/pending-thread-feed";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { alertBotFailure } from "./botFailureAlert";
-import { BotReplyActions } from "./BotMessageReactions";
+import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petSprites";
 import { useOpenBotThread } from "./botRoutes";
@@ -277,16 +277,14 @@ const BUBBLE_RADIUS = 20;
 const GROUPED_CORNER_RADIUS = 6;
 
 /**
- * A reply from the bot as a bubble on the left. A long press on a reply with `target` opens its
- * reactions and Copy; without one it copies. `reactions` is where a message's reactions mount,
- * under the bubble.
+ * A reply from the bot as a bubble on the left. With `target`, a long press opens its reactions
+ * and Copy, and its reactions sit on its corner; without one a long press copies.
  */
 export function BotReplyBubble(props: {
   readonly text: string;
   readonly groupedWithPrevious: boolean;
   readonly groupedWithNext: boolean;
   readonly children: ReactNode;
-  readonly reactions?: ReactNode;
   readonly target?: BotMessageReactionTarget;
 }) {
   const gt = useGT();
@@ -296,11 +294,12 @@ export function BotReplyBubble(props: {
     borderTopLeftRadius: props.groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
     borderBottomLeftRadius: props.groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
   };
+  const hint = gt`Long press to copy`;
   return (
     <View className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}>
       {props.target === undefined ? (
         <Pressable
-          accessibilityHint={gt`Long press to copy`}
+          accessibilityHint={hint}
           delayLongPress={350}
           onLongPress={() => void tryCopyTextWithHaptic(props.text)}
           className={bubbleClassName}
@@ -309,17 +308,16 @@ export function BotReplyBubble(props: {
           {props.children}
         </Pressable>
       ) : (
-        <BotReplyActions target={props.target} text={props.text}>
-          <Pressable
-            accessibilityHint={gt`Long press for reactions and copy`}
-            className={bubbleClassName}
-            style={bubbleStyle}
-          >
-            {props.children}
-          </Pressable>
-        </BotReplyActions>
+        <BotReplyReactable
+          target={props.target}
+          text={props.text}
+          hint={hint}
+          bubbleClassName={bubbleClassName}
+          bubbleStyle={bubbleStyle}
+        >
+          {props.children}
+        </BotReplyReactable>
       )}
-      {props.reactions}
     </View>
   );
 }

@@ -1,14 +1,8 @@
 import type { BotChatActivity } from "@t3tools/client-runtime/bots";
-import {
-  type BotId,
-  type BotOkCard,
-  type EnvironmentId,
-  type MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type BotId, type BotOkCard, type EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { useGT, useMessages } from "gt-react";
-import { createContext, memo, use, type ReactNode } from "react";
+import { createContext, memo, use, useRef } from "react";
 
 import { useBotReaction } from "../../state/bots";
 import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
@@ -17,8 +11,8 @@ import { cn } from "~/lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   BotMessageReactButton,
-  BotMessageReactions,
   BotMessageTapback,
+  BotReplyTapback,
 } from "../bots/BotMessageReactions";
 import { BotOkCardView } from "../bots/BotOkCard";
 import { BotPetAvatar } from "../bots/BotPetAvatar";
@@ -56,22 +50,6 @@ export function isBotChatRow(
     row.kind === "bot-time" ||
     row.kind === "bot-status" ||
     row.kind === "bot-ok"
-  );
-}
-
-/** Where a reply's reactions go, at the foot of its bubble. */
-function BotMessageReactionsSlot(props: {
-  readonly messageId: MessageId;
-  readonly canAdd?: boolean;
-}): ReactNode {
-  const ctx = use(TimelineRowCtx);
-  if (ctx.threadRef === null) return null;
-  return (
-    <BotMessageReactions
-      threadRef={ctx.threadRef}
-      messageId={props.messageId}
-      canAdd={props.canAdd ?? true}
-    />
   );
 }
 
@@ -228,6 +206,8 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
 /** A reply from the bot: a bubble on the left, its text streaming in as it arrives. */
 function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  // The reaction bar floats over the bubble, whichever control opens it.
+  const bubbleRef = useRef<HTMLDivElement>(null);
   const bot = use(BotChatCtx)!;
   // The list holds a streaming reply's row while only its text grows.
   const liveText = useAssistantMessageText(
@@ -245,10 +225,13 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
     >
       <div
         className={cn(
-          "min-w-0 max-w-[85%] rounded-2xl bg-foreground/[0.07] px-3.5 py-2.5 text-foreground dark:bg-foreground/[0.11]",
+          "relative min-w-0 max-w-[85%] rounded-2xl bg-foreground/[0.07] px-3.5 py-2.5 text-foreground dark:bg-foreground/[0.11]",
           row.groupedWithPrevious && "rounded-tl-md",
           row.groupedWithNext && "rounded-bl-md",
+          // A tapback hangs off the bottom corner; this keeps it clear of what follows.
+          "has-[>[data-bubble-tapback]]:mb-2",
         )}
+        ref={bubbleRef}
         data-bot-reply-bubble=""
       >
         <MessageAuthorHeading>{bot.botName}</MessageAuthorHeading>
@@ -274,14 +257,22 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
             />
           </AssistantCitationSource>
         </div>
-        {row.message.streaming ? null : (
-          <BotMessageReactionsSlot messageId={row.message.id} canAdd={false} />
+        {row.message.streaming || ctx.threadRef === null ? null : (
+          <BotReplyTapback
+            threadRef={ctx.threadRef}
+            messageId={row.message.id}
+            anchor={bubbleRef}
+          />
         )}
       </div>
       {row.message.streaming ? null : (
         <span className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 has-data-popup-open:opacity-100 group-hover/bot-reply:opacity-100 pointer-coarse:opacity-100">
           {ctx.threadRef === null ? null : (
-            <BotMessageReactButton threadRef={ctx.threadRef} messageId={row.message.id} />
+            <BotMessageReactButton
+              threadRef={ctx.threadRef}
+              messageId={row.message.id}
+              anchor={bubbleRef}
+            />
           )}
           <MessageCopyButton text={text} size="icon-xs" variant="ghost" />
         </span>

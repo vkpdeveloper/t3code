@@ -325,7 +325,7 @@ import {
   useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
-import { BotMessageReactions, BotMessageTapback } from "../bots/BotMessageReactions";
+import { BotMessageTapback } from "../bots/BotMessageReactions";
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
@@ -2962,14 +2962,6 @@ function renderFeedEntry(
                   threadId: props.threadId,
                   messageId: message.id,
                 },
-                reactions: (
-                  <BotMessageReactions
-                    environmentId={props.environmentId}
-                    threadId={props.threadId}
-                    messageId={message.id}
-                    canAdd={false}
-                  />
-                ),
               })}
         >
           {renderedText.trim().length > 0 ? (

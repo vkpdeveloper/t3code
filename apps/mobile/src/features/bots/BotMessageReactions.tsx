@@ -9,14 +9,23 @@ import {
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
-import { useState, type ReactElement } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import {
+  type LayoutRectangle,
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { Menu } from "../../components/ui/Menu";
+import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { Sheet } from "../../components/ui/Sheet";
+import { useHardwareBack } from "../../lib/backHandler";
 import { cn } from "../../lib/cn";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { type EnvironmentBot, useBotForThread } from "../../state/bots";
@@ -25,25 +34,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { alertBotFailure } from "./botFailureAlert";
 
 const reactionAtoms = createBotMessageReactionAtoms(serverEnvironment);
-const PILL = "min-h-7 flex-row items-center gap-1 rounded-full border px-2 active:opacity-70";
-const MORE_ACTION = "more";
-const COPY_ACTION = "copy";
-
-/**
- * Emoji under a message in a bot's own chat, and optionally a button to add one; a bot reply's
- * long press adds one too (`BotReplyActions`). Renders nothing in any other thread.
- */
-export function BotMessageReactions(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly messageId: MessageId;
-  /** Shows the add button. */
-  readonly canAdd?: boolean;
-}) {
-  const entry = useBotForThread({ environmentId: props.environmentId, threadId: props.threadId });
-  if (entry === null) return null;
-  return <BotMessageReactionsRow {...props} entry={entry} canAdd={props.canAdd ?? true} />;
-}
+const SCREEN_MARGIN = 12;
+const BUBBLE_GAP = 8;
+// The badge's ring takes the screen's color so it reads as cut out of the bubble's edge.
+const BADGE =
+  "h-7 flex-row items-center gap-0.5 rounded-full border-2 border-screen bg-subtle px-1.5";
 
 /** Who left a reaction, in words. */
 function useReactionAuthor(entry: EnvironmentBot) {
@@ -56,10 +51,17 @@ function useReactionAuthor(entry: EnvironmentBot) {
         : entry.bot.name;
 }
 
+function useReactionLabel(entry: EnvironmentBot) {
+  const gt = useGT();
+  const who = useReactionAuthor(entry);
+  return (pills: ReadonlyArray<BotMessageReactionPill>) =>
+    pills.map((pill) => gt`${{ name: who(pill) }} reacted ${{ emoji: pill.emoji }}`).join(", ");
+}
+
 /**
- * Reactions on the user's own message in a bot's chat, as a tapback: just the emoji, on the
- * bubble's bottom corner, with who reacted in its label. Place it inside the bubble. Renders
- * nothing in any other thread.
+ * Reactions on the user's own message in a bot's chat: just the emoji, on the bubble's bottom
+ * corner, with who reacted in its label. Place it inside the bubble. Renders nothing in any other
+ * thread.
  */
 export function BotMessageTapback(props: {
   readonly environmentId: EnvironmentId;
@@ -77,33 +79,27 @@ function BotMessageTapbackFor(props: {
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
 }) {
-  const gt = useGT();
-  const who = useReactionAuthor(props.entry);
-  const pills = useAtomValue(
-    reactionAtoms.messageReactionsAtom({
-      environmentId: props.environmentId,
-      threadId: props.threadId,
-      messageId: props.messageId,
-    }),
-  );
+  const label = useReactionLabel(props.entry);
+  const pills = useAtomValue(reactionAtoms.messageReactionsAtom(props));
   if (pills.length === 0) return null;
-  const label = pills
-    .map((pill) => gt`${{ name: who(pill) }} reacted ${{ emoji: pill.emoji }}`)
-    .join(", ");
   return (
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={label}
-      className="absolute -bottom-3 -left-2 h-6 flex-row items-center gap-0.5 rounded-full border border-border-subtle bg-grouped-card px-1.5"
+      accessibilityLabel={label(pills)}
+      className={cn(BADGE, "absolute -bottom-3.5 -left-2")}
     >
-      {pills.map((pill) => (
-        <Text key={pill.emoji} className="text-sm">
-          {pill.emoji}
-        </Text>
-      ))}
+      <BadgeEmoji pills={pills} />
     </View>
   );
+}
+
+function BadgeEmoji(props: { readonly pills: ReadonlyArray<BotMessageReactionPill> }) {
+  return props.pills.map((pill) => (
+    <Text key={pill.emoji} className="text-sm">
+      {pill.emoji}
+    </Text>
+  ));
 }
 
 // The user's emoji on one message: what is there, and toggling one on or off.
@@ -115,8 +111,9 @@ function useReactToBotMessage(entry: EnvironmentBot, target: BotMessageReactionT
     serverEnvironment.reactToBotMessage.permissionAtom(target.environmentId),
   );
   const reactToMessage = useAtomCommand(serverEnvironment.reactToBotMessage, "bot react");
-  const react = async (emoji: string, on: boolean) => {
+  const pick = async (emoji: string) => {
     void Haptics.selectionAsync();
+    const existing = pills.find((pill) => pill.emoji === emoji);
     const result = await reactToMessage({
       environmentId: target.environmentId,
       input: {
@@ -124,85 +121,17 @@ function useReactToBotMessage(entry: EnvironmentBot, target: BotMessageReactionT
         threadId: target.threadId,
         messageId: target.messageId,
         emoji,
-        on,
+        on: existing?.byUser !== true,
       },
     });
     alertBotFailure(gt`Could not react`, result, m);
   };
-  const pick = (emoji: string) => {
-    const existing = pills.find((pill) => pill.emoji === emoji);
-    void react(emoji, existing?.byUser !== true);
-  };
-  return { pills, canReact, react, pick };
-}
-
-function BotMessageReactionsRow(props: {
-  readonly entry: EnvironmentBot;
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly messageId: MessageId;
-  readonly canAdd: boolean;
-}) {
-  const gt = useGT();
-  const { pills, canReact, react, pick } = useReactToBotMessage(props.entry, props);
-  const who = useReactionAuthor(props.entry);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const showAdd = props.canAdd && canReact;
-  if (pills.length === 0 && !showAdd) return null;
-  return (
-    <View className="mt-1 flex-row flex-wrap items-center justify-start gap-1.5">
-      {pills.map((pill) => (
-        <Pressable
-          key={pill.emoji}
-          accessibilityRole="button"
-          accessibilityLabel={`${pill.emoji} ${who(pill)}`}
-          accessibilityState={{ selected: pill.byUser, disabled: !canReact }}
-          disabled={!canReact}
-          hitSlop={8}
-          onPress={() => void react(pill.emoji, !pill.byUser)}
-          className={cn(
-            PILL,
-            pill.byUser ? "border-primary bg-primary/10" : "border-border-subtle bg-grouped-card",
-          )}
-        >
-          <Text className="text-sm">{pill.emoji}</Text>
-          <Text numberOfLines={1} className="max-w-28 text-xs font-t3-medium text-foreground-muted">
-            {who(pill)}
-          </Text>
-        </Pressable>
-      ))}
-      {showAdd ? (
-        <Menu
-          accessibilityLabel={gt`Add reaction`}
-          actions={[
-            ...BOT_REACTION_QUICK_EMOJIS.map((emoji) => ({ id: emoji, title: emoji })),
-            { id: MORE_ACTION, title: gt`More` },
-          ]}
-          onPressAction={({ nativeEvent }) => {
-            if (nativeEvent.event === MORE_ACTION) setMoreOpen(true);
-            else pick(nativeEvent.event);
-          }}
-        >
-          <View className={cn(PILL, "border-border-subtle")}>
-            <SymbolView name="face.smiling" size={14} tintColorClassName="accent-icon-muted" />
-          </View>
-        </Menu>
-      ) : null}
-      {moreOpen ? (
-        <BotReactionSheet
-          onPick={(emoji) => {
-            setMoreOpen(false);
-            pick(emoji);
-          }}
-          onClose={() => setMoreOpen(false)}
-        />
-      ) : null}
-    </View>
-  );
+  return { pills, canReact, pick };
 }
 
 /** Every emoji the picker offers, in a grid. */
 export function BotReactionSheet(props: {
+  readonly chosen: ReadonlySet<string>;
   readonly onPick: (emoji: string) => void;
   readonly onClose: () => void;
 }) {
@@ -220,8 +149,12 @@ export function BotReactionSheet(props: {
             key={emoji}
             accessibilityRole="button"
             accessibilityLabel={emoji}
+            accessibilityState={{ selected: props.chosen.has(emoji) }}
             onPress={() => props.onPick(emoji)}
-            className="size-12 items-center justify-center rounded-xl active:bg-subtle-strong"
+            className={cn(
+              "size-12 items-center justify-center rounded-full active:bg-subtle-strong",
+              props.chosen.has(emoji) && "bg-subtle-strong",
+            )}
           >
             <Text className="text-2xl">{emoji}</Text>
           </Pressable>
@@ -232,80 +165,242 @@ export function BotReactionSheet(props: {
 }
 
 /**
- * A bot reply's long-press menu: the quick reactions, more, and Copy. Outside a bot's own chat,
- * or without leave to react, only Copy.
+ * A bot reply's bubble with its reactions, as in a messenger: a long press raises a bar of emoji
+ * above it and Copy below, and its reactions sit on its bottom corner. Outside a bot's own chat,
+ * or without leave to react, a long press copies.
  */
-export function BotReplyActions(props: {
+export function BotReplyReactable(props: {
   readonly target: BotMessageReactionTarget;
   readonly text: string;
-  readonly children: ReactElement;
+  readonly hint: string;
+  readonly bubbleClassName: string;
+  readonly bubbleStyle: StyleProp<ViewStyle>;
+  readonly children: ReactNode;
 }) {
   const entry = useBotForThread({
     environmentId: props.target.environmentId,
     threadId: props.target.threadId,
   });
-  return entry === null ? (
-    <BotReplyMenu text={props.text} pick={null}>
-      {props.children}
-    </BotReplyMenu>
-  ) : (
-    <BotReplyReactMenu entry={entry} {...props} />
-  );
+  if (entry === null) {
+    return (
+      <Pressable
+        accessibilityHint={props.hint}
+        delayLongPress={350}
+        onLongPress={() => void tryCopyTextWithHaptic(props.text)}
+        className={props.bubbleClassName}
+        style={props.bubbleStyle}
+      >
+        {props.children}
+      </Pressable>
+    );
+  }
+  return <BotReplyReactableFor {...props} entry={entry} />;
 }
 
-function BotReplyReactMenu(props: {
+function BotReplyReactableFor(props: {
   readonly entry: EnvironmentBot;
   readonly target: BotMessageReactionTarget;
   readonly text: string;
-  readonly children: ReactElement;
-}) {
-  const { canReact, pick } = useReactToBotMessage(props.entry, props.target);
-  return (
-    <BotReplyMenu text={props.text} pick={canReact ? pick : null}>
-      {props.children}
-    </BotReplyMenu>
-  );
-}
-
-function BotReplyMenu(props: {
-  readonly text: string;
-  readonly pick: ((emoji: string) => void) | null;
-  readonly children: ReactElement;
+  readonly hint: string;
+  readonly bubbleClassName: string;
+  readonly bubbleStyle: StyleProp<ViewStyle>;
+  readonly children: ReactNode;
 }) {
   const gt = useGT();
+  const label = useReactionLabel(props.entry);
+  const { pills, canReact, pick } = useReactToBotMessage(props.entry, props.target);
+  // State, not a ref: the compiler bails out of a component that might read a ref in render.
+  const [bubble, setBubble] = useState<ViewInstance | null>(null);
+  const [anchor, setAnchor] = useState<LayoutRectangle | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const { pick } = props;
+  const chosen = new Set(pills.filter((pill) => pill.byUser).map((pill) => pill.emoji));
+  const open = () => {
+    bubble?.measureInWindow((x, y, width, height) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setAnchor({ x, y, width, height });
+    });
+  };
+  const onLongPress = canReact ? open : () => void tryCopyTextWithHaptic(props.text);
+
   return (
     <>
-      <Menu
-        accessibilityLabel={gt`Message actions`}
-        shouldOpenOnLongPress
-        actions={[
-          ...(pick === null
-            ? []
-            : [
-                ...BOT_REACTION_QUICK_EMOJIS.map((emoji) => ({ id: emoji, title: emoji })),
-                { id: MORE_ACTION, title: gt`More reactions` },
-              ]),
-          { id: COPY_ACTION, title: gt`Copy`, image: "doc.on.doc" },
-        ]}
-        onPressAction={({ nativeEvent }) => {
-          if (nativeEvent.event === COPY_ACTION) void tryCopyTextWithHaptic(props.text);
-          else if (nativeEvent.event === MORE_ACTION) setMoreOpen(true);
-          else pick?.(nativeEvent.event);
-        }}
+      <Pressable
+        ref={setBubble}
+        collapsable={false}
+        accessibilityHint={canReact ? gt`Long press for reactions and copy` : props.hint}
+        delayLongPress={350}
+        onLongPress={onLongPress}
+        className={props.bubbleClassName}
+        style={props.bubbleStyle}
       >
         {props.children}
-      </Menu>
-      {moreOpen && pick !== null ? (
+      </Pressable>
+      {pills.length === 0 ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label(pills)}
+          accessibilityHint={canReact ? gt`Opens reactions` : undefined}
+          disabled={!canReact}
+          hitSlop={6}
+          onPress={open}
+          // Overlaps the bubble's bottom edge, and still takes room so the next row clears it.
+          className={cn(BADGE, "-mt-2.5 ml-3 self-start active:opacity-70")}
+        >
+          <BadgeEmoji pills={pills} />
+        </Pressable>
+      )}
+      {anchor === null ? null : (
+        <ReactionBar
+          anchor={anchor}
+          chosen={chosen}
+          onPick={(emoji) => {
+            setAnchor(null);
+            void pick(emoji);
+          }}
+          onMore={() => {
+            setAnchor(null);
+            setMoreOpen(true);
+          }}
+          onCopy={() => {
+            setAnchor(null);
+            void tryCopyTextWithHaptic(props.text);
+          }}
+          onClose={() => setAnchor(null)}
+        />
+      )}
+      {moreOpen ? (
         <BotReactionSheet
+          chosen={chosen}
           onPick={(emoji) => {
             setMoreOpen(false);
-            pick(emoji);
+            void pick(emoji);
           }}
           onClose={() => setMoreOpen(false)}
         />
       ) : null}
     </>
+  );
+}
+
+type Size = { readonly width: number; readonly height: number };
+
+// Only the size: keeping the position would re-render each time placing them moves them.
+const sizeOf = ({ width, height }: LayoutRectangle): Size => ({ width, height });
+
+/**
+ * The quick emoji in a floating bar over the message, with more behind the plus, and Copy under
+ * it. Each goes on the side of the message with room, or pins to the screen's edge when the
+ * message fills it.
+ */
+function ReactionBar(props: {
+  readonly anchor: LayoutRectangle;
+  readonly chosen: ReadonlySet<string>;
+  readonly onPick: (emoji: string) => void;
+  readonly onMore: () => void;
+  readonly onCopy: () => void;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const [overlay, setOverlay] = useState<LayoutRectangle | null>(null);
+  const overlayRef = useRef<ViewInstance>(null);
+  const [bar, setBar] = useState<Size | null>(null);
+  const [copy, setCopy] = useState<Size | null>(null);
+  useHardwareBack(true, () => {
+    props.onClose();
+    return true;
+  });
+
+  const place = (() => {
+    if (overlay === null || bar === null || copy === null) return null;
+    const top = props.anchor.y - overlay.y;
+    const bottom = top + props.anchor.height;
+    const minTop = insets.top + SCREEN_MARGIN;
+    const maxBottom = overlay.height - insets.bottom - SCREEN_MARGIN;
+    const left = (width: number) =>
+      Math.max(
+        SCREEN_MARGIN,
+        Math.min(props.anchor.x - overlay.x, overlay.width - width - SCREEN_MARGIN),
+      );
+    const clampTop = (y: number, height: number) =>
+      Math.max(minTop, Math.min(y, maxBottom - height));
+    const barAbove = top - BUBBLE_GAP - bar.height;
+    if (barAbove >= minTop) {
+      return {
+        bar: { top: barAbove, left: left(bar.width) },
+        copy: { top: clampTop(bottom + BUBBLE_GAP, copy.height), left: left(copy.width) },
+      };
+    }
+    // No room above: both go under the message, or over its bottom when it fills the screen.
+    const barTop = clampTop(bottom + BUBBLE_GAP, bar.height + BUBBLE_GAP + copy.height);
+    return {
+      bar: { top: barTop, left: left(bar.width) },
+      copy: { top: barTop + bar.height + BUBBLE_GAP, left: left(copy.width) },
+    };
+  })();
+  const hidden = place === null ? "opacity-0" : undefined;
+
+  return (
+    <OverlayPortal>
+      <Pressable
+        ref={overlayRef}
+        accessibilityRole="button"
+        accessibilityLabel={gt`Close`}
+        onLayout={() =>
+          overlayRef.current?.measureInWindow((x, y, width, height) =>
+            setOverlay({ x, y, width, height }),
+          )
+        }
+        onPress={props.onClose}
+        className="absolute inset-0 bg-black/20"
+      />
+      <View
+        accessibilityRole="menu"
+        accessibilityLabel={gt`Reactions`}
+        onLayout={(event) => setBar(sizeOf(event.nativeEvent.layout))}
+        style={place === null ? undefined : place.bar}
+        className={cn(
+          "absolute flex-row items-center gap-0.5 rounded-full border border-subtle bg-grouped-card p-1 shadow-lg shadow-black/20",
+          hidden,
+        )}
+      >
+        {BOT_REACTION_QUICK_EMOJIS.map((emoji) => (
+          <Pressable
+            key={emoji}
+            accessibilityRole="menuitem"
+            accessibilityLabel={emoji}
+            accessibilityState={{ selected: props.chosen.has(emoji) }}
+            onPress={() => props.onPick(emoji)}
+            className={cn(
+              "size-10 items-center justify-center rounded-full active:bg-subtle-strong",
+              props.chosen.has(emoji) && "bg-subtle-strong",
+            )}
+          >
+            <Text className="text-2xl">{emoji}</Text>
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="menuitem"
+          accessibilityLabel={gt`More reactions`}
+          onPress={props.onMore}
+          className="ml-0.5 size-9 items-center justify-center rounded-full bg-subtle active:bg-subtle-strong"
+        >
+          <SymbolView name="plus" size={18} tintColorClassName="accent-icon-muted" />
+        </Pressable>
+      </View>
+      <Pressable
+        accessibilityRole="menuitem"
+        onLayout={(event) => setCopy(sizeOf(event.nativeEvent.layout))}
+        onPress={props.onCopy}
+        style={place === null ? undefined : place.copy}
+        className={cn(
+          "absolute flex-row items-center gap-2 rounded-full border border-subtle bg-grouped-card px-4 py-2.5 shadow-lg shadow-black/20 active:bg-subtle",
+          hidden,
+        )}
+      >
+        <SymbolView name="doc.on.doc" size={16} tintColorClassName="accent-icon-muted" />
+        <Text className="text-sm font-t3-medium">{gt`Copy`}</Text>
+      </Pressable>
+    </OverlayPortal>
   );
 }
