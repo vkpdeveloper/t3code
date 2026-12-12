@@ -46,7 +46,7 @@ function PageTile({
         if (isMobile) setOpenMobile(false);
         void navigate({ to });
       }}
-      className="relative flex h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-sidebar-border bg-sidebar-control-surface px-1 text-xs text-sidebar-muted-foreground outline-none transition-colors duration-150 ease-out hover:border-input/70 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:border-input/70 aria-[current=page]:bg-sidebar-row-selected aria-[current=page]:text-sidebar-foreground"
+      className="relative flex h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-sidebar-border bg-sidebar-control-surface px-0.5 text-2xs text-sidebar-muted-foreground outline-none transition-colors duration-150 ease-out hover:border-input/70 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:border-input/70 aria-[current=page]:bg-sidebar-row-selected aria-[current=page]:text-sidebar-foreground"
     >
       <Icon className="size-4 shrink-0" />
       <span className="max-w-full truncate leading-none">{children}</span>
