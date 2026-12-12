@@ -230,6 +230,13 @@ function DesktopPet({
   const stale = (bubble: DesktopPetBubble) =>
     bubble.id.startsWith("relay:") && !live.has(bubble.id);
   if (queue.some(stale)) setQueue(queue.filter((bubble) => !stale(bubble)));
+  // A reply the user has since read in its chat is no longer news.
+  if (
+    unread !== null &&
+    snapshot.bubbles.some((bubble) => bubble.id === unread.id && bubble.read)
+  ) {
+    setUnread(null);
+  }
 
   const next = () => {
     if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });

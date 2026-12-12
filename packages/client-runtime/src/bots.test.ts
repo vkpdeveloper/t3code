@@ -136,6 +136,22 @@ describe("botUnreadCount", () => {
       }),
     ).toBe(1);
   });
+
+  it("reads an unattended reply once the visit reaches its run's end", () => {
+    // The run's log entry lands a moment after the thread records the run's end.
+    const runs = [{ runId: replied, outcome: "replied" as const, at: "2026-12-09T11:00:00.040Z" }];
+    const latestRun = {
+      runId: replied,
+      status: "completed",
+      completedAt: "2026-12-09T11:00:00.000Z",
+    };
+    expect(
+      botUnreadCount({ recentRuns: runs, lastVisitedAt: "2026-12-09T11:00:00.000Z", latestRun }),
+    ).toBe(0);
+    expect(
+      botUnreadCount({ recentRuns: runs, lastVisitedAt: "2026-12-09T10:59:00.000Z", latestRun }),
+    ).toBe(1);
+  });
 });
 
 describe("resolveBotPetState", () => {
