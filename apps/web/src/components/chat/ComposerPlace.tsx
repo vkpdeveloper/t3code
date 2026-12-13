@@ -19,14 +19,14 @@ import { openCommandPalette } from "~/commandPaletteBus";
 import { useComposerDraftStore, type DraftId } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
-import { CheckIcon, ChevronDownIcon, FolderIcon, FolderPlusIcon } from "~/lib/icons";
+import { CheckIcon, ChevronDownIcon, FolderPlusIcon } from "~/lib/icons";
 import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { cn } from "~/lib/utils";
 import { buildSidebarProjectPickerEntries } from "~/sidebarProjectGrouping";
 import { useEnvironments } from "~/state/environments";
 import { useSortedProjectGroups } from "../CommandPaletteLookups";
-import { ProjectFavicon } from "../ProjectFavicon";
-import { Kbd } from "../ui/kbd";
+import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
+import { ShortcutKeys } from "../ui/kbd";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerControl } from "./ComposerControl";
 import { useComposerMenuProps } from "./composerEventScope";
@@ -154,7 +154,7 @@ export function PlaceNote({ className, ...props }: ComponentProps<"div">) {
 export interface PlaceColumn {
   readonly id: PlaceColumnId;
   readonly label: string;
-  readonly shortcutLabel: string | null;
+  readonly shortcutKeys: ReadonlyArray<string> | null;
   readonly content: ReactNode;
 }
 
@@ -303,7 +303,7 @@ export function ComposerPlacePicker({
                       {column.label}
                     </span>
                   )}
-                  {column.shortcutLabel ? <Kbd>{column.shortcutLabel}</Kbd> : null}
+                  {column.shortcutKeys ? <ShortcutKeys keys={column.shortcutKeys} /> : null}
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                   {column.content}
@@ -323,14 +323,14 @@ export function ComposerPlaceSummary({
   branch,
   machine,
 }: {
-  readonly project: ReactNode;
+  readonly project: ProjectFaviconProject;
   readonly branch: ReactNode;
   readonly machine: ReactNode;
 }) {
   const where = (
     <span className="flex min-w-0 items-center gap-1.5">
-      <FolderIcon className="size-3.5 shrink-0 opacity-70" />
-      <span className="min-w-0 truncate">{project}</span>
+      <ProjectFavicon project={project} className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{project.title}</span>
       {branch ? (
         <>
           <span aria-hidden className="text-muted-foreground/45">

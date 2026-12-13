@@ -5,6 +5,11 @@ import {
   issueTrackerBindings,
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  groupIconFallbacks,
+  pickableProjectGroups,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
@@ -23,6 +28,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, Var } from "gt-react";
 import {
   CalendarIcon,
+  CheckIcon,
   ChevronDownIcon,
   CircleCheckIcon,
   EllipsisIcon,
@@ -52,8 +58,19 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { PlaneIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
 import {
+  Combobox,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxSearchInput,
+  ComboboxTrigger,
+} from "~/components/ui/combobox";
+import { useSortedProjectGroups } from "~/components/CommandPaletteLookups";
+import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { ProjectFavicon } from "~/components/ProjectFavicon";
+import {
   Menu,
-  MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -78,7 +95,8 @@ import { ISSUES_PANEL_REF } from "~/rightPanelStore";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useProjects, useQuietThreadShells } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
-import { issueTrackerEnvironment } from "~/state/issueTrackers";
+import { environmentIdsKey } from "~/state/environmentAtomList";
+import { issueTrackerConnectionListsAtom, issueTrackerEnvironment } from "~/state/issueTrackers";
 import { issueEnvironment, refreshIssueLists, useIssueList } from "~/state/issues";
 import { useIssueStateOf, useMoveIssue } from "~/state/issueMoves";
 import { useEnvironmentQuery } from "~/state/query";
@@ -295,8 +313,6 @@ export function TasksPage() {
             environmentId={environmentId}
             account={account}
             scope={scope.key}
-            projects={projects}
-            bindings={bindings}
           />
         </TasksMessage>
       );
@@ -394,8 +410,6 @@ export function TasksPage() {
                   environmentId={environmentId}
                   account={account}
                   scope={scope.key}
-                  projects={projects}
-                  bindings={bindings}
                 />
               ) : null}
               {listError !== null ? (
@@ -525,199 +539,220 @@ function planeAccounts(list: IssueTrackerConnectionList | null | undefined) {
 /**
  * Which T3 projects read this Plane project, on every connected server. One Plane project can
  * feed several T3 projects, and a T3 project can read several Plane projects of the same account.
+ * A project on several machines is one row: toggling it links or unlinks it on each of them.
  */
 function LinkedProjectsMenu({
   environments,
   environmentId,
   account,
   scope,
-  projects,
-  bindings,
 }: {
   environments: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly label: string }>;
   environmentId: EnvironmentId;
   account: IssueTrackerConnection;
   scope: string;
-  projects: ReadonlyArray<{ readonly id: ProjectId; readonly title: string }>;
-  bindings: ReturnType<typeof issueTrackerBindings>;
 }) {
   const gt = useGT();
-  const linkedCount = projects.filter((project) =>
-    boundIssueTrackerScopes(account, bindings[project.id]).includes(scope),
-  ).length;
-  const others = environments.filter((candidate) => candidate.environmentId !== environmentId);
-  const current = environments.find((candidate) => candidate.environmentId === environmentId);
-
-  return (
-    <Menu>
-      <MenuTrigger
-        aria-label={gt`Linked projects`}
-        render={<Button size="compact" variant="outline" className="shrink-0" />}
-      >
-        <Link2Icon aria-hidden className="size-3.5" />
-        {/* The count covers this server only, so it is left out once other servers are listed. */}
-        {others.length > 0
-          ? gt`Linked projects`
-          : linkedCount === 0
-            ? gt`Link a project`
-            : gt`${{ count: linkedCount }} linked`}
-        <ChevronDownIcon aria-hidden className="size-3.5 opacity-60" />
-      </MenuTrigger>
-      <MenuPopup align="start" className="max-h-80">
-        <LinkedProjectItems
-          label={
-            others.length === 0 || current === undefined
-              ? gt`Projects that show these tasks`
-              : current.label
-          }
-          environmentId={environmentId}
-          account={account}
-          scope={scope}
-          projects={projects}
-          bindings={bindings}
-        />
-        {others.map((other) => (
-          <MachineLinkedProjectItems
-            key={other.environmentId}
-            environmentId={other.environmentId}
-            label={other.label}
-            workspace={account.workspace}
-            scope={scope}
-          />
-        ))}
-      </MenuPopup>
-    </Menu>
-  );
-}
-
-/** Another server links its own projects, reading the Plane project with its own account. */
-function MachineLinkedProjectItems({
-  environmentId,
-  label,
-  workspace,
-  scope,
-}: {
-  environmentId: EnvironmentId;
-  label: string;
-  workspace: string | undefined;
-  scope: string;
-}) {
-  const connections = useEnvironmentQuery(
-    issueTrackerEnvironment.connections({ environmentId, input: {} }),
-  );
-  const projects = useProjects()
-    .filter((project) => project.environmentId === environmentId && project.isScratch !== true)
-    .toSorted((a, b) => a.title.localeCompare(b.title));
-  if (projects.length === 0) return null;
-  const account =
-    planeAccounts(connections.data).find(
-      (candidate) =>
-        (candidate.workspace ?? "").toLowerCase() === (workspace ?? "").toLowerCase() &&
-        candidate.scopes.some((known) => known.key === scope),
-    ) ?? null;
-  return (
-    <LinkedProjectItems
-      label={label}
-      environmentId={environmentId}
-      account={account}
-      scope={scope}
-      projects={projects}
-      bindings={issueTrackerBindings(connections.data)}
-    />
-  );
-}
-
-function LinkedProjectItems({
-  label,
-  environmentId,
-  account,
-  scope,
-  projects,
-  bindings,
-}: {
-  label: string;
-  environmentId: EnvironmentId;
-  /** Null where the server has no account that reaches this Plane project. */
-  account: IssueTrackerConnection | null;
-  scope: string;
-  projects: ReadonlyArray<{ readonly id: ProjectId; readonly title: string }>;
-  bindings: ReturnType<typeof issueTrackerBindings>;
-}) {
-  const gt = useGT();
-  const bind = useAtomCommand(issueTrackerEnvironment.bindProject, { reportFailure: false });
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [pending, setPending] = useState(false);
   // A bind replaces the project's whole binding, and the refreshed list lands a round trip later:
   // until it does, what was written stands in for the stale scopes it was written over.
   const [written, setWritten] = useState<
-    Partial<Record<ProjectId, { readonly over: string; readonly scopes: ReadonlyArray<string> }>>
+    Partial<Record<string, { readonly over: string; readonly scopes: ReadonlyArray<string> }>>
   >({});
-  const scopesOf = (projectId: ProjectId) => {
-    if (account === null) return [];
-    const listed = boundIssueTrackerScopes(account, bindings[projectId]);
-    const write = written[projectId];
-    return write !== undefined && write.over === JSON.stringify(listed) ? write.scopes : listed;
-  };
+  const bind = useAtomCommand(issueTrackerEnvironment.bindProject, { reportFailure: false });
+  const lists = useAtomValue(
+    issueTrackerConnectionListsAtom(
+      environmentIdsKey(environments.map((environment) => environment.environmentId)),
+    ),
+  );
+  const groups = pickableProjectGroups(
+    useSortedProjectGroups(
+      new Map(environments.map((environment) => [environment.environmentId, environment.label])),
+    ),
+  );
 
-  const toggle = async (projectId: ProjectId, link: boolean) => {
-    if (pending || account === null) return;
-    const current = scopesOf(projectId);
-    const next = link ? [...current, scope] : current.filter((key) => key !== scope);
+  // Another server reads the Plane project with its own account of the same workspace.
+  const machines = new Map(
+    environments.map((environment, index) => {
+      const list = lists[index] ?? null;
+      const machineAccount =
+        environment.environmentId === environmentId
+          ? account
+          : (planeAccounts(list).find(
+              (candidate) =>
+                (candidate.workspace ?? "").toLowerCase() ===
+                  (account.workspace ?? "").toLowerCase() &&
+                candidate.scopes.some((known) => known.key === scope),
+            ) ?? null);
+      return [
+        environment.environmentId,
+        { account: machineAccount, bindings: issueTrackerBindings(list) },
+      ] as const;
+    }),
+  );
+
+  const rows = new Map<string, LinkRow>();
+  for (const group of groups) {
+    for (const project of group.memberProjects) {
+      const machine = machines.get(project.environmentId);
+      if (machine === undefined || project.isScratch === true) continue;
+      const binding = machine.bindings[project.id];
+      const writeKey = `${project.environmentId}\n${project.id}`;
+      const listed =
+        machine.account === null ? [] : boundIssueTrackerScopes(machine.account, binding);
+      const write = written[writeKey];
+      const member: LinkMember = {
+        environmentId: project.environmentId,
+        projectId: project.id,
+        account: machine.account,
+        writeKey,
+        listed,
+        scopes:
+          write !== undefined && write.over === JSON.stringify(listed) ? write.scopes : listed,
+        // A project reads one tracker account; another one's binding is changed in Settings.
+        usable:
+          machine.account !== null &&
+          (binding === undefined ||
+            (binding.tracker === machine.account.tracker &&
+              binding.accountId === machine.account.accountId)),
+      };
+      const key = group.displayName.toLowerCase();
+      const row = rows.get(key);
+      if (row === undefined) {
+        rows.set(key, { key, title: group.displayName, group, members: [member] });
+      } else {
+        row.members.push(member);
+      }
+    }
+  }
+  const items = [...rows.values()].toSorted((a, b) => a.title.localeCompare(b.title));
+  const usableOf = (row: LinkRow) => row.members.filter((member) => member.usable);
+  const isLinked = (row: LinkRow) => {
+    const usable = usableOf(row);
+    return usable.length > 0 && usable.every((member) => member.scopes.includes(scope));
+  };
+  const linkedCount = items.filter(isLinked).length;
+  const needle = query.trim().normalize("NFD").toLowerCase();
+  const filteredItems = items.filter((row) =>
+    row.title.normalize("NFD").toLowerCase().includes(needle),
+  );
+
+  const toggle = async (row: LinkRow) => {
+    if (pending) return;
+    const link = !isLinked(row);
     setPending(true);
-    const result = await bind({
-      environmentId,
-      input: issueTrackerBindInput(
-        projectId,
-        account,
-        issueTrackerBindingFor(account, current, next),
-      ),
-    });
-    setPending(false);
-    if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("The project could not be linked")),
-        description: readableFailure(
-          squashAtomCommandFailure(result),
-          m(msg("The server refused it.")),
+    for (const member of usableOf(row)) {
+      if (member.account === null || member.scopes.includes(scope) === link) continue;
+      const next = link ? [...member.scopes, scope] : member.scopes.filter((key) => key !== scope);
+      const result = await bind({
+        environmentId: member.environmentId,
+        input: issueTrackerBindInput(
+          member.projectId,
+          member.account,
+          issueTrackerBindingFor(member.account, member.scopes, next),
         ),
       });
-      return;
+      if (result._tag === "Failure") {
+        toastManager.add({
+          type: "error",
+          title: m(msg("The project could not be linked")),
+          description: readableFailure(
+            squashAtomCommandFailure(result),
+            m(msg("The server refused it.")),
+          ),
+        });
+        continue;
+      }
+      const over = JSON.stringify(member.listed);
+      setWritten((all) => ({ ...all, [member.writeKey]: { over, scopes: next } }));
+      refreshIssueLists(member.environmentId);
     }
-    const over = JSON.stringify(boundIssueTrackerScopes(account, bindings[projectId]));
-    setWritten((all) => ({ ...all, [projectId]: { over, scopes: next } }));
-    refreshIssueLists(environmentId);
+    setPending(false);
   };
 
   return (
-    <MenuGroup>
-      <MenuGroupLabel>
-        {label}
-        {account === null ? (
-          <span className="font-normal"> · {gt`not connected to Plane`}</span>
-        ) : null}
-      </MenuGroupLabel>
-      {projects.map((project) => {
-        const binding = bindings[project.id];
-        // A project reads one tracker account; another one's binding is changed in Settings.
-        const elsewhere =
-          account === null ||
-          (binding !== undefined &&
-            (binding.tracker !== account.tracker || binding.accountId !== account.accountId));
-        return (
-          <MenuCheckboxItem
-            key={project.id}
-            checked={scopesOf(project.id).includes(scope)}
-            disabled={elsewhere}
-            closeOnClick={false}
-            onCheckedChange={(next) => void toggle(project.id, next)}
-          >
-            <span className="min-w-0 truncate">{project.title}</span>
-          </MenuCheckboxItem>
-        );
-      })}
-    </MenuGroup>
+    <Combobox
+      multiple
+      items={items}
+      filteredItems={filteredItems}
+      filter={null}
+      autoHighlight
+      open={open}
+      itemToStringLabel={(row) => row.title}
+      isItemEqualToValue={(a, b) => a.key === b.key}
+      value={items.filter(isLinked)}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (!nextOpen) setQuery("");
+      }}
+      onValueChange={(next) => {
+        const keys = new Set(next.map((row) => row.key));
+        const changed = items.find((row) => keys.has(row.key) !== isLinked(row));
+        if (changed !== undefined) void toggle(changed);
+      }}
+    >
+      <ComboboxTrigger
+        aria-label={gt`Linked projects`}
+        render={<Button size="compact" variant="outline" className="shrink-0" />}
+      >
+        <Link2Icon aria-hidden className="size-3.5" />
+        {linkedCount === 0 ? gt`Link a project` : gt`${{ count: linkedCount }} linked`}
+        <ChevronDownIcon aria-hidden className="size-3.5 opacity-60" />
+      </ComboboxTrigger>
+      <ComboboxPopup align="start" className="w-72">
+        <ComboboxSearchInput
+          aria-label={gt`Search projects`}
+          placeholder={gt`Search projects`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <ComboboxEmpty>
+          <T>No matches found.</T>
+        </ComboboxEmpty>
+        <ComboboxList scrollAreaClassName="max-h-80">
+          {(row: LinkRow) => {
+            const usable = usableOf(row).length > 0;
+            return (
+              <ComboboxItem key={row.key} value={row} disabled={!usable} selectedFill={false}>
+                <ProjectFavicon
+                  project={row.group}
+                  fallbackProjects={groupIconFallbacks(row.group.memberProjects, row.group)}
+                  className="size-4 shrink-0"
+                />
+                <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                {row.members.every((member) => member.account === null) ? (
+                  <span className="shrink-0 text-muted-foreground text-xs">
+                    {gt`not connected to Plane`}
+                  </span>
+                ) : isLinked(row) ? (
+                  <CheckIcon aria-hidden className="size-3.5 shrink-0" />
+                ) : null}
+              </ComboboxItem>
+            );
+          }}
+        </ComboboxList>
+      </ComboboxPopup>
+    </Combobox>
   );
 }
+
+type LinkMember = {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly account: IssueTrackerConnection | null;
+  readonly writeKey: string;
+  readonly listed: ReadonlyArray<string>;
+  readonly scopes: ReadonlyArray<string>;
+  readonly usable: boolean;
+};
+type LinkRow = {
+  readonly key: string;
+  readonly title: string;
+  readonly group: SidebarProjectSnapshot;
+  readonly members: LinkMember[];
+};
 
 type TaskProject = { readonly id: ProjectId; readonly title: string };
 type LinkedThread = { readonly threadId: ThreadId; readonly title: string };
