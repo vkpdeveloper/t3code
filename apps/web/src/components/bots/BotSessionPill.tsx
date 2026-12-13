@@ -1,3 +1,4 @@
+import { botSessionPillsShown } from "@t3tools/client-runtime/bots";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import type { BotId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
@@ -23,18 +24,6 @@ import { useRightPanelStore } from "../../rightPanelStore";
 
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
-
-// What needs the user first, then what still moves, then what is over.
-const STATUS_RANK: Record<NonNullable<BotSessionState["status"]> | "starting", number> = {
-  "needs-input": 0,
-  failed: 1,
-  working: 2,
-  starting: 3,
-  stopped: 4,
-  done: 5,
-};
-
-const rankOf = (state: BotSessionState) => STATUS_RANK[state.status ?? "starting"];
 
 /** What a session a bot started is doing, in a few words. */
 export function useBotSessionPhrase(state: BotSessionState): string {
@@ -162,7 +151,7 @@ function BotSessionPill({
 }
 
 /**
- * The sessions a bot's reply started, under it. Only what matters shows: those that need the
+ * The sessions the reply above is the latest about. Only what matters shows: those that need the
  * user or failed first, then those at work; the rest fold into one link to the full list.
  */
 export function BotSessionPills({
@@ -178,14 +167,14 @@ export function BotSessionPills({
 }) {
   const gt = useGT();
   const all = useBotSessionStatesOf(environmentId, botId);
-  const states = all
-    .filter((state) =>
+  const states = botSessionPillsShown(
+    all.filter((state) =>
       refs.some(
         (ref) =>
           ref.threadId === state.ref.threadId && ref.environmentId === state.ref.environmentId,
       ),
-    )
-    .toSorted((left, right) => rankOf(left) - rankOf(right));
+    ),
+  );
   if (states.length === 0) return null;
   const hidden = states.length - PILLS_SHOWN;
   return (

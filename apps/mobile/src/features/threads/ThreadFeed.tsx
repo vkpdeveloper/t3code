@@ -4406,7 +4406,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const presentedFeed = withBotNoteFeedRows(
     props.botChat === undefined
       ? fullFeed
-      : deriveBotChatFeed(fullFeed, props.latestRun, okCards, sessionStarts),
+      : deriveBotChatFeed(fullFeed, props.latestRun, okCards, sessionStarts, props.environmentId),
     botNotes,
   );
   const pendingFoldMessageId =

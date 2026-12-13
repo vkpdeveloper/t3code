@@ -108,7 +108,7 @@ export const BotChatRowContent = memo(function BotChatRowContent({
   );
 });
 
-/** The sessions the reply above started or watches, each a pill that opens it. */
+/** The sessions the reply above is the latest about, each a pill that opens it. */
 function BotSessionsRow({ refs }: { readonly refs: ReadonlyArray<ScopedThreadRef> }) {
   const ctx = use(TimelineRowCtx);
   const bot = use(BotChatCtx)!;
