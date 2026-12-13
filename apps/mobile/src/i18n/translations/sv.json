@@ -384,6 +384,73 @@
   "f4482215b2e1d77f": "Begäran väntar inte längre",
   "e6ba1e177afbaf94": "Den har gått ut eller besvarats någon annanstans.",
   "52820fec157bb739": "Begäran väntar fortfarande. Försök igen.",
+  "83a931e05f64c696": ["Länka flera datorer till ", ["environment"], "…"],
+  "613383a88d730855": "Länka flera miljöer",
+  "42cf08870f863dd3": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
+  "45e0fd69c84703af": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
+  "faa4991dbeedcf44": "Kontrollerar vilka datorer som redan är länkade…",
+  "9a39c49efb0558f8": [
+    "Det gick inte att kontrollera vilka datorer som redan är länkade, så ingen kan väljas: ",
+    ["error"]
+  ],
+  "ca4c9a2f87404e30": "Datorer",
+  "39b198b273068df8": "Länkar…",
+  "84612fadbee54841": "Länkad",
+  "7a06c344a44a1337": "Avmarkera allt",
+  "9dd213c5175c8eca": "Markera allt",
+  "522b0a03d2b2eae6": "Vad agenter här får göra där",
+  "dbc792cc6573e39b": [
+    [
+      "linked",
+      "plural",
+      {
+        "one": ["Länkade ", 0, " dator."],
+        "other": ["Länkade ", 0, " datorer."]
+      }
+    ]
+  ],
+  "63f700e941af192e": [
+    "Länkade ",
+    ["linked"],
+    " av ",
+    ["total"],
+    ". De som misslyckades är fortfarande markerade så att du kan försöka igen."
+  ],
+  "d0b7b6ce548dcd16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Länka ", 0, " dator"],
+        "other": ["Länka ", 0, " datorer"]
+      }
+    ]
+  ],
+  "0a85b907cb9dc873": "Klar",
+  "78258a630e2c20fe": ["Länkad från ", ["environment"]],
+  "795a90347cecb382": "Har gått ut. Länka den igen med en ny parkopplingskod.",
+  "5b60debdda719afc": "Svarar inte just nu.",
+  "03620c7b7897054d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Går ut om ", ["count"], " dag"],
+        "other": ["Går ut om ", ["count"], " dagar"]
+      }
+    ]
+  ],
+  "b76bd86598f18228": "Nåbar",
+  "b745d481a18e6108": "Av",
+  "c0c0088eed04bdaa": "Behåll versionshanteringsbegäranden i den här miljön.",
+  "66767f7dc1521327": "Läs PR",
+  "ee277fa06d5b661e": "Dela PR-data med andra aktiverade miljöer.",
+  "37db37a785bc7fb1": "Läs och agera",
+  "50b9cb99643f1b8c": "Åtgärder kan använda bredare behörigheter för versionshantering än den ursprungliga miljön.",
+  "db1e3734340dd332": "Kunde inte spara behörigheten för routning av pull requests",
+  "f7b7925a1f069786": "Försök igen innan du lämnar den här skärmen.",
+  "0598695e3535662b": "Routning av pull requests",
+  "126e9cbfa92cec84": "Välj miljöer du litar på för att dela PR-data och använda varandras åtkomst till versionshantering. Aktivera båda miljöerna. Gäller bara den här klienten.",
   "97ed055d2ecca1c8": [["browser"], " på ", ["os"]],
   "a9e030bdffdd83ec": "En ny enhet",
   "c67b083a9ea9c9d8": "Godkänna den här enheten?",
@@ -397,6 +464,9 @@
     ["code"],
     ". Godkänn den bara om koden stämmer."
   ],
+  "98ea6718b81be04d": ["Behörigheterna har ändrats för ", ["environment"]],
+  "84e3d9146dd3e79f": "Den här anslutningen använder fortfarande de gamla behörigheterna, så vissa åtgärder kanske inte längre är tillgängliga. Parkoppla igen med en ny länk med de behörigheter du behöver.",
+  "c3aeaa45820bf6e8": "Uppfattat",
   "e7a37653f2b87ef6": "Kunde inte stänga av enheten",
   "dcf0f00c5d2ac4a2": "Enheter",
   "18457433acb0b0d5": ["Försök igen med ", ["host"]],
@@ -660,7 +730,6 @@
   "ea787f86d6102a07": "Aktiva",
   "0cf13c0cce4c25bc": "Snoozade",
   "f8d9f7cd7fdae259": "Klara",
-  "0a85b907cb9dc873": "Klar",
   "e708e26a76b0d6d4": "Dra för att ändra ordning, fästa eller markera som klar. Ändringarna sparas när du släpper.",
   "d01cbbcbbb3545c6": "Flytta upp",
   "020d18c320e5dd3f": "Flytta ned",
@@ -755,7 +824,6 @@
     ]
   ],
   "6f083128b9828423": "Avmarkera alla",
-  "9dd213c5175c8eca": "Markera allt",
   "80573729671bc914": "Avbryt markering",
   "3bcac46e6636e88c": [
     [
@@ -1167,7 +1235,6 @@
   "93d59b8f1587be26": "Det här projektet spårar inga repon",
   "327bba2f0381e93b": "Välj vilka repon den här tråden arbetar i.",
   "d8a076d180a42eeb": "Varje repo får en egen worktree på trådens gren.",
-  "7a06c344a44a1337": "Avmarkera allt",
   "92be104537cb5f65": "Startar tråden…",
   "7787148f1b8bc2dd": "Vänta tills kloningen av projektet är klar.",
   "ff8f9123d05a95f9": "Läser fortfarande in projektets grenar.",
@@ -3725,7 +3792,6 @@
     ["machine"],
     " än. När tråden flyttas länkas de först, med en kod som den här enheten skapar där. Välj vad agenter här får göra där."
   ],
-  "522b0a03d2b2eae6": "Vad agenter här får göra där",
   "0f07629ec19e8b16": "Det finns inget tillgängligt projekt på den här maskinen.",
   "08b6c2cfe79acd94": "Flyttar…",
   "ecda9fcf706022e0": "Lägg till projekt och flytta",
@@ -3765,7 +3831,6 @@
     ": Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här."
   ],
   "90b84919bd5cb1a2": "En agent här får aldrig mer där än sitt eget läge här heller. Trådar den startar där kan inte ändra den miljöns egna trådar, projekt eller inställningar.",
-  "39b198b273068df8": "Länkar…",
   "27c5912abdd81aef": "Använd den här länken",
   "b99a1372e730f8ce": "Länka",
   "f5416717675d12c3": "Länkad",
@@ -11762,58 +11827,9 @@
   "5883004554464d02": "Stäng miljöer",
   "3f48a92617b7e6ce": "Fästa",
   "f505b62311ba6476": "Andra miljöer",
-  "83a931e05f64c696": ["Länka flera datorer till ", ["environment"], "…"],
-  "613383a88d730855": "Länka flera miljöer",
-  "9a39c49efb0558f8": [
-    "Det gick inte att kontrollera vilka datorer som redan är länkade, så ingen kan väljas: ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Datorer",
-  "84612fadbee54841": "Länkad",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": ["Länkade ", 0, " dator."],
-        "other": ["Länkade ", 0, " datorer."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    "Länkade ",
-    ["linked"],
-    " av ",
-    ["total"],
-    ". De som misslyckades är fortfarande markerade så att du kan försöka igen."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Länka ", 0, " dator"],
-        "other": ["Länka ", 0, " datorer"]
-      }
-    ]
-  ],
   "b550d04490078bda": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
   "c2553b323479499a": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
   "03860d65c4052ab5": "Kontrollerar vilka datorer som redan är länkade…",
-  "78258a630e2c20fe": ["Länkad från ", ["environment"]],
-  "795a90347cecb382": "Har gått ut. Länka den igen med en ny parkopplingskod.",
-  "5b60debdda719afc": "Svarar inte just nu.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Går ut om ", ["count"], " dag"],
-        "other": ["Går ut om ", ["count"], " dagar"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Nåbar",
   "4c6b2d924da2c94d": "Inga miljöer anslutna än.",
   "28494052dfb4647a": [
     "Tryck på ",
@@ -11824,20 +11840,7 @@
     },
     " för att lägga till en."
   ],
-  "b745d481a18e6108": "Av",
-  "c0c0088eed04bdaa": "Behåll versionshanteringsbegäranden i den här miljön.",
-  "66767f7dc1521327": "Läs PR",
-  "ee277fa06d5b661e": "Dela PR-data med andra aktiverade miljöer.",
-  "37db37a785bc7fb1": "Läs och agera",
-  "50b9cb99643f1b8c": "Åtgärder kan använda bredare behörigheter för versionshantering än den ursprungliga miljön.",
-  "0598695e3535662b": "Routning av pull requests",
   "e91d7f236678f00d": ["Routning av pull requests för ", ["environment"]],
-  "db1e3734340dd332": "Kunde inte spara behörigheten för routning av pull requests",
-  "f7b7925a1f069786": "Försök igen innan du lämnar den här skärmen.",
-  "126e9cbfa92cec84": "Välj miljöer du litar på för att dela PR-data och använda varandras åtkomst till versionshantering. Aktivera båda miljöerna. Gäller bara den här klienten.",
-  "98ea6718b81be04d": ["Behörigheterna har ändrats för ", ["environment"]],
-  "84e3d9146dd3e79f": "Den här anslutningen använder fortfarande de gamla behörigheterna, så vissa åtgärder kanske inte längre är tillgängliga. Parkoppla igen med en ny länk med de behörigheter du behöver.",
-  "c3aeaa45820bf6e8": "Uppfattat",
   "31951cb0a84889e1": "Hem",
   "a24a6ab86b80bbe6": "Maximera enheten",
   "fbe5b2ed4be9d1cc": "Dölj enhetskontroller",
