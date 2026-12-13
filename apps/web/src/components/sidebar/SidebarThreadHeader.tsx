@@ -10,7 +10,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { Kbd } from "../ui/kbd";
+import { ShortcutKeys } from "../ui/kbd";
 import { SidebarPageLinks } from "./SidebarPageLinks";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -23,6 +23,7 @@ export interface SidebarThreadHeaderProps {
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
+  newThreadShortcutKeys: ReadonlyArray<string> | null;
   newThreadInProjectShortcutLabel: string | null | undefined;
   showNewThreadInProjectHint: boolean;
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -41,6 +42,7 @@ export function SidebarThreadHeader({
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
+  newThreadShortcutKeys,
   newThreadInProjectShortcutLabel,
   showNewThreadInProjectHint,
   searchInputRef,
@@ -92,7 +94,7 @@ export function SidebarThreadHeader({
         <span className="min-w-0 flex-1 truncate">
           <T>Start a thread…</T>
         </span>
-        {newThreadShortcutLabel ? <Kbd>{newThreadShortcutLabel}</Kbd> : null}
+        {newThreadShortcutKeys ? <ShortcutKeys keys={newThreadShortcutKeys} /> : null}
       </SharedTooltipTrigger>
       <SidebarPageLinks />
       <div className="flex items-center gap-1">

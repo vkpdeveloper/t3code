@@ -388,6 +388,14 @@ export function shortcutLabelForCommand(
   return shortcut ? formatShortcutLabel(shortcut, platform) : null;
 }
 
+export function shortcutKeysForCommand(
+  keybindings: ResolvedKeybindingsConfig,
+  command: KeybindingCommand,
+): readonly string[] | null {
+  const shortcut = findEffectiveShortcutForCommand(keybindings, command);
+  return shortcut ? formatShortcutKeyParts(shortcut) : null;
+}
+
 export function threadJumpCommandForIndex(index: number): ThreadJumpKeybindingCommand | null {
   return THREAD_JUMP_KEYBINDING_COMMANDS[index] ?? null;
 }

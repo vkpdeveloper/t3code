@@ -40,7 +40,7 @@ import {
   useSetEnvironmentPinned,
 } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
-import { shortcutLabelForCommand } from "../keybindings";
+import { shortcutKeysForCommand, shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
@@ -760,11 +760,7 @@ export const BranchToolbar = memo(function BranchToolbar({
     const workspacePath = activeWorktreePath ?? activeProject.workspaceRoot;
     return (
       <ComposerPlaceText onContextMenu={(event) => showWorkspaceContextMenu(event, workspacePath)}>
-        <ComposerPlaceSummary
-          project={activeProject.title}
-          branch={branchSelector}
-          machine={machine}
-        />
+        <ComposerPlaceSummary project={activeProject} branch={branchSelector} machine={machine} />
       </ComposerPlaceText>
     );
   }
@@ -863,7 +859,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {
             id: "project" as const,
             label: gt({ context: "column header, the project a new thread works in" })`Project`,
-            shortcutLabel: shortcutLabelForCommand(keybindings, "composer.workspace"),
+            shortcutKeys: shortcutKeysForCommand(keybindings, "composer.workspace"),
             content:
               state.column === null ? null : (
                 <ComposerPlaceProjectColumn
@@ -885,7 +881,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {
             id: "branch" as const,
             label: gt({ context: "column header, the git branch a new thread works on" })`Branch`,
-            shortcutLabel: shortcutLabelForCommand(keybindings, "composer.branch"),
+            shortcutKeys: shortcutKeysForCommand(keybindings, "composer.branch"),
             content: (
               <>
                 <PlaceRows rows={workspaceRows} query={queryIn("branch")} active={branchActive} />
@@ -910,7 +906,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {
             id: "machine" as const,
             label: gt({ context: "column header, the computer a new thread runs on" })`Machine`,
-            shortcutLabel: shortcutLabelForCommand(keybindings, "composer.host"),
+            shortcutKeys: shortcutKeysForCommand(keybindings, "composer.host"),
             content: (
               <PlaceRows
                 rows={machineRows}
@@ -934,7 +930,7 @@ export const BranchToolbar = memo(function BranchToolbar({
         label={gt`Where the thread runs`}
       >
         <ComposerPlaceSummary
-          project={activeProject.title}
+          project={activeProject}
           branch={
             showGitControls ? (
               <span className="flex min-w-0 items-center gap-1.5">

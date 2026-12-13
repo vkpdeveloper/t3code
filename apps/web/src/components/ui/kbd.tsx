@@ -35,4 +35,15 @@ function KbdGroup({ className, ...props }: React.ComponentProps<"kbd">) {
   );
 }
 
-export { Kbd, KbdGroup };
+/** A shortcut as one key cap per key, from `formatShortcutKeyParts`. */
+function ShortcutKeys({ keys, className }: { keys: ReadonlyArray<string>; className?: string }) {
+  return (
+    <KbdGroup className={className}>
+      {keys.map((key, index) => (
+        <Kbd key={index === keys.length - 1 ? "key" : key}>{key}</Kbd>
+      ))}
+    </KbdGroup>
+  );
+}
+
+export { Kbd, KbdGroup, ShortcutKeys };
