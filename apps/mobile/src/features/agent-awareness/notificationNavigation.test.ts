@@ -4,12 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { consumeAndroidLaunchIntent } from "../../native/androidLaunchIntent";
 import { foregroundNotificationBehavior } from "./foregroundNotificationBehavior";
-import { installAgentNotificationNavigation } from "./notificationNavigation";
+import {
+  installAgentNotificationNavigation,
+  setAgentNotificationPathname,
+  threadDeepLinkOnScreenNow,
+} from "./notificationNavigation";
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
 import {
   extractAgentNotificationDeepLink,
   routeAgentNotificationResponseOnce,
+  threadDeepLink,
 } from "./notificationPayload";
 
 const readyQueue = vi.hoisted(() => [] as Array<() => void>);
@@ -65,6 +70,20 @@ describe("foregroundNotificationBehavior", () => {
       foregroundNotificationBehavior(notification, null, new Set(["/threads/env/bot-chat"]))
         .shouldShowBanner,
     ).toBe(false);
+  });
+});
+
+describe("setAgentNotificationPathname", () => {
+  it("names a server-made thread the way its notifications do", () => {
+    const threadId = "thread:project:project%3Ascratch:a1b2c3d4";
+    // React Navigation's path for that route: `:` stays bare and `%` becomes `%25`.
+    setAgentNotificationPathname("/threads/env-1/thread:project:project%253Ascratch:a1b2c3d4");
+    expect(threadDeepLinkOnScreenNow()).toBe(threadDeepLink("env-1", threadId));
+
+    setAgentNotificationPathname("/threads/env-1/thread:a?prompt=hi");
+    expect(threadDeepLinkOnScreenNow()).toBe(threadDeepLink("env-1", "thread:a"));
+    setAgentNotificationPathname("/settings");
+    expect(threadDeepLinkOnScreenNow()).toBeNull();
   });
 });
 

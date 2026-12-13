@@ -77,12 +77,20 @@ function normalizeThreadDeepLink(value: string): string | null {
 export const threadDeepLink = (environmentId: string, threadId: string) =>
   `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
 
+/**
+ * The thread a navigation pathname shows, as `threadDeepLink` spells it. React Navigation leaves
+ * characters such as `:` unescaped, and server-made thread ids contain them.
+ */
 export function threadDeepLinkOnScreen(pathname: string): string | null {
-  const match = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
+  const match = /^\/threads\/([^/?#]+)\/([^/?#]+)(?:[/?#]|$)/.exec(pathname);
   if (!match?.[1] || !match[2]) {
     return null;
   }
-  return `/threads/${match[1]}/${match[2]}`;
+  try {
+    return threadDeepLink(decodeURIComponent(match[1]), decodeURIComponent(match[2]));
+  } catch {
+    return null;
+  }
 }
 
 export function extractAgentNotificationDeepLink(response: unknown): string | null {
