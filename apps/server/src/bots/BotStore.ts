@@ -775,7 +775,7 @@ const make = Effect.gen(function* () {
       ORDER BY at DESC LIMIT ${BOT_RECENT_RUNS_LIMIT}
     `.pipe(NodeSqliteClient.readOnly);
     const sessions = yield* sql<SessionRow>`
-      SELECT * FROM bot_sessions WHERE bot_id = ${row.bot_id}
+      SELECT * FROM bot_sessions WHERE bot_id = ${row.bot_id} AND ended_reason IS NOT 'deleted'
       ORDER BY started_at DESC LIMIT ${SESSIONS_LISTED_PER_BOT}
     `.pipe(NodeSqliteClient.readOnly);
     const now = yield* DateTime.now;
