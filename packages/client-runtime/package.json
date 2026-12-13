@@ -572,6 +572,10 @@
       "types": "./src/state/threadRepositories.ts",
       "default": "./src/state/threadRepositories.ts"
     },
+    "./state/thread-git-target": {
+      "types": "./src/state/threadGitTarget.ts",
+      "default": "./src/state/threadGitTarget.ts"
+    },
     "./state/thread-execution": {
       "types": "./src/state/threadExecution.ts",
       "default": "./src/state/threadExecution.ts"

@@ -36,7 +36,7 @@ import {
   gitRepositoryRouteParams,
   gitRepositoryTargetFromRoute,
   type GitRepositoryRouteParams,
-} from "../../../state/thread-git-target";
+} from "@t3tools/client-runtime/state/thread-git-target";
 import {
   unpinRepositoryFromThread,
   useThreadRepositoryPins,
