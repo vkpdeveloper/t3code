@@ -1,10 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
+import { threadIssueComments } from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
-import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  type AtomCommandResult,
+  executeAtomQuery,
+  runAtomCommand,
+} from "@t3tools/client-runtime/state/runtime";
 import type {
   IssueActor,
   IssueComment,
+  IssueCommentAudience,
   IssueDetail,
   IssueEvent,
   IssueEventReference,
@@ -13,9 +19,16 @@ import type {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg, plural, part } from "gt-i18n";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
-import { createListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-renderer";
+import {
+  createListDataSource,
+  List,
+  type ListRenderers,
+  Text,
+  type TextInputRef,
+  View,
+} from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import {
@@ -42,9 +55,9 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { RemoteImage } from "../../ui/RemoteImage.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { copyText, shareUrl } from "../../ui/uikit.ts";
+import { confirm, copyText, shareUrl } from "../../ui/uikit.ts";
 import { ForgeMarkdown } from "../forge/ForgeMarkdown.tsx";
-import { CommentComposer, LabelPills, ListMessage, TextButton } from "../forge/ForgeUI.tsx";
+import { LabelPills, ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import { ReactionPills } from "../forge/ReactionPills.tsx";
 import { relativeTime } from "../home/threadRowStatus.ts";
 import { pullRequestStatus, toneColor } from "../pull-requests/pullRequestPresentation.ts";
@@ -56,6 +69,7 @@ import {
   useIssueAccess,
   useIssueConnected,
 } from "./issueAccess.ts";
+import { IssueCommentComposer } from "./IssueCommentComposer.tsx";
 import { issueStatus, issueTimeline } from "./issuePresentation.ts";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
@@ -77,17 +91,37 @@ type Rows = {
   workflowRuns: { readonly detail: IssueDetail };
   heading: { readonly title: string };
   older: { readonly loading: boolean; readonly disabled: boolean };
-  empty: Record<string, never>;
-  comment: { readonly comment: IssueComment; readonly canReact: boolean; readonly nowMs: number };
+  empty: { readonly unavailable: boolean };
+  comment: {
+    readonly comment: IssueComment;
+    readonly replies: ReadonlyArray<IssueComment>;
+    readonly canReact: boolean;
+    readonly canWrite: boolean;
+    readonly canReply: boolean;
+    readonly nowMs: number;
+  };
   event: { readonly event: IssueEvent; readonly sentence: string; readonly nowMs: number };
   message: { readonly icon: string; readonly title: string; readonly detail: string };
+};
+
+type IssueCommentActions = {
+  readonly onReply: (comment: IssueComment) => void;
+  readonly onEdit: (comment: IssueComment) => void;
+  readonly onDelete: (comment: IssueComment) => void;
 };
 
 const IssueContext = createContext<{
   readonly params: IssueParams;
   readonly moveTo: (state: string) => void;
   readonly loadOlder: () => void;
+  readonly commentActions: IssueCommentActions;
 } | null>(null);
+
+const NO_COMMENT_ACTIONS: IssueCommentActions = {
+  onReply: () => {},
+  onEdit: () => {},
+  onDelete: () => {},
+};
 
 function useIssueContext() {
   const context = useContext(IssueContext);
@@ -559,49 +593,143 @@ function OlderRow(props: Rows["older"]) {
   );
 }
 
-function EmptyRow() {
+function EmptyRow(props: Rows["empty"]) {
   const m = useMessages();
   const theme = useTheme();
   return (
     <Text fontSize={14} color={theme.secondary}>
-      {m(msg("Nothing has happened here yet."))}
+      {props.unavailable
+        ? m(msg("Comments could not be loaded."))
+        : m(msg("Nothing has happened here yet."))}
     </Text>
   );
 }
 
-function CommentRow(props: Rows["comment"]) {
+function CommentContent(props: {
+  readonly comment: IssueComment;
+  readonly canReact: boolean;
+  readonly canWrite: boolean;
+  /** False on a reply, which is answered under its parent. */
+  readonly canReply: boolean;
+  readonly nowMs: number;
+}) {
   const m = useMessages();
   const theme = useTheme();
+  const { commentActions } = useIssueContext();
   const { comment } = props;
+  const editable = props.canWrite && comment.viewerCanEdit === true;
+  const actions = [
+    ...(props.canReply
+      ? [{ id: "reply", title: m(msg("Reply")), systemImage: "arrow.uturn.backward" }]
+      : []),
+    ...(editable
+      ? [
+          {
+            id: "edit",
+            title: m(msg({ context: "verb, edit a comment" })`Edit`),
+            systemImage: "pencil",
+          },
+          {
+            id: "delete",
+            title: m(msg({ context: "verb, delete a comment" })`Delete`),
+            systemImage: "trash",
+            destructive: true,
+          },
+        ]
+      : []),
+  ];
+  const act = (id: string) => {
+    if (id === "reply") commentActions.onReply(comment);
+    else if (id === "edit") commentActions.onEdit(comment);
+    else if (id === "delete") commentActions.onDelete(comment);
+  };
+  const timestamp = `${relativeTime(comment.createdAt, props.nowMs)}${
+    comment.editedAt !== undefined
+      ? ` · ${m(msg({ context: "a comment was rewritten" })`edited`)}`
+      : ""
+  }`;
+  return (
+    <View layout={{ gap: 12 }}>
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 24 }}>
+        <Avatar actor={comment.author} size={22} />
+        <Text
+          fontSize={14}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={1}
+          iosRenderer="label"
+          layout={{ flexShrink: 1 }}
+        >
+          {comment.author?.login ?? m(msg("Unknown author"))}
+        </Text>
+        {comment.internal ? (
+          <Text fontSize={11} fontWeight="medium" color={theme.warningForeground}>
+            {m(msg("Internal note"))}
+          </Text>
+        ) : null}
+        <View layout={{ flex: 1 }} />
+        <Text fontSize={11} color={theme.tertiary} numberOfLines={1} iosRenderer="label">
+          {timestamp}
+        </Text>
+        {actions.length > 0 ? (
+          <View layout={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="ellipsis" size={14} color={theme.iconMuted} />
+            <MenuOverlay
+              accessibilityTitle={m(msg("Comment actions"))}
+              items={actions.map((action) => ({ ...action, group: "", on: false }))}
+              onSelect={act}
+            />
+          </View>
+        ) : null}
+      </View>
+      {comment.body.trim() === "" ? null : <ForgeMarkdown text={comment.body} />}
+      {comment.reactions !== undefined ? (
+        <Reactions reactions={comment.reactions} canReact={props.canReact} subjectId={comment.id} />
+      ) : null}
+    </View>
+  );
+}
+
+function CommentRow(props: Rows["comment"]) {
+  const theme = useTheme();
+  const { comment, replies } = props;
   return (
     <View layout={{ paddingBottom: 12 }}>
       <View
-        layout={{ padding: 12, gap: 12 }}
-        style={{ background: theme.groupedCard, cornerRadius: 16 }}
+        layout={{ padding: 12, gap: 12, borderWidth: comment.internal ? 1 : 0 }}
+        style={
+          comment.internal
+            ? {
+                background: theme.warningBackground,
+                borderColor: theme.warningBorder,
+                cornerRadius: 16,
+              }
+            : { background: theme.groupedCard, cornerRadius: 16 }
+        }
       >
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Avatar actor={comment.author} size={22} />
-          <Text
-            fontSize={14}
-            fontWeight="medium"
-            color={theme.foreground}
-            numberOfLines={1}
-            iosRenderer="label"
-            layout={{ flex: 1 }}
-          >
-            {comment.author?.login ?? m(msg("Unknown author"))}
-          </Text>
-          <Text fontSize={11} color={theme.tertiary}>
-            {relativeTime(comment.createdAt, props.nowMs)}
-          </Text>
-        </View>
-        {comment.body.trim() === "" ? null : <ForgeMarkdown text={comment.body} />}
-        {comment.reactions !== undefined ? (
-          <Reactions
-            reactions={comment.reactions}
-            canReact={props.canReact}
-            subjectId={comment.id}
-          />
+        <CommentContent
+          comment={comment}
+          canReact={props.canReact}
+          canWrite={props.canWrite}
+          canReply={props.canReply && comment.parentId === undefined}
+          nowMs={props.nowMs}
+        />
+        {replies.length > 0 ? (
+          <View layout={{ flexDirection: "row", gap: 12 }}>
+            <View layout={{ width: 2 }} style={{ background: theme.border }} />
+            <View layout={{ flex: 1, gap: 16 }}>
+              {replies.map((reply) => (
+                <CommentContent
+                  key={reply.id}
+                  comment={reply}
+                  canReact={props.canReact}
+                  canWrite={props.canWrite}
+                  canReply={false}
+                  nowMs={props.nowMs}
+                />
+              ))}
+            </View>
+          </View>
         ) : null}
       </View>
     </View>
@@ -687,10 +815,8 @@ const renderers: ListRenderers<Rows> = {
   workflowRuns: ({ item }) => <WorkflowRunsRow detail={item.data.detail} />,
   heading: ({ item }) => <Heading title={item.data.title} />,
   older: ({ item }) => <OlderRow loading={item.data.loading} disabled={item.data.disabled} />,
-  empty: () => <EmptyRow />,
-  comment: ({ item }) => (
-    <CommentRow comment={item.data.comment} canReact={item.data.canReact} nowMs={item.data.nowMs} />
-  ),
+  empty: ({ item }) => <EmptyRow unavailable={item.data.unavailable} />,
+  comment: ({ item }) => <CommentRow {...item.data} />,
   event: ({ item }) => (
     <EventRow event={item.data.event} sentence={item.data.sentence} nowMs={item.data.nowMs} />
   ),
@@ -700,6 +826,7 @@ const renderers: ListRenderers<Rows> = {
 };
 
 const NO_DATA: Record<string, never> = {};
+const NO_REPLIES: ReadonlyArray<IssueComment> = [];
 
 // Another issue pushed from this one is its own screen, so the draft and older comments are keyed
 // by the route.
@@ -717,7 +844,12 @@ function IssueDetailsInspectorPane(props: {
   const { detail } = props;
   return (
     <IssueContext.Provider
-      value={{ params: props.params, moveTo: props.moveTo, loadOlder: props.loadOlder }}
+      value={{
+        params: props.params,
+        moveTo: props.moveTo,
+        loadOlder: props.loadOlder,
+        commentActions: NO_COMMENT_ACTIONS,
+      }}
     >
       <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
         <NavigationBar
@@ -761,22 +893,68 @@ function IssueRoute(props: { readonly params: IssueParams }) {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [olderCommentsError, setOlderCommentsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [replyTo, setReplyTo] = useState<IssueComment | null>(null);
+  const composerInput = useRef<TextInputRef>(null);
+  const { loadedIds, topLevel, repliesByParent } = useMemo(
+    () => threadIssueComments(comments),
+    [comments],
+  );
+  const replyTarget = replyTo !== null && loadedIds.has(replyTo.id) ? replyTo : null;
+  const canComment = access?.comment === true;
+  const canReply = canComment && detail?.capabilities.commentReplies === true;
 
-  const moveTo = (state: string) => {
-    if (busy !== null) return;
-    setBusy("state");
+  const run = async (
+    kind: "comment" | "state",
+    command: () => Promise<AtomCommandResult<unknown, unknown>>,
+  ) => {
+    if (busy !== null) return false;
+    setBusy(kind);
     setMutationError(null);
-    void runAtomCommand(
-      appAtomRegistry,
-      issues.setState,
-      { ...target, input: { ...target.input, state } },
-      { reportFailure: false },
-    ).then((result) => {
-      const failure = commandError(result);
-      setBusy(null);
-      setMutationError(failure);
-      if (failure === null) refreshIssueLists(target.environmentId);
-    });
+    const failure = commandError(await command());
+    setBusy(null);
+    setMutationError(failure);
+    // The list beside this issue shows its state and comment count, and reads only when asked.
+    if (failure === null) refreshIssueLists(target.environmentId);
+    return failure === null;
+  };
+  const moveTo = (state: string) =>
+    void run("state", () =>
+      runAtomCommand(
+        appAtomRegistry,
+        issues.setState,
+        { ...target, input: { ...target.input, state } },
+        { reportFailure: false },
+      ),
+    );
+  const commentActions: IssueCommentActions = {
+    onReply: (comment) => {
+      setReplyTo(comment);
+      composerInput.current?.focus();
+    },
+    onEdit: (comment) =>
+      navigation.push("IssueEdit", {
+        ...params,
+        field: "comment",
+        comment: { id: comment.id, body: comment.body },
+      }),
+    onDelete: (comment) =>
+      void confirm({
+        title: mNow(msg("Delete this comment?")),
+        message: "",
+        confirmText: mNow(msg({ context: "verb, delete a comment" })`Delete`),
+        destructive: true,
+      }).then(async (confirmed) => {
+        if (!confirmed) return;
+        const deleted = await run("comment", () =>
+          runAtomCommand(
+            appAtomRegistry,
+            issues.deleteComment,
+            { ...target, input: { ...target.input, commentId: comment.id } },
+            { reportFailure: false },
+          ),
+        );
+        if (deleted && replyTo?.id === comment.id) setReplyTo(null);
+      }),
   };
   const loadOlder = () => {
     if (busy !== null) return;
@@ -818,7 +996,7 @@ function IssueRoute(props: { readonly params: IssueParams }) {
       ]);
       return;
     }
-    const timeline = issueTimeline({ comments, events: detail.events }, m);
+    const timeline = issueTimeline({ comments: topLevel, events: detail.events }, m);
     rows.replaceData([
       {
         type: "identity",
@@ -855,13 +1033,28 @@ function IssueRoute(props: { readonly params: IssueParams }) {
               data: { loading: loadingOlder, disabled: busy !== null || !canLoadOlder },
             },
           ]),
-      ...(timeline.length === 0 ? [{ type: "empty" as const, key: "empty", data: NO_DATA }] : []),
+      ...(detail.commentsUnavailable || timeline.length === 0
+        ? [
+            {
+              type: "empty" as const,
+              key: "empty",
+              data: { unavailable: detail.commentsUnavailable === true },
+            },
+          ]
+        : []),
       ...timeline.map((entry) =>
         entry.kind === "comment"
           ? {
               type: "comment" as const,
               key: `comment:${entry.comment.id}`,
-              data: { comment: entry.comment, canReact, nowMs },
+              data: {
+                comment: entry.comment,
+                replies: repliesByParent.get(entry.comment.id) ?? NO_REPLIES,
+                canReact,
+                canWrite: canComment,
+                canReply,
+                nowMs,
+              },
             }
           : {
               type: "event" as const,
@@ -873,17 +1066,20 @@ function IssueRoute(props: { readonly params: IssueParams }) {
   }, [
     access,
     busy,
+    canComment,
     canLoadOlder,
     canReact,
-    comments,
+    canReply,
     detail,
     detailError,
     detailResult.waiting,
     loadingOlder,
     m,
     nextCursor,
+    repliesByParent,
     rows,
     shownError,
+    topLevel,
   ]);
 
   const refresh = () => {
@@ -901,20 +1097,27 @@ function IssueRoute(props: { readonly params: IssueParams }) {
       .finally(() => setRefreshing(false));
   };
 
-  const sendComment = async (body: string) => {
-    if (access?.comment !== true) return access?.blocked ?? mNow(msg("You cannot comment here."));
-    setBusy("comment");
-    const failure = commandError(
-      await runAtomCommand(
+  const submitComment = async (body: string, audience?: IssueCommentAudience) => {
+    if (!canComment) return false;
+    const parentId = replyTarget?.id;
+    const posted = await run("comment", () =>
+      runAtomCommand(
         appAtomRegistry,
         issues.comment,
-        { ...target, input: { ...target.input, body } },
+        {
+          ...target,
+          input: {
+            ...target.input,
+            body,
+            audience,
+            ...(parentId === undefined ? {} : { parentId }),
+          },
+        },
         { reportFailure: false },
       ),
     );
-    setBusy(null);
-    if (failure === null) refreshIssueLists(target.environmentId);
-    return failure;
+    if (posted) setReplyTo(null);
+    return posted;
   };
 
   const url = detail?.url;
@@ -1009,7 +1212,7 @@ function IssueRoute(props: { readonly params: IssueParams }) {
     />
   );
   return (
-    <IssueContext.Provider value={{ params, moveTo, loadOlder }}>
+    <IssueContext.Provider value={{ params, moveTo, loadOlder, commentActions }}>
       {canUseInspector ? <SplitInspector config={inspectorConfig} /> : null}
       <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
         <NavigationBar
@@ -1037,14 +1240,16 @@ function IssueRoute(props: { readonly params: IssueParams }) {
           // Native keyboard avoidance: the composer (last child) rides the keyboard.
           <KeyboardInset layout={{ flex: 1 }}>
             {list}
-            <CommentComposer
-              placeholder={
-                access?.comment === true
-                  ? m(msg("Leave a comment"))
-                  : (access?.blocked ?? m(msg("You cannot comment here.")))
-              }
+            <IssueCommentComposer
+              environmentId={target.environmentId}
+              issueUrl={detail.url}
+              blocked={canComment ? null : (access?.blocked ?? m(msg("You cannot comment here.")))}
+              inputRef={composerInput}
+              replyTo={replyTarget}
+              onCancelReply={() => setReplyTo(null)}
+              audiences={detail.commentAudiences === true}
               bottomInset={insets.bottom}
-              onSend={sendComment}
+              onSubmit={submitComment}
             />
           </KeyboardInset>
         ) : (

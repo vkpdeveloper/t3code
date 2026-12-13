@@ -1192,8 +1192,16 @@
   "80b18b870e99f87f": "Dodaj ich na trackerze, aby użyć ich tutaj.",
   "d195950285932ca0": "Istnieje więcej etykiet, niż jest tu wymienionych.",
   "f68c98020a1dcb99": "Istnieje więcej osób, niż jest tu wymienionych.",
+  "39e1686dc3a77742": "Notatka wewnętrzna",
+  "bd9638c8c6126488": "Odpowiedz klientowi",
+  "844f581f32518746": ["Odpowiedź dla ", ["name"]],
+  "dba9c00ab2c89e1a": "Nieznany autor",
+  "c28af7f82321f337": "Zostaw komentarz",
+  "a560d74e5ffb3793": "Napisz odpowiedź",
+  "77a81425efc4d055": "Odbiorcy komentarza",
   "a08dc15d5a75f0af": "Tytuł",
   "9c14882e16c9eef8": "Pisz w Markdown…",
+  "50951bedd6826c3c": "Nie możesz edytować tego komentarza.",
   "08e6731c7e71f01a": "Nie możesz edytować tego zgłoszenia.",
   "f014b8c4f111a8d0": "Nie udało się zmienić etykiet",
   "ceb04aa7bec4922a": "Zmiana etykiet wymaga dostępu do triage na tym trackerze.",
@@ -1201,7 +1209,6 @@
   "6c153c606975ca7d": "Zmiana przydzielonych wymaga dostępu do triage na tym trackerze.",
   "49e9fd60a80f16b4": ["Stan zgłoszenia, ", ["state"]],
   "10970e64555d9978": "Stan zgłoszenia",
-  "dba9c00ab2c89e1a": "Nieznany autor",
   "1f2a1a01291a134d": ["Closed ", ["time"], " ago"],
   "e6b4b5bdcd6e1fdd": ["Opened ", ["time"], " ago"],
   "da726a0e478a93bd": "Edytuj",
@@ -1218,9 +1225,16 @@
   "8000324897b0612e": "Wątek zarchiwizowany",
   "ade9e61c4ba82bd0": "Projekt",
   "ba3fa151a0d1cbad": "Wczytaj starsze komentarze",
+  "1c7df2de2097f6a2": "Nie udało się wczytać komentarzy.",
   "0973e04154d07e98": "Nic się tu jeszcze nie wydarzyło.",
+  "9a726dafca1759f6": "Odpowiedz",
+  "f5241e2cbb0a4c18": "Edytuj",
+  "e143f589b96cf929": "Usuń",
+  "142a2a550f7e1106": "edytowano",
+  "c8d12cc7e0c3a6f9": "Działania komentarza",
   "76a4114404a71d1e": "Ktoś",
   "8766d8fd086c8040": "Szczegóły zgłoszenia",
+  "e6e624bd1ca20a98": "Usunąć ten komentarz?",
   "57ef2ee5f9ac77d8": "Nie udało się odczytać starszych komentarzy.",
   "b1be806dc7b23b2f": "Nie udało się wczytać tego zgłoszenia",
   "aebdcc0ed8a1d53c": [
@@ -1241,7 +1255,6 @@
   "ca8e4f30a27fbf0a": "Udostępnij…",
   "6be8c19493f7e7de": [["scope"], " · Offline"],
   "643abdf3e75bfc11": "Akcje zgłoszenia",
-  "c28af7f82321f337": "Zostaw komentarz",
   "0b5fd614f5e2d41c": "Otwarte",
   "aafd11c2573b140b": "Zamknięte",
   "840e673a677949cd": "Wszystkie stany",
@@ -1571,14 +1584,47 @@
   "f54278ce75bb9ab5": "Jump to file",
   "0ad6e26fba455611": "Zmienione pliki",
   "61ae015856b50086": "Couldn't load changes",
+  "6aa91844c16ae98a": "Wszystkie pliki są ukryte",
+  "6f0b0faf488b3b8f": "Przejrzane pliki są ukryte w tym przeglądzie.",
+  "a66e08aae1c0df14": "Pokaż przejrzane pliki",
+  "3c85d83c78b8d9d5": "Zmieniły się tylko pliki testowe",
+  "f23504b38c62f3f3": "Pliki testowe są ukryte w tym przeglądzie.",
+  "311f529785cd0043": "Pokaż pliki testowe",
   "7bd4bc60d5154717": "Wczytywanie zmian",
   "0a0fade1731c8f3d": "No text changes",
+  "8fa4930dcd63cbe2": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " ukryte testy"],
+        "many": [["count"], " ukrytych testów"],
+        "one": [["count"], " ukryty test"],
+        "other": [["count"], " ukrytych testów"]
+      }
+    ]
+  ],
+  "8b2ce8900d073683": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Ukryto ", ["count"], " przejrzane"],
+        "many": ["Ukryto ", ["count"], " przejrzanych"],
+        "one": ["Ukryto ", ["count"], " przejrzany"],
+        "other": ["Ukryto ", ["count"], " przejrzanego"]
+      }
+    ]
+  ],
+  "b3ba5706e76376b1": "Przenieś szkic do tego wiersza",
+  "eebba08e4433c901": "Dodaj komentarz przeglądu",
+  "b64f938e8214f6f9": "Skopiuj wiersz",
   "f72966d8126a0630": "Branch changed · Reload to comment",
   "eefdd9873a20f627": "Tap a line to move the draft",
   "97a2c67c2d848980": "Przeładuj zmiany",
-  "f6cda4f7a8ff1ba6": "Ukryj pliki testowe",
   "ce4c1599719b5fd0": "Zawijanie wierszy",
   "e1587a62c8024948": "Widok",
+  "e92e5e418cebaf3e": "Opcje diffu",
   "598116943e3fc97f": "You can't reply to this discussion.",
   "7795769fe0c4eb88": "Odpowiedź wysłana.",
   "b8434f1fce7a0d70": "Cofnij rozwiązanie",
@@ -1592,7 +1638,6 @@
   "0625920ba828a476": "Wczytaj więcej odpowiedzi",
   "c40cfafd34538c75": "Odpowiedz…",
   "863a6af8f7742c8a": "Połącz ponownie, aby zapisać zmiany.",
-  "50951bedd6826c3c": "Nie możesz edytować tego komentarza.",
   "80f92def206defa8": [
     "Nie możesz edytować tego ",
     [
@@ -1611,19 +1656,8 @@
   "83af7104b683b346": "Katalog główny repozytorium",
   "376c1a919cb09310": "Wczytaj więcej plików",
   "49360e90b2c3fd8e": "Wczytywanie zmienionych plików",
-  "a23040dd4c83ab42": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " obejrzane"],
-        "many": [["count"], " obejrzanych"],
-        "one": [["count"], " obejrzany"],
-        "other": [["count"], " obejrzanych"]
-      }
-    ]
-  ],
-  "ba911d207550f59d": "test files hidden",
+  "ede7243a4d410419": "Nie wczytano jeszcze nieprzejrzanych plików",
+  "e2806f0e024165ee": "Nie wczytano jeszcze żadnych plików nietestowych",
   "301b6a247f93d3b3": "Szukaj autorów",
   "abfc2d0b78393de8": "Nie udało się przeszukać hosta",
   "11bcecdb3aa5806e": "Brak pasujących autorów",
@@ -2039,20 +2073,9 @@
   "d5861e2af2c86209": "Ten dostawca przyjmuje identyfikator recenzenta, ale nie może wyświetlić listy kandydatów.",
   "78debc9b193a2bc2": "Login lub identyfikator recenzenta",
   "6c18d86c876365ec": "Usuń żądanie przeglądu",
+  "58e23a6b8c7566f8": "Filtruj przeglądane pliki",
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu maintainerów",
   "537d193b2147db20": "Maintainerzy mogą pushować do tej gałęzi. Jeśli Twój fork ma workflowy, może to też dać dostęp do jego sekretów.",
-  "9e04b82c3fc2dbe5": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " zmienione pliki"],
-        "many": [["count"], " zmienionych plików"],
-        "one": [["count"], " zmieniony plik"],
-        "other": [["count"], " zmienionych plików"]
-      }
-    ]
-  ],
   "47acf44f8ce2e014": "Brak dostępnych zmian tekstu.",
   "be656bbfc4ac900d": [
     "Nie udało się wczytać tego ",
@@ -2093,7 +2116,6 @@
       }
     ]
   ],
-  "f5241e2cbb0a4c18": "Edytuj",
   "6e3e39ec5d8319cb": "approved",
   "19457e00ddb1a4bb": "requested changes",
   "c6ddd60e25c3224f": "commented",
@@ -2272,6 +2294,75 @@
   "52ac6b901825e792": [["title"], " · Archived"],
   "bf71c45f4bc0373f": [["title"], " · Settled"],
   "c14ef1651db95d7f": "Otwórz wątek",
+  "9813ea2974604fdf": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " widoczne pliki"],
+        "many": [["count"], " widocznych plików"],
+        "one": [["count"], " widoczny plik"],
+        "other": [["count"], " widocznych plików"]
+      }
+    ]
+  ],
+  "9e04b82c3fc2dbe5": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " zmienione pliki"],
+        "many": [["count"], " zmienionych plików"],
+        "one": [["count"], " zmieniony plik"],
+        "other": [["count"], " zmienionych plików"]
+      }
+    ]
+  ],
+  "1fa5848811dcc79d": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Ukryto ", ["count"], " przejrzane pliki"],
+        "many": ["Ukryto ", ["count"], " przejrzanych plików"],
+        "one": ["Ukryto ", ["count"], " przejrzany plik"],
+        "other": ["Ukryto ", ["count"], " przejrzanego pliku"]
+      }
+    ]
+  ],
+  "a23040dd4c83ab42": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " obejrzane"],
+        "many": [["count"], " obejrzanych"],
+        "one": [["count"], " obejrzany"],
+        "other": [["count"], " obejrzanych"]
+      }
+    ]
+  ],
+  "3305c46717f8dac4": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " pliki testowe ukryte"],
+        "many": [["count"], " plików testowych ukrytych"],
+        "one": [["count"], " plik testowy ukryty"],
+        "other": [["count"], " plików testowych ukrytych"]
+      }
+    ]
+  ],
+  "31de93afb846448c": "Uwzględnione pliki testowe",
+  "c06689520944338f": "Przejrzyj pliki",
+  "f6cda4f7a8ff1ba6": "Ukryj pliki testowe",
+  "c4e6610982dd7794": "Ukryj przejrzane pliki",
+  "a5f8407d3022c4c2": "Kod",
+  "25aabb11cf5057a7": "Testy",
+  "5adf6b20efd9050f": "Moki",
+  "a797a614624e676b": "Wygenerowane",
+  "287c3a4af473530e": "Dokumentacja",
   "a79c4de5be78c27b": ["Stary wiersz ", ["line"]],
   "85f11a02707e14fa": ["Wiersz ", ["line"]],
   "ba8ee110f0416097": [
@@ -13248,12 +13339,7 @@
   "1abf6226cbbaa6cb": "Odrzuć",
   "12a912f709be37d3": "Nie udało się usunąć oczekującego zadania.",
   "6a66deb361123960": "Wysyłanie komentarza",
-  "a560d74e5ffb3793": "Napisz odpowiedź",
   "75a44bdd14d5f8f2": "Komentarz",
-  "77a81425efc4d055": "Odbiorcy komentarza",
-  "39e1686dc3a77742": "Notatka wewnętrzna",
-  "bd9638c8c6126488": "Odpowiedz klientowi",
-  "844f581f32518746": ["Odpowiedź dla ", ["name"]],
   "10f20fe7ed18a8e2": "Anuluj odpowiedź",
   "3ae8121f7b01bef0": "Tytuł zgłoszenia",
   "5339ba60011cc1f8": "Opis zgłoszenia",
@@ -13264,12 +13350,7 @@
   "39fa04dde0548693": "Edytuj przydzielonych",
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "ef739f0494c3851b": ["Otwórz wątek ", ["title"]],
-  "9a726dafca1759f6": "Odpowiedz",
-  "e143f589b96cf929": "Usuń",
-  "142a2a550f7e1106": "edytowano",
-  "c8d12cc7e0c3a6f9": "Działania komentarza",
   "ccb1bd8c7385aa66": "Wczytywanie zgłoszenia",
-  "e6e624bd1ca20a98": "Usunąć ten komentarz?",
   "dd9fcfe87ea82d44": [
     "Zamknięte",
     " ",
@@ -13415,48 +13496,6 @@
       }
     ]
   ],
-  "a5f8407d3022c4c2": "Kod",
-  "25aabb11cf5057a7": "Testy",
-  "5adf6b20efd9050f": "Moki",
-  "a797a614624e676b": "Wygenerowane",
-  "287c3a4af473530e": "Dokumentacja",
-  "9813ea2974604fdf": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " widoczne pliki"],
-        "many": [["count"], " widocznych plików"],
-        "one": [["count"], " widoczny plik"],
-        "other": [["count"], " widocznych plików"]
-      }
-    ]
-  ],
-  "1fa5848811dcc79d": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Ukryto ", ["count"], " przejrzane pliki"],
-        "many": ["Ukryto ", ["count"], " przejrzanych plików"],
-        "one": ["Ukryto ", ["count"], " przejrzany plik"],
-        "other": ["Ukryto ", ["count"], " przejrzanego pliku"]
-      }
-    ]
-  ],
-  "3305c46717f8dac4": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " pliki testowe ukryte"],
-        "many": [["count"], " plików testowych ukrytych"],
-        "one": [["count"], " plik testowy ukryty"],
-        "other": [["count"], " plików testowych ukrytych"]
-      }
-    ]
-  ],
-  "31de93afb846448c": "Uwzględnione pliki testowe",
   "f7847c0b477ec483": [
     "Zobacz diff dla ",
     ["path"],
@@ -13591,34 +13630,6 @@
   "bfafbe8a8ebfd36d": ["Skopiuj gałąź bazową ", ["branch"]],
   "740484ce384a4e99": ["Skopiuj gałąź źródłową ", ["branch"]],
   "bdad1a43dd00bd8f": "Zmiany",
-  "e92e5e418cebaf3e": "Opcje diffu",
-  "b3ba5706e76376b1": "Przenieś szkic do tego wiersza",
-  "eebba08e4433c901": "Dodaj komentarz przeglądu",
-  "b64f938e8214f6f9": "Skopiuj wiersz",
-  "8fa4930dcd63cbe2": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " ukryte testy"],
-        "many": [["count"], " ukrytych testów"],
-        "one": [["count"], " ukryty test"],
-        "other": [["count"], " ukrytych testów"]
-      }
-    ]
-  ],
-  "8b2ce8900d073683": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Ukryto ", ["count"], " przejrzane"],
-        "many": ["Ukryto ", ["count"], " przejrzanych"],
-        "one": ["Ukryto ", ["count"], " przejrzany"],
-        "other": ["Ukryto ", ["count"], " przejrzanego"]
-      }
-    ]
-  ],
   "d880dd7789e809a9": "Diff niedostępny",
   "011c9d839deef1b2": [
     "Otwórz ten ",

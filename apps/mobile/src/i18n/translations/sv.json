@@ -1068,8 +1068,16 @@
   "80b18b870e99f87f": "Lägg till dem i ärendehanteraren för att använda dem här.",
   "d195950285932ca0": "Det finns fler etiketter än som listas här.",
   "f68c98020a1dcb99": "Det finns fler personer än som listas här.",
+  "39e1686dc3a77742": "Intern anteckning",
+  "bd9638c8c6126488": "Svara kunden",
+  "844f581f32518746": ["Svarar ", ["name"]],
+  "dba9c00ab2c89e1a": "Okänd författare",
+  "c28af7f82321f337": "Lämna en kommentar",
+  "a560d74e5ffb3793": "Skriv ett svar",
+  "77a81425efc4d055": "Kommentarens synlighet",
   "a08dc15d5a75f0af": "Titel",
   "9c14882e16c9eef8": "Skriv i Markdown…",
+  "50951bedd6826c3c": "Du kan inte redigera den här kommentaren.",
   "08e6731c7e71f01a": "Du kan inte redigera det här ärendet.",
   "f014b8c4f111a8d0": "Kunde inte ändra etiketter",
   "ceb04aa7bec4922a": "Att ändra etiketter kräver triageåtkomst i den här ärendehanteraren.",
@@ -1077,7 +1085,6 @@
   "6c153c606975ca7d": "Att ändra tilldelade kräver triageåtkomst i den här ärendehanteraren.",
   "49e9fd60a80f16b4": ["Ärendestatus, ", ["state"]],
   "10970e64555d9978": "Ärendestatus",
-  "dba9c00ab2c89e1a": "Okänd författare",
   "1f2a1a01291a134d": ["Stängdes för ", ["time"], " sedan"],
   "e6b4b5bdcd6e1fdd": ["Öppnades för ", ["time"], " sedan"],
   "da726a0e478a93bd": "Redigera",
@@ -1094,9 +1101,16 @@
   "8000324897b0612e": "Arkiverad tråd",
   "ade9e61c4ba82bd0": "Projekt",
   "ba3fa151a0d1cbad": "Läs in äldre kommentarer",
+  "1c7df2de2097f6a2": "Kommentarerna kunde inte läsas in.",
   "0973e04154d07e98": "Inget har hänt här än.",
+  "9a726dafca1759f6": "Svara",
+  "f5241e2cbb0a4c18": "Redigera",
+  "e143f589b96cf929": "Ta bort",
+  "142a2a550f7e1106": "redigerad",
+  "c8d12cc7e0c3a6f9": "Kommentarsåtgärder",
   "76a4114404a71d1e": "Någon",
   "8766d8fd086c8040": "Ärendedetaljer",
+  "e6e624bd1ca20a98": "Ta bort den här kommentaren?",
   "57ef2ee5f9ac77d8": "Äldre kommentarer kunde inte läsas.",
   "b1be806dc7b23b2f": "Kunde inte läsa in det här ärendet",
   "aebdcc0ed8a1d53c": [
@@ -1115,7 +1129,6 @@
   "ca8e4f30a27fbf0a": "Dela…",
   "6be8c19493f7e7de": [["scope"], " · Offline"],
   "643abdf3e75bfc11": "Ärendeåtgärder",
-  "c28af7f82321f337": "Lämna en kommentar",
   "0b5fd614f5e2d41c": "Öppet",
   "aafd11c2573b140b": "Stängt",
   "840e673a677949cd": "Alla tillstånd",
@@ -1440,14 +1453,43 @@
   "f54278ce75bb9ab5": "Gå till fil",
   "0ad6e26fba455611": "Ändrade filer",
   "61ae015856b50086": "Kunde inte läsa in ändringar",
+  "6aa91844c16ae98a": "Alla filer är dolda",
+  "6f0b0faf488b3b8f": "Visade filer är dolda i den här granskningen.",
+  "a66e08aae1c0df14": "Visa visade filer",
+  "3c85d83c78b8d9d5": "Endast testfiler har ändrats",
+  "f23504b38c62f3f3": "Testfiler är dolda i den här granskningen.",
+  "311f529785cd0043": "Visa testfiler",
   "7bd4bc60d5154717": "Läser in ändringar",
   "0a0fade1731c8f3d": "Inga textändringar",
+  "8fa4930dcd63cbe2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " test dolt"],
+        "other": [["count"], " tester dolda"]
+      }
+    ]
+  ],
+  "8b2ce8900d073683": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " visad dold"],
+        "other": [["count"], " visade dolda"]
+      }
+    ]
+  ],
+  "b3ba5706e76376b1": "Flytta utkastet till den här raden",
+  "eebba08e4433c901": "Lägg till granskningskommentar",
+  "b64f938e8214f6f9": "Kopiera rad",
   "f72966d8126a0630": "Grenen har ändrats · Läs in igen för att kommentera",
   "eefdd9873a20f627": "Tryck på en rad för att flytta utkastet",
   "97a2c67c2d848980": "Läs in ändringarna igen",
-  "f6cda4f7a8ff1ba6": "Dölj testfiler",
   "ce4c1599719b5fd0": "Radbrytning",
   "e1587a62c8024948": "Visa",
+  "e92e5e418cebaf3e": "Diff-alternativ",
   "598116943e3fc97f": "Du kan inte svara i den här diskussionen.",
   "7795769fe0c4eb88": "Svaret publicerades.",
   "b8434f1fce7a0d70": "Markera som olöst",
@@ -1461,7 +1503,6 @@
   "0625920ba828a476": "Läs in fler svar",
   "c40cfafd34538c75": "Svara…",
   "863a6af8f7742c8a": "Återanslut för att spara ändringar.",
-  "50951bedd6826c3c": "Du kan inte redigera den här kommentaren.",
   "80f92def206defa8": [
     "Du kan inte redigera den här ",
     [
@@ -1480,17 +1521,8 @@
   "83af7104b683b346": "Repots rot",
   "376c1a919cb09310": "Läs in fler filer",
   "49360e90b2c3fd8e": "Läser in ändrade filer",
-  "a23040dd4c83ab42": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " visad"],
-        "other": [["count"], " visade"]
-      }
-    ]
-  ],
-  "ba911d207550f59d": "testfiler dolda",
+  "ede7243a4d410419": "Inga ovisade filer har lästs in än",
+  "e2806f0e024165ee": "Inga filer utöver testfiler har lästs in än",
   "301b6a247f93d3b3": "Sök författare",
   "abfc2d0b78393de8": "Kunde inte söka på värden",
   "11bcecdb3aa5806e": "Inga matchande författare",
@@ -1897,18 +1929,9 @@
   "d5861e2af2c86209": "Leverantören accepterar ett granskar-id men kan inte lista kandidater.",
   "78debc9b193a2bc2": "Granskarens användarnamn eller id",
   "6c18d86c876365ec": "Ta bort granskningsbegäran",
+  "58e23a6b8c7566f8": "Filtrera granskningsfiler",
   "0c29d9cc83d6b7a4": "Kunde inte spara underhållaråtkomst",
   "537d193b2147db20": "Underhållare kan pusha till den här grenen. Om din fork har arbetsflöden kan det också ge åtkomst till dess hemligheter.",
-  "9e04b82c3fc2dbe5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ändrad fil"],
-        "other": [["count"], " ändrade filer"]
-      }
-    ]
-  ],
   "47acf44f8ce2e014": "Inga textändringar tillgängliga.",
   "be656bbfc4ac900d": [
     "Kunde inte läsa in den här ",
@@ -1949,7 +1972,6 @@
       }
     ]
   ],
-  "f5241e2cbb0a4c18": "Redigera",
   "6e3e39ec5d8319cb": "godkände",
   "19457e00ddb1a4bb": "begärde ändringar",
   "c6ddd60e25c3224f": "kommenterade",
@@ -2123,6 +2145,65 @@
   "52ac6b901825e792": [["title"], " · Arkiverad"],
   "bf71c45f4bc0373f": [["title"], " · Klar"],
   "c14ef1651db95d7f": "Öppna tråd",
+  "9813ea2974604fdf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " synlig fil"],
+        "other": [["count"], " synliga filer"]
+      }
+    ]
+  ],
+  "9e04b82c3fc2dbe5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ändrad fil"],
+        "other": [["count"], " ändrade filer"]
+      }
+    ]
+  ],
+  "1fa5848811dcc79d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " visad fil dold"],
+        "other": [["count"], " visade filer dolda"]
+      }
+    ]
+  ],
+  "a23040dd4c83ab42": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " visad"],
+        "other": [["count"], " visade"]
+      }
+    ]
+  ],
+  "3305c46717f8dac4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " testfil dold"],
+        "other": [["count"], " testfiler dolda"]
+      }
+    ]
+  ],
+  "31de93afb846448c": "Testfiler inkluderade",
+  "c06689520944338f": "Granska filer",
+  "f6cda4f7a8ff1ba6": "Dölj testfiler",
+  "c4e6610982dd7794": "Dölj visade filer",
+  "a5f8407d3022c4c2": "Kod",
+  "25aabb11cf5057a7": "Tester",
+  "5adf6b20efd9050f": "Mockar",
+  "a797a614624e676b": "Genererat",
+  "287c3a4af473530e": "Dokumentation",
   "a79c4de5be78c27b": ["Gammal rad ", ["line"]],
   "85f11a02707e14fa": ["Rad ", ["line"]],
   "ba8ee110f0416097": [
@@ -12105,12 +12186,7 @@
   "1abf6226cbbaa6cb": "Kasta",
   "12a912f709be37d3": "Den väntande uppgiften kunde inte tas bort.",
   "6a66deb361123960": "Publicerar kommentar",
-  "a560d74e5ffb3793": "Skriv ett svar",
   "75a44bdd14d5f8f2": "Kommentera",
-  "77a81425efc4d055": "Kommentarens synlighet",
-  "39e1686dc3a77742": "Intern anteckning",
-  "bd9638c8c6126488": "Svara kunden",
-  "844f581f32518746": ["Svarar ", ["name"]],
   "10f20fe7ed18a8e2": "Avbryt svar",
   "3ae8121f7b01bef0": "Ärendets titel",
   "5339ba60011cc1f8": "Ärendets beskrivning",
@@ -12121,12 +12197,7 @@
   "39fa04dde0548693": "Redigera tilldelade",
   "c8d9ad531533cb32": [["status"], " pull request ", ["number"], ", ", ["title"]],
   "ef739f0494c3851b": ["Öppna tråden ", ["title"]],
-  "9a726dafca1759f6": "Svara",
-  "e143f589b96cf929": "Ta bort",
-  "142a2a550f7e1106": "redigerad",
-  "c8d12cc7e0c3a6f9": "Kommentarsåtgärder",
   "ccb1bd8c7385aa66": "Läser in ärende",
-  "e6e624bd1ca20a98": "Ta bort den här kommentaren?",
   "dd9fcfe87ea82d44": [
     "Stängdes för",
     " ",
@@ -12272,42 +12343,6 @@
       }
     ]
   ],
-  "a5f8407d3022c4c2": "Kod",
-  "25aabb11cf5057a7": "Tester",
-  "5adf6b20efd9050f": "Mockar",
-  "a797a614624e676b": "Genererat",
-  "287c3a4af473530e": "Dokumentation",
-  "9813ea2974604fdf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " synlig fil"],
-        "other": [["count"], " synliga filer"]
-      }
-    ]
-  ],
-  "1fa5848811dcc79d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " visad fil dold"],
-        "other": [["count"], " visade filer dolda"]
-      }
-    ]
-  ],
-  "3305c46717f8dac4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " testfil dold"],
-        "other": [["count"], " testfiler dolda"]
-      }
-    ]
-  ],
-  "31de93afb846448c": "Testfiler inkluderade",
   "f7847c0b477ec483": [
     "Visa diff för ",
     ["path"],
@@ -12420,30 +12455,6 @@
   "bfafbe8a8ebfd36d": ["Kopiera basgrenen ", ["branch"]],
   "740484ce384a4e99": ["Kopiera huvudgrenen ", ["branch"]],
   "bdad1a43dd00bd8f": "Ändringar",
-  "e92e5e418cebaf3e": "Diff-alternativ",
-  "b3ba5706e76376b1": "Flytta utkastet till den här raden",
-  "eebba08e4433c901": "Lägg till granskningskommentar",
-  "b64f938e8214f6f9": "Kopiera rad",
-  "8fa4930dcd63cbe2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " test dolt"],
-        "other": [["count"], " tester dolda"]
-      }
-    ]
-  ],
-  "8b2ce8900d073683": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " visad dold"],
-        "other": [["count"], " visade dolda"]
-      }
-    ]
-  ],
   "d880dd7789e809a9": "Diffen är inte tillgänglig",
   "011c9d839deef1b2": [
     "Öppna den här ",

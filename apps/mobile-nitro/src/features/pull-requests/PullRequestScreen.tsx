@@ -90,9 +90,16 @@ import {
   refreshPullRequest,
   usePullRequestAction,
 } from "./pullRequestActions.ts";
+import { MenuOverlay } from "../../ui/MenuButton.tsx";
+import { usePullRequestReviewDraft } from "../../state/pullRequestReviewDrafts.ts";
 import {
+  changeBreakdownLine,
+  describeChangedFiles,
+  fileFilterMenuItems,
   pullRequestTarget,
+  setPullRequestFileFilter,
   usePullRequestDiff,
+  usePullRequestFileFilter,
   usePullRequestFilesViewed,
   type PullRequestParams,
 } from "./pullRequestDiff.ts";
@@ -159,7 +166,14 @@ type Rows = {
   };
   description: { readonly pr: PullRequestDetail };
   workflowRuns: { readonly pr: PullRequestDetail };
-  filesHeading: { readonly summary: string };
+  filesHeading: {
+    readonly summary: string;
+    readonly breakdown: string | null;
+    readonly hideTestFiles: boolean;
+    /** Null where the host does not mark files viewed, or none is viewed yet. */
+    readonly hideViewedFiles: boolean | null;
+  };
+  filesHidden: { readonly kind: "viewed" | "tests"; readonly loadedAll: boolean };
   file: { readonly file: ReviewRenderableFile; readonly viewed: boolean };
   filesMore: { readonly busy: boolean };
   filters: { readonly filter: ActivityFilter; readonly hiddenCount: number };
@@ -276,13 +290,80 @@ const FileRow = memo(function FileRow(props: Rows["file"]) {
 function FilesHeading(props: Rows["filesHeading"]) {
   const theme = useTheme();
   const m = useMessages();
+  const filtering = props.hideTestFiles || props.hideViewedFiles === true;
   return (
     <View layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 12, gap: 4 }}>
       <View layout={{ height: 1, marginBottom: 12 }} style={{ background: theme.separator }} />
-      <SectionHeading title={m(msg("Changed files"))} />
-      <Text fontSize={12} color={theme.secondary} numberOfLines={0}>
-        {props.summary}
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View layout={{ flex: 1, gap: 4 }}>
+          <SectionHeading title={m(msg("Changed files"))} />
+          <Text fontSize={12} color={theme.secondary} numberOfLines={0}>
+            {props.summary}
+          </Text>
+          {props.breakdown ? (
+            <Text fontSize={11} color={theme.secondary} numberOfLines={2}>
+              {props.breakdown}
+            </Text>
+          ) : null}
+        </View>
+        <View
+          layout={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+          style={filtering ? { background: theme.groupedCard, cornerRadius: 18 } : {}}
+        >
+          <Icon
+            name="line.3.horizontal.decrease"
+            size={18}
+            color={filtering ? theme.foreground : theme.iconMuted}
+          />
+          <MenuOverlay
+            accessibilityTitle={m(msg("Filter review files"))}
+            items={fileFilterMenuItems(
+              {
+                hideTestFiles: props.hideTestFiles,
+                hideViewedFiles: props.hideViewedFiles === true,
+                canHideViewedFiles: props.hideViewedFiles !== null,
+              },
+              m,
+            )}
+            onSelect={(id) =>
+              id === "hide-viewed"
+                ? setPullRequestFileFilter({ hideViewedFiles: props.hideViewedFiles !== true })
+                : setPullRequestFileFilter({ hideTestFiles: !props.hideTestFiles })
+            }
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** apps/mobile's NoVisibleFiles: every loaded file is hidden by a filter, with a way back. */
+function FilesHidden(props: Rows["filesHidden"]) {
+  const theme = useTheme();
+  const m = useMessages();
+  const viewed = props.kind === "viewed";
+  return (
+    <View layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 16, gap: 4 }}>
+      <Text fontSize={15} fontWeight="semibold" color={theme.foreground} numberOfLines={0}>
+        {viewed
+          ? props.loadedAll
+            ? m(msg("All files are hidden"))
+            : m(msg("No unviewed files loaded yet"))
+          : props.loadedAll
+            ? m(msg("Only test files changed"))
+            : m(msg("No non-test files loaded yet"))}
       </Text>
+      <Text fontSize={13} color={theme.secondary} numberOfLines={0}>
+        {viewed
+          ? m(msg("Viewed files are hidden from this review."))
+          : m(msg("Test files are hidden from this review."))}
+      </Text>
+      <TextButton
+        label={viewed ? m(msg("Show viewed files")) : m(msg("Show test files"))}
+        onPress={() =>
+          setPullRequestFileFilter(viewed ? { hideViewedFiles: false } : { hideTestFiles: false })
+        }
+      />
     </View>
   );
 }
@@ -422,7 +503,13 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.fresh === right.data.fresh,
   description: (left, right) => left.data.pr === right.data.pr,
   workflowRuns: (left, right) => left.data.pr === right.data.pr,
-  filesHeading: (left, right) => left.data.summary === right.data.summary,
+  filesHeading: (left, right) =>
+    left.data.summary === right.data.summary &&
+    left.data.breakdown === right.data.breakdown &&
+    left.data.hideTestFiles === right.data.hideTestFiles &&
+    left.data.hideViewedFiles === right.data.hideViewedFiles,
+  filesHidden: (left, right) =>
+    left.data.kind === right.data.kind && left.data.loadedAll === right.data.loadedAll,
   file: (left, right) =>
     left.data.file === right.data.file && left.data.viewed === right.data.viewed,
   filesMore: (left, right) => left.data.busy === right.data.busy,
@@ -476,7 +563,8 @@ const renderers: ListRenderers<Rows> = {
   stack: ({ item }) => <PullRequestStackCard number={item.data.number} />,
   description: ({ item }) => <PullRequestDescription pr={item.data.pr} />,
   workflowRuns: ({ item }) => <WorkflowRunsRow pr={item.data.pr} />,
-  filesHeading: ({ item }) => <FilesHeading summary={item.data.summary} />,
+  filesHeading: ({ item }) => <FilesHeading {...item.data} />,
+  filesHidden: ({ item }) => <FilesHidden {...item.data} />,
   file: ({ item }) => <FileRow {...item.data} />,
   filesMore: ({ item }) => <FilesMore busy={item.data.busy} />,
   filters: ({ item }) => <FiltersRow {...item.data} />,
@@ -670,6 +758,15 @@ export function PullRequestScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const diff = usePullRequestDiff(params);
   const viewed = usePullRequestFilesViewed(params, pr);
+  const reviewDraft = usePullRequestReviewDraft(params);
+  const fileFilter = usePullRequestFileFilter(
+    diff.parsed,
+    viewed,
+    undefined,
+    reviewDraft.draft.comments.map((comment) => comment.path),
+  );
+  const breakdownResult = useAtomValue(pullRequests.changeBreakdown(target));
+  const breakdown = AsyncResult.getOrElse(breakdownResult, () => null);
 
   // Live checks poll on their own clock while the pull request is open and on screen.
   const pollChecks = liveChecksSupported && connected && pr?.state === "open" && checks !== null;
@@ -733,27 +830,27 @@ export function PullRequestScreen() {
       items: Array<ListItem<Rows>>,
       changedFilesCount: number | undefined,
     ) => {
-      const parsed = diff.parsed;
+      const parsed = fileFilter.parsed;
       if (parsed.kind === "files") {
-        const viewedCount = parsed.files.filter((file) => viewed.isViewed(file.path)).length;
         items.push({
           type: "filesHeading",
           key: "files-heading",
           data: {
-            summary: [
-              m(
-                msg`${plural({ count: parsed.fileCount }, { one: part`${{ count: parsed.fileCount }} changed file`, other: part`${{ count: parsed.fileCount }} changed files` })}`,
-              ),
-              viewed.supported
-                ? m(
-                    msg`${plural({ count: viewedCount }, { one: part`${{ count: viewedCount }} viewed`, other: part`${{ count: viewedCount }} viewed` })}`,
-                  )
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · "),
+            summary: describeChangedFiles(parsed, fileFilter, viewed.supported, m),
+            breakdown: breakdown ? changeBreakdownLine(breakdown, m) || null : null,
+            hideTestFiles: fileFilter.hideTestFiles,
+            hideViewedFiles: fileFilter.canHideViewedFiles ? fileFilter.hideViewedFiles : null,
           },
         });
+        if (parsed.files.length === 0 && (fileFilter.hiddenViewedCount || fileFilter.hiddenCount))
+          items.push({
+            type: "filesHidden",
+            key: "files-hidden",
+            data: {
+              kind: fileFilter.hiddenViewedCount ? "viewed" : "tests",
+              loadedAll: diff.nextCursor === null,
+            },
+          });
         for (const file of parsed.files)
           items.push({
             type: "file",
@@ -767,6 +864,9 @@ export function PullRequestScreen() {
           type: "filesHeading",
           key: "files-heading",
           data: {
+            breakdown: null,
+            hideTestFiles: fileFilter.hideTestFiles,
+            hideViewedFiles: null,
             summary: diff.error
               ? diff.error
               : diff.pending
@@ -910,12 +1010,13 @@ export function PullRequestScreen() {
   }, [
     activity,
     activityError,
+    breakdown,
     detailError,
     diff.error,
     diff.nextCursor,
-    diff.parsed,
     diff.pending,
     expanded,
+    fileFilter,
     filter,
     guideRows,
     identity,

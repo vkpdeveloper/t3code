@@ -22,7 +22,7 @@ function focusOnMount(input: TextInputRef | null) {
   input?.focus();
 }
 
-/** apps/mobile's IssueEditScreen: the issue's title or description, saved with Save. */
+/** apps/mobile's IssueEditScreen: the issue's title, description or one comment, saved with Save. */
 export function IssueEditScreen() {
   const theme = useTheme();
   const m = useMessages();
@@ -34,15 +34,23 @@ export function IssueEditScreen() {
   const detailError = detailResult._tag === "Failure" ? formatQueryError(detailResult.cause) : null;
   const access = useIssueAccess(params, detail);
   const isTitle = params.field === "title";
-  const original = detail ? (isTitle ? detail.title : detail.body) : null;
+  const isComment = params.field === "comment";
+  const original =
+    params.field === "comment"
+      ? params.comment.body
+      : detail
+        ? isTitle
+          ? detail.title
+          : detail.body
+        : null;
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? original ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
-  const allowed = access?.edit === true;
+  const allowed = isComment ? access?.comment === true : access?.edit === true;
   const unchanged = draft === null || draft === original;
-  const invalid = isTitle && value.trim().length === 0;
+  const invalid = (isTitle || isComment) && value.trim().length === 0;
   const canSave = allowed && !unchanged && !invalid && original !== null && !busy;
 
   const save = async () => {
@@ -52,15 +60,22 @@ export function IssueEditScreen() {
     setBusy(true);
     setError(null);
     const failure = commandError(
-      await runAtomCommand(
-        appAtomRegistry,
-        issues.update,
-        {
-          ...target,
-          input: { ...target.input, ...(isTitle ? { title: value.trim() } : { body: value }) },
-        },
-        { reportFailure: false },
-      ),
+      params.field === "comment"
+        ? await runAtomCommand(
+            appAtomRegistry,
+            issues.updateComment,
+            { ...target, input: { ...target.input, commentId: params.comment.id, body: value } },
+            { reportFailure: false },
+          )
+        : await runAtomCommand(
+            appAtomRegistry,
+            issues.update,
+            {
+              ...target,
+              input: { ...target.input, ...(isTitle ? { title: value.trim() } : { body: value }) },
+            },
+            { reportFailure: false },
+          ),
     );
     inFlight.current = false;
     setBusy(false);
@@ -76,7 +91,11 @@ export function IssueEditScreen() {
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
         title={{
-          text: isTitle ? m(msg("Edit title")) : m(msg("Edit description")),
+          text: isTitle
+            ? m(msg("Edit title"))
+            : isComment
+              ? m(msg("Edit comment"))
+              : m(msg("Edit description")),
           subtitle: `${detail?.displayKey ?? params.issueKey} · ${params.scope}`,
         }}
       />
@@ -109,7 +128,10 @@ export function IssueEditScreen() {
         )}
         {detail && !allowed ? (
           <Text key="blocked" fontSize={13} color={theme.secondary} numberOfLines={0}>
-            {access?.blocked ?? m(msg("You can't edit this issue."))}
+            {access?.blocked ??
+              (isComment
+                ? m(msg("You can't edit this comment."))
+                : m(msg("You can't edit this issue.")))}
           </Text>
         ) : null}
         {(error ?? detailError) ? (

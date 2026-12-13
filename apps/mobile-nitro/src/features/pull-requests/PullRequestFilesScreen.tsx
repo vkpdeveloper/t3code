@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { msg, plural, part } from "gt-i18n";
+import { msg } from "gt-i18n";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import {
@@ -21,11 +21,14 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import type { ReviewRenderableFile } from "../review/reviewModel.ts";
+import { usePullRequestReviewDraft } from "../../state/pullRequestReviewDrafts.ts";
 import {
+  describeChangedFiles,
+  fileFilterMenuItems,
   pullRequestTarget,
   usePullRequestDiff,
+  usePullRequestFileFilter,
   usePullRequestFilesViewed,
-  withoutTestFiles,
 } from "./pullRequestDiff.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
@@ -34,6 +37,7 @@ type Rows = {
   directory: { readonly directory: string; readonly collapsed: boolean };
   file: { readonly file: ReviewRenderableFile; readonly viewed: boolean };
   more: { readonly busy: boolean };
+  show: { readonly label: string; readonly kind: "viewed" | "tests" };
   message: { readonly icon: string; readonly title: string; readonly detail: string };
 };
 
@@ -41,12 +45,14 @@ type Actions = {
   readonly openFile: (path: string) => void;
   readonly toggleDirectory: (directory: string) => void;
   readonly loadMore: () => void;
+  readonly show: (kind: Rows["show"]["kind"]) => void;
 };
 
 const ActionsContext = createContext<Actions>({
   openFile: () => {},
   toggleDirectory: () => {},
   loadMore: () => {},
+  show: () => {},
 });
 
 function fileDirectory(path: string) {
@@ -130,11 +136,17 @@ function LoadMore(props: Rows["more"]) {
   );
 }
 
+function ShowFiles(props: Rows["show"]) {
+  const actions = useContext(ActionsContext);
+  return <TextButton label={props.label} onPress={() => actions.show(props.kind)} />;
+}
+
 const renderers: ListRenderers<Rows> = {
   summary: ({ item }) => <Summary text={item.data.text} />,
   directory: ({ item }) => <DirectoryRow {...item.data} />,
   file: ({ item }) => <FileRow {...item.data} />,
   more: ({ item }) => <LoadMore {...item.data} />,
+  show: ({ item }) => <ShowFiles {...item.data} />,
   message: ({ item }) => <ListMessage {...item.data} />,
 };
 
@@ -168,9 +180,15 @@ export function PullRequestFilesScreen(props?: {
   );
   const diff = usePullRequestDiff(params);
   const viewed = usePullRequestFilesViewed(params, detail);
-  const [hideTests, setHideTests] = useState(false);
+  const reviewDraft = usePullRequestReviewDraft(params);
+  const filter = usePullRequestFileFilter(
+    diff.parsed,
+    viewed,
+    undefined,
+    reviewDraft.draft.comments.map((comment) => comment.path),
+  );
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const parsed = withoutTestFiles(diff.parsed, hideTests);
+  const parsed = filter.parsed;
   const [rows] = useState(() =>
     createListDataSource<Rows>({
       isContentEqualByType: {
@@ -181,6 +199,8 @@ export function PullRequestFilesScreen(props?: {
         file: (left, right) =>
           left.data.file === right.data.file && left.data.viewed === right.data.viewed,
         more: (left, right) => left.data.busy === right.data.busy,
+        show: (left, right) =>
+          left.data.label === right.data.label && left.data.kind === right.data.kind,
         message: (left, right) =>
           left.data.icon === right.data.icon &&
           left.data.title === right.data.title &&
@@ -198,8 +218,9 @@ export function PullRequestFilesScreen(props?: {
           return next;
         }),
       loadMore: diff.loadMore,
+      show: (kind) => (kind === "viewed" ? filter.showViewedFiles() : filter.showAll()),
     }),
-    [diff.loadMore, navigation, params],
+    [diff.loadMore, filter, navigation, params],
   );
 
   // The native List owns its rows outside React.
@@ -222,24 +243,41 @@ export function PullRequestFilesScreen(props?: {
       ]);
       return;
     }
-    const viewedCount = parsed.files.filter((file) => viewed.isViewed(file.path)).length;
-    const summary = [
-      m(
-        msg`${plural({ count: parsed.fileCount }, { one: part`${{ count: parsed.fileCount }} file`, other: part`${{ count: parsed.fileCount }} files` })}`,
-      ),
-      `+${parsed.additions} −${parsed.deletions}`,
-      viewed.supported
-        ? m(
-            msg`${plural({ count: viewedCount }, { one: part`${{ count: viewedCount }} viewed`, other: part`${{ count: viewedCount }} viewed` })}`,
-          )
-        : null,
-      hideTests ? m(msg("test files hidden")) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const summary = `${describeChangedFiles(parsed, filter, viewed.supported, m)} · +${parsed.additions} −${parsed.deletions}`;
     const items: Array<ListItem<Rows>> = [
       { type: "summary", key: "summary", data: { text: viewed.error ?? summary } },
     ];
+    if (parsed.files.length === 0 && filter.hiddenViewedCount > 0) {
+      items.push(
+        {
+          type: "message",
+          key: "hidden",
+          data: {
+            icon: "eye.slash",
+            title: diff.nextCursor
+              ? m(msg("No unviewed files loaded yet"))
+              : m(msg("All files are hidden")),
+            detail: m(msg("Viewed files are hidden from this review.")),
+          },
+        },
+        { type: "show", key: "show", data: { label: m(msg("Show viewed files")), kind: "viewed" } },
+      );
+    } else if (parsed.files.length === 0 && filter.hiddenCount > 0) {
+      items.push(
+        {
+          type: "message",
+          key: "hidden",
+          data: {
+            icon: "line.3.horizontal.decrease",
+            title: diff.nextCursor
+              ? m(msg("No non-test files loaded yet"))
+              : m(msg("Only test files changed")),
+            detail: m(msg("Test files are hidden from this review.")),
+          },
+        },
+        { type: "show", key: "show", data: { label: m(msg("Show test files")), kind: "tests" } },
+      );
+    }
     parsed.files.forEach((file, index) => {
       const directory = fileDirectory(file.path);
       if (index === 0 || directory !== fileDirectory(parsed.files[index - 1]!.path)) {
@@ -263,7 +301,7 @@ export function PullRequestFilesScreen(props?: {
     if (parsed.notice)
       items.push({ type: "summary", key: "notice", data: { text: parsed.notice } });
     rows.replaceData(items);
-  }, [parsed, diff.error, diff.pending, diff.nextCursor, collapsed, hideTests, rows, viewed, m]);
+  }, [parsed, diff.error, diff.pending, diff.nextCursor, collapsed, filter, rows, viewed, m]);
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -271,15 +309,8 @@ export function PullRequestFilesScreen(props?: {
         <NavigationBar
           {...(props?.inspector === undefined ? {} : { title: { text: m(msg("Files changed")) } })}
           filters={{
-            items: [
-              {
-                id: "hide-tests",
-                title: m(msg("Hide test files")),
-                group: m(msg("Files")),
-                on: hideTests,
-              },
-            ],
-            onSelect: () => setHideTests((hide) => !hide),
+            items: fileFilterMenuItems(filter, m),
+            onSelect: (id) => (id === "hide-viewed" ? filter.toggleViewedFiles() : filter.toggle()),
           }}
         />
         <List
