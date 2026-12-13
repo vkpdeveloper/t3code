@@ -375,6 +375,9 @@ const make = Effect.gen(function* () {
               ),
             )
             .pipe(
+              Effect.tapError((cause) =>
+                Effect.logDebug("Could not write to the machine agent.", { cause }),
+              ),
               Effect.mapError(
                 () => new MachineAgentError({ message: "The connection to the machine closed." }),
               ),
@@ -561,7 +564,7 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const local = yield* Effect.gen(function* () {
+  const describeLocal = Effect.fn("MachineAgents.describeLocal")(function* () {
     const entry: Entry = {
       id: LOCAL_MACHINE_CARD_ID,
       kind: "local",
@@ -594,6 +597,7 @@ const make = Effect.gen(function* () {
     }
     return { entry, unsupported: null };
   });
+  const local = yield* describeLocal();
 
   if (local.unsupported === null && local.entry.installable) {
     // Installed at start so the agent keeps an hour of history before anyone opens the page.

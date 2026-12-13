@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -115,17 +116,18 @@ it.effect("reports a link that refuses and keeps relaying once it answers again"
       const b = yield* serveBox;
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b);
-      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: false });
+      yield* Ref.set(b.descriptor, descriptorOf("environment-box", "Box"));
 
       const { received } = yield* listen(a.relay);
       expect((yield* Queue.take(received)).type).toBe("links");
       expect(yield* Queue.take(received)).toEqual({
         type: "unreachable",
         environmentId: box.environmentId,
-        message: "Box has Linked environments turned off. Turn it on in its Settings, under Labs.",
+        message:
+          "Box runs a T3 Code version that does not share its machines over a link. Update it to see its machines from here.",
       });
 
-      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });
+      yield* Ref.set(b.descriptor, box);
       yield* TestClock.adjust(Duration.seconds(5));
       expect(yield* Queue.take(received)).toMatchObject({
         type: "machines",

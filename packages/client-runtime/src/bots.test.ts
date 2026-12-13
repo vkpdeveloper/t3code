@@ -506,10 +506,9 @@ describe("pet reactions", () => {
 });
 
 describe("botPetMood", () => {
-  // Local times, as the viewer lives them, which Effect's DateTime only reaches through a zone.
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- Local times, as the viewer lives them, which Effect's DateTime only reaches through a zone.
   const local = (day: number, hour: number) => new Date(2026, 11, day, hour, 30).getTime();
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- Matches the local times above.
   const iso = (ms: number) => new Date(ms).toISOString();
   const runsAt = (...times: ReadonlyArray<number>) =>
     times.map((ms, index) => ({

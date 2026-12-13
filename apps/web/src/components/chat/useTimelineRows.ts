@@ -145,7 +145,7 @@ export function useIncrementalTimelineRows(
       sessions: botChat.sessions,
     });
   }
-  return project(identity, locale, input, resolve);
+  return project(identity, locale, { ...input, locale }, resolve);
 }
 
 function createStableRowsProjector() {

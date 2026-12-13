@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Runs the script sent over SSH in an isolated shell with fake commands.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the script sent over SSH in an isolated shell with fake commands.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

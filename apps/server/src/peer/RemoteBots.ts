@@ -301,7 +301,7 @@ const make = Effect.gen(function* () {
   const wakes = yield* makeLinkedWakeDelivery({
     store,
     state: Effect.fn("RemoteBots.linkedMachineState")(function* (environmentId: EnvironmentId) {
-      if (!(yield* links.enabled)) return "off";
+      if (links.disabled !== undefined) return "off";
       const link = yield* links.get(environmentId).pipe(Effect.option);
       // Unreadable now, so tried again later.
       if (Option.isNone(link)) return "off";
@@ -359,7 +359,7 @@ const make = Effect.gen(function* () {
     );
 
   const list: RemoteBotsShape["list"] = Effect.fn("RemoteBots.list")(function* (scope) {
-    if (!(yield* links.enabled)) return [];
+    if (links.disabled !== undefined) return [];
     const machines = yield* linkedMachines.pipe(Effect.orElseSucceed(() => []));
     return yield* Effect.forEach(machines, (link) => listMachine(scope, link), {
       concurrency: "unbounded",
@@ -377,7 +377,7 @@ const make = Effect.gen(function* () {
   ) {
     const miss = (error: OrchestratorMcpFailure, unreachable: ReadonlyArray<string> = []) =>
       Effect.fail({ error, unreachable });
-    if (!(yield* links.enabled)) return yield* miss(PeerForwarding.linkedEnvironmentsOff);
+    if (links.disabled !== undefined) return yield* miss(PeerForwarding.linkedEnvironmentsOff);
     const machines = yield* linkedMachines.pipe(
       Effect.mapError((error) => ({ error, unreachable: [] })),
     );
@@ -842,7 +842,7 @@ const make = Effect.gen(function* () {
   });
 
   const watch: RemoteBotsShape["watch"] = Effect.fn("RemoteBots.watch")(function* (scope, input) {
-    if (!(yield* links.enabled)) return yield* PeerForwarding.linkedEnvironmentsOff;
+    if (links.disabled !== undefined) return yield* PeerForwarding.linkedEnvironmentsOff;
     const link = (yield* linkedMachines).find(
       (candidate) => candidate.environmentId === input.environmentId,
     );
@@ -892,7 +892,7 @@ const make = Effect.gen(function* () {
    * without one when due (a machine down or too old to stream), so a lost machine is noticed.
    */
   const pollWatches = Effect.gen(function* () {
-    if (!(yield* links.enabled)) return yield* FiberMap.clear(liveStreams);
+    if (links.disabled !== undefined) return yield* FiberMap.clear(liveStreams);
     const watches = yield* bots.remoteWatches().pipe(Effect.orElseSucceed(() => []));
     yield* followAll(watches);
     const unfollowed = watches.filter((watched) => !live.has(liveKey(watched)));
@@ -983,7 +983,8 @@ const make = Effect.gen(function* () {
   );
 
   const linkFor = Effect.fn("RemoteBots.linkFor")(function* (environmentId: EnvironmentId) {
-    if (!(yield* links.enabled)) return yield* asBotError(PeerForwarding.linkedEnvironmentsOff);
+    if (links.disabled !== undefined)
+      return yield* asBotError(PeerForwarding.linkedEnvironmentsOff);
     const link = (yield* linkedMachines.pipe(Effect.mapError(asBotError))).find(
       (candidate) => candidate.environmentId === environmentId,
     );
@@ -1180,7 +1181,7 @@ const make = Effect.gen(function* () {
         "invalid_request",
         "You can only answer in a session you watch. Tell the user what it needs instead.",
       );
-    if (!(yield* links.enabled)) return yield* PeerForwarding.linkedEnvironmentsOff;
+    if (links.disabled !== undefined) return yield* PeerForwarding.linkedEnvironmentsOff;
     const { environmentId } = session;
     const link = (yield* linkedMachines).find(
       (candidate) => candidate.environmentId === environmentId,

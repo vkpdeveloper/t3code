@@ -190,6 +190,18 @@ function isRecentTerminalState(state: RelayAgentActivityState, nowMs: number): b
   return nowMs - updatedAtMs <= TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS;
 }
 
+/** When the relay stops showing every row of the aggregate, in epoch milliseconds. */
+export function aggregateExpiresAt(aggregate: RelayAgentActivityAggregateState): number {
+  return Math.max(
+    0,
+    ...aggregate.activities.map((row) =>
+      row.phase === "completed" || row.phase === "failed"
+        ? Date.parse(row.updatedAt) + TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS
+        : agentActivityExpiresAt(row),
+    ),
+  );
+}
+
 export function makeAggregateState(input: {
   readonly activeStates: ReadonlyArray<RelayAgentActivityState>;
   readonly terminalState: RelayAgentActivityState | null;
@@ -434,14 +446,7 @@ export function androidActivityData(aggregate: RelayAgentActivityAggregateState 
       : failed
         ? "Agent work failed"
         : "Agent work completed";
-  const expiresAt = Math.max(
-    0,
-    ...rows.map((row) =>
-      row.phase === "completed" || row.phase === "failed"
-        ? Date.parse(row.updatedAt) + TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS
-        : agentActivityExpiresAt(row),
-    ),
-  );
+  const expiresAt = aggregate ? aggregateExpiresAt(aggregate) : 0;
   return {
     active: String(activeCount > 0),
     activity_chip: activeCount > 0 ? (attentionCount > 0 ? "Review" : "Active") : "",

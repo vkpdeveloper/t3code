@@ -3558,7 +3558,7 @@ const make = Effect.gen(function* () {
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
     if (refusal !== null) return yield* skipWake(bot, refusal).pipe(Effect.asVoid);
     yield* sendWake(bot, `On ${input.machine}: ${input.text}`, {
-      source: updateSource("session", `${input.machine}`),
+      source: updateSource("session", input.machine),
     }).pipe(Effect.tapError(() => (id === undefined ? Effect.void : store.releaseLinkedWake(id))));
   });
 

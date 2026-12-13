@@ -31,7 +31,7 @@ index 4c3bc016daca018a1334bf42996254249bb66b15..bb84803da30bc9e4744554422ae39e07
       * Returns a stable item type used for pooling and size estimation.
       */
 diff --git a/react-native.js b/react-native.js
-index 785118ab1ac204e831ea6167331a6e8dbc34ed98..7fb05e282cf358847ba88b16c5b8065a6df74e6f 100644
+index 785118ab1ac204e831ea6167331a6e8dbc34ed98..169500bc0dc4fbc300d5be202f9ba388cba8a847 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -749,7 +749,7 @@ function getItemSize(ctx, key, index, data, useAverageSize, preferCachedSize, no
@@ -67,7 +67,18 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..7fb05e282cf358847ba88b16c5b8065a
      const isAtEnd = isContentLess || distanceFromEnd <= EDGE_POSITION_EPSILON;
      const deferEndExit = !isAtEnd && state.measuringContainersInLayout && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.endFollowInterrupted && peek$(ctx, "isAtEnd");
      if (!deferEndExit) set$(ctx, "isAtEnd", isAtEnd);
-@@ -8288,7 +8294,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -7486,6 +7492,10 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+     if (state) {
+       const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
+       state.needsOtherAxisSize = otherAxisSize - crossAxisPadding < 10;
++      const otherAxisFloor = peek$(ctx, "otherAxisSize");
++      if (!state.needsOtherAxisSize && otherAxisFloor && otherAxisSize < otherAxisFloor - 1) {
++        set$(ctx, "otherAxisSize", 0);
++      }
+     }
+     if (IS_DEV && measuredLength === 0) {
+       warnDevOnce(
+@@ -8288,7 +8298,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -79,7 +90,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..7fb05e282cf358847ba88b16c5b8065a
        elementAtIndex: (index) => {
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
-@@ -8667,6 +8676,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8667,6 +8680,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      estimatedItemSize = 100,
      estimatedListSize,
      extraData,
@@ -87,7 +98,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..7fb05e282cf358847ba88b16c5b8065a
      getFixedItemSize,
      getItemType,
      horizontal,
-@@ -8967,6 +8977,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8967,6 +8981,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      dataVersion,
      drawDistance,
      estimatedItemSize,
@@ -96,7 +107,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..7fb05e282cf358847ba88b16c5b8065a
      getItemType: useWrapIfItem(getItemType),
      hasExternalScroll,
 diff --git a/react-native.mjs b/react-native.mjs
-index 8aae009e1fcd890150e5f216c488ef8ee1747940..87cad294443fbb0f0e3a63a3a7b9733f1f605162 100644
+index 8aae009e1fcd890150e5f216c488ef8ee1747940..eade207f7166b742fa01b826af4e36de73e8c302 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -728,7 +728,7 @@ function getItemSize(ctx, key, index, data, useAverageSize, preferCachedSize, no
@@ -132,7 +143,18 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..87cad294443fbb0f0e3a63a3a7b9733f
      const isAtEnd = isContentLess || distanceFromEnd <= EDGE_POSITION_EPSILON;
      const deferEndExit = !isAtEnd && state.measuringContainersInLayout && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.endFollowInterrupted && peek$(ctx, "isAtEnd");
      if (!deferEndExit) set$(ctx, "isAtEnd", isAtEnd);
-@@ -8267,7 +8273,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -7465,6 +7471,10 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+     if (state) {
+       const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
+       state.needsOtherAxisSize = otherAxisSize - crossAxisPadding < 10;
++      const otherAxisFloor = peek$(ctx, "otherAxisSize");
++      if (!state.needsOtherAxisSize && otherAxisFloor && otherAxisSize < otherAxisFloor - 1) {
++        set$(ctx, "otherAxisSize", 0);
++      }
+     }
+     if (IS_DEV && measuredLength === 0) {
+       warnDevOnce(
+@@ -8267,7 +8277,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -144,7 +166,7 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..87cad294443fbb0f0e3a63a3a7b9733f
        elementAtIndex: (index) => {
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
-@@ -8646,6 +8655,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8646,6 +8659,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      estimatedItemSize = 100,
      estimatedListSize,
      extraData,
@@ -152,7 +174,7 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..87cad294443fbb0f0e3a63a3a7b9733f
      getFixedItemSize,
      getItemType,
      horizontal,
-@@ -8946,6 +8956,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8946,6 +8960,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      dataVersion,
      drawDistance,
      estimatedItemSize,

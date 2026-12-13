@@ -73,7 +73,7 @@ const refusalMessage = (status: number, code: string | undefined, label: string)
   }
   if (status === 401 || status === 403) {
     return code === "linked_environments_off"
-      ? `${label} has Linked environments turned off. Turn it on in its Settings, under Labs.`
+      ? `${label} has linked environments turned off. If it runs an older T3 Code version, update it or turn them on in its Settings, under Labs.`
       : `${label} refused. Its link may have been revoked there; link it again.`;
   }
   return `${label} did not answer.`;
@@ -186,10 +186,10 @@ const make = Effect.gen(function* () {
       let current: ReadonlyArray<PeerLinkName> | null = null;
 
       const sync = Effect.fn("PeerMachinesRelay.sync")(function* () {
-        const enabled = yield* links.enabled;
-        const next = enabled
-          ? yield* links.names.pipe(Effect.orElseSucceed(() => current ?? []))
-          : [];
+        const next =
+          links.disabled === undefined
+            ? yield* links.names.pipe(Effect.orElseSucceed(() => current ?? []))
+            : [];
         if (current !== null && sameLinks(current, next)) return;
         const previous = current ?? [];
         current = next;

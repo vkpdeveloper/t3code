@@ -18,7 +18,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSavedEnvironmentLabels } from "../../state/use-remote-environment-registry";
 import { startScheduledTaskEditor } from "../settings/scheduled-task-editor-state";
-import { createDraft, editDraft, moveDraftToThread } from "../settings/scheduledTaskDraft";
+import { createDraft, editDraft } from "../settings/scheduledTaskDraft";
 import { formatNextScheduledTaskRun } from "../settings/scheduledTaskPresentation";
 import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
@@ -63,10 +63,12 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
     startScheduledTaskEditor({
       environmentId: entry.environmentId,
       environmentLabel,
-      draft: moveDraftToThread(createDraft(entry.bot.projectId, entry.bot.modelSelection), {
-        id: entry.bot.threadId,
-        projectId: entry.bot.projectId,
-      }),
+      // A routine continues the bot's own chat.
+      draft: {
+        ...createDraft(entry.bot.projectId, entry.bot.modelSelection),
+        threadId: entry.bot.threadId,
+        threadMode: "continue",
+      },
     });
     navigation.navigate("SettingsScheduledTaskNew");
   };

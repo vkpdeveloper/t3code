@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- sourcing the env file in a real shell is the point of the check.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Sourcing the env file in a real shell is the point of the check.
 import * as NodeChildProcess from "node:child_process";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -69,7 +69,7 @@ it.layer(layer)("BotSecrets", (it) => {
       expect(yield* secrets.env(bot.id)).toEqual({ API_TOKEN: VALUE });
 
       const file = secrets.envFile(bot.id);
-      expect(file.includes(`${bot.id}`)).toBe(true);
+      expect(file.includes(bot.id)).toBe(true);
       expect(file.startsWith(bot.folder)).toBe(false);
       const info = yield* (yield* FileSystem.FileSystem).stat(file);
       expect(info.mode & 0o777).toBe(0o600);

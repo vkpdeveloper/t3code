@@ -20,6 +20,7 @@ import {
 import { useThreadSearchHistory } from "./useThreadSearchHistory";
 
 import { useProjects } from "../../state/entities";
+import { threadListEnvironmentsAtom } from "../../state/presentation";
 import {
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
@@ -66,6 +67,7 @@ const filterEnvironmentsAtom = Atom.make((get) =>
   keepHomeListFilterMenuEnvironments(
     Option.getOrUndefined(get.self<ReadonlyArray<HomeListFilterMenuEnvironment>>()),
     get(workspaceConnections.environmentsAtom),
+    get(threadListEnvironmentsAtom).machineByEnvironmentId,
   ),
 ).pipe(Atom.withLabel("mobile:home-filter-environments"));
 
@@ -148,7 +150,11 @@ export function HomeRouteScreen() {
   const pendingTasks = usePendingNewTasks();
   const { openPendingTask, confirmDeletePendingTask } =
     usePendingTaskListActions(selectThreadRoute);
-  const environments = homeListFilterEnvironments(workspaceEnvironments);
+  const machines = useAtomValue(
+    threadListEnvironmentsAtom,
+    (state) => state.machineByEnvironmentId,
+  );
+  const environments = homeListFilterEnvironments(workspaceEnvironments, machines);
   const filterEnvironments = useAtomValue(filterEnvironmentsAtom);
   const availableEnvironmentIds = useMemo(
     () => new Set(filterEnvironments.map((environment) => environment.environmentId)),

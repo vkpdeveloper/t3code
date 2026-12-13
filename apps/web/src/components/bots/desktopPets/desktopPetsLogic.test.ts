@@ -12,7 +12,7 @@ describe("bubbleTier", () => {
   });
 
   it("shows a long answer's opening by whole sentences, with the rest behind More", () => {
-    const opening = `${"One sentence here. ".repeat(20)}`;
+    const opening = "One sentence here. ".repeat(20);
     const tier = bubbleTier(`${opening}\n\nThe detail nobody hears.`);
     expect(tier.more).toBe(true);
     expect(tier.text.length).toBeLessThanOrEqual(280);

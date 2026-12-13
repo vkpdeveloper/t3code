@@ -170,6 +170,9 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((cause) => new MachineAgentError({ message: cause.message })));
     const output = yield* run(location, uploadScript(MACHINE_AGENT_VERSION), bytes);
     return yield* decodeInstallReport(getLastNonEmptyOutputLine(output) ?? "").pipe(
+      Effect.tapError((cause) =>
+        Effect.logDebug("Could not read the machine agent's install report.", { cause }),
+      ),
       Effect.mapError(
         () => new MachineAgentError({ message: "The machine agent did not report its install." }),
       ),

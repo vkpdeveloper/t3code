@@ -209,6 +209,9 @@ export const makeCodexImageGeneration = Effect.fn("makeCodexImageGeneration")(fu
         ? Effect.void
         : Effect.fail(new ImageGenerationUnavailableError()),
     ),
+    Effect.tapError((cause) =>
+      Effect.logDebug("Codex image generation is unavailable.", { cause }),
+    ),
     Effect.mapError(() => new ImageGenerationUnavailableError()),
     Effect.withSpan("CodexImageGeneration.checkAvailable"),
   );

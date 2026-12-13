@@ -615,8 +615,7 @@ export function botPetMood(input: {
   readonly lastActiveAtMs: number;
   readonly nowMs: number;
 }): BotPetMood | null {
-  // The viewer's own night, which Effect's DateTime only reaches through a zone service.
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- The viewer's own night, which Effect's DateTime only reaches through a zone service.
   const morning = new Date(input.nowMs);
   const hour = morning.getHours();
   if (hour >= 6 && hour < 12) {
@@ -750,8 +749,7 @@ export function resolveBotPresence(input: {
     botId: bot.id,
     status,
     nowMs: input.nowMs,
-    // The viewer's own night, which Effect's DateTime only reaches through a zone service.
-    // @effect-diagnostics-next-line globalDate:off
+    // oxlint-disable-next-line effecttsgo/global-date -- The viewer's own night, which Effect's DateTime only reaches through a zone service.
     localHour: new Date(input.nowMs).getHours(),
     workingSinceMs: input.workingSinceMs ?? null,
     waitingOnOthers: threadStatus === "waiting",
@@ -974,8 +972,7 @@ export const BOT_CHAT_TIME_GAP_MS = 60 * 60 * 1_000;
 export function botChatTimeBreak(previousMs: number | null, atMs: number): boolean {
   if (previousMs === null) return true;
   if (atMs - previousMs >= BOT_CHAT_TIME_GAP_MS) return true;
-  // The viewer's own days, which Effect's DateTime only reaches through a zone service.
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- The viewer's own days, which Effect's DateTime only reaches through a zone service.
   return new Date(previousMs).toDateString() !== new Date(atMs).toDateString();
 }
 
