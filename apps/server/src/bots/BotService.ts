@@ -91,6 +91,7 @@ import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -278,13 +279,6 @@ export interface BotTagTarget {
   /** Tells the thread's agent, as a message from the bot. */
   readonly send: (text: string) => Effect.Effect<void, BotError>;
   readonly watch: (goal: string | null) => Effect.Effect<void, BotError>;
-}
-
-/** A change in a thread here watched for a linked machine's bot, for `RemoteBots` to tell it. */
-export interface LinkedWake {
-  readonly environmentId: EnvironmentId;
-  readonly botName: string;
-  readonly text: string;
 }
 
 interface AnswerTracker {
@@ -651,9 +645,17 @@ export class BotService extends Context.Service<
     readonly stopThreadWatcher: (
       input: BotStopThreadWatcherInput,
     ) => Effect.Effect<BotThreadNotesResult, BotError>;
-    readonly linkedWakes: Stream.Stream<LinkedWake>;
-    /** A session a linked machine watches for a bot here changed: wakes it in its chat. */
+    /**
+     * Each linked machine a wake was just queued for in `BotStore`'s linked deliveries, for
+     * `RemoteBots` to deliver. Subscribed before it reads what is already queued, so none slips by.
+     */
+    readonly linkedWakes: Effect.Effect<PubSub.Subscription<EnvironmentId>, never, Scope.Scope>;
+    /**
+     * A session a linked machine watches for a bot here changed: wakes it in its chat. A wake `id`
+     * already taken here is dropped, so a retry there wakes it once.
+     */
     readonly receiveLinkedWake: (input: {
+      readonly id?: string | undefined;
       readonly to: string;
       readonly machine: string;
       readonly text: string;
@@ -3254,7 +3256,7 @@ const make = Effect.gen(function* () {
     ),
     Effect.catch((cause) => Effect.logWarning("Could not read linked watchers", { cause })),
   );
-  const linkedWakesPubSub = yield* PubSub.unbounded<LinkedWake>();
+  const linkedWakesPubSub = yield* PubSub.unbounded<EnvironmentId>();
 
   const watchForLinkedBot: BotService["Service"]["watchForLinkedBot"] = Effect.fn(
     "BotService.watchForLinkedBot",
@@ -3290,20 +3292,23 @@ const make = Effect.gen(function* () {
         for (const watcher of watchers) {
           const fresh = freshWakes(candidates, watcher.recentWakeKeys);
           if (fresh.length === 0) continue;
-          yield* store.setThreadWatcherWakeKeys(
-            watcher.id,
-            rememberWakeKeys(watcher.recentWakeKeys, keys),
-          );
-          yield* PubSub.publish(linkedWakesPubSub, {
-            environmentId: watcher.environmentId,
-            botName: watcher.bot.name,
-            text: linkedWatchWakeText({
-              session: { threadId, title: shell.title },
-              wakes: yield* withRequestText(shell, fresh),
-              goal: watcher.goal,
-            }),
+          yield* store.queueLinkedWake({
+            watcher,
+            wakeKeys: rememberWakeKeys(watcher.recentWakeKeys, keys),
+            endsWatch: fresh.some(endsLinkedWatch),
+            wake: {
+              _tag: "wake",
+              botName: watcher.bot.name,
+              threadId,
+              title: shell.title,
+              text: linkedWatchWakeText({
+                session: { threadId, title: shell.title },
+                wakes: yield* withRequestText(shell, fresh),
+                goal: watcher.goal,
+              }),
+            },
           });
-          if (fresh.some(endsLinkedWatch)) yield* store.removeThreadWatcher(threadId, watcher.id);
+          yield* PubSub.publish(linkedWakesPubSub, watcher.environmentId);
         }
         yield* reloadLinkedWatched;
       }).pipe(
@@ -3318,11 +3323,13 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const bot = yield* find(input.to);
     if (bot === null) return yield* botError(`No bot on this machine is named ${input.to}.`);
+    const { id } = input;
+    if (id !== undefined && !(yield* store.claimLinkedWake(id))) return;
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
     if (refusal !== null) return yield* skipWake(bot, refusal).pipe(Effect.asVoid);
     yield* sendWake(bot, `On ${input.machine}: ${input.text}`, {
       source: updateSource("session", `${input.machine}`),
-    });
+    }).pipe(Effect.tapError(() => (id === undefined ? Effect.void : store.releaseLinkedWake(id))));
   });
 
   const receiveRemoteTag: BotService["Service"]["receiveRemoteTag"] = Effect.fn(
@@ -3556,11 +3563,12 @@ const make = Effect.gen(function* () {
     Effect.forkIn(serviceScope),
   );
   // Transitions while the server was down wake the bot now; the stored key keeps them single.
-  yield* Effect.forEach(
-    [...(yield* Ref.get(index)).watches.keys()],
-    (threadId) => checkWatchedThread(threadId),
-    { discard: true },
-  ).pipe(Effect.forkIn(serviceScope));
+  // Watches kept here for linked machines' bots catch up the same way.
+  yield* Effect.gen(function* () {
+    for (const threadId of (yield* Ref.get(index)).watches.keys())
+      yield* checkWatchedThread(threadId);
+    for (const threadId of yield* Ref.get(linkedWatched)) yield* checkLinkedWatchers(threadId);
+  }).pipe(Effect.forkIn(serviceScope));
   const listMemory: BotService["Service"]["listMemory"] = Effect.fn("BotService.listMemory")(
     function* (input) {
       return { notes: yield* store.listMemory(input.botId) };
@@ -3768,7 +3776,7 @@ const make = Effect.gen(function* () {
     subscribeThreadNotes,
     watchForLinkedBot,
     stopThreadWatcher,
-    linkedWakes: Stream.fromPubSub(linkedWakesPubSub),
+    linkedWakes: PubSub.subscribe(linkedWakesPubSub),
     receiveLinkedWake,
     receiveRemoteTag,
     ...requests,

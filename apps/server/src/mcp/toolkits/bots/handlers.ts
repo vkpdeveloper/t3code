@@ -694,7 +694,12 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       const bots = yield* linkedBots;
       const scope = yield* McpInvocationContext.McpInvocationContext;
       yield* bots
-        .receiveLinkedWake({ to: input.to, machine: linkedMachineName(scope), text: input.text })
+        .receiveLinkedWake({
+          id: input.id,
+          to: input.to,
+          machine: linkedMachineName(scope),
+          text: input.text,
+        })
         .pipe(Effect.mapError(botFailure));
       return { woke: true as const };
     }),
