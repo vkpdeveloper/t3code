@@ -17,7 +17,7 @@ import {
 } from "~/lib/assistantTextSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { ArrowUpIcon } from "~/lib/icons";
-import { useOwnerWindow } from "~/lib/ownerWindow";
+import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
@@ -161,13 +161,17 @@ export function BotSelectionReply({
       closeAndRestoreSelection();
       return;
     }
-    // A typed character starts the reply: focus moves first, so the key lands in the field.
+    // A typed character starts the reply: focus moves first, so the key lands in the field. The
+    // chat composer keeps focus while timeline text is selected, so a key typed there counts too.
+    const inComposer =
+      isElementOfAnyWindow(event.target) &&
+      event.target.closest('[data-chat-composer-main-surface="true"]') !== null;
     if (
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
       !event.altKey &&
-      !isEditableFocused(event.target)
+      (inComposer || !isEditableFocused(event.target))
     ) {
       field.focus({ preventScroll: true });
     }

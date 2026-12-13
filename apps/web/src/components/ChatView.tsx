@@ -3787,7 +3787,7 @@ export default function ChatView(props: ChatViewProps) {
   // A chat with nothing in it keeps its empty state.
   const botAwayCard =
     activeBot !== null && botChatActive && (activeThreadShell?.visibleItemCount ?? 0) > 0 ? (
-      <BotAwayCard key={activeThreadKey} entry={activeBot} />
+      <BotAwayCard key={`away:${activeThreadKey}`} entry={activeBot} />
     ) : null;
   const timelineFooter =
     botAwayCard === null &&
