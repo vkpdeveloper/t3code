@@ -1,5 +1,5 @@
 import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
-import type { BotOkCard } from "@t3tools/contracts";
+import type { BotOkCard, EnvironmentId } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";
@@ -97,6 +97,7 @@ function createBotChatRowsProjector() {
     const sameOptions =
       previous !== null &&
       previous.input.isWorking === input.isWorking &&
+      previous.input.environmentId === input.environmentId &&
       previous.input.okCards === input.okCards &&
       previous.input.sessions === input.sessions &&
       sameBotChatActivity(previous.input.activity, input.activity);
@@ -126,6 +127,7 @@ export function useIncrementalTimelineRows(
   identity: string,
   input: MessagesTimelineRowsInput,
   botChat?: {
+    readonly environmentId: EnvironmentId;
     readonly activity: BotChatActivity | null;
     readonly okCards: ReadonlyArray<BotOkCard>;
     readonly sessions: ReadonlyArray<BotSessionStart>;
@@ -143,6 +145,7 @@ export function useIncrementalTimelineRows(
       activity: botChat.activity,
       okCards: botChat.okCards,
       sessions: botChat.sessions,
+      environmentId: botChat.environmentId,
     });
   }
   return project(identity, locale, { ...input, locale }, resolve);

@@ -158,7 +158,7 @@ import { assistantCitationDraftWithinLimit } from "../../lib/composerContext";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import type { AssistantCitation } from "@t3tools/contracts";
+import type { AssistantCitation, ResponseContextRecord } from "@t3tools/contracts";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -1630,6 +1630,18 @@ function ThreadDetailBody(
     composerEditorRef.current?.focus();
   };
 
+  // Kept with the thread it was started in, so another thread's composer never shows it.
+  const [reply, setReply] = useState<{
+    readonly threadKey: string;
+    readonly record: ResponseContextRecord;
+  } | null>(null);
+  const replyTo = reply?.threadKey === selectedThreadKey ? reply.record : null;
+  const handleReplyToMessage = (record: ResponseContextRecord) => {
+    if (!canCiteAssistantText) return;
+    setReply({ threadKey: selectedThreadKey, record });
+    composerEditorRef.current?.focus();
+  };
+
   const handleUseArtifactTemplate = (template: CodexArtifactTemplate) => {
     const draftMessage =
       props.composerDraftKey === null ? "" : getComposerDraftSnapshot(props.composerDraftKey).text;
@@ -1839,6 +1851,7 @@ function ThreadDetailBody(
                     onIsAtEndChange={setIsAtEnd}
                     skills={selectedProviderSkills}
                     onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
+                    onReplyToMessage={canCiteAssistantText ? handleReplyToMessage : undefined}
                     onAttachPreviewFile={
                       props.canOperateThread &&
                       !isProviderSubagent &&
@@ -2207,8 +2220,12 @@ function ThreadDetailBody(
                             ? props.activePendingApproval.supportsFeedback
                               ? gt`Send feedback to decline this request`
                               : gt`Send a message to decline and redirect the agent`
-                            : gt`Ask anything`
+                            : replyTo
+                              ? gt`Reply to this message`
+                              : gt`Ask anything`
                         }
+                        replyTo={replyTo}
+                        onClearReply={() => setReply(null)}
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}
                         connectionState={props.connectionStateLabel}

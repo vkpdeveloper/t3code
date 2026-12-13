@@ -1,4 +1,12 @@
-import { BotId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  BotId,
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
+import { formatHostedThreadLink, formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,6 +20,8 @@ import {
   botPetCareMotion,
   botPetEvents,
   botPetMood,
+  botSessionPillsShown,
+  placeBotChatSessions,
   playBotPetEvents,
   botUnreadCount,
   resolveBotPetState,
@@ -579,5 +589,77 @@ describe("botPetMood", () => {
       if (pick === "zoomies") playfulFlourishes += 1;
     }
     expect(happyFlourishes).toBeGreaterThan(playfulFlourishes);
+  });
+});
+
+describe("placeBotChatSessions", () => {
+  const environmentId = EnvironmentId.make("env-bot");
+  const ref = (threadId: string, env = environmentId) => ({
+    environmentId: env,
+    threadId: ThreadId.make(threadId),
+  });
+  const start = (threadId: string, startedAt: string) => ({ ref: ref(threadId), startedAt });
+  const reply = (createdAt: string, text = "ok") => ({ createdAt, text });
+  const ids = (refs: ReadonlyArray<{ readonly threadId: string }> | undefined) =>
+    refs?.map((each) => each.threadId) ?? [];
+
+  it("shows each session once, under the latest reply linking it", () => {
+    const aws = ref("aws");
+    const placed = placeBotChatSessions(
+      [
+        reply("2026-12-12T10:00:10.000Z", "Starting it"),
+        reply("2026-12-12T10:05:00.000Z", `See ${formatThreadLink(aws, "AWS")}`),
+        reply("2026-12-12T10:06:00.000Z", "Unrelated"),
+        reply("2026-12-12T10:09:00.000Z", `Still on ${formatHostedThreadLink(aws, "AWS")}`),
+      ],
+      [start("aws", "2026-12-12T10:00:00.000Z")],
+      environmentId,
+    );
+    expect(Array.from(placed.byReply, ids)).toEqual([[], [], [], ["aws"]]);
+    expect(placed.trailing).toEqual([]);
+  });
+
+  it("keeps a session no reply links under the first reply after it started", () => {
+    const placed = placeBotChatSessions(
+      [
+        reply("2026-12-12T10:00:10.000Z"),
+        reply("2026-12-12T10:05:00.000Z", `About ${formatThreadLink(ref("other"))}`),
+      ],
+      [start("quiet", "2026-12-12T10:00:00.000Z")],
+      environmentId,
+    );
+    expect(Array.from(placed.byReply, ids)).toEqual([["quiet"], []]);
+  });
+
+  it("leaves a session for the end until a reply after its start, even one linking it early", () => {
+    // A v1 link names no environment; it resolves to the one session with that id.
+    const linked = ref("later", EnvironmentId.make("env-linked-machine"));
+    const placed = placeBotChatSessions(
+      [
+        reply(
+          "2026-12-12T10:00:00.000Z",
+          `Will start ${formatThreadLink({ environmentId: null, threadId: linked.threadId })}`,
+        ),
+      ],
+      [{ ref: linked, startedAt: "2026-12-12T10:01:00.000Z" }],
+      environmentId,
+    );
+    expect(Array.from(placed.byReply, ids)).toEqual([[]]);
+    expect(ids(placed.trailing)).toEqual(["later"]);
+  });
+});
+
+describe("botSessionPillsShown", () => {
+  it("drops finished sessions and puts what needs the user first", () => {
+    expect(
+      botSessionPillsShown([
+        { id: "done", status: "done" as const },
+        { id: "working", status: "working" as const },
+        { id: "stopped", status: "stopped" as const },
+        { id: "starting", status: null },
+        { id: "failed", status: "failed" as const },
+        { id: "needs", status: "needs-input" as const },
+      ]).map((state) => state.id),
+    ).toEqual(["needs", "failed", "working", "starting"]);
   });
 });

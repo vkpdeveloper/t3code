@@ -13,6 +13,10 @@ import { alertBotFailure } from "../bots/botFailureAlert";
 import { botTagPlan } from "@t3tools/client-runtime/bot-mentions";
 import { useAtomValue } from "@effect/atom-react";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
 import {
   AuthOrchestrationOperateScope,
@@ -21,6 +25,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
+  type ResponseContextRecord,
   type ServerConfig as T3ServerConfig,
   type UsageLimitsReport,
 } from "@t3tools/contracts";
@@ -48,8 +53,10 @@ import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
+  captureComposerDraftInsertion,
   clearComposerDraftContent,
   getComposerDraftSnapshot,
+  insertComposerDraftContext,
   setComposerDraftText,
   composerContextImportsAtom,
   countComposerDraftAttachmentsAfterSelection,
@@ -68,6 +75,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
+import { ComposerReplyCard } from "./ReplyQuote";
 import {
   ComposerAttachmentStrip,
   ComposerAttachmentThumbnail,
@@ -142,6 +150,9 @@ export interface ThreadComposerProps {
   readonly placeholder: string;
   /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
   readonly promptSuggestion?: string | null;
+  /** The assistant message the next send replies to, shown over the input until then. */
+  readonly replyTo?: ResponseContextRecord | null;
+  readonly onClearReply?: () => void;
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly bottomInset?: number;
@@ -600,6 +611,27 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
+  // A reply leads the message with its reference, as on web, so the agent reads it first. An
+  // empty draft sends nothing, so the reply waits for text.
+  const attachReply = () => {
+    const reply = props.replyTo;
+    if (!reply) return;
+    const draft = getComposerDraftSnapshot(composerDraftKey);
+    if (draft.text.trim().length === 0 && draft.attachments.length === 0) return;
+    const referenced = collectComposerContextReferences(draft.text).some(
+      (reference) => reference.contextId === reply.contextId,
+    );
+    if (
+      !referenced &&
+      !insertComposerDraftContext(
+        composerDraftKey,
+        { text: formatComposerContextReference(reply), context: { version: 1, records: [reply] } },
+        captureComposerDraftInsertion(composerDraftKey, { start: 0, end: 0 }),
+      )
+    )
+      return;
+    props.onClearReply?.();
+  };
   const handleSend = async (followUp?: ActiveTurnComposerAction) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
@@ -613,6 +645,7 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     if (inFlightThreadIdsRef.current.has(threadKey)) return;
     inFlightThreadIdsRef.current.add(threadKey);
     await inputRef.current?.flushPendingInput();
+    attachReply();
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     // A bot tag goes to the bot's machine or the thread's; a message that starts with the bot is
     // the bot's alone, unless it carries more than text, which the agent needs to see.
@@ -911,6 +944,9 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
             tone="text"
             onPress={openSettings}
           />
+        ) : null}
+        {props.replyTo && props.onClearReply ? (
+          <ComposerReplyCard reply={props.replyTo} onCancel={props.onClearReply} />
         ) : null}
 
         <ComposerSurface

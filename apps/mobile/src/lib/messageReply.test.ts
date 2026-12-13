@@ -1,0 +1,40 @@
+import {
+  EnvironmentId,
+  MessageId,
+  ResponseContextRecord,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
+import {
+  formatComposerContextReference,
+  projectComposerContextForProvider,
+} from "@t3tools/shared/composerContextReferences";
+import * as Schema from "effect/Schema";
+import { expect, it } from "vite-plus/test";
+
+import { assistantReplyRecord, leadingReply } from "./messageReply";
+
+const isResponseRecord = Schema.is(ResponseContextRecord);
+
+it("sends a reply the agent can find, and splits it back off the sent message", () => {
+  const record = assistantReplyRecord({
+    environmentId: EnvironmentId.make("env"),
+    threadId: ThreadId.make("thread"),
+    messageId: MessageId.make("message"),
+    itemId: TurnItemId.make("item"),
+    markdown: `  **#204** keeps the phone quiet.\n\n- one\n- two ${"word ".repeat(100)}`,
+  });
+  expect(record).not.toBeNull();
+  expect(isResponseRecord(record)).toBe(true);
+  // The opening is the text as read, not its Markdown, and stays short.
+  expect(record!.citation.text.startsWith("#204 keeps the phone quiet.\none\ntwo")).toBe(true);
+  expect(record!.citation.text.length).toBeLessThanOrEqual(300);
+
+  const sent = `${formatComposerContextReference(record!)} Merge when green`;
+  const context = { version: 1 as const, records: [record!] };
+  expect(leadingReply(sent, context)).toEqual({ reply: record, text: "Merge when green" });
+  expect(leadingReply(`Re ${sent}`, context)).toBeNull();
+  expect(projectComposerContextForProvider({ text: sent, records: context.records })).toContain(
+    "The user is replying to this earlier response of yours.",
+  );
+});

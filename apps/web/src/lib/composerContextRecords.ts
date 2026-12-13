@@ -72,7 +72,6 @@ import type { MessageResolver } from "~/i18n/messages";
 import { changeRequestTermKind } from "~/components/pullRequest/changeRequestTerm";
 
 const PREVIEW_LABEL_MAX_CHARS = 48;
-const RESPONSE_LABEL_MAX_CHARS = 64;
 
 // Truncate selections to wire bounds before persistence to avoid send-time encoding failures.
 const TRUNCATION_MARKER = "\n… truncated …";
@@ -392,41 +391,6 @@ export function isResponseContextRecord(
 
 export function responseContextReference(record: ResponseContextRecord): ComposerContextReference {
   return { kind: "response", contextId: record.contextId, label: record.label };
-}
-
-function responseContextLabel(text: string): string {
-  const last = text.charCodeAt(RESPONSE_LABEL_MAX_CHARS - 1);
-  const end =
-    last >= 0xd800 && last <= 0xdbff ? RESPONSE_LABEL_MAX_CHARS - 1 : RESPONSE_LABEL_MAX_CHARS;
-  return sanitizeComposerContextLabel(text.slice(0, end), "response");
-}
-
-/** One record per response, so replying to it again reuses the same reference. */
-export function responseContextRecord(
-  input: Pick<ResponseContextRecord, "citation" | "itemId"> & {
-    readonly subagents: ReadonlyArray<{
-      readonly threadId: ThreadId;
-      readonly title: string;
-      readonly environmentId?: EnvironmentId;
-    }>;
-  },
-): ResponseContextRecord {
-  return {
-    version: 1,
-    kind: "response",
-    contextId: toKindScopedComposerContextId("response", input.citation.messageId),
-    label: responseContextLabel(input.citation.text),
-    citation: input.citation,
-    itemId: input.itemId,
-    ...(input.subagents.length > 0
-      ? {
-          subagents: input.subagents.slice(0, 20).map(({ title, ...subagent }) => ({
-            ...subagent,
-            title: sanitizeComposerContextLabel(title, "response"),
-          })),
-        }
-      : {}),
-  };
 }
 
 /** A machine or one of the user's bots mentioned in the composer; the draft keeps both together. */
