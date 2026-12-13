@@ -395,6 +395,14 @@ export function openAppLink(link: AppLink): void {
     case "usage":
       container.navigate("Tabs", { screen: hasTab("UsageTab") ? "UsageTab" : "SettingsTab" });
       return;
+    case "machine": {
+      const params = { machineKey: link.machineKey };
+      const isOpen = (route: NavRoute) =>
+        route.name === "Machine" && routeParams(route).machineKey === link.machineKey;
+      if (hasTab("MachinesTab")) pushInTab("MachinesTab", [{ name: "Machine", params }], isOpen);
+      else showDetailInTab("SettingsTab", { name: "Machine", params }, [], isOpen);
+      return;
+    }
     case "workflows":
       selectForgeList("workflows");
       container.navigate("Tabs", {

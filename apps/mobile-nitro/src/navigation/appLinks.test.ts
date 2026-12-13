@@ -20,6 +20,10 @@ describe("parseAppLink", () => {
       environmentId: "env-1",
       threadId: "thread-2",
     });
+    expect(parseAppLink("t3code://machines/environment%3Aenv-1")).toEqual({
+      kind: "machine",
+      machineKey: "environment:env-1",
+    });
     expect(parseAppLink("t3code-preview://threads/env-1/thread-2")).toEqual({
       kind: "thread",
       environmentId: "env-1",

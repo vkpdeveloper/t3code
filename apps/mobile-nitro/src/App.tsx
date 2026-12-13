@@ -16,6 +16,8 @@ import { HomeScreen } from "./features/home/HomeScreen.tsx";
 import { IssuesScreen } from "./features/issues/IssuesScreen.tsx";
 import { HardwareKeyboardCommandProvider } from "./features/keyboard/HardwareKeyboardCommandProvider.tsx";
 import { ForgeListScreen } from "./features/forge/forgeList.tsx";
+import { MachineScreen } from "./features/machines/MachineScreen.tsx";
+import { MachinesScreen } from "./features/machines/MachinesScreen.tsx";
 import { SettingsTab } from "./features/settings/SettingsTab.tsx";
 import { installIncomingShareRuntime } from "./features/sharing/incomingShareRuntime.ts";
 import { installAppShortcuts } from "./features/shortcuts/appShortcutsRuntime.ts";
@@ -42,7 +44,13 @@ import {
 } from "./navigation/rootNavigation.ts";
 import { SplitEmptyDetail } from "./navigation/SplitEmptyDetail.tsx";
 import { subscribeTabSplitLayout } from "./navigation/splitView.ts";
-import type { RootRoutes, TabRoutes, TabStackRoutes, UsageRoutes } from "./routes.ts";
+import type {
+  MachinesRoutes,
+  RootRoutes,
+  TabRoutes,
+  TabStackRoutes,
+  UsageRoutes,
+} from "./routes.ts";
 import { beginNewChat } from "./state/newChat.ts";
 import { loadPreferences, preferencesAtom, preferencesLoadedAtom } from "./state/preferences.ts";
 import { resolveAndroidNavigationStyle } from "./state/preferences.logic.ts";
@@ -57,6 +65,7 @@ import { installComposeTab, setAlertButtonTitles, setAndroidNavigationStyle } fr
 const Tabs = createBottomTabNavigator<TabRoutes>();
 const RootStack = createStackNavigator<RootRoutes>();
 const UsageStack = createStackNavigator<UsageRoutes>();
+const MachinesStack = createStackNavigator<MachinesRoutes>();
 // Tab roots sit in native split navigators (collapsing to a single stack on phones and expanding
 // to sidebar + detail columns on iPad, iPhone Duo, foldables, and tablets).
 const TabStack = createSheetSplitNavigator<TabStackRoutes>();
@@ -141,11 +150,32 @@ function UsageTab() {
   );
 }
 
+function MachinesTab() {
+  const m = useMessages();
+  return (
+    <MachinesStack.Navigator initialRouteName="Machines">
+      <MachinesStack.Screen
+        name="Machines"
+        component={MachinesScreen}
+        options={{
+          title: m(msg({ context: "screen title, list of the user's computers" })`Machines`),
+        }}
+      />
+      <MachinesStack.Screen
+        name="Machine"
+        component={MachineScreen}
+        options={{ title: m(msg({ context: "page title for one computer" })`Machine`) }}
+      />
+    </MachinesStack.Navigator>
+  );
+}
+
 const ROUTE_FOR_TAB: Readonly<Record<NavigationTab, keyof TabRoutes>> = {
   threads: "Chats",
   pullRequests: "PullRequests",
   issues: "IssuesTab",
   usage: "UsageTab",
+  machines: "MachinesTab",
 };
 
 export function App() {
@@ -314,6 +344,21 @@ function TabsScreen() {
                     tabBarIcon: Platform.select({
                       ios: { sfSymbol: "chart.bar.xaxis" },
                       android: androidSymbolIcons["chart.bar.xaxis"],
+                    }),
+                  }}
+                />
+              );
+            case "machines":
+              return (
+                <Tabs.Screen
+                  key="MachinesTab"
+                  name="MachinesTab"
+                  component={MachinesTab}
+                  options={{
+                    title: m(NAVIGATION_TAB_LABELS.machines),
+                    tabBarIcon: Platform.select({
+                      ios: { sfSymbol: "desktopcomputer" },
+                      android: androidSymbolIcons["desktopcomputer"],
                     }),
                   }}
                 />
