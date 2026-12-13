@@ -154,7 +154,7 @@ export function PlaceNote({ className, ...props }: ComponentProps<"div">) {
 export interface PlaceColumn {
   readonly id: PlaceColumnId;
   readonly label: string;
-  readonly shortcutKeys: ReadonlyArray<string> | null;
+  readonly shortcutLabel: string | null;
   readonly content: ReactNode;
 }
 
@@ -303,7 +303,7 @@ export function ComposerPlacePicker({
                       {column.label}
                     </span>
                   )}
-                  {column.shortcutKeys ? <ShortcutKeys keys={column.shortcutKeys} /> : null}
+                  {column.shortcutLabel ? <ShortcutKeys label={column.shortcutLabel} /> : null}
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                   {column.content}

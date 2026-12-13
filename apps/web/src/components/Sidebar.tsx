@@ -109,7 +109,6 @@ import {
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
-  shortcutKeysForCommand,
   shortcutLabelForCommand,
   threadJumpCommandForIndex,
   threadJumpIndexFromCommand,
@@ -3520,12 +3519,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const newThreadShortcutCommand =
-    shortcutKeysForCommand(keybindings, "chat.new") === null &&
+    shortcutLabelForCommand(keybindings, "chat.new") === null &&
     shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length)
       ? "chat.newLocal"
       : "chat.new";
   const newThreadShortcutLabel = shortcutLabelForCommand(keybindings, newThreadShortcutCommand);
-  const newThreadShortcutKeys = shortcutKeysForCommand(keybindings, newThreadShortcutCommand);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
@@ -3779,7 +3777,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
-              newThreadShortcutKeys={newThreadShortcutKeys}
               newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}
               showNewThreadInProjectHint={
                 !shouldCreateNewThreadInCurrentProject(

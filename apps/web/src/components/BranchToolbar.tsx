@@ -40,7 +40,7 @@ import {
   useSetEnvironmentPinned,
 } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
-import { shortcutKeysForCommand, shortcutLabelForCommand } from "../keybindings";
+import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
@@ -859,7 +859,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {
             id: "project" as const,
             label: gt({ context: "column header, the project a new thread works in" })`Project`,
-            shortcutKeys: shortcutKeysForCommand(keybindings, "composer.workspace"),
+            shortcutLabel: shortcutLabelForCommand(keybindings, "composer.workspace"),
             content:
               state.column === null ? null : (
                 <ComposerPlaceProjectColumn
@@ -881,7 +881,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {
             id: "branch" as const,
             label: gt({ context: "column header, the git branch a new thread works on" })`Branch`,
-            shortcutKeys: shortcutKeysForCommand(keybindings, "composer.branch"),
+            shortcutLabel: shortcutLabelForCommand(keybindings, "composer.branch"),
             content: (
               <>
                 <PlaceRows rows={workspaceRows} query={queryIn("branch")} active={branchActive} />
@@ -906,7 +906,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {
             id: "machine" as const,
             label: gt({ context: "column header, the computer a new thread runs on" })`Machine`,
-            shortcutKeys: shortcutKeysForCommand(keybindings, "composer.host"),
+            shortcutLabel: shortcutLabelForCommand(keybindings, "composer.host"),
             content: (
               <PlaceRows
                 rows={machineRows}

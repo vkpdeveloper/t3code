@@ -3,6 +3,8 @@ import { SearchIcon } from "~/lib/icons";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type * as React from "react";
 import { cn } from "~/lib/utils";
+import { shortcutLabelKeys } from "~/keybindings";
+import { Kbd } from "~/components/ui/kbd";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import {
   Autocomplete,
@@ -257,16 +259,23 @@ function CommandItem({
   );
 }
 
-function CommandShortcut({ className, ...props }: React.ComponentProps<"kbd">) {
+/** A string child is a shortcut label and renders as key caps; anything else renders as given. */
+function CommandShortcut({ className, children, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
       className={cn(
-        "ms-auto font-medium font-sans text-secondary-label text-xs tracking-widest",
+        "ms-auto inline-flex items-center gap-1 font-medium font-sans text-secondary-label text-xs",
         className,
       )}
       data-slot="command-shortcut"
       {...props}
-    />
+    >
+      {typeof children === "string"
+        ? shortcutLabelKeys(children).map((key, index, keys) => (
+            <Kbd key={index === keys.length - 1 ? "key" : key}>{key}</Kbd>
+          ))
+        : children}
+    </kbd>
   );
 }
 

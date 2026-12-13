@@ -197,9 +197,14 @@ describe("sidebar numbered jumps", () => {
     await expect.element(draftRow).toBeInTheDocument();
     await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
     await userEvent.keyboard("{Control>}");
-    await expect.element(screen.getByText("Ctrl+1")).toBeVisible();
-    await expect.element(draftRow.getByText("Ctrl+1")).toBeVisible();
-    await expect.element(screen.getByText("Ctrl+2")).toBeVisible();
+    await vi.waitFor(() =>
+      expect(draftRow.element().querySelector("[data-jump-hint]")?.textContent).toBe("Ctrl1"),
+    );
+    await vi.waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll("[data-jump-hint]"), (hint) => hint.textContent),
+      ).toContain("Ctrl2"),
+    );
     await userEvent.keyboard("{/Control}");
 
     // Previous thread from the open thread steps up to the draft above it.

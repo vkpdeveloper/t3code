@@ -12,6 +12,7 @@ import {
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import {
+  formatShortcutKeyParts,
   formatShortcutLabel,
   isRichTextBoldShortcut,
   isSidebarToggleShortcut,
@@ -21,6 +22,7 @@ import {
   resolveShortcutCommand,
   shouldShowThreadJumpHintsForModifiers,
   shortcutLabelForCommand,
+  shortcutLabelKeys,
   terminalNavigationShortcutData,
   type ShortcutEventLike,
 } from "./keybindings";
@@ -699,5 +701,30 @@ describe("composer and pull request shortcuts", () => {
       "composer.sendAndNextThread",
     );
     assert.isAbove(reads, 0);
+  });
+});
+
+describe("shortcutLabelKeys", () => {
+  it("splits every formatted label back into the keys it was built from", () => {
+    const shortcuts = [
+      modShortcut("x", { shiftKey: true }),
+      modShortcut("enter"),
+      modShortcut(" ", { altKey: true }),
+      modShortcut("+"),
+      modShortcut("arrowup", { ctrlKey: true, shiftKey: true }),
+      { ...modShortcut("k"), modKey: false },
+    ];
+    for (const platform of ["MacIntel", "Win32", "Linux x86_64"]) {
+      for (const shortcut of shortcuts) {
+        assert.deepStrictEqual(shortcutLabelKeys(formatShortcutLabel(shortcut, platform)), [
+          ...formatShortcutKeyParts(shortcut, platform),
+        ]);
+      }
+    }
+  });
+
+  it("treats spaces as key separators in hand-written chords", () => {
+    assert.deepStrictEqual(shortcutLabelKeys("⌘ Enter"), ["⌘", "Enter"]);
+    assert.deepStrictEqual(shortcutLabelKeys("Ctrl Enter"), ["Ctrl", "Enter"]);
   });
 });

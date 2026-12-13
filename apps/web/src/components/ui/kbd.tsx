@@ -1,5 +1,6 @@
 import type * as React from "react";
 
+import { shortcutLabelKeys } from "~/keybindings";
 import { cn } from "~/lib/utils";
 
 function Kbd({
@@ -35,10 +36,11 @@ function KbdGroup({ className, ...props }: React.ComponentProps<"kbd">) {
   );
 }
 
-/** A shortcut as one key cap per key, from `formatShortcutKeyParts`. */
-function ShortcutKeys({ keys, className }: { keys: ReadonlyArray<string>; className?: string }) {
+/** A shortcut label such as "⇧⌘X" or "Ctrl+Shift+X", drawn as one key cap per key. */
+function ShortcutKeys({ label, ...props }: React.ComponentProps<"kbd"> & { label: string }) {
+  const keys = shortcutLabelKeys(label);
   return (
-    <KbdGroup className={className}>
+    <KbdGroup {...props}>
       {keys.map((key, index) => (
         <Kbd key={index === keys.length - 1 ? "key" : key}>{key}</Kbd>
       ))}

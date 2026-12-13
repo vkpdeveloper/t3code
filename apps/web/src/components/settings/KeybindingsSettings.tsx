@@ -45,7 +45,7 @@ import {
 
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
-import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
+import { formatShortcutLabel } from "../../keybindings";
 import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -55,7 +55,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
-import { Kbd, ShortcutKeys } from "../ui/kbd";
+import { ShortcutKeys } from "../ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
@@ -107,7 +107,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 function KeybindingPill({ shortcut }: { shortcut: KeybindingShortcut }) {
-  return <ShortcutKeys keys={formatShortcutKeyParts(shortcut)} />;
+  return <ShortcutKeys label={formatShortcutLabel(shortcut)} />;
 }
 
 function KeybindingsSearchInput({
@@ -1286,9 +1286,11 @@ function NewKeybindingCommandSelect({
                   {shortcuts && (
                     <span className="flex shrink-0 flex-col items-end gap-1">
                       {shortcuts.map((shortcut) => (
-                        <Kbd key={shortcut.id} title={shortcut.when || undefined}>
-                          {shortcut.label}
-                        </Kbd>
+                        <ShortcutKeys
+                          key={shortcut.id}
+                          title={shortcut.when || undefined}
+                          label={shortcut.label}
+                        />
                       ))}
                     </span>
                   )}
