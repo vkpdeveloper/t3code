@@ -48,6 +48,12 @@ const botNoticeInputsAtom = Atom.make((get) =>
 
 let noticeSequence = 0;
 
+const isOnScreen = (
+  onScreen: string | null,
+  environmentId: EnvironmentId,
+  threadIds: ReadonlyArray<ThreadId>,
+) => threadIds.some((threadId) => onScreen === threadDeepLink(environmentId, threadId));
+
 /** A bot's own chat, whose alerts its in-app card shows while the app is open. */
 export const botThreadDeepLinks = (): ReadonlySet<string> =>
   new Set(
@@ -62,11 +68,7 @@ export function installBotInAppNotices(): () => void {
   // Opening the chat or session another way answers the card too.
   const stopOnScreen = subscribeThreadDeepLinkOnScreen((onScreen) => {
     const current = appAtomRegistry.get(botInAppNoticeAtom);
-    if (
-      current !== null &&
-      (onScreen === threadDeepLink(current.environmentId, current.botThreadId) ||
-        onScreen === threadDeepLink(current.environmentId, current.openThreadId))
-    ) {
+    if (current !== null && isOnScreen(onScreen, current.environmentId, current.threadIds)) {
       appAtomRegistry.set(botInAppNoticeAtom, null);
     }
   });
@@ -87,11 +89,7 @@ export function installBotInAppNotices(): () => void {
         );
         memories.set(key, memory);
         if (announcement === null || !isAppActive()) continue;
-        const onScreen = threadDeepLinkOnScreenNow();
-        if (
-          onScreen === threadDeepLink(environmentId, bot.threadId) ||
-          onScreen === threadDeepLink(environmentId, announcement.openThreadId)
-        ) {
+        if (isOnScreen(threadDeepLinkOnScreenNow(), environmentId, announcement.threadIds)) {
           continue;
         }
         const requestedAt = Date.parse(shell?.latestRun?.requestedAt ?? "");

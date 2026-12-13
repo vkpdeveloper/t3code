@@ -103,6 +103,21 @@ export function extractAgentNotificationDeepLink(response: unknown): string | nu
   return null;
 }
 
+/**
+ * Every thread a notification is about: where it leads, and the thread it came from. A bot's
+ * alert for a session it watches leads to that session but comes from the bot's own chat.
+ */
+export function agentNotificationThreadLinks(response: unknown): ReadonlyArray<string> {
+  const data = dataFromNotificationResponse(response);
+  const environmentId = data?.environmentId;
+  const threadId = data?.threadId;
+  const source =
+    typeof environmentId === "string" && typeof threadId === "string"
+      ? encodeThreadDeepLink({ environmentId, threadId })
+      : null;
+  return [extractAgentNotificationDeepLink(response), source].filter((link) => link !== null);
+}
+
 export function routeAgentNotificationResponseOnce(input: {
   readonly handledResponseIds: Set<string>;
   readonly response: unknown;

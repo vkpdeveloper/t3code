@@ -1,6 +1,6 @@
 import type { Notification, NotificationBehavior } from "expo-notifications";
 
-import { extractAgentNotificationDeepLink } from "./notificationPayload";
+import { agentNotificationThreadLinks } from "./notificationPayload";
 
 const SHOW: NotificationBehavior = {
   shouldShowBanner: true,
@@ -22,9 +22,6 @@ export function foregroundNotificationBehavior(
   /** Threads that show their own card in the app instead. */
   shownInApp: ReadonlySet<string>,
 ): NotificationBehavior {
-  const target = extractAgentNotificationDeepLink({ notification });
-  if (target !== null && (target === deepLinkOnScreen || shownInApp.has(target))) {
-    return SUPPRESS;
-  }
-  return SHOW;
+  const about = agentNotificationThreadLinks({ notification });
+  return about.some((link) => link === deepLinkOnScreen || shownInApp.has(link)) ? SUPPRESS : SHOW;
 }

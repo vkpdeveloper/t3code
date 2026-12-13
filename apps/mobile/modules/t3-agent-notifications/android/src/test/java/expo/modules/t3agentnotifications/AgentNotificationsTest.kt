@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -517,6 +518,68 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
       finished.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     )
     assertEquals("Project · 2 threads", finished.extras.getString(Notification.EXTRA_SUB_TEXT))
+  }
+
+  @Test
+  fun theCardLeavesOutTheThreadOnScreenAndKeepsAResultSeenThereHidden() {
+    lifecycle.currentState = Lifecycle.State.RESUMED
+    val expiresAt = (System.currentTimeMillis() + 900000).toString()
+    val rows = update("rows", true) + mapOf(
+      "activity_line_0" to "Working\tBot chat\tProject",
+      "activity_path_0" to "/threads/environment/thread",
+      "activity_line_1" to "Done\tOther thread\tProject",
+      "activity_path_1" to "/threads/environment/other",
+      "activity_path" to "/threads/environment/thread",
+      "activity_phase" to "running",
+      "activity_active_count" to "1",
+      "activity_expires_at" to expiresAt,
+    )
+    AgentNotifications.receive(context, rows)
+    shadowOf(Looper.getMainLooper()).idle()
+    val card = manager.activeNotifications.single().notification
+    assertEquals("Other thread", card.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals(
+      "t3code-dev://threads/environment/other",
+      shadowOf(card.contentIntent).savedIntent.dataString
+    )
+
+    // A live row comes back once the user looks elsewhere.
+    AgentNotifications.setThreadOnScreen("/threads/environment/elsewhere")
+    assertEquals(
+      "Working Bot chat\nDone Other thread",
+      manager.activeNotifications.single().notification.extras
+        .getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+    )
+
+    // It finishes while open, so leaving the thread or the app does not bring it back.
+    AgentNotifications.setThreadOnScreen("/threads/environment/thread")
+    val finished = rows + mapOf(
+      "updated_at" to (System.currentTimeMillis() + 1).toString(),
+      "active" to "false",
+      "activity_line_0" to "Done\tBot chat\tProject",
+      "activity_phase" to "completed",
+      "activity_active_count" to "0",
+    )
+    AgentNotifications.receive(context, finished.filterKeys { !it.startsWith("alert_") })
+    AgentNotifications.setThreadOnScreen("/threads/environment/elsewhere")
+    lifecycle.currentState = Lifecycle.State.CREATED
+    assertEquals(
+      "Other thread",
+      manager.activeNotifications.single().notification.extras
+        .getCharSequence(Notification.EXTRA_TITLE).toString()
+    )
+
+    // With only the open thread on it, there is no card while the app is in front.
+    lifecycle.currentState = Lifecycle.State.RESUMED
+    AgentNotifications.setThreadOnScreen("/threads/environment/thread")
+    AgentNotifications.receive(
+      context,
+      rows.filterKeys { !it.startsWith("alert_") && !it.endsWith("_1") } +
+        ("updated_at" to (System.currentTimeMillis() + 2).toString())
+    )
+    assertTrue(manager.activeNotifications.isEmpty())
+    lifecycle.currentState = Lifecycle.State.CREATED
+    assertEquals("t3-agent-activity", manager.activeNotifications.single().tag)
   }
 
   private fun assertTimeout(card: Notification, expected: LongRange) {

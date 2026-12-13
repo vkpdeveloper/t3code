@@ -453,6 +453,8 @@ export function androidActivityData(aggregate: RelayAgentActivityAggregateState 
       ? `${hero.status}: ${clean(hero.threadTitle)} · ${clean(hero.projectTitle)}`
       : "",
     ...Object.fromEntries(lines.map((line, index) => [`activity_line_${index}`, line])),
+    // Each row's thread, so the device can leave out the one the user is looking at.
+    ...Object.fromEntries(rows.map((row, index) => [`activity_path_${index}`, row.deepLink])),
     activity_path: rows[0]?.deepLink ?? "/",
     activity_expires_at: String(expiresAt),
   };
