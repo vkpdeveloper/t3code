@@ -1,0 +1,364 @@
+import { BOT_REACTION_QUICK_EMOJIS } from "@t3tools/client-runtime/state/bot-message-reactions";
+import * as Haptics from "expo-haptics";
+import { useGT } from "gt-react-native";
+import { useRef, useState, type ReactNode } from "react";
+import {
+  type LayoutRectangle,
+  Pressable,
+  ScrollView,
+  Share,
+  type StyleProp,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
+import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { BackdropBlur } from "../../components/ui/BackdropBlur";
+import { OverlayPortal } from "../../components/ui/OverlayPortal";
+import { SelectableTextBlock } from "../../components/ui/SelectableTextBlock";
+import { Sheet } from "../../components/ui/Sheet";
+import { useHardwareBack } from "../../lib/backHandler";
+import { cn } from "../../lib/cn";
+import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+
+const SCREEN_MARGIN = 12;
+const GAP = 8;
+const MENU_WIDTH = 220;
+const MIN_PREVIEW_HEIGHT = 44;
+
+// One-shot on open; the pressed message rises a little out of the blur.
+const BACKDROP_ENTERING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
+const LIFT_ENTERING = new Keyframe({
+  0: { transform: [{ scale: 0.96 }] },
+  100: { transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
+})
+  .duration(200)
+  .reduceMotion(ReduceMotion.System);
+
+export type MessageMenuOptions = {
+  /** What Copy writes: the message as sent. */
+  readonly text: string;
+  /** The message as read: shown lifted, shared, and offered to select from. Built on open. */
+  readonly plainText: () => string;
+  readonly tone: "assistant" | "user";
+  readonly onReply?: () => void;
+  /** A bot's quick emoji, in a bar above the lifted message. */
+  readonly reactions?: {
+    readonly chosen: ReadonlySet<string>;
+    readonly onPick: (emoji: string) => void;
+    readonly onMore: () => void;
+  };
+};
+
+/**
+ * A messenger's long-press menu: the app blurs, the message lifts out of it, a bot's emoji sit
+ * over it and its actions under it. Pass `attach` as the bubble's ref, call `open` on long press,
+ * and render `element`.
+ */
+export function useMessageMenu(options: MessageMenuOptions) {
+  // State, not a ref: the compiler bails out of a component that might read a ref in render.
+  const [bubble, setBubble] = useState<ViewInstance | null>(null);
+  const [opened, setOpened] = useState<{
+    readonly anchor: LayoutRectangle;
+    readonly plainText: string;
+  } | null>(null);
+  const [selecting, setSelecting] = useState<string | null>(null);
+  const open = () => {
+    bubble?.measureInWindow((x, y, width, height) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setOpened({ anchor: { x, y, width, height }, plainText: options.plainText() });
+    });
+  };
+  const close = () => setOpened(null);
+  const element = (
+    <>
+      {opened === null ? null : (
+        <MessageMenuOverlay
+          anchor={opened.anchor}
+          plainText={opened.plainText}
+          options={options}
+          onClose={close}
+          onSelectText={() => {
+            close();
+            setSelecting(opened.plainText);
+          }}
+        />
+      )}
+      {selecting === null ? null : (
+        <MessageTextSheet text={selecting} onClose={() => setSelecting(null)} />
+      )}
+    </>
+  );
+  return { attach: setBubble, open, element };
+}
+
+/** A bubble whose long press opens the message menu. */
+export function MessageMenuPressable(props: {
+  readonly menu: MessageMenuOptions;
+  readonly className?: string;
+  readonly style?: StyleProp<ViewStyle>;
+  readonly children: ReactNode;
+}) {
+  const gt = useGT();
+  const { attach, open, element } = useMessageMenu(props.menu);
+  return (
+    <>
+      <Pressable
+        ref={attach}
+        collapsable={false}
+        accessibilityHint={gt`Long press for more options`}
+        delayLongPress={350}
+        onLongPress={open}
+        className={props.className}
+        style={props.style}
+      >
+        {props.children}
+      </Pressable>
+      {element}
+    </>
+  );
+}
+
+type Size = { readonly width: number; readonly height: number };
+
+// Only the size: keeping the position would re-render each time placing them moves them.
+const sizeOf = ({ width, height }: LayoutRectangle): Size => ({ width, height });
+
+type MenuAction = {
+  readonly key: string;
+  readonly label: string;
+  readonly icon: AppSymbolName;
+  readonly onPress: () => void;
+};
+
+function MessageMenuOverlay(props: {
+  readonly anchor: LayoutRectangle;
+  readonly plainText: string;
+  readonly options: MessageMenuOptions;
+  readonly onClose: () => void;
+  readonly onSelectText: () => void;
+}) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  // The overlay spans the whole window, keyboard included, so it keeps clear of an open keyboard.
+  const keyboard = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  const overlayRef = useRef<ViewInstance>(null);
+  const [frame, setFrame] = useState<LayoutRectangle | null>(null);
+  const [header, setHeader] = useState<Size | null>(null);
+  const [preview, setPreview] = useState<Size | null>(null);
+  const [menu, setMenu] = useState<Size | null>(null);
+  useHardwareBack(true, () => {
+    props.onClose();
+    return true;
+  });
+  const { options, onClose } = props;
+  const run = (action: () => void) => () => {
+    onClose();
+    action();
+  };
+  const onReply = options.onReply;
+  const actions: MenuAction[] = [
+    ...(onReply
+      ? [
+          {
+            key: "reply",
+            label: gt({ context: "verb, answers a chat message" })`Reply`,
+            icon: "arrow.uturn.backward" as const,
+            onPress: run(onReply),
+          },
+        ]
+      : []),
+    {
+      key: "copy",
+      label: gt`Copy`,
+      icon: "doc.on.doc",
+      onPress: run(() => void tryCopyTextWithHaptic(options.text)),
+    },
+    {
+      key: "select",
+      label: gt`Select text`,
+      icon: "text.alignleft",
+      onPress: props.onSelectText,
+    },
+    {
+      key: "share",
+      label: gt({ context: "verb, opens the share sheet" })`Share`,
+      icon: "square.and.arrow.up",
+      onPress: run(() => void Share.share({ message: props.plainText }).catch(() => undefined)),
+    },
+  ];
+  const { reactions } = options;
+  const hasHeader = reactions !== undefined;
+
+  const place = (() => {
+    if (frame === null || menu === null || (hasHeader && header === null)) return null;
+    const minTop = insets.top + SCREEN_MARGIN;
+    const maxBottom = frame.height - Math.max(insets.bottom, keyboard) - SCREEN_MARGIN;
+    const headerBlock = header === null || !hasHeader ? 0 : header.height + GAP;
+    const menuBlock = GAP + menu.height;
+    const maxPreview = Math.max(MIN_PREVIEW_HEIGHT, maxBottom - minTop - headerBlock - menuBlock);
+    if (preview === null) return { maxPreview, top: null };
+    const total = headerBlock + preview.height + menuBlock;
+    const top = Math.max(
+      minTop,
+      Math.min(props.anchor.y - frame.y - headerBlock, maxBottom - total),
+    );
+    const bubbleLeft = props.anchor.x - frame.x;
+    // Each sits on the message's own side, or pins to the screen's edge.
+    const align = (width: number) =>
+      Math.max(
+        SCREEN_MARGIN,
+        Math.min(
+          options.tone === "user" ? bubbleLeft + props.anchor.width - width : bubbleLeft,
+          frame.width - width - SCREEN_MARGIN,
+        ),
+      );
+    return {
+      maxPreview,
+      top,
+      header: { top, left: align(header?.width ?? 0) },
+      preview: { top: top + headerBlock, left: bubbleLeft },
+      menu: { top: top + headerBlock + preview.height + GAP, left: align(menu.width) },
+    };
+  })();
+  const hidden = place?.top == null ? "opacity-0" : undefined;
+
+  return (
+    <OverlayPortal>
+      <Animated.View entering={BACKDROP_ENTERING} className="absolute inset-0">
+        <BackdropBlur />
+        <Pressable
+          ref={overlayRef}
+          accessibilityRole="button"
+          accessibilityLabel={gt`Close`}
+          onLayout={() =>
+            overlayRef.current?.measureInWindow((x, y, width, height) =>
+              setFrame({ x, y, width, height }),
+            )
+          }
+          onPress={onClose}
+          className="absolute inset-0"
+        />
+      </Animated.View>
+      {reactions ? (
+        <View
+          onLayout={(event) => setHeader(sizeOf(event.nativeEvent.layout))}
+          style={place?.top == null ? undefined : place.header}
+          className={cn("absolute", hidden)}
+        >
+          <QuickReactions
+            chosen={reactions.chosen}
+            onPick={(emoji) => run(() => reactions.onPick(emoji))()}
+            onMore={run(reactions.onMore)}
+          />
+        </View>
+      ) : null}
+      <Animated.View
+        entering={LIFT_ENTERING}
+        pointerEvents="none"
+        onLayout={(event) => setPreview(sizeOf(event.nativeEvent.layout))}
+        style={[
+          { width: props.anchor.width, maxHeight: place?.maxPreview },
+          place?.top == null ? undefined : place.preview,
+        ]}
+        className={cn(
+          "absolute overflow-hidden rounded-[20px] px-3.5 py-2.5 shadow-lg shadow-black/25",
+          options.tone === "user" ? "bg-user-bubble" : "bg-grouped-card",
+          hidden,
+        )}
+      >
+        <Text
+          className={cn(
+            "text-base leading-normal",
+            options.tone === "user" ? "text-user-bubble-foreground" : "text-foreground",
+          )}
+        >
+          {props.plainText}
+        </Text>
+      </Animated.View>
+      <View
+        accessibilityRole="menu"
+        onLayout={(event) => setMenu(sizeOf(event.nativeEvent.layout))}
+        style={[{ width: MENU_WIDTH }, place?.top == null ? undefined : place.menu]}
+        className={cn(
+          "absolute overflow-hidden rounded-2xl bg-grouped-card py-1 shadow-lg shadow-black/25",
+          hidden,
+        )}
+      >
+        {actions.map((action) => (
+          <Pressable
+            key={action.key}
+            accessibilityRole="menuitem"
+            onPress={action.onPress}
+            className="min-h-11 flex-row items-center justify-between gap-3 px-4 active:bg-subtle"
+          >
+            <Text className="text-base">{action.label}</Text>
+            <SymbolView name={action.icon} size={17} tintColorClassName="accent-icon-muted" />
+          </Pressable>
+        ))}
+      </View>
+    </OverlayPortal>
+  );
+}
+
+/** The quick emoji, with more behind the plus. */
+function QuickReactions(props: {
+  readonly chosen: ReadonlySet<string>;
+  readonly onPick: (emoji: string) => void;
+  readonly onMore: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <View
+      accessibilityRole="menu"
+      accessibilityLabel={gt`Reactions`}
+      className="flex-row items-center gap-0.5 rounded-full bg-grouped-card p-1 shadow-lg shadow-black/25"
+    >
+      {BOT_REACTION_QUICK_EMOJIS.map((emoji) => (
+        <Pressable
+          key={emoji}
+          accessibilityRole="menuitem"
+          accessibilityLabel={emoji}
+          accessibilityState={{ selected: props.chosen.has(emoji) }}
+          onPress={() => props.onPick(emoji)}
+          className={cn(
+            "size-10 items-center justify-center rounded-full active:bg-subtle-strong",
+            props.chosen.has(emoji) && "bg-subtle-strong",
+          )}
+        >
+          <Text className="text-2xl">{emoji}</Text>
+        </Pressable>
+      ))}
+      <Pressable
+        accessibilityRole="menuitem"
+        accessibilityLabel={gt`More reactions`}
+        onPress={props.onMore}
+        className="ml-0.5 size-9 items-center justify-center rounded-full bg-subtle active:bg-subtle-strong"
+      >
+        <SymbolView name="plus" size={18} tintColorClassName="accent-icon-muted" />
+      </Pressable>
+    </View>
+  );
+}
+
+/** The whole message, to select part of it. */
+function MessageTextSheet(props: { readonly text: string; readonly onClose: () => void }) {
+  const gt = useGT();
+  const insets = useSafeAreaInsets();
+  return (
+    <Sheet title={gt`Select text`} onClose={props.onClose}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="px-5 pt-2"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      >
+        <SelectableTextBlock text={props.text} />
+      </ScrollView>
+    </Sheet>
+  );
+}

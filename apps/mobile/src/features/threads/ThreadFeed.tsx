@@ -18,10 +18,18 @@ import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
-import { collectMobileAssistantTextSelectors } from "../../lib/assistantCitationSelection";
+import {
+  assistantMessagePlainText,
+  collectMobileAssistantTextSelectors,
+} from "../../lib/assistantCitationSelection";
+import { assistantReplyRecord, leadingReply } from "../../lib/messageReply";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
-import { ASSISTANT_CITATION_MAX_TEXT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  type AssistantCitation,
+  type ResponseContextRecord,
+} from "@t3tools/contracts";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
@@ -329,6 +337,9 @@ import {
 } from "../bots/botChat";
 import { BotSessionPills, useBotSessionStarts } from "../bots/BotSessionPills";
 import { BotMessageTapback } from "../bots/BotMessageReactions";
+import { MessageMenuPressable } from "./MessageMenu";
+import { SwipeToReply } from "./SwipeToReply";
+import { SentReplyQuote } from "./ReplyQuote";
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
@@ -515,6 +526,8 @@ export interface ThreadFeedProps {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
+  /** Starts a reply to an assistant message; absent where the composer cannot take one. */
+  readonly onReplyToMessage?: (reply: ResponseContextRecord) => void;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
   /** Set in a bot's own thread: a chat of bubbles in place of the detailed feed. */
   readonly botChat?: BotChatOptions | undefined;
@@ -2145,6 +2158,7 @@ function renderFeedEntry(
     | "environmentId"
     | "onUseArtifactTemplate"
     | "onCiteAssistantText"
+    | "onReplyToMessage"
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
@@ -2346,7 +2360,11 @@ function renderFeedEntry(
   if (entry.type === "sent-message" && props.botChat !== undefined) {
     return (
       <BotReplyBubble
-        text={entry.text}
+        menu={{
+          text: entry.text,
+          plainText: () => assistantMessagePlainText(entry.text),
+          tone: "assistant",
+        }}
         groupedWithPrevious={props.groupedWithPreviousReply}
         groupedWithNext={props.groupedWithNextReply}
       >
@@ -2617,6 +2635,10 @@ function renderFeedEntry(
           : null);
       const foldExpanded = foldRowId !== null && (props.expandedWorkRows[foldRowId] ?? false);
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
+      // A reply leads with the message it answers, shown as a quote over its text.
+      const replyLead =
+        foldRowId === null ? leadingReply(presentation.text, message.context) : null;
+      const bodyText = replyLead?.text ?? renderedText;
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
         : resolveUserMessageIntentBadge(
@@ -2658,6 +2680,7 @@ function renderFeedEntry(
         : null;
       const bubbleBody = bubbleBodyVisible ? (
         <>
+          {replyLead ? <SentReplyQuote reply={replyLead.reply} /> : null}
           {pendingBubbleAttachments.map((attachment) =>
             attachment.type === "image" && attachment.uploadedAttachmentId ? (
               <MessageAttachmentImage
@@ -2738,7 +2761,7 @@ function renderFeedEntry(
                 bubbleColor={userBubbleColor}
               >
                 <UserMessageContent
-                  text={renderedText}
+                  text={bodyText}
                   environmentId={props.environmentId}
                   context={message.context}
                   markdownStyles={styles}
@@ -2834,7 +2857,15 @@ function renderFeedEntry(
             </View>
           ) : null}
           {hasBubble ? (
-            <View
+            <MessageMenuPressable
+              menu={{
+                text: bodyText,
+                plainText: () =>
+                  assistantMessagePlainText(
+                    replaceComposerContextReferences(bodyText, (ref) => ref.label),
+                  ),
+                tone: "user",
+              }}
               // A plain message pads the bubble itself instead of wrapping its body in another view.
               className={cn("min-w-0 rounded-[20px]", foldRowId === null && "gap-2 px-3.5 py-2.5")}
               style={{
@@ -2876,7 +2907,7 @@ function renderFeedEntry(
                 bubbleBody
               )}
               {botTapback}
-            </View>
+            </MessageMenuPressable>
           ) : null}
           {bubbleBodyVisible ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
@@ -2964,11 +2995,32 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
+    const { onReplyToMessage } = props;
+    const replyItemId = message.streaming ? undefined : message.projectedItem?.sourceItemId;
+    const reply =
+      onReplyToMessage && replyItemId && renderedText.trim().length > 0
+        ? () => {
+            const record = assistantReplyRecord({
+              environmentId: props.environmentId,
+              threadId: props.threadId,
+              messageId: message.id,
+              itemId: replyItemId,
+              markdown: renderedText,
+            });
+            if (record !== null) onReplyToMessage(record);
+          }
+        : undefined;
+    const messageMenu = {
+      text: renderedText,
+      plainText: () => assistantMessagePlainText(renderedText),
+      tone: "assistant" as const,
+      ...(reply ? { onReply: reply } : {}),
+    };
     if (props.botChat !== undefined) {
       if (renderedText.trim().length === 0 && attachments.length === 0) return null;
       return (
         <BotReplyBubble
-          text={renderedText}
+          menu={messageMenu}
           groupedWithPrevious={props.groupedWithPreviousReply}
           groupedWithNext={props.groupedWithNextReply}
           enterAnimated={enterAnimated}
@@ -3018,22 +3070,26 @@ function renderFeedEntry(
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-            <AssistantMarkdownContent
-              markdown={renderedText}
-              environmentId={props.environmentId}
-              citationSource={{ threadId: props.threadId, messageId: message.id }}
-              onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={styles}
-              linkHandlers={props.markdownLinkHandlers}
-              reply={message.projectedItem}
-              onUseArtifactTemplate={props.onUseArtifactTemplate}
-              renderImage={props.renderMarkdownImage}
-              skills={props.skills}
-              readAloudId={readAloudId}
-              readAloudReadable={showAssistantMeta}
-            />
-          </MarkdownImageAvailableWidthContext>
+          <SwipeToReply onReply={reply}>
+            <MessageMenuPressable menu={messageMenu}>
+              <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+                <AssistantMarkdownContent
+                  markdown={renderedText}
+                  environmentId={props.environmentId}
+                  citationSource={{ threadId: props.threadId, messageId: message.id }}
+                  onCiteAssistantText={props.onCiteAssistantText}
+                  markdownStyles={styles}
+                  linkHandlers={props.markdownLinkHandlers}
+                  reply={message.projectedItem}
+                  onUseArtifactTemplate={props.onUseArtifactTemplate}
+                  renderImage={props.renderMarkdownImage}
+                  skills={props.skills}
+                  readAloudId={readAloudId}
+                  readAloudReadable={showAssistantMeta}
+                />
+              </MarkdownImageAvailableWidthContext>
+            </MessageMenuPressable>
+          </SwipeToReply>
         ) : null}
         <MessageAttachmentList
           attachments={attachments}
@@ -4234,6 +4290,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     disclosureLayout,
     reduceMotion,
     onCiteAssistantText: props.onCiteAssistantText,
+    onReplyToMessage: props.onReplyToMessage,
     formatMessageTime,
     worktreeSetup: props.worktreeSetup,
     preparingWorktree: props.preparingWorktree,
@@ -5143,6 +5200,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   onEditPendingMessage: props.onEditPendingMessage,
                   onUseArtifactTemplate: props.onUseArtifactTemplate,
                   onCiteAssistantText: props.onCiteAssistantText,
+                  onReplyToMessage: props.onReplyToMessage,
                   threadId: props.threadId,
                   copiedRowId,
                   expandedWorkRows,
