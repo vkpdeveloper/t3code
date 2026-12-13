@@ -1,9 +1,14 @@
 import {
   Bot,
+  BotRecentRun as BotRecentRunSchema,
   type BotSession,
   BOT_MEMORY_MAX_NOTES,
   BOT_MEMORY_NOTE_MAX_LENGTH,
+  BOT_HIDDEN_RUNS_LIMIT,
   BOT_RECENT_RUNS_LIMIT,
+  type BotHiddenRunsResult,
+  type BotWatchAll,
+  type ProjectId,
   BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
   BotActivityEntry,
   BotError,
@@ -97,6 +102,15 @@ interface ActivityRow {
   readonly action_thread_id: string | null;
 }
 
+interface RecentRunRow {
+  readonly run_id: string;
+  readonly trigger: string;
+  readonly outcome: string;
+  readonly at: string;
+  readonly notice_json: string | null;
+  readonly answer_to_bot_id: string | null;
+}
+
 interface SessionRow {
   readonly bot_id: string;
   readonly thread_id: string;
@@ -111,6 +125,14 @@ interface SessionRow {
   readonly started_by_bot: number;
   readonly environment_id: string | null;
   readonly machine: string | null;
+}
+
+export interface BotIndexEntry {
+  readonly botId: BotId;
+  readonly threadId: ThreadId;
+  readonly projectId: ProjectId;
+  readonly watchAll: BotWatchAll;
+  readonly paused: boolean;
 }
 
 /** A thread a bot watches, with the transitions it was last woken for. */
@@ -231,6 +253,7 @@ const readMorningBrief = (json: string | null) =>
 // A bot thread with years of reactions still sends a small list.
 const MESSAGE_REACTIONS_LISTED_PER_THREAD = 1_000;
 const decodeBot = Schema.decodeUnknownEffect(Bot);
+const decodeRecentRun = Schema.decodeUnknownEffect(BotRecentRunSchema);
 // Thanks older than this no longer cheer the pet up.
 const THANKS_WINDOW = { days: 3 } as const;
 const OkRoutineJson = Schema.fromJsonString(BotOkRoutine);
@@ -313,6 +336,8 @@ export class BotStore extends Context.Service<
     readonly folderFor: (botId: BotId) => string;
     readonly artifactsFolderFor: (botId: BotId) => string;
     readonly list: () => Effect.Effect<ReadonlyArray<Bot>, BotError>;
+    /** What the session index needs of every bot, without decoding the bots. */
+    readonly listIndex: () => Effect.Effect<ReadonlyArray<BotIndexEntry>, BotError>;
     readonly get: (botId: BotId) => Effect.Effect<Bot | null, BotError>;
     readonly findByThreadId: (threadId: ThreadId) => Effect.Effect<Bot | null, BotError>;
     readonly insert: (input: BotRecordInput) => Effect.Effect<Bot, BotError>;
@@ -324,6 +349,15 @@ export class BotStore extends Context.Service<
     readonly setScreenWatch: (botId: BotId, since: string | null) => Effect.Effect<Bot, BotError>;
     /** Fires after any bot or activity change; subscribers re-read. */
     readonly changes: Stream.Stream<void>;
+    /** Runs the bot's chat leaves out, newest first, up to `BOT_HIDDEN_RUNS_LIMIT`. */
+    readonly listHiddenRuns: (botId: BotId) => Effect.Effect<BotHiddenRunsResult, BotError>;
+    /** The bot of each change to its hidden runs; subscribers re-read. */
+    readonly hiddenRunChanges: Stream.Stream<BotId>;
+    /** The bot's unattended runs that finished, or started if running, since `since`. */
+    readonly listRunsSince: (
+      botId: BotId,
+      since: string,
+    ) => Effect.Effect<ReadonlyArray<BotRecentRunSchema>, BotError>;
     readonly listMemory: (botId: BotId) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
     readonly addMemory: (botId: BotId, text: string) => Effect.Effect<BotMemoryNote, BotError>;
     readonly updateMemory: (
@@ -698,120 +732,173 @@ const make = Effect.gen(function* () {
     )
   `.pipe(Effect.orDie);
 
+  // Its own table, kept as long as the bot: the activity log forgets old runs, and a hidden run
+  // must not come back into the chat.
+  const [hiddenRunsTable] = yield* sql<{ name: string }>`
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'bot_hidden_runs'
+  `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_hidden_runs (
+      bot_id TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      at TEXT NOT NULL,
+      PRIMARY KEY (bot_id, run_id, kind)
+    )
+  `.pipe(Effect.orDie);
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS idx_bot_hidden_runs_bot_at ON bot_hidden_runs(bot_id, at)
+  `.pipe(Effect.orDie);
+  if (hiddenRunsTable === undefined) {
+    yield* sql`
+      INSERT OR IGNORE INTO bot_hidden_runs (bot_id, run_id, kind, at)
+      SELECT bot_id, run_id, CASE WHEN trigger = 'task' AND outcome <> 'stayed_quiet'
+          THEN 'prompt' ELSE 'whole' END, started_at
+      FROM bot_activity
+      WHERE run_id IS NOT NULL
+        AND (outcome = 'stayed_quiet' OR trigger IN ('tag', 'task'))
+        AND outcome NOT IN ('skipped', 'acted')
+    `.pipe(Effect.orDie);
+  }
+
   const folderFor = (botId: BotId) => path.join(botsRoot, botId);
   const artifactsFolderFor = (botId: BotId) => path.join(folderFor(botId), "artifacts");
   const memoryPath = (botId: BotId) => path.join(folderFor(botId), "memory.json");
 
-  // Runs per row; list and lookup own the span.
-  const decodeRow = Effect.fnUntraced(function* (row: BotRow) {
-    const recent = yield* sql<{
-      run_id: string;
-      trigger: string;
-      outcome: string;
-      at: string;
-      notice_json: string | null;
-      answer_to_bot_id: string | null;
-    }>`
-      SELECT run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at, notice_json,
-        answer_to_bot_id
-      FROM bot_activity
-      WHERE bot_id = ${row.bot_id} AND run_id IS NOT NULL
-        AND outcome IN ('running', 'replied', 'answered', 'stayed_quiet', 'failed')
-      ORDER BY at DESC LIMIT ${BOT_RECENT_RUNS_LIMIT}
+  const recentRunOf = (run: RecentRunRow) => {
+    const notice = run.notice_json === null ? Option.none() : decodeNotice(run.notice_json);
+    return {
+      runId: run.run_id,
+      trigger: run.trigger,
+      outcome: run.outcome,
+      at: run.at,
+      ...(Option.isSome(notice) ? { notice: notice.value } : {}),
+      ...(run.answer_to_bot_id === null ? {} : { askedBy: run.answer_to_bot_id }),
+    };
+  };
+
+  // One query per table for every bot read at once, not five per bot.
+  const decodeRows = Effect.fnUntraced(function* (rows: ReadonlyArray<BotRow>) {
+    if (rows.length === 0) return [];
+    const botIds = rows.map((row) => row.bot_id);
+    const recent = yield* sql<RecentRunRow & { bot_id: string }>`
+      SELECT bot_id, run_id, trigger, outcome, at, notice_json, answer_to_bot_id FROM (
+        SELECT bot_id, run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at,
+          notice_json, answer_to_bot_id,
+          ROW_NUMBER() OVER (
+            PARTITION BY bot_id ORDER BY COALESCE(finished_at, started_at) DESC
+          ) AS position
+        FROM bot_activity
+        WHERE ${sql.in("bot_id", botIds)} AND run_id IS NOT NULL
+          AND outcome IN ('running', 'replied', 'answered', 'stayed_quiet', 'failed')
+      ) WHERE position <= ${BOT_RECENT_RUNS_LIMIT}
+      ORDER BY at DESC
     `.pipe(NodeSqliteClient.readOnly);
     const sessions = yield* sql<SessionRow>`
-      SELECT * FROM bot_sessions WHERE bot_id = ${row.bot_id}
-      ORDER BY started_at DESC LIMIT ${SESSIONS_LISTED_PER_BOT}
+      SELECT * FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY started_at DESC) AS position
+        FROM bot_sessions WHERE ${sql.in("bot_id", botIds)}
+      ) WHERE position <= ${SESSIONS_LISTED_PER_BOT}
+      ORDER BY started_at DESC
     `.pipe(NodeSqliteClient.readOnly);
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
     const thanksSince = DateTime.formatIso(DateTime.subtract(now, THANKS_WINDOW));
-    const reactionEmoji = yield* sql<{ emoji: string }>`
-      SELECT emoji FROM bot_message_reactions
-      WHERE bot_id = ${row.bot_id} AND by = 'user' AND created_at >= ${thanksSince}
+    const reactionEmoji = yield* sql<{ bot_id: string; emoji: string }>`
+      SELECT bot_id, emoji FROM bot_message_reactions
+      WHERE ${sql.in("bot_id", botIds)} AND by = 'user' AND created_at >= ${thanksSince}
     `.pipe(NodeSqliteClient.readOnly);
-    const [thankYous] = yield* sql<{ count: number }>`
-      SELECT COUNT(*) AS count FROM bot_thanks
-      WHERE bot_id = ${row.bot_id} AND at >= ${thanksSince}
+    const thankYous = yield* sql<{ bot_id: string; count: number }>`
+      SELECT bot_id, COUNT(*) AS count FROM bot_thanks
+      WHERE ${sql.in("bot_id", botIds)} AND at >= ${thanksSince}
+      GROUP BY bot_id
     `.pipe(NodeSqliteClient.readOnly);
-    const thanks =
-      reactionEmoji.filter(({ emoji }) => isThanksEmoji(emoji)).length + (thankYous?.count ?? 0);
-    const [pendingOks] = yield* sql<{ count: number }>`
-      SELECT COUNT(*) AS count FROM bot_ok_cards
-      WHERE thread_id = ${row.thread_id} AND status = 'pending'
+    const pendingOks = yield* sql<{ thread_id: string; count: number }>`
+      SELECT thread_id, COUNT(*) AS count FROM bot_ok_cards
+      WHERE ${sql.in(
+        "thread_id",
+        rows.map((row) => row.thread_id),
+      )} AND status = 'pending'
+      GROUP BY thread_id
     `.pipe(NodeSqliteClient.readOnly);
-    return yield* decodeBot({
-      id: row.bot_id,
-      name: row.name,
-      pet: row.pet,
-      instructions: row.instructions,
-      antiJobs: row.anti_jobs,
-      threadId: row.thread_id,
-      projectId: row.project_id,
-      folder: folderFor(row.bot_id as BotId),
-      modelSelection: yield* decodeModelSelectionJson(row.model_selection_json),
-      routineModelSelection:
-        row.routine_model_selection_json === null
-          ? null
-          : yield* decodeModelSelectionJson(row.routine_model_selection_json),
-      dailyRunCap: row.daily_run_cap,
-      paused: row.paused === 1,
-      muted: row.muted === 1,
-      rememberWholeConversation: row.remember_whole_conversation === 1,
-      watchAll: row.watch_all,
-      voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
-      morningBrief: readMorningBrief(row.morning_brief_json),
-      ...(row.screen_watch_since === null
-        ? {}
-        : { screenWatch: { since: row.screen_watch_since } }),
-      ...(row.former_thread_id === null ? {} : { formerThreadId: row.former_thread_id }),
-      ...(thanks === 0 ? {} : { thanks }),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      ...(pendingOks === undefined || pendingOks.count === 0
-        ? {}
-        : { pendingOks: pendingOks.count }),
-      recentRuns: recent.map((run) => {
-        const notice = run.notice_json === null ? Option.none() : decodeNotice(run.notice_json);
-        return {
-          runId: run.run_id,
-          trigger: run.trigger,
-          outcome: run.outcome,
-          at: run.at,
-          ...(Option.isSome(notice) ? { notice: notice.value } : {}),
-          ...(run.answer_to_bot_id === null ? {} : { askedBy: run.answer_to_bot_id }),
-        };
-      }),
-      sessions: sessions.map((session) => ({
-        threadId: session.thread_id,
-        projectId: session.project_id,
-        title: session.title,
-        startedAt: session.started_at,
-        watching: session.watching === 1,
-        startedByBot: session.started_by_bot === 1,
-        goal: session.goal,
-        followUpsToday: Math.min(
-          followUpsInWindow(followUpsOf(session), nowMs),
-          BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
-        ),
-        ...(session.environment_id === null
-          ? {}
-          : { environmentId: session.environment_id, machine: session.machine ?? "" }),
-      })),
-    });
-  });
-
-  const decodeRows = (rows: ReadonlyArray<BotRow>) =>
-    Effect.forEach(rows, (row) =>
-      decodeRow(row).pipe(
-        Effect.map((bot): Bot | null => bot),
+    const groupBy = <T>(items: ReadonlyArray<T>, key: (item: T) => string) => {
+      const groups = new Map<string, Array<T>>();
+      for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+      return groups;
+    };
+    const runsByBot = groupBy(recent, (run) => run.bot_id);
+    const sessionsByBot = groupBy(sessions, (session) => session.bot_id);
+    const thanksEmojiByBot = new Map<string, number>();
+    for (const { bot_id, emoji } of reactionEmoji) {
+      if (isThanksEmoji(emoji))
+        thanksEmojiByBot.set(bot_id, (thanksEmojiByBot.get(bot_id) ?? 0) + 1);
+    }
+    const thankYousByBot = new Map(thankYous.map((row) => [row.bot_id, row.count]));
+    const pendingOksByThread = new Map(pendingOks.map((row) => [row.thread_id, row.count]));
+    const bots: Array<Bot> = [];
+    for (const row of rows) {
+      const thanks =
+        (thanksEmojiByBot.get(row.bot_id) ?? 0) + (thankYousByBot.get(row.bot_id) ?? 0);
+      const pending = pendingOksByThread.get(row.thread_id) ?? 0;
+      const bot = yield* Effect.gen(function* () {
+        return yield* decodeBot({
+          id: row.bot_id,
+          name: row.name,
+          pet: row.pet,
+          instructions: row.instructions,
+          antiJobs: row.anti_jobs,
+          threadId: row.thread_id,
+          projectId: row.project_id,
+          folder: folderFor(row.bot_id as BotId),
+          modelSelection: yield* decodeModelSelectionJson(row.model_selection_json),
+          routineModelSelection:
+            row.routine_model_selection_json === null
+              ? null
+              : yield* decodeModelSelectionJson(row.routine_model_selection_json),
+          dailyRunCap: row.daily_run_cap,
+          paused: row.paused === 1,
+          muted: row.muted === 1,
+          rememberWholeConversation: row.remember_whole_conversation === 1,
+          watchAll: row.watch_all,
+          voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
+          morningBrief: readMorningBrief(row.morning_brief_json),
+          ...(row.screen_watch_since === null
+            ? {}
+            : { screenWatch: { since: row.screen_watch_since } }),
+          ...(row.former_thread_id === null ? {} : { formerThreadId: row.former_thread_id }),
+          ...(thanks === 0 ? {} : { thanks }),
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          ...(pending === 0 ? {} : { pendingOks: pending }),
+          recentRuns: (runsByBot.get(row.bot_id) ?? []).map(recentRunOf),
+          sessions: (sessionsByBot.get(row.bot_id) ?? []).map((session) => ({
+            threadId: session.thread_id,
+            projectId: session.project_id,
+            title: session.title,
+            startedAt: session.started_at,
+            watching: session.watching === 1,
+            startedByBot: session.started_by_bot === 1,
+            goal: session.goal,
+            followUpsToday: Math.min(
+              followUpsInWindow(followUpsOf(session), nowMs),
+              BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
+            ),
+            ...(session.environment_id === null
+              ? {}
+              : { environmentId: session.environment_id, machine: session.machine ?? "" }),
+          })),
+        });
+      }).pipe(
         Effect.catch((cause) =>
           Effect.logWarning("Skipping undecodable bot row", { botId: row.bot_id, cause }).pipe(
             Effect.as(null),
           ),
         ),
-      ),
-    ).pipe(Effect.map((bots) => bots.filter((bot) => bot !== null)));
+      );
+      if (bot !== null) bots.push(bot);
+    }
+    return bots;
+  });
 
   const list: BotStore["Service"]["list"] = Effect.fn("BotStore.list")(
     function* () {
@@ -821,6 +908,68 @@ const make = Effect.gen(function* () {
       return yield* decodeRows(rows);
     },
     Effect.mapError((cause) => botError("Could not list bots.", undefined, cause)),
+  );
+
+  const listIndex: BotStore["Service"]["listIndex"] = Effect.fn("BotStore.listIndex")(
+    function* () {
+      const rows = yield* sql<{
+        bot_id: BotId;
+        thread_id: ThreadId;
+        project_id: ProjectId;
+        watch_all: BotWatchAll;
+        paused: number;
+      }>`SELECT bot_id, thread_id, project_id, watch_all, paused FROM bots`.pipe(
+        NodeSqliteClient.readOnly,
+      );
+      return rows.map((row) => ({
+        botId: row.bot_id,
+        threadId: row.thread_id,
+        projectId: row.project_id,
+        watchAll: row.watch_all,
+        paused: row.paused === 1,
+      }));
+    },
+    Effect.mapError((cause) => botError("Could not list bots.", undefined, cause)),
+  );
+
+  const hiddenRunChangesPubSub = yield* PubSub.sliding<BotId>(64);
+
+  const listHiddenRuns: BotStore["Service"]["listHiddenRuns"] = Effect.fn(
+    "BotStore.listHiddenRuns",
+  )(
+    function* (botId) {
+      const rows = yield* sql<{ run_id: RunId; kind: string }>`
+        SELECT run_id, kind FROM bot_hidden_runs WHERE bot_id = ${botId}
+        ORDER BY at DESC, run_id DESC LIMIT ${BOT_HIDDEN_RUNS_LIMIT}
+      `.pipe(NodeSqliteClient.readOnly);
+      return {
+        whole: rows.filter((row) => row.kind === "whole").map((row) => row.run_id),
+        prompts: rows.filter((row) => row.kind === "prompt").map((row) => row.run_id),
+      };
+    },
+    (effect, botId) =>
+      effect.pipe(
+        Effect.mapError((cause) => botError("Could not read the bot's runs.", botId, cause)),
+      ),
+  );
+
+  const listRunsSince: BotStore["Service"]["listRunsSince"] = Effect.fn("BotStore.listRunsSince")(
+    function* (botId, since) {
+      const rows = yield* sql<RecentRunRow>`
+        SELECT run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at, notice_json,
+          answer_to_bot_id
+        FROM bot_activity
+        WHERE bot_id = ${botId} AND run_id IS NOT NULL
+          AND outcome IN ('running', 'replied', 'answered', 'stayed_quiet', 'failed')
+          AND COALESCE(finished_at, started_at) >= ${since}
+        ORDER BY at DESC
+      `.pipe(NodeSqliteClient.readOnly);
+      return yield* Effect.forEach(rows, (row) => decodeRecentRun(recentRunOf(row)));
+    },
+    (effect, botId) =>
+      effect.pipe(
+        Effect.mapError((cause) => botError("Could not read the bot's runs.", botId, cause)),
+      ),
   );
 
   const getWhere = (
@@ -939,6 +1088,7 @@ const make = Effect.gen(function* () {
           yield* sql`DELETE FROM bot_thanks WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_ok_cards WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_notices WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bot_hidden_runs WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bots WHERE bot_id = ${botId}`;
         }),
       )
@@ -1092,6 +1242,21 @@ const make = Effect.gen(function* () {
                 ${input.source ?? null}
               )
             `;
+            // A tag's answer shows in the tagged thread; a delegated task's result is the bot's to read.
+            const hidden =
+              input.skipped !== undefined || input.runId === null
+                ? null
+                : input.trigger === "tag"
+                  ? "whole"
+                  : input.trigger === "task"
+                    ? "prompt"
+                    : null;
+            if (hidden !== null) {
+              yield* sql`
+                INSERT OR IGNORE INTO bot_hidden_runs (bot_id, run_id, kind, at)
+                VALUES (${input.botId}, ${input.runId}, ${hidden}, ${at})
+              `;
+            }
             yield* sql`
               DELETE FROM bot_activity WHERE bot_id = ${input.botId} AND activity_id NOT IN (
                 SELECT activity_id FROM bot_activity WHERE bot_id = ${input.botId}
@@ -1103,7 +1268,11 @@ const make = Effect.gen(function* () {
         )
         .pipe(
           Effect.mapError((cause) => botError("Could not log the bot's run.", input.botId, cause)),
-          Effect.tap(() => notify),
+          Effect.tap(() =>
+            input.trigger === "tag" || input.trigger === "task"
+              ? PubSub.publish(hiddenRunChangesPubSub, input.botId).pipe(Effect.andThen(notify))
+              : notify,
+          ),
         );
     },
   );
@@ -1170,13 +1339,29 @@ const make = Effect.gen(function* () {
     "BotStore.finishActivity",
   )(function* (input) {
     const at = input.finishedAt ?? (yield* nowIso);
-    yield* sql`
-      UPDATE bot_activity SET
-        outcome = ${input.outcome},
-        finished_at = ${at},
-        reason = COALESCE(${input.reason ?? null}, reason)
-      WHERE activity_id = ${input.activityId} AND outcome = 'running'
-    `.pipe(Effect.mapError((cause) => botError("Could not log the bot's run.", undefined, cause)));
+    const quiet = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const finished = yield* sql<{ bot_id: BotId; run_id: string | null; started_at: string }>`
+            UPDATE bot_activity SET
+              outcome = ${input.outcome},
+              finished_at = ${at},
+              reason = COALESCE(${input.reason ?? null}, reason)
+            WHERE activity_id = ${input.activityId} AND outcome = 'running'
+            RETURNING bot_id, run_id, started_at
+          `;
+          const run = finished[0];
+          if (input.outcome !== "stayed_quiet" || run === undefined || run.run_id === null)
+            return null;
+          yield* sql`
+            INSERT OR IGNORE INTO bot_hidden_runs (bot_id, run_id, kind, at)
+            VALUES (${run.bot_id}, ${run.run_id}, 'whole', ${run.started_at})
+          `;
+          return run.bot_id;
+        }),
+      )
+      .pipe(Effect.mapError((cause) => botError("Could not log the bot's run.", undefined, cause)));
+    if (quiet !== null) yield* PubSub.publish(hiddenRunChangesPubSub, quiet);
     yield* notify;
   });
 
@@ -1685,6 +1870,10 @@ const make = Effect.gen(function* () {
     remove,
     moveThread,
     changes: Stream.fromPubSub(changesPubSub),
+    listIndex,
+    listHiddenRuns,
+    hiddenRunChanges: Stream.fromPubSub(hiddenRunChangesPubSub),
+    listRunsSince,
     listMemory,
     addMemory,
     updateMemory,

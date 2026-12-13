@@ -3235,6 +3235,8 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.botsSubscribe]: (_input) => bots.subscribe(),
         [WS_METHODS.botsSubscribeReactions]: (_input) => bots.reactions,
+        [WS_METHODS.botsSubscribeLive]: (_input) => bots.subscribeLive,
+        [WS_METHODS.botsSubscribeHiddenRuns]: (input) => bots.subscribeHiddenRuns(input),
         [WS_METHODS.botsCreate]: (input) =>
           bots
             .create({ ...input, origin: { createdBy: "user", creationSource: "web" } })

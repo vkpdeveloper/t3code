@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { BotHiddenRuns } from "@t3tools/client-runtime/bots";
 import { createEnvironmentBotAtoms, type EnvironmentBot } from "@t3tools/client-runtime/state/bots";
 import { createBotPetEnvironmentAtoms } from "@t3tools/client-runtime/state/botPets";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -17,6 +18,8 @@ export const environmentBots = createEnvironmentBotAtoms(connectionAtomRuntime, 
   botsEnabledAtom: serverEnvironment.botsEnabledAtom,
   botsLive: serverEnvironment.botsLive,
   botReactions: serverEnvironment.botReactions,
+  botLive: serverEnvironment.botLive,
+  botHiddenRuns: serverEnvironment.botHiddenRuns,
 });
 
 export const botPetEnvironment = createBotPetEnvironmentAtoms(connectionAtomRuntime);
@@ -38,6 +41,15 @@ export function useBot(key: string | null): EnvironmentBot | null {
 export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | null {
   return useAtomValue(
     ref === null ? NO_BOT_ATOM : environmentBots.botForThreadAtom(threadKey(ref)),
+  );
+}
+
+const NO_HIDDEN_RUNS_ATOM = Atom.make<BotHiddenRuns | null>(null);
+
+/** What a bot's chat leaves out; null outside a bot's chat. */
+export function useBotHiddenRuns(ref: ScopedThreadRef | null): BotHiddenRuns | null {
+  return useAtomValue(
+    ref === null ? NO_HIDDEN_RUNS_ATOM : environmentBots.botHiddenRunsAtom(threadKey(ref)),
   );
 }
 
