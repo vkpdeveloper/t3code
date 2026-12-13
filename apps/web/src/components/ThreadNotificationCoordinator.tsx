@@ -205,13 +205,13 @@ export function startThreadNotifications(
       useRightPanelStore.getState().byThreadKey,
       active,
     );
-    if (surface?.kind === "thread") {
-      return [active, { environmentId: active.environmentId, threadId: surface.threadId }];
-    }
-    if (surface?.kind === "linked-thread") {
-      return [active, { environmentId: surface.environmentId, threadId: surface.threadId }];
-    }
-    return [active];
+    const beside =
+      surface?.kind === "thread"
+        ? { environmentId: active.environmentId, threadId: surface.threadId }
+        : surface?.kind === "linked-thread"
+          ? { environmentId: surface.environmentId, threadId: surface.threadId }
+          : null;
+    return beside === null || isThreadPoppedOut(beside) ? [active] : [active, beside];
   };
   const closeOpenedThreadToasts = () => {
     const opened = new Set(threadsOnScreen().map(threadKey));
