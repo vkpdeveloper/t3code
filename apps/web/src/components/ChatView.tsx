@@ -459,11 +459,10 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
-import { botHiddenRuns } from "@t3tools/client-runtime/bots";
 import { useBotShowWork } from "./bots/botShowWork";
 import { BotAwayCard } from "./bots/BotAwayCard";
 import { BotThreadHeader } from "./bots/BotThreadChrome";
-import { useBotForThread } from "../state/bots";
+import { useBotForThread, useBotHiddenRuns } from "../state/bots";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -1221,6 +1220,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeBot = useBotForThread(embedded ? null : activeThreadRef);
+  const activeBotHiddenRuns = useBotHiddenRuns(activeBot === null ? null : activeThreadRef);
   const [botShowWork] = useBotShowWork(
     activeBot === null
       ? null
@@ -3983,7 +3983,7 @@ export default function ChatView(props: ChatViewProps) {
                   canOperateThread={canOperateThread}
                   threadDetailRef={routeThreadDetailRef}
                   entriesInput={timelineEntriesInput}
-                  {...(activeBot === null ? {} : { botHiddenRuns: botHiddenRuns(activeBot.bot) })}
+                  {...(activeBotHiddenRuns === null ? {} : { botHiddenRuns: activeBotHiddenRuns })}
                   {...(activeBot === null || !botChatActive
                     ? {}
                     : {

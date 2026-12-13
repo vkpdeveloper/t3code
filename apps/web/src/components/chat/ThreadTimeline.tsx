@@ -1,7 +1,7 @@
 import { type BotHiddenRuns, visibleBotTurnItems } from "@t3tools/client-runtime/bots";
 import { botChatActivity } from "@t3tools/shared/botChatActivity";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { type ComponentProps, useLayoutEffect } from "react";
+import { type ComponentProps, useLayoutEffect, useState } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
 import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
 import { useTimelineVisibleTurnItems } from "../../state/entities";
@@ -15,6 +15,25 @@ import { useBotSessionStarts } from "../../state/bots";
 import { useBotOkCards } from "../bots/BotOkCard";
 import { MessagesTimeline } from "./MessagesTimeline";
 import type { BotChatTimelineOptions } from "./BotChatTimelineRows";
+
+type VisibleTurnItems = ReturnType<typeof useTimelineVisibleTurnItems>;
+
+/** The previous array while the items shown are the same, as a hidden run's steps leave them. */
+function createVisibleTurnItemsProjector() {
+  let previous: VisibleTurnItems = [];
+  return (items: VisibleTurnItems, hidden: BotHiddenRuns | null): VisibleTurnItems => {
+    const next = visibleBotTurnItems(items, hidden);
+    if (
+      next !== items &&
+      next.length === previous.length &&
+      next.every((item, index) => item === previous[index])
+    ) {
+      return previous;
+    }
+    previous = next;
+    return next;
+  };
+}
 
 /**
  * The timeline with the streamed text. ChatView reads the thread through its quiet
@@ -53,7 +72,8 @@ export function ThreadTimeline({
       : botChatActivity(allTurnItems, timelineProps.runningRunId ?? null);
   const okCards = useBotOkCards(botChat === undefined ? null : threadDetailRef);
   const sessions = useBotSessionStarts(botChat?.environmentId ?? null, botChat?.botId ?? null);
-  const visibleTurnItems = visibleBotTurnItems(allTurnItems, botHiddenRuns ?? null);
+  const [projectVisibleTurnItems] = useState(createVisibleTurnItemsProjector);
+  const visibleTurnItems = projectVisibleTurnItems(allTurnItems, botHiddenRuns ?? null);
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
     activeThreadKey,

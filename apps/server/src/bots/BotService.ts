@@ -18,7 +18,11 @@ import {
   BotError,
   type BotId,
   BotId as BotIdSchema,
+  type BotHiddenRunsInput,
+  type BotHiddenRunsResult,
+  type BotLastReply,
   type BotListResult,
+  BotLiveResult,
   type BotMemoryAddInput,
   type BotMemoryDeleteInput,
   type BotMemoryListResult,
@@ -90,6 +94,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -368,7 +373,13 @@ export class BotService extends Context.Service<
   BotService,
   {
     readonly list: () => Effect.Effect<BotListResult, BotError>;
+    /** Pushes the list when a bot's record changes; one shared read serves every subscriber. */
     readonly subscribe: () => Stream.Stream<BotListResult, BotError>;
+    /** What bots are doing this moment: calls, latest replies, their sessions' steps. */
+    readonly subscribeLive: Stream.Stream<BotLiveResult>;
+    readonly subscribeHiddenRuns: (
+      input: BotHiddenRunsInput,
+    ) => Stream.Stream<BotHiddenRunsResult, BotError>;
     readonly findByThreadId: (threadId: ThreadId) => Effect.Effect<Bot | null, BotError>;
     /** The bot named or with this id, matched case-insensitively by name. */
     readonly find: (nameOrId: string) => Effect.Effect<Bot | null, BotError>;
@@ -718,6 +729,8 @@ export class BotService extends Context.Service<
   }
 >()("t3/bots/BotService") {}
 
+const sameLive = Schema.toEquivalence(BotLiveResult);
+
 const make = Effect.gen(function* () {
   const store = yield* BotStore.BotStore;
   const secrets = yield* BotSecrets.BotSecrets;
@@ -824,13 +837,29 @@ const make = Effect.gen(function* () {
   // forgets the call along with the answer it waits for.
   const calls = new Map<BotId, BotCalling>();
   // Each bot's latest finished message, also in memory: the shell rows carry no message text.
-  const lastReplies = new Map<BotId, NonNullable<Bot["lastReply"]>>();
-  const liveChanges = yield* PubSub.sliding<void>(1);
+  const lastReplies = new Map<BotId, BotLastReply>();
   // What each watched session's run does now, in memory: clients word it under the bot's message.
   const sessionActivity = new Map<ThreadId, BotSessionActivity>();
+  const liveRef = yield* SubscriptionRef.make<BotLiveResult>({ bots: [], sessions: [] });
+  const publishLive = Effect.gen(function* () {
+    const next: BotLiveResult = {
+      bots: [...new Set([...calls.keys(), ...lastReplies.keys()])].map((botId) => {
+        const calling = calls.get(botId);
+        const lastReply = lastReplies.get(botId);
+        return {
+          botId,
+          ...(calling === undefined ? {} : { calling }),
+          ...(lastReply === undefined ? {} : { lastReply }),
+        };
+      }),
+      sessions: [...sessionActivity].map(([threadId, activity]) => ({ threadId, activity })),
+    };
+    if (!sameLive(yield* SubscriptionRef.get(liveRef), next))
+      yield* SubscriptionRef.set(liveRef, next);
+  });
   let activityPublishPending = false;
 
-  // Every publish resends the whole bot list, so a session's steps coalesce into one per window.
+  // A busy session takes several steps a second; they coalesce into one push per window.
   const publishActivity = Effect.suspend(() => {
     if (activityPublishPending) return Effect.void;
     activityPublishPending = true;
@@ -838,7 +867,7 @@ const make = Effect.gen(function* () {
       Effect.andThen(
         Effect.suspend(() => {
           activityPublishPending = false;
-          return PubSub.publish(liveChanges, undefined);
+          return publishLive;
         }),
       ),
       Effect.forkIn(serviceScope),
@@ -889,7 +918,7 @@ const make = Effect.gen(function* () {
           Effect.forkIn(serviceScope),
         );
       }
-      yield* PubSub.publish(liveChanges, undefined);
+      yield* publishLive;
     },
   );
 
@@ -919,7 +948,7 @@ const make = Effect.gen(function* () {
           ? ("pet" as const)
           : ("chat" as const);
     lastReplies.set(botId, { text, at: DateTime.formatIso(message.updatedAt), answers });
-    yield* PubSub.publish(liveChanges, undefined);
+    yield* publishLive;
   });
 
   /** Shows `botId`'s call as being answered once `from` starts on it. */
@@ -940,35 +969,20 @@ const make = Effect.gen(function* () {
     );
 
   const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
-    const bots = yield* store.list();
-    return {
-      bots: yield* Effect.forEach(bots, (bot) => {
-        const calling = calls.get(bot.id);
-        const lastReply = lastReplies.get(bot.id);
-        return withThreadModel({
-          ...bot,
-          ...(calling === undefined ? {} : { calling }),
-          ...(lastReply === undefined ? {} : { lastReply }),
-          ...(bot.sessions === undefined
-            ? {}
-            : {
-                sessions: bot.sessions.map((session) => {
-                  const activity = sessionActivity.get(session.threadId);
-                  return activity === undefined ? session : { ...session, activity };
-                }),
-              }),
-        });
-      }),
-    };
+    return { bots: yield* Effect.forEach(yield* store.list(), withThreadModel) };
   });
 
-  const subscribe: BotService["Service"]["subscribe"] = () =>
-    Stream.concat(
-      Stream.fromEffect(list()),
-      Stream.merge(store.changes, Stream.fromPubSub(liveChanges)).pipe(
-        Stream.mapEffect(() => list()),
-      ),
-    );
+  // Store changes that leave every bot as it was (a logged action, a skip) push nothing.
+  const sharedList = yield* Stream.concat(
+    Stream.fromEffect(list()),
+    store.changes.pipe(Stream.mapEffect(() => list())),
+  ).pipe(
+    Stream.map((result) => ({ result, json: JSON.stringify(result) })),
+    Stream.changesWith((previous, next) => previous.json === next.json),
+    Stream.map(({ result }) => result),
+    Stream.share({ capacity: 1, strategy: "sliding", replay: 1 }),
+  );
+  const subscribe: BotService["Service"]["subscribe"] = () => sharedList;
 
   const find: BotService["Service"]["find"] = Effect.fn("BotService.find")(function* (nameOrId) {
     const wanted = nameOrId.trim().toLowerCase();
@@ -2351,7 +2365,7 @@ const make = Effect.gen(function* () {
   // Serialized, so a reload that read the database earlier never lands after a later one.
   const reloadLock = yield* Semaphore.make(1);
   const reloadIndex = Effect.gen(function* () {
-    const bots = yield* store.list();
+    const bots = yield* store.listIndex();
     const watches = yield* store.listWatches();
     const byThread = new Map<ThreadId, Array<BotWatch>>();
     // Sessions on linked machines are followed over the link by `RemoteBots`, not here.
@@ -2363,10 +2377,10 @@ const make = Effect.gen(function* () {
       ended.set(watch.threadId, [...(ended.get(watch.threadId) ?? []), watch]);
     }
     yield* Ref.set(index, {
-      botThreads: new Map(bots.map((bot) => [bot.threadId, bot.id])),
+      botThreads: new Map(bots.map((bot) => [bot.threadId, bot.botId])),
       watches: byThread,
       ended,
-      watchAll: bots.filter((bot) => bot.watchAll !== "off" && !bot.paused).map((bot) => bot.id),
+      watchAll: bots.filter((bot) => bot.watchAll !== "off" && !bot.paused).map((bot) => bot.botId),
       botProjects: new Set(bots.map((bot) => bot.projectId)),
     });
   }).pipe(
@@ -3645,6 +3659,29 @@ const make = Effect.gen(function* () {
 
   yield* reloadIndex;
   yield* reloadLinkedWatched;
+
+  // The bot is looked up at each read, so a chat opened before the index has its new bot follows.
+  const subscribeHiddenRuns: BotService["Service"]["subscribeHiddenRuns"] = (input) => {
+    const botOfThread = Ref.get(index).pipe(
+      Effect.map((current) => current.botThreads.get(input.threadId)),
+    );
+    const read = botOfThread.pipe(
+      Effect.flatMap((botId) =>
+        botId === undefined
+          ? Effect.succeed({ whole: [], prompts: [] })
+          : store.listHiddenRuns(botId),
+      ),
+    );
+    return Stream.concat(
+      Stream.fromEffect(read),
+      store.hiddenRunChanges.pipe(
+        Stream.filterEffect((changed) =>
+          botOfThread.pipe(Effect.map((botId) => botId === changed)),
+        ),
+        Stream.mapEffect(() => read),
+      ),
+    );
+  };
   yield* store.changes.pipe(
     Stream.runForEach(() => reloadIndex),
     Effect.forkIn(serviceScope),
@@ -3875,9 +3912,10 @@ const make = Effect.gen(function* () {
     const seen = new Set<ThreadId>();
     const bots = yield* store.list();
     for (const bot of bots) {
-      const night = bot.recentRuns.filter(
-        (run) => run.trigger !== "brief" && Date.parse(run.at) >= sinceMs,
-      );
+      const night = (yield* store.listRunsSince(
+        bot.id,
+        DateTime.formatIso(DateTime.makeUnsafe(sinceMs)),
+      )).filter((run) => run.trigger !== "brief");
       const replied = night.filter((run) => run.outcome === "replied").length;
       const failed = night.filter((run) => run.outcome === "failed").length;
       if (replied + failed > 0) events.push({ kind: "runs", bot: bot.name, replied, failed });
@@ -4028,6 +4066,8 @@ const make = Effect.gen(function* () {
     stayQuiet,
     react,
     reactions: SubscriptionRef.changes(reactionsRef),
+    subscribeLive: SubscriptionRef.changes(liveRef),
+    subscribeHiddenRuns,
     reactToMessage,
     botReactToMessage,
     subscribeMessageReactions,
