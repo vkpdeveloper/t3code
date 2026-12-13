@@ -31,7 +31,7 @@ import { readCaller, unavailable } from "../../threadAccess.ts";
 import { BOT_PEER_ANSWER_MAX_WAIT_MS } from "./peerTools.ts";
 import { BotToolkit } from "./tools.ts";
 
-// Bot errors carry messages written for the agent, such as a full memory or a loop refusal.
+// Bot errors carry messages written for the agent, such as a full memory or a bot message the limits refuse.
 const botFailure = (error: BotError) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
 
@@ -294,12 +294,16 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         (yield* bots.find(input.to).pipe(Effect.mapError(botFailure))) === null
       ) {
         const scope = yield* McpInvocationContext.McpInvocationContext;
+        const depth = yield* bots
+          .remoteRequestDepth({ from: bot, to: input.to, machine: input.machine })
+          .pipe(Effect.mapError(botFailure));
         return yield* (yield* RemoteBots.RemoteBots).message(scope, {
           from: bot,
           to: input.to,
           machine: input.machine,
           text: input.text,
           files: input.files ?? [],
+          depth,
         });
       }
       const sent = yield* bots
@@ -634,6 +638,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           to: input.to,
           text: input.text,
           attachments: files,
+          depth: input.depth,
         })
         .pipe(Effect.mapError(botFailure));
       return { requestId: sent.requestId, deliveredTo: sent.bot.name };

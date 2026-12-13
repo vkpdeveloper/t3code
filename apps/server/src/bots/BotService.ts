@@ -123,6 +123,7 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
+import { BOT_PAIR_WINDOW_MS, botRequestRefusal } from "./botMessageLimits.ts";
 import { engagementNote, updateSource } from "./botEngagement.ts";
 import { makeBotRequests, pendingRequestText, pendingSecretWakeNote } from "./botRequests.ts";
 import * as BotSecrets from "./BotSecrets.ts";
@@ -249,11 +250,14 @@ const REMOTE_ANSWER_KEPT = "1 hour";
 // A clear the bot asked for waits this long for its turn; then the deletion stops that turn.
 const CLEAR_CHAT_WAIT_MS = 2 * 60 * 60 * 1000;
 
+/** One bot, here by id or on a linked machine by machine and name, as a key. */
+const peerKey = (bot: Bot | RemoteBot) =>
+  "id" in bot ? bot.id : `${bot.machine}/${bot.name}`.toLowerCase();
+
 /** How a bot message names its sender: a bot on a linked machine with that machine. */
 const senderName = (from: Bot | RemoteBot) =>
   "id" in from ? from.name : `${from.name} (${from.machine})`;
 
-/** Another bot's request, from its first run until its answer goes back. */
 /** A request from a bot on a linked machine, whose answer that machine collects. */
 interface RemoteRequest {
   readonly id: string;
@@ -297,9 +301,12 @@ export interface LinkedWake {
   readonly text: string;
 }
 
+/** Another bot's request, from its first run until its answer goes back. */
 interface AnswerTracker {
   readonly receiver: Bot;
   readonly asker: BotId | RemoteRequest;
+  /** How many bot requests deep it is; a request its runs send goes one deeper. */
+  readonly depth: number;
   readonly firstRunId: RunId;
   readonly startedAtMs: number;
   /** The first run and the follow-ups its work woke; delegates of any of them hold the answer. */
@@ -427,6 +434,15 @@ export class BotService extends Context.Service<
       /** Paths in the sender's folder or its thread's attachments. */
       readonly files?: ReadonlyArray<string>;
     }) => Effect.Effect<{ readonly bot: Bot }, BotError>;
+    /**
+     * How deep `from`'s request to a bot on a linked machine goes, for that machine to check;
+     * refuses, and logs it, a request the limits here forbid.
+     */
+    readonly remoteRequestDepth: (input: {
+      readonly from: Bot;
+      readonly to: string;
+      readonly machine: string | undefined;
+    }) => Effect.Effect<number, BotError>;
     /** The files a bot may send, checked and with links resolved, for a send to another machine. */
     readonly resolveFiles: (input: {
       readonly bot: Bot;
@@ -442,6 +458,8 @@ export class BotService extends Context.Service<
       readonly to: string;
       readonly text: string;
       readonly attachments: ReadonlyArray<ChatAttachment>;
+      /** How many bot requests deep it goes; absent from machines older than this field. */
+      readonly depth?: number | undefined;
     }) => Effect.Effect<{ readonly bot: Bot; readonly requestId: string }, BotError>;
     /** Waits up to `timeoutMs` for that request's answer; null while the bot still works. */
     readonly remoteAnswer: (input: {
@@ -1295,6 +1313,10 @@ const make = Effect.gen(function* () {
     readonly from: Bot | RemoteBot;
     readonly remoteRequest?: RemoteRequest;
     readonly to: Bot;
+    /** For a request, how deep it goes; for an answer, the depth of the asking run it resumes. */
+    readonly depth: number;
+    /** A request sent from a run that handles `to`'s answer. */
+    readonly repliesToAnswer?: boolean;
     readonly text: string;
     readonly attachments: ReadonlyArray<ChatAttachment>;
     /** Started by a message the user spoke to a desktop pet, so replies stay short and spoken. */
@@ -1303,12 +1325,20 @@ const make = Effect.gen(function* () {
     const { from, to } = input;
     if (input.kind === "answer") yield* answerCall(to.id, from.name);
     const sender = "id" in from ? { fromBotId: from.id } : { fromRemoteBot: from };
-    // Another machine's request also respects the daily cap: nobody here asked for that run.
-    const refusal = to.paused
-      ? "The bot is paused."
-      : input.remoteRequest === undefined
-        ? null
-        : yield* unattendedRunRefusal(store, serverSettings, to);
+    const pair = [peerKey(from), peerKey(to)].toSorted().join(" ");
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const pairRecent = (pairRequests.get(pair) ?? []).filter(
+      (at) => nowMs - at < BOT_PAIR_WINDOW_MS,
+    );
+    // Every delivery starts a paid run nobody here asked for, so each respects the daily cap.
+    const refusal =
+      (input.kind === "request"
+        ? botRequestRefusal({
+            depth: input.depth,
+            repliesToAnswer: input.repliesToAnswer === true,
+            pairRequests: pairRecent.length,
+          })
+        : null) ?? (yield* unattendedRunRefusal(store, serverSettings, to));
     if (refusal !== null) {
       yield* store.startActivity({
         botId: to.id,
@@ -1353,6 +1383,12 @@ const make = Effect.gen(function* () {
       ),
       Effect.provideContext(intakeContext),
     );
+    if (input.kind === "request") pairRequests.set(pair, [...pairRecent, nowMs]);
+    messageRuns.set(sent.run.id, {
+      kind: input.kind,
+      peer: "id" in from ? from.id : from,
+      depth: input.depth,
+    });
     const activityId = yield* store.startActivity({
       botId: to.id,
       trigger: "bot_message",
@@ -1364,7 +1400,7 @@ const make = Effect.gen(function* () {
     const asker = "id" in from ? from.id : input.remoteRequest;
     const tracker =
       input.kind === "request" && asker !== undefined
-        ? yield* openAnswer(to, asker, sent.run.id, activityId, input.spoken === true)
+        ? yield* openAnswer(to, asker, sent.run.id, activityId, input.spoken === true, input.depth)
         : undefined;
     if (tracker !== undefined && "id" in from && STARTED_RUN_STATUSES.has(sent.run.status))
       yield* callAnswering(from.id, to.name);
@@ -1383,7 +1419,10 @@ const make = Effect.gen(function* () {
             },
           }),
       ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, false) }),
-    }).pipe(Effect.forkIn(serviceScope));
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => messageRuns.delete(sent.run.id))),
+      Effect.forkIn(serviceScope),
+    );
   });
 
   /** A file the bot asked to send, checked to stay in what the bot may read, links resolved. */
@@ -1495,16 +1534,52 @@ const make = Effect.gen(function* () {
   // memory like the trackers: after a restart here the asking machine hears the request is gone.
   const remoteRequests = new Map<string, RemoteRequest>();
 
+  // Runs another bot's request or answer started, until they end, for the limits on the
+  // requests they send. In memory: a run that outlives a restart sends as if nobody asked.
+  const messageRuns = new Map<
+    RunId,
+    {
+      readonly kind: "request" | "answer";
+      readonly peer: BotId | RemoteBot;
+      readonly depth: number;
+    }
+  >();
+
+  // When each pair of bots (`peerKey`s, sorted) sent each other requests in the last window.
+  const pairRequests = new Map<string, ReadonlyArray<number>>();
+
+  /** What started `bot`'s running turn, if another bot's message or its request's work did. */
+  const messageOrigin = Effect.fnUntraced(function* (bot: Bot) {
+    const shell = yield* threads
+      .getThreadShell(bot.threadId)
+      .pipe(Effect.orElseSucceed(() => null));
+    const runId = shell?.activeRunId;
+    if (runId == null) return undefined;
+    const started = messageRuns.get(runId);
+    if (started !== undefined) return started;
+    for (const tracker of answerTrackers.values()) {
+      if (tracker.receiver.id !== bot.id || tracker.done || !tracker.runIds.has(runId)) continue;
+      return {
+        kind: "request" as const,
+        peer: typeof tracker.asker === "string" ? tracker.asker : tracker.asker.from,
+        depth: tracker.depth,
+      };
+    }
+    return undefined;
+  });
+
   const openAnswer = Effect.fnUntraced(function* (
     receiver: Bot,
     asker: BotId | RemoteRequest,
     runId: RunId,
     activityId: string,
     spoken: boolean,
+    depth: number,
   ) {
     const tracker: AnswerTracker = {
       receiver,
       asker,
+      depth,
       spoken,
       firstRunId: runId,
       startedAtMs: DateTime.toEpochMillis(yield* DateTime.now),
@@ -1574,6 +1649,7 @@ const make = Effect.gen(function* () {
         kind: "answer",
         from: tracker.receiver,
         to: asker,
+        depth: tracker.depth - 1,
         text: `${text}${staged.note}`,
         attachments: staged.attachments,
         spoken: tracker.spoken,
@@ -1736,10 +1812,13 @@ const make = Effect.gen(function* () {
     const attachments = yield* stageFiles(input.from, input.files ?? []);
     const call = { name: target.name, pet: target.pet };
     yield* updateCall(input.from.id, { ...call, phase: "calling" });
+    const origin = yield* messageOrigin(input.from);
     yield* deliverToBot({
       kind: "request",
       from: input.from,
       to: target,
+      depth: (origin?.depth ?? 0) + 1,
+      repliesToAnswer: origin?.kind === "answer" && origin.peer === target.id,
       text,
       attachments,
       spoken: yield* askedAloud(input.from),
@@ -1753,6 +1832,33 @@ const make = Effect.gen(function* () {
       ),
     );
     return { bot: target };
+  });
+
+  const remoteRequestDepth: BotService["Service"]["remoteRequestDepth"] = Effect.fn(
+    "BotService.remoteRequestDepth",
+  )(function* (input) {
+    const origin = yield* messageOrigin(input.from);
+    const depth = (origin?.depth ?? 0) + 1;
+    const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+    const peer = origin?.kind === "answer" ? origin.peer : undefined;
+    const refusal = botRequestRefusal({
+      depth,
+      // The asked bot's `machine` may be left out, so a bot of that name on any machine matches.
+      repliesToAnswer:
+        typeof peer === "object" &&
+        same(peer.name, input.to) &&
+        (input.machine === undefined || same(peer.machine, input.machine)),
+      // The receiving machine counts the pair's requests.
+      pairRequests: 0,
+    });
+    if (refusal === null) return depth;
+    yield* store.startActivity({
+      botId: input.from.id,
+      trigger: "bot_message",
+      runId: null,
+      skipped: `Did not message ${input.to}: ${refusal}`,
+    });
+    return yield* botError(`${input.to} did not get the message: ${refusal}`, input.from.id);
   });
 
   const resolveFiles: BotService["Service"]["resolveFiles"] = Effect.fn("BotService.resolveFiles")(
@@ -1789,6 +1895,7 @@ const make = Effect.gen(function* () {
       from: input.from,
       remoteRequest: request,
       to: target,
+      depth: input.depth ?? 1,
       text,
       attachments: input.attachments,
     });
@@ -1815,10 +1922,12 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const asker = yield* store.get(input.to);
     if (asker === null) return;
+    // A linked machine's answer resumes a run whose depth this machine did not keep.
     yield* deliverToBot({
       kind: "answer",
       from: input.from,
       to: asker,
+      depth: 0,
       text: input.text,
       attachments: input.attachments,
     });
@@ -3730,8 +3839,8 @@ const make = Effect.gen(function* () {
       const tracker =
         entry.answerToBotId === null
           ? undefined
-          : // After a restart the ask is no longer known to be spoken.
-            yield* openAnswer(bot, entry.answerToBotId, runId, entry.id, false);
+          : // After a restart the ask is no longer known to be spoken, nor how deep it went.
+            yield* openAnswer(bot, entry.answerToBotId, runId, entry.id, false, 1);
       yield* watchUnattendedRun({
         store,
         threads,
@@ -3885,6 +3994,7 @@ const make = Effect.gen(function* () {
     listArtifacts,
     listActivity,
     sendBotMessage,
+    remoteRequestDepth,
     resolveFiles,
     receiveRemoteMessage,
     remoteAnswer,

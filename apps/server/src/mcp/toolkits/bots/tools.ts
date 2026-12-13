@@ -171,7 +171,7 @@ const BotStayQuietTool = Tool.make("bot_stay_quiet", {
 const BotMessageTool = Tool.make("bot_message", {
   ...common,
   description:
-    "Ask another bot, here or on a linked machine, to do something, by name or id from `bot_list`. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. `files` go with it as attachments. End your turn after sending.",
+    "Ask another bot, here or on a linked machine, by name or id from `bot_list`, only when you need something from it or it must know something to do its job; never to thank, acknowledge or chat. It works in its own thread; its reply comes back to your thread as an answer, which wakes you. `files` go with it as attachments. End your turn after sending.",
   parameters: Schema.Struct({
     to: TrimmedNonEmptyString,
     machine: Schema.optional(TrimmedNonEmptyString).annotate({
