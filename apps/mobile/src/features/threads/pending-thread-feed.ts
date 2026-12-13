@@ -10,6 +10,8 @@ import {
 import {
   LIVE_ACTIVITY_ROW_ID,
   type ThreadFeedEntry,
+  type ThreadFeedLatestRun,
+  threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { threadHasCaughtUpTo } from "@t3tools/client-runtime/state/threads";
@@ -79,6 +81,32 @@ export interface BotChatTimeFeedEntry {
   readonly createdAt: string;
 }
 
+/** A bot's chat: "Seen" under the user's last message while the bot works on it, before it answers. */
+export interface BotChatSeenFeedEntry {
+  readonly type: "bot-seen";
+  readonly id: string;
+  readonly createdAt: string;
+}
+
+/**
+ * The bot has seen the chat's last message when it is the user's and the run it started or
+ * steered is under way. A reply, or the run ending, takes "Seen" away.
+ */
+export function botChatSeenMessageId(
+  last: ThreadFeedRow | undefined,
+  latestRun: ThreadFeedLatestRun | null,
+): string | null {
+  return last?.type === "message" &&
+    last.message.role === "user" &&
+    last.pendingMessage === undefined &&
+    last.message.runId !== null &&
+    last.message.runId === latestRun?.runId &&
+    (latestRun.status === "running" || latestRun.status === "waiting") &&
+    threadFeedRunIsUnsettled(latestRun)
+    ? last.id
+    : null;
+}
+
 /** A bot's chat: one line while the bot works, which reads what it is doing live. */
 export interface BotChatStatusFeedEntry {
   readonly type: "bot-status";
@@ -117,6 +145,7 @@ export type ThreadFeedRow =
   | GuestPendingFeedEntry
   | PendingFoldFeedEntry
   | BotChatTimeFeedEntry
+  | BotChatSeenFeedEntry
   | BotChatStatusFeedEntry
   | BotOkFeedEntry
   | BotSessionsFeedEntry

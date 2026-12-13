@@ -218,7 +218,13 @@ import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
-import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeIn,
+  Keyframe,
+  ReduceMotion,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
@@ -326,10 +332,10 @@ import {
   WORK_GROUP_TOGGLE_HEIGHT,
 } from "./thread-work-log";
 import {
+  BotChatSeen,
   BotChatStatus,
   BotChatTime,
   BotOkCardBubble,
-  BOT_SENT_ENTERING,
   BotReplyBubble,
   BUBBLE_RADIUS,
   GROUPED_CORNER_RADIUS,
@@ -462,6 +468,19 @@ function isFreshTimestamp(input: string): boolean {
   const timestamp = Date.parse(input);
   return Number.isFinite(timestamp) && Date.now() - timestamp < FRESH_ENTRY_WINDOW_MS;
 }
+
+// A sent message rises out of the composer into its place, growing to full size as it lands.
+// Transform and opacity only, so the list measures the row once and stays at its end.
+const SENT_MESSAGE_ENTERING = new Keyframe({
+  0: { opacity: 0.4, transform: [{ translateY: 56 }, { scale: 0.96 }] },
+  100: {
+    opacity: 1,
+    transform: [{ translateY: 0 }, { scale: 1 }],
+    easing: Easing.bezier(0.32, 0.72, 0, 1),
+  },
+})
+  .duration(340)
+  .reduceMotion(ReduceMotion.System);
 
 function nowTimestampMs(): number {
   return performance.now();
@@ -2223,6 +2242,7 @@ function renderFeedEntry(
   const { markdownStyles, iconSubtleColor, userBubbleColor, m } = props;
 
   if (entry.type === "bot-time") return <BotChatTime createdAt={entry.createdAt} />;
+  if (entry.type === "bot-seen") return <BotChatSeen />;
   if (entry.type === "bot-note") {
     return (
       <BotNoteBubble
@@ -2627,7 +2647,10 @@ function renderFeedEntry(
       );
     }
     if (isUser) {
-      const enterAnimated = isFreshTimestamp(message.createdAt);
+      // Only a message sent from this device rises in: its row mounts as the outbox's copy, which
+      // keeps its id once the server's arrives. History and other devices' messages appear still.
+      const enterAnimated =
+        entry.pendingMessage !== undefined && isFreshTimestamp(message.createdAt);
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
       const senderRef =
@@ -2812,12 +2835,7 @@ function renderFeedEntry(
             "items-end",
             groupedWithNext ? "mb-1" : props.botChat === undefined ? "mb-2" : "mb-3",
           )}
-          {...(enterAnimated
-            ? {
-                entering:
-                  props.botChat === undefined ? FadeInDown.duration(220) : BOT_SENT_ENTERING,
-              }
-            : {})}
+          {...(enterAnimated ? { entering: SENT_MESSAGE_ENTERING } : {})}
         >
           {presentation.attribution === "t3code" ? (
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
@@ -4480,6 +4498,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "guest-pending" ||
     row.type === "pending-fold" ||
     row.type === "bot-time" ||
+    row.type === "bot-seen" ||
     row.type === "bot-status" ||
     row.type === "bot-ok" ||
     row.type === "bot-sessions" ||
@@ -5173,6 +5192,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "guest-pending" &&
         info.item.type !== "pending-fold" &&
         info.item.type !== "bot-time" &&
+        info.item.type !== "bot-seen" &&
         info.item.type !== "bot-status" &&
         info.item.type !== "bot-ok" &&
         info.item.type !== "bot-sessions" &&
