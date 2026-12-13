@@ -132,7 +132,8 @@ export function botSessionWakes(shell: WakeShell): ReadonlyArray<BotSessionWake>
   return [wake.kind === "finished" ? { ...wake, ...latestReply(shell) } : wake];
 }
 
-export type BotWatchEndReason = NonNullable<BotSession["watchEnded"]>;
+/** Why a watch ended without the user stopping it; "bot" is the bot letting go until new work. */
+export type BotWatchEndReason = NonNullable<BotSession["watchEnded"]> | "bot";
 
 /** How long a finished thread nobody engages with stays watched. */
 export const WATCH_IDLE_MS = 24 * 60 * 60 * 1000;
@@ -190,18 +191,19 @@ export function watchEndReason(
 }
 
 /**
- * The same for a session on a linked machine, read over the link. Archiving or settling there
- * only stops the wakes: the watch stays until it is idle, since no read would see it undone. An
- * idle watch there never comes back, so one with a goal never ends idle.
+ * The same for a session on a linked machine, read over the link. Nothing follows it once the
+ * watch ends, so undoing an archive or settle there does not bring it back.
  */
 export function remoteWatchEndReason(
   thread: Pick<
     OrchestratorMcpThreadDetail,
-    "activeRunId" | "pendingRequestCount" | "updatedAt" | "snoozedUntil"
+    "activeRunId" | "pendingRequestCount" | "updatedAt" | "snoozedUntil" | "archived" | "settled"
   >,
   watch: WatchRest,
   nowMs: number,
-): "idle" | null {
+): "idle" | "archived" | "settled" | null {
+  if (thread.archived) return "archived";
+  if (thread.settled) return "settled";
   if (watch.goal !== null) return null;
   if (thread.activeRunId !== null || thread.pendingRequestCount > 0) return null;
   const lastActivityMs = Math.max(
@@ -213,8 +215,23 @@ export function remoteWatchEndReason(
 }
 
 /**
- * Whether a watch that ended quietly comes back: the user undoing what ended it, or new work in
- * an idle thread the bot started. A deleted thread never comes back.
+ * What a read of a session on a linked machine does to a watch the bot let go: it stops being
+ * followed once the session rests or is set aside, and comes back on a transition it has not seen.
+ */
+export function letGoStep(
+  thread: Parameters<typeof remoteWatchEndReason>[0],
+  watch: { readonly touchedAtMs: number; readonly recentWakeKeys: ReadonlyArray<string> },
+  wakes: ReadonlyArray<BotSessionWake>,
+  nowMs: number,
+): "idle" | "archived" | "settled" | "revive" | null {
+  const ended = remoteWatchEndReason(thread, { ...watch, goal: null }, nowMs);
+  if (ended !== null) return ended;
+  return freshWakes(wakes, watch.recentWakeKeys).some(isActionableWake) ? "revive" : null;
+}
+
+/**
+ * Whether a watch that ended quietly comes back: the user undoing what ended it, new work in an
+ * idle thread the bot started, or any new work in one the bot let go. A deleted thread never does.
  */
 export function watchRevives(
   reason: BotWatchEndReason,
@@ -227,7 +244,7 @@ export function watchRevives(
     case "unsettled":
       return reason === "settled";
     case "new-work":
-      return reason === "idle" && startedByBot;
+      return reason === "bot" || (reason === "idle" && startedByBot);
   }
 }
 
@@ -236,32 +253,8 @@ const WATCH_END_TEXT = {
   archived: "it was archived",
   settled: "it was settled",
   deleted: "it was deleted",
+  bot: "the bot let it go until new work",
 } satisfies Record<BotWatchEndReason, string>;
-
-/** Why a bot lets go of a watch: its work is done (its goal met, if it has one), or the user asked. */
-export type BotWatchStopReason = "goal_met" | "user_asked";
-
-export const WATCH_STOP_NEEDS_REASON =
-  'Keep this watch: you are woken each time the session stops, so tell the user what it needs and leave the watch on. Stop it only with `because`: "goal_met" once its goal is met, or "user_asked" when the user asked you to.';
-
-/** The activity line for a watch the bot stopped, so the user sees why it no longer reports. */
-export function watchStopText(
-  because: BotWatchStopReason,
-  session: {
-    readonly title: string;
-    readonly machine?: string | undefined;
-    readonly goal: string | null;
-  },
-): string {
-  const where = session.machine === undefined ? "" : ` on ${session.machine}`;
-  const why =
-    because === "user_asked"
-      ? "the user asked"
-      : session.goal === null
-        ? "its work is done"
-        : "its goal was met";
-  return `Stopped watching "${session.title}"${where}: ${why}.`;
-}
 
 /** The activity line for a watch that ended quietly; `described` names the session. */
 export const watchEndText = (reason: BotWatchEndReason, described: string) =>
@@ -637,7 +630,7 @@ export function botSessionWakeText(input: {
           failed
             ? `If the run before it did not also fail, send one follow-up with \`t3_thread_send\` to retry or work around it, ${quietAfter}; if it did, tell the user what went wrong.`
             : `If not, send one concrete follow-up with \`t3_thread_send\` (what is still short and what to do next), ${quietAfter}.`,
-          'If it is met, tell the user briefly what was done and stop watching with `bot_watch_thread` (`watch: false`, `because: "goal_met"`), unless the goal says to keep watching.',
+          "If it is met, tell the user briefly what was done and stop watching with `bot_watch_thread` (`watch: false`), unless the goal says to keep watching.",
           "If it needs something only the user can give, tell them plainly and keep watching: you are woken again when it next stops.",
         ].join(" ");
   return `${what} ${next}\n\n${goal}`;

@@ -248,7 +248,8 @@ const decodeNotice = Schema.decodeUnknownOption(NoticeJson);
 const encodeNotice = Schema.encodeSync(NoticeJson);
 const readAnswerFiles = (json: string | null): ReadonlyArray<string> =>
   json === null ? [] : Option.getOrElse(decodeAnswerFiles(json), () => []);
-// Enough for "what are you running"; older sessions are still normal threads.
+// Enough for "what are you running"; older sessions are still normal threads. Watched ones are
+// all listed, however many.
 const SESSIONS_LISTED_PER_BOT = 20;
 const ModelSelectionJson = Schema.fromJsonString(ModelSelection);
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(ModelSelectionJson);
@@ -451,7 +452,10 @@ export class BotStore extends Context.Service<
       seenWakeKeys: ReadonlyArray<string> | null,
       goal?: string | null,
     ) => Effect.Effect<void, BotError>;
-    readonly listWatches: () => Effect.Effect<ReadonlyArray<BotWatch>, BotError>;
+    /** Watches on, or with "let-go" the ones a bot let go until its session gets new work. */
+    readonly listWatches: (
+      which?: "watching" | "let-go",
+    ) => Effect.Effect<ReadonlyArray<BotWatch>, BotError>;
     /** Watches here the server ended on its own and that can still come back. */
     readonly listEndedWatches: () => Effect.Effect<ReadonlyArray<EndedWatch>, BotError>;
     /** Any thread the bot started or watches, not only the newest listed with it. */
@@ -459,7 +463,7 @@ export class BotStore extends Context.Service<
       botId: BotId,
       threadId: ThreadId,
     ) => Effect.Effect<BotSession | null, BotError>;
-    /** Stops a watch without the bot, keeping why; false when it was not watching. */
+    /** Stops a watch, or one a bot let go, keeping why; false when there was none. */
     readonly endWatch: (
       botId: BotId,
       threadId: ThreadId,
@@ -806,7 +810,8 @@ const make = Effect.gen(function* () {
     title: session.title,
     startedAt: session.started_at,
     watching: session.watching === 1,
-    ...(session.watching === 1 || session.ended_reason === null
+    // A watch the bot let go reads as stopped by hand; clients have no word for it.
+    ...(session.watching === 1 || session.ended_reason === null || session.ended_reason === "bot"
       ? {}
       : { watchEnded: session.ended_reason }),
     startedByBot: session.started_by_bot === 1,
@@ -854,7 +859,7 @@ const make = Effect.gen(function* () {
         SELECT *, ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY started_at DESC) AS position
         FROM bot_sessions
         WHERE ${sql.in("bot_id", botIds)} AND ended_reason IS NOT 'deleted'
-      ) WHERE position <= ${SESSIONS_LISTED_PER_BOT}
+      ) WHERE position <= ${SESSIONS_LISTED_PER_BOT} OR watching = 1
       ORDER BY started_at DESC
     `.pipe(NodeSqliteClient.readOnly);
     const now = yield* DateTime.now;
@@ -1573,10 +1578,12 @@ const make = Effect.gen(function* () {
   );
 
   const listWatches: BotStore["Service"]["listWatches"] = Effect.fn("BotStore.listWatches")(
-    function* () {
-      const rows = yield* sql<SessionRow>`SELECT * FROM bot_sessions WHERE watching = 1`.pipe(
-        NodeSqliteClient.readOnly,
-      );
+    function* (which = "watching") {
+      const rows = yield* (
+        which === "watching"
+          ? sql<SessionRow>`SELECT * FROM bot_sessions WHERE watching = 1`
+          : sql<SessionRow>`SELECT * FROM bot_sessions WHERE watching = 0 AND ended_reason = 'bot'`
+      ).pipe(NodeSqliteClient.readOnly);
       return rows.map((row) => ({
         botId: row.bot_id as BotId,
         threadId: row.thread_id as ThreadId,
@@ -1600,7 +1607,7 @@ const make = Effect.gen(function* () {
     function* () {
       const rows = yield* sql<SessionRow>`
         SELECT * FROM bot_sessions
-        WHERE watching = 0 AND ended_reason IN ('idle', 'archived', 'settled')
+        WHERE watching = 0 AND ended_reason IN ('idle', 'archived', 'settled', 'bot')
           AND environment_id IS NULL
       `.pipe(NodeSqliteClient.readOnly);
       return rows.map((row) => ({
@@ -1628,7 +1635,8 @@ const make = Effect.gen(function* () {
     function* (botId, threadId, reason) {
       const ended = yield* sql<{ thread_id: string }>`
         UPDATE bot_sessions SET watching = 0, ended_reason = ${reason}
-        WHERE bot_id = ${botId} AND thread_id = ${threadId} AND watching = 1
+        WHERE bot_id = ${botId} AND thread_id = ${threadId}
+          AND (watching = 1 OR ended_reason = 'bot')
         RETURNING thread_id
       `.pipe(Effect.mapError(sessionError(botId)));
       if (ended.length > 0) yield* notify;
@@ -1642,7 +1650,7 @@ const make = Effect.gen(function* () {
       const revived = yield* sql<{ thread_id: string }>`
         UPDATE bot_sessions SET watching = 1, ended_reason = NULL, touched_at = ${at}
         WHERE bot_id = ${botId} AND thread_id = ${threadId} AND watching = 0
-          AND ended_reason IN ('idle', 'archived', 'settled')
+          AND ended_reason IN ('idle', 'archived', 'settled', 'bot')
         RETURNING thread_id
       `.pipe(Effect.mapError(sessionError(botId)));
       if (revived.length > 0) yield* notify;

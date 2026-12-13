@@ -398,7 +398,7 @@ it.layer(layer)("BotStore thread notes", (it) => {
 
   // Past the 20 sessions listed with a bot, an old thread still woke it, but it could not answer,
   // save files from or stop watching that thread.
-  it.effect("a watch past the listed sessions is found, ended quietly and brought back", () =>
+  it.effect("an old watch stays listed, ends quietly and comes back", () =>
     Effect.gen(function* () {
       const store = yield* BotStore.BotStore;
       const bot = yield* insertBot("bot-many");
@@ -420,7 +420,9 @@ it.layer(layer)("BotStore thread notes", (it) => {
         });
       }
       const listed = (yield* store.get(bot.id))?.sessions ?? [];
-      expect(listed.some((session) => session.threadId === oldest)).toBe(false);
+      // Every watched session is listed, beyond the newest 20.
+      expect(listed).toHaveLength(21);
+      expect(listed.some((session) => session.threadId === oldest)).toBe(true);
       expect((yield* store.getSession(bot.id, oldest))?.watching).toBe(true);
 
       expect(yield* store.endWatch(bot.id, oldest, "archived")).toBe(true);
@@ -436,6 +438,13 @@ it.layer(layer)("BotStore thread notes", (it) => {
       expect(yield* store.reviveWatch(bot.id, oldest)).toBe(true);
       expect((yield* store.listWatches()).map((watch) => watch.threadId)).toEqual([oldest]);
       expect(yield* store.listEndedWatches()).toEqual([]);
+
+      // A bot letting go is listed to follow and comes back; clients see a plain stop.
+      expect(yield* store.endWatch(bot.id, oldest, "bot")).toBe(true);
+      expect((yield* store.listWatches("let-go")).map((watch) => watch.threadId)).toEqual([oldest]);
+      expect((yield* store.getSession(bot.id, oldest))?.watchEnded).toBeUndefined();
+      expect(yield* store.reviveWatch(bot.id, oldest)).toBe(true);
+      expect(yield* store.listWatches("let-go")).toEqual([]);
 
       // Stopping by hand is not a quiet end, so nothing brings it back.
       yield* store.endWatch(bot.id, oldest, "settled");

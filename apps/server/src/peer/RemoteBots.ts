@@ -21,6 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schedule from "effect/Schedule";
@@ -681,6 +682,8 @@ const make = Effect.gen(function* () {
     readonly environmentId: EnvironmentId;
     readonly machine: string;
     readonly threadId: ThreadId;
+    /** A wake held back for it can go through now. */
+    readonly retry?: boolean;
   };
   const liveKey = (watched: Pick<Watched, "environmentId" | "threadId">) =>
     `${watched.environmentId}:${watched.threadId}`;
@@ -693,6 +696,9 @@ const make = Effect.gen(function* () {
   // One live stream per watched session there, and the ones open now, which need no polling.
   const liveStreams = yield* FiberMap.make<string>();
   const live = new Set<string>();
+  // Sessions whose last read failed: the poll reads them even while their stream is open, so a
+  // run that ended then still wakes the bot.
+  const unread = new Set<string>();
 
   const readWatched = (watched: Watched) =>
     forwarding
@@ -701,20 +707,23 @@ const make = Effect.gen(function* () {
         ...WATCH_READ,
       })
       .pipe(
-        Effect.flatMap((read) =>
-          bots.remoteSessionRead({
+        Effect.flatMap((read) => {
+          unread.delete(liveKey(watched));
+          return bots.remoteSessionRead({
             environmentId: watched.environmentId,
             machine: watched.machine,
             read,
-          }),
-        ),
-        Effect.catch((error) =>
-          Effect.logWarning("Could not read a watched session on a linked machine", {
+          });
+        }),
+        Effect.catch((error) => {
+          if (error.code === "thread_not_found") return bots.remoteSessionGone(watched);
+          unread.add(liveKey(watched));
+          return Effect.logWarning("Could not read a watched session on a linked machine", {
             environmentId: watched.environmentId,
             threadId: watched.threadId,
             error: error.message,
-          }),
-        ),
+          });
+        }),
       );
 
   /**
@@ -826,7 +835,8 @@ const make = Effect.gen(function* () {
             }),
           ),
         );
-      yield* Effect.sleep(retry);
+      // Jittered, so streams that dropped together do not all reconnect at once.
+      yield* Effect.sleep(Duration.times(retry, 0.5 + (yield* Random.next)));
       retry = Duration.min(Duration.times(retry, 2), LIVE_RETRY_MAX);
     }
   });
@@ -895,7 +905,9 @@ const make = Effect.gen(function* () {
     if (links.disabled !== undefined) return yield* FiberMap.clear(liveStreams);
     const watches = yield* bots.remoteWatches().pipe(Effect.orElseSucceed(() => []));
     yield* followAll(watches);
-    const unfollowed = watches.filter((watched) => !live.has(liveKey(watched)));
+    const unfollowed = watches.filter(
+      (watched) => !live.has(liveKey(watched)) || unread.has(liveKey(watched)) || watched.retry,
+    );
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const machines = new Set(unfollowed.map((watched) => watched.environmentId));
     for (const environmentId of reachability.keys()) {
@@ -913,7 +925,12 @@ const make = Effect.gen(function* () {
           .readThread(botScope(bot), environmentId, { threadId, ...WATCH_READ })
           .pipe(Effect.result);
         if (read._tag === "Success") {
+          unread.delete(liveKey({ environmentId, threadId }));
           yield* bots.remoteSessionRead({ environmentId, machine, read: read.success });
+          continue;
+        }
+        if (read.failure.code === "thread_not_found") {
+          yield* bots.remoteSessionGone({ environmentId, machine, threadId });
           continue;
         }
         // A thread gone or refused there is that thread's; any other failure is the machine's.
