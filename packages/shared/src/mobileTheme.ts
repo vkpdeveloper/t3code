@@ -328,6 +328,7 @@ export function createMobileThemeVariables(
   appearance: MobileThemeAppearance,
   groupedCardColor = colors.surface,
   prominentAction: readonly [string, string] = [colors.text, colors.canvas],
+  botChatUserBubbleColor = colors.messageSurface,
 ) {
   const c = nativeColors(colors);
   const groupedCard = themeColorToNativeColor(groupedCardColor);
@@ -427,6 +428,8 @@ export function createMobileThemeVariables(
     "--color-md-user-fence-text": c.messageForeground,
     "--color-md-hr": c.border,
     "--color-user-bubble": c.messageSurface,
+    // The user's side of a bot's chat, which reads like a messenger; coding threads keep the above.
+    "--color-bot-chat-user-bubble": themeColorToNativeColor(botChatUserBubbleColor),
     // A quote or block set into the user's bubble reads a shade darker than it.
     "--color-user-bubble-inset": withAlpha("#000000", appearance === "dark" ? 0.22 : 0.06),
     // The other side of a chat: a soft fill of the text color, so it lifts off any canvas.
@@ -486,10 +489,12 @@ export function getMobileThemeVariables(
     themeId === DEFAULT_MOBILE_THEME_ID
       ? {
           ...colors,
-          // The user's side of a chat takes a deep tint of the accent, as the other themes do.
           messageSurface: flattenThemeColor(
-            themeColorWithAlpha(colors.messageAction, appearance === "dark" ? 0.3 : 0.1),
-            colors.canvas,
+            themeColorWithAlpha(
+              appearance === "dark" ? colors.sidebarRowActive : colors.border,
+              0.3,
+            ),
+            colors.messageSurface,
           ),
         }
       : colors;
@@ -502,6 +507,13 @@ export function getMobileThemeVariables(
       : themeId !== DEFAULT_MOBILE_THEME_ID && themeId !== "t3-chat"
         ? [colors.messageAction, colors.messageActionForeground]
         : undefined,
+    // A bot's chat takes a deep tint of the accent for the user's side, as the other themes do.
+    themeId === DEFAULT_MOBILE_THEME_ID
+      ? flattenThemeColor(
+          themeColorWithAlpha(colors.messageAction, appearance === "dark" ? 0.3 : 0.1),
+          colors.canvas,
+        )
+      : undefined,
   );
 
   return overrides ? ({ ...baseVariables, ...overrides } as MobileThemeVariables) : baseVariables;

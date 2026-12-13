@@ -78,7 +78,8 @@
       --color-md-user-fence-bg: rgba(0, 0, 0, 0.16);
       --color-md-user-fence-text: #27272a;
       --color-md-hr: #e4e4e7;
-      --color-user-bubble: #e6ebf8;
+      --color-user-bubble: #efeff1;
+      --color-bot-chat-user-bubble: #e6ebf8;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.06);
       --color-bot-bubble: #f2f2f3;
       --color-user-bubble-foreground: #27272a;
@@ -243,12 +244,13 @@
       --color-md-user-fence-bg: rgba(0, 0, 0, 0.28);
       --color-md-user-fence-text: #f5f5f5;
       --color-md-hr: #191919;
-      --color-user-bubble: #17274f;
+      --color-user-bubble: #161616;
+      --color-bot-chat-user-bubble: #17274f;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.22);
       --color-bot-bubble: #242424;
       --color-user-bubble-foreground: #f5f5f5;
       --color-user-bubble-foreground-muted: rgba(245, 245, 245, 0.78);
-      --color-user-bubble-skill-foreground: #5f8bf4;
+      --color-user-bubble-skill-foreground: #4678f2;
       --color-backdrop: rgba(0, 0, 0, 0.48);
       --color-drawer: #000000;
       --color-drawer-foreground: #f1f3f7;
@@ -409,6 +411,7 @@
       --color-md-user-fence-text: #492c61;
       --color-md-hr: #eee1ed;
       --color-user-bubble: #f7def2;
+      --color-bot-chat-user-bubble: #f7def2;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.06);
       --color-bot-bubble: #f5edf5;
       --color-user-bubble-foreground: #492c61;
@@ -574,6 +577,7 @@
       --color-md-user-fence-text: #f2ebfa;
       --color-md-hr: #27242c;
       --color-user-bubble: #2b2431;
+      --color-bot-chat-user-bubble: #2b2431;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.22);
       --color-bot-bubble: #37323c;
       --color-user-bubble-foreground: #f2ebfa;
@@ -739,6 +743,7 @@
       --color-md-user-fence-text: #241523;
       --color-md-hr: #cbd5d1;
       --color-user-bubble: #cce1d7;
+      --color-bot-chat-user-bubble: #cce1d7;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.06);
       --color-bot-bubble: #eaedeb;
       --color-user-bubble-foreground: #241523;
@@ -904,6 +909,7 @@
       --color-md-user-fence-text: #fffaff;
       --color-md-hr: #415f4f;
       --color-user-bubble: #37664d;
+      --color-bot-chat-user-bubble: #37664d;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.22);
       --color-bot-bubble: #343f39;
       --color-user-bubble-foreground: #fffaff;
@@ -1069,6 +1075,7 @@
       --color-md-user-fence-text: #241523;
       --color-md-hr: #cdd4dc;
       --color-user-bubble: #d0dfeb;
+      --color-bot-chat-user-bubble: #d0dfeb;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.06);
       --color-bot-bubble: #ecedee;
       --color-user-bubble-foreground: #241523;
@@ -1234,6 +1241,7 @@
       --color-md-user-fence-text: #fffaff;
       --color-md-hr: #405567;
       --color-user-bubble: #375871;
+      --color-bot-chat-user-bubble: #375871;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.22);
       --color-bot-bubble: #313942;
       --color-user-bubble-foreground: #fffaff;
@@ -1399,6 +1407,7 @@
       --color-md-user-fence-text: #241523;
       --color-md-hr: #ddd2ce;
       --color-user-bubble: #ebdad1;
+      --color-bot-chat-user-bubble: #ebdad1;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.06);
       --color-bot-bubble: #efedec;
       --color-user-bubble-foreground: #241523;
@@ -1564,6 +1573,7 @@
       --color-md-user-fence-text: #fffaff;
       --color-md-hr: #664c3f;
       --color-user-bubble: #704b34;
+      --color-bot-chat-user-bubble: #704b34;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.22);
       --color-bot-bubble: #413633;
       --color-user-bubble-foreground: #fffaff;
@@ -1729,6 +1739,7 @@
       --color-md-user-fence-text: #241523;
       --color-md-hr: #d6d1de;
       --color-user-bubble: #e0d9ee;
+      --color-bot-chat-user-bubble: #e0d9ee;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.06);
       --color-bot-bubble: #eeedef;
       --color-user-bubble-foreground: #241523;
@@ -1894,6 +1905,7 @@
       --color-md-user-fence-text: #fffaff;
       --color-md-hr: #4d4366;
       --color-user-bubble: #4b3d72;
+      --color-bot-chat-user-bubble: #4b3d72;
       --color-user-bubble-inset: rgba(0, 0, 0, 0.22);
       --color-bot-bubble: #363241;
       --color-user-bubble-foreground: #fffaff;
