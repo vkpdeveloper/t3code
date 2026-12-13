@@ -22,7 +22,7 @@ import {
   assistantMessagePlainText,
   collectMobileAssistantTextSelectors,
 } from "../../lib/assistantCitationSelection";
-import { assistantReplyRecord } from "../../lib/messageReply";
+import { messageReplyRecord } from "../../lib/messageReply";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import {
@@ -225,13 +225,7 @@ import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
-import Animated, {
-  Easing,
-  FadeIn,
-  Keyframe,
-  ReduceMotion,
-  type SharedValue,
-} from "react-native-reanimated";
+import Animated, { FadeIn, type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
@@ -348,16 +342,17 @@ import {
   BotChatTime,
   BotOkCardBubble,
   BotReplyBubble,
+  BotUserBubble,
   BUBBLE_RADIUS,
+  MESSAGE_FLASH_MS,
   GROUPED_CORNER_RADIUS,
   deriveBotChatFeed,
   useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
+import { BotSentMessageRow, SENT_MESSAGE_ENTERING } from "../bots/BotSendFlight";
 import { BotSessionPills, useBotSessionStarts } from "../bots/BotSessionPills";
 import { BotMessageTapback } from "../bots/BotMessageReactions";
-import { MessageMenuPressable } from "./MessageMenu";
-import { SentReplyQuote } from "./ReplyQuote";
 import {
   appendGuestPendingMessages,
   appendPendingThreadMessages,
@@ -441,6 +436,8 @@ import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import {
+  BOT_CHAT_END_GLIDE_MS,
+  BOT_CHAT_MAINTAIN_SCROLL_AT_END_GLIDING,
   THREAD_FEED_MAINTAIN_SCROLL_AT_END,
   THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD,
 } from "./threadFeedEndFollow";
@@ -483,18 +480,10 @@ function isFreshTimestamp(input: string): boolean {
   return Number.isFinite(timestamp) && Date.now() - timestamp < FRESH_ENTRY_WINDOW_MS;
 }
 
-// A sent message rises out of the composer into its place, growing to full size as it lands.
-// Transform and opacity only, so the list measures the row once and stays at its end.
-const SENT_MESSAGE_ENTERING = new Keyframe({
-  0: { opacity: 0.4, transform: [{ translateY: 56 }, { scale: 0.96 }] },
-  100: {
-    opacity: 1,
-    transform: [{ translateY: 0 }, { scale: 1 }],
-    easing: Easing.bezier(0.32, 0.72, 0, 1),
-  },
-})
-  .duration(340)
-  .reduceMotion(ReduceMotion.System);
+// A row the list mounts again later, scrolled back to, does not flash again.
+function isFreshFlash(at: number): boolean {
+  return Date.now() - at < MESSAGE_FLASH_MS;
+}
 
 function nowTimestampMs(): number {
   return performance.now();
@@ -2265,6 +2254,8 @@ function renderFeedEntry(
     readonly groupedWithPreviousReply: boolean;
     /** In a bot's chat, another reply from the bot follows directly. */
     readonly groupedWithNextReply: boolean;
+    /** In a bot's chat, the message a tapped quote just jumped to. */
+    readonly flashMessageId: string | null;
   },
 ) {
   const entry = info.item;
@@ -2766,7 +2757,6 @@ function renderFeedEntry(
         : null;
       const bubbleBody = bubbleBodyVisible ? (
         <>
-          {replyLead ? <SentReplyQuote reply={replyLead.reply} /> : null}
           {pendingBubbleAttachments.map((attachment) =>
             attachment.type === "image" && attachment.uploadedAttachmentId ? (
               <MessageAttachmentImage
@@ -2894,16 +2884,8 @@ function renderFeedEntry(
         "min-w-0 rounded-[20px]",
         foldRowId === null && "gap-2 px-3.5 py-2.5",
       );
-      const userBubbleStyle = {
-        backgroundColor: userBubbleColor,
+      const userBubbleSize = {
         maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
-        // Without a time row between them, a bot chat's run of messages shares tighter corners.
-        ...(props.botChat === undefined
-          ? null
-          : {
-              borderTopRightRadius: groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
-              borderBottomRightRadius: groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
-            }),
         ...(!bubbleBodyVisible
           ? null
           : hasReviewCommentContext
@@ -2912,6 +2894,11 @@ function renderFeedEntry(
               ? { width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }
               : null),
       } satisfies ViewStyle;
+      // Without a time row between them, a bot chat's run of messages shares tighter corners.
+      const botBubbleCorners = {
+        topRight: groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+        bottomRight: groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+      };
       const userBubbleContent = (
         <>
           {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
@@ -2942,16 +2929,29 @@ function renderFeedEntry(
           )}
         </>
       );
-      return (
-        <Animated.View
-          // A prompt sits close to its own response; the answer's margin separates turns. A bot's
-          // chat has no answer margin, so the user's last message in a run makes the gap.
-          className={cn(
-            "items-end",
-            groupedWithNext ? "mb-1" : props.botChat === undefined ? "mb-2" : "mb-3",
-          )}
-          {...(enterAnimated ? { entering: SENT_MESSAGE_ENTERING } : {})}
-        >
+      const { onReplyToMessage } = props;
+      // The server's acknowledgement gives the message the item id a reply points at.
+      const replyItemId = message.projectedItem?.sourceItemId;
+      const replyToOwn =
+        props.botChat !== undefined &&
+        onReplyToMessage &&
+        replyItemId &&
+        presentation.attribution === null &&
+        bodyText.trim().length > 0
+          ? () => {
+              const record = messageReplyRecord({
+                environmentId: props.environmentId,
+                threadId: props.threadId,
+                messageId: message.id,
+                itemId: replyItemId,
+                markdown: replaceComposerContextReferences(bodyText, (ref) => ref.label),
+                author: "user",
+              });
+              if (record !== null) onReplyToMessage(record);
+            }
+          : undefined;
+      const rowChildren = (
+        <>
           {presentation.attribution === "t3code" ? (
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
               {m(msg("Sent by T3 Code"))}
@@ -3009,11 +3009,14 @@ function renderFeedEntry(
           ) : null}
           {hasBubble ? (
             props.botChat === undefined ? (
-              <View className={userBubbleClassName} style={userBubbleStyle}>
+              <View
+                className={userBubbleClassName}
+                style={{ backgroundColor: userBubbleColor, ...userBubbleSize }}
+              >
                 {userBubbleContent}
               </View>
             ) : (
-              <MessageMenuPressable
+              <BotUserBubble
                 menu={{
                   text: bodyText,
                   plainText: () =>
@@ -3021,15 +3024,21 @@ function renderFeedEntry(
                       replaceComposerContextReferences(bodyText, (ref) => ref.label),
                     ),
                   tone: "user",
+                  ...(replyToOwn ? { onReply: replyToOwn } : {}),
                 }}
-                className={userBubbleClassName}
-                style={userBubbleStyle}
+                quote={replyLead?.reply ?? null}
+                quoteEnterAnimated={enterAnimated}
+                flashing={props.flashMessageId === entry.id}
+                sizeStyle={userBubbleSize}
+                bubbleClassName={userBubbleClassName}
+                bubbleColor={userBubbleColor}
+                corners={botBubbleCorners}
+                tapback={botTapback}
               >
                 {userBubbleContent}
-              </MessageMenuPressable>
+              </BotUserBubble>
             )
           ) : null}
-          {hasBubble ? botTapback : null}
           {showMeta ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (
@@ -3104,7 +3113,24 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
+        </>
+      );
+      // A prompt sits close to its own response; the answer's margin separates turns. A bot's
+      // chat has no answer margin, so the user's last message in a run makes the gap.
+      return props.botChat === undefined ? (
+        <Animated.View
+          className={cn("items-end", groupedWithNext ? "mb-1" : "mb-2")}
+          {...(enterAnimated ? { entering: SENT_MESSAGE_ENTERING } : {})}
+        >
+          {rowChildren}
         </Animated.View>
+      ) : (
+        <BotSentMessageRow
+          enterAnimated={enterAnimated}
+          className={cn("items-end", groupedWithNext ? "mb-1" : "mb-3")}
+        >
+          {rowChildren}
+        </BotSentMessageRow>
       );
     }
 
@@ -3123,7 +3149,7 @@ function renderFeedEntry(
       const reply =
         onReplyToMessage && replyItemId && renderedText.trim().length > 0
           ? () => {
-              const record = assistantReplyRecord({
+              const record = messageReplyRecord({
                 environmentId: props.environmentId,
                 threadId: props.threadId,
                 messageId: message.id,
@@ -3145,6 +3171,7 @@ function renderFeedEntry(
           groupedWithPrevious={props.groupedWithPreviousReply}
           groupedWithNext={props.groupedWithNextReply}
           enterAnimated={enterAnimated}
+          flashing={props.flashMessageId === entry.id}
           {...(message.streaming
             ? {}
             : {
@@ -4488,6 +4515,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const [setupDetailsThreadId, setSetupDetailsThreadId] = useState<string | null>(null);
   const setupDetailsOpen = setupDetailsThreadId === props.threadId && !!props.worktreeSetup;
   const openSetupDetails = () => setSetupDetailsThreadId(props.threadId);
+  // A bot's chat lights up the message a quote jumped to, once.
+  const [flash, setFlash] = useState<{ readonly messageId: string; readonly at: number } | null>(
+    null,
+  );
+  const flashedMessageId = flash !== null && isFreshFlash(flash.at) ? flash.messageId : null;
   const listAppearanceData = {
     // Rows hold translated text, so a language switch has to invalidate them.
     locale,
@@ -4515,6 +4547,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     contentWidth,
     skills: props.skills,
     workflowOpening,
+    flash,
   };
   const reportHeaderMaterialVisibility = (visible: boolean) => {
     if (headerMaterialVisibleRef.current === visible) {
@@ -4651,6 +4684,28 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
+  // A bot's chat glides to a row arriving at its end, but text streaming into a row pins at once.
+  const tailRowId = props.botChat === undefined ? null : (groupedFeed.at(-1)?.id ?? null);
+  const [glide, setGlide] = useState({ tailRowId, active: false });
+  if (glide.tailRowId !== tailRowId) {
+    setGlide({
+      tailRowId,
+      active:
+        glide.tailRowId !== null &&
+        tailRowId !== null &&
+        !reduceMotion &&
+        loadedListKey === feedThreadKey,
+    });
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ends the glide once the native list has followed the new row, so streamed text after it pins instantly again
+  useEffect(() => {
+    if (!glide.active) return;
+    const timer = setTimeout(
+      () => setGlide((current) => ({ ...current, active: false })),
+      BOT_CHAT_END_GLIDE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [glide]);
   // The list reads its initial scroll once, so later rows cannot move a feed that opened at its end.
   const [resumeScroll] = useState(() =>
     resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition),
@@ -4703,7 +4758,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const positioning =
       index === -1 ? undefined : list.scrollToIndex({ index, viewPosition: 0.2, animated: false });
     void Promise.resolve(positioning).then(() => {
-      if (!cancelled && listRef.current === list) props.onJumpedToMessage?.();
+      if (cancelled || listRef.current !== list) return;
+      if (props.botChat !== undefined && index !== -1 && jumpToMessageId) {
+        setFlash({ messageId: jumpToMessageId, at: Date.now() });
+      }
+      props.onJumpedToMessage?.();
     });
     return () => {
       cancelled = true;
@@ -5452,6 +5511,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   botChat: props.botChat,
                   groupedWithPreviousReply: isBotReplyRow(groupedFeed[info.index - 1]),
                   groupedWithNextReply: isBotReplyRow(groupedFeed[info.index + 1]),
+                  flashMessageId: flashedMessageId,
                 },
               )}
               {props.worktreeSetup && info.index === setupAnchorIndex ? (
@@ -5515,7 +5575,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             keyboardOffset={props.keyboardOffset}
             {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
             freeze={props.freeze}
-            maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
+            maintainScrollAtEnd={
+              jumpReady
+                ? false
+                : glide.active
+                  ? BOT_CHAT_MAINTAIN_SCROLL_AT_END_GLIDING
+                  : THREAD_FEED_MAINTAIN_SCROLL_AT_END
+            }
             maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
             maintainVisibleContentPosition
             data={groupedFeed}

@@ -20,6 +20,7 @@ import {
   type BotOkCard,
   type EnvironmentId,
   isCompactionCommandMessage,
+  type ResponseContextRecord,
   type RunId,
   type ScopedThreadRef,
   ThreadId,
@@ -29,9 +30,9 @@ import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { type ReactNode, useState } from "react";
-import { Pressable, View } from "react-native";
-import Animated, { Easing, FadeIn, Keyframe, ReduceMotion, ZoomIn } from "react-native-reanimated";
+import { type ReactNode, useEffect, useState } from "react";
+import { type ColorValue, Pressable, View, type ViewStyle } from "react-native";
+import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -51,7 +52,10 @@ import { botChatSeenMessageId, type ThreadFeedRow } from "../threads/pending-thr
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { alertBotFailure } from "./botFailureAlert";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
+import { SentReplyQuote } from "../threads/ReplyQuote";
 import { SwipeToReply } from "../threads/SwipeToReply";
+import { BotSentBubbleTarget } from "./BotSendFlight";
+import type { SendFlightCorners } from "./BotSendFlight.logic";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petSprites";
@@ -307,15 +311,24 @@ function BotChatStatusLine(props: {
       : props.activity.kind === "thinking" || props.activity.kind === "waiting"
         ? "thinking"
         : "working");
+  // The first words wait for the pill to grow; later ones replace them at once.
+  const [firstLabel] = useState(label);
   return (
-    <Animated.View entering={BOT_PILL_ENTERING} className="mb-3 self-start">
+    <Animated.View
+      entering={BOT_PILL_ENTERING}
+      style={LEFT_CENTER_ORIGIN}
+      className="mb-3 self-start"
+    >
       <View
         accessibilityRole="text"
         accessibilityLabel={label}
         className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3"
       >
         <BotPetAvatar pet={pet} state={state} size={26} loop={reaction !== null} />
-        <Animated.View key={label} entering={BOT_WORDS_ENTERING}>
+        <Animated.View
+          key={label}
+          entering={label === firstLabel ? BOT_WORDS_ENTERING : BOT_WORDS_CHANGING}
+        >
           <Text className="text-sm text-foreground-secondary">{label}</Text>
         </Animated.View>
       </View>
@@ -327,21 +340,61 @@ function BotChatStatusLine(props: {
 export const BUBBLE_RADIUS = 20;
 export const GROUPED_CORNER_RADIUS = 6;
 
-// A status pill grows in and its words fade in after; a new reply opens out of its corner; "Seen"
-// fades in. All one-shot, and still with Reduce Motion.
-const BOT_PILL_ENTERING = ZoomIn.duration(260).reduceMotion(ReduceMotion.System);
+// A status pill grows in from its pet and its words fade in after; a new reply grows out of the
+// corner where the pill sat; "Seen" lands after the bubble. All one-shot, and still with Reduce
+// Motion. Nothing animates out, since exits are unsafe in a recycling list.
+const BOT_PILL_ENTERING = new Keyframe({
+  0: { opacity: 0, transform: [{ scale: 0.9 }] },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
+})
+  .duration(220)
+  .reduceMotion(ReduceMotion.System);
 const BOT_WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
+const BOT_WORDS_CHANGING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const BOT_REPLY_ENTERING = new Keyframe({
-  0: { opacity: 0, transform: [{ translateX: -24 }, { translateY: 16 }, { scale: 0.7 }] },
+  0: { opacity: 0, transform: [{ translateY: 10 }, { scale: 0.96 }] },
+  // Opaque after 160 of its 260ms.
+  62: { opacity: 1, easing: Easing.out(Easing.cubic) },
   100: {
     opacity: 1,
-    transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
+    transform: [{ translateY: 0 }, { scale: 1 }],
     easing: Easing.out(Easing.cubic),
   },
 })
-  .duration(300)
+  .duration(260)
   .reduceMotion(ReduceMotion.System);
-const BOT_SEEN_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
+const BOT_SEEN_ENTERING = FadeIn.delay(300).duration(200).reduceMotion(ReduceMotion.System);
+// After its message's bubble has landed, from the composer or rising.
+const SENT_QUOTE_ENTERING = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 6 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
+})
+  .delay(410)
+  .duration(180)
+  .reduceMotion(ReduceMotion.System);
+const LEFT_CENTER_ORIGIN = { transformOrigin: "left center" } as const;
+const LEFT_BOTTOM_ORIGIN = { transformOrigin: "left bottom" } as const;
+
+export const MESSAGE_FLASH_MS = 600;
+// Opacity only, so it shows with Reduce Motion too: it is where the quote led.
+const MESSAGE_FLASH = new Keyframe({
+  0: { opacity: 0 },
+  25: { opacity: 1 },
+  100: { opacity: 0, easing: Easing.out(Easing.quad) },
+})
+  .duration(MESSAGE_FLASH_MS)
+  .reduceMotion(ReduceMotion.Never);
+
+/** One background flash behind a message a quote jumped to. */
+function MessageFlash() {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      entering={MESSAGE_FLASH}
+      className="absolute -inset-1 rounded-3xl bg-subtle-strong opacity-0"
+    />
+  );
+}
 
 /**
  * A reply from the bot as a bubble on the left. A long press opens the message menu; with
@@ -354,8 +407,9 @@ export function BotReplyBubble(props: {
   readonly groupedWithNext: boolean;
   readonly children: ReactNode;
   readonly target?: BotMessageReactionTarget;
-  /** A reply that just arrived opens out of its corner. */
+  /** A reply that just arrived grows out of its corner. */
   readonly enterAnimated?: boolean;
+  readonly flashing?: boolean;
 }) {
   const bubbleClassName = "max-w-[92%] self-start border-continuous bg-bot-bubble px-3.5 py-2.5";
   const bubbleStyle = {
@@ -363,12 +417,19 @@ export function BotReplyBubble(props: {
     borderTopLeftRadius: props.groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
     borderBottomLeftRadius: props.groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
   };
+  const arrived = props.enterAnimated === true;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a light tap from the haptic engine as a new reply arrives in the open chat
+  useEffect(() => {
+    if (arrived) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [arrived]);
   return (
     <Animated.View
       className={props.groupedWithNext ? "mb-1 px-1" : "mb-3 px-1"}
-      {...(props.enterAnimated === true ? { entering: BOT_REPLY_ENTERING } : {})}
+      style={LEFT_BOTTOM_ORIGIN}
+      {...(arrived ? { entering: BOT_REPLY_ENTERING } : {})}
     >
       <SwipeToReply onReply={props.menu.onReply}>
+        {props.flashing === true ? <MessageFlash /> : null}
         {props.target === undefined ? (
           <MessageMenuPressable menu={props.menu} className={bubbleClassName} style={bubbleStyle}>
             {props.children}
@@ -385,6 +446,54 @@ export function BotReplyBubble(props: {
         )}
       </SwipeToReply>
     </Animated.View>
+  );
+}
+
+/**
+ * The user's own message in a bot's chat, on the right. A long press opens the message menu and a
+ * swipe right replies when the menu can; a reply's quote sits over it as a small bubble of its own.
+ */
+export function BotUserBubble(props: {
+  readonly menu: MessageMenuOptions;
+  readonly quote: ResponseContextRecord | null;
+  /** A just-sent reply's quote follows its bubble in. */
+  readonly quoteEnterAnimated: boolean;
+  readonly flashing: boolean;
+  /** Its width and maximum width, which the flight from the composer measures too. */
+  readonly sizeStyle: ViewStyle;
+  readonly bubbleClassName: string;
+  readonly bubbleColor: ColorValue;
+  readonly corners: SendFlightCorners;
+  /** The bot's reactions, on the bubble's corner so they move with it. */
+  readonly tapback: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <SwipeToReply onReply={props.menu.onReply} alignEnd>
+      {props.flashing ? <MessageFlash /> : null}
+      {props.quote === null ? null : (
+        <Animated.View
+          className="mb-1 max-w-[80%]"
+          {...(props.quoteEnterAnimated ? { entering: SENT_QUOTE_ENTERING } : {})}
+        >
+          <SentReplyQuote reply={props.quote} />
+        </Animated.View>
+      )}
+      <BotSentBubbleTarget style={props.sizeStyle} corners={props.corners}>
+        <MessageMenuPressable
+          menu={props.menu}
+          className={props.bubbleClassName}
+          style={{
+            backgroundColor: props.bubbleColor,
+            borderTopRightRadius: props.corners.topRight,
+            borderBottomRightRadius: props.corners.bottomRight,
+          }}
+        >
+          {props.children}
+        </MessageMenuPressable>
+      </BotSentBubbleTarget>
+      {props.tapback}
+    </SwipeToReply>
   );
 }
 
