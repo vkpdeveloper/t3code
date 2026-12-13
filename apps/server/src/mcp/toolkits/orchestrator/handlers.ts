@@ -189,7 +189,16 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        return yield* service.readThread(scope, input);
+        const read = yield* service.readThread(scope, input);
+        // A bot reading a session it watches keeps that watch from ending as idle.
+        const bots = yield* Effect.serviceOption(BotService.BotService);
+        if (scope.botThread === true && scope.thread !== undefined && Option.isSome(bots)) {
+          yield* bots.value.noteSessionRead({
+            botThreadId: scope.thread.threadId,
+            threadId: read.thread.threadId,
+          });
+        }
+        return read;
       }),
     ),
     (_input, _environmentId, read) =>

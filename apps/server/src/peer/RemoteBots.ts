@@ -151,6 +151,8 @@ export interface RemoteBotsShape {
       readonly machine: string | undefined;
       readonly text: string;
       readonly files: ReadonlyArray<string>;
+      /** How many bot requests deep it goes, for the limits there. */
+      readonly depth: number;
     },
   ) => Effect.Effect<
     { readonly deliveredTo: string; readonly machine: string },
@@ -623,6 +625,8 @@ const make = Effect.gen(function* () {
             to: input.to,
             text: input.text,
             ...(attachments.length === 0 ? {} : { files: attachments }),
+            // Left out at 1, which is what machines older than the field assume.
+            ...(input.depth > 1 ? { depth: input.depth } : {}),
           })
           .pipe(Effect.mapError(there));
       }).pipe(
@@ -1170,9 +1174,7 @@ const make = Effect.gen(function* () {
     bot: Bot,
     threadId: ThreadId,
   ) {
-    const session = bot.sessions?.find(
-      (candidate) => candidate.threadId === threadId && candidate.environmentId !== undefined,
-    );
+    const session = yield* bots.session(bot.id, threadId).pipe(Effect.orElseSucceed(() => null));
     if (session?.environmentId === undefined || !session.watching)
       return yield* failure(
         "invalid_request",

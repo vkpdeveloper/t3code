@@ -31,7 +31,7 @@ import { readCaller, unavailable } from "../../threadAccess.ts";
 import { BOT_PEER_ANSWER_MAX_WAIT_MS } from "./peerTools.ts";
 import { BotToolkit } from "./tools.ts";
 
-// Bot errors carry messages written for the agent, such as a full memory or a loop refusal.
+// Bot errors carry messages written for the agent, such as a full memory or a bot message the limits refuse.
 const botFailure = (error: BotError) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
 
@@ -164,10 +164,11 @@ const sessionStatus = (shell: OrchestrationV2ThreadShell) => {
   return shell.activeRunId === null ? ("idle" as const) : ("working" as const);
 };
 
-const isRemoteSession = (bot: Bot, threadId: ThreadId) =>
-  bot.sessions?.some(
-    (session) => session.threadId === threadId && session.environmentId !== undefined,
-  ) === true;
+const isRemoteSession = (bots: BotService.BotService["Service"], bot: Bot, threadId: ThreadId) =>
+  bots.session(bot.id, threadId).pipe(
+    Effect.map((session) => session?.environmentId !== undefined),
+    Effect.mapError(botFailure),
+  );
 
 /** A session on a linked machine, read there for the status a session here gets. */
 const remoteSessionStatus = Effect.fn("BotToolkit.remoteSessionStatus")(function* (
@@ -293,12 +294,16 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         (yield* bots.find(input.to).pipe(Effect.mapError(botFailure))) === null
       ) {
         const scope = yield* McpInvocationContext.McpInvocationContext;
+        const depth = yield* bots
+          .remoteRequestDepth({ from: bot, to: input.to, machine: input.machine })
+          .pipe(Effect.mapError(botFailure));
         return yield* (yield* RemoteBots.RemoteBots).message(scope, {
           from: bot,
           to: input.to,
           machine: input.machine,
           text: input.text,
           files: input.files ?? [],
+          depth,
         });
       }
       const sent = yield* bots
@@ -445,7 +450,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
-        if (isRemoteSession(bot, input.threadId))
+        if (yield* isRemoteSession(bots, bot, input.threadId))
           return yield* (yield* RemoteBots.RemoteBots).answerRequest(bot, input);
         return yield* bots.answerRequest({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
@@ -455,7 +460,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
-        if (isRemoteSession(bot, input.threadId))
+        if (yield* isRemoteSession(bots, bot, input.threadId))
           return yield* (yield* RemoteBots.RemoteBots).giveSecret(bot, input);
         return yield* bots.giveSecret({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
@@ -633,6 +638,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           to: input.to,
           text: input.text,
           attachments: files,
+          depth: input.depth,
         })
         .pipe(Effect.mapError(botFailure));
       return { requestId: sent.requestId, deliveredTo: sent.bot.name };

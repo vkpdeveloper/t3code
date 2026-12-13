@@ -163,6 +163,8 @@ export const BotSession = Schema.Struct({
   startedAt: IsoDateTime,
   /** Whether the bot is woken when it finishes, fails or needs input. */
   watching: Schema.Boolean,
+  /** Why the server stopped watching it on its own; absent while watched or stopped by hand. */
+  watchEnded: Schema.optional(Schema.Literals(["idle", "archived", "settled", "deleted"])),
   /** False for a thread someone else started that the bot only watches. */
   startedByBot: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Each time it stops, the bot checks it against this and follows up until it is met. */
@@ -667,7 +669,7 @@ const BOT_MESSAGE_HEADER = /^(?:Request|Answer) from the bot [^\n]*\n\n/u;
 
 /**
  * A bot-to-bot message as the receiving agent reads it. A request's reply goes back to the
- * asker as an answer; an answer asks for nothing, so two bots never thank each other forever.
+ * asker as an answer; an answer asks for nothing, and the server refuses a message back from it.
  */
 export const formatBotMessage = (
   kind: "request" | "answer",
@@ -678,7 +680,7 @@ export const formatBotMessage = (
 ) =>
   kind === "request"
     ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.${note === "" ? "" : ` ${note}`}\n\n${text}`
-    : `Answer from the bot ${fromName} to your request. It needs no reply or acknowledgement.\n\n${text}`;
+    : `Answer from the bot ${fromName} to your request. It gets no reply: do not message ${fromName} from this run.\n\n${text}`;
 
 /** The text of a message made by `formatBotMessage`, without its header. */
 export const botMessageBody = (message: string) => message.replace(BOT_MESSAGE_HEADER, "");
