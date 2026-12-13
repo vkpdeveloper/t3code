@@ -229,7 +229,7 @@ export function BotChatTime(props: { readonly createdAt: string }) {
           ? `${cachedFormatter(weekdayFormatters, locale, { weekday: "long" }).format(at)} ${time}`
           : `${cachedFormatter(dateFormatters, locale, { month: "short", day: "numeric" }).format(at)} ${time}`;
   return (
-    <Text className="pb-3 pt-2 text-center text-xs font-t3-medium tabular-nums text-foreground-muted">
+    <Text className="py-3 text-center text-xs font-t3-medium tabular-nums text-foreground-muted">
       {label}
     </Text>
   );
@@ -307,9 +307,9 @@ function BotChatStatusLine(props: {
   );
 }
 
-// The user's bubbles round at 20 too; replies in a run share tighter corners on the left.
-const BUBBLE_RADIUS = 20;
-const GROUPED_CORNER_RADIUS = 6;
+// The user's bubbles round at 20 too; messages in a run share tighter corners on their side.
+export const BUBBLE_RADIUS = 20;
+export const GROUPED_CORNER_RADIUS = 6;
 
 // A status pill grows in and its words fade in after; a new reply opens out of its corner; the
 // user's message rises out of the composer. All one-shot, and still with Reduce Motion.
@@ -350,7 +350,7 @@ export function BotReplyBubble(props: {
   /** A reply that just arrived opens out of its corner. */
   readonly enterAnimated?: boolean;
 }) {
-  const bubbleClassName = "max-w-[85%] self-start border-continuous bg-grouped-card px-3.5 py-2.5";
+  const bubbleClassName = "max-w-[92%] self-start border-continuous bg-bot-bubble px-3.5 py-2.5";
   const bubbleStyle = {
     borderRadius: BUBBLE_RADIUS,
     borderTopLeftRadius: props.groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
@@ -358,7 +358,7 @@ export function BotReplyBubble(props: {
   };
   return (
     <Animated.View
-      className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}
+      className={props.groupedWithNext ? "mb-1 px-1" : "mb-3 px-1"}
       {...(props.enterAnimated === true ? { entering: BOT_REPLY_ENTERING } : {})}
     >
       <SwipeToReply onReply={props.menu.onReply}>
@@ -466,7 +466,7 @@ function BotAwayCardView(props: {
   ];
   return (
     <View className="mb-5 px-1">
-      <View className="max-w-[85%] self-start rounded-[20px] border-continuous bg-grouped-card py-2 pl-3.5 pr-1.5">
+      <View className="max-w-[92%] self-start rounded-[20px] border-continuous bg-bot-bubble py-2 pl-3.5 pr-1.5">
         <View className="flex-row items-center justify-between gap-2">
           <Text className="min-w-0 shrink text-sm font-t3-semibold text-foreground">
             {gt`While you were away`}

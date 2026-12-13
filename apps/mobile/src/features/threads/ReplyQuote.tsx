@@ -23,9 +23,9 @@ export function SentReplyQuote(props: { readonly reply: ResponseContextRecord })
           citation.messageId,
         )
       }
-      className="flex-row gap-2 rounded-xl bg-user-bubble-foreground/10 py-1.5 pl-2 pr-2.5 active:opacity-70"
+      className="flex-row gap-2 rounded-xl bg-user-bubble-inset py-1.5 pl-2 pr-2.5 active:opacity-70"
     >
-      <View className="w-0.5 rounded-full bg-user-bubble-foreground/60" />
+      <View className="w-0.5 rounded-full bg-user-bubble-skill-foreground" />
       <Text numberOfLines={2} className="min-w-0 flex-1 text-sm text-user-bubble-foreground-muted">
         {flat(citation.text)}
       </Text>
