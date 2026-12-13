@@ -45,6 +45,9 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   ([`RemoteBots`](../../apps/server/src/peer/RemoteBots.ts)) sends through `bot_peer_message`
   and then collects the answer with `bot_peer_answer`; the other machine never needs a link
   back. Waking a bot there requires a full-access link, since bots run in full access.
+  What is owed across a link (a wake for a bot there, an answer still being collected) is kept
+  in `bot_linked_deliveries` until the other side confirms it, so a restart or an offline machine
+  loses none. A wake keeps one id across retries and the receiving side takes each id once.
 - **Agent lookups span every link.** A lookup that names no environment
   (`McpToolAccess.looksAcrossLinks`) asks every linked environment at once with a short timeout,
   and names the ones that did not answer instead of failing. Work a link started asks none, so a

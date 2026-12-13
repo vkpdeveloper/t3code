@@ -1,3 +1,4 @@
+import { gitRepositoryTargetFromRoute } from "@t3tools/client-runtime/state/thread-git-target";
 import {
   changeRequestTerminologyFor,
   resolveDefaultBranchActionDialogCopy,
@@ -25,7 +26,8 @@ export function GitConfirmScreen() {
     environmentId: params.environmentId,
     threadId: params.threadId,
   }));
-  const git = useThreadGit(threadRef);
+  const repository = gitRepositoryTargetFromRoute(params);
+  const git = useThreadGit(threadRef, repository);
   const { status, target } = git;
   const action = params.confirmAction;
   // The route only names the action; what the sheet says about it comes from the checkout.

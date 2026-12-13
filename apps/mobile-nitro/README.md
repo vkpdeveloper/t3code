@@ -5,12 +5,9 @@ Hermes renderer with UIKit/AndroidX hosts. React Native is not involved. The app
 `@t3tools/client-runtime` unchanged. Only the host layers in `src/platform`, `src/connection` and
 `src/cloud` are Nitro-specific.
 
-Scope: pair by link or sign in to T3 Connect; a cross-environment thread list; a thread view with
-markdown, collapsed work and a keyboard-following, growing composer with dictation and a model picker;
-send a message; pull requests and issues across environments, with merge, approve, state actions and
-comments; usage (cost, tokens and limits); machines (load and what each runs); agent notifications through T3 Connect; `t3nitro://` links
-(`t3nitro-dev://` for Debug) to the RN app's paths that have a screen here; and the RN app's Settings
-list, minus pages that need native work (keyboard, language). Layout follows `apps/mobile`, and the
+Scope: the RN app's features, screens and Settings rows, with the command palette and keyboard
+shortcuts, widgets, Live Activity, the share extension and push through APNs and FCM. `t3nitro://`
+links (`t3nitro-dev://` for Debug) open the RN app's paths. Layout follows `apps/mobile`, and the
 colors come from its generated theme. App preferences (theme, follow-up, project grouping) live in `preferences.json` in the
 cache directory, since the RN app keeps them outside client-runtime too.
 
@@ -24,13 +21,14 @@ Native modules in `Modules/`:
   set up, since they need the `app.t3.codes` association file.
   `src/connection/cache.ts` keeps client-runtime's shell, thread and server-config records as files
   under `Library/Caches` (the RN app keeps them in SQLite), so a thread opened after a relaunch
-  paints from its cached snapshot during the push. Android stubs the files as empty.
+  paints from its cached snapshot during the push.
 - `T3Voice`: the composer's dictation, run by client-runtime's `VoiceInputController` like
   `apps/mobile`: an `AVAudioRecorder` (16 kHz mono AAC) and Apple's on-device `SpeechTranscriber`
-  (iOS 26+), copied from `apps/mobile/modules/t3-voice-transcription`. There is no server
-  transcription fallback yet, and pool simulators cannot record (the host has no microphone).
+  (iOS 26+), copied from `apps/mobile/modules/t3-voice-transcription`, with the environment's
+  server transcription as the fallback (`src/features/voice/environmentTranscriber.ts`). Pool
+  simulators cannot record (the host has no microphone).
 - `T3Clerk`: clerk-ios 1.8.0, the version `@clerk/expo-native-components` pins, with its native
-  `AuthView`.
+  `AuthView`. Android talks to Clerk's Frontend API with its own sign-in sheet (`HybridT3Clerk.kt`).
 - `T3UIKit`: keyboard avoidance, sheets and scroll edge effects, none of which alpha.17 exposes.
   `presentSheet` wraps a Nitro `ViewController` (a separate `renderRoot`, given the app's atom
   registry) in a navigation controller page sheet with a native search field;
@@ -55,7 +53,7 @@ Native modules in `Modules/`:
   for syntax highlighting with the fork's `vendor-grammars.mjs`; run it before `nitro-ui
   prepare`. `native/` replaces the Fabric component with a plain `UIView` and shims the few React
   Native helpers the renderer calls. Highlighting compiles the fork's default languages, the set
-  `apps/mobile` uses. Math, video, block slots, menus and press events are off.
+  `apps/mobile` uses.
 - `T3ReviewDiff`: `apps/mobile`'s review diff surface (`modules/t3-review-diff/ios`), its
   drawing code copied unchanged behind a HybridView. It scrolls itself, so screens give it
   `flex: 1` rather than nesting it in a `List`; rows go through `setRowsJson`, not a prop. The
@@ -122,8 +120,6 @@ Release builds compile part of the JavaScript into the binary, so they are not s
     -destination 'generic/platform=iOS Simulator' -derivedDataPath .nitro/build \
     CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
   ```
-
-- Android: the modules have Kotlin implementations, but secure storage and Clerk are stubs.
 
 ## Running against a dev server on another machine
 

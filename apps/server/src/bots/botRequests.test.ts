@@ -18,20 +18,24 @@ const unwatched = ThreadId.make("thread-other");
 const cardId = TurnItemId.make("item-secret");
 const approvalId = RuntimeRequestId.make("request-approval");
 
-const bot = {
-  id: BotId.make("bot-1"),
-  sessions: [
-    { threadId: watched, watching: true },
-    { threadId: unwatched, watching: false },
-  ],
-} as unknown as Bot;
+// Its list holds only the newest sessions; watches are looked up in the store.
+const bot = { id: BotId.make("bot-1"), sessions: [] } as unknown as Bot;
+const stored = new Map([
+  [watched, { threadId: watched, watching: true }],
+  [unwatched, { threadId: unwatched, watching: false }],
+]);
 
 function setup() {
   const logged: Array<string> = [];
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   const answered: Array<SecretRequestAnswerInput> = [];
   const requests = makeBotRequests({
-    store: { logAction: (_botId: unknown, text: string) => Effect.sync(() => logged.push(text)) },
+    store: {
+      logAction: (_botId: unknown, text: string) => Effect.sync(() => logged.push(text)),
+      getSession: (_botId: unknown, threadId: ThreadId) =>
+        Effect.succeed(stored.get(threadId) ?? null),
+      touchWatch: () => Effect.void,
+    },
     threads: {
       getThreadShell: (threadId: ThreadId) =>
         Effect.succeed({

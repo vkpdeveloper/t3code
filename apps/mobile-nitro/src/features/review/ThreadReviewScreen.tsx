@@ -37,6 +37,7 @@ import { preferencesAtom } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
+import { withoutTestFiles } from "../pull-requests/pullRequestDiff.ts";
 import { useThreadWorkspace } from "../files/threadWorkspace.ts";
 import { ChangedFilesInspectorPane } from "./ChangedFilesInspectorPane.tsx";
 import { getCachedNativeReviewDiffData } from "./nativeReviewDiffAdapter.ts";
@@ -50,6 +51,7 @@ import {
   applyReviewDiffMetadata,
   buildReviewParsedDiff,
   buildReviewSectionItems,
+  filterReviewParsedDiffToFolder,
   getReadyReviewCheckpoints,
   getReviewSectionIdForCheckpoint,
   type ReviewGitSectionKind,
@@ -168,7 +170,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
   const diffText = section?.diff;
   const files = section?.files;
   const truncated = section?.truncated;
-  const parsed = useMemo(
+  const sectionDiff = useMemo(
     () =>
       applyReviewDiffMetadata(buildReviewParsedDiff(diffText, sectionKey, m), {
         ...(files === undefined ? {} : { files }),
@@ -176,6 +178,39 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       }),
     [diffText, files, truncated, sectionKey, m],
   );
+  const [repositorySelection, setRepositorySelection] = useState<{
+    readonly sectionId: string;
+    readonly key: string;
+  } | null>(null);
+  const repositoryGroups = section?.repositoryGroups;
+  const selectedRepository =
+    repositorySelection !== null && repositorySelection.sectionId === section?.id
+      ? (repositoryGroups?.find((group) => group.key === repositorySelection.key) ?? null)
+      : null;
+  const repositoryFolder = selectedRepository?.relativePath ?? null;
+  const repositoryFolders = repositoryGroups?.map((group) => group.relativePath).join("\0") ?? "";
+  const [hideTests, setHideTests] = useState(false);
+  const repositoryDiff = useMemo(
+    () =>
+      repositoryFolder === null
+        ? sectionDiff
+        : filterReviewParsedDiffToFolder(
+            sectionDiff,
+            repositoryFolder,
+            repositoryFolders.split("\0"),
+          ),
+    [sectionDiff, repositoryFolder, repositoryFolders],
+  );
+  const parsed = useMemo(
+    () => withoutTestFiles(repositoryDiff, hideTests),
+    [repositoryDiff, hideTests],
+  );
+  const allFilesHidden =
+    parsed.kind === "files" &&
+    parsed.files.length === 0 &&
+    repositoryDiff.kind === "files" &&
+    repositoryDiff.files.length > 0;
+  const contentKey = `${sectionKey}:${selectedRepository?.key ?? ""}`;
   const pending = useAtomValue(pendingReviewCommentsAtom(threadRef));
   const comments = useMemo(
     () =>
@@ -284,26 +319,28 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           : null;
   const empty =
     data.rows.length === 0
-      ? error
-        ? {
-            icon: "exclamationmark.triangle",
-            title: m(msg("Couldn't load changes")),
-            detail: error,
-          }
-        : section === null && cwd === null
-          ? { icon: "ellipsis", title: m(msg("Loading the thread's folder")), detail: "" }
-          : loading || (section === null && access.isPending)
-            ? { icon: "ellipsis", title: m(msg("Loading changes")), detail: "" }
-            : section === null
-              ? { icon: "checkmark.circle", title: m(msg("No changes")), detail: "" }
-              : {
-                  icon: "checkmark.circle",
-                  title:
-                    section.kind === "working-tree"
-                      ? m(msg("No uncommitted changes"))
-                      : m(msg("No changes")),
-                  detail: section.subtitle ?? "",
-                }
+      ? allFilesHidden
+        ? null
+        : error
+          ? {
+              icon: "exclamationmark.triangle",
+              title: m(msg("Couldn't load changes")),
+              detail: error,
+            }
+          : section === null && cwd === null
+            ? { icon: "ellipsis", title: m(msg("Loading the thread's folder")), detail: "" }
+            : loading || (section === null && access.isPending)
+              ? { icon: "ellipsis", title: m(msg("Loading changes")), detail: "" }
+              : section === null
+                ? { icon: "checkmark.circle", title: m(msg("No changes")), detail: "" }
+                : {
+                    icon: "checkmark.circle",
+                    title:
+                      section.kind === "working-tree"
+                        ? m(msg("No uncommitted changes"))
+                        : m(msg("No changes")),
+                    detail: section.subtitle ?? "",
+                  }
       : null;
 
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
@@ -334,7 +371,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       scrollToChangedFile(file.id);
     });
   };
-  const filesRevision = `${sectionKey}:${data.files.length}:${viewed.size}:${selectedFileId ?? ""}`;
+  const filesRevision = `${contentKey}:${data.files.length}:${viewed.size}:${selectedFileId ?? ""}`;
   const inspectorConfig: SplitInspectorConfig | null =
     !canUseInspector || data.files.length === 0
       ? null
@@ -370,6 +407,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
   const commentCount = pending.length;
   const subtitle = [
     section?.subtitle,
+    selectedRepository?.name,
     commentCount > 0
       ? m(
           msg`${plural({ count: commentCount }, { one: part`${{ count: commentCount }} comment`, other: part`${{ count: commentCount }} comments` })}`,
@@ -418,6 +456,29 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
               on: option.id === selectedId,
             })),
             {
+              id: "hide-tests",
+              title: m(msg("Hide test files")),
+              group: m(msg("Files")),
+              on: hideTests,
+            },
+            ...(repositoryGroups === undefined
+              ? []
+              : [
+                  {
+                    id: "repository:all",
+                    title: m(msg("All repositories")),
+                    group: m(msg("Repository")),
+                    on: selectedRepository === null,
+                  },
+                  ...repositoryGroups.map((group) => ({
+                    id: `repository:${group.key}`,
+                    title: group.name,
+                    ...(group.relativePath ? { subtitle: group.relativePath } : {}),
+                    group: m(msg("Repository")),
+                    on: group.key === selectedRepository?.key,
+                  })),
+                ]),
+            {
               id: "word-wrap",
               title: m(msg("Word wrap")),
               group: m(msg({ context: "menu section, display options" })`View`),
@@ -426,6 +487,15 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           ],
           onSelect: (id) => {
             if (id === "word-wrap") return setWordWrap((wrap) => !wrap);
+            if (id === "hide-tests") return setHideTests((hide) => !hide);
+            if (id.startsWith("repository:")) {
+              clearSelection();
+              const key = id.slice("repository:".length);
+              setRepositorySelection(
+                id === "repository:all" || section === null ? null : { sectionId: section.id, key },
+              );
+              return;
+            }
             if (baseSections.some((option) => option.id === id)) {
               clearSelection();
               setStoredSectionId(id);
@@ -433,12 +503,38 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           },
         }}
       />
-      {empty ? (
+      {section?.unlistedRepositories ? (
+        <View
+          layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 10 }}
+          style={{ background: theme.screen }}
+        >
+          <Text fontSize={13} color={theme.secondary} numberOfLines={0}>
+            {m(
+              msg`This turn's changes in ${{ repositories: section.unlistedRepositories.join(", ") }} cannot be listed.`,
+            )}
+          </Text>
+        </View>
+      ) : null}
+      {allFilesHidden ? (
+        <View layout={{ flex: 1, alignItems: "center", gap: 16 }}>
+          <ListMessage
+            icon="line.3.horizontal.decrease.circle"
+            title={m(msg("Only test files changed"))}
+            detail={m(msg("Test files are hidden from this review."))}
+          />
+          <Button
+            label={m(msg("Show test files"))}
+            tone="primary"
+            compact
+            onPress={() => setHideTests(false)}
+          />
+        </View>
+      ) : empty ? (
         <ListMessage {...empty} />
       ) : (
         <ReviewDiffView
           data={data}
-          contentResetKey={sectionKey}
+          contentResetKey={contentKey}
           collapsedFileIds={[...collapsed]}
           viewedFileIds={[...viewed]}
           selectedRowIds={selectedRowIds}

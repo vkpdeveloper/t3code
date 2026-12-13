@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type BotHiddenRuns,
+  botHiddenRuns,
+  botHiddenRunsFrom,
   type BotPetEvent,
   botPetEvents,
   botSessionStatus,
@@ -7,6 +10,7 @@ import {
   botWorkingSinceMs,
 } from "@t3tools/client-runtime/bots";
 import { createBotPetMoments } from "@t3tools/client-runtime/state/botPetMoments";
+import { createStableBotEntries, withBotLive } from "@t3tools/client-runtime/state/bots";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type {
@@ -31,10 +35,9 @@ export interface EnvironmentBot {
   readonly bot: Bot;
 }
 
-const EMPTY_BOTS: ReadonlyArray<EnvironmentBot> = [];
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
 
-let previousBots: ReadonlyArray<EnvironmentBot> = EMPTY_BOTS;
+const stableEntries = createStableBotEntries();
 /** Bots from every connected environment whose Labs → Bots is on, oldest first. */
 export const environmentBotsAtom = Atom.make((get) => {
   const next: Array<EnvironmentBot> = [];
@@ -44,21 +47,13 @@ export const environmentBotsAtom = Atom.make((get) => {
     const listed = Option.getOrUndefined(
       AsyncResult.value(get(serverEnvironment.botsLive({ environmentId, input: {} }))),
     );
-    for (const bot of listed?.bots ?? []) next.push({ environmentId, bot });
+    const now = Option.getOrUndefined(
+      AsyncResult.value(get(serverEnvironment.botLive({ environmentId, input: {} }))),
+    );
+    for (const bot of listed?.bots ?? []) next.push({ environmentId, bot: withBotLive(bot, now) });
   }
   next.sort((left, right) => left.bot.createdAt.localeCompare(right.bot.createdAt));
-  if (
-    next.length === previousBots.length &&
-    next.every(
-      (entry, index) =>
-        entry.bot === previousBots[index]?.bot &&
-        entry.environmentId === previousBots[index]?.environmentId,
-    )
-  ) {
-    return previousBots;
-  }
-  previousBots = next.length === 0 ? EMPTY_BOTS : next;
-  return previousBots;
+  return stableEntries(next);
 }).pipe(Atom.withLabel("web-environment-bots"));
 
 let previousKeys: ReadonlySet<string> = EMPTY_KEYS;
@@ -79,15 +74,44 @@ export function useEnvironmentBots(): ReadonlyArray<EnvironmentBot> {
   return useAtomValue(environmentBotsAtom);
 }
 
+// One atom per thread, so a row re-renders only when the bot that owns its thread changes.
+const botForThreadAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const ref = parseThreadKey(key);
+    return (
+      get(environmentBotsAtom).find(
+        (entry) => entry.environmentId === ref.environmentId && entry.bot.threadId === ref.threadId,
+      ) ?? null
+    );
+  }).pipe(Atom.withLabel(`web-bot-for-thread:${key}`)),
+);
+
 export function useBotForThread(ref: ScopedThreadRef | null): EnvironmentBot | null {
-  const bots = useEnvironmentBots();
-  if (ref === null) return null;
-  return (
-    bots.find(
-      (entry) => entry.environmentId === ref.environmentId && entry.bot.threadId === ref.threadId,
-    ) ?? null
-  );
+  return useAtomValue(ref === null ? NO_BOT_ATOM : botForThreadAtom(threadKey(ref)));
 }
+
+const NO_HIDDEN_RUNS: BotHiddenRuns = { whole: new Set(), prompts: new Set() };
+// The same sets until the server sends a change, so the chat's rows are not derived again.
+const botHiddenRunsAtom = Atom.family((key: string) => {
+  const { environmentId, threadId } = parseThreadKey(key);
+  return Atom.make((get) => {
+    const result = get(serverEnvironment.botHiddenRuns({ environmentId, input: { threadId } }));
+    if (AsyncResult.isSuccess(result)) return botHiddenRunsFrom(result.value);
+    // Until the server answers, or from a server older than the stream, its recent runs say.
+    const entry = get(botForThreadAtom(key));
+    return entry === null ? NO_HIDDEN_RUNS : botHiddenRuns(entry.bot);
+  }).pipe(Atom.withLabel(`web-bot-hidden-runs:${key}`));
+});
+const NO_HIDDEN_RUNS_ATOM = Atom.make<BotHiddenRuns | null>(null).pipe(
+  Atom.withLabel("web-no-bot-hidden-runs"),
+);
+
+/** What a bot's chat leaves out; null ref, outside a bot's chat, reads null. */
+export function useBotHiddenRuns(ref: ScopedThreadRef | null): BotHiddenRuns | null {
+  return useAtomValue(ref === null ? NO_HIDDEN_RUNS_ATOM : botHiddenRunsAtom(threadKey(ref)));
+}
+
+const NO_BOT_ATOM = Atom.make<EnvironmentBot | null>(null).pipe(Atom.withLabel("web-no-bot"));
 
 const clearedThreadSuccessorAtom = Atom.family((key: string) =>
   Atom.make((get): ScopedThreadRef | null => {
@@ -176,7 +200,6 @@ const botSessionOwnerAtom = Atom.family((key: string) =>
 export function useBotSessionOwner(ref: ScopedThreadRef | null): EnvironmentBot | null {
   return useAtomValue(ref === null ? NO_BOT_ATOM : botSessionOwnerAtom(threadKey(ref)));
 }
-const NO_BOT_ATOM = Atom.make<EnvironmentBot | null>(null).pipe(Atom.withLabel("web-no-bot"));
 
 // True while a session the bot started waits on an approval or a question from the user.
 const botSessionsNeedYouAtom = Atom.family((key: string) =>

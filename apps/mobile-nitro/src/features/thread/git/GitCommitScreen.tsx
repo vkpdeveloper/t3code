@@ -1,3 +1,4 @@
+import { gitRepositoryTargetFromRoute } from "@t3tools/client-runtime/state/thread-git-target";
 import { useAtomValue } from "@effect/atom-react";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -44,7 +45,8 @@ export function GitCommitScreen() {
     environmentId: params.environmentId,
     threadId: params.threadId,
   }));
-  const git = useThreadGit(threadRef);
+  const repository = gitRepositoryTargetFromRoute(params);
+  const git = useThreadGit(threadRef, repository);
   const { status: slimStatus, target } = git;
   const fullStatusAtom =
     target === null
@@ -190,7 +192,9 @@ export function GitCommitScreen() {
       <NavigationBar
         title={{
           text: m(msg("Commit changes")),
-          subtitle: status?.refName ?? m(msg("(detached HEAD)")),
+          subtitle: [repository?.name, status?.refName ?? m(msg("(detached HEAD)"))]
+            .filter(Boolean)
+            .join(" · "),
         }}
       />
       <ScrollPage gap={20} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>

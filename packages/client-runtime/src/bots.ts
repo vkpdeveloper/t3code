@@ -12,6 +12,7 @@ import {
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type BotActivityEntry,
   type BotArtifactEntry,
+  type BotHiddenRunsResult,
   type BotMorningBrief,
   type BotPetBaseState,
   type BotPetCare,
@@ -109,7 +110,7 @@ export function resolveBotPetState(input: {
   return "idle";
 }
 
-/** What a bot's chat leaves out, from its recent unattended runs. */
+/** What a bot's chat leaves out. */
 export interface BotHiddenRuns {
   /**
    * Runs that ended quiet. A running one shows its live work like any turn, and goes once it
@@ -120,6 +121,7 @@ export interface BotHiddenRuns {
   readonly prompts: ReadonlySet<RunId>;
 }
 
+/** From the bot's recent runs, for servers older than `bots.subscribeHiddenRuns`. */
 export function botHiddenRuns(bot: Pick<Bot, "recentRuns">): BotHiddenRuns {
   const whole = new Set<RunId>();
   const prompts = new Set<RunId>();
@@ -129,6 +131,11 @@ export function botHiddenRuns(bot: Pick<Bot, "recentRuns">): BotHiddenRuns {
     if (run.trigger === "task") prompts.add(run.runId);
   }
   return { whole, prompts };
+}
+
+/** The hidden runs `bots.subscribeHiddenRuns` sends. */
+export function botHiddenRunsFrom(result: BotHiddenRunsResult): BotHiddenRuns {
+  return { whole: new Set(result.whole), prompts: new Set(result.prompts) };
 }
 
 // Every prompt in a bot's thread that wakes it with nobody there carries one of these ids.

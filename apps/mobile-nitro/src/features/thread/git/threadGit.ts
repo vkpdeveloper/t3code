@@ -1,5 +1,9 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { resolveChangeRequestLinkTarget } from "@t3tools/client-runtime/change-request-links";
+import {
+  gitRepositoryRouteParams,
+  type GitRepositoryTarget,
+} from "@t3tools/client-runtime/state/thread-git-target";
 import { type AtomCommandResult, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   changeRequestTerminologyFor,
@@ -52,13 +56,15 @@ import { hideToast, showAlert, showToast } from "../../../ui/uikit.ts";
 
 type Navigation = StackNavigationProp<DetailRoutes>;
 
-/** The thread's checkout: its worktree, else its project folder. */
+/** The thread's checkout: its worktree, else its project folder, or a tracked `repository`. */
 export interface ThreadGitTarget extends ScopedThreadRef {
   readonly cwd: string;
   readonly workspaceRoot: string;
   readonly worktreePath: string | null;
   readonly branch: string | null;
   readonly projectId: string;
+  /** Set for a tracked repository: the thread owns the work, but never takes its branch. */
+  readonly repository?: GitRepositoryTarget;
 }
 
 const connectedAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -77,14 +83,18 @@ const statusRevalidation = createVcsStatusRevalidationAtomFamily({
   connected: connectedAtom,
 });
 
-/** apps/mobile's selected-thread git state: the checkout, its live status and running action. */
-export function useThreadGit(threadRef: ScopedThreadRef) {
+/**
+ * apps/mobile's selected-thread git state: the checkout, its live status and running action. With
+ * `repository`, a tracked repository's instead of the thread's own folder.
+ */
+export function useThreadGit(threadRef: ScopedThreadRef, repository?: GitRepositoryTarget) {
   const m = useMessages();
   const shell = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
   const detailWorktreePath = useAtomValue(environmentThreadDetails.worktreePathAtom(threadRef));
   const project = useAtomValue(projectAtomOrNone(threadRef.environmentId, shell?.projectId));
-  const worktreePath = detailWorktreePath ?? shell?.worktreePath ?? null;
-  const workspaceRoot = project?.workspaceRoot || null;
+  const threadWorktreePath = detailWorktreePath ?? shell?.worktreePath ?? null;
+  const worktreePath = repository === undefined ? threadWorktreePath : null;
+  const workspaceRoot = repository?.cwd ?? (project?.workspaceRoot || null);
   const cwd = worktreePath ?? workspaceRoot;
   const target: ThreadGitTarget | null =
     cwd === null || workspaceRoot === null || shell === null
@@ -94,8 +104,9 @@ export function useThreadGit(threadRef: ScopedThreadRef) {
           cwd,
           workspaceRoot,
           worktreePath,
-          branch: shell.branch,
+          branch: repository === undefined ? shell.branch : null,
           projectId: shell.projectId,
+          ...(repository === undefined ? {} : { repository }),
         };
   const statusAtom =
     cwd === null
@@ -121,12 +132,15 @@ export function useThreadGit(threadRef: ScopedThreadRef) {
   return {
     target,
     shell,
+    project,
+    threadWorktreePath,
     status,
     statusError,
     refreshStatusQuery,
     operationLabel: vcsActionLabelText(actionState, m),
     canWrite,
-    canChangeBranch: canWrite && canOperate,
+    // Only the thread's own folder has a branch the thread records, which takes operating it.
+    canChangeBranch: canWrite && (repository !== undefined || canOperate),
   };
 }
 
@@ -198,6 +212,7 @@ async function mutate<T>(
   if (
     !readEnvironmentScope(target.environmentId, AuthSourceControlWriteScope) ||
     (options?.changesThreadBranch === true &&
+      target.repository === undefined &&
       !readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope))
   ) {
     return null;
@@ -218,27 +233,29 @@ async function mutate<T>(
   return result.value;
 }
 
-/** Git already changed; the thread records its new branch, and the status refreshes regardless. */
+/** Git already changed; the thread records its new branch (not a repository's), and the status refreshes. */
 async function syncThreadBranch(
   target: ThreadGitTarget,
   cwd: string,
   next: { readonly branch: string | null; readonly worktreePath: string | null },
 ): Promise<AtomCommandResult<void, unknown>> {
-  const update = readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
-    ? await runAtomCommand(
-        appAtomRegistry,
-        threadEnvironment.updateMetadata,
-        {
-          environmentId: target.environmentId,
-          input: {
-            threadId: target.threadId,
-            branch: next.branch,
-            worktreePath: next.worktreePath,
+  const update =
+    target.repository === undefined &&
+    readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
+      ? await runAtomCommand(
+          appAtomRegistry,
+          threadEnvironment.updateMetadata,
+          {
+            environmentId: target.environmentId,
+            input: {
+              threadId: target.threadId,
+              branch: next.branch,
+              worktreePath: next.worktreePath,
+            },
           },
-        },
-        { reportFailure: false },
-      )
-    : null;
+          { reportFailure: false },
+        )
+      : null;
   await refreshStatus(target, { quiet: true, cwd });
   return update !== null && AsyncResult.isFailure(update)
     ? AsyncResult.failure(update.cause)
@@ -294,10 +311,12 @@ export function createThreadBranch(target: ThreadGitTarget, branch: string) {
   );
 }
 
-export function createThreadWorktree(
+export async function createThreadWorktree(
   target: ThreadGitTarget,
   input: { readonly baseBranch: string; readonly newBranch: string },
 ) {
+  // A worktree moves the thread, which a repository beside it never does.
+  if (target.repository !== undefined) return null;
   return mutate(
     target,
     "create_worktree",
@@ -521,6 +540,7 @@ export async function runThreadGitActionWithPrompt(
     navigation.push("GitConfirm", {
       environmentId: git.target.environmentId,
       threadId: git.target.threadId,
+      ...gitRepositoryRouteParams(git.target.repository),
       confirmAction: action,
     });
     return;

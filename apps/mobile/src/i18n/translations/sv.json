@@ -387,6 +387,73 @@
   "f4482215b2e1d77f": "Begäran väntar inte längre",
   "e6ba1e177afbaf94": "Den har gått ut eller besvarats någon annanstans.",
   "52820fec157bb739": "Begäran väntar fortfarande. Försök igen.",
+  "83a931e05f64c696": ["Länka flera datorer till ", ["environment"], "…"],
+  "613383a88d730855": "Länka flera miljöer",
+  "42cf08870f863dd3": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
+  "45e0fd69c84703af": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
+  "faa4991dbeedcf44": "Kontrollerar vilka datorer som redan är länkade…",
+  "9a39c49efb0558f8": [
+    "Det gick inte att kontrollera vilka datorer som redan är länkade, så ingen kan väljas: ",
+    ["error"]
+  ],
+  "ca4c9a2f87404e30": "Datorer",
+  "39b198b273068df8": "Länkar…",
+  "84612fadbee54841": "Länkad",
+  "7a06c344a44a1337": "Avmarkera allt",
+  "9dd213c5175c8eca": "Markera allt",
+  "522b0a03d2b2eae6": "Vad agenter här får göra där",
+  "dbc792cc6573e39b": [
+    [
+      "linked",
+      "plural",
+      {
+        "one": ["Länkade ", 0, " dator."],
+        "other": ["Länkade ", 0, " datorer."]
+      }
+    ]
+  ],
+  "63f700e941af192e": [
+    "Länkade ",
+    ["linked"],
+    " av ",
+    ["total"],
+    ". De som misslyckades är fortfarande markerade så att du kan försöka igen."
+  ],
+  "d0b7b6ce548dcd16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Länka ", 0, " dator"],
+        "other": ["Länka ", 0, " datorer"]
+      }
+    ]
+  ],
+  "0a85b907cb9dc873": "Klar",
+  "78258a630e2c20fe": ["Länkad från ", ["environment"]],
+  "795a90347cecb382": "Har gått ut. Länka den igen med en ny parkopplingskod.",
+  "5b60debdda719afc": "Svarar inte just nu.",
+  "03620c7b7897054d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Går ut om ", ["count"], " dag"],
+        "other": ["Går ut om ", ["count"], " dagar"]
+      }
+    ]
+  ],
+  "b76bd86598f18228": "Nåbar",
+  "b745d481a18e6108": "Av",
+  "c0c0088eed04bdaa": "Behåll versionshanteringsbegäranden i den här miljön.",
+  "66767f7dc1521327": "Läs PR",
+  "ee277fa06d5b661e": "Dela PR-data med andra aktiverade miljöer.",
+  "37db37a785bc7fb1": "Läs och agera",
+  "50b9cb99643f1b8c": "Åtgärder kan använda bredare behörigheter för versionshantering än den ursprungliga miljön.",
+  "db1e3734340dd332": "Kunde inte spara behörigheten för routning av pull requests",
+  "f7b7925a1f069786": "Försök igen innan du lämnar den här skärmen.",
+  "0598695e3535662b": "Routning av pull requests",
+  "126e9cbfa92cec84": "Välj miljöer du litar på för att dela PR-data och använda varandras åtkomst till versionshantering. Aktivera båda miljöerna. Gäller bara den här klienten.",
   "97ed055d2ecca1c8": [["browser"], " på ", ["os"]],
   "a9e030bdffdd83ec": "En ny enhet",
   "c67b083a9ea9c9d8": "Godkänna den här enheten?",
@@ -400,6 +467,9 @@
     ["code"],
     ". Godkänn den bara om koden stämmer."
   ],
+  "98ea6718b81be04d": ["Behörigheterna har ändrats för ", ["environment"]],
+  "84e3d9146dd3e79f": "Den här anslutningen använder fortfarande de gamla behörigheterna, så vissa åtgärder kanske inte längre är tillgängliga. Parkoppla igen med en ny länk med de behörigheter du behöver.",
+  "c3aeaa45820bf6e8": "Uppfattat",
   "e7a37653f2b87ef6": "Kunde inte stänga av enheten",
   "dcf0f00c5d2ac4a2": "Enheter",
   "18457433acb0b0d5": ["Försök igen med ", ["host"]],
@@ -663,7 +733,6 @@
   "ea787f86d6102a07": "Aktiva",
   "0cf13c0cce4c25bc": "Snoozade",
   "f8d9f7cd7fdae259": "Klara",
-  "0a85b907cb9dc873": "Klar",
   "e708e26a76b0d6d4": "Dra för att ändra ordning, fästa eller markera som klar. Ändringarna sparas när du släpper.",
   "d01cbbcbbb3545c6": "Flytta upp",
   "020d18c320e5dd3f": "Flytta ned",
@@ -758,7 +827,6 @@
     ]
   ],
   "6f083128b9828423": "Avmarkera alla",
-  "9dd213c5175c8eca": "Markera allt",
   "80573729671bc914": "Avbryt markering",
   "3bcac46e6636e88c": [
     [
@@ -1216,7 +1284,6 @@
   "93d59b8f1587be26": "Det här projektet spårar inga repon",
   "327bba2f0381e93b": "Välj vilka repon den här tråden arbetar i.",
   "d8a076d180a42eeb": "Varje repo får en egen worktree på trådens gren.",
-  "7a06c344a44a1337": "Avmarkera allt",
   "92be104537cb5f65": "Startar tråden…",
   "7787148f1b8bc2dd": "Vänta tills kloningen av projektet är klar.",
   "ff8f9123d05a95f9": "Läser fortfarande in projektets grenar.",
@@ -2314,6 +2381,7 @@
     ]
   ],
   "ccf0fba658268586": "Skriv en kommentar...",
+  "360ead52d7163dcc": "Lägg till bild",
   "e0148ba13fb4142d": "Kommentera",
   "dc729a93802e996c": "Den här anslutningen kan inte läsa lokala diffar.",
   "7a7ce201c35ad042": "Läser in trådens mapp",
@@ -2323,6 +2391,12 @@
   "1a81ba3d88b688b6": "Välj intervallets slut",
   "73e8b461a9d43596": "Expandera",
   "59d42c3ba8e138fb": "Diff",
+  "89a13c7190850571": "Alla repon",
+  "5278f972c1aa05e9": "Repo",
+  "5844cda0cb6f93a2": ["Den här omgångens ändringar i ", ["repositories"], " kan inte listas."],
+  "3c85d83c78b8d9d5": "Endast testfiler har ändrats",
+  "f23504b38c62f3f3": "Testfiler är dolda i den här granskningen.",
+  "311f529785cd0043": "Visa testfiler",
   "eaddaf7b04ab7acf": "Diffen är för stor för att visas i sin helhet.",
   "1adacc19d5be9bbf": "Formatet stöds inte. Diffens innehåll är inte tillgängligt.",
   "e2962d5b4c2f4d5d": "Filen bytte namn utan ändringar.",
@@ -3772,7 +3846,6 @@
     ["machine"],
     " än. När tråden flyttas länkas de först, med en kod som den här enheten skapar där. Välj vad agenter här får göra där."
   ],
-  "522b0a03d2b2eae6": "Vad agenter här får göra där",
   "0f07629ec19e8b16": "Det finns inget tillgängligt projekt på den här maskinen.",
   "08b6c2cfe79acd94": "Flyttar…",
   "ecda9fcf706022e0": "Lägg till projekt och flytta",
@@ -3812,7 +3885,6 @@
     ": Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här."
   ],
   "90b84919bd5cb1a2": "En agent här får aldrig mer där än sitt eget läge här heller. Trådar den startar där kan inte ändra den miljöns egna trådar, projekt eller inställningar.",
-  "39b198b273068df8": "Länkar…",
   "27c5912abdd81aef": "Använd den här länken",
   "b99a1372e730f8ce": "Länka",
   "f5416717675d12c3": "Länkad",
@@ -4521,6 +4593,26 @@
   "63a7449d504a9ef5": "Köra åtgärden på standardgrenen?",
   "8194c737edcbe310": "Välj hur du vill fortsätta.",
   "35c210355b70166d": "Funktionsgren och fortsätt",
+  "615c79bda1e1db07": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repo-worktree"],
+        "other": [["count"], " repo-worktrees"]
+      }
+    ]
+  ],
+  "ce2c6aa6b8e857c1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repo"],
+        "other": [["count"], " repon"]
+      }
+    ]
+  ],
   "6a502a32df5c6bd4": [
     [
       "count",
@@ -4596,10 +4688,42 @@
       }
     ]
   ],
+  "7fc716a043339639": "Granska omgångsdiffar",
   "4669773d3fc591ca": "Granska ändringar, ej committade redigeringar och omgångsdiffar",
   "0951cf56cf62050c": "Byt gren, skapa gren eller flytta till en worktree",
   "bdb94d9f79978c6b": "Visa grenar och worktrees",
+  "a8820c942835b549": "Ta bort från den här tråden",
+  "91a95f78cd6ddb01": "Repot spåras fortfarande av projektet",
   "cd3933c4d1740135": "Worktree",
+  "9971ae2cae1008af": "Kontrollerar status",
+  "7972b771c0723991": "Inte ett Git-repo",
+  "807d91669205d59a": [["branch"], " · Ren"],
+  "208c7decf40ae86b": [
+    ["branch"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil"],
+        "other": [["count"], " filer"]
+      }
+    ],
+    " · +",
+    ["insertions"],
+    " −",
+    ["deletions"]
+  ],
+  "ed7bbaea3eff4e10": "Inga andra repon",
+  "dc702d4d869058ac": ["Det gick inte att lägga till ", ["name"]],
+  "391e76391af3a049": "Lägg till ett spårat repo i den här tråden",
+  "303cd42c8d9bc7e3": "Lägg till en worktree av ett spårat repo",
+  "649cf2b56d20bc6c": "Repon visas här när den här tråden ändrar dem.",
+  "712008dc3d24f18f": "Den här tråden har inga repo-worktrees än.",
+  "c40dd083ef2241c1": "Visa färre",
+  "97979066245a093e": ["Visa ", ["count"], " till"],
+  "969c326dfa29e816": "Andra repon…",
+  "81b1680c7d256484": ["Lägger till en worktree av ", ["name"], "…"],
   "37266f9174b14d46": "Visa",
   "0fa16fcdb2476ac4": "Uppdaterar versionshanteringsstatus",
   "b743103d5dc5c071": "Kunde inte uppdatera",
@@ -4635,7 +4759,6 @@
       }
     ]
   ],
-  "9971ae2cae1008af": "Kontrollerar status",
   "040125bbae5057f0": "Inte ett repo",
   "fbbe7bcdb2d3a858": [
     [
@@ -8380,17 +8503,6 @@
   "1fd83569bffef27c": "Avsluta snooze",
   "ffb70d35dc17a8fa": "Välj repon",
   "3b547051bce84063": "Inga repon",
-  "89a13c7190850571": "Alla repon",
-  "ce2c6aa6b8e857c1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repo"],
-        "other": [["count"], " repon"]
-      }
-    ]
-  ],
   "a413c99814db28ad": "Godkännande av push-hooks",
   "a27e1df3756e7612": "Köra det här repositoryts push-hooks?",
   "cd0fd292769f4198": "Hook-fil",
@@ -11812,58 +11924,9 @@
   "5883004554464d02": "Stäng miljöer",
   "3f48a92617b7e6ce": "Fästa",
   "f505b62311ba6476": "Andra miljöer",
-  "83a931e05f64c696": ["Länka flera datorer till ", ["environment"], "…"],
-  "613383a88d730855": "Länka flera miljöer",
-  "9a39c49efb0558f8": [
-    "Det gick inte att kontrollera vilka datorer som redan är länkade, så ingen kan väljas: ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Datorer",
-  "84612fadbee54841": "Länkad",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": ["Länkade ", 0, " dator."],
-        "other": ["Länkade ", 0, " datorer."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    "Länkade ",
-    ["linked"],
-    " av ",
-    ["total"],
-    ". De som misslyckades är fortfarande markerade så att du kan försöka igen."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Länka ", 0, " dator"],
-        "other": ["Länka ", 0, " datorer"]
-      }
-    ]
-  ],
   "b550d04490078bda": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar på varje dator du väljer. Varje länk visas under Auktoriserade klienter i den datorns Delning och åtkomst, där den kan återkallas.",
   "c2553b323479499a": "Den här appen känner inte till några andra datorer. Lägg först till dem under Miljöer.",
   "03860d65c4052ab5": "Kontrollerar vilka datorer som redan är länkade…",
-  "78258a630e2c20fe": ["Länkad från ", ["environment"]],
-  "795a90347cecb382": "Har gått ut. Länka den igen med en ny parkopplingskod.",
-  "5b60debdda719afc": "Svarar inte just nu.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Går ut om ", ["count"], " dag"],
-        "other": ["Går ut om ", ["count"], " dagar"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Nåbar",
   "4c6b2d924da2c94d": "Inga miljöer anslutna än.",
   "28494052dfb4647a": [
     "Tryck på ",
@@ -11874,20 +11937,7 @@
     },
     " för att lägga till en."
   ],
-  "b745d481a18e6108": "Av",
-  "c0c0088eed04bdaa": "Behåll versionshanteringsbegäranden i den här miljön.",
-  "66767f7dc1521327": "Läs PR",
-  "ee277fa06d5b661e": "Dela PR-data med andra aktiverade miljöer.",
-  "37db37a785bc7fb1": "Läs och agera",
-  "50b9cb99643f1b8c": "Åtgärder kan använda bredare behörigheter för versionshantering än den ursprungliga miljön.",
-  "0598695e3535662b": "Routning av pull requests",
   "e91d7f236678f00d": ["Routning av pull requests för ", ["environment"]],
-  "db1e3734340dd332": "Kunde inte spara behörigheten för routning av pull requests",
-  "f7b7925a1f069786": "Försök igen innan du lämnar den här skärmen.",
-  "126e9cbfa92cec84": "Välj miljöer du litar på för att dela PR-data och använda varandras åtkomst till versionshantering. Aktivera båda miljöerna. Gäller bara den här klienten.",
-  "98ea6718b81be04d": ["Behörigheterna har ändrats för ", ["environment"]],
-  "84e3d9146dd3e79f": "Den här anslutningen använder fortfarande de gamla behörigheterna, så vissa åtgärder kanske inte längre är tillgängliga. Parkoppla igen med en ny länk med de behörigheter du behöver.",
-  "c3aeaa45820bf6e8": "Uppfattat",
   "31951cb0a84889e1": "Hem",
   "a24a6ab86b80bbe6": "Maximera enheten",
   "fbe5b2ed4be9d1cc": "Dölj enhetskontroller",
@@ -12266,9 +12316,6 @@
   "6f0b0faf488b3b8f": "Visade filer är dolda i den här granskningen.",
   "a66e08aae1c0df14": "Visa visade filer",
   "e2806f0e024165ee": "Inga filer utöver testfiler har lästs in än",
-  "3c85d83c78b8d9d5": "Endast testfiler har ändrats",
-  "f23504b38c62f3f3": "Testfiler är dolda i den här granskningen.",
-  "311f529785cd0043": "Visa testfiler",
   "f2e86edcf3904f34": "Försök läsa in filerna igen",
   "00326f5c7cd888bf": [
     "Namnbytt från ",
@@ -12580,7 +12627,6 @@
   "912fdb97fe4427d7": "Avbryt talgenereringen",
   "875071cd22e01c61": "Kunde inte klistra in bilden",
   "3b7c21201052446a": "Lägg till kommentar",
-  "360ead52d7163dcc": "Lägg till bild",
   "c7d81854deaeea8d": "Ingen markering",
   "d0f53e556b50a470": "Välj en diff-rad eller ett intervall först.",
   "98ba6c0ffc74249f": "Kommentar",
@@ -12590,7 +12636,6 @@
   "2801b4df3a4d8ab8": "Välj diff",
   "7a5d1c9379d91c1d": "Senaste omgången",
   "7e1351b99dc87a64": "Omgång",
-  "5278f972c1aa05e9": "Repo",
   "2d6b4e67d9dec4b0": "Inga granskningsdiffar",
   "7d35634b7d263808": "Tråden har inga färdiga omgångsdiffar och worktree-diffen är tom.",
   "3431477a42a1792e": "Diffen är tom.",
@@ -14273,17 +14318,6 @@
     }
   ],
   "3cfe94b56a7f1e0a": "Inga ändrade filer att committa.",
-  "615c79bda1e1db07": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repo-worktree"],
-        "other": [["count"], " repo-worktrees"]
-      }
-    ]
-  ],
-  "7fc716a043339639": "Granska omgångsdiffar",
   "c8bdf26aca4d8003": [
     [
       "term",
@@ -14295,35 +14329,6 @@
       }
     ]
   ],
-  "a8820c942835b549": "Ta bort från den här tråden",
-  "91a95f78cd6ddb01": "Repot spåras fortfarande av projektet",
-  "7972b771c0723991": "Inte ett Git-repo",
-  "807d91669205d59a": [["branch"], " · Ren"],
-  "208c7decf40ae86b": [
-    ["branch"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fil"],
-        "other": [["count"], " filer"]
-      }
-    ],
-    " · +",
-    ["insertions"],
-    " −",
-    ["deletions"]
-  ],
-  "dc702d4d869058ac": ["Det gick inte att lägga till ", ["name"]],
-  "649cf2b56d20bc6c": "Repon visas här när den här tråden ändrar dem.",
-  "712008dc3d24f18f": "Den här tråden har inga repo-worktrees än.",
-  "c40dd083ef2241c1": "Visa färre",
-  "97979066245a093e": ["Visa ", ["count"], " till"],
-  "969c326dfa29e816": "Andra repon…",
-  "81b1680c7d256484": ["Lägger till en worktree av ", ["name"], "…"],
-  "391e76391af3a049": "Lägg till ett spårat repo i den här tråden",
-  "303cd42c8d9bc7e3": "Lägg till en worktree av ett spårat repo",
   "562eeedc0de805fe": "Inga andra repon",
   "e290137d462c8040": "Flygande bäckasiner söka hwila på mjuka tuvor.",
   "db6e935f737ae3c0": "Meddelanden, etiketter och rubriker skalas med den här storleken.",

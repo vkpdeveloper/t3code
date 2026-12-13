@@ -3,6 +3,7 @@ import {
   type Bot,
   BotId,
   type BotListResult,
+  type BotLiveResult,
   BotPetId,
   EnvironmentId,
   ProjectId,
@@ -74,6 +75,7 @@ function setup(cached: BotListResult | null) {
   // The wire form of a bot list is plain JSON.
   if (cached !== null) records.set(`${environmentId}:bots:list`, JSON.stringify(cached));
   const live = Atom.make<AsyncResult.AsyncResult<BotListResult>>(AsyncResult.initial());
+  const liveState = Atom.make<AsyncResult.AsyncResult<BotLiveResult>>(AsyncResult.initial());
   const atoms = createEnvironmentBotAtoms(
     Atom.runtime(Layer.succeed(EnvironmentQueryStore, store)),
     {
@@ -81,10 +83,12 @@ function setup(cached: BotListResult | null) {
       botsEnabledAtom: () => Atom.make(true),
       botsLive: () => live,
       botReactions: () => Atom.make(AsyncResult.success([])),
+      botLive: () => liveState,
+      botHiddenRuns: () => Atom.make(AsyncResult.initial()),
     },
   );
   const registry = AtomRegistry.make();
-  return { atoms, live, registry, records };
+  return { atoms, live, liveState, registry, records };
 }
 
 describe("bots across environments", () => {
@@ -103,6 +107,48 @@ describe("bots across environments", () => {
     expect(after.map((entry) => entry.bot.name)).toEqual(["Scout", "Pip"]);
     // An unchanged bot keeps its entry, so only views of the bot that changed re-render.
     expect(after[0]).toBe(before);
+    release();
+  });
+
+  it("lays a session's live step over its bot alone, and saves nothing for it", () => {
+    const scout = {
+      ...bot("a", "Scout"),
+      sessions: [
+        {
+          threadId: ThreadId.make("session-1"),
+          projectId: ProjectId.make("bots"),
+          title: "Fix the build",
+          startedAt: "2026-12-09T10:00:00.000Z",
+          watching: true,
+          startedByBot: true,
+          goal: null,
+          followUpsToday: 0,
+        },
+      ],
+    };
+    const { atoms, live, liveState, registry, records } = setup(null);
+    const release = registry.mount(atoms.environmentBotsAtom);
+    registry.set(live, AsyncResult.success({ bots: [scout, bot("bb", "Pip")] }));
+    const [scoutBefore, pipBefore] = registry.get(atoms.environmentBotsAtom);
+    const saved = records.get(`${environmentId}:bots:list`);
+    records.clear();
+
+    registry.set(
+      liveState,
+      AsyncResult.success({
+        bots: [],
+        sessions: [{ threadId: ThreadId.make("session-1"), activity: "building" }],
+      }),
+    );
+    const [scoutAfter, pipAfter] = registry.get(atoms.environmentBotsAtom);
+    expect(scoutAfter!.bot.sessions?.[0]?.activity).toBe("building");
+    expect(scoutAfter).not.toBe(scoutBefore);
+    expect(pipAfter).toBe(pipBefore);
+    // A reconnect resends the same list, which is already saved.
+    registry.set(live, AsyncResult.success({ bots: [{ ...scout }, bot("bb", "Pip")] }));
+    registry.get(atoms.environmentBotsAtom);
+    expect(saved).toContain("Scout");
+    expect(records.size).toBe(0);
     release();
   });
 

@@ -19,7 +19,7 @@ import { useEnvironmentQuery } from "../../../state/query";
 import {
   gitRepositoryTargetFromRoute,
   type GitRepositoryRouteParams,
-} from "../../../state/thread-git-target";
+} from "@t3tools/client-runtime/state/thread-git-target";
 import { vcsEnvironment } from "../../../state/vcs";
 import { useReturnToThread } from "../thread-inspector-navigation";
 import { SheetActionButton } from "./gitSheetComponents";

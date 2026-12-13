@@ -2208,6 +2208,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:reactions",
       tag: WS_METHODS.botsSubscribeReactions,
     }),
+    botLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:live-state",
+      tag: WS_METHODS.botsSubscribeLive,
+    }),
+    botHiddenRuns: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:bots:hidden-runs",
+      tag: WS_METHODS.botsSubscribeHiddenRuns,
+    }),
     botMessageReactions: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:bots:message-reactions",
       tag: WS_METHODS.botsSubscribeMessageReactions,
