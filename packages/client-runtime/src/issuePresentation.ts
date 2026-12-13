@@ -1,4 +1,4 @@
-import type { IssueDetail, IssueEvent } from "@t3tools/contracts";
+import type { IssueComment, IssueDetail, IssueEvent } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -73,4 +73,25 @@ export function issueWriteAccess(detail: IssueDetail, canWrite: boolean, resolve
       ? detail.states.filter((state) => state.name !== detail.state.name)
       : [],
   };
+}
+
+/** A reply sits under its parent, oldest first; one whose parent is on a page not yet loaded stands alone. */
+export function threadIssueComments(comments: ReadonlyArray<IssueComment>) {
+  const loadedIds = new Set(comments.map((comment) => comment.id));
+  const repliesByParent = new Map<string, IssueComment[]>();
+  const topLevel: IssueComment[] = [];
+  for (const comment of comments) {
+    if (comment.parentId === undefined || !loadedIds.has(comment.parentId)) {
+      topLevel.push(comment);
+      continue;
+    }
+    repliesByParent.set(comment.parentId, [
+      ...(repliesByParent.get(comment.parentId) ?? []),
+      comment,
+    ]);
+  }
+  for (const replies of repliesByParent.values()) {
+    replies.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+  }
+  return { loadedIds, topLevel, repliesByParent };
 }

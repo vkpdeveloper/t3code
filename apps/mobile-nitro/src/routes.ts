@@ -269,7 +269,15 @@ export type DetailRoutes = AddProjectRoutes & {
     readonly issueKey: string;
     readonly title: string;
   };
-  IssueEdit: Omit<DetailRoutes["Issue"], "title"> & { readonly field: "title" | "body" };
+  IssueEdit: Omit<DetailRoutes["Issue"], "title"> &
+    (
+      | { readonly field: "title" | "body" }
+      | {
+          readonly field: "comment";
+          /** Carried along because a comment loaded page by page is not in the cached detail. */
+          readonly comment: { readonly id: string; readonly body: string };
+        }
+    );
   IssueLabels: Omit<DetailRoutes["Issue"], "title">;
   IssueAssignees: Omit<DetailRoutes["Issue"], "title">;
   /** Searches the listed scopes' labels or people for the issue list's filter. */

@@ -1,6 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
+import {
+  issueEventSentence,
+  threadIssueComments,
+} from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
@@ -635,23 +638,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
   const [olderCommentsError, setOlderCommentsError] = useState<string | null>(null);
   const [composerHeight, setComposerHeight] = useState(0);
 
-  // A reply sits under its parent; one whose parent is on a page not yet loaded stands alone.
-  const loadedIds = new Set(comments.map((comment) => comment.id));
-  const repliesByParent = new Map<string, IssueComment[]>();
-  const topLevel: IssueComment[] = [];
-  for (const comment of comments) {
-    if (comment.parentId === undefined || !loadedIds.has(comment.parentId)) {
-      topLevel.push(comment);
-      continue;
-    }
-    repliesByParent.set(comment.parentId, [
-      ...(repliesByParent.get(comment.parentId) ?? []),
-      comment,
-    ]);
-  }
-  for (const replies of repliesByParent.values()) {
-    replies.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
-  }
+  const { loadedIds, topLevel, repliesByParent } = threadIssueComments(comments);
   const replyTarget = replyTo !== null && loadedIds.has(replyTo.id) ? replyTo : null;
   const canComment = access?.comment === true;
   const startReply = (comment: IssueComment) => {
