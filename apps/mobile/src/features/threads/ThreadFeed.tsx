@@ -463,7 +463,7 @@ const linkedThreadEnvironmentIds = (markdown: string, environmentId: Environment
     : [];
 
 const WIDE_MARKDOWN_BLOCK_OPTIONS = {
-  // iOS blockquotes and selectable text measure separately; definite bubble width matches UIKit's drawing width.
+  // iOS lays out blockquotes and the text beside them separately; definite bubble width matches UIKit's drawing width.
   includeBlockquotes: Platform.OS === "ios",
   includeOrderedLists: Platform.OS === "android",
 } as const;
@@ -1532,6 +1532,8 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly readAloudId?: string | undefined;
   /** The reply is finished, so a selection in it can be read from. */
   readonly readAloudReadable?: boolean;
+  /** False in a bot chat bubble, whose long-press menu selects instead. */
+  readonly selectable?: boolean;
 }) {
   const gt = useGT();
   const liveMarkdown = useLiveThreadLinkLabels(
@@ -1606,6 +1608,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         renderImage={props.renderImage}
         skills={props.skills}
         models={models}
+        selectable={props.selectable}
         readAloud={
           props.readAloudId
             ? {
@@ -1654,6 +1657,7 @@ function AssistantMarkdownBlocks(props: {
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   readonly models: ReturnType<typeof useModelMentions>;
+  readonly selectable?: boolean | undefined;
   readonly readAloud?:
     | { readonly id: string; readonly markdown: string; readonly readable: boolean }
     | undefined;
@@ -1709,6 +1713,7 @@ function AssistantMarkdownBlocks(props: {
         skills: props.skills,
         models: props.models,
         textStyle: props.markdownStyles.nativeTextStyle,
+        selectable: props.selectable,
         onCiteText: props.onCiteText
           ? (text: string) =>
               props.onCiteText?.(text, `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`)
@@ -2451,6 +2456,7 @@ function renderFeedEntry(
             onUseArtifactTemplate={props.onUseArtifactTemplate}
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
+            selectable={false}
           />
         </MarkdownImageAvailableWidthContext>
       </BotReplyBubble>
@@ -2847,6 +2853,7 @@ function renderFeedEntry(
                   linkHandlers={props.markdownLinkHandlers}
                   renderImage={props.renderMarkdownImage}
                   onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+                  selectable={props.botChat === undefined}
                 />
               </CollapsibleUserMessageBody>
             </MarkdownImageAvailableWidthContext>
@@ -3136,14 +3143,13 @@ function renderFeedEntry(
               <AssistantMarkdownContent
                 markdown={renderedText}
                 environmentId={props.environmentId}
-                citationSource={{ threadId: props.threadId, messageId: message.id }}
-                onCiteAssistantText={props.onCiteAssistantText}
                 markdownStyles={styles}
                 linkHandlers={props.markdownLinkHandlers}
                 reply={message.projectedItem}
                 onUseArtifactTemplate={props.onUseArtifactTemplate}
                 renderImage={props.renderMarkdownImage}
                 skills={props.skills}
+                selectable={false}
               />
             </MarkdownImageAvailableWidthContext>
           ) : null}
@@ -3277,6 +3283,8 @@ type UserMessageContentProps = {
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly renderImage: MarkdownImageRenderer;
   readonly onCancelPendingWorkRowCopy: () => void;
+  /** False in a bot chat bubble, whose long-press menu selects instead. */
+  readonly selectable?: boolean;
 };
 
 function FileQuotePreview({ record }: { readonly record: ReviewCommentContextRecord }) {
@@ -3489,6 +3497,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
       <SelectableMarkdownText
         markdown={text}
         userMessage
+        selectable={props.selectable}
         contextClipboardFragment={contextClipboardFragment}
         skills={props.skills}
         models={models}
@@ -3523,6 +3532,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             key={segment.id}
             markdown={text}
             userMessage
+            selectable={props.selectable}
             contextClipboardFragment={contextClipboardFragment}
             skills={props.skills}
             models={models}
