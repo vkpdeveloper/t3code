@@ -3,6 +3,8 @@ import { CheckIcon, ChevronRightIcon, SearchIcon } from "~/lib/icons";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
+import { shortcutLabelKeys } from "~/keybindings";
+import { Kbd } from "./kbd";
 import { buttonVariants } from "./button";
 import { renderClosingPositioner } from "./closing-positioner";
 import { Input, type InputProps } from "./input";
@@ -321,16 +323,23 @@ function MenuSeparator({ className, ...props }: MenuPrimitive.Separator.Props) {
   );
 }
 
-function MenuShortcut({ className, ...props }: React.ComponentProps<"kbd">) {
+/** A string child is a shortcut label and renders as key caps; anything else renders as given. */
+function MenuShortcut({ className, children, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
       className={cn(
-        "ms-auto font-medium font-sans text-secondary-label text-xs tracking-widest",
+        "ms-auto inline-flex items-center gap-1 font-medium font-sans text-secondary-label text-xs",
         className,
       )}
       data-slot="menu-shortcut"
       {...props}
-    />
+    >
+      {typeof children === "string"
+        ? shortcutLabelKeys(children).map((key, index, keys) => (
+            <Kbd key={index === keys.length - 1 ? "key" : key}>{key}</Kbd>
+          ))
+        : children}
+    </kbd>
   );
 }
 

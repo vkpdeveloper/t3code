@@ -86,7 +86,7 @@ it("picks an option with Alt+1 from the answer box while keeping bare digits typ
   await expect.element(optionButton.getByText(/^1$/)).toBeVisible();
 
   screen.getByLabelText("Answer").element().focus();
-  await expect.element(optionButton.getByText(/^(?:⌥|Alt\+)1$/)).toBeVisible();
+  await expect.element(optionButton.getByText(/^(?:⌥|Alt)$/)).toBeVisible();
 
   await userEvent.keyboard("{Alt>}1{/Alt}");
   expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);

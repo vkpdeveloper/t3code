@@ -5,6 +5,7 @@ import { shortcutLabelForCommand } from "../../keybindings";
 import { commandForProjectScript } from "../../projectScripts";
 import { ScriptIcon } from "../projectScriptEditor";
 import { Button } from "../ui/button";
+import { ShortcutKeys } from "../ui/kbd";
 import { SettingsRow } from "./settingsLayout";
 
 export function ProjectActionsList({
@@ -55,9 +56,7 @@ export function ProjectActionsList({
         description={<code className="block max-w-full truncate font-mono">{script.command}</code>}
         control={
           <>
-            {shortcutLabel ? (
-              <span className="text-xs text-muted-foreground">{shortcutLabel}</span>
-            ) : null}
+            {shortcutLabel ? <ShortcutKeys label={shortcutLabel} /> : null}
             <span className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
               <Button
                 size="icon-xs"

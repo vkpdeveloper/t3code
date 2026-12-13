@@ -28,7 +28,7 @@ function Picker() {
   const column = (id: PlaceColumnId, label: string, labels: readonly string[], chosen: string) => ({
     id,
     label,
-    shortcutKeys: null,
+    shortcutLabel: null,
     content: (
       <PlaceRows
         rows={rows(labels, chosen)}

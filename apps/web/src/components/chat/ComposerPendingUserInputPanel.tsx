@@ -17,7 +17,7 @@ import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { Kbd } from "../ui/kbd";
+import { ShortcutKeys } from "../ui/kbd";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { isInSideChatPane } from "~/lib/sideChatPane";
@@ -343,7 +343,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     </div>
                     {index < 9 ? (
                       <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
-                        <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                        <ShortcutKeys label={`${shortcutBadgePrefix}${index + 1}`} />
                       </span>
                     ) : null}
                   </>

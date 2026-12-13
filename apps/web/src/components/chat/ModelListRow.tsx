@@ -6,7 +6,7 @@ import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
-import { Kbd } from "../ui/kbd";
+import { ShortcutKeys } from "../ui/kbd";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -131,7 +131,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
           label={props.isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
           align="center"
         />
-        {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
+        {props.jumpLabel ? <ShortcutKeys label={props.jumpLabel} /> : null}
       </div>
     </ComboboxItem>
   );

@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
-import { shortcutKeysForCommand, shortcutLabelForCommand } from "../../keybindings";
+import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
   useCanNavigateHistory,
@@ -64,7 +64,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
       : null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const paletteShortcutKeys = shortcutKeysForCommand(keybindings, "commandPalette.toggle");
+  const paletteShortcutLabel = shortcutLabelForCommand(keybindings, "commandPalette.toggle");
 
   return (
     <div
@@ -99,7 +99,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           </div>
         ) : null}
       </div>
-      {paletteShortcutKeys && backdropVariant === null ? (
+      {paletteShortcutLabel && backdropVariant === null ? (
         <SharedTooltipTrigger
           render={
             <button
@@ -112,7 +112,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           label={gt`Search and commands`}
           side="bottom"
         >
-          <ShortcutKeys keys={paletteShortcutKeys} />
+          <ShortcutKeys label={paletteShortcutLabel} />
         </SharedTooltipTrigger>
       ) : null}
     </div>

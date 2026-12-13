@@ -42,7 +42,8 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { cn, isMacPlatform } from "../../lib/utils";
+import { cn } from "../../lib/utils";
+import { formatShortcutLabel } from "../../keybindings";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -50,7 +51,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { Kbd } from "../ui/kbd";
+import { Kbd, ShortcutKeys } from "../ui/kbd";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -1824,13 +1825,16 @@ function InboxPreview({
                       </T>
                     )}
                   </span>
-                  <Kbd>
-                    {needsReason || reasonFocused
-                      ? isMacPlatform(navigator.platform)
-                        ? "⌘ Enter"
-                        : "Ctrl Enter"
-                      : "Enter"}
-                  </Kbd>
+                  <ShortcutKeys
+                    label={formatShortcutLabel({
+                      key: "enter",
+                      modKey: needsReason || reasonFocused,
+                      metaKey: false,
+                      ctrlKey: false,
+                      shiftKey: false,
+                      altKey: false,
+                    })}
+                  />
                   <Button size="xs" variant="ghost" onClick={() => onArm(null)}>
                     <T>Cancel</T>
                     <Kbd>Esc</Kbd>

@@ -388,12 +388,29 @@ export function shortcutLabelForCommand(
   return shortcut ? formatShortcutLabel(shortcut, platform) : null;
 }
 
-export function shortcutKeysForCommand(
-  keybindings: ResolvedKeybindingsConfig,
-  command: KeybindingCommand,
-): readonly string[] | null {
-  const shortcut = findEffectiveShortcutForCommand(keybindings, command);
-  return shortcut ? formatShortcutKeyParts(shortcut) : null;
+const MAC_MODIFIER_SYMBOLS = new Set(["\u2303", "\u2325", "\u21e7", "\u2318"]);
+
+/**
+ * The keys of a `formatShortcutLabel` label, so it renders one key cap per key: "⇧⌘X" and
+ * "Ctrl+Shift+X" split on modifiers, and a space separates keys in hand-written chords ("⌘ Enter").
+ */
+export function shortcutLabelKeys(label: string): string[] {
+  return label
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+    .flatMap((token) => {
+      if (!MAC_MODIFIER_SYMBOLS.has(token.charAt(0)) && token.length > 1 && token.includes("+")) {
+        return token.split(/\+(?=.)/);
+      }
+      const keys: string[] = [];
+      let rest = token;
+      while (rest.length > 1 && MAC_MODIFIER_SYMBOLS.has(rest.charAt(0))) {
+        keys.push(rest.charAt(0));
+        rest = rest.slice(1);
+      }
+      return [...keys, rest];
+    });
 }
 
 export function threadJumpCommandForIndex(index: number): ThreadJumpKeybindingCommand | null {

@@ -141,7 +141,7 @@ import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
-import { Kbd } from "../ui/kbd";
+import { ShortcutKeys } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -211,11 +211,7 @@ function RelativeTimeLabel(props: { timestamp: string | null }) {
 }
 
 export function JumpHintBadge(props: { label: string }) {
-  return (
-    <Kbd aria-hidden data-jump-hint>
-      {props.label}
-    </Kbd>
-  );
+  return <ShortcutKeys aria-hidden data-jump-hint label={props.label} />;
 }
 
 // The hint stacks over the slot's hidden contents, so the slot keeps their width and the row
