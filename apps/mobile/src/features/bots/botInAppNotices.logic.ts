@@ -10,6 +10,7 @@ import {
 import type { Bot, RunId, ThreadId } from "@t3tools/contracts";
 import {
   type BotRunOutcomes,
+  botNotificationThreadIds,
   botRunOutcomes,
   isUnattendedBotRun,
   newBotNotification,
@@ -41,6 +42,8 @@ export interface BotAnnouncement {
   readonly needsYou: boolean;
   /** Where Open leads: its chat, or a session it watches that waits on the user. */
   readonly openThreadId: ThreadId;
+  /** Its chat and any session the news is about; with one of them open, the card stays away. */
+  readonly threadIds: ReadonlyArray<ThreadId>;
 }
 
 /**
@@ -77,6 +80,7 @@ export function observeBotForNotice(
       notice: botWaitingText(request, resolve),
       needsYou: true,
       openThreadId: bot.threadId,
+      threadIds: [bot.threadId],
     });
   }
   const snoozed = shell !== null && effectiveSnoozed(shell, { now: new Date(nowMs).toISOString() });
@@ -89,6 +93,7 @@ export function observeBotForNotice(
         notice: botNotificationText(notification, resolve),
         needsYou,
         openThreadId: needsYou ? notification.threadId : bot.threadId,
+        threadIds: botNotificationThreadIds(bot.threadId, notification),
       });
     }
   }
@@ -102,7 +107,12 @@ export function observeBotForNotice(
     !bot.muted &&
     !snoozed
   ) {
-    return announce({ notice: null, needsYou: false, openThreadId: bot.threadId });
+    return announce({
+      notice: null,
+      needsYou: false,
+      openThreadId: bot.threadId,
+      threadIds: [bot.threadId],
+    });
   }
   return { memory, announcement: null };
 }

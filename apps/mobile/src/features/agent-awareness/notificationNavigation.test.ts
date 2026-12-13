@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { consumeAndroidLaunchIntent } from "../../native/androidLaunchIntent";
+import { foregroundNotificationBehavior } from "./foregroundNotificationBehavior";
 import { installAgentNotificationNavigation } from "./notificationNavigation";
 import { consumeLastAgentNotificationResponse } from "./notificationResponseConsumer";
 
@@ -45,6 +46,26 @@ function responseWithData(data: Record<string, unknown>, identifier = "notificat
 afterEach(() => {
   readyQueue.length = 0;
   vi.restoreAllMocks();
+});
+
+describe("foregroundNotificationBehavior", () => {
+  it("keeps a bot's alert about a watched session quiet while the bot's chat is open", () => {
+    const { notification } = responseWithData({
+      environmentId: "env",
+      threadId: "bot-chat",
+      deepLink: "/threads/env/session",
+    }) as unknown as NotificationResponse;
+    const shows = (onScreen: string | null) =>
+      foregroundNotificationBehavior(notification, onScreen, new Set()).shouldShowBanner;
+    expect(shows("/threads/env/bot-chat")).toBe(false);
+    expect(shows("/threads/env/session")).toBe(false);
+    expect(shows("/threads/env/other")).toBe(true);
+    // The bot's own card covers it anywhere else in the app.
+    expect(
+      foregroundNotificationBehavior(notification, null, new Set(["/threads/env/bot-chat"]))
+        .shouldShowBanner,
+    ).toBe(false);
+  });
 });
 
 describe("extractAgentNotificationDeepLink", () => {

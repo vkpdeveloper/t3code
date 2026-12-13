@@ -55,7 +55,11 @@ describe("observeBotForNotice", () => {
         { bot: bot(), shell: finished },
         { bot: bot(), shell: finished },
       ]),
-    ).toEqual([null, { notice: null, needsYou: false, openThreadId: BOT_THREAD }, null]);
+    ).toEqual([
+      null,
+      { notice: null, needsYou: false, openThreadId: BOT_THREAD, threadIds: [BOT_THREAD] },
+      null,
+    ]);
   });
 
   it("stays quiet for what was already there when the bot or its chat first loads", () => {
@@ -68,6 +72,24 @@ describe("observeBotForNotice", () => {
       ]),
     ).toEqual([null, null, expect.objectContaining({ needsYou: true })]);
     expect(observe([{ bot: bot(), shell: shell({ hasPendingApprovals: true }) }])).toEqual([null]);
+  });
+
+  it("is about the session its news names as well as its own chat", () => {
+    const session = ThreadId.make("session");
+    const goalMet = {
+      runId: RunId.make("r1"),
+      outcome: "replied",
+      at: "2026-12-12T11:59:30.000Z",
+      notice: { _tag: "goal_met", threadId: session, title: "Fix login" },
+    } as const;
+    const [, announcement] = observe([
+      { bot: bot([{ ...goalMet, outcome: "running" }]), shell: shell() },
+      { bot: bot([goalMet]), shell: shell() },
+    ]);
+    expect(announcement).toMatchObject({
+      openThreadId: BOT_THREAD,
+      threadIds: [BOT_THREAD, session],
+    });
   });
 
   it("keeps a muted bot's reply quiet, but not a request in its chat", () => {

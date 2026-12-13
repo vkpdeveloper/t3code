@@ -122,6 +122,7 @@ describe("shared agent activity policy", () => {
     expect(data.activity_path).toBe("/threads/env/thread");
     expect(data.alert_id).toBe("a".repeat(64));
     expect(data.activity_line_4).toContain("Working\t");
+    expect(data.activity_path_4).toBe("/threads/env/thread");
     for (const value of Object.values(data))
       expect(new TextDecoder().decode(new TextEncoder().encode(value))).toBe(value);
   });
