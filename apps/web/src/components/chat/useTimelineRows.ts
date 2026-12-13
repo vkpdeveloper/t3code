@@ -14,7 +14,8 @@ import {
 } from "./MessagesTimeline.logic";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import type { BotSessionStart } from "../../state/bots";
-import { deriveBotChatRows } from "./botChatRows";
+import { cachedBotChatRow, deriveBotChatRows } from "./botChatRows";
+import type { TimelineEntry } from "../../session-logic";
 
 const EMPTY_TIMELINE_RUNS: ReadonlyArray<HandoffTimelineRun> = [];
 
@@ -82,20 +83,36 @@ function createRowsProjector() {
 
 type BotChatRowsInput = Parameters<typeof deriveBotChatRows>[0];
 
-/** A bot chat's rows, derived again only when its entries, working state or activity change. */
+/**
+ * A bot chat's rows, derived again only when the entries it shows, its working state or activity
+ * change. Its run's work steps change the entries but none of the rows, so they cost no rows.
+ */
 function createBotChatRowsProjector() {
-  let previous: { input: BotChatRowsInput; rows: MessagesTimelineRow[] } | null = null;
+  let previous: {
+    input: BotChatRowsInput;
+    shown: ReadonlyArray<TimelineEntry>;
+    rows: MessagesTimelineRow[];
+  } | null = null;
   return (input: BotChatRowsInput) => {
-    if (
-      previous?.input.timelineEntries === input.timelineEntries &&
+    const sameOptions =
+      previous !== null &&
       previous.input.isWorking === input.isWorking &&
       previous.input.okCards === input.okCards &&
       previous.input.sessions === input.sessions &&
-      sameBotChatActivity(previous.input.activity, input.activity)
+      sameBotChatActivity(previous.input.activity, input.activity);
+    if (sameOptions && previous!.input.timelineEntries === input.timelineEntries) {
+      return previous!.rows;
+    }
+    const shown = input.timelineEntries.filter((entry) => cachedBotChatRow(entry) !== null);
+    if (
+      sameOptions &&
+      shown.length === previous!.shown.length &&
+      shown.every((entry, index) => entry === previous!.shown[index])
     ) {
+      previous = { ...previous!, input };
       return previous.rows;
     }
-    previous = { input, rows: deriveBotChatRows(input) };
+    previous = { input, shown, rows: deriveBotChatRows(input) };
     return previous.rows;
   };
 }

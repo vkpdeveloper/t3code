@@ -92,6 +92,19 @@ function botChatRow(entry: TimelineEntry): MessagesTimelineRow | null {
   }
 }
 
+// Entries keep their object while unchanged, so their row is derived once.
+const chatRowByEntry = new WeakMap<TimelineEntry, MessagesTimelineRow | null>();
+
+/** The row a bot's chat shows for an entry, the same object for an entry it saw before. */
+export function cachedBotChatRow(entry: TimelineEntry): MessagesTimelineRow | null {
+  let row = chatRowByEntry.get(entry);
+  if (row === undefined) {
+    row = botChatRow(entry);
+    chatRowByEntry.set(entry, row);
+  }
+  return row;
+}
+
 const authorOf = (row: MessagesTimelineRow) =>
   row.kind === "message" ? row.message.role : row.kind === "bot-time" ? null : "assistant";
 
@@ -159,7 +172,7 @@ export function deriveBotChatRows(input: {
     });
   };
   for (const entry of input.timelineEntries) {
-    const row = botChatRow(entry);
+    const row = cachedBotChatRow(entry);
     if (row === null) continue;
     pushCardsUntil(entry.createdAt);
     push(row, entry.createdAt);

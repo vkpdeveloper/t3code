@@ -509,7 +509,10 @@ import {
   BotClearChatInput,
   BotDeleteResult,
   BotError,
+  BotHiddenRunsInput,
+  BotHiddenRunsResult,
   BotListResult,
+  BotLiveResult,
   BotMemoryAddInput,
   BotMemoryDeleteInput,
   BotMemoryListInput,
@@ -768,6 +771,8 @@ export const WS_METHODS = {
 
   botsSubscribe: "bots.subscribe",
   botsSubscribeReactions: "bots.subscribeReactions",
+  botsSubscribeLive: "bots.subscribeLive",
+  botsSubscribeHiddenRuns: "bots.subscribeHiddenRuns",
   botsCreate: "bots.create",
   botsUpdate: "bots.update",
   botsSetPaused: "bots.setPaused",
@@ -2790,6 +2795,18 @@ const WsBotsSubscribeReactionsRpc = Rpc.make(WS_METHODS.botsSubscribeReactions, 
   error: EnvironmentAuthorizationError,
   stream: true,
 });
+const WsBotsSubscribeLiveRpc = Rpc.make(WS_METHODS.botsSubscribeLive, {
+  payload: BotSubscribeInput,
+  success: BotLiveResult,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+const WsBotsSubscribeHiddenRunsRpc = Rpc.make(WS_METHODS.botsSubscribeHiddenRuns, {
+  payload: BotHiddenRunsInput,
+  success: BotHiddenRunsResult,
+  error: botError,
+  stream: true,
+});
 const WsBotsCreateRpc = Rpc.make(WS_METHODS.botsCreate, {
   payload: BotCreateInput,
   success: BotMutationResult,
@@ -3077,6 +3094,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsDeleteDefinitionRpc,
   WsBotsSubscribeRpc,
   WsBotsSubscribeReactionsRpc,
+  WsBotsSubscribeLiveRpc,
+  WsBotsSubscribeHiddenRunsRpc,
   WsBotsCreateRpc,
   WsBotsUpdateRpc,
   WsBotsSetPausedRpc,

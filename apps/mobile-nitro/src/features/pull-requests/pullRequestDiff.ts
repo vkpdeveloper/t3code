@@ -149,6 +149,10 @@ function keepFiles(parsed: ReviewParsedDiff, keep: (path: string) => boolean): R
   };
 }
 
+export function withoutTestFiles(parsed: ReviewParsedDiff, hide: boolean): ReviewParsedDiff {
+  return hide ? keepFiles(parsed, (path) => !isTestChangedFile(path)) : parsed;
+}
+
 /**
  * apps/mobile keeps these two choices in its preferences; here they hold for the session, shared
  * by the overview, the file list and the diff.

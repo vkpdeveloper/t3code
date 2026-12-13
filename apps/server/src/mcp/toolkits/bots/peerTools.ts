@@ -4,6 +4,7 @@ import {
   BotName,
   BotPetId,
   OrchestratorMcpFailure,
+  PositiveInt,
   RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -65,6 +66,8 @@ export const BotPeerMessageTool = Tool.make("bot_peer_message", {
     to: TrimmedNonEmptyString,
     text: TrimmedNonEmptyString,
     files: Schema.optional(Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8))),
+    /** How many bot requests deep it goes, for the limits here; 1 when left out. */
+    depth: Schema.optional(PositiveInt),
   }),
   success: Schema.Struct({ requestId: TrimmedNonEmptyString, deliveredTo: Schema.String }),
 })
@@ -127,8 +130,13 @@ export const BotPeerTagTool = Tool.make("bot_peer_tag", {
 
 export const BotPeerWakeTool = Tool.make("bot_peer_wake", {
   ...peer,
-  description: "Tell a bot here that a thread it watches in a linked environment changed.",
-  parameters: Schema.Struct({ to: TrimmedNonEmptyString, text: TrimmedNonEmptyString }),
+  description:
+    "Tell a bot here that a thread it watches in a linked environment changed. A repeated `id` is dropped, so a retry wakes it once.",
+  parameters: Schema.Struct({
+    id: Schema.optional(TrimmedNonEmptyString),
+    to: TrimmedNonEmptyString,
+    text: TrimmedNonEmptyString,
+  }),
   success: Schema.Struct({ woke: Schema.Literal(true) }),
 })
   .annotate(Tool.Destructive, false)

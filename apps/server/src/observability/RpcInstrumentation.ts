@@ -135,6 +135,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.workflowsDeleteDefinition]: "workflows",
   [WS_METHODS.botsSubscribe]: "bots",
   [WS_METHODS.botsSubscribeReactions]: "bots",
+  [WS_METHODS.botsSubscribeLive]: "bots",
+  [WS_METHODS.botsSubscribeHiddenRuns]: "bots",
   [WS_METHODS.botsCreate]: "bots",
   [WS_METHODS.botsUpdate]: "bots",
   [WS_METHODS.botsSetPaused]: "bots",

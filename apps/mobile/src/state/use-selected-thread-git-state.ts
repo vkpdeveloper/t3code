@@ -8,7 +8,7 @@ import { useBranches } from "./queries";
 import { useEnvironmentQuery } from "./query";
 import { sourceControlEnvironment } from "./sourceControl";
 import { useVcsActionState } from "./use-vcs-action-state";
-import type { GitRepositoryTarget } from "./thread-git-target";
+import type { GitRepositoryTarget } from "@t3tools/client-runtime/state/thread-git-target";
 import { useThreadSelection } from "./use-thread-selection";
 import { useSelectedThreadWorktree } from "./use-selected-thread-worktree";
 

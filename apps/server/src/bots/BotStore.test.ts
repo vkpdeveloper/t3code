@@ -117,6 +117,35 @@ it.layer(layer)("BotStore memory", (it) => {
     }),
   );
 
+  it.effect(
+    "a quiet run, a tag and a task's result stay out of the chat however many runs follow",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* BotStore.BotStore;
+        const bot = yield* insertBot("bot-hidden");
+        const run = (runId: string, trigger: "routine" | "tag" | "task") =>
+          store.startActivity({ botId: bot.id, trigger, runId: RunId.make(runId) });
+        yield* store.finishActivity({
+          activityId: yield* run("run-quiet", "routine"),
+          outcome: "stayed_quiet",
+        });
+        yield* run("run-tag", "tag");
+        yield* run("run-task", "task");
+        // More runs than the activity log keeps.
+        for (let index = 0; index < 520; index += 1) {
+          yield* store.finishActivity({
+            activityId: yield* run(`run-${index}`, "routine"),
+            outcome: "replied",
+          });
+        }
+        expect(yield* store.listHiddenRuns(bot.id)).toEqual({
+          whole: expect.arrayContaining(["run-quiet", "run-tag"]),
+          prompts: ["run-task"],
+        });
+        expect((yield* store.listHiddenRuns(bot.id)).whole).toHaveLength(2);
+      }),
+  );
+
   it.effect("a cleared chat moves the bot to its new thread and keeps the old one to follow", () =>
     Effect.gen(function* () {
       const store = yield* BotStore.BotStore;
@@ -193,7 +222,8 @@ it("memory caps refuse an oversized note and a full memory with a reason", () =>
   );
 });
 
-// The table an earlier build created, before bots could be muted or keep their whole conversation.
+// The tables an earlier build created, before bots could be muted or keep their whole
+// conversation, and before hidden runs had their own table.
 const legacyBotsTable = Layer.effectDiscard(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -212,6 +242,19 @@ const legacyBotsTable = Layer.effectDiscard(
         ${JSON.stringify(modelSelection)}, NULL, NULL, 0,
         '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
       )
+    `;
+    yield* sql`
+      CREATE TABLE bot_activity (
+        activity_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, trigger TEXT NOT NULL,
+        outcome TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, reason TEXT,
+        run_id TEXT, scheduled_task_id TEXT, from_bot_id TEXT
+      )
+    `;
+    yield* sql`
+      INSERT INTO bot_activity (activity_id, bot_id, trigger, outcome, started_at, run_id) VALUES
+        ('a-1', 'bot-old', 'routine', 'stayed_quiet', '2026-12-01T01:00:00.000Z', 'run-quiet'),
+        ('a-2', 'bot-old', 'task', 'replied', '2026-12-01T02:00:00.000Z', 'run-task'),
+        ('a-3', 'bot-old', 'routine', 'replied', '2026-12-01T03:00:00.000Z', 'run-said')
     `;
   }),
 );
@@ -238,6 +281,16 @@ it.layer(
       expect(
         (yield* store.update(botId, { rememberWholeConversation: true })).rememberWholeConversation,
       ).toBe(true);
+    }),
+  );
+
+  it.effect("keeps the runs its chat already left out hidden", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      expect(yield* store.listHiddenRuns(BotId.make("bot-old"))).toEqual({
+        whole: ["run-quiet"],
+        prompts: ["run-task"],
+      });
     }),
   );
 });
@@ -340,6 +393,90 @@ it.layer(layer)("BotStore thread notes", (it) => {
       expect(only?.goal).toBe("tests pass");
       yield* store.removeThreadWatcher(threadId, only?.id ?? "");
       expect((yield* store.listThreadNotes(threadId)).watchers).toEqual([]);
+    }),
+  );
+
+  // Past the 20 sessions listed with a bot, an old thread still woke it, but it could not answer,
+  // save files from or stop watching that thread.
+  it.effect("a watch past the listed sessions is found, ended quietly and brought back", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-many");
+      const projectId = ProjectId.make("project-scratch");
+      const oldest = ThreadId.make("thread-oldest");
+      yield* store.recordSession(bot.id, {
+        threadId: oldest,
+        projectId,
+        title: "Old",
+        watching: true,
+      });
+      for (let index = 0; index < 25; index += 1) {
+        yield* TestClock.adjust("1 second");
+        yield* store.recordSession(bot.id, {
+          threadId: ThreadId.make(`thread-${index}`),
+          projectId,
+          title: `Session ${index}`,
+          watching: false,
+        });
+      }
+      const listed = (yield* store.get(bot.id))?.sessions ?? [];
+      expect(listed.some((session) => session.threadId === oldest)).toBe(false);
+      expect((yield* store.getSession(bot.id, oldest))?.watching).toBe(true);
+
+      expect(yield* store.endWatch(bot.id, oldest, "archived")).toBe(true);
+      expect(yield* store.endWatch(bot.id, oldest, "idle")).toBe(false);
+      expect(yield* store.getSession(bot.id, oldest)).toMatchObject({
+        watching: false,
+        watchEnded: "archived",
+      });
+      expect(yield* store.listEndedWatches()).toMatchObject([
+        { threadId: oldest, reason: "archived" },
+      ]);
+
+      expect(yield* store.reviveWatch(bot.id, oldest)).toBe(true);
+      expect((yield* store.listWatches()).map((watch) => watch.threadId)).toEqual([oldest]);
+      expect(yield* store.listEndedWatches()).toEqual([]);
+
+      // Stopping by hand is not a quiet end, so nothing brings it back.
+      yield* store.endWatch(bot.id, oldest, "settled");
+      const session = yield* store.getSession(bot.id, oldest);
+      if (session === null) throw new Error("expected the session");
+      yield* store.setWatching(bot.id, { ...session, watching: false }, null);
+      expect((yield* store.getSession(bot.id, oldest))?.watchEnded).toBeUndefined();
+      expect(yield* store.reviveWatch(bot.id, oldest)).toBe(false);
+    }),
+  );
+
+  it.effect("a run's end ends a linked watch only with its wake kept, taken there once", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const threadId = ThreadId.make("thread-linked-wake");
+      const environmentId = EnvironmentId.make("environment-vps");
+      yield* store.putThreadWatcher({
+        threadId,
+        environmentId,
+        bot: { name: "Goldie", pet: "dog", machine: "vps" },
+        goal: null,
+        recentWakeKeys: [],
+      });
+      const [watcher] = yield* store.listThreadWatchers(threadId);
+      if (watcher === undefined) return expect.unreachable();
+      const wake = {
+        _tag: "wake",
+        botName: "Goldie",
+        threadId,
+        title: "Fix the build",
+        text: "It finished.",
+      } as const;
+      yield* store.queueLinkedWake({ watcher, wakeKeys: ["run:1"], endsWatch: true, wake });
+      expect(yield* store.listThreadWatchers(threadId)).toEqual([]);
+      const [queued] = yield* store.listLinkedDeliveries(environmentId);
+      expect(queued?.delivery).toEqual(wake);
+
+      // The machine there takes the wake's id once, however often it is retried.
+      expect(yield* store.claimLinkedWake(queued?.id ?? "")).toBe(true);
+      expect(yield* store.claimLinkedWake(queued?.id ?? "")).toBe(false);
+      expect(yield* store.listLinkedDeliveries()).toHaveLength(1);
     }),
   );
 });

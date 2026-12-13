@@ -9,6 +9,9 @@ import { Text, View } from "nitro-ui-renderer";
 import { msg } from "gt-i18n";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { LinkedEnvironmentsSection } from "../connection/LinkedEnvironmentsSection.tsx";
+import { LinkSeveralEnvironmentsAction } from "../connection/LinkSeveralEnvironments.tsx";
+import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings.tsx";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, relayEnvironmentDiscovery } from "../../state/cloud.ts";
 import { environmentPresentations } from "../../state/environments.ts";
@@ -161,6 +164,23 @@ export function EnvironmentsScreen() {
           )
         ) : null}
         <CloudEnvironmentRows key="cloud" connected={cloud} onOpenEnvironment={open} />
+        {presentations
+          .filter((presentation) => presentation.connection.phase === "connected")
+          .map(({ entry: { target } }) => (
+            <Fragment key={`links-${target.environmentId}`}>
+              <LinkedEnvironmentsSection
+                key="linked"
+                environmentId={target.environmentId}
+                environmentLabel={target.label}
+              />
+              <LinkSeveralEnvironmentsAction
+                key="link-several"
+                environmentId={target.environmentId}
+                environmentLabel={target.label}
+              />
+            </Fragment>
+          ))}
+        <PullRequestRoutingSettings key="pull-request-routing" />
       </ScrollPage>
     </View>
   );

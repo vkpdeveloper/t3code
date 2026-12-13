@@ -33,7 +33,7 @@ import {
   setPendingConnectionError,
 } from "./use-remote-environment-registry";
 import { useAtomCommand } from "./use-atom-command";
-import type { GitRepositoryTarget } from "./thread-git-target";
+import type { GitRepositoryTarget } from "@t3tools/client-runtime/state/thread-git-target";
 import {
   noteRepositoryGitAction,
   showGitActionResult,

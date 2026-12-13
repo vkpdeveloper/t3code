@@ -4,6 +4,8 @@
   "fa6d4078ba835d1f": "Issues",
   "3230b4dad06dff84": "Usage",
   "1d27750e85c2b8dc": "Account",
+  "a6e2268bde35356f": "Machines",
+  "1c3cd71fb56f3db8": "Machine",
   "a959d634705a5dc5": "New chat",
   "744985ab3a0d1e4e": "Cancel",
   "e65bbe9fcd576a10": "OK",
@@ -73,6 +75,7 @@
   "b7593803ebac3aeb": "Filter by author",
   "d203713c8ff65b1e": "PRs",
   "307416b42698c471": "Issues",
+  "52f05c5e935d5a6e": "Machines",
   "9549028c19657d3b": "Workflow",
   "f080d6e3b4b5fd44": ["Remove attachments until there are at most ", ["max"], "."],
   "35325225704f953e": "Retry or remove the failed attachment",
@@ -381,6 +384,73 @@
   "f4482215b2e1d77f": "Request no longer waiting",
   "e6ba1e177afbaf94": "It expired or was answered elsewhere.",
   "52820fec157bb739": "The request is still waiting. Try again.",
+  "83a931e05f64c696": ["Link several machines to ", ["environment"], "…"],
+  "613383a88d730855": "Link several environments",
+  "42cf08870f863dd3": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
+  "45e0fd69c84703af": "This app knows no other machines. Add them under Environments first.",
+  "faa4991dbeedcf44": "Checking which machines are already linked…",
+  "9a39c49efb0558f8": [
+    "Could not check which machines are already linked, so none can be picked: ",
+    ["error"]
+  ],
+  "ca4c9a2f87404e30": "Machines",
+  "39b198b273068df8": "Linking…",
+  "84612fadbee54841": "Linked",
+  "7a06c344a44a1337": "Select none",
+  "9dd213c5175c8eca": "Select all",
+  "522b0a03d2b2eae6": "What agents here may do there",
+  "dbc792cc6573e39b": [
+    [
+      "linked",
+      "plural",
+      {
+        "one": ["Linked ", 0, " machine."],
+        "other": ["Linked ", 0, " machines."]
+      }
+    ]
+  ],
+  "63f700e941af192e": [
+    "Linked ",
+    ["linked"],
+    " of ",
+    ["total"],
+    ". The ones that failed stay selected, so you can try them again."
+  ],
+  "d0b7b6ce548dcd16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Link ", 0, " machine"],
+        "other": ["Link ", 0, " machines"]
+      }
+    ]
+  ],
+  "0a85b907cb9dc873": "Done",
+  "78258a630e2c20fe": ["Linked from ", ["environment"]],
+  "795a90347cecb382": "Expired. Link it again with a new pairing code.",
+  "5b60debdda719afc": "Not answering right now.",
+  "03620c7b7897054d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Expires in ", ["count"], " day"],
+        "other": ["Expires in ", ["count"], " days"]
+      }
+    ]
+  ],
+  "b76bd86598f18228": "Reachable",
+  "b745d481a18e6108": "Off",
+  "c0c0088eed04bdaa": "Keep source control requests on this environment.",
+  "66767f7dc1521327": "Read PRs",
+  "ee277fa06d5b661e": "Share PR data with other enabled environments.",
+  "37db37a785bc7fb1": "Read and act",
+  "50b9cb99643f1b8c": "Actions may use broader source control permissions than the original environment.",
+  "db1e3734340dd332": "Could not save pull request routing permission",
+  "f7b7925a1f069786": "Try again before leaving this screen.",
+  "0598695e3535662b": "Pull request routing",
+  "126e9cbfa92cec84": "Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.",
   "97ed055d2ecca1c8": [["browser"], " on ", ["os"]],
   "a9e030bdffdd83ec": "A new device",
   "c67b083a9ea9c9d8": "Approve this device?",
@@ -394,6 +464,9 @@
     ["code"],
     ". Approve it only if that code matches."
   ],
+  "98ea6718b81be04d": ["Permissions have changed for ", ["environment"]],
+  "84e3d9146dd3e79f": "This connection still uses the old permissions, so some actions may no longer be available. Pair again using a new link with the permissions you need.",
+  "c3aeaa45820bf6e8": "Got it",
   "e7a37653f2b87ef6": "Could not shut down device",
   "dcf0f00c5d2ac4a2": "Devices",
   "18457433acb0b0d5": ["Retry ", ["host"]],
@@ -657,7 +730,6 @@
   "ea787f86d6102a07": "Active",
   "0cf13c0cce4c25bc": "Snoozed",
   "f8d9f7cd7fdae259": "Settled",
-  "0a85b907cb9dc873": "Done",
   "e708e26a76b0d6d4": "Drag to reorder, pin, or settle. Changes save when you drop.",
   "d01cbbcbbb3545c6": "Move up",
   "020d18c320e5dd3f": "Move down",
@@ -752,7 +824,6 @@
     ]
   ],
   "6f083128b9828423": "Deselect all",
-  "9dd213c5175c8eca": "Select all",
   "80573729671bc914": "Cancel selection",
   "3bcac46e6636e88c": [
     [
@@ -1123,11 +1194,62 @@
   "12f9d264060c664a": "In messages",
   "97d101d919c70e1e": "Searching messages…",
   "6e8122bde65de7f1": "Search commands, projects, and threads…",
+  "d6b4f0f56a05d486": "Machine not found",
+  "79c8b9a324da9a80": "It may have been removed, or its environment is not connected.",
+  "3a5e07e02808ac19": "Top CPU",
+  "5007229c22d0bdbf": "Top memory",
+  "08d6ab629f2cffa6": ["T3 Code ", ["version"]],
+  "8f5de263a926dc6d": ["Agent ", ["version"]],
+  "f477d9ba1d82bca1": ["Kernel ", ["version"]],
+  "2ae162803828606a": "Status",
+  "0462710704f77d56": "System",
+  "4629f99a86521394": "Uptime",
+  "50f31841255def82": "Via",
+  "1e9d9759f9b22c71": "Latency",
+  "76b9848c94b3f72c": [["milliseconds"], " ms"],
+  "f90ec78659bf0c6a": "Tailscale",
+  "f636a06002e8be68": "Direct",
+  "9e5b9ffb9b2bcbc2": "Relayed",
+  "b0fbcc2b77f3fe55": ["Relayed via ", ["region"]],
+  "721d311884d7a61e": "Updates",
+  "8c3256af7b73b2bb": [["count"], " available"],
+  "43fcfd1dcb02d09d": "Versions",
+  "f40ded1adf2f3f4d": "Load",
+  "a249c54a2e2de3b4": "CPU",
+  "42b4fdba7b68d2d6": [["count"], " cores"],
+  "f8178632497d809c": [["percent"], "% of ", ["count"], " cores"],
+  "74e11fa4858279e7": "Memory",
+  "cdadc8b42abec02c": "Swap",
+  "c1e6a54d9e276a8f": [["size"], " free of ", ["total"]],
+  "10c52f5cc632fdff": "Temperature",
+  "cbc4d101ff58fd25": [["degrees"], " °C, slowing the CPU"],
+  "632be467bf55be64": "Battery",
+  "7ef53019ac6e7fec": [["percent"], "%, charging"],
+  "c7d75b8c71771cfe": "Last hour",
+  "a6fa77f453e4a600": ["Peak ", ["percent"], "%"],
+  "6551928718db3001": ["Cargo build in ", ["name"]],
+  "5bb9ed594e165123": "Cargo registry",
+  "846d65b7edc5677a": "Services",
+  "7648cd8201317d85": "Failed",
+  "976608f077d0449e": "Containers",
+  "60c7507efe7b9156": "Dev servers",
+  "643ce90b70e3e880": "Worktrees",
+  "1e0d1bfa04528cf4": ["Changed ", ["time"]],
+  "7cb91642672e85c2": [["unique"], " of ", ["total"]],
+  "e4e7c77a17ee9503": "Caches",
+  "9f9b3a28eac1a343": "Connect an environment to see your machines.",
+  "4a597557f4e2eb2c": ["CPU ", ["percent"], "%"],
+  "f5e79b4ac5f28b27": ["RAM ", ["percent"], "%"],
   "a480b18658a30b68": "Open link",
   "f0f10661820bdfea": "Copied",
   "1d6d1bc6b624d711": "Copy as Markdown",
   "83d282f3430621a8": "Copy Image URL",
   "63be85f17b77b3ff": "Copy Image URLs",
+  "38686ba99bc82e59": "ChatGPT sharing is on",
+  "7aa72bb35c3ece19": "Eligible usage uses your ChatGPT plan. Credit settings and limits are managed in ChatGPT.",
+  "bb5a5ea74c0d66a4": "Fast and Ultrafast are unavailable with this ChatGPT connection. Use an existing Codex CLI login for speed options your account supports.",
+  "0c11797ff8bb672b": "Using ChatGPT plan",
+  "809a44f7d19a7a67": "Manage usage",
   "b88b311fbef74019": "Supervised",
   "1d90e83ff6260ec8": "Auto-accept edits",
   "bad8d825cfbc6c4c": "Auto",
@@ -1188,7 +1310,6 @@
   "93d59b8f1587be26": "This project tracks no repositories",
   "327bba2f0381e93b": "Choose the repositories this thread works on.",
   "d8a076d180a42eeb": "Each gets its own worktree on the thread's branch.",
-  "7a06c344a44a1337": "Select none",
   "92be104537cb5f65": "Starting the thread…",
   "7787148f1b8bc2dd": "Wait for the project clone to finish.",
   "ff8f9123d05a95f9": "Still reading the project's branches.",
@@ -1491,7 +1612,6 @@
     " status, ",
     ["status"]
   ],
-  "2ae162803828606a": "Status",
   "3fe3ed10f2e15d49": [
     "Open a new ",
     [
@@ -2351,6 +2471,7 @@
     ]
   ],
   "ccf0fba658268586": "Leave a comment...",
+  "360ead52d7163dcc": "Add image",
   "e0148ba13fb4142d": "Comment",
   "dc729a93802e996c": "This connection cannot read local diffs.",
   "7a7ce201c35ad042": "Loading the thread's folder",
@@ -2360,6 +2481,12 @@
   "1a81ba3d88b688b6": "Select range end",
   "73e8b461a9d43596": "Expand",
   "59d42c3ba8e138fb": "Diff",
+  "89a13c7190850571": "All repositories",
+  "5278f972c1aa05e9": "Repository",
+  "5844cda0cb6f93a2": ["This turn's changes in ", ["repositories"], " cannot be listed."],
+  "3c85d83c78b8d9d5": "Only test files changed",
+  "f23504b38c62f3f3": "Test files are hidden from this review.",
+  "311f529785cd0043": "Show test files",
   "eaddaf7b04ab7acf": "This diff is too large to show in full.",
   "1adacc19d5be9bbf": "Unsupported format. Diff contents are not available.",
   "e2962d5b4c2f4d5d": "This file was renamed without modifications.",
@@ -2788,7 +2915,6 @@
   "e36ec1053d6d6d48": "Steer",
   "4f45df35356752d3": "Your message reaches the agent right away, changing what it is working on.",
   "c6b68b5251170cac": "While the agent is running",
-  "d0d51de28c6c1199": "Long-press on send, which uses the other option once, is not available yet.",
   "5963543c7c6a2c47": "Feedback",
   "b5db608b982cf547": "Streaming haptics",
   "83b0225b2d79b155": "Vibrate while replies stream in.",
@@ -2988,7 +3114,6 @@
   "a468edf0dfec5d4a": "Runs only when every filter matches. Other requests are logged as filtered. Separate “is one of” values with commas; a value can't contain a comma.",
   "ad3fe30b154b130f": "Threads",
   "d539069ef50b4453": "Source control & issues",
-  "643ce90b70e3e880": "Worktrees",
   "bc8eac5a8919c85d": "Maintenance",
   "e6535d88f90039cc": "Inherit",
   "750644884d474a34": "Use the repository's t3.json, or the current checkout.",
@@ -3763,7 +3888,6 @@
   "0917c826a5fdee5a": "on pace",
   "6cd96f5df77bdddd": "under pace",
   "0d005f86cce397b6": "This provider does not currently report limits.",
-  "809a44f7d19a7a67": "Manage usage",
   "6742616f8bdf1698": [["title"], " fork"],
   "df92dd799e6892c1": "Could not confirm fork",
   "56ecc44609d48e5f": "Reconnect and check the thread list before trying again.",
@@ -3789,7 +3913,6 @@
     ["machine"],
     " yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there."
   ],
-  "522b0a03d2b2eae6": "What agents here may do there",
   "0f07629ec19e8b16": "No project is available on this machine.",
   "08b6c2cfe79acd94": "Moving…",
   "ecda9fcf706022e0": "Add project and move",
@@ -3829,7 +3952,6 @@
     ": Settings → Sharing & access → Authorized clients → Create link, then paste its code here."
   ],
   "90b84919bd5cb1a2": "An agent here never gets more there than its own mode here either. Threads it starts there cannot change that environment's own threads, projects or settings.",
-  "39b198b273068df8": "Linking…",
   "27c5912abdd81aef": "Use this link",
   "b99a1372e730f8ce": "Link",
   "f5416717675d12c3": "Linked",
@@ -3957,6 +4079,12 @@
   "d5fc26bc0e251a53": "Nothing running in the background.",
   "52dc93a40982a2a0": "Could not update thread",
   "2ac326714c36ea39": "Stop",
+  "4ae5ac137a95b084": "Could not update goal",
+  "2a2fa55f8a6965af": "Goal objective",
+  "883cb1fd1467ce6f": "Usage",
+  "a49ef781dc54ea85": "Copy goal",
+  "3f4ff0cbfbaa6f2b": "Resume goal",
+  "38333eaa6421616f": "Clear goal",
   "c5385a5c132bc69a": "Stop sharing?",
   "cbd275d81dc7eb35": "The guest loses access and the link stops working.",
   "cf022fee5e77cd2f": "Stop sharing",
@@ -4104,6 +4232,23 @@
     ]
   ],
   "62f99ca5873199c0": [["open"], " open · ", ["linked"], " linked"],
+  "ad38faa02e661207": "Turn stopped; the agent is still shutting down",
+  "2340ea100bf80a50": "Turn stopped; the agent process kept running",
+  "411fb2e2b165a38c": [
+    [
+      "count",
+      "plural",
+      {
+        "=0": "It is shared with other working threads. Stop those to free it.",
+        "one": ["It is shared with ", ["count"], " working thread. Stop that thread to free it."],
+        "other": ["It is shared with ", ["count"], " working threads. Stop those to free it."]
+      }
+    ]
+  ],
+  "53fefcb6e5f1ac2f": "It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.",
+  "f65f3bee24798a3c": "Not responding to Stop",
+  "5274e0fdc6fa45c5": "Stopping…",
+  "382039fd6af12147": "Force stopping...",
   "e24e37b097fc521a": ["Open in ", ["editor"]],
   "6e1ce29c65b7790b": [
     [
@@ -4148,6 +4293,7 @@
   "c2998382ff71411f": "The conversation stays with the thread. Files stay in their current folder.",
   "e9500a8df9584e76": "Current folder",
   "6984eaf8ef935d1e": "Move thread",
+  "3b3e92c2b7d50036": "Use template",
   "bb39394924cd6ba0": "Couldn't load work. Tap to retry.",
   "db44555e00604086": ["Working for ", ["duration"]],
   "946012c2d263ccd3": "Thinking",
@@ -4535,6 +4681,26 @@
   "63a7449d504a9ef5": "Run action on default branch?",
   "8194c737edcbe310": "Choose how to continue.",
   "35c210355b70166d": "Feature branch & continue",
+  "615c79bda1e1db07": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repository worktree"],
+        "other": [["count"], " repository worktrees"]
+      }
+    ]
+  ],
+  "ce2c6aa6b8e857c1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repository"],
+        "other": [["count"], " repositories"]
+      }
+    ]
+  ],
   "6a502a32df5c6bd4": [
     [
       "count",
@@ -4610,10 +4776,42 @@
       }
     ]
   ],
+  "7fc716a043339639": "Inspect turn diffs",
   "4669773d3fc591ca": "Inspect changes, uncommitted edits, and turn diffs",
   "0951cf56cf62050c": "Switch branch, create branch, or move to a worktree",
   "bdb94d9f79978c6b": "View branches and worktrees",
+  "a8820c942835b549": "Remove from this thread",
+  "91a95f78cd6ddb01": "The repository stays tracked by the project",
   "cd3933c4d1740135": "Worktree",
+  "9971ae2cae1008af": "Checking status",
+  "7972b771c0723991": "Not a Git repository",
+  "807d91669205d59a": [["branch"], " · Clean"],
+  "208c7decf40ae86b": [
+    ["branch"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " file"],
+        "other": [["count"], " files"]
+      }
+    ],
+    " · +",
+    ["insertions"],
+    " −",
+    ["deletions"]
+  ],
+  "ed7bbaea3eff4e10": "No other repositories",
+  "dc702d4d869058ac": ["Could not add ", ["name"]],
+  "391e76391af3a049": "Add a tracked repository to this thread",
+  "303cd42c8d9bc7e3": "Add a worktree of a tracked repository",
+  "649cf2b56d20bc6c": "Repositories appear here once this thread changes them.",
+  "712008dc3d24f18f": "This thread has no repository worktrees yet.",
+  "c40dd083ef2241c1": "Show fewer",
+  "97979066245a093e": ["Show ", ["count"], " more"],
+  "969c326dfa29e816": "Other repositories…",
+  "81b1680c7d256484": ["Adding a worktree of ", ["name"], "…"],
   "37266f9174b14d46": "View",
   "0fa16fcdb2476ac4": "Refreshing source control status",
   "b743103d5dc5c071": "Couldn't refresh",
@@ -4649,7 +4847,6 @@
       }
     ]
   ],
-  "9971ae2cae1008af": "Checking status",
   "040125bbae5057f0": "Not a repo",
   "fbbe7bcdb2d3a858": [
     [
@@ -5027,11 +5224,15 @@
   "961568ec31c542e9": [["first"], " and ", ["second"]],
   "ece098da718ddc46": [["first"], ", and ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
+  "6b1c54bfcb3a44d3": ["Up ", ["duration"]],
+  "b700919b0b439148": "Online",
+  "a0855be34702f2e9": "Installing the machine agent…",
+  "2bf4a47937791d44": "Not supported",
+  "e3ba80eba92900e8": ["via ", ["name"]],
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " On"],
   "c3ebf54d06929c29": [["label"], " Off"],
   "b1b6544a2908aef6": "Issues",
-  "883cb1fd1467ce6f": "Usage",
   "a4656c0da1840e7b": [
     "Using ",
     ["names"],
@@ -7399,6 +7600,11 @@
   "01072a167f10eb08": "Compacting…",
   "cd7b04b6cf312a8e": "Auto-compacted before cache expiry",
   "29996e99c60908c9": "Context compacted before sending",
+  "5661986afecc9e5e": "Steer · waiting to be read",
+  "270bc6ec122a3a2f": "Steer waiting for the agent to read it after the running command finishes",
+  "f79d0bbc0cdc88f6": "Steer",
+  "ad7ed8b0d622f0f2": "Steered the active turn",
+  "90005ecaf617a07c": "Originally queued, then promoted to steer the active turn",
   "b4dc01021faf4127": "Link this environment to T3 Connect for a public URL.",
   "c197c95f5ed66584": "Only this computer can call this address. Link T3 Connect for a public URL.",
   "656bc2938fa43ab7": "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link T3 Connect for a public URL.",
@@ -8235,7 +8441,6 @@
   "f5655e9e3559a718": "Working",
   "8f87dd57633cf866": "Needs approval",
   "775c4a4f12684201": "Needs your input",
-  "7648cd8201317d85": "Failed",
   "cfc3f175863ddf0f": "Stopped",
   "914c456caa0095e0": ["Loading ", ["provider"], " plugins"],
   "51922e4821d3a5fd": ["Starting ", ["provider"], " MCP servers"],
@@ -8334,17 +8539,6 @@
   "1fd83569bffef27c": "Unsnooze",
   "ffb70d35dc17a8fa": "Choose repositories",
   "3b547051bce84063": "No repositories",
-  "89a13c7190850571": "All repositories",
-  "ce2c6aa6b8e857c1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repository"],
-        "other": [["count"], " repositories"]
-      }
-    ]
-  ],
   "a413c99814db28ad": "Push hooks approval",
   "a27e1df3756e7612": "Run this repository's push hooks?",
   "cd0fd292769f4198": "Hook file",
@@ -10622,7 +10816,6 @@
   "e16a5f04ad34bea6": "Edit scheduled task",
   "fc4d22d805be5987": "Account",
   "62a91d7d9601d676": "UI components",
-  "1c3cd71fb56f3db8": "Machine",
   "2fbd421139ce3c29": "Go back",
   "515074fe681f38bb": "Return home",
   "ca91bde751481f6e": "Route not found",
@@ -11742,58 +11935,9 @@
   "5883004554464d02": "Close environments",
   "3f48a92617b7e6ce": "Pinned",
   "f505b62311ba6476": "Other environments",
-  "83a931e05f64c696": ["Link several machines to ", ["environment"], "…"],
-  "613383a88d730855": "Link several environments",
-  "9a39c49efb0558f8": [
-    "Could not check which machines are already linked, so none can be picked: ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Machines",
-  "84612fadbee54841": "Linked",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": ["Linked ", 0, " machine."],
-        "other": ["Linked ", 0, " machines."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    "Linked ",
-    ["linked"],
-    " of ",
-    ["total"],
-    ". The ones that failed stay selected, so you can try them again."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Link ", 0, " machine"],
-        "other": ["Link ", 0, " machines"]
-      }
-    ]
-  ],
   "b550d04490078bda": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
   "c2553b323479499a": "This app knows no other machines. Add them under Environments first.",
   "03860d65c4052ab5": "Checking which machines are already linked…",
-  "78258a630e2c20fe": ["Linked from ", ["environment"]],
-  "795a90347cecb382": "Expired. Link it again with a new pairing code.",
-  "5b60debdda719afc": "Not answering right now.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Expires in ", ["count"], " day"],
-        "other": ["Expires in ", ["count"], " days"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Reachable",
   "4c6b2d924da2c94d": "No environments connected yet.",
   "28494052dfb4647a": [
     "Tap ",
@@ -11804,20 +11948,7 @@
     },
     " to add one."
   ],
-  "b745d481a18e6108": "Off",
-  "c0c0088eed04bdaa": "Keep source control requests on this environment.",
-  "66767f7dc1521327": "Read PRs",
-  "ee277fa06d5b661e": "Share PR data with other enabled environments.",
-  "37db37a785bc7fb1": "Read and act",
-  "50b9cb99643f1b8c": "Actions may use broader source control permissions than the original environment.",
-  "0598695e3535662b": "Pull request routing",
   "e91d7f236678f00d": [["environment"], " pull request routing"],
-  "db1e3734340dd332": "Could not save pull request routing permission",
-  "f7b7925a1f069786": "Try again before leaving this screen.",
-  "126e9cbfa92cec84": "Choose environments you trust to share PR data and use each other's source control access. Enable both environments. This applies only to this client.",
-  "98ea6718b81be04d": ["Permissions have changed for ", ["environment"]],
-  "84e3d9146dd3e79f": "This connection still uses the old permissions, so some actions may no longer be available. Pair again using a new link with the permissions you need.",
-  "c3aeaa45820bf6e8": "Got it",
   "31951cb0a84889e1": "Home",
   "a24a6ab86b80bbe6": "Maximize device",
   "fbe5b2ed4be9d1cc": "Hide device controls",
@@ -12020,44 +12151,6 @@
   "94085cbbb38a0351": "Make pane wider",
   "d80ba0b64baf79e6": "Make pane narrower",
   "8451b629b604f32b": [["width"], " points wide"],
-  "d6b4f0f56a05d486": "Machine not found",
-  "79c8b9a324da9a80": "It may have been removed, or its environment is not connected.",
-  "08d6ab629f2cffa6": ["T3 Code ", ["version"]],
-  "8f5de263a926dc6d": ["Agent ", ["version"]],
-  "f477d9ba1d82bca1": ["Kernel ", ["version"]],
-  "0462710704f77d56": "System",
-  "4629f99a86521394": "Uptime",
-  "50f31841255def82": "Via",
-  "1e9d9759f9b22c71": "Latency",
-  "76b9848c94b3f72c": [["milliseconds"], " ms"],
-  "f90ec78659bf0c6a": "Tailscale",
-  "f636a06002e8be68": "Direct",
-  "9e5b9ffb9b2bcbc2": "Relayed",
-  "b0fbcc2b77f3fe55": ["Relayed via ", ["region"]],
-  "721d311884d7a61e": "Updates",
-  "8c3256af7b73b2bb": [["count"], " available"],
-  "43fcfd1dcb02d09d": "Versions",
-  "f40ded1adf2f3f4d": "Load",
-  "a249c54a2e2de3b4": "CPU",
-  "42b4fdba7b68d2d6": [["count"], " cores"],
-  "f8178632497d809c": [["percent"], "% of ", ["count"], " cores"],
-  "74e11fa4858279e7": "Memory",
-  "cdadc8b42abec02c": "Swap",
-  "c1e6a54d9e276a8f": [["size"], " free of ", ["total"]],
-  "10c52f5cc632fdff": "Temperature",
-  "cbc4d101ff58fd25": [["degrees"], " °C, slowing the CPU"],
-  "632be467bf55be64": "Battery",
-  "7ef53019ac6e7fec": [["percent"], "%, charging"],
-  "c7d75b8c71771cfe": "Last hour",
-  "3a5e07e02808ac19": "Top CPU",
-  "5007229c22d0bdbf": "Top memory",
-  "6551928718db3001": ["Cargo build in ", ["name"]],
-  "5bb9ed594e165123": "Cargo registry",
-  "846d65b7edc5677a": "Services",
-  "976608f077d0449e": "Containers",
-  "60c7507efe7b9156": "Dev servers",
-  "7cb91642672e85c2": [["unique"], " of ", ["total"]],
-  "e4e7c77a17ee9503": "Caches",
   "8fd19150eaa4044e": [
     "Peak ",
     {
@@ -12074,15 +12167,6 @@
       "v": "v"
     }
   ],
-  "a6e2268bde35356f": "Machines",
-  "9f9b3a28eac1a343": "Connect an environment to see your machines.",
-  "4a597557f4e2eb2c": ["CPU ", ["percent"], "%"],
-  "f5e79b4ac5f28b27": ["RAM ", ["percent"], "%"],
-  "6b1c54bfcb3a44d3": ["Up ", ["duration"]],
-  "b700919b0b439148": "Online",
-  "a0855be34702f2e9": "Installing the machine agent…",
-  "2bf4a47937791d44": "Not supported",
-  "e3ba80eba92900e8": ["via ", ["name"]],
   "f5e7433b460e2114": "Project not added",
   "3b89afbe41e33667": "Folder path",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
@@ -12203,6 +12287,14 @@
       }
     ]
   ],
+  "c06689520944338f": "Review files",
+  "c4e6610982dd7794": "Hide viewed files",
+  "58e23a6b8c7566f8": "Filter review files",
+  "ede7243a4d410419": "No unviewed files loaded yet",
+  "6aa91844c16ae98a": "All files are hidden",
+  "6f0b0faf488b3b8f": "Viewed files are hidden from this review.",
+  "a66e08aae1c0df14": "Show viewed files",
+  "e2806f0e024165ee": "No non-test files loaded yet",
   "f2e86edcf3904f34": "Retry loading files",
   "00326f5c7cd888bf": [
     "Renamed from ",
@@ -12497,7 +12589,6 @@
   "912fdb97fe4427d7": "Cancel speech generation",
   "875071cd22e01c61": "Could not paste image",
   "3b7c21201052446a": "Add Comment",
-  "360ead52d7163dcc": "Add image",
   "c7d81854deaeea8d": "No selection",
   "d0f53e556b50a470": "Select a diff line or range first.",
   "98ba6c0ffc74249f": "Comment",
@@ -12507,7 +12598,6 @@
   "2801b4df3a4d8ab8": "Select diff",
   "7a5d1c9379d91c1d": "Latest turn",
   "7e1351b99dc87a64": "Turn",
-  "5278f972c1aa05e9": "Repository",
   "2d6b4e67d9dec4b0": "No review diffs",
   "7d35634b7d263808": "This thread has no ready turn diffs and the worktree diff is empty.",
   "3431477a42a1792e": "This diff is empty.",
@@ -13043,9 +13133,6 @@
   "36e611becc48c0fc": "No project scripts",
   "e4cc0c9d2dab4b7a": "This project has no saved scripts yet",
   "d8253f319a36de54": "ChatGPT token sharing is active",
-  "38686ba99bc82e59": "ChatGPT sharing is on",
-  "7aa72bb35c3ece19": "Eligible usage uses your ChatGPT plan. Credit settings and limits are managed in ChatGPT.",
-  "bb5a5ea74c0d66a4": "Fast and Ultrafast are unavailable with this ChatGPT connection. Use an existing Codex CLI login for speed options your account supports.",
   "5c0eb4217bb673bd": "Using ChatGPT plan",
   "6df4c22a9ae17336": "Manage usage",
   "a78c8455ab1af621": "Failed to submit approval decision.",
@@ -13418,20 +13505,6 @@
   "9c285087ff3b7120": "Edit task",
   "2269639b96d04225": "Could not start task",
   "63163a401eaea6cc": "Your prompt was kept in the project draft.",
-  "ad38faa02e661207": "Turn stopped; the agent is still shutting down",
-  "2340ea100bf80a50": "Turn stopped; the agent process kept running",
-  "411fb2e2b165a38c": [
-    [
-      "count",
-      "plural",
-      {
-        "=0": "It is shared with other working threads. Stop those to free it.",
-        "one": ["It is shared with ", ["count"], " working thread. Stop that thread to free it."],
-        "other": ["It is shared with ", ["count"], " working threads. Stop those to free it."]
-      }
-    ]
-  ],
-  "4ae5ac137a95b084": "Could not update goal",
   "8464aaadfb90bbfd": "Stop background work",
   "21e816caa15266ba": "Snoozed",
   "c92b6506debbe40f": ["Snoozed, ", ["time"], " left"],
@@ -13440,15 +13513,9 @@
   "4a837115df4980bb": "Waking...",
   "6f1c7414253a4eeb": "Un-settling...",
   "172c38e93cdcebc6": "Dismissing...",
-  "f65f3bee24798a3c": "Not responding to Stop",
-  "5274e0fdc6fa45c5": "Stopping…",
-  "382039fd6af12147": "Force stopping...",
   "a1af3dde46a1f1f9": "Force stop the agent",
-  "53fefcb6e5f1ac2f": "It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.",
   "00a81a460be9ba18": ["Open approval from ", ["title"]],
   "dbfac68a98ec122a": ["Open question from ", ["title"]],
-  "3f4ff0cbfbaa6f2b": "Resume goal",
-  "38333eaa6421616f": "Clear goal",
   "b502327429c3d723": "Approval feedback",
   "95954cda3130bded": "Send approval feedback without attachments or added context.",
   "3dc87739c7bec663": "Could not edit message",
@@ -13463,7 +13530,6 @@
   "afe99176d9110617": "Fork from this response",
   "5280dada1f877583": "Share response",
   "bd1803359fc85c16": "The attachment could not be opened.",
-  "3b3e92c2b7d50036": "Use template",
   "e67d305ddecc3b56": ["Use ", ["name"], " template"],
   "de47f523169f904e": "Choose quote source",
   "5d8e9eaa0b66771c": "This text appears more than once. Choose the passage you selected.",
@@ -13489,8 +13555,6 @@
   "ded43a280aed9f20": "Open thread",
   "5097fdc4275cdf52": "Automation",
   "7635dd64bbbe10ec": "Open automation",
-  "2a2fa55f8a6965af": "Goal objective",
-  "a49ef781dc54ea85": "Copy goal",
   "ff14af278ec777a8": ["Dismiss message from ", ["guestName"]],
   "8f08cbfce09b2162": ["Send message from ", ["guestName"]],
   "fc276e57fc0e5c99": "Could not share the link",
@@ -13803,11 +13867,6 @@
       }
     ]
   ],
-  "5661986afecc9e5e": "Steer · waiting to be read",
-  "270bc6ec122a3a2f": "Steer waiting for the agent to read it after the running command finishes",
-  "f79d0bbc0cdc88f6": "Steer",
-  "ad7ed8b0d622f0f2": "Steered the active turn",
-  "90005ecaf617a07c": "Originally queued, then promoted to steer the active turn",
   "94e2249f07c5618b": "Worktree setup details",
   "f4863adc6ba72b82": "Setup script",
   "573cc24c455d486e": [
@@ -14131,7 +14190,6 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Threads",
   "266afba0a5935799": "Pulls",
-  "52f05c5e935d5a6e": "Machines",
   "d25bb6870d32fe56": [
     "Started",
     " ",
@@ -14209,17 +14267,6 @@
     }
   ],
   "3cfe94b56a7f1e0a": "No changed files to commit.",
-  "615c79bda1e1db07": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repository worktree"],
-        "other": [["count"], " repository worktrees"]
-      }
-    ]
-  ],
-  "7fc716a043339639": "Inspect turn diffs",
   "c8bdf26aca4d8003": [
     [
       "term",
@@ -14231,35 +14278,6 @@
       }
     ]
   ],
-  "a8820c942835b549": "Remove from this thread",
-  "91a95f78cd6ddb01": "The repository stays tracked by the project",
-  "7972b771c0723991": "Not a Git repository",
-  "807d91669205d59a": [["branch"], " · Clean"],
-  "208c7decf40ae86b": [
-    ["branch"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " file"],
-        "other": [["count"], " files"]
-      }
-    ],
-    " · +",
-    ["insertions"],
-    " −",
-    ["deletions"]
-  ],
-  "dc702d4d869058ac": ["Could not add ", ["name"]],
-  "649cf2b56d20bc6c": "Repositories appear here once this thread changes them.",
-  "712008dc3d24f18f": "This thread has no repository worktrees yet.",
-  "c40dd083ef2241c1": "Show fewer",
-  "97979066245a093e": ["Show ", ["count"], " more"],
-  "969c326dfa29e816": "Other repositories…",
-  "81b1680c7d256484": ["Adding a worktree of ", ["name"], "…"],
-  "391e76391af3a049": "Add a tracked repository to this thread",
-  "303cd42c8d9bc7e3": "Add a worktree of a tracked repository",
   "562eeedc0de805fe": "No other repositories",
   "e290137d462c8040": "The quick brown fox jumps over the lazy dog.",
   "db6e935f737ae3c0": "Messages, labels, and headings scale with this size.",

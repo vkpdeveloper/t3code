@@ -388,6 +388,10 @@
       "types": "./src/state/machines.ts",
       "default": "./src/state/machines.ts"
     },
+    "./machine-presentation": {
+      "types": "./src/machinePresentation.ts",
+      "default": "./src/machinePresentation.ts"
+    },
     "./state/deviceHubAccess": {
       "types": "./src/state/deviceHubAccess.ts",
       "default": "./src/state/deviceHubAccess.ts"
@@ -571,6 +575,10 @@
     "./state/thread-repositories": {
       "types": "./src/state/threadRepositories.ts",
       "default": "./src/state/threadRepositories.ts"
+    },
+    "./state/thread-git-target": {
+      "types": "./src/state/threadGitTarget.ts",
+      "default": "./src/state/threadGitTarget.ts"
     },
     "./state/thread-execution": {
       "types": "./src/state/threadExecution.ts",

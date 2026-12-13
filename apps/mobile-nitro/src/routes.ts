@@ -1,4 +1,5 @@
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
+import type { GitRepositoryRouteParams } from "@t3tools/client-runtime/state/thread-git-target";
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type {
   AssetResource,
@@ -19,7 +20,7 @@ export type RootRoutes = {
     | {
         readonly screen: keyof TabRoutes;
         readonly params?: {
-          readonly screen: keyof TabStackRoutes | keyof SettingsRoutes;
+          readonly screen: keyof TabStackRoutes | keyof SettingsRoutes | keyof MachinesRoutes;
           readonly params?: object;
           /** `false` keeps the tab's root screen under `screen` when the tab first mounts. */
           readonly initial?: boolean;
@@ -223,19 +224,27 @@ export type DetailRoutes = AddProjectRoutes & {
         readonly initialIndex?: number;
       }
   );
-  /** apps/mobile's git overview sheet for the thread's checkout. */
-  GitOverview: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  GitCommit: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  /** apps/mobile's git overview sheet for the thread's checkout, or a tracked repository's. */
+  GitOverview: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  } & GitRepositoryRouteParams;
+  GitCommit: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  } & GitRepositoryRouteParams;
   GitBranches: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   /** apps/mobile's GitConfirmSheet: `confirmAction` was asked for on the default branch. */
   GitConfirm: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
     readonly confirmAction: DefaultBranchConfirmableAction;
-  };
+  } & GitRepositoryRouteParams;
   /** apps/mobile's thread sheets, pushed: this turn's agents, background work, linked PRs, guest link. */
   ThreadAgents: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadBackgroundWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  /** apps/mobile's ThreadGoalSheet: the provider goal's objective, usage, resume and clear. */
+  ThreadGoal: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadPullRequests: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadGuestShare: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadHandoff: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -362,6 +371,7 @@ export type SettingsRoutes = {
   OverflowPullRequests: undefined;
   OverflowIssues: undefined;
   OverflowUsage: undefined;
+  OverflowMachines: undefined;
 };
 
 export type UsageRoutes = {
@@ -372,6 +382,11 @@ export type UsageRoutes = {
     readonly windowKind: "session" | "weekly" | "monthly" | "other";
     readonly environmentIds: readonly string[] | null;
   };
+};
+
+export type MachinesRoutes = {
+  Machines: undefined;
+  Machine: { readonly machineKey: string };
 };
 
 /** The Chats, PRs, and Issues tabs' stacks: their root screen, then the details they push. */
@@ -386,5 +401,6 @@ export type TabRoutes = {
   PullRequests: undefined;
   IssuesTab: undefined;
   UsageTab: undefined;
+  MachinesTab: undefined;
   SettingsTab: undefined;
 };

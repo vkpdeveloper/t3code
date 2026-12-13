@@ -27,8 +27,10 @@ export const BOT_ANTI_JOBS_MAX_LENGTH = 4_000;
 export const BOT_MEMORY_NOTE_MAX_LENGTH = 500;
 export const BOT_MEMORY_MAX_NOTES = 100;
 export const BOT_DAILY_RUN_CAP_MAX = 1_000;
-/** Recent unattended runs a bot summary carries, enough for an unread count and hiding quiet runs. */
-export const BOT_RECENT_RUNS_LIMIT = 100;
+/** Recent unattended runs a bot summary carries, enough for an unread count and notifications. */
+export const BOT_RECENT_RUNS_LIMIT = 30;
+/** Hidden runs `bots.subscribeHiddenRuns` lists for a chat, newest first: more than a chat loads. */
+export const BOT_HIDDEN_RUNS_LIMIT = 500;
 export const BOT_WATCH_GOAL_MAX_LENGTH = 2_000;
 /** Goal follow-ups one watched session gets in a day before the bot stops and tells the user. */
 export const BOT_WATCH_DAILY_FOLLOW_UP_LIMIT = 40;
@@ -163,6 +165,8 @@ export const BotSession = Schema.Struct({
   startedAt: IsoDateTime,
   /** Whether the bot is woken when it finishes, fails or needs input. */
   watching: Schema.Boolean,
+  /** Why the server stopped watching it on its own; absent while watched or stopped by hand. */
+  watchEnded: Schema.optional(Schema.Literals(["idle", "archived", "settled", "deleted"])),
   /** False for a thread someone else started that the bot only watches. */
   startedByBot: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Each time it stops, the bot checks it against this and follows up until it is met. */
@@ -174,8 +178,8 @@ export const BotSession = Schema.Struct({
   /** That machine's name as the link names it. */
   machine: Schema.optional(Schema.String),
   /**
-   * What its run is doing now; clients show it only while the thread works. Kept in memory and
-   * absent from older servers.
+   * What its run is doing now; clients show it only while the thread works. Servers send it on
+   * `bots.subscribeLive`; older ones send it here.
    */
   activity: Schema.optional(BotSessionActivity),
 });
@@ -198,6 +202,22 @@ export const BotCalling = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 export type BotCalling = typeof BotCalling.Type;
+
+/**
+ * The start of a bot's latest finished message in its own chat, as plain text, for notifications
+ * and the pet's speech. Absent until it replies after the server starts.
+ */
+export const BotLastReply = Schema.Struct({
+  text: Schema.String,
+  at: IsoDateTime,
+  /**
+   * What the reply answers: something the user said or showed through the desktop pet, a
+   * message they typed in a chat, or nothing (the bot spoke up on its own, such as a routine
+   * or a glance). Absent from servers older than it.
+   */
+  answers: Schema.optional(Schema.Literals(["pet", "chat", "self"])),
+});
+export type BotLastReply = typeof BotLastReply.Type;
 
 export const Bot = Schema.Struct({
   id: BotId,
@@ -236,27 +256,14 @@ export const Bot = Schema.Struct({
   sessions: Schema.optional(ForwardCompatibleArray(BotSession)),
   /** The chat its last clear replaced; a client still showing it moves to `threadId`. */
   formerThreadId: Schema.optional(ThreadId),
+  /** Servers send it on `bots.subscribeLive`; older ones send it here. */
   calling: Schema.optional(BotCalling),
   /** Times the user thanked it lately, by a thanks emoji or a thank-you message. */
   thanks: Schema.optional(NonNegativeInt),
   /** Its "needs your OK" cards still waiting on the user. Absent from older servers. */
   pendingOks: Schema.optional(NonNegativeInt),
-  /**
-   * The start of its latest finished message in its own chat, as plain text, for notifications
-   * and the pet's speech. Absent until it replies after the server starts.
-   */
-  lastReply: Schema.optional(
-    Schema.Struct({
-      text: Schema.String,
-      at: IsoDateTime,
-      /**
-       * What the reply answers: something the user said or showed through the desktop pet, a
-       * message they typed in a chat, or nothing (the bot spoke up on its own, such as a routine
-       * or a glance). Absent from servers older than it.
-       */
-      answers: Schema.optional(Schema.Literals(["pet", "chat", "self"])),
-    }),
-  ),
+  /** Servers send it on `bots.subscribeLive`; older ones send it here. */
+  lastReply: Schema.optional(BotLastReply),
   /** Present while the user has it watching their screen, from its desktop pet. */
   screenWatch: Schema.optional(Schema.Struct({ since: IsoDateTime })),
 });
@@ -449,6 +456,41 @@ export type BotListResult = typeof BotListResult.Type;
 
 export const BotSubscribeInput = Schema.Struct({});
 export type BotSubscribeInput = typeof BotSubscribeInput.Type;
+
+/**
+ * What bots are doing this moment, kept in memory and apart from `bots.subscribe` so a working
+ * session does not resend every bot. Clients lay it over their bots; each emission replaces the
+ * last.
+ */
+export const BotLiveResult = Schema.Struct({
+  bots: ForwardCompatibleArray(
+    Schema.Struct({
+      botId: BotId,
+      calling: Schema.optional(BotCalling),
+      lastReply: Schema.optional(BotLastReply),
+    }),
+  ),
+  /** What each working session's run does now, by its thread. */
+  sessions: ForwardCompatibleArray(
+    Schema.Struct({ threadId: ThreadId, activity: BotSessionActivity }),
+  ),
+});
+export type BotLiveResult = typeof BotLiveResult.Type;
+
+export const BotHiddenRunsInput = Schema.Struct({ threadId: ThreadId });
+export type BotHiddenRunsInput = typeof BotHiddenRunsInput.Type;
+
+/**
+ * Runs a bot's chat leaves out, newest first, up to `BOT_HIDDEN_RUNS_LIMIT`; each emission
+ * replaces the last.
+ */
+export const BotHiddenRunsResult = Schema.Struct({
+  /** Runs that ended quiet, and tags, whose answer shows in the tagged thread. */
+  whole: Schema.Array(RunId),
+  /** Runs a delegated task's result started while nobody watched: only the reply shows. */
+  prompts: Schema.Array(RunId),
+});
+export type BotHiddenRunsResult = typeof BotHiddenRunsResult.Type;
 
 export const BotCreateInput = Schema.Struct({
   name: BotName,
@@ -667,7 +709,7 @@ const BOT_MESSAGE_HEADER = /^(?:Request|Answer) from the bot [^\n]*\n\n/u;
 
 /**
  * A bot-to-bot message as the receiving agent reads it. A request's reply goes back to the
- * asker as an answer; an answer asks for nothing, so two bots never thank each other forever.
+ * asker as an answer; an answer asks for nothing, and the server refuses a message back from it.
  */
 export const formatBotMessage = (
   kind: "request" | "answer",
@@ -678,7 +720,7 @@ export const formatBotMessage = (
 ) =>
   kind === "request"
     ? `Request from the bot ${fromName}. Do it in this thread; your last reply in this run is sent back to ${fromName} as the answer.${note === "" ? "" : ` ${note}`}\n\n${text}`
-    : `Answer from the bot ${fromName} to your request. It needs no reply or acknowledgement.\n\n${text}`;
+    : `Answer from the bot ${fromName} to your request. It gets no reply: do not message ${fromName} from this run.\n\n${text}`;
 
 /** The text of a message made by `formatBotMessage`, without its header. */
 export const botMessageBody = (message: string) => message.replace(BOT_MESSAGE_HEADER, "");
