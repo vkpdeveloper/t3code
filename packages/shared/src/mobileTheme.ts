@@ -427,6 +427,13 @@ export function createMobileThemeVariables(
     "--color-md-user-fence-text": c.messageForeground,
     "--color-md-hr": c.border,
     "--color-user-bubble": c.messageSurface,
+    // A quote or block set into the user's bubble reads a shade darker than it.
+    "--color-user-bubble-inset": withAlpha("#000000", appearance === "dark" ? 0.22 : 0.06),
+    // The other side of a chat: a soft fill of the text color, so it lifts off any canvas.
+    "--color-bot-bubble": flattenThemeColor(
+      withAlpha(c.text, appearance === "dark" ? 0.11 : 0.045),
+      c.canvas,
+    ),
     "--color-user-bubble-foreground": c.messageForeground,
     "--color-user-bubble-foreground-muted": withAlpha(c.messageForeground, 0.78),
     "--color-user-bubble-skill-foreground": themeColorWithContrast(
@@ -479,12 +486,10 @@ export function getMobileThemeVariables(
     themeId === DEFAULT_MOBILE_THEME_ID
       ? {
           ...colors,
+          // The user's side of a chat takes a deep tint of the accent, as the other themes do.
           messageSurface: flattenThemeColor(
-            themeColorWithAlpha(
-              appearance === "dark" ? colors.sidebarRowActive : colors.border,
-              0.3,
-            ),
-            colors.messageSurface,
+            themeColorWithAlpha(colors.messageAction, appearance === "dark" ? 0.3 : 0.1),
+            colors.canvas,
           ),
         }
       : colors;

@@ -268,7 +268,7 @@ function MessageMenuOverlay(props: {
         ]}
         className={cn(
           "absolute overflow-hidden rounded-[20px] px-3.5 py-2.5 shadow-lg shadow-black/25",
-          options.tone === "user" ? "bg-user-bubble" : "bg-grouped-card",
+          options.tone === "user" ? "bg-user-bubble" : "bg-bot-bubble",
           hidden,
         )}
       >

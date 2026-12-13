@@ -28,9 +28,10 @@ import {
 import { alertBotFailure } from "./botFailureAlert";
 
 const reactionAtoms = createBotMessageReactionAtoms(serverEnvironment);
-// The badge's ring takes the screen's color so it reads as cut out of the bubble's edge.
+// The badge's ring takes the screen's color so it reads as cut out of the bubble's edge, and it
+// overlaps the bubble's bottom while still taking room so the next row clears it.
 const BADGE =
-  "h-7 flex-row items-center gap-0.5 rounded-full border-2 border-screen bg-subtle px-1.5";
+  "-mt-2.5 h-6 flex-row items-center gap-0.5 rounded-full border-2 border-screen bg-bot-bubble px-1";
 
 /** Who left a reaction, in words. */
 function useReactionAuthor(entry: EnvironmentBot) {
@@ -52,8 +53,8 @@ function useReactionLabel(entry: EnvironmentBot) {
 
 /**
  * Reactions on the user's own message in a bot's chat: just the emoji, on the bubble's bottom
- * corner, with who reacted in its label and a long press. Place it inside the bubble. Renders
- * nothing in any other thread.
+ * corner, with who reacted in its label and a long press. Place it right after the bubble.
+ * Renders nothing in any other thread.
  */
 export function BotMessageTapback(props: {
   readonly environmentId: EnvironmentId;
@@ -88,7 +89,7 @@ function BotMessageTapbackFor(props: {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           setWhoOpen(true);
         }}
-        className={cn(BADGE, "absolute -bottom-3.5 -left-2")}
+        className={cn(BADGE, "mr-3 self-end")}
       >
         <BadgeEmoji pills={pills} />
       </Pressable>
@@ -309,8 +310,7 @@ function BotReplyReactableFor(props: {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             setWhoOpen(true);
           }}
-          // Overlaps the bubble's bottom edge, and still takes room so the next row clears it.
-          className={cn(BADGE, "-mt-2.5 ml-3 self-start active:opacity-70")}
+          className={cn(BADGE, "ml-3 self-start active:opacity-70")}
         >
           <BadgeEmoji pills={pills} />
         </Pressable>

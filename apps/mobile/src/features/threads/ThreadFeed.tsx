@@ -331,6 +331,8 @@ import {
   BotOkCardBubble,
   BOT_SENT_ENTERING,
   BotReplyBubble,
+  BUBBLE_RADIUS,
+  GROUPED_CORNER_RADIUS,
   deriveBotChatFeed,
   useBotOkCards,
   type BotChatOptions,
@@ -2781,6 +2783,18 @@ function renderFeedEntry(
         (foldRowId !== null ||
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
+      const showPending =
+        entry.pendingMessage !== undefined &&
+        !entry.acknowledged &&
+        entry.id !== props.pendingFoldMessageId;
+      // A bot's chat marks time where the talk pauses, so a message only says what is still to come.
+      const showMeta =
+        bubbleBodyVisible &&
+        (props.botChat === undefined ||
+          showPending ||
+          intentBadge !== null ||
+          (foldRowId !== null && senderRef !== null));
+      const { groupedWithPrevious, groupedWithNext } = props.userMessageGrouping;
       // A bot's reactions sit on the bubble's corner, or on the media or files sent without one.
       const botTapback =
         props.botChat !== undefined && entry.pendingMessage === undefined ? (
@@ -2792,8 +2806,12 @@ function renderFeedEntry(
         ) : null;
       return (
         <Animated.View
-          // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          // A prompt sits close to its own response; the answer's margin separates turns. A bot's
+          // chat has no answer margin, so the user's last message in a run makes the gap.
+          className={cn(
+            "items-end",
+            groupedWithNext ? "mb-1" : props.botChat === undefined ? "mb-2" : "mb-3",
+          )}
           {...(enterAnimated
             ? {
                 entering:
@@ -2871,6 +2889,17 @@ function renderFeedEntry(
               style={{
                 backgroundColor: userBubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
+                // Without a time row between them, a run of messages shares tighter corners.
+                ...(props.botChat === undefined
+                  ? null
+                  : {
+                      borderTopRightRadius: groupedWithPrevious
+                        ? GROUPED_CORNER_RADIUS
+                        : BUBBLE_RADIUS,
+                      borderBottomRightRadius: groupedWithNext
+                        ? GROUPED_CORNER_RADIUS
+                        : BUBBLE_RADIUS,
+                    }),
                 ...(!bubbleBodyVisible
                   ? null
                   : hasReviewCommentContext
@@ -2906,10 +2935,10 @@ function renderFeedEntry(
               ) : (
                 bubbleBody
               )}
-              {botTapback}
             </MessageMenuPressable>
           ) : null}
-          {bubbleBodyVisible ? (
+          {hasBubble ? botTapback : null}
+          {showMeta ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
@@ -2941,9 +2970,7 @@ function renderFeedEntry(
                 </Text>
               ) : null}
               <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-                {entry.pendingMessage &&
-                !entry.acknowledged &&
-                entry.id !== props.pendingFoldMessageId
+                {showPending
                   ? m(msg({ context: "message not yet sent" })`Pending`)
                   : props.formatMessageTime(message.createdAt)}
               </Text>
@@ -3035,7 +3062,7 @@ function renderFeedEntry(
               })}
         >
           {renderedText.trim().length > 0 ? (
-            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth * 0.85 - 24}>
+            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth * 0.92 - 28}>
               <AssistantMarkdownContent
                 markdown={renderedText}
                 environmentId={props.environmentId}
