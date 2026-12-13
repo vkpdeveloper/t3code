@@ -1096,9 +1096,7 @@ const make = Effect.gen(function* () {
     bot: Bot,
     threadId: ThreadId,
   ) {
-    const session = bot.sessions?.find(
-      (candidate) => candidate.threadId === threadId && candidate.environmentId !== undefined,
-    );
+    const session = yield* bots.session(bot.id, threadId).pipe(Effect.orElseSucceed(() => null));
     if (session?.environmentId === undefined || !session.watching)
       return yield* failure(
         "invalid_request",

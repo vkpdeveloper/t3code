@@ -342,4 +342,55 @@ it.layer(layer)("BotStore thread notes", (it) => {
       expect((yield* store.listThreadNotes(threadId)).watchers).toEqual([]);
     }),
   );
+
+  // Past the 20 sessions listed with a bot, an old thread still woke it, but it could not answer,
+  // save files from or stop watching that thread.
+  it.effect("a watch past the listed sessions is found, ended quietly and brought back", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const bot = yield* insertBot("bot-many");
+      const projectId = ProjectId.make("project-scratch");
+      const oldest = ThreadId.make("thread-oldest");
+      yield* store.recordSession(bot.id, {
+        threadId: oldest,
+        projectId,
+        title: "Old",
+        watching: true,
+      });
+      for (let index = 0; index < 25; index += 1) {
+        yield* TestClock.adjust("1 second");
+        yield* store.recordSession(bot.id, {
+          threadId: ThreadId.make(`thread-${index}`),
+          projectId,
+          title: `Session ${index}`,
+          watching: false,
+        });
+      }
+      const listed = (yield* store.get(bot.id))?.sessions ?? [];
+      expect(listed.some((session) => session.threadId === oldest)).toBe(false);
+      expect((yield* store.getSession(bot.id, oldest))?.watching).toBe(true);
+
+      expect(yield* store.endWatch(bot.id, oldest, "archived")).toBe(true);
+      expect(yield* store.endWatch(bot.id, oldest, "idle")).toBe(false);
+      expect(yield* store.getSession(bot.id, oldest)).toMatchObject({
+        watching: false,
+        watchEnded: "archived",
+      });
+      expect(yield* store.listEndedWatches()).toMatchObject([
+        { threadId: oldest, reason: "archived" },
+      ]);
+
+      expect(yield* store.reviveWatch(bot.id, oldest)).toBe(true);
+      expect((yield* store.listWatches()).map((watch) => watch.threadId)).toEqual([oldest]);
+      expect(yield* store.listEndedWatches()).toEqual([]);
+
+      // Stopping by hand is not a quiet end, so nothing brings it back.
+      yield* store.endWatch(bot.id, oldest, "settled");
+      const session = yield* store.getSession(bot.id, oldest);
+      if (session === null) throw new Error("expected the session");
+      yield* store.setWatching(bot.id, { ...session, watching: false }, null);
+      expect((yield* store.getSession(bot.id, oldest))?.watchEnded).toBeUndefined();
+      expect(yield* store.reviveWatch(bot.id, oldest)).toBe(false);
+    }),
+  );
 });

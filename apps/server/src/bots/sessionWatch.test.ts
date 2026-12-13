@@ -12,6 +12,10 @@ import {
   remoteSessionWakes,
   runEndWake,
   userMessageWake,
+  WATCH_IDLE_MS,
+  wakesWatchAll,
+  watchEndReason,
+  watchRevives,
 } from "./sessionWatch.ts";
 
 const run = RunId.make("run-1");
@@ -171,5 +175,70 @@ describe("goalWakeStep", () => {
       step: "follow-up",
       followUps: { count: 1, sinceMs: 1_000 + day },
     });
+  });
+});
+
+describe("watchEndReason", () => {
+  const at = (ms: number) => DateTime.makeUnsafe(ms);
+  const day = WATCH_IDLE_MS;
+  const finished = {
+    deletedAt: null,
+    archivedAt: null,
+    settledOverride: null,
+    activeRunId: null,
+    pendingRuntimeRequest: null,
+    createdAt: at(0),
+    latestRunStartedAt: at(1_000),
+    latestRunCompletedAt: at(2_000),
+    latestUserMessageAt: at(1_000),
+    lastVisitedAt: null,
+    snoozedUntil: null,
+  } as const;
+  const later = 2_000 + day;
+
+  it.each([
+    ["rested a day", finished, 0, later, "idle"],
+    ["rested less than a day", finished, 0, later - 1, null],
+    ["was just read by the bot", finished, later - 1, later, null],
+    ["was opened by the user", { ...finished, lastVisitedAt: at(later - 1) }, 0, later, null],
+    ["is still running", { ...finished, activeRunId: run }, 0, later, null],
+    ["waits on the user", { ...finished, pendingRuntimeRequest: request() }, 0, later, null],
+    ["is snoozed past now", { ...finished, snoozedUntil: at(later + day) }, 0, later, null],
+    ["was archived", { ...finished, archivedAt: at(3_000) }, 0, 3_000, "archived"],
+    // Settling on its own after days idle looks the same as the user settling.
+    ["was settled", { ...finished, settledOverride: "settled" as const }, 0, 3_000, "settled"],
+    ["was deleted", { ...finished, deletedAt: at(3_000) }, 0, 3_000, "deleted"],
+  ])("a thread that %s", (_name, shell, touchedAtMs, nowMs, reason) => {
+    expect(watchEndReason(shell, touchedAtMs, nowMs)).toBe(reason);
+  });
+
+  it("ends the watch of a thread that is gone", () => {
+    expect(watchEndReason(null, 0, 0)).toBe("deleted");
+  });
+});
+
+describe("watchRevives", () => {
+  it("undoing what ended a watch brings it back; new work only for a thread the bot started", () => {
+    expect(watchRevives("archived", "unarchived", false)).toBe(true);
+    expect(watchRevives("settled", "unsettled", false)).toBe(true);
+    expect(watchRevives("settled", "unarchived", true)).toBe(false);
+    expect(watchRevives("idle", "new-work", true)).toBe(true);
+    expect(watchRevives("idle", "new-work", false)).toBe(false);
+    expect(watchRevives("deleted", "new-work", true)).toBe(false);
+  });
+});
+
+describe("wakesWatchAll", () => {
+  it("wakes for a failure or a request, not a plain finish or the user's own stop", () => {
+    const wake = (kind: "finished" | "failed" | "stopped" | "needs-input") => ({
+      kind,
+      key: kind,
+      detail: "",
+    });
+    expect(
+      (["finished", "failed", "stopped", "needs-input"] as const).filter((kind) =>
+        wakesWatchAll(wake(kind)),
+      ),
+    ).toEqual(["failed", "needs-input"]);
   });
 });

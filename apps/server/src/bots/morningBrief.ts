@@ -49,6 +49,8 @@ export type NightEvent =
       readonly replied: number;
       readonly failed: number;
     }
+  /** A session a bot watching every session was not woken for when it finished. */
+  | { readonly kind: "finished"; readonly title: string }
   | { readonly kind: "goal-met"; readonly bot: string; readonly title: string }
   | { readonly kind: "limit"; readonly bot: string };
 
@@ -65,6 +67,8 @@ const eventLine = (event: NightEvent) => {
       ]
         .filter(Boolean)
         .join(", ")} on its own`;
+    case "finished":
+      return `- Session "${event.title}": finished`;
     case "goal-met":
       return `- ${event.bot}: goal met in "${event.title}"`;
     case "limit":

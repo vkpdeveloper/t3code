@@ -163,6 +163,8 @@ export const BotSession = Schema.Struct({
   startedAt: IsoDateTime,
   /** Whether the bot is woken when it finishes, fails or needs input. */
   watching: Schema.Boolean,
+  /** Why the server stopped watching it on its own; absent while watched or stopped by hand. */
+  watchEnded: Schema.optional(Schema.Literals(["idle", "archived", "settled", "deleted"])),
   /** False for a thread someone else started that the bot only watches. */
   startedByBot: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Each time it stops, the bot checks it against this and follows up until it is met. */

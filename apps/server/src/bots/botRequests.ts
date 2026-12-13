@@ -145,14 +145,13 @@ export function makeBotRequests(services: {
     bot: Bot,
     threadId: ThreadId,
   ) {
-    const watched = (bot.sessions ?? []).some(
-      (session) => session.threadId === threadId && session.watching,
-    );
-    if (!watched)
+    const session = yield* store.getSession(bot.id, threadId);
+    if (session === null || !session.watching || session.environmentId !== undefined)
       return yield* botError(
         "You can only answer in a session you watch. Tell the user what it needs instead.",
         bot.id,
       );
+    yield* store.touchWatch(bot.id, threadId);
     return yield* sessionShell(threadId, bot.id);
   });
 
