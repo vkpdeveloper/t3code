@@ -27,9 +27,17 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type RunId,
+  type ScopedThreadRef,
   type ThreadId,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
+import {
+  guessThreadLinkRef,
+  hasThreadLinks,
+  replaceThreadLinks,
+  type ThreadLink,
+  threadLinkCandidates,
+} from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
@@ -977,6 +985,120 @@ export function botChatTimeBreak(previousMs: number | null, atMs: number): boole
   // The viewer's own days, which Effect's DateTime only reaches through a zone service.
   // @effect-diagnostics-next-line globalDate:off
   return new Date(previousMs).toDateString() !== new Date(atMs).toDateString();
+}
+
+export interface BotChatSessionStart {
+  readonly ref: ScopedThreadRef;
+  readonly startedAt: string;
+}
+
+export interface BotChatReply {
+  readonly createdAt: string;
+  readonly text: string;
+}
+
+// A reply object keeps its text, so its links are read once.
+const replyLinks = new WeakMap<BotChatReply, ReadonlyArray<ThreadLink>>();
+
+function linksOf(reply: BotChatReply): ReadonlyArray<ThreadLink> {
+  let links = replyLinks.get(reply);
+  if (links === undefined) {
+    const found: ThreadLink[] = [];
+    replaceThreadLinks(reply.text, (link) => {
+      found.push(link);
+      return undefined;
+    });
+    links = found;
+    replyLinks.set(reply, links);
+  }
+  return links;
+}
+
+const sessionKey = (ref: ScopedThreadRef) => `${ref.environmentId}\n${ref.threadId}`;
+
+/**
+ * Which of a bot's replies, in chat order, each of its sessions shows under: the latest that links
+ * it, else the first after it started, so its pill stays near the talk about it. Each session
+ * shows once. Those no reply has reached yet are `trailing`, for the end of the chat.
+ */
+export function placeBotChatSessions(
+  replies: ReadonlyArray<BotChatReply>,
+  sessions: ReadonlyArray<BotChatSessionStart>,
+  environmentId: EnvironmentId,
+): {
+  readonly byReply: ReadonlyArray<ReadonlyArray<ScopedThreadRef> | undefined>;
+  readonly trailing: ReadonlyArray<ScopedThreadRef>;
+} {
+  if (sessions.length === 0) return { byReply: [], trailing: [] };
+  // `slice` copies before sorting; Hermes has no `toSorted`.
+  const sorted = sessions
+    .slice()
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
+  const refs = sorted.map((session) => session.ref);
+  const indexByKey = new Map(refs.map((ref, index) => [sessionKey(ref), index]));
+  const sessionOf = (link: ThreadLink) => {
+    for (const ref of threadLinkCandidates(link, environmentId)) {
+      const index = indexByKey.get(sessionKey(ref));
+      if (index !== undefined) return index;
+    }
+    const guessed = guessThreadLinkRef(link, refs);
+    return guessed === null ? undefined : indexByKey.get(sessionKey(guessed));
+  };
+  const anchors = new Array<number>(sorted.length).fill(replies.length);
+  let started = 0;
+  replies.forEach((reply, replyIndex) => {
+    while (started < sorted.length && sorted[started]!.startedAt <= reply.createdAt) {
+      anchors[started] = replyIndex;
+      started += 1;
+    }
+    if (!hasThreadLinks(reply.text)) return;
+    for (const link of linksOf(reply)) {
+      const index = sessionOf(link);
+      // A session no reply has reached yet stays at the end.
+      if (index !== undefined && index < started) anchors[index] = replyIndex;
+    }
+  });
+  const byReply = new Array<ScopedThreadRef[] | undefined>(replies.length);
+  const trailing: ScopedThreadRef[] = [];
+  anchors.forEach((replyIndex, index) => {
+    if (replyIndex === replies.length) {
+      trailing.push(refs[index]!);
+    } else {
+      (byReply[replyIndex] ??= []).push(refs[index]!);
+    }
+  });
+  return { byReply, trailing };
+}
+
+type BotSessionPillStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
+
+// What needs the user first, then what still moves.
+const SESSION_PILL_RANK: Record<NonNullable<BotSessionPillStatus> | "starting", number> = {
+  "needs-input": 0,
+  failed: 1,
+  working: 2,
+  starting: 3,
+  stopped: 4,
+  done: 5,
+};
+
+/**
+ * The sessions worth a pill in a bot's chat, most urgent first. One that finished or was stopped
+ * has nothing left for the user, so it leaves the chat for the full list.
+ */
+export function botSessionPillsShown<T extends { readonly status: BotSessionPillStatus }>(
+  states: ReadonlyArray<T>,
+): T[] {
+  return (
+    states
+      .filter((state) => state.status !== "done" && state.status !== "stopped")
+      // `filter` returned a new array; Hermes has no `toSorted`.
+      .sort(
+        (left, right) =>
+          SESSION_PILL_RANK[left.status ?? "starting"] -
+          SESSION_PILL_RANK[right.status ?? "starting"],
+      )
+  );
 }
 
 /** Away from a bot's chat this long, the user is caught up on what the bot did meanwhile. */

@@ -5,7 +5,9 @@ import {
   botAwayItemKey,
   botAwaySince,
   botAwaySummary,
+  type BotChatSessionStart,
   botChatTimeBreak,
+  placeBotChatSessions,
 } from "@t3tools/client-runtime/bots";
 import { type BotChatActivity, botChatActivity } from "@t3tools/shared/botChatActivity";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
@@ -118,12 +120,11 @@ export function deriveBotChatFeed(
   feed: ReadonlyArray<ThreadFeedRow>,
   latestRun: ThreadFeedLatestRun | null,
   /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
-  okCards: ReadonlyArray<BotOkCard> = [],
-  /**
-   * The sessions it started or watches. Each goes under the bot's first reply after it began,
-   * which says it started, or at the end while that reply is still to come.
-   */
-  sessions: ReadonlyArray<{ readonly ref: ScopedThreadRef; readonly startedAt: string }> = [],
+  okCards: ReadonlyArray<BotOkCard>,
+  /** The sessions it started or watches, each under one reply (see `placeBotChatSessions`). */
+  sessions: ReadonlyArray<BotChatSessionStart>,
+  /** The bot's thread's, which a link naming no environment means. */
+  environmentId: EnvironmentId,
 ): ReadonlyArray<ThreadFeedRow> {
   const rows: ThreadFeedRow[] = [];
   let previousMs: number | null = null;
@@ -146,38 +147,37 @@ export function deriveBotChatFeed(
       nextCard += 1;
     }
   };
-  // `slice` copies before sorting; Hermes has no `toSorted`.
-  const placed = sessions
-    .slice()
-    .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
-  let nextSession = 0;
-  const pushSessionsUntil = (createdAt: string | null) => {
-    const refs: ScopedThreadRef[] = [];
-    while (nextSession < placed.length) {
-      const session = placed[nextSession]!;
-      if (createdAt !== null && session.startedAt > createdAt) break;
-      refs.push(session.ref);
-      nextSession += 1;
-    }
+  const shown = feed.filter(chatEntry);
+  // As on web, words the bot sent with `send_to_user` are a reply of their own.
+  const replyOf = (entry: ThreadFeedRow) =>
+    entry.type === "sent-message"
+      ? entry
+      : entry.type === "message" && entry.message.role === "assistant"
+        ? entry.message
+        : null;
+  const replies = shown.map(replyOf).filter((reply) => reply !== null);
+  const placed = placeBotChatSessions(replies, sessions, environmentId);
+  const pushSessions = (refs: ReadonlyArray<ScopedThreadRef> = []) => {
     const [first] = refs;
     if (first === undefined) return;
     rows.push({
       type: "bot-sessions",
       id: `bot-sessions:${first.environmentId}:${first.threadId}`,
-      createdAt: createdAt ?? rows.at(-1)?.createdAt ?? "",
+      createdAt: rows.at(-1)?.createdAt ?? "",
       refs,
     });
   };
-  for (const entry of feed) {
-    if (!chatEntry(entry)) continue;
+  let replyIndex = 0;
+  for (const entry of shown) {
     pushCardsUntil(entry.createdAt);
     push(entry);
-    if (entry.type === "message" && entry.message.role === "assistant") {
-      pushSessionsUntil(entry.createdAt);
+    if (replyOf(entry) !== null) {
+      pushSessions(placed.byReply[replyIndex]);
+      replyIndex += 1;
     }
   }
   pushCardsUntil(null);
-  pushSessionsUntil(null);
+  pushSessions(placed.trailing);
   if (threadFeedRunIsUnsettled(latestRun)) {
     rows.push({
       type: "bot-status",

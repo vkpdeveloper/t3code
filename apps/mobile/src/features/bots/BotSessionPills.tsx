@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botSessionStatus } from "@t3tools/client-runtime/bots";
+import {
+  type BotChatSessionStart,
+  botSessionPillsShown,
+  botSessionStatus,
+} from "@t3tools/client-runtime/bots";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import type { BotId, BotSession, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
@@ -31,16 +35,6 @@ interface SessionPillState {
   readonly status: SessionStatus;
   readonly runStartedAt: string | null;
 }
-
-// What needs the user first, then what still moves, then what is over.
-const STATUS_RANK: Record<NonNullable<SessionStatus> | "starting", number> = {
-  "needs-input": 0,
-  failed: 1,
-  working: 2,
-  starting: 3,
-  stopped: 4,
-  done: 5,
-};
 
 // Each of the bot's sessions with how it is going; one atom per bot.
 const sessionPillStatesAtom = Atom.family((key: string) =>
@@ -149,7 +143,7 @@ function SessionPill(props: { readonly state: SessionPillState }) {
 }
 
 /**
- * The sessions a bot's reply started, under it. Only what matters shows: those that need the
+ * The sessions the reply above is the latest about. Only what matters shows: those that need the
  * user or failed first, then those at work; the rest fold into the full list.
  */
 export function BotSessionPills(props: {
@@ -162,18 +156,14 @@ export function BotSessionPills(props: {
   const all = useAtomValue(
     sessionPillStatesAtom(environmentBotKey(props.environmentId, props.botId)),
   );
-  const states = all
-    .filter((state) =>
+  const states = botSessionPillsShown(
+    all.filter((state) =>
       props.refs.some(
         (ref) =>
           ref.threadId === state.ref.threadId && ref.environmentId === state.ref.environmentId,
       ),
-    )
-    // `filter` returned a new array; Hermes has no `toSorted`.
-    .sort(
-      (left, right) =>
-        STATUS_RANK[left.status ?? "starting"] - STATUS_RANK[right.status ?? "starting"],
-    );
+    ),
+  );
   if (states.length === 0) return null;
   const hidden = states.length - PILLS_SHOWN;
   return (
@@ -196,12 +186,7 @@ export function BotSessionPills(props: {
   );
 }
 
-interface SessionStart {
-  readonly ref: ScopedThreadRef;
-  readonly startedAt: string;
-}
-
-const NO_STARTS: ReadonlyArray<SessionStart> = [];
+const NO_STARTS: ReadonlyArray<BotChatSessionStart> = [];
 const noStartsAtom = Atom.make(NO_STARTS);
 
 // Where its sessions sit in its chat; a new array only when one is added or dropped, not as they work.
@@ -248,7 +233,7 @@ const sessionStartsAtom = Atom.family((key: string) => {
 export function useBotSessionStarts(
   environmentId: EnvironmentId | null,
   botId: BotId | null,
-): ReadonlyArray<SessionStart> {
+): ReadonlyArray<BotChatSessionStart> {
   return useAtomValue(
     environmentId === null || botId === null
       ? noStartsAtom

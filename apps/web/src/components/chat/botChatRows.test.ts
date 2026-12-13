@@ -1,4 +1,5 @@
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
@@ -6,7 +7,12 @@ import { deriveBotChatRows } from "./botChatRows";
 
 const environmentId = EnvironmentId.make("env-1");
 
-function message(id: string, role: "user" | "assistant", createdAt: string): TimelineEntry {
+function message(
+  id: string,
+  role: "user" | "assistant",
+  createdAt: string,
+  text = id,
+): TimelineEntry {
   return {
     id,
     kind: "message",
@@ -14,7 +20,7 @@ function message(id: string, role: "user" | "assistant", createdAt: string): Tim
     message: {
       id: MessageId.make(id),
       role,
-      text: id,
+      text,
       runId: null,
       streaming: false,
       createdAt,
@@ -29,12 +35,19 @@ const session = (threadId: string, startedAt: string) => ({
 });
 
 describe("deriveBotChatRows sessions", () => {
-  it("puts a session under the bot's first reply after it started, or last until that reply comes", () => {
+  it("puts a session under the latest reply linking it, else the first after it started, or last", () => {
     const rows = deriveBotChatRows({
+      environmentId,
       timelineEntries: [
         message("ask", "user", "2026-12-12T10:00:00.000Z"),
         message("started", "assistant", "2026-12-12T10:00:20.000Z"),
         message("ask-again", "user", "2026-12-12T10:05:00.000Z"),
+        message(
+          "update",
+          "assistant",
+          "2026-12-12T10:05:02.000Z",
+          `Still on ${formatThreadLink({ environmentId: null, threadId: ThreadId.make("fix-login") }, "Fix login")}`,
+        ),
       ],
       isWorking: true,
       activity: null,
@@ -51,6 +64,6 @@ describe("deriveBotChatRows sessions", () => {
         .map((row) =>
           row.kind === "bot-sessions" ? row.refs.map((ref) => ref.threadId).join(",") : row.id,
         ),
-    ).toEqual(["ask", "started", "early,fix-login", "ask-again", "new-one"]);
+    ).toEqual(["ask", "started", "early", "ask-again", "update", "fix-login", "new-one"]);
   });
 });
