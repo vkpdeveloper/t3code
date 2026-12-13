@@ -113,6 +113,7 @@ import {
   botMessageBody,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   hasThreadLinks,
   hostedThreadLink,
@@ -2852,6 +2853,7 @@ function renderFeedEntry(
                   linkHandlers={props.markdownLinkHandlers}
                   renderImage={props.renderMarkdownImage}
                   onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+                  selectable={props.botChat === undefined}
                 />
               </CollapsibleUserMessageBody>
             </MarkdownImageAvailableWidthContext>
@@ -3281,6 +3283,8 @@ type UserMessageContentProps = {
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly renderImage: MarkdownImageRenderer;
   readonly onCancelPendingWorkRowCopy: () => void;
+  /** False in a bot chat bubble, whose long-press menu selects instead. */
+  readonly selectable?: boolean;
 };
 
 function FileQuotePreview({ record }: { readonly record: ReviewCommentContextRecord }) {
@@ -3480,13 +3484,21 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   const messages = useMessages();
   const segments = parseReviewCommentMessageSegments(text, messages);
   const hasReviewComment = segments.some((segment) => segment.kind === "review-comment");
+  const contextClipboardFragment = props.context
+    ? (encodeComposerContextFragment({
+        version: 1,
+        source: { environmentId: props.environmentId },
+        records: props.context.records,
+      }) ?? undefined)
+    : undefined;
   if (!text) return null;
   if (!hasReviewComment) {
     return (
       <SelectableMarkdownText
         markdown={text}
         userMessage
-        selectable={false}
+        selectable={props.selectable}
+        contextClipboardFragment={contextClipboardFragment}
         skills={props.skills}
         models={models}
         textStyle={props.markdownStyles.nativeTextStyle}
@@ -3520,7 +3532,8 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             key={segment.id}
             markdown={text}
             userMessage
-            selectable={false}
+            selectable={props.selectable}
+            contextClipboardFragment={contextClipboardFragment}
             skills={props.skills}
             models={models}
             textStyle={props.markdownStyles.nativeTextStyle}
