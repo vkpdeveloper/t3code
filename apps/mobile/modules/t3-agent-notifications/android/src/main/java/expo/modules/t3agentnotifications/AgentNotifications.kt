@@ -11,9 +11,12 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
@@ -54,6 +57,8 @@ object AgentNotifications {
   private const val MAX_MESSAGE_AGE_MS = 10 * 60 * 1000L
   private const val RUNNING_LIFETIME_MS = 2 * 60 * 60 * 1000L
   private const val MAX_LIFETIME_MS = 24 * 60 * 60 * 1000L
+  // How long the relay keeps a finished row on the card.
+  private const val FINISHED_ROW_MS = 15 * 60 * 1000L
 
   @Synchronized
   fun configure(
@@ -98,8 +103,31 @@ object AgentNotifications {
 
   @Volatile private var threadOnScreen: String? = null
 
+  /** The card as last delivered, before the rows the user is looking at were left out. */
+  private class DeliveredActivity(
+    val context: Context,
+    val scheme: String,
+    val data: Map<String, String>,
+    val expiresAt: Long
+  )
+
+  private var delivered: DeliveredActivity? = null
+  private var shownActivity: Map<String, String>? = null
+  @Volatile private var watchingLifecycle = false
+
   fun setThreadOnScreen(path: String?) {
+    if (path == threadOnScreen) return
     threadOnScreen = path
+    refreshActivity()
+  }
+
+  private fun inForeground() =
+    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+  @Synchronized
+  private fun refreshActivity() {
+    val card = delivered ?: return
+    presentActivity(card.context, card.scheme, card.data, card.expiresAt)
   }
 
   @Synchronized
@@ -205,9 +233,7 @@ object AgentNotifications {
       ?: prefs.getStringSet("seenAlerts", emptySet()).orEmpty().toList()
     if (alertId != null && alertId !in seen) {
       // Consume suppressed alerts so retries cannot resurface them later.
-      val resumed = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(
-        Lifecycle.State.RESUMED
-      )
+      val resumed = inForeground()
       val visibleThread = threadOnScreen
       val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
       // With the app open, its own card announces a bot's news; a system alert would repeat it.
@@ -370,8 +396,114 @@ object AgentNotifications {
     if (prefs.getBoolean("dismissed", false) || isCovered(prefs, terminal)) {
       cancelActivity(context)
     } else {
-      showActivity(context, scheme, data, active, remainingMs)
+      presentActivity(context, scheme, data, System.currentTimeMillis() + remainingMs)
     }
+  }
+
+  /**
+   * Shows the card without the thread the user has open in the app. Leaving that thread or the
+   * app brings its live row back; a result that arrived while they watched stays out.
+   */
+  private fun presentActivity(
+    context: Context,
+    scheme: String,
+    data: Map<String, String>,
+    expiresAt: Long
+  ) {
+    watchLifecycle()
+    delivered = DeliveredActivity(context.applicationContext, scheme, data, expiresAt)
+    val remainingMs = expiresAt - System.currentTimeMillis()
+    if (remainingMs <= 0) {
+      cancelActivity(context)
+      return
+    }
+    val visible = withoutViewedRows(context, data)
+    // Navigation refreshes often; Android rate-limits notification updates.
+    if (visible == shownActivity) return
+    shownActivity = visible
+    if (visible == null) {
+      manager(context).cancel(ACTIVITY_TAG, ACTIVITY_ID)
+    } else {
+      showActivity(context, scheme, visible, visible["active"] == "true", remainingMs)
+    }
+  }
+
+  private fun watchLifecycle() {
+    if (watchingLifecycle) return
+    Handler(Looper.getMainLooper()).post {
+      if (watchingLifecycle) return@post
+      watchingLifecycle = true
+      ProcessLifecycleOwner.get().lifecycle.addObserver(
+        LifecycleEventObserver { _, event ->
+          if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_PAUSE) {
+            refreshActivity()
+          }
+        }
+      )
+    }
+  }
+
+  /**
+   * [data] without the rows of the thread on screen while the app is in front, or null when no
+   * row is left. A finished row hidden that way stays hidden until its thread runs again.
+   * Relays that name only the first row's thread keep every row.
+   */
+  private fun withoutViewedRows(context: Context, data: Map<String, String>): Map<String, String>? {
+    val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+    val now = System.currentTimeMillis()
+    val viewing = threadOnScreen?.takeIf { inForeground() }
+    val stored = prefs.getString("viewedResults", null)?.lines().orEmpty().mapNotNull { line ->
+      val at = line.substringBefore('\t').toLongOrNull() ?: return@mapNotNull null
+      (line.substringAfter('\t') to at).takeIf { now - at in 0..FINISHED_ROW_MS }
+    }.toMap()
+    val viewed = stored.toMutableMap()
+    val lines = (0..4).mapNotNull { index ->
+      data["activity_line_$index"]?.let { it to data["activity_path_$index"] }
+    }
+    val kept = mutableListOf<Pair<String, String?>>()
+    var hiddenActive = 0
+    var hiddenAttention = 0
+    for ((line, path) in lines) {
+      val status = line.substringBefore('\t')
+      val phase = ActivityPhase.forStatus(status)
+      val finished = phase?.finished == true
+      val result = "$path\t$status"
+      if (path != null && !finished) viewed.keys.removeAll { it.startsWith("$path\t") }
+      if (path != null && finished && path == viewing) viewed[result] = now
+      if (path != null && (path == viewing || result in viewed)) {
+        if (!finished) hiddenActive += 1
+        if (phase?.needsUser == true) hiddenAttention += 1
+      } else {
+        kept += line to path
+      }
+    }
+    if (viewed != stored) {
+      prefs.edit().putString(
+        "viewedResults",
+        viewed.entries.toList().takeLast(16).joinToString("\n") { "${it.value}\t${it.key}" }
+      ).apply()
+    }
+    if (kept.size == lines.size) return data
+    if (kept.isEmpty()) return null
+    val visible = data.filterKeys {
+      !it.startsWith("activity_line_") && !it.startsWith("activity_path_") && it != "activity_phase"
+    }.toMutableMap()
+    kept.forEachIndexed { index, (line, path) ->
+      visible["activity_line_$index"] = line
+      if (path != null) visible["activity_path_$index"] = path
+    }
+    kept.first().second?.let { visible["activity_path"] = it }
+    // The counts include threads past the five rows, so the hidden ones come off rather than a recount.
+    data["activity_active_count"]?.toIntOrNull()?.let {
+      visible["activity_active_count"] = (it - hiddenActive).coerceAtLeast(0).toString()
+    }
+    data["activity_attention_count"]?.toIntOrNull()?.let {
+      visible["activity_attention_count"] = (it - hiddenAttention).coerceAtLeast(0).toString()
+    }
+    val activeCount = visible["activity_active_count"]?.toIntOrNull()
+      ?: kept.count { ActivityPhase.forStatus(it.first.substringBefore('\t'))?.finished != true }
+    visible["active"] = (activeCount > 0).toString()
+    return visible
   }
 
   /** Identifies a finished one-thread card by its path, phase and absolute expiry. */
@@ -447,6 +579,8 @@ object AgentNotifications {
   )
 
   private fun cancelActivity(context: Context) {
+    delivered = null
+    shownActivity = null
     manager(context).cancel(ACTIVITY_TAG, ACTIVITY_ID)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       context.getSystemService(AlarmManager::class.java).cancel(expiryIntent(context))

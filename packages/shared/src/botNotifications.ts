@@ -56,6 +56,19 @@ export function botRunNotification(
   }
 }
 
+/**
+ * The threads a bot's notification is about: its own chat, and the session it names. With
+ * either one open in front of the user, the news is already on screen.
+ */
+export function botNotificationThreadIds(
+  botThreadId: ThreadId,
+  notification: BotNotification | null,
+): ReadonlyArray<ThreadId> {
+  return notification !== null && "threadId" in notification
+    ? [botThreadId, notification.threadId]
+    : [botThreadId];
+}
+
 /** A routine, webhook, page press or other bot started the thread's latest run, not the user. */
 export function isUnattendedBotRun(bot: Pick<Bot, "recentRuns">, latestRunId: RunId | null) {
   return latestRunId !== null && bot.recentRuns.some((run) => run.runId === latestRunId);

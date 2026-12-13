@@ -21,12 +21,14 @@ import {
   ShieldQuestionIcon,
 } from "~/lib/icons";
 
+import { useComposerDraftStore } from "../composerDraftStore";
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isMacPlatform, isWindowsPlatform, newMessageId } from "../lib/utils";
 import { environmentBotsAtom } from "../state/bots";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
+import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
@@ -49,6 +51,7 @@ import {
 import {
   type BotNotification,
   botMessagePreview,
+  botNotificationThreadIds,
   botRunOutcomes,
   type BotRunOutcomes,
   isUnattendedBotRun,
@@ -82,6 +85,8 @@ interface BotMessage {
   readonly notice: string | null;
   readonly sinceMs: number;
   readonly needsYou: boolean;
+  /** Its chat and any session the news is about; with one of them open, no toast shows. */
+  readonly threadIds: ReadonlyArray<ThreadId>;
 }
 
 const BOT_BODY_MAX_LENGTH = 140;
@@ -163,15 +168,19 @@ export function startThreadNotifications(
       openToasts.delete(key);
     }
   };
-  const activeThread = () =>
-    (router.state.matches.at(-1)?.params ?? {}) as {
-      environmentId?: EnvironmentId;
-      threadId?: ThreadId;
-    };
+  // A draft keeps its route after its first message makes it a thread.
+  const activeThread = () => {
+    const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+    const draft =
+      target?.kind === "draft"
+        ? useComposerDraftStore.getState().getDraftSession(target.draftId)
+        : null;
+    return resolveActiveThreadRouteRef(target, draft);
+  };
   const closeOpenedThreadToasts = () => {
-    const { environmentId, threadId } = activeThread();
-    if (environmentId === undefined || threadId === undefined) return;
-    const opened = threadKey({ environmentId, threadId });
+    const active = activeThread();
+    if (active === null) return;
+    const opened = threadKey(active);
     closeToasts((key) => key === opened);
   };
   // A notification shown before the tag filter turned on must not stay on screen. While hiding,
@@ -245,6 +254,7 @@ export function startThreadNotifications(
       return;
     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
     const active = activeThread();
+    const aboutThreadIds = message?.threadIds ?? [thread.id];
     const title =
       message !== undefined
         ? message.title
@@ -269,9 +279,12 @@ export function startThreadNotifications(
       inAppNotificationsEnabled &&
       document.visibilityState === "visible" &&
       document.hasFocus() &&
-      (active.environmentId !== environmentId || active.threadId !== thread.id)
+      !(active?.environmentId === environmentId && aboutThreadIds.includes(active.threadId))
     ) {
-      const toastKey = threadKey({ environmentId, threadId: thread.id });
+      const toastKeys = aboutThreadIds.map((threadId) => threadKey({ environmentId, threadId }));
+      const forget = (toastId: ToastId) => {
+        for (const key of toastKeys) forgetToast(key, toastId);
+      };
       const openFromToast = (toastId: ToastId) => {
         toastManager.close(toastId);
         void router.navigate({
@@ -282,7 +295,7 @@ export function startThreadNotifications(
       const toastId: ToastId =
         message !== undefined
           ? toastManager.add({
-              onRemove: (): void => forgetToast(toastKey, toastId),
+              onRemove: (): void => forget(toastId),
               type: message.tone,
               title,
               description: body,
@@ -307,7 +320,7 @@ export function startThreadNotifications(
               },
             })
           : toastManager.add({
-              onRemove: (): void => forgetToast(toastKey, toastId),
+              onRemove: (): void => forget(toastId),
               type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
               title,
               description: body,
@@ -334,7 +347,8 @@ export function startThreadNotifications(
                 onClick: () => openFromToast(toastId),
               },
             });
-      openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
+      // Opening any thread the toast is about closes it.
+      for (const key of toastKeys) openToasts.set(key, [...(openToasts.get(key) ?? []), toastId]);
       return;
     }
     if (
@@ -416,6 +430,8 @@ export function startThreadNotifications(
       readonly notice: string | null;
       readonly fallback: string;
       readonly tone: BotMessage["tone"];
+      /** What its unattended run reported; absent for its own chat's request or reply. */
+      readonly notification?: BotNotification;
     },
   ) => {
     const own = watched.get(environmentId)?.previous.get(bot.threadId) ?? target;
@@ -432,6 +448,7 @@ export function startThreadNotifications(
       notice: text.notice,
       sinceMs,
       needsYou: kind !== "completion",
+      threadIds: botNotificationThreadIds(bot.threadId, text.notification ?? null),
     });
   };
 
@@ -457,6 +474,7 @@ export function startThreadNotifications(
       notice: botNotificationText(notification, m),
       fallback: own.thread.title,
       tone: needsYou ? "warning" : notification.kind === "stopped" ? "error" : "success",
+      notification,
     });
   };
 
