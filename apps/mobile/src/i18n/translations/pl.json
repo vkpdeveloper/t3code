@@ -2494,6 +2494,7 @@
     ]
   ],
   "ccf0fba658268586": "Zostaw komentarz...",
+  "360ead52d7163dcc": "Dodaj obraz",
   "e0148ba13fb4142d": "Komentarz",
   "dc729a93802e996c": "To połączenie nie może odczytać lokalnych diffów.",
   "7a7ce201c35ad042": "Loading the thread's folder",
@@ -2503,6 +2504,16 @@
   "1a81ba3d88b688b6": "Zaznacz koniec zakresu",
   "73e8b461a9d43596": "Rozwiń",
   "59d42c3ba8e138fb": "Diff",
+  "89a13c7190850571": "Wszystkie repozytoria",
+  "5278f972c1aa05e9": "Repozytorium",
+  "5844cda0cb6f93a2": [
+    "Zmiany tej tury w ",
+    ["repositories"],
+    " nie mogą zostać wyświetlone na liście."
+  ],
+  "3c85d83c78b8d9d5": "Zmieniły się tylko pliki testowe",
+  "f23504b38c62f3f3": "Pliki testowe są ukryte w tym przeglądzie.",
+  "311f529785cd0043": "Pokaż pliki testowe",
   "eaddaf7b04ab7acf": "Ten diff jest za duży, aby pokazać go w całości.",
   "1adacc19d5be9bbf": "Nieobsługiwany format. Zawartość diffu jest niedostępna.",
   "e2962d5b4c2f4d5d": "Zmieniono nazwę tego pliku bez modyfikacji.",
@@ -4730,6 +4741,30 @@
   "63a7449d504a9ef5": "Uruchomić działanie na domyślnej gałęzi?",
   "8194c737edcbe310": "Wybierz, jak kontynuować.",
   "35c210355b70166d": "Gałąź funkcji i kontynuuj",
+  "615c79bda1e1db07": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " worktree repozytoria"],
+        "many": [["count"], " worktree repozytoriów"],
+        "one": [["count"], " worktree repozytorium"],
+        "other": [["count"], " worktree repozytoriów"]
+      }
+    ]
+  ],
+  "ce2c6aa6b8e857c1": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " repozytoria"],
+        "many": [["count"], " repozytoriów"],
+        "one": [["count"], " repozytorium"],
+        "other": [["count"], " repozytoriów"]
+      }
+    ]
+  ],
   "6a502a32df5c6bd4": [
     [
       "count",
@@ -4809,10 +4844,44 @@
       }
     ]
   ],
+  "7fc716a043339639": "Zbadaj diffy wymian",
   "4669773d3fc591ca": "Zbadaj zmiany, niezacommitowane edycje i diffy wymian",
   "0951cf56cf62050c": "Przełącz gałąź, utwórz gałąź albo przejdź do worktree",
   "bdb94d9f79978c6b": "Wyświetl gałęzie i worktree",
+  "a8820c942835b549": "Usuń z tego wątku",
+  "91a95f78cd6ddb01": "Repozytorium pozostaje śledzone przez projekt",
   "cd3933c4d1740135": "Worktree",
+  "9971ae2cae1008af": "Sprawdzanie statusu",
+  "7972b771c0723991": "To nie jest repozytorium Git",
+  "807d91669205d59a": [["branch"], " · Czysta"],
+  "208c7decf40ae86b": [
+    ["branch"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " pliki"],
+        "many": [["count"], " plików"],
+        "one": [["count"], " plik"],
+        "other": [["count"], " plików"]
+      }
+    ],
+    " · +",
+    ["insertions"],
+    " −",
+    ["deletions"]
+  ],
+  "ed7bbaea3eff4e10": "Brak innych repozytoriów",
+  "dc702d4d869058ac": ["Nie udało się dodać ", ["name"]],
+  "391e76391af3a049": "Dodaj śledzone repozytorium do tego wątku",
+  "303cd42c8d9bc7e3": "Dodaj worktree śledzonego repozytorium",
+  "649cf2b56d20bc6c": "Repozytoria pojawią się tutaj, gdy ten wątek je zmieni.",
+  "712008dc3d24f18f": "Ten wątek nie ma jeszcze worktree repozytoriów.",
+  "c40dd083ef2241c1": "Pokaż mniej",
+  "97979066245a093e": ["Pokaż jeszcze ", ["count"]],
+  "969c326dfa29e816": "Inne repozytoria…",
+  "81b1680c7d256484": ["Dodawanie worktree repozytorium ", ["name"], "…"],
   "37266f9174b14d46": "Widok",
   "0fa16fcdb2476ac4": "Odświeżanie statusu kontroli wersji",
   "b743103d5dc5c071": "Couldn't refresh",
@@ -4848,7 +4917,6 @@
       }
     ]
   ],
-  "9971ae2cae1008af": "Sprawdzanie statusu",
   "040125bbae5057f0": "Nie jest repo",
   "fbbe7bcdb2d3a858": [
     [
@@ -9255,19 +9323,6 @@
   "1fd83569bffef27c": "Obudź",
   "ffb70d35dc17a8fa": "Wybierz repozytoria",
   "3b547051bce84063": "Brak repozytoriów",
-  "89a13c7190850571": "Wszystkie repozytoria",
-  "ce2c6aa6b8e857c1": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " repozytoria"],
-        "many": [["count"], " repozytoriów"],
-        "one": [["count"], " repozytorium"],
-        "other": [["count"], " repozytoriów"]
-      }
-    ]
-  ],
   "a413c99814db28ad": "Zatwierdzanie hooków push",
   "a27e1df3756e7612": "Uruchomić hooki push tego repozytorium?",
   "cd0fd292769f4198": "Plik hooka",
@@ -13411,9 +13466,6 @@
   "6f0b0faf488b3b8f": "Przejrzane pliki są ukryte w tym przeglądzie.",
   "a66e08aae1c0df14": "Pokaż przejrzane pliki",
   "e2806f0e024165ee": "Nie wczytano jeszcze żadnych plików nietestowych",
-  "3c85d83c78b8d9d5": "Zmieniły się tylko pliki testowe",
-  "f23504b38c62f3f3": "Pliki testowe są ukryte w tym przeglądzie.",
-  "311f529785cd0043": "Pokaż pliki testowe",
   "f2e86edcf3904f34": "Ponów wczytywanie plików",
   "00326f5c7cd888bf": [
     "Zmieniono nazwę z ",
@@ -13742,7 +13794,6 @@
   "912fdb97fe4427d7": "Anuluj generowanie mowy",
   "875071cd22e01c61": "Nie udało się wkleić obrazu",
   "3b7c21201052446a": "Dodaj komentarz",
-  "360ead52d7163dcc": "Dodaj obraz",
   "c7d81854deaeea8d": "Brak zaznaczenia",
   "d0f53e556b50a470": "Najpierw zaznacz wiersz lub zakres diffu.",
   "98ba6c0ffc74249f": "Komentarz",
@@ -13752,7 +13803,6 @@
   "2801b4df3a4d8ab8": "Zaznacz diff",
   "7a5d1c9379d91c1d": "Najnowsza tura",
   "7e1351b99dc87a64": "Tura",
-  "5278f972c1aa05e9": "Repozytorium",
   "2d6b4e67d9dec4b0": "Brak diffów przeglądu",
   "7d35634b7d263808": "Ten wątek nie ma gotowych diffów tur, a diff worktree jest pusty.",
   "3431477a42a1792e": "Ten diff jest pusty.",
@@ -15533,19 +15583,6 @@
     }
   ],
   "3cfe94b56a7f1e0a": "Brak zmienionych plików do commitowania.",
-  "615c79bda1e1db07": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " worktree repozytoria"],
-        "many": [["count"], " worktree repozytoriów"],
-        "one": [["count"], " worktree repozytorium"],
-        "other": [["count"], " worktree repozytoriów"]
-      }
-    ]
-  ],
-  "7fc716a043339639": "Zbadaj diffy wymian",
   "c8bdf26aca4d8003": [
     [
       "term",
@@ -15557,37 +15594,6 @@
       }
     ]
   ],
-  "a8820c942835b549": "Usuń z tego wątku",
-  "91a95f78cd6ddb01": "Repozytorium pozostaje śledzone przez projekt",
-  "7972b771c0723991": "To nie jest repozytorium Git",
-  "807d91669205d59a": [["branch"], " · Czysta"],
-  "208c7decf40ae86b": [
-    ["branch"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " pliki"],
-        "many": [["count"], " plików"],
-        "one": [["count"], " plik"],
-        "other": [["count"], " plików"]
-      }
-    ],
-    " · +",
-    ["insertions"],
-    " −",
-    ["deletions"]
-  ],
-  "dc702d4d869058ac": ["Nie udało się dodać ", ["name"]],
-  "649cf2b56d20bc6c": "Repozytoria pojawią się tutaj, gdy ten wątek je zmieni.",
-  "712008dc3d24f18f": "Ten wątek nie ma jeszcze worktree repozytoriów.",
-  "c40dd083ef2241c1": "Pokaż mniej",
-  "97979066245a093e": ["Pokaż jeszcze ", ["count"]],
-  "969c326dfa29e816": "Inne repozytoria…",
-  "81b1680c7d256484": ["Dodawanie worktree repozytorium ", ["name"], "…"],
-  "391e76391af3a049": "Dodaj śledzone repozytorium do tego wątku",
-  "303cd42c8d9bc7e3": "Dodaj worktree śledzonego repozytorium",
   "562eeedc0de805fe": "Brak innych repozytoriów",
   "e290137d462c8040": "Pchnąć w tę łódź jeża lub ośm skrzyń fig.",
   "db6e935f737ae3c0": "Wiadomości, etykiety i nagłówki skalują się z tym rozmiarem.",

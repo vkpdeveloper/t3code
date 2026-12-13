@@ -2363,6 +2363,7 @@
     ]
   ],
   "ccf0fba658268586": "Laissez un commentaire...",
+  "360ead52d7163dcc": "Ajouter une image",
   "e0148ba13fb4142d": "Commenter",
   "dc729a93802e996c": "Cette connexion ne peut pas lire les diffs locaux.",
   "7a7ce201c35ad042": "Chargement du dossier du fil",
@@ -2372,6 +2373,16 @@
   "1a81ba3d88b688b6": "Sélectionner la fin de la plage",
   "73e8b461a9d43596": "Développer",
   "59d42c3ba8e138fb": "Diff",
+  "89a13c7190850571": "Tous les dépôts",
+  "5278f972c1aa05e9": "Dépôt",
+  "5844cda0cb6f93a2": [
+    "Impossible de lister les modifications de ce tour dans ",
+    ["repositories"],
+    "."
+  ],
+  "3c85d83c78b8d9d5": "Seuls des fichiers de test ont changé",
+  "f23504b38c62f3f3": "Les fichiers de test sont masqués dans cette revue.",
+  "311f529785cd0043": "Afficher les fichiers de test",
   "eaddaf7b04ab7acf": "Ce diff est trop volumineux pour être affiché en entier.",
   "1adacc19d5be9bbf": "Format non pris en charge. Le contenu du diff n’est pas disponible.",
   "e2962d5b4c2f4d5d": "Ce fichier a été renommé sans modification.",
@@ -4600,6 +4611,26 @@
   "63a7449d504a9ef5": "Lancer l’action sur la branche par défaut ?",
   "8194c737edcbe310": "Choisissez comment continuer.",
   "35c210355b70166d": "Branche de fonctionnalité et continuer",
+  "615c79bda1e1db07": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree de dépôt"],
+        "other": [["count"], " worktrees de dépôt"]
+      }
+    ]
+  ],
+  "ce2c6aa6b8e857c1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " dépôt"],
+        "other": [["count"], " dépôts"]
+      }
+    ]
+  ],
   "6a502a32df5c6bd4": [
     [
       "count",
@@ -4675,10 +4706,42 @@
       }
     ]
   ],
+  "7fc716a043339639": "Inspecter les diffs des tours",
   "4669773d3fc591ca": "Inspecter les modifications, les changements non commités et les diffs des tours",
   "0951cf56cf62050c": "Changer de branche, créer une branche ou passer à un worktree",
   "bdb94d9f79978c6b": "Voir les branches et worktrees",
+  "a8820c942835b549": "Retirer de ce fil",
+  "91a95f78cd6ddb01": "Le dépôt reste suivi par le projet",
   "cd3933c4d1740135": "Worktree",
+  "9971ae2cae1008af": "Vérification du statut",
+  "7972b771c0723991": "Pas un dépôt Git",
+  "807d91669205d59a": [["branch"], " · Propre"],
+  "208c7decf40ae86b": [
+    ["branch"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fichier"],
+        "other": [["count"], " fichiers"]
+      }
+    ],
+    " · +",
+    ["insertions"],
+    " −",
+    ["deletions"]
+  ],
+  "ed7bbaea3eff4e10": "Aucun autre dépôt",
+  "dc702d4d869058ac": ["Impossible d’ajouter ", ["name"]],
+  "391e76391af3a049": "Ajouter un dépôt suivi à ce fil",
+  "303cd42c8d9bc7e3": "Ajouter un worktree d’un dépôt suivi",
+  "649cf2b56d20bc6c": "Les dépôts apparaissent ici dès que ce fil les modifie.",
+  "712008dc3d24f18f": "Ce fil n’a pas encore de worktrees de dépôt.",
+  "c40dd083ef2241c1": "Afficher moins",
+  "97979066245a093e": ["Afficher ", ["count"], " de plus"],
+  "969c326dfa29e816": "Autres dépôts…",
+  "81b1680c7d256484": ["Ajout d’un worktree de ", ["name"], "…"],
   "37266f9174b14d46": "Voir",
   "0fa16fcdb2476ac4": "Actualisation du statut de la gestion de versions",
   "b743103d5dc5c071": "Impossible d’actualiser",
@@ -4714,7 +4777,6 @@
       }
     ]
   ],
-  "9971ae2cae1008af": "Vérification du statut",
   "040125bbae5057f0": "Pas un dépôt",
   "fbbe7bcdb2d3a858": [
     [
@@ -8514,17 +8576,6 @@
   "1fd83569bffef27c": "Annuler le report",
   "ffb70d35dc17a8fa": "Choisir les dépôts",
   "3b547051bce84063": "Aucun dépôt",
-  "89a13c7190850571": "Tous les dépôts",
-  "ce2c6aa6b8e857c1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " dépôt"],
-        "other": [["count"], " dépôts"]
-      }
-    ]
-  ],
   "a413c99814db28ad": "Approbation des hooks de push",
   "a27e1df3756e7612": "Exécuter les hooks de push de ce dépôt ?",
   "cd0fd292769f4198": "Fichier de hook",
@@ -12430,9 +12481,6 @@
   "6f0b0faf488b3b8f": "Les fichiers consultés sont masqués dans cette revue.",
   "a66e08aae1c0df14": "Afficher les fichiers consultés",
   "e2806f0e024165ee": "Aucun fichier hors test chargé pour l’instant",
-  "3c85d83c78b8d9d5": "Seuls des fichiers de test ont changé",
-  "f23504b38c62f3f3": "Les fichiers de test sont masqués dans cette revue.",
-  "311f529785cd0043": "Afficher les fichiers de test",
   "f2e86edcf3904f34": "Recharger les fichiers",
   "00326f5c7cd888bf": [
     "Renommé depuis ",
@@ -12749,7 +12797,6 @@
   "912fdb97fe4427d7": "Annuler la génération vocale",
   "875071cd22e01c61": "Impossible de coller l’image",
   "3b7c21201052446a": "Ajouter un commentaire",
-  "360ead52d7163dcc": "Ajouter une image",
   "c7d81854deaeea8d": "Aucune sélection",
   "d0f53e556b50a470": "Sélectionnez d’abord une ligne ou une plage du diff.",
   "98ba6c0ffc74249f": "Commentaire",
@@ -12759,7 +12806,6 @@
   "2801b4df3a4d8ab8": "Sélectionner un diff",
   "7a5d1c9379d91c1d": "Dernier tour",
   "7e1351b99dc87a64": "Tour",
-  "5278f972c1aa05e9": "Dépôt",
   "2d6b4e67d9dec4b0": "Aucun diff à relire",
   "7d35634b7d263808": "Ce fil n’a aucun diff de tour prêt et le diff du worktree est vide.",
   "3431477a42a1792e": "Ce diff est vide.",
@@ -14480,17 +14526,6 @@
     }
   ],
   "3cfe94b56a7f1e0a": "Aucun fichier modifié à commiter.",
-  "615c79bda1e1db07": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " worktree de dépôt"],
-        "other": [["count"], " worktrees de dépôt"]
-      }
-    ]
-  ],
-  "7fc716a043339639": "Inspecter les diffs des tours",
   "c8bdf26aca4d8003": [
     [
       "term",
@@ -14502,35 +14537,6 @@
       }
     ]
   ],
-  "a8820c942835b549": "Retirer de ce fil",
-  "91a95f78cd6ddb01": "Le dépôt reste suivi par le projet",
-  "7972b771c0723991": "Pas un dépôt Git",
-  "807d91669205d59a": [["branch"], " · Propre"],
-  "208c7decf40ae86b": [
-    ["branch"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fichier"],
-        "other": [["count"], " fichiers"]
-      }
-    ],
-    " · +",
-    ["insertions"],
-    " −",
-    ["deletions"]
-  ],
-  "dc702d4d869058ac": ["Impossible d’ajouter ", ["name"]],
-  "649cf2b56d20bc6c": "Les dépôts apparaissent ici dès que ce fil les modifie.",
-  "712008dc3d24f18f": "Ce fil n’a pas encore de worktrees de dépôt.",
-  "c40dd083ef2241c1": "Afficher moins",
-  "97979066245a093e": ["Afficher ", ["count"], " de plus"],
-  "969c326dfa29e816": "Autres dépôts…",
-  "81b1680c7d256484": ["Ajout d’un worktree de ", ["name"], "…"],
-  "391e76391af3a049": "Ajouter un dépôt suivi à ce fil",
-  "303cd42c8d9bc7e3": "Ajouter un worktree d’un dépôt suivi",
   "562eeedc0de805fe": "Aucun autre dépôt",
   "e290137d462c8040": "Portez ce vieux whisky au juge blond qui fume.",
   "db6e935f737ae3c0": "Les messages, libellés et titres s’adaptent à cette taille.",

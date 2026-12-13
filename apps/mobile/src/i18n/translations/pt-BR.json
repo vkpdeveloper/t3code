@@ -2354,6 +2354,7 @@
     ]
   ],
   "ccf0fba658268586": "Deixe um comentário...",
+  "360ead52d7163dcc": "Adicionar imagem",
   "e0148ba13fb4142d": "Comentar",
   "dc729a93802e996c": "Esta conexão não pode ler diffs locais.",
   "7a7ce201c35ad042": "Carregando a pasta da thread",
@@ -2363,6 +2364,16 @@
   "1a81ba3d88b688b6": "Selecione o fim do intervalo",
   "73e8b461a9d43596": "Expandir",
   "59d42c3ba8e138fb": "Diff",
+  "89a13c7190850571": "Todos os repositórios",
+  "5278f972c1aa05e9": "Repositório",
+  "5844cda0cb6f93a2": [
+    "Não é possível listar as alterações deste turno em ",
+    ["repositories"],
+    "."
+  ],
+  "3c85d83c78b8d9d5": "Só arquivos de teste foram alterados",
+  "f23504b38c62f3f3": "Os arquivos de teste estão ocultos nesta revisão.",
+  "311f529785cd0043": "Mostrar arquivos de teste",
   "eaddaf7b04ab7acf": "Este diff é grande demais para ser mostrado por completo.",
   "1adacc19d5be9bbf": "Formato sem suporte. O conteúdo do diff não está disponível.",
   "e2962d5b4c2f4d5d": "Este arquivo foi renomeado sem modificações.",
@@ -4572,6 +4583,26 @@
   "63a7449d504a9ef5": "Executar a ação no branch padrão?",
   "8194c737edcbe310": "Escolha como continuar.",
   "35c210355b70166d": "Branch de feature e continuar",
+  "615c79bda1e1db07": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree de repositório"],
+        "other": [["count"], " worktrees de repositório"]
+      }
+    ]
+  ],
+  "ce2c6aa6b8e857c1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " repositório"],
+        "other": [["count"], " repositórios"]
+      }
+    ]
+  ],
   "6a502a32df5c6bd4": [
     [
       "count",
@@ -4647,10 +4678,42 @@
       }
     ]
   ],
+  "7fc716a043339639": "Inspecione os diffs dos turnos",
   "4669773d3fc591ca": "Inspecione alterações, edições sem commit e diffs dos turnos",
   "0951cf56cf62050c": "Troque de branch, crie um branch ou mude para um worktree",
   "bdb94d9f79978c6b": "Ver branches e worktrees",
+  "a8820c942835b549": "Remover desta thread",
+  "91a95f78cd6ddb01": "O repositório continua rastreado pelo projeto",
   "cd3933c4d1740135": "Worktree",
+  "9971ae2cae1008af": "Verificando status",
+  "7972b771c0723991": "Não é um repositório Git",
+  "807d91669205d59a": [["branch"], " · Limpo"],
+  "208c7decf40ae86b": [
+    ["branch"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " arquivo"],
+        "other": [["count"], " arquivos"]
+      }
+    ],
+    " · +",
+    ["insertions"],
+    " −",
+    ["deletions"]
+  ],
+  "ed7bbaea3eff4e10": "Nenhum outro repositório",
+  "dc702d4d869058ac": ["Não foi possível adicionar ", ["name"]],
+  "391e76391af3a049": "Adicionar um repositório rastreado a esta thread",
+  "303cd42c8d9bc7e3": "Adicionar um worktree de um repositório rastreado",
+  "649cf2b56d20bc6c": "Os repositórios aparecem aqui quando esta thread os altera.",
+  "712008dc3d24f18f": "Esta thread ainda não tem worktrees de repositório.",
+  "c40dd083ef2241c1": "Mostrar menos",
+  "97979066245a093e": ["Mostrar mais ", ["count"]],
+  "969c326dfa29e816": "Outros repositórios…",
+  "81b1680c7d256484": ["Adicionando um worktree de ", ["name"], "…"],
   "37266f9174b14d46": "Ver",
   "0fa16fcdb2476ac4": "Atualizando o status do controle de versão",
   "b743103d5dc5c071": "Não foi possível atualizar",
@@ -4686,7 +4749,6 @@
       }
     ]
   ],
-  "9971ae2cae1008af": "Verificando status",
   "040125bbae5057f0": "Não é um repositório",
   "fbbe7bcdb2d3a858": [
     [
@@ -8458,17 +8520,6 @@
   "1fd83569bffef27c": "Cancelar adiamento",
   "ffb70d35dc17a8fa": "Escolher repositórios",
   "3b547051bce84063": "Nenhum repositório",
-  "89a13c7190850571": "Todos os repositórios",
-  "ce2c6aa6b8e857c1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " repositório"],
-        "other": [["count"], " repositórios"]
-      }
-    ]
-  ],
   "a413c99814db28ad": "Aprovação de hooks de push",
   "a27e1df3756e7612": "Executar os hooks de push deste repositório?",
   "cd0fd292769f4198": "Arquivo de hook",
@@ -12359,9 +12410,6 @@
   "6f0b0faf488b3b8f": "Os arquivos vistos estão ocultos nesta revisão.",
   "a66e08aae1c0df14": "Mostrar arquivos vistos",
   "e2806f0e024165ee": "Nenhum arquivo que não seja de teste carregado ainda",
-  "3c85d83c78b8d9d5": "Só arquivos de teste foram alterados",
-  "f23504b38c62f3f3": "Os arquivos de teste estão ocultos nesta revisão.",
-  "311f529785cd0043": "Mostrar arquivos de teste",
   "f2e86edcf3904f34": "Tentar carregar os arquivos novamente",
   "00326f5c7cd888bf": [
     "Renomeado de ",
@@ -12678,7 +12726,6 @@
   "912fdb97fe4427d7": "Cancelar geração de voz",
   "875071cd22e01c61": "Não foi possível colar a imagem",
   "3b7c21201052446a": "Adicionar comentário",
-  "360ead52d7163dcc": "Adicionar imagem",
   "c7d81854deaeea8d": "Nenhuma seleção",
   "d0f53e556b50a470": "Selecione uma linha ou um intervalo do diff primeiro.",
   "98ba6c0ffc74249f": "Comentário",
@@ -12688,7 +12735,6 @@
   "2801b4df3a4d8ab8": "Selecionar diff",
   "7a5d1c9379d91c1d": "Último turno",
   "7e1351b99dc87a64": "Turno",
-  "5278f972c1aa05e9": "Repositório",
   "2d6b4e67d9dec4b0": "Nenhum diff para revisão",
   "7d35634b7d263808": "Esta thread não tem diffs de turno prontos e o diff do worktree está vazio.",
   "3431477a42a1792e": "Este diff está vazio.",
@@ -14419,17 +14465,6 @@
     }
   ],
   "3cfe94b56a7f1e0a": "Nenhum arquivo alterado para fazer commit.",
-  "615c79bda1e1db07": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " worktree de repositório"],
-        "other": [["count"], " worktrees de repositório"]
-      }
-    ]
-  ],
-  "7fc716a043339639": "Inspecione os diffs dos turnos",
   "c8bdf26aca4d8003": [
     [
       "term",
@@ -14441,35 +14476,6 @@
       }
     ]
   ],
-  "a8820c942835b549": "Remover desta thread",
-  "91a95f78cd6ddb01": "O repositório continua rastreado pelo projeto",
-  "7972b771c0723991": "Não é um repositório Git",
-  "807d91669205d59a": [["branch"], " · Limpo"],
-  "208c7decf40ae86b": [
-    ["branch"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " arquivo"],
-        "other": [["count"], " arquivos"]
-      }
-    ],
-    " · +",
-    ["insertions"],
-    " −",
-    ["deletions"]
-  ],
-  "dc702d4d869058ac": ["Não foi possível adicionar ", ["name"]],
-  "649cf2b56d20bc6c": "Os repositórios aparecem aqui quando esta thread os altera.",
-  "712008dc3d24f18f": "Esta thread ainda não tem worktrees de repositório.",
-  "c40dd083ef2241c1": "Mostrar menos",
-  "97979066245a093e": ["Mostrar mais ", ["count"]],
-  "969c326dfa29e816": "Outros repositórios…",
-  "81b1680c7d256484": ["Adicionando um worktree de ", ["name"], "…"],
-  "391e76391af3a049": "Adicionar um repositório rastreado a esta thread",
-  "303cd42c8d9bc7e3": "Adicionar um worktree de um repositório rastreado",
   "562eeedc0de805fe": "Nenhum outro repositório",
   "e290137d462c8040": "Um pequeno jabuti xereta viu dez cegonhas felizes.",
   "db6e935f737ae3c0": "Mensagens, rótulos e títulos acompanham este tamanho.",

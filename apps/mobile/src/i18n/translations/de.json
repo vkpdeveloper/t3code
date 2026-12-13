@@ -2318,6 +2318,7 @@
     ]
   ],
   "ccf0fba658268586": "Hinterlasse einen Kommentar...",
+  "360ead52d7163dcc": "Bild hinzufügen",
   "e0148ba13fb4142d": "Kommentieren",
   "dc729a93802e996c": "Diese Verbindung kann keine lokalen Diffs lesen.",
   "7a7ce201c35ad042": "Ordner des Threads wird geladen",
@@ -2327,6 +2328,16 @@
   "1a81ba3d88b688b6": "Ende des Bereichs auswählen",
   "73e8b461a9d43596": "Erweitern",
   "59d42c3ba8e138fb": "Diff",
+  "89a13c7190850571": "Alle Repositorys",
+  "5278f972c1aa05e9": "Repository",
+  "5844cda0cb6f93a2": [
+    "Die Änderungen dieser Runde in ",
+    ["repositories"],
+    " können nicht aufgelistet werden."
+  ],
+  "3c85d83c78b8d9d5": "Nur Testdateien geändert",
+  "f23504b38c62f3f3": "Testdateien sind in diesem Review ausgeblendet.",
+  "311f529785cd0043": "Testdateien anzeigen",
   "eaddaf7b04ab7acf": "Dieser Diff ist zu groß, um ihn vollständig anzuzeigen.",
   "1adacc19d5be9bbf": "Nicht unterstütztes Format. Diff-Inhalte sind nicht verfügbar.",
   "e2962d5b4c2f4d5d": "Diese Datei wurde ohne Änderungen umbenannt.",
@@ -4556,6 +4567,26 @@
   "63a7449d504a9ef5": "Aktion auf dem Standard-Branch ausführen?",
   "8194c737edcbe310": "Wähle, wie es weitergehen soll.",
   "35c210355b70166d": "Feature-Branch & weiter",
+  "615c79bda1e1db07": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Repository-Worktree"],
+        "other": [["count"], " Repository-Worktrees"]
+      }
+    ]
+  ],
+  "ce2c6aa6b8e857c1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Repository"],
+        "other": [["count"], " Repositorys"]
+      }
+    ]
+  ],
   "6a502a32df5c6bd4": [
     [
       "count",
@@ -4631,10 +4662,42 @@
       }
     ]
   ],
+  "7fc716a043339639": "Diffs der Runden untersuchen",
   "4669773d3fc591ca": "Änderungen, nicht committete Bearbeitungen und Diffs der Runden untersuchen",
   "0951cf56cf62050c": "Branch wechseln, Branch erstellen oder in einen Worktree wechseln",
   "bdb94d9f79978c6b": "Branches und Worktrees anzeigen",
+  "a8820c942835b549": "Aus diesem Thread entfernen",
+  "91a95f78cd6ddb01": "Das Repository wird weiterhin vom Projekt verfolgt",
   "cd3933c4d1740135": "Worktree",
+  "9971ae2cae1008af": "Status wird geprüft",
+  "7972b771c0723991": "Kein Git-Repository",
+  "807d91669205d59a": [["branch"], " · Sauber"],
+  "208c7decf40ae86b": [
+    ["branch"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Datei"],
+        "other": [["count"], " Dateien"]
+      }
+    ],
+    " · +",
+    ["insertions"],
+    " −",
+    ["deletions"]
+  ],
+  "ed7bbaea3eff4e10": "Keine weiteren Repositorys",
+  "dc702d4d869058ac": [["name"], " konnte nicht hinzugefügt werden"],
+  "391e76391af3a049": "Ein verfolgtes Repository zu diesem Thread hinzufügen",
+  "303cd42c8d9bc7e3": "Einen Worktree eines verfolgten Repositorys hinzufügen",
+  "649cf2b56d20bc6c": "Repositorys erscheinen hier, sobald dieser Thread sie ändert.",
+  "712008dc3d24f18f": "Dieser Thread hat noch keine Repository-Worktrees.",
+  "c40dd083ef2241c1": "Weniger anzeigen",
+  "97979066245a093e": [["count"], " weitere anzeigen"],
+  "969c326dfa29e816": "Weitere Repositorys…",
+  "81b1680c7d256484": ["Worktree von ", ["name"], " wird hinzugefügt…"],
   "37266f9174b14d46": "Ansehen",
   "0fa16fcdb2476ac4": "Versionskontrollstatus wird aktualisiert",
   "b743103d5dc5c071": "Aktualisierung fehlgeschlagen",
@@ -4670,7 +4733,6 @@
       }
     ]
   ],
-  "9971ae2cae1008af": "Status wird geprüft",
   "040125bbae5057f0": "Kein Repository",
   "fbbe7bcdb2d3a858": [
     [
@@ -8482,17 +8544,6 @@
   "1fd83569bffef27c": "Zurückstellen aufheben",
   "ffb70d35dc17a8fa": "Repositorys auswählen",
   "3b547051bce84063": "Keine Repositorys",
-  "89a13c7190850571": "Alle Repositorys",
-  "ce2c6aa6b8e857c1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Repository"],
-        "other": [["count"], " Repositorys"]
-      }
-    ]
-  ],
   "a413c99814db28ad": "Genehmigung für Push-Hooks",
   "a27e1df3756e7612": "Push-Hooks dieses Repositorys ausführen?",
   "cd0fd292769f4198": "Hook-Datei",
@@ -12407,9 +12458,6 @@
   "6f0b0faf488b3b8f": "Angesehene Dateien sind in diesem Review ausgeblendet.",
   "a66e08aae1c0df14": "Angesehene Dateien anzeigen",
   "e2806f0e024165ee": "Noch keine Nicht-Testdateien geladen",
-  "3c85d83c78b8d9d5": "Nur Testdateien geändert",
-  "f23504b38c62f3f3": "Testdateien sind in diesem Review ausgeblendet.",
-  "311f529785cd0043": "Testdateien anzeigen",
   "f2e86edcf3904f34": "Laden der Dateien wiederholen",
   "00326f5c7cd888bf": [
     "Umbenannt von ",
@@ -12724,7 +12772,6 @@
   "912fdb97fe4427d7": "Sprachausgabe abbrechen",
   "875071cd22e01c61": "Bild konnte nicht eingefügt werden",
   "3b7c21201052446a": "Kommentar hinzufügen",
-  "360ead52d7163dcc": "Bild hinzufügen",
   "c7d81854deaeea8d": "Keine Auswahl",
   "d0f53e556b50a470": "Wähle zuerst eine Diff-Zeile oder einen Bereich.",
   "98ba6c0ffc74249f": "Kommentar",
@@ -12734,7 +12781,6 @@
   "2801b4df3a4d8ab8": "Diff auswählen",
   "7a5d1c9379d91c1d": "Letzte Runde",
   "7e1351b99dc87a64": "Runde",
-  "5278f972c1aa05e9": "Repository",
   "2d6b4e67d9dec4b0": "Keine Review-Diffs",
   "7d35634b7d263808": "Dieser Thread hat keine fertigen Diffs der Runden und der Worktree-Diff ist leer.",
   "3431477a42a1792e": "Dieser Diff ist leer.",
@@ -14474,17 +14520,6 @@
     }
   ],
   "3cfe94b56a7f1e0a": "Keine geänderten Dateien zum Committen.",
-  "615c79bda1e1db07": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Repository-Worktree"],
-        "other": [["count"], " Repository-Worktrees"]
-      }
-    ]
-  ],
-  "7fc716a043339639": "Diffs der Runden untersuchen",
   "c8bdf26aca4d8003": [
     [
       "term",
@@ -14496,35 +14531,6 @@
       }
     ]
   ],
-  "a8820c942835b549": "Aus diesem Thread entfernen",
-  "91a95f78cd6ddb01": "Das Repository wird weiterhin vom Projekt verfolgt",
-  "7972b771c0723991": "Kein Git-Repository",
-  "807d91669205d59a": [["branch"], " · Sauber"],
-  "208c7decf40ae86b": [
-    ["branch"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Datei"],
-        "other": [["count"], " Dateien"]
-      }
-    ],
-    " · +",
-    ["insertions"],
-    " −",
-    ["deletions"]
-  ],
-  "dc702d4d869058ac": [["name"], " konnte nicht hinzugefügt werden"],
-  "649cf2b56d20bc6c": "Repositorys erscheinen hier, sobald dieser Thread sie ändert.",
-  "712008dc3d24f18f": "Dieser Thread hat noch keine Repository-Worktrees.",
-  "c40dd083ef2241c1": "Weniger anzeigen",
-  "97979066245a093e": [["count"], " weitere anzeigen"],
-  "969c326dfa29e816": "Weitere Repositorys…",
-  "81b1680c7d256484": ["Worktree von ", ["name"], " wird hinzugefügt…"],
-  "391e76391af3a049": "Ein verfolgtes Repository zu diesem Thread hinzufügen",
-  "303cd42c8d9bc7e3": "Einen Worktree eines verfolgten Repositorys hinzufügen",
   "562eeedc0de805fe": "Keine weiteren Repositorys",
   "e290137d462c8040": "Victor jagt zwölf Boxkämpfer quer über den großen Sylter Deich.",
   "db6e935f737ae3c0": "Nachrichten, Labels und Überschriften skalieren mit dieser Größe.",

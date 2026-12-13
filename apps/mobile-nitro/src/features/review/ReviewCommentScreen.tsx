@@ -4,20 +4,32 @@ import {
   getSelectedReviewCommentLines,
 } from "@t3tools/shared/reviewCommentFormat";
 import { msg, plural, part } from "gt-i18n";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
+import {
+  clearDraftAttachments,
+  pickDraftAttachments,
+  previewDraftAttachments,
+  readDraftAttachments,
+  removeDraftAttachment,
+  restoreDraftAttachments,
+  takeDraftAttachments,
+  useDraftAttachments,
+} from "../../state/composerAttachments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { addReviewComment } from "../../state/reviewComments.ts";
+import { Button } from "../../ui/Button.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { PrimaryButton } from "../pull-requests/PullRequestUI.tsx";
+import { AttachmentStrip } from "../thread/AttachmentStrip.tsx";
 import { createNativeReviewDiffTheme } from "./nativeReviewDiffAdapter.ts";
 import {
   EMPTY_REVIEW_COMMENT_SELECTION,
@@ -27,8 +39,8 @@ import {
 const PREVIEW_MAX_LINES = 8;
 
 /**
- * apps/mobile's ReviewCommentComposerSheet: the selected lines and a comment, added to the
- * thread's next message. Image attachments are not ported.
+ * apps/mobile's ReviewCommentComposerSheet: the selected lines, a comment and images, added to the
+ * thread's next message. Images wait in their own draft until the comment is added.
  */
 export function ReviewCommentScreen() {
   const m = useMessages();
@@ -39,6 +51,12 @@ export function ReviewCommentScreen() {
   const target = useAtomValue(reviewCommentSelectionAtom).target;
   const [comment, setComment] = useState("");
   const diffTheme = createNativeReviewDiffTheme(theme, dark);
+  const { environmentId } = params;
+  // The thread composer's draft key (Composer's draftKeyOf), and this screen's own beside it.
+  const threadDraftKey = `${params.environmentId}:${params.threadId}`;
+  const draftKey = `review-comment:${threadDraftKey}`;
+  const attachments = useDraftAttachments(draftKey);
+  useEffect(() => () => clearDraftAttachments(draftKey, environmentId), [draftKey, environmentId]);
 
   if (target === null) {
     return (
@@ -77,6 +95,16 @@ export function ReviewCommentScreen() {
         m(msg("Remove some context from the draft and try again.")),
       );
       return;
+    }
+    const images = readDraftAttachments(draftKey);
+    if (images.length > 0) {
+      // Their uploads are held while they move, so the thread's draft joins them.
+      const release = takeDraftAttachments(draftKey, environmentId, images);
+      restoreDraftAttachments(threadDraftKey, environmentId, [
+        ...readDraftAttachments(threadDraftKey),
+        ...images,
+      ]);
+      release();
     }
     appAtomRegistry.set(reviewCommentSelectionAtom, EMPTY_REVIEW_COMMENT_SELECTION);
     navigation.goBack();
@@ -164,7 +192,29 @@ export function ReviewCommentScreen() {
             onTextChanged={(change) => setComment(change.text)}
             layout={{ height: undefined, minHeight: 132, maxHeight: 320 }}
           />
+          {attachments.length > 0 ? (
+            <View layout={{ paddingTop: 8, paddingBottom: 4 }}>
+              <AttachmentStrip
+                environmentId={environmentId}
+                attachments={attachments}
+                queued={[]}
+                enabled
+                onRemove={(id) => removeDraftAttachment(draftKey, environmentId, id)}
+                onRemoveQueued={() => {}}
+                onPreview={(id) => previewDraftAttachments(attachments, id)}
+                onPreviewQueued={() => {}}
+              />
+            </View>
+          ) : null}
         </View>
+        <Button
+          key="add-image"
+          label={m(msg("Add image"))}
+          icon="plus"
+          onPress={() =>
+            void pickDraftAttachments({ key: draftKey, environmentId, source: "media" })
+          }
+        />
         <PrimaryButton
           key="submit"
           label={m(msg({ context: "verb, submit button" })`Comment`)}

@@ -1,4 +1,5 @@
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
+import type { GitRepositoryRouteParams } from "@t3tools/client-runtime/state/thread-git-target";
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type {
   AssetResource,
@@ -223,16 +224,22 @@ export type DetailRoutes = AddProjectRoutes & {
         readonly initialIndex?: number;
       }
   );
-  /** apps/mobile's git overview sheet for the thread's checkout. */
-  GitOverview: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  GitCommit: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  /** apps/mobile's git overview sheet for the thread's checkout, or a tracked repository's. */
+  GitOverview: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  } & GitRepositoryRouteParams;
+  GitCommit: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  } & GitRepositoryRouteParams;
   GitBranches: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   /** apps/mobile's GitConfirmSheet: `confirmAction` was asked for on the default branch. */
   GitConfirm: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
     readonly confirmAction: DefaultBranchConfirmableAction;
-  };
+  } & GitRepositoryRouteParams;
   /** apps/mobile's thread sheets, pushed: this turn's agents, background work, linked PRs, guest link. */
   ThreadAgents: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
   ThreadBackgroundWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
