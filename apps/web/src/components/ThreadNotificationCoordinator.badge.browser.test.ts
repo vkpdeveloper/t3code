@@ -514,8 +514,10 @@ it("toasts one notice at a time, and none for a chat open beside the routed thre
   state.inApp = true;
   focused = true;
   const panels = useRightPanelStore.getState().byThreadKey;
-  await using _panels = {
-    [Symbol.asyncDispose]: async () => useRightPanelStore.setState({ byThreadKey: panels }),
+  using _panels = {
+    [Symbol.dispose]: () => {
+      useRightPanelStore.setState({ byThreadKey: panels });
+    },
   };
   app.start();
   app.openThread("one", "main");
