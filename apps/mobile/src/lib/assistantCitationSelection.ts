@@ -86,6 +86,14 @@ function citationSegments(
   });
 }
 
+/** A message's Markdown as the reader sees it: the text citation offsets count in. */
+export function assistantMessagePlainText(markdown: string): string {
+  return citationSegments(markdown)
+    .map((segment) => segment.text)
+    .filter((text) => text.trim().length > 0)
+    .join("\n");
+}
+
 function occurrences(text: string, quote: string): number[] {
   const result: number[] = [];
   for (let index = text.indexOf(quote); index !== -1; index = text.indexOf(quote, index + 1))

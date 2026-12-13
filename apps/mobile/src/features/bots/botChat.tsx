@@ -35,7 +35,6 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useNowMinuteMs } from "../../lib/clock";
-import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { type EnvironmentBot, environmentBots } from "../../state/bots";
 import { useQuietThreadShell } from "../../state/entities";
@@ -49,6 +48,8 @@ import { Button } from "../../components/ui/Button";
 import type { ThreadFeedRow } from "../threads/pending-thread-feed";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { alertBotFailure } from "./botFailureAlert";
+import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
+import { SwipeToReply } from "../threads/SwipeToReply";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petSprites";
@@ -336,11 +337,12 @@ export const BOT_SENT_ENTERING = new Keyframe({
   .reduceMotion(ReduceMotion.System);
 
 /**
- * A reply from the bot as a bubble on the left. With `target`, a long press opens its reactions
- * and Copy, and its reactions sit on its corner; without one a long press copies.
+ * A reply from the bot as a bubble on the left. A long press opens the message menu; with
+ * `target`, the menu carries its reactions, which also sit on its corner. A swipe right replies
+ * when the menu can.
  */
 export function BotReplyBubble(props: {
-  readonly text: string;
+  readonly menu: MessageMenuOptions;
   readonly groupedWithPrevious: boolean;
   readonly groupedWithNext: boolean;
   readonly children: ReactNode;
@@ -348,40 +350,33 @@ export function BotReplyBubble(props: {
   /** A reply that just arrived opens out of its corner. */
   readonly enterAnimated?: boolean;
 }) {
-  const gt = useGT();
   const bubbleClassName = "max-w-[85%] self-start border-continuous bg-grouped-card px-3.5 py-2.5";
   const bubbleStyle = {
     borderRadius: BUBBLE_RADIUS,
     borderTopLeftRadius: props.groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
     borderBottomLeftRadius: props.groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
   };
-  const hint = gt`Long press to copy`;
   return (
     <Animated.View
       className={props.groupedWithNext ? "mb-1 px-1" : "mb-5 px-1"}
       {...(props.enterAnimated === true ? { entering: BOT_REPLY_ENTERING } : {})}
     >
-      {props.target === undefined ? (
-        <Pressable
-          accessibilityHint={hint}
-          delayLongPress={350}
-          onLongPress={() => void tryCopyTextWithHaptic(props.text)}
-          className={bubbleClassName}
-          style={bubbleStyle}
-        >
-          {props.children}
-        </Pressable>
-      ) : (
-        <BotReplyReactable
-          target={props.target}
-          text={props.text}
-          hint={hint}
-          bubbleClassName={bubbleClassName}
-          bubbleStyle={bubbleStyle}
-        >
-          {props.children}
-        </BotReplyReactable>
-      )}
+      <SwipeToReply onReply={props.menu.onReply}>
+        {props.target === undefined ? (
+          <MessageMenuPressable menu={props.menu} className={bubbleClassName} style={bubbleStyle}>
+            {props.children}
+          </MessageMenuPressable>
+        ) : (
+          <BotReplyReactable
+            target={props.target}
+            menu={props.menu}
+            bubbleClassName={bubbleClassName}
+            bubbleStyle={bubbleStyle}
+          >
+            {props.children}
+          </BotReplyReactable>
+        )}
+      </SwipeToReply>
     </Animated.View>
   );
 }
