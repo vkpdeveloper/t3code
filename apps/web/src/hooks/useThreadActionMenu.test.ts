@@ -49,6 +49,7 @@ vi.mock("react", () => ({
   useMemo: (factory: () => unknown) => factory(),
 }));
 vi.mock("../threadPopoutActions", () => ({ popOutThread: vi.fn() }));
+vi.mock("../state/bots", () => ({ openBotDialog: vi.fn(), readCanWatchWithBot: () => false }));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: async () => recordEffect("project-settings") }),
 }));
