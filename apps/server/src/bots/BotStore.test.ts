@@ -393,4 +393,37 @@ it.layer(layer)("BotStore thread notes", (it) => {
       expect(yield* store.reviveWatch(bot.id, oldest)).toBe(false);
     }),
   );
+
+  it.effect("a run's end ends a linked watch only with its wake kept, taken there once", () =>
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      const threadId = ThreadId.make("thread-linked-wake");
+      const environmentId = EnvironmentId.make("environment-vps");
+      yield* store.putThreadWatcher({
+        threadId,
+        environmentId,
+        bot: { name: "Goldie", pet: "dog", machine: "vps" },
+        goal: null,
+        recentWakeKeys: [],
+      });
+      const [watcher] = yield* store.listThreadWatchers(threadId);
+      if (watcher === undefined) return expect.unreachable();
+      const wake = {
+        _tag: "wake",
+        botName: "Goldie",
+        threadId,
+        title: "Fix the build",
+        text: "It finished.",
+      } as const;
+      yield* store.queueLinkedWake({ watcher, wakeKeys: ["run:1"], endsWatch: true, wake });
+      expect(yield* store.listThreadWatchers(threadId)).toEqual([]);
+      const [queued] = yield* store.listLinkedDeliveries(environmentId);
+      expect(queued?.delivery).toEqual(wake);
+
+      // The machine there takes the wake's id once, however often it is retried.
+      expect(yield* store.claimLinkedWake(queued?.id ?? "")).toBe(true);
+      expect(yield* store.claimLinkedWake(queued?.id ?? "")).toBe(false);
+      expect(yield* store.listLinkedDeliveries()).toHaveLength(1);
+    }),
+  );
 });

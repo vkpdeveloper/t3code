@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -36,6 +37,8 @@ import {
   secretCardNote,
 } from "../bots/botRequests.ts";
 import * as BotService from "../bots/BotService.ts";
+import * as BotStore from "../bots/BotStore.ts";
+import type { LinkedDelivery } from "../bots/botThreadNotesStore.ts";
 import {
   isUserWritten,
   openedRequestWake,
@@ -64,6 +67,7 @@ import { OrchestratorToolkit } from "../mcp/toolkits/orchestrator/tools.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerThreadRelay from "./PeerThreadRelay.ts";
+import { makeLinkedWakeDelivery } from "./linkedWakeDelivery.ts";
 
 /** One answer wait there; short enough to survive any route, as `t3_thread_wait` is. */
 const ANSWER_WAIT_MS = 30_000;
@@ -249,6 +253,11 @@ const sameName = (a: string, b: string) =>
 
 const decodeUploadInput = Schema.decodeUnknownEffect(AttachmentCreateUploadUrlInput);
 
+// A peer from before wakes carried an id refuses the argument; it gets the wake without one.
+const refusesWakeId = (error: OrchestratorMcpFailure) =>
+  error.code === "invalid_request" &&
+  /^Invalid parameters for tool 'bot_peer_wake': Unknown arguments? .*"id"/.test(error.message);
+
 const NOT_LINKED_HINT =
   "Only machines linked to this one are reachable: ask the user to link it, or call `t3_environment_link`.";
 
@@ -257,6 +266,7 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const relay = yield* PeerThreadRelay.PeerThreadRelay;
   const bots = yield* BotService.BotService;
+  const store = yield* BotStore.BotStore;
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
   );
@@ -276,12 +286,64 @@ const make = Effect.gen(function* () {
     Effect.mapError((error) => failure("orchestration_error", error.message)),
   );
 
+  /** Calls made for the user here, not for a thread: listing and tagging linked machines' bots. */
+  const userScope: McpInvocationContext.McpInvocationScope = {
+    environmentId: hereId,
+    requestNamespace: "bot-tag",
+    thread: undefined,
+    client: undefined,
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 0,
+  };
+
+  // A change in a thread here that a linked machine's bot watches, told to that bot there.
+  const queuedWakes = yield* bots.linkedWakes;
+  const wakes = yield* makeLinkedWakeDelivery({
+    store,
+    state: Effect.fn("RemoteBots.linkedMachineState")(function* (environmentId: EnvironmentId) {
+      if (!(yield* links.enabled)) return "off";
+      const link = yield* links.get(environmentId).pipe(Effect.option);
+      // Unreadable now, so tried again later.
+      if (Option.isNone(link)) return "off";
+      if (Option.isNone(link.value)) return "unlinked";
+      // An expired link may be renewed; until then the wakes wait, as for a machine that is off.
+      const expired = DateTime.isLessThanOrEqualTo(link.value.value.expiresAt, yield* DateTime.now);
+      return expired ? "off" : "ready";
+    }),
+    send: (environmentId, wake) => {
+      const send = (params: { readonly id?: string; readonly to: string; readonly text: string }) =>
+        forwarding.call(userScope, BotPeerWakeTool, environmentId, params);
+      return send({ id: wake.id, to: wake.botName, text: wake.text }).pipe(
+        Effect.catchIf(refusesWakeId, () => send({ to: wake.botName, text: wake.text })),
+        Effect.asVoid,
+      );
+    },
+    isFinal,
+  });
+
+  /** Forgets an answer this server no longer collects; a restart before this collects it again. */
+  const forget = (pendingId: string | undefined) =>
+    pendingId === undefined
+      ? Effect.void
+      : store.removeLinkedDeliveries([pendingId]).pipe(Effect.ignoreCause({ log: true }));
+
+  /** Keeps an answer being collected, so a restart picks it up again. */
+  const keepPending = (environmentId: EnvironmentId, delivery: LinkedDelivery) =>
+    store.addLinkedDelivery(environmentId, delivery).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not save an answer to collect from a linked machine", {
+          error: error.message,
+        }).pipe(Effect.as(undefined)),
+      ),
+    );
+
   const listMachine = (scope: McpInvocationContext.McpInvocationScope, link: PeerLinkName) =>
     forwarding.call(scope, BotPeerListTool, link.environmentId, {}).pipe(
       Effect.timeoutOrElse({
         duration: LIST_TIMEOUT,
         orElse: () => Effect.fail(failure("orchestration_error", "It did not answer in time.")),
       }),
+      Effect.tap(() => wakes.reached(link.environmentId)),
       Effect.map(({ bots: listed }): RemoteBotListing => ({
         machine: link.label,
         environmentId: link.environmentId,
@@ -446,7 +508,8 @@ const make = Effect.gen(function* () {
 
   /**
    * Collects the answer there and gives it to the asking bot. A machine that stops answering is
-   * waited for; a refusal, or no answer in `ANSWER_FOLLOW_MAX`, still reaches the asker.
+   * waited for; a refusal, or no answer in `ANSWER_FOLLOW_MAX` since it was asked, still reaches
+   * the asker. Its stored entry (`pendingId`) goes once the asker has heard.
    */
   const follow = (
     scope: McpInvocationContext.McpInvocationScope,
@@ -455,6 +518,8 @@ const make = Effect.gen(function* () {
       readonly environmentId: EnvironmentId;
       readonly from: { readonly name: string; readonly machine: string };
       readonly requestId: string;
+      readonly pendingId: string | undefined;
+      readonly within: Duration.Duration;
     },
   ) =>
     forwarding
@@ -473,7 +538,7 @@ const make = Effect.gen(function* () {
         }),
         Effect.repeat({ until: (result) => result.status === "answered" }),
         Effect.timeoutOrElse({
-          duration: ANSWER_FOLLOW_MAX,
+          duration: input.within,
           orElse: () =>
             Effect.fail(failure("orchestration_error", "No answer came back in six hours.")),
         }),
@@ -505,6 +570,7 @@ const make = Effect.gen(function* () {
             cause,
           }),
         ),
+        Effect.andThen(forget(input.pendingId)),
       );
 
   /** Why a bot there refused a message, from a fresh listing of that machine's bots. */
@@ -580,11 +646,17 @@ const make = Effect.gen(function* () {
         ),
       );
       yield* bots.updateCall(caller, { ...called, name: sent.deliveredTo, phase: "answering" });
-      yield* follow(scope, {
+      const asked = {
         asker: input.from.id,
-        environmentId: target.environmentId,
         from: { name: sent.deliveredTo, machine: target.label },
         requestId: sent.requestId,
+      };
+      const pendingId = yield* keepPending(target.environmentId, { _tag: "answer", ...asked });
+      yield* follow(scope, {
+        ...asked,
+        environmentId: target.environmentId,
+        pendingId,
+        within: ANSWER_FOLLOW_MAX,
       }).pipe(Effect.forkIn(followers));
       return { deliveredTo: sent.deliveredTo, machine: target.label };
     },
@@ -731,6 +803,7 @@ const make = Effect.gen(function* () {
               if (item.kind === "snapshot") {
                 live.add(key);
                 reachability.delete(watched.environmentId);
+                yield* wakes.reached(watched.environmentId);
                 retry = LIVE_RETRY_MIN;
                 // Whatever changed before the stream opened.
                 return yield* readWatched(watched);
@@ -859,6 +932,7 @@ const make = Effect.gen(function* () {
       }
       if (lostBecause === undefined) {
         reachability.delete(environmentId);
+        yield* wakes.reached(environmentId);
         continue;
       }
       const failures = state.failures + 1;
@@ -882,15 +956,6 @@ const make = Effect.gen(function* () {
     Effect.forkIn(followers),
   );
 
-  /** Calls made for the user here, not for a thread: listing and tagging linked machines' bots. */
-  const userScope: McpInvocationContext.McpInvocationScope = {
-    environmentId: hereId,
-    requestNamespace: "bot-tag",
-    thread: undefined,
-    client: undefined,
-    capabilities: new Set(["orchestration"]),
-    issuedAt: 0,
-  };
   const asBotError = (error: OrchestratorMcpFailure) => new BotError({ message: error.message });
 
   const linkedBots: RemoteBotsShape["linkedBots"] = Effect.fn("RemoteBots.linkedBots")(
@@ -936,6 +1001,8 @@ const make = Effect.gen(function* () {
     readonly guest: { readonly name: string; readonly pet: string; readonly machine: string };
     readonly botThreadId: ThreadId;
     readonly requestId: string;
+    readonly pendingId: string | undefined;
+    readonly within: Duration.Duration;
   }) =>
     forwarding
       .call(userScope, BotPeerAnswerTool, input.environmentId, {
@@ -953,7 +1020,7 @@ const make = Effect.gen(function* () {
         }),
         Effect.repeat({ until: (result) => result.status === "answered" }),
         Effect.timeoutOrElse({
-          duration: ANSWER_FOLLOW_MAX,
+          duration: input.within,
           orElse: () =>
             Effect.fail(failure("orchestration_error", "No answer came back in six hours.")),
         }),
@@ -999,6 +1066,7 @@ const make = Effect.gen(function* () {
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not post a linked machine's bot's answer", { cause }),
         ),
+        Effect.andThen(forget(input.pendingId)),
       );
 
   const tagThere: RemoteBotsShape["tagThere"] = Effect.fn("RemoteBots.tagThere")(function* (input) {
@@ -1022,12 +1090,18 @@ const make = Effect.gen(function* () {
       author: "user",
       text: input.text,
     });
-    yield* followTag({
+    const tagged = {
       threadId: input.threadId,
-      environmentId: link.environmentId,
       guest,
       botThreadId: sent.botThreadId,
       requestId: sent.requestId,
+    };
+    const pendingId = yield* keepPending(link.environmentId, { _tag: "tag", ...tagged });
+    yield* followTag({
+      ...tagged,
+      environmentId: link.environmentId,
+      pendingId,
+      within: ANSWER_FOLLOW_MAX,
     }).pipe(Effect.forkIn(followers));
     return { noteId: noteId ?? "" };
   });
@@ -1171,20 +1245,38 @@ const make = Effect.gen(function* () {
     },
   );
 
-  // A change in a thread here that a linked machine's bot watches, told to that bot there.
-  yield* Stream.runForEach(bots.linkedWakes, (wake) =>
-    forwarding
-      .call(userScope, BotPeerWakeTool, wake.environmentId, { to: wake.botName, text: wake.text })
-      .pipe(
-        Effect.retry({ times: 2, schedule: Schedule.spaced(Duration.seconds(10)) }),
-        Effect.catch((error) =>
-          Effect.logWarning("Could not tell a linked machine's bot about a watched thread", {
-            environmentId: wake.environmentId,
-            error: error.message,
-          }),
-        ),
-      ),
-  ).pipe(Effect.forkIn(followers));
+  yield* Stream.runForEach(Stream.fromSubscription(queuedWakes), wakes.queued).pipe(
+    Effect.forkIn(followers),
+  );
+
+  // Answers a restart cut short are collected again, in what is left of their time.
+  yield* Effect.gen(function* () {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    for (const entry of yield* store.listLinkedDeliveries()) {
+      const { delivery, environmentId } = entry;
+      const within = Duration.millis(
+        Math.max(0, Duration.toMillis(ANSWER_FOLLOW_MAX) - (nowMs - entry.createdAtMs)),
+      );
+      const resumed = { environmentId, pendingId: entry.id, within };
+      if (delivery._tag === "tag") {
+        yield* followTag({ ...delivery, ...resumed }).pipe(Effect.forkIn(followers));
+        continue;
+      }
+      if (delivery._tag !== "answer") continue;
+      const asker = yield* store.get(delivery.asker).pipe(Effect.orElseSucceed(() => null));
+      if (asker === null) {
+        yield* forget(entry.id);
+        continue;
+      }
+      yield* follow(botScope(asker), { ...delivery, ...resumed }).pipe(Effect.forkIn(followers));
+    }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("Could not resume collecting answers from linked machines", {
+        error: error.message,
+      }),
+    ),
+  );
 
   return {
     list,

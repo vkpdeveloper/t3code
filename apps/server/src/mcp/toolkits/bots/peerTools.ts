@@ -130,8 +130,13 @@ export const BotPeerTagTool = Tool.make("bot_peer_tag", {
 
 export const BotPeerWakeTool = Tool.make("bot_peer_wake", {
   ...peer,
-  description: "Tell a bot here that a thread it watches in a linked environment changed.",
-  parameters: Schema.Struct({ to: TrimmedNonEmptyString, text: TrimmedNonEmptyString }),
+  description:
+    "Tell a bot here that a thread it watches in a linked environment changed. A repeated `id` is dropped, so a retry wakes it once.",
+  parameters: Schema.Struct({
+    id: Schema.optional(TrimmedNonEmptyString),
+    to: TrimmedNonEmptyString,
+    text: TrimmedNonEmptyString,
+  }),
   success: Schema.Struct({ woke: Schema.Literal(true) }),
 })
   .annotate(Tool.Destructive, false)
