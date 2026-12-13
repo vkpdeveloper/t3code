@@ -164,10 +164,11 @@ const sessionStatus = (shell: OrchestrationV2ThreadShell) => {
   return shell.activeRunId === null ? ("idle" as const) : ("working" as const);
 };
 
-const isRemoteSession = (bot: Bot, threadId: ThreadId) =>
-  bot.sessions?.some(
-    (session) => session.threadId === threadId && session.environmentId !== undefined,
-  ) === true;
+const isRemoteSession = (bots: BotService.BotService["Service"], bot: Bot, threadId: ThreadId) =>
+  bots.session(bot.id, threadId).pipe(
+    Effect.map((session) => session?.environmentId !== undefined),
+    Effect.mapError(botFailure),
+  );
 
 /** A session on a linked machine, read there for the status a session here gets. */
 const remoteSessionStatus = Effect.fn("BotToolkit.remoteSessionStatus")(function* (
@@ -449,7 +450,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
-        if (isRemoteSession(bot, input.threadId))
+        if (yield* isRemoteSession(bots, bot, input.threadId))
           return yield* (yield* RemoteBots.RemoteBots).answerRequest(bot, input);
         return yield* bots.answerRequest({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
@@ -459,7 +460,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
     (input) =>
       Effect.gen(function* () {
         const { bot, bots } = yield* callingBot;
-        if (isRemoteSession(bot, input.threadId))
+        if (yield* isRemoteSession(bots, bot, input.threadId))
           return yield* (yield* RemoteBots.RemoteBots).giveSecret(bot, input);
         return yield* bots.giveSecret({ bot, ...input }).pipe(Effect.mapError(botFailure));
       }),
