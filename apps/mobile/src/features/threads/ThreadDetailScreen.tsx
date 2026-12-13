@@ -1630,14 +1630,16 @@ function ThreadDetailBody(
     composerEditorRef.current?.focus();
   };
 
+  // Replies are a bot chat's alone; a coding session cites from the text selection menu instead.
   // Kept with the thread it was started in, so another thread's composer never shows it.
   const [reply, setReply] = useState<{
     readonly threadKey: string;
     readonly record: ResponseContextRecord;
   } | null>(null);
-  const replyTo = reply?.threadKey === selectedThreadKey ? reply.record : null;
+  const replyTo =
+    botChat !== undefined && reply?.threadKey === selectedThreadKey ? reply.record : null;
   const handleReplyToMessage = (record: ResponseContextRecord) => {
-    if (!canCiteAssistantText) return;
+    if (!canCiteAssistantText || botChat === undefined) return;
     setReply({ threadKey: selectedThreadKey, record });
     composerEditorRef.current?.focus();
   };
@@ -1851,7 +1853,11 @@ function ThreadDetailBody(
                     onIsAtEndChange={setIsAtEnd}
                     skills={selectedProviderSkills}
                     onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
-                    onReplyToMessage={canCiteAssistantText ? handleReplyToMessage : undefined}
+                    onReplyToMessage={
+                      canCiteAssistantText && botChat !== undefined
+                        ? handleReplyToMessage
+                        : undefined
+                    }
                     onAttachPreviewFile={
                       props.canOperateThread &&
                       !isProviderSubagent &&

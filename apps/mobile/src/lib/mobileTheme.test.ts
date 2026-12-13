@@ -108,6 +108,7 @@ describe("mobile themes", () => {
         ["--color-placeholder", "--color-grouped-card"],
         ["--color-secondary-foreground", "--color-secondary"],
         ["--color-user-bubble-foreground", "--color-user-bubble"],
+        ["--color-user-bubble-foreground", "--color-bot-chat-user-bubble"],
         ["--color-foreground", "--color-bot-bubble"],
         ["--color-warning-foreground", "--color-warning"],
         ["--color-danger-foreground", "--color-danger"],

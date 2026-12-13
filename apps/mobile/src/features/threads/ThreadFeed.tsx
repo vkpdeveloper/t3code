@@ -193,6 +193,7 @@ import {
   useWindowDimensions,
   View,
   type ViewInstance,
+  type ViewStyle,
 } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { useResolveClassNames } from "uniwind";
@@ -355,7 +356,6 @@ import {
 import { BotSessionPills, useBotSessionStarts } from "../bots/BotSessionPills";
 import { BotMessageTapback } from "../bots/BotMessageReactions";
 import { MessageMenuPressable } from "./MessageMenu";
-import { SwipeToReply } from "./SwipeToReply";
 import { SentReplyQuote } from "./ReplyQuote";
 import {
   appendGuestPendingMessages,
@@ -2718,9 +2718,11 @@ function renderFeedEntry(
           : null);
       const foldExpanded = foldRowId !== null && (props.expandedWorkRows[foldRowId] ?? false);
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
-      // A reply leads with the message it answers, shown as a quote over its text.
+      // In a bot's chat a reply leads with the message it answers, shown as a quote over its text.
       const replyLead =
-        foldRowId === null ? leadingReply(presentation.text, message.context) : null;
+        foldRowId === null && props.botChat !== undefined
+          ? leadingReply(presentation.text, message.context)
+          : null;
       const bodyText = replyLead?.text ?? renderedText;
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
@@ -2886,6 +2888,59 @@ function renderFeedEntry(
             messageId={message.id}
           />
         ) : null;
+      // A plain message pads the bubble itself instead of wrapping its body in another view.
+      const userBubbleClassName = cn(
+        "min-w-0 rounded-[20px]",
+        foldRowId === null && "gap-2 px-3.5 py-2.5",
+      );
+      const userBubbleStyle = {
+        backgroundColor: userBubbleColor,
+        maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
+        // Without a time row between them, a bot chat's run of messages shares tighter corners.
+        ...(props.botChat === undefined
+          ? null
+          : {
+              borderTopRightRadius: groupedWithPrevious ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+              borderBottomRightRadius: groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
+            }),
+        ...(!bubbleBodyVisible
+          ? null
+          : hasReviewCommentContext
+            ? { width: props.reviewCommentBubbleWidth }
+            : hasWideBlock || foldExpanded
+              ? { width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }
+              : null),
+      } satisfies ViewStyle;
+      const userBubbleContent = (
+        <>
+          {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
+          {foldRowId !== null ? (
+            <AgentMessageFoldHeader
+              environmentId={senderRef?.environmentId ?? props.environmentId}
+              senderThreadId={senderRef?.threadId}
+              {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
+              summary={composerFileLinksToPlainText(
+                // A bot's message opens with a header for the agent; the row shows its text.
+                replaceComposerContextReferences(
+                  botMessageBody(presentation.text),
+                  (ref) => ref.label,
+                )
+                  .split(/\r?\n/)
+                  .find((line) => line.trim().length > 0)
+                  ?.trim() ?? "",
+              ).trim()}
+              expanded={foldExpanded}
+              onToggle={() => props.onToggleWorkRow(foldRowId, entry.id)}
+              iconSubtleColor={iconSubtleColor}
+            />
+          ) : null}
+          {foldRowId !== null && bubbleBody !== null ? (
+            <View className="gap-2 px-3.5 pb-2.5">{bubbleBody}</View>
+          ) : (
+            bubbleBody
+          )}
+        </>
+      );
       return (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns. A bot's
@@ -2952,67 +3007,26 @@ function renderFeedEntry(
             </View>
           ) : null}
           {hasBubble ? (
-            <MessageMenuPressable
-              menu={{
-                text: bodyText,
-                plainText: () =>
-                  assistantMessagePlainText(
-                    replaceComposerContextReferences(bodyText, (ref) => ref.label),
-                  ),
-                tone: "user",
-              }}
-              // A plain message pads the bubble itself instead of wrapping its body in another view.
-              className={cn("min-w-0 rounded-[20px]", foldRowId === null && "gap-2 px-3.5 py-2.5")}
-              style={{
-                backgroundColor: userBubbleColor,
-                maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
-                // Without a time row between them, a run of messages shares tighter corners.
-                ...(props.botChat === undefined
-                  ? null
-                  : {
-                      borderTopRightRadius: groupedWithPrevious
-                        ? GROUPED_CORNER_RADIUS
-                        : BUBBLE_RADIUS,
-                      borderBottomRightRadius: groupedWithNext
-                        ? GROUPED_CORNER_RADIUS
-                        : BUBBLE_RADIUS,
-                    }),
-                ...(!bubbleBodyVisible
-                  ? null
-                  : hasReviewCommentContext
-                    ? { width: props.reviewCommentBubbleWidth }
-                    : hasWideBlock || foldExpanded
-                      ? { width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }
-                      : null),
-              }}
-            >
-              {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
-              {foldRowId !== null ? (
-                <AgentMessageFoldHeader
-                  environmentId={senderRef?.environmentId ?? props.environmentId}
-                  senderThreadId={senderRef?.threadId}
-                  {...(message.linkedSender ? { senderTitle: message.linkedSender.title } : {})}
-                  summary={composerFileLinksToPlainText(
-                    // A bot's message opens with a header for the agent; the row shows its text.
-                    replaceComposerContextReferences(
-                      botMessageBody(presentation.text),
-                      (ref) => ref.label,
-                    )
-                      .split(/\r?\n/)
-                      .find((line) => line.trim().length > 0)
-                      ?.trim() ?? "",
-                  ).trim()}
-                  expanded={foldExpanded}
-                  onToggle={() => props.onToggleWorkRow(foldRowId, entry.id)}
-                  iconSubtleColor={iconSubtleColor}
-                />
-              ) : null}
-              {foldRowId !== null && bubbleBody !== null ? (
-                <View className="gap-2 px-3.5 pb-2.5">{bubbleBody}</View>
-              ) : (
-                bubbleBody
-              )}
-            </MessageMenuPressable>
+            props.botChat === undefined ? (
+              <View className={userBubbleClassName} style={userBubbleStyle}>
+                {userBubbleContent}
+              </View>
+            ) : (
+              <MessageMenuPressable
+                menu={{
+                  text: bodyText,
+                  plainText: () =>
+                    assistantMessagePlainText(
+                      replaceComposerContextReferences(bodyText, (ref) => ref.label),
+                    ),
+                  tone: "user",
+                }}
+                className={userBubbleClassName}
+                style={userBubbleStyle}
+              >
+                {userBubbleContent}
+              </MessageMenuPressable>
+            )
           ) : null}
           {hasBubble ? botTapback : null}
           {showMeta ? (
@@ -3099,29 +3113,31 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
-    const { onReplyToMessage } = props;
-    const replyItemId = message.streaming ? undefined : message.projectedItem?.sourceItemId;
-    const reply =
-      onReplyToMessage && replyItemId && renderedText.trim().length > 0
-        ? () => {
-            const record = assistantReplyRecord({
-              environmentId: props.environmentId,
-              threadId: props.threadId,
-              messageId: message.id,
-              itemId: replyItemId,
-              markdown: renderedText,
-            });
-            if (record !== null) onReplyToMessage(record);
-          }
-        : undefined;
-    const messageMenu = {
-      text: renderedText,
-      plainText: () => assistantMessagePlainText(renderedText),
-      tone: "assistant" as const,
-      ...(reply ? { onReply: reply } : {}),
-    };
+    // Swipe to reply and the long-press menu belong to a bot's chat; a coding session keeps the
+    // native text selection menu with Cite and Read from here.
     if (props.botChat !== undefined) {
       if (renderedText.trim().length === 0 && attachments.length === 0) return null;
+      const { onReplyToMessage } = props;
+      const replyItemId = message.streaming ? undefined : message.projectedItem?.sourceItemId;
+      const reply =
+        onReplyToMessage && replyItemId && renderedText.trim().length > 0
+          ? () => {
+              const record = assistantReplyRecord({
+                environmentId: props.environmentId,
+                threadId: props.threadId,
+                messageId: message.id,
+                itemId: replyItemId,
+                markdown: renderedText,
+              });
+              if (record !== null) onReplyToMessage(record);
+            }
+          : undefined;
+      const messageMenu = {
+        text: renderedText,
+        plainText: () => assistantMessagePlainText(renderedText),
+        tone: "assistant" as const,
+        ...(reply ? { onReply: reply } : {}),
+      };
       return (
         <BotReplyBubble
           menu={messageMenu}
@@ -3173,26 +3189,22 @@ function renderFeedEntry(
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
-          <SwipeToReply onReply={reply}>
-            <MessageMenuPressable menu={messageMenu}>
-              <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-                <AssistantMarkdownContent
-                  markdown={renderedText}
-                  environmentId={props.environmentId}
-                  citationSource={{ threadId: props.threadId, messageId: message.id }}
-                  onCiteAssistantText={props.onCiteAssistantText}
-                  markdownStyles={styles}
-                  linkHandlers={props.markdownLinkHandlers}
-                  reply={message.projectedItem}
-                  onUseArtifactTemplate={props.onUseArtifactTemplate}
-                  renderImage={props.renderMarkdownImage}
-                  skills={props.skills}
-                  readAloudId={readAloudId}
-                  readAloudReadable={showAssistantMeta}
-                />
-              </MarkdownImageAvailableWidthContext>
-            </MessageMenuPressable>
-          </SwipeToReply>
+          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+            <AssistantMarkdownContent
+              markdown={renderedText}
+              environmentId={props.environmentId}
+              citationSource={{ threadId: props.threadId, messageId: message.id }}
+              onCiteAssistantText={props.onCiteAssistantText}
+              markdownStyles={styles}
+              linkHandlers={props.markdownLinkHandlers}
+              reply={message.projectedItem}
+              onUseArtifactTemplate={props.onUseArtifactTemplate}
+              renderImage={props.renderMarkdownImage}
+              skills={props.skills}
+              readAloudId={readAloudId}
+              readAloudReadable={showAssistantMeta}
+            />
+          </MarkdownImageAvailableWidthContext>
         ) : null}
         <MessageAttachmentList
           attachments={attachments}
@@ -3939,7 +3951,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     [androidButtonSize, androidIconSize],
   );
   const screenColor = theme["--color-screen"];
-  const userBubbleColor = theme["--color-user-bubble"];
+  const userBubbleColor =
+    theme[props.botChat === undefined ? "--color-user-bubble" : "--color-bot-chat-user-bubble"];
   const openSkillInstructions = (path: string) => {
     void Haptics.selectionAsync();
     navigation.navigate("ThreadFile", {
