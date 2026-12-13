@@ -228,7 +228,7 @@ const BotSessionStatus = Schema.Literals([
 const BotWatchThreadTool = Tool.make("bot_watch_thread", {
   ...common,
   description:
-    "Be woken when a thread finishes, fails, is stopped, needs input or the user steps in, here or on a linked machine; never poll one with a routine. Threads you start are watched already; `watch: false` stops. Archiving, settling or a quiet day ends a watch. `goal`: follow up until met; empty clears. `all: true` wakes you when a session here fails or needs the user, batched; `all: false` stops.",
+    "Be woken when a thread finishes, fails, is stopped, needs input or the user steps in, here or on a linked machine; never poll one with a routine. Threads you start are watched already; `watch: false` stops until it gets new work, with `userAsked: true` for good. Archiving, settling or a quiet day without a goal ends a watch. `goal`: follow up until met; empty clears. `all: true` wakes you when a session here fails or needs the user, batched; `all: false` stops.",
   parameters: Schema.Struct({
     threadId: Schema.optional(ThreadId),
     // Not the forwarding target: the watch is kept here and reads the thread over the link.
@@ -236,6 +236,7 @@ const BotWatchThreadTool = Tool.make("bot_watch_thread", {
       EnvironmentId.annotate({ description: "For a thread on a linked machine." }),
     ),
     watch: Schema.optional(Schema.Boolean),
+    userAsked: Schema.optional(Schema.Boolean),
     goal: Schema.optional(BotWatchGoal),
     all: Schema.optional(Schema.Boolean),
   }),

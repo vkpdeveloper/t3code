@@ -8,8 +8,10 @@ import {
   botSessionWake,
   freshWakes,
   goalWakeStep,
+  letGoStep,
   rememberWakeKeys,
   remoteSessionWakes,
+  remoteWatchEndReason,
   runEndWake,
   userMessageWake,
   WATCH_IDLE_MS,
@@ -209,11 +211,59 @@ describe("watchEndReason", () => {
     ["was settled", { ...finished, settledOverride: "settled" as const }, 0, 3_000, "settled"],
     ["was deleted", { ...finished, deletedAt: at(3_000) }, 0, 3_000, "deleted"],
   ])("a thread that %s", (_name, shell, touchedAtMs, nowMs, reason) => {
-    expect(watchEndReason(shell, touchedAtMs, nowMs)).toBe(reason);
+    expect(watchEndReason(shell, { touchedAtMs, goal: null }, nowMs)).toBe(reason);
   });
 
   it("ends the watch of a thread that is gone", () => {
-    expect(watchEndReason(null, 0, 0)).toBe("deleted");
+    expect(watchEndReason(null, { touchedAtMs: 0, goal: null }, 0)).toBe("deleted");
+  });
+
+  it("keeps a watch with a goal however long it rests, here or on a linked machine", () => {
+    const watch = { touchedAtMs: 0, goal: "Precision and recall at least 99%" };
+    expect(watchEndReason(finished, watch, later + day)).toBeNull();
+    expect(watchEndReason({ ...finished, archivedAt: at(3_000) }, watch, 3_000)).toBe("archived");
+    const remote = {
+      activeRunId: null,
+      pendingRequestCount: 0,
+      updatedAt: DateTime.formatIso(at(2_000)),
+      snoozedUntil: null,
+      archived: false,
+      settled: false,
+    };
+    expect(remoteWatchEndReason(remote, { touchedAtMs: 0, goal: null }, later)).toBe("idle");
+    expect(remoteWatchEndReason(remote, watch, later + day)).toBeNull();
+    // The user setting it aside there still ends it, so nothing follows it forever.
+    expect(remoteWatchEndReason({ ...remote, archived: true }, watch, 3_000)).toBe("archived");
+    expect(remoteWatchEndReason({ ...remote, settled: true }, watch, 3_000)).toBe("settled");
+  });
+});
+
+describe("letGoStep", () => {
+  const thread = {
+    activeRunId: null,
+    pendingRequestCount: 0,
+    updatedAt: DateTime.formatIso(DateTime.makeUnsafe(0)),
+    snoozedUntil: null,
+    archived: false,
+    settled: false,
+  };
+  const finished = (runId: string) => ({
+    kind: "finished" as const,
+    key: `run:${runId}`,
+    detail: "",
+  });
+  const watch = { touchedAtMs: 0, recentWakeKeys: ["run:run-1"] };
+
+  it("brings a let-go watch back for a finish it has not seen, such as work the user sent", () => {
+    expect(letGoStep(thread, watch, [finished("run-1")], 1_000)).toBeNull();
+    expect(letGoStep(thread, watch, [finished("run-2"), finished("run-1")], 1_000)).toBe("revive");
+  });
+
+  it("stops following it once the session rests a day or is set aside", () => {
+    expect(letGoStep(thread, watch, [finished("run-1")], WATCH_IDLE_MS)).toBe("idle");
+    expect(letGoStep({ ...thread, archived: true }, watch, [finished("run-2")], 1_000)).toBe(
+      "archived",
+    );
   });
 });
 
@@ -225,6 +275,9 @@ describe("watchRevives", () => {
     expect(watchRevives("idle", "new-work", true)).toBe(true);
     expect(watchRevives("idle", "new-work", false)).toBe(false);
     expect(watchRevives("deleted", "new-work", true)).toBe(false);
+    // One the bot let go comes back on any new work, even work the user started.
+    expect(watchRevives("bot", "new-work", false)).toBe(true);
+    expect(watchRevives("bot", "unarchived", false)).toBe(false);
   });
 });
 

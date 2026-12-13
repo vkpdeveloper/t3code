@@ -173,6 +173,7 @@ import {
   goalWakeStep,
   isActionableWake,
   isUserWritten,
+  letGoStep,
   rememberWakeKeys,
   remoteSessionWakes,
   runEndWake,
@@ -235,6 +236,7 @@ const WATCH_ALL_BATCH = "30 seconds";
 const NOTICE_SWEEP = "30 minutes";
 // How often watches here are checked for having gone idle.
 const WATCH_SWEEP = "1 hour";
+const WATCH_RETRY = "1 minute";
 // Finished sessions a bot watching every session hears of at its next wake, newest kept.
 const WATCH_ALL_FINISHED_KEPT = 50;
 const FAILURES_KEPT = 1_000;
@@ -531,6 +533,8 @@ export class BotService extends Context.Service<
       readonly goal?: string | null | undefined;
       /** A thread on a linked machine, as read there; `RemoteBots` follows it over the link. */
       readonly remote?: RemoteSessionWatch | undefined;
+      /** Stopping for good because the user asked; otherwise the watch waits for new work. */
+      readonly userAsked?: boolean | undefined;
     }) => Effect.Effect<Omit<BotSession, "goal" | "followUpsToday" | "startedByBot">, BotError>;
     /** Watches on linked machines' sessions, for `RemoteBots` to read there. */
     readonly remoteWatches: () => Effect.Effect<
@@ -539,9 +543,17 @@ export class BotService extends Context.Service<
         readonly threadId: ThreadId;
         readonly environmentId: EnvironmentId;
         readonly machine: string;
+        /** A wake it held back can go through now, so read it even while its stream is open. */
+        readonly retry: boolean;
       }>,
       BotError
     >;
+    /** A watched session a linked machine no longer has; ends its watches. */
+    readonly remoteSessionGone: (input: {
+      readonly environmentId: EnvironmentId;
+      readonly machine: string;
+      readonly threadId: ThreadId;
+    }) => Effect.Effect<void>;
     /** A watched session on a linked machine as just read there; wakes its bots for what changed. */
     readonly remoteSessionRead: (input: {
       readonly environmentId: EnvironmentId;
@@ -2489,7 +2501,25 @@ const make = Effect.gen(function* () {
   const skipWake = (bot: Bot, refusal: string) =>
     store.startActivity({ botId: bot.id, trigger: "session", runId: null, skipped: refusal });
 
-  /** Wakes the bot for new transitions of one session it watches, within its goal's budget. */
+  // Watches whose last wake the bot could not take (paused, off, at a cap or past the follow-up
+  // limit), by `watchKey`. Their transitions stay unseen and wake it once it can take them.
+  const deferred = new Set<string>();
+  const watchKey = (watch: Pick<BotWatch, "botId" | "threadId">) =>
+    `${watch.botId}:${watch.threadId}`;
+
+  /** Whether a held-back wake for `watch` could go through now. */
+  const canWakeNow = Effect.fn("BotService.canWakeNow")(function* (watch: BotWatch) {
+    const bot = yield* store.get(watch.botId);
+    if (bot === null || (yield* unattendedRunRefusal(store, serverSettings, bot)) !== null)
+      return false;
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    return watch.goal === null || goalWakeStep(watch.followUps, nowMs).step !== "skip";
+  });
+
+  /**
+   * Wakes the bot for new transitions of one session it watches, within its goal's budget.
+   * False when it could not take them, so they are not marked seen and wake it later.
+   */
   const wakeForSession = Effect.fn("BotService.wakeForSession")(function* (
     watch: BotWatch,
     session: WakeSession,
@@ -2497,15 +2527,24 @@ const make = Effect.gen(function* () {
     extra: { readonly note?: string; readonly sessionStartedAtMs?: number } = {},
   ) {
     const bot = yield* store.get(watch.botId);
-    if (bot === null) return;
+    if (bot === null) return true;
+    const key = watchKey(watch);
     // Only a look at the work counts against a goal's follow-ups, not a note that it was set aside.
     const budget =
       watch.goal === null || !wakes.some(isActionableWake)
         ? null
         : goalWakeStep(watch.followUps, DateTime.toEpochMillis(yield* DateTime.now));
-    if (budget?.step === "skip") return;
+    if (budget?.step === "skip") {
+      deferred.add(key);
+      return false;
+    }
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
-    if (refusal !== null) return yield* skipWake(bot, refusal);
+    if (refusal !== null) {
+      if (!deferred.has(key)) yield* skipWake(bot, refusal);
+      deferred.add(key);
+      return false;
+    }
+    deferred.delete(key);
     if (budget !== null) yield* store.setFollowUps(bot.id, watch.threadId, budget.followUps);
     const limitReached = budget?.step === "limit-reached";
     const notice = sessionWakeNotice({
@@ -2532,6 +2571,7 @@ const make = Effect.gen(function* () {
         source: updateSource("session", watch.threadId),
       },
     );
+    return true;
   });
 
   /** The transitions a session here shows: from the event that prompted the check, then its state. */
@@ -2583,7 +2623,7 @@ const make = Effect.gen(function* () {
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
         const watches: Array<BotWatch> = [];
         for (const watch of all) {
-          const reason = watchEndReason(shell, watch.touchedAtMs, nowMs);
+          const reason = watchEndReason(shell, watch, nowMs);
           if (reason === null) watches.push(watch);
           else
             yield* endWatchQuietly(
@@ -2602,13 +2642,8 @@ const make = Effect.gen(function* () {
           if (fresh.length === 0) continue;
           woke = true;
           yield* Effect.gen(function* () {
-            yield* store.setWakeKeys(
-              watch.botId,
-              threadId,
-              rememberWakeKeys(watch.recentWakeKeys, keys),
-            );
             const waiting = fresh.some((wake) => wake.kind === "needs-input");
-            yield* wakeForSession(
+            const woken = yield* wakeForSession(
               watch,
               { threadId, title: shell.title },
               yield* withRequestText(shell, fresh),
@@ -2617,6 +2652,12 @@ const make = Effect.gen(function* () {
                 sessionStartedAtMs: DateTime.toEpochMillis(shell.createdAt),
               },
             );
+            if (woken)
+              yield* store.setWakeKeys(
+                watch.botId,
+                threadId,
+                rememberWakeKeys(watch.recentWakeKeys, keys),
+              );
           }).pipe(
             Effect.catch((cause) =>
               Effect.logWarning("Could not wake a bot for its session", {
@@ -2850,14 +2891,20 @@ const make = Effect.gen(function* () {
   const remoteWatches: BotService["Service"]["remoteWatches"] = Effect.fn(
     "BotService.remoteWatches",
   )(function* () {
-    const watches = (yield* store.listWatches()).filter((watch) => watch.remote !== null);
+    // A watch the bot let go is followed too, so new work there brings it back.
+    const watches = [
+      ...(yield* store.listWatches()),
+      ...(yield* store.listWatches("let-go")),
+    ].filter((watch) => watch.remote !== null);
     const bots = new Map((yield* store.list()).map((bot) => [bot.id, bot]));
-    return watches.flatMap((watch) => {
+    const followed = [];
+    for (const watch of watches) {
       const bot = bots.get(watch.botId);
-      return bot === undefined || watch.remote === null
-        ? []
-        : [{ bot, threadId: watch.threadId, ...watch.remote }];
-    });
+      if (bot === undefined || watch.remote === null) continue;
+      const retry = deferred.has(watchKey(watch)) && (yield* canWakeNow(watch));
+      followed.push({ bot, threadId: watch.threadId, ...watch.remote, retry });
+    }
+    return followed;
   });
 
   const remoteSessionWake: BotService["Service"]["remoteSessionWake"] = (input) =>
@@ -2872,14 +2919,18 @@ const make = Effect.gen(function* () {
         for (const watch of watches) {
           const fresh = freshWakes(input.wakes, watch.recentWakeKeys);
           if (fresh.length === 0) continue;
-          yield* store.setWakeKeys(
-            watch.botId,
-            threadId,
-            rememberWakeKeys(watch.recentWakeKeys, keys),
+          const woken = yield* wakeForSession(
+            watch,
+            { threadId, title, machine, environmentId },
+            fresh,
+            { note: input.note ?? "" },
           );
-          yield* wakeForSession(watch, { threadId, title, machine, environmentId }, fresh, {
-            note: input.note ?? "",
-          });
+          if (woken)
+            yield* store.setWakeKeys(
+              watch.botId,
+              threadId,
+              rememberWakeKeys(watch.recentWakeKeys, keys),
+            );
         }
       }).pipe(
         Effect.catch((cause) =>
@@ -2892,21 +2943,26 @@ const make = Effect.gen(function* () {
     "BotService.remoteSessionRead",
   )(function* (input) {
     const { thread } = input.read;
+    const wakes = remoteSessionWakes(input.read);
     yield* watchLock.withPermits(1)(
       Effect.gen(function* () {
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-        const watches = (yield* store.listWatches()).filter(
-          (watch) =>
-            watch.threadId === thread.threadId &&
-            watch.remote?.environmentId === input.environmentId,
-        );
-        for (const watch of watches) {
-          if (remoteWatchEndReason(thread, watch.touchedAtMs, nowMs) === null) continue;
-          yield* endWatchQuietly(watch, "idle", `"${thread.title}" on ${input.machine}`);
+        const here = (watch: BotWatch) =>
+          watch.threadId === thread.threadId && watch.remote?.environmentId === input.environmentId;
+        for (const watch of (yield* store.listWatches()).filter(here)) {
+          const reason = remoteWatchEndReason(thread, watch, nowMs);
+          if (reason === null) continue;
+          yield* endWatchQuietly(watch, reason, `"${thread.title}" on ${input.machine}`);
+        }
+        // A watch the bot let go comes back on new work, and stops being followed once it rests.
+        for (const watch of (yield* store.listWatches("let-go")).filter(here)) {
+          const step = letGoStep(thread, watch, wakes, nowMs);
+          if (step === "revive") yield* store.reviveWatch(watch.botId, watch.threadId);
+          else if (step !== null) yield* store.endWatch(watch.botId, watch.threadId, step);
         }
       }).pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("Could not end an idle watch on a linked machine", { cause }),
+          Effect.logWarning("Could not update watches on a linked machine", { cause }),
         ),
       ),
     );
@@ -2915,9 +2971,27 @@ const make = Effect.gen(function* () {
       machine: input.machine,
       threadId: thread.threadId,
       title: thread.title,
-      wakes: remoteSessionWakes(input.read),
+      wakes,
     });
   });
+
+  const remoteSessionGone: BotService["Service"]["remoteSessionGone"] = (input) =>
+    watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const here = (watch: BotWatch) =>
+          watch.threadId === input.threadId && watch.remote?.environmentId === input.environmentId;
+        for (const watch of (yield* store.listWatches()).filter(here))
+          yield* endWatchQuietly(watch, "deleted", `"${watch.title}" on ${input.machine}`);
+        for (const watch of (yield* store.listWatches("let-go")).filter(here))
+          yield* store.endWatch(watch.botId, watch.threadId, "deleted");
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not end watches of a session gone from a linked machine", {
+            cause,
+          }),
+        ),
+      ),
+    );
 
   const remoteBotSent: BotService["Service"]["remoteBotSent"] = (input) =>
     watchLock.withPermits(1)(
@@ -3209,10 +3283,29 @@ const make = Effect.gen(function* () {
 
   const watchThread: BotService["Service"]["watchThread"] = Effect.fn("BotService.watchThread")(
     function* (input) {
-      const goal = (yield* store.getSession(input.bot.id, input.threadId))?.goal ?? null;
-      const session = yield* applyWatch(input);
+      const listed = yield* store.getSession(input.bot.id, input.threadId);
+      if (input.watching || listed === null || !listed.watching || input.userAsked === true)
+        return yield* applyWatch(input);
+      // The bot only lets go until the session gets new work, so a later finish, such as one the
+      // user starts, still reaches it. Only the user ends a watch for good.
+      yield* store.endWatch(input.bot.id, input.threadId, "bot");
+      yield* reloadIndex;
+      const where = listed.machine === undefined ? "" : ` on ${listed.machine}`;
+      yield* store.logAction(
+        input.bot.id,
+        `Stopped watching "${listed.title}"${where} until it gets new work.`,
+        null,
+        input.threadId,
+      );
+      const {
+        goal: _goal,
+        followUpsToday: _followUps,
+        startedByBot: _started,
+        watchEnded: _ended,
+        ...session
+      } = { ...listed, watching: false };
       // The bot lets go of a watch with a goal once it sees the goal met, as its wake text asks.
-      if (!input.watching && goal !== null) {
+      if (listed.goal !== null) {
         const runId = (yield* threads
           .getThreadShell(input.bot.threadId)
           .pipe(Effect.orElseSucceed(() => null)))?.activeRunId;
@@ -3841,6 +3934,22 @@ const make = Effect.gen(function* () {
     Effect.delay(WATCH_SWEEP),
     Effect.forkIn(serviceScope),
   );
+  // Held-back wakes here go through soon after the bot can take them; `RemoteBots` reads the
+  // ones on linked machines.
+  yield* Effect.gen(function* () {
+    const watches = yield* store.listWatches();
+    const current = new Set(watches.map(watchKey));
+    for (const key of deferred) if (!current.has(key)) deferred.delete(key);
+    for (const watch of watches) {
+      if (watch.remote !== null || !deferred.has(watchKey(watch))) continue;
+      if (yield* canWakeNow(watch)) yield* checkWatchedThread(watch.threadId);
+    }
+  }).pipe(
+    Effect.catch((cause) => Effect.logWarning("Could not retry held-back bot wakes", { cause })),
+    Effect.repeat(Schedule.spaced(WATCH_RETRY)),
+    Effect.delay(WATCH_RETRY),
+    Effect.forkIn(serviceScope),
+  );
   // Transitions while the server was down wake the bot now; the stored key keeps them single.
   // Watches kept here for linked machines' bots catch up the same way.
   yield* Effect.gen(function* () {
@@ -4053,6 +4162,7 @@ const make = Effect.gen(function* () {
     stopWatching,
     remoteWatches,
     remoteSessionRead,
+    remoteSessionGone,
     remoteSessionWake,
     remoteBotSent,
     logRemoteAnswer,
