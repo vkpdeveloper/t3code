@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { riseEntrance } from "./botChatMotion";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { type BotSessionState, useBotSessionStatesOf } from "../../state/bots";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -90,18 +91,20 @@ export function BotSessionStatusIcon({ state }: { readonly state: BotSessionStat
   }
 }
 
-/** Words that fade in one by one, again whenever the text changes. */
+/** Words that fade in one by one, again whenever the text changes; the sixth brings the rest. */
 export function BotChatWords({ text }: { readonly text: string }) {
+  const words = text.split(" ");
+  const runs = words.length > 6 ? [...words.slice(0, 5), words.slice(5).join(" ")] : words;
   return (
     <span key={text}>
-      {text.split(" ").map((word, index) => (
+      {runs.map((run, index) => (
         <span
           // oxlint-disable-next-line react/no-array-index-key -- words repeat; the text keys the whole run
           key={index}
           className="t3-bot-word-in"
           style={{ animationDelay: `${120 + index * 70}ms` }}
         >
-          {index === 0 ? word : ` ${word}`}
+          {index === 0 ? run : ` ${run}`}
         </span>
       ))}
     </span>
@@ -121,10 +124,10 @@ function useRunMinutes(state: BotSessionState): string | null {
 /** One session as a pill: what it is, what it does now, and a way into it. */
 function BotSessionPill({
   state,
-  className,
+  index,
 }: {
   readonly state: BotSessionState;
-  readonly className?: string;
+  readonly index: number;
 }) {
   const phrase = useBotSessionPhrase(state);
   const minutes = useRunMinutes(state);
@@ -133,12 +136,14 @@ function BotSessionPill({
     .join(" · ");
   return (
     <Link
+      ref={riseEntrance(
+        `session:${state.ref.environmentId}:${state.ref.threadId}`,
+        state.session.startedAt,
+        index * 40,
+      )}
       to="/$environmentId/$threadId"
       params={buildThreadRouteParams(state.ref)}
-      className={cn(
-        "t3-bot-pill-in inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full border border-border px-3 text-muted-foreground text-sm outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-        className,
-      )}
+      className="inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full border border-border px-3 text-muted-foreground text-sm outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       data-bot-session-pill={state.status ?? "starting"}
     >
       <BotSessionStatusIcon state={state} />
@@ -179,13 +184,17 @@ export function BotSessionPills({
   const hidden = states.length - PILLS_SHOWN;
   return (
     <PillStack>
-      {states.slice(0, PILLS_SHOWN).map((state) => (
-        <BotSessionPill key={`${state.ref.environmentId}:${state.ref.threadId}`} state={state} />
+      {states.slice(0, PILLS_SHOWN).map((state, index) => (
+        <BotSessionPill
+          key={`${state.ref.environmentId}:${state.ref.threadId}`}
+          state={state}
+          index={index}
+        />
       ))}
       {hidden > 0 ? (
         <button
           type="button"
-          className="t3-bot-pill-in inline-flex h-8 items-center rounded-full px-3 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex h-8 items-center rounded-full px-3 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => useRightPanelStore.getState().openBotSection(botThreadRef, "sessions")}
         >
           {gt`+${{ count: hidden }} more`}

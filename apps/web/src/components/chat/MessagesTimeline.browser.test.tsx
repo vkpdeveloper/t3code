@@ -2739,4 +2739,73 @@ describe("MessagesTimeline bot chat", () => {
       ),
     ).not.toBeNull();
   });
+
+  it("replies to a selected passage of a reply as its own message, not through the composer", async () => {
+    setup();
+    const passage = "The last one passed.";
+    const entries = [
+      message("How are deploys?", {}, "user-2"),
+      {
+        ...message(`Deploys run nightly. ${passage}`, { role: "assistant" }, "reply-2"),
+        projectedItem: v2Item("assistant_message", { id: "item-reply-2" }),
+      } as Entry,
+    ];
+    const selectPassage = (container: HTMLElement) => {
+      const source = container.querySelector('[data-assistant-citation-source="reply-2"]')!;
+      const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node && !node.textContent!.includes(passage)) node = walker.nextNode();
+      const start = node!.textContent!.indexOf(passage);
+      const range = document.createRange();
+      range.setStart(node!, start);
+      range.setEnd(node!, start + passage.length);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    };
+    const onSendReply = vi.fn(() => true);
+    const onReplyToResponse = vi.fn(() => true);
+    await using screen = await renderTimeline(entries, {
+      onReplyToResponse,
+      botChat: {
+        environmentId: ENVIRONMENT_ID,
+        botId: BotId.make("bot-1"),
+        botName: "Goldie",
+        petId: "cat",
+        activity: null,
+        okCards: [],
+        sessions: [],
+        onSendReply,
+      },
+    });
+    await expect.element(screen.getByText(passage, { exact: false })).toBeVisible();
+    selectPassage(screen.container);
+    const field = page.getByRole("textbox", { name: "Reply to the selected text" });
+    await expect.element(field).toBeVisible();
+    // It leaves focus where it was, so copying the selection still works.
+    expect(String(getSelection())).toBe(passage);
+    expect(document.activeElement).not.toBe(field.element());
+
+    // Typing starts the reply; Enter sends it on its own.
+    await userEvent.keyboard("Ship it");
+    await expect.element(field).toHaveValue("Ship it");
+    await userEvent.keyboard("{Enter}");
+    expect(onSendReply).toHaveBeenCalledWith({
+      reply: expect.objectContaining({
+        kind: "response",
+        excerpt: true,
+        itemId: "item-reply-2",
+        citation: expect.objectContaining({ messageId: "reply-2", text: passage }),
+      }),
+      text: "Ship it",
+    });
+    expect(onReplyToResponse).not.toHaveBeenCalled();
+    await expect.element(field).not.toBeInTheDocument();
+
+    // Outside a bot's chat the selection offers Cite, as before.
+    await using normal = await renderTimeline(entries, { onCiteAssistantText: () => true });
+    await expect.element(normal.getByText(passage, { exact: false })).toBeVisible();
+    selectPassage(normal.container);
+    await expect.element(page.getByRole("button", { name: "Cite selection in composer" })).toBeVisible();
+    expect(document.querySelector("[data-bot-selection-reply]")).toBeNull();
+  });
 });

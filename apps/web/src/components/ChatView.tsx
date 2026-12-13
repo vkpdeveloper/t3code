@@ -3469,7 +3469,7 @@ export default function ChatView(props: ChatViewProps) {
     scrollToEnd,
     setThreadError,
   });
-  const { onSend, captureDetachedSend } = useComposerSend({
+  const { onSend, captureDetachedSend, sendReply } = useComposerSend({
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -3548,6 +3548,17 @@ export default function ChatView(props: ChatViewProps) {
     handleNewThreadInActiveProject,
     persistThreadSettingsForNextTurn,
     linkCheckoutPullRequest,
+  });
+  const sendReplyStable = useStableCallback((input: Parameters<typeof sendReply>[0]) => {
+    const sent = sendReply(input);
+    if (!sent) {
+      toastManager.add({
+        type: "warning",
+        title: gt`Reply not sent`,
+        description: gt`Try replying after the connection or pending input is resolved.`,
+      });
+    }
+    return sent;
   });
 
   const onWorktreeSetupWorkLocally = () => {
@@ -4139,6 +4150,7 @@ export default function ChatView(props: ChatViewProps) {
                           botId: activeBot.bot.id,
                           botName: activeBot.bot.name,
                           petId: activeBot.bot.pet,
+                          onSendReply: sendReplyStable,
                         },
                       })}
                   draftEntries={isServerThread ? null : draftTimelineEntries}
@@ -4420,6 +4432,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
+                                escapeCancelsReply={botChatActive}
                                 onUsageLimitsCommand={
                                   usageLimitsOffered &&
                                   usageLimitsKey !== null &&
