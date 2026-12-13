@@ -1236,6 +1236,11 @@
   "1d6d1bc6b624d711": "Copiar como Markdown",
   "83d282f3430621a8": "Copiar URL da imagem",
   "63be85f17b77b3ff": "Copiar URLs das imagens",
+  "38686ba99bc82e59": "O compartilhamento do ChatGPT está ativado",
+  "7aa72bb35c3ece19": "O uso elegível usa o seu plano do ChatGPT. As configurações de crédito e os limites são gerenciados no ChatGPT.",
+  "bb5a5ea74c0d66a4": "Fast e Ultrafast não estão disponíveis com esta conexão do ChatGPT. Use um login existente do Codex CLI para as opções de velocidade que sua conta permite.",
+  "0c11797ff8bb672b": "Usando o plano do ChatGPT",
+  "809a44f7d19a7a67": "Gerenciar uso",
   "b88b311fbef74019": "Supervisionado",
   "1d90e83ff6260ec8": "Aceitar edições automaticamente",
   "bad8d825cfbc6c4c": "Automático",
@@ -2871,7 +2876,6 @@
   "e36ec1053d6d6d48": "Direcionar",
   "4f45df35356752d3": "Sua mensagem chega ao agente imediatamente, mudando o que ele está fazendo.",
   "c6b68b5251170cac": "Enquanto o agente está em execução",
-  "d0d51de28c6c1199": "Pressionar e segurar o botão de enviar, que usa a outra opção uma vez, ainda não está disponível.",
   "5963543c7c6a2c47": "Resposta tátil",
   "b5db608b982cf547": "Resposta tátil ao transmitir",
   "83b0225b2d79b155": "Vibrar enquanto as respostas chegam.",
@@ -3855,7 +3859,6 @@
   "0917c826a5fdee5a": "no ritmo",
   "6cd96f5df77bdddd": "abaixo do ritmo",
   "0d005f86cce397b6": "Este provedor não informa limites no momento.",
-  "809a44f7d19a7a67": "Gerenciar uso",
   "6742616f8bdf1698": ["Fork de ", ["title"]],
   "df92dd799e6892c1": "Não foi possível confirmar a ramificação",
   "56ecc44609d48e5f": "Reconecte e verifique a lista de threads antes de tentar novamente.",
@@ -4048,6 +4051,12 @@
   "d5fc26bc0e251a53": "Nada em execução em segundo plano.",
   "52dc93a40982a2a0": "Não foi possível atualizar a thread",
   "2ac326714c36ea39": "Parar",
+  "4ae5ac137a95b084": "Não foi possível atualizar a meta",
+  "2a2fa55f8a6965af": "Objetivo",
+  "883cb1fd1467ce6f": "Uso",
+  "a49ef781dc54ea85": "Copiar objetivo",
+  "3f4ff0cbfbaa6f2b": "Retomar meta",
+  "38333eaa6421616f": "Limpar meta",
   "c5385a5c132bc69a": "Parar de compartilhar?",
   "cbd275d81dc7eb35": "O convidado perde o acesso e o link deixa de funcionar.",
   "cf022fee5e77cd2f": "Parar de compartilhar",
@@ -4195,6 +4204,31 @@
     ]
   ],
   "62f99ca5873199c0": [["open"], " abertos · ", ["linked"], " vinculados"],
+  "ad38faa02e661207": "Turno parado; o agente ainda está encerrando",
+  "2340ea100bf80a50": "Turno parado; o processo do agente continuou em execução",
+  "411fb2e2b165a38c": [
+    [
+      "count",
+      "plural",
+      {
+        "=0": "Ele é compartilhado com outras threads em andamento. Pare-as para liberá-lo.",
+        "one": [
+          "Ele é compartilhado com ",
+          ["count"],
+          " thread em andamento. Pare-a para liberá-lo."
+        ],
+        "other": [
+          "Ele é compartilhado com ",
+          ["count"],
+          " threads em andamento. Pare-as para liberá-lo."
+        ]
+      }
+    ]
+  ],
+  "53fefcb6e5f1ac2f": "Ele não respondeu a Parar. Forçar parada encerra o turno e mata os processos do agente, a menos que outras threads em andamento os compartilhem.",
+  "f65f3bee24798a3c": "Não está respondendo a Parar",
+  "5274e0fdc6fa45c5": "Parando…",
+  "382039fd6af12147": "Forçando a parada...",
   "e24e37b097fc521a": ["Abrir no ", ["editor"]],
   "6e1ce29c65b7790b": [
     [
@@ -4241,6 +4275,7 @@
   "c2998382ff71411f": "O histórico da conversa é mantido. Os arquivos ficam na pasta atual.",
   "e9500a8df9584e76": "Pasta atual",
   "6984eaf8ef935d1e": "Mover conversa",
+  "3b3e92c2b7d50036": "Usar modelo",
   "bb39394924cd6ba0": "Não foi possível carregar o trabalho. Toque para tentar novamente.",
   "db44555e00604086": ["Trabalhando há ", ["duration"]],
   "946012c2d263ccd3": "Pensando",
@@ -5202,7 +5237,6 @@
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
   "b1b6544a2908aef6": "Issues",
-  "883cb1fd1467ce6f": "Uso",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -7580,6 +7614,11 @@
   "01072a167f10eb08": "Compactando…",
   "cd7b04b6cf312a8e": "Compactado automaticamente antes de o cache expirar",
   "29996e99c60908c9": "Contexto compactado antes do envio",
+  "5661986afecc9e5e": "Direcionamento · aguardando leitura",
+  "270bc6ec122a3a2f": "Direcionamento aguardando o agente lê-lo depois que o comando em execução terminar",
+  "f79d0bbc0cdc88f6": "Direcionada",
+  "ad7ed8b0d622f0f2": "Direcionou o turno ativo",
+  "90005ecaf617a07c": "Estava na fila e depois foi promovido para direcionar o turno ativo",
   "b4dc01021faf4127": "Vincule este ambiente ao T3 Connect para ter uma URL pública.",
   "c197c95f5ed66584": "Só este computador pode acessar este endereço. Vincule o T3 Connect para ter uma URL pública.",
   "656bc2938fa43ab7": "Funciona onde o endereço deste ambiente for acessível, por exemplo pelo Tailscale ou pelo seu próprio proxy. Vincule o T3 Connect para ter uma URL pública.",
@@ -13279,9 +13318,6 @@
   "36e611becc48c0fc": "Nenhum script do projeto",
   "e4cc0c9d2dab4b7a": "Este projeto ainda não tem scripts salvos",
   "d8253f319a36de54": "O compartilhamento de tokens do ChatGPT está ativo",
-  "38686ba99bc82e59": "O compartilhamento do ChatGPT está ativado",
-  "7aa72bb35c3ece19": "O uso elegível usa o seu plano do ChatGPT. As configurações de crédito e os limites são gerenciados no ChatGPT.",
-  "bb5a5ea74c0d66a4": "Fast e Ultrafast não estão disponíveis com esta conexão do ChatGPT. Use um login existente do Codex CLI para as opções de velocidade que sua conta permite.",
   "5c0eb4217bb673bd": "Usando o plano do ChatGPT",
   "6df4c22a9ae17336": "Gerenciar uso",
   "a78c8455ab1af621": "Falha ao enviar a decisão de aprovação.",
@@ -13659,28 +13695,6 @@
   "9c285087ff3b7120": "Editar tarefa",
   "2269639b96d04225": "Não foi possível iniciar a tarefa",
   "63163a401eaea6cc": "Seu prompt foi mantido no rascunho do projeto.",
-  "ad38faa02e661207": "Turno parado; o agente ainda está encerrando",
-  "2340ea100bf80a50": "Turno parado; o processo do agente continuou em execução",
-  "411fb2e2b165a38c": [
-    [
-      "count",
-      "plural",
-      {
-        "=0": "Ele é compartilhado com outras threads em andamento. Pare-as para liberá-lo.",
-        "one": [
-          "Ele é compartilhado com ",
-          ["count"],
-          " thread em andamento. Pare-a para liberá-lo."
-        ],
-        "other": [
-          "Ele é compartilhado com ",
-          ["count"],
-          " threads em andamento. Pare-as para liberá-lo."
-        ]
-      }
-    ]
-  ],
-  "4ae5ac137a95b084": "Não foi possível atualizar a meta",
   "8464aaadfb90bbfd": "Parar trabalho em segundo plano",
   "21e816caa15266ba": "Adiada",
   "c92b6506debbe40f": ["Adiada, faltam ", ["time"]],
@@ -13689,15 +13703,9 @@
   "4a837115df4980bb": "Despertando...",
   "6f1c7414253a4eeb": "Reabrindo...",
   "172c38e93cdcebc6": "Dispensando...",
-  "f65f3bee24798a3c": "Não está respondendo a Parar",
-  "5274e0fdc6fa45c5": "Parando…",
-  "382039fd6af12147": "Forçando a parada...",
   "a1af3dde46a1f1f9": "Forçar a parada do agente",
-  "53fefcb6e5f1ac2f": "Ele não respondeu a Parar. Forçar parada encerra o turno e mata os processos do agente, a menos que outras threads em andamento os compartilhem.",
   "00a81a460be9ba18": ["Abrir aprovação de ", ["title"]],
   "dbfac68a98ec122a": ["Abrir pergunta de ", ["title"]],
-  "3f4ff0cbfbaa6f2b": "Retomar meta",
-  "38333eaa6421616f": "Limpar meta",
   "b502327429c3d723": "Feedback da aprovação",
   "95954cda3130bded": "Envie o feedback da aprovação sem anexos nem contexto adicional.",
   "3dc87739c7bec663": "Não foi possível editar a mensagem",
@@ -13712,7 +13720,6 @@
   "afe99176d9110617": "Criar fork a partir desta resposta",
   "5280dada1f877583": "Compartilhar resposta",
   "bd1803359fc85c16": "Não foi possível abrir o anexo.",
-  "3b3e92c2b7d50036": "Usar modelo",
   "e67d305ddecc3b56": ["Usar o template ", ["name"]],
   "de47f523169f904e": "Escolha a fonte da citação",
   "5d8e9eaa0b66771c": "Este texto aparece mais de uma vez. Escolha o trecho que você selecionou.",
@@ -13738,8 +13745,6 @@
   "ded43a280aed9f20": "Abrir thread",
   "5097fdc4275cdf52": "Automação",
   "7635dd64bbbe10ec": "Abrir automação",
-  "2a2fa55f8a6965af": "Objetivo",
-  "a49ef781dc54ea85": "Copiar objetivo",
   "ff14af278ec777a8": ["Dispensar a mensagem de ", ["guestName"]],
   "8f08cbfce09b2162": ["Enviar a mensagem de ", ["guestName"]],
   "fc276e57fc0e5c99": "Não foi possível compartilhar o link",
@@ -14054,11 +14059,6 @@
       }
     ]
   ],
-  "5661986afecc9e5e": "Direcionamento · aguardando leitura",
-  "270bc6ec122a3a2f": "Direcionamento aguardando o agente lê-lo depois que o comando em execução terminar",
-  "f79d0bbc0cdc88f6": "Direcionada",
-  "ad7ed8b0d622f0f2": "Direcionou o turno ativo",
-  "90005ecaf617a07c": "Estava na fila e depois foi promovido para direcionar o turno ativo",
   "94e2249f07c5618b": "Detalhes da configuração do worktree",
   "f4863adc6ba72b82": "Script de configuração",
   "573cc24c455d486e": [

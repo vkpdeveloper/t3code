@@ -16,7 +16,7 @@ import {
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
-import { msg } from "gt-i18n";
+import { type M, mFallback, msg } from "gt-i18n";
 
 /** The working row while T3 Code's own compaction runs. */
 export const IDLE_COMPACTING_LABELS = {
@@ -149,4 +149,42 @@ export function resolveUserMessageGrouping(
     groupedWithNext: isOwnMessage(message) && isOwnMessage(next),
     continuesSteer: groupedWithPrevious && isSteer(message) && isSteer(previous),
   };
+}
+
+export interface UserMessageIntentBadgePresentation {
+  readonly label: string;
+  readonly accessibilityLabel: string;
+}
+
+export function resolveUserMessageIntentBadge(
+  intent: OrchestrationV2UserMessageInputIntent | undefined,
+  unread = false,
+  resolve: M = mFallback,
+): UserMessageIntentBadgePresentation | null {
+  if (unread && (intent === "steer" || intent === "promoted_queued_to_steer")) {
+    return {
+      label: resolve(msg("Steer · waiting to be read")),
+      accessibilityLabel: resolve(
+        msg("Steer waiting for the agent to read it after the running command finishes"),
+      ),
+    };
+  }
+  switch (intent) {
+    case "steer":
+      return {
+        label: resolve(msg({ context: "badge, message sent into the running turn" })`Steer`),
+        accessibilityLabel: resolve(msg("Steered the active turn")),
+      };
+    case "promoted_queued_to_steer":
+      return {
+        label: resolve(msg({ context: "badge, message sent into the running turn" })`Steer`),
+        accessibilityLabel: resolve(
+          msg("Originally queued, then promoted to steer the active turn"),
+        ),
+      };
+    case "queued_turn":
+    case "turn_start":
+    case undefined:
+      return null;
+  }
 }

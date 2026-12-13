@@ -1237,6 +1237,11 @@
   "1d6d1bc6b624d711": "Copiar como Markdown",
   "83d282f3430621a8": "Copiar URL de la imagen",
   "63be85f17b77b3ff": "Copiar URL de imágenes",
+  "38686ba99bc82e59": "El uso compartido de ChatGPT está activado",
+  "7aa72bb35c3ece19": "El uso apto se descuenta de tu plan de ChatGPT. Los ajustes de créditos y los límites se gestionan en ChatGPT.",
+  "bb5a5ea74c0d66a4": "Fast y Ultrafast no están disponibles con esta conexión de ChatGPT. Usa un inicio de sesión existente de Codex CLI para las opciones de velocidad que admita tu cuenta.",
+  "0c11797ff8bb672b": "Usando el plan de ChatGPT",
+  "809a44f7d19a7a67": "Gestionar uso",
   "b88b311fbef74019": "Supervisado",
   "1d90e83ff6260ec8": "Aceptar ediciones automáticamente",
   "bad8d825cfbc6c4c": "Automático",
@@ -2868,7 +2873,6 @@
   "e36ec1053d6d6d48": "Redirigir",
   "4f45df35356752d3": "Tu mensaje llega al agente al instante y cambia aquello en lo que está trabajando.",
   "c6b68b5251170cac": "Mientras el agente trabaja",
-  "d0d51de28c6c1199": "Mantener pulsado Enviar, que usa la otra opción una vez, aún no está disponible.",
   "5963543c7c6a2c47": "Respuesta háptica",
   "b5db608b982cf547": "Háptica al transmitir",
   "83b0225b2d79b155": "Vibrar mientras llegan las respuestas.",
@@ -3858,7 +3862,6 @@
   "0917c826a5fdee5a": "al ritmo",
   "6cd96f5df77bdddd": "por debajo del ritmo",
   "0d005f86cce397b6": "Este proveedor no informa de límites actualmente.",
-  "809a44f7d19a7a67": "Gestionar uso",
   "6742616f8bdf1698": ["Bifurcación de ", ["title"]],
   "df92dd799e6892c1": "No se pudo confirmar la bifurcación",
   "56ecc44609d48e5f": "Vuelve a conectarte y revisa la lista de hilos antes de intentarlo de nuevo.",
@@ -4051,6 +4054,12 @@
   "d5fc26bc0e251a53": "No hay nada ejecutándose en segundo plano.",
   "52dc93a40982a2a0": "No se pudo actualizar el hilo",
   "2ac326714c36ea39": "Detener",
+  "4ae5ac137a95b084": "No se pudo actualizar el objetivo",
+  "2a2fa55f8a6965af": "Objetivo",
+  "883cb1fd1467ce6f": "Uso",
+  "a49ef781dc54ea85": "Copiar objetivo",
+  "3f4ff0cbfbaa6f2b": "Reanudar objetivo",
+  "38333eaa6421616f": "Borrar objetivo",
   "c5385a5c132bc69a": "¿Dejar de compartir?",
   "cbd275d81dc7eb35": "El invitado pierde el acceso y el enlace deja de funcionar.",
   "cf022fee5e77cd2f": "Dejar de compartir",
@@ -4198,6 +4207,23 @@
     ]
   ],
   "62f99ca5873199c0": [["open"], " abiertas · ", ["linked"], " vinculadas"],
+  "ad38faa02e661207": "Turno detenido; el agente aún se está cerrando",
+  "2340ea100bf80a50": "Turno detenido; el proceso del agente siguió ejecutándose",
+  "411fb2e2b165a38c": [
+    [
+      "count",
+      "plural",
+      {
+        "=0": "Se comparte con otros hilos en curso. Detenlos para liberarlo.",
+        "one": ["Se comparte con ", ["count"], " hilo en curso. Detenlo para liberarlo."],
+        "other": ["Se comparte con ", ["count"], " hilos en curso. Detenlos para liberarlo."]
+      }
+    ]
+  ],
+  "53fefcb6e5f1ac2f": "No ha respondido a Detener. Forzar la detención termina el turno y mata los procesos del agente, salvo que otros hilos en curso los compartan.",
+  "f65f3bee24798a3c": "No responde a Detener",
+  "5274e0fdc6fa45c5": "Deteniendo…",
+  "382039fd6af12147": "Forzando la detención...",
   "e24e37b097fc521a": ["Abrir en ", ["editor"]],
   "6e1ce29c65b7790b": [
     [
@@ -4244,6 +4270,7 @@
   "c2998382ff71411f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
   "e9500a8df9584e76": "Carpeta actual",
   "6984eaf8ef935d1e": "Mover hilo",
+  "3b3e92c2b7d50036": "Usar plantilla",
   "bb39394924cd6ba0": "No se pudo cargar el trabajo. Toca para reintentar.",
   "db44555e00604086": ["Trabajando durante ", ["duration"]],
   "946012c2d263ccd3": "Pensando",
@@ -5214,7 +5241,6 @@
   "4d4fa2e9cff279f9": [["label"], " activado"],
   "c3ebf54d06929c29": [["label"], " desactivado"],
   "b1b6544a2908aef6": "Incidencias",
-  "883cb1fd1467ce6f": "Uso",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -7598,6 +7624,11 @@
   "01072a167f10eb08": "Compactando…",
   "cd7b04b6cf312a8e": "Compactado automáticamente antes de que caducara la caché",
   "29996e99c60908c9": "Contexto compactado antes de enviar",
+  "5661986afecc9e5e": "Redirección · esperando a que se lea",
+  "270bc6ec122a3a2f": "Redirección esperando a que el agente la lea cuando termine el comando en ejecución",
+  "f79d0bbc0cdc88f6": "Redirigido",
+  "ad7ed8b0d622f0f2": "Redirigió el turno activo",
+  "90005ecaf617a07c": "Se puso en cola y luego se promovió para redirigir el turno activo",
   "b4dc01021faf4127": "Vincula este entorno a T3 Connect para tener una URL pública.",
   "c197c95f5ed66584": "Solo este equipo puede llamar a esta dirección. Vincula T3 Connect para tener una URL pública.",
   "656bc2938fa43ab7": "Funciona donde se pueda acceder a la dirección de este entorno, por ejemplo a través de Tailscale o de tu propio proxy. Vincula T3 Connect para tener una URL pública.",
@@ -13303,9 +13334,6 @@
   "36e611becc48c0fc": "No hay scripts del proyecto",
   "e4cc0c9d2dab4b7a": "Este proyecto aún no tiene scripts guardados",
   "d8253f319a36de54": "El uso compartido de tokens de ChatGPT está activo",
-  "38686ba99bc82e59": "El uso compartido de ChatGPT está activado",
-  "7aa72bb35c3ece19": "El uso apto se descuenta de tu plan de ChatGPT. Los ajustes de créditos y los límites se gestionan en ChatGPT.",
-  "bb5a5ea74c0d66a4": "Fast y Ultrafast no están disponibles con esta conexión de ChatGPT. Usa un inicio de sesión existente de Codex CLI para las opciones de velocidad que admita tu cuenta.",
   "5c0eb4217bb673bd": "Usando el plan de ChatGPT",
   "6df4c22a9ae17336": "Gestionar uso",
   "a78c8455ab1af621": "No se pudo enviar la decisión de aprobación.",
@@ -13679,20 +13707,6 @@
   "9c285087ff3b7120": "Editar tarea",
   "2269639b96d04225": "No se pudo iniciar la tarea",
   "63163a401eaea6cc": "Tu prompt se conservó en el borrador del proyecto.",
-  "ad38faa02e661207": "Turno detenido; el agente aún se está cerrando",
-  "2340ea100bf80a50": "Turno detenido; el proceso del agente siguió ejecutándose",
-  "411fb2e2b165a38c": [
-    [
-      "count",
-      "plural",
-      {
-        "=0": "Se comparte con otros hilos en curso. Detenlos para liberarlo.",
-        "one": ["Se comparte con ", ["count"], " hilo en curso. Detenlo para liberarlo."],
-        "other": ["Se comparte con ", ["count"], " hilos en curso. Detenlos para liberarlo."]
-      }
-    ]
-  ],
-  "4ae5ac137a95b084": "No se pudo actualizar el objetivo",
   "8464aaadfb90bbfd": "Detener el trabajo en segundo plano",
   "21e816caa15266ba": "Pospuesto",
   "c92b6506debbe40f": ["Pospuesto, quedan ", ["time"]],
@@ -13701,15 +13715,9 @@
   "4a837115df4980bb": "Reactivando...",
   "6f1c7414253a4eeb": "Quitando de resueltos...",
   "172c38e93cdcebc6": "Descartando...",
-  "f65f3bee24798a3c": "No responde a Detener",
-  "5274e0fdc6fa45c5": "Deteniendo…",
-  "382039fd6af12147": "Forzando la detención...",
   "a1af3dde46a1f1f9": "Forzar la detención del agente",
-  "53fefcb6e5f1ac2f": "No ha respondido a Detener. Forzar la detención termina el turno y mata los procesos del agente, salvo que otros hilos en curso los compartan.",
   "00a81a460be9ba18": ["Abrir la aprobación de ", ["title"]],
   "dbfac68a98ec122a": ["Abrir la pregunta de ", ["title"]],
-  "3f4ff0cbfbaa6f2b": "Reanudar objetivo",
-  "38333eaa6421616f": "Borrar objetivo",
   "b502327429c3d723": "Comentarios de la aprobación",
   "95954cda3130bded": "Envía los comentarios de aprobación sin adjuntos ni contexto añadido.",
   "3dc87739c7bec663": "No se pudo editar el mensaje",
@@ -13724,7 +13732,6 @@
   "afe99176d9110617": "Bifurcar desde esta respuesta",
   "5280dada1f877583": "Compartir respuesta",
   "bd1803359fc85c16": "No se pudo abrir el adjunto.",
-  "3b3e92c2b7d50036": "Usar plantilla",
   "e67d305ddecc3b56": ["Usar la plantilla ", ["name"]],
   "de47f523169f904e": "Elige el origen de la cita",
   "5d8e9eaa0b66771c": "Este texto aparece más de una vez. Elige el pasaje que seleccionaste.",
@@ -13750,8 +13757,6 @@
   "ded43a280aed9f20": "Abrir hilo",
   "5097fdc4275cdf52": "Automatización",
   "7635dd64bbbe10ec": "Abrir automatización",
-  "2a2fa55f8a6965af": "Objetivo",
-  "a49ef781dc54ea85": "Copiar objetivo",
   "ff14af278ec777a8": ["Descartar el mensaje de ", ["guestName"]],
   "8f08cbfce09b2162": ["Enviar el mensaje de ", ["guestName"]],
   "fc276e57fc0e5c99": "No se pudo compartir el enlace",
@@ -14066,11 +14071,6 @@
       }
     ]
   ],
-  "5661986afecc9e5e": "Redirección · esperando a que se lea",
-  "270bc6ec122a3a2f": "Redirección esperando a que el agente la lea cuando termine el comando en ejecución",
-  "f79d0bbc0cdc88f6": "Redirigido",
-  "ad7ed8b0d622f0f2": "Redirigió el turno activo",
-  "90005ecaf617a07c": "Se puso en cola y luego se promovió para redirigir el turno activo",
   "94e2249f07c5618b": "Detalles de la configuración del worktree",
   "f4863adc6ba72b82": "Script de configuración",
   "573cc24c455d486e": [

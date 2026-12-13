@@ -33,6 +33,7 @@ import {
   threadErrorText,
 } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
+import { resolveUserMessageGrouping } from "@t3tools/client-runtime/user-message";
 import {
   buildThreadFeed,
   createThreadFeedCache,
@@ -130,7 +131,7 @@ import { settingsTargetsAtom } from "../settings/EnvironmentPicker.tsx";
 import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
 import { useThreadTerminalMenu } from "../terminal/useThreadTerminalMenu.ts";
 import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
-import { Composer, insertComposerCitation } from "./Composer.tsx";
+import { applyArtifactTemplateToComposer, Composer, insertComposerCitation } from "./Composer.tsx";
 import { useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { GitOverviewScreen } from "./git/GitOverviewScreen.tsx";
 import { useThreadGitMenu } from "./git/useThreadGitMenu.ts";
@@ -147,6 +148,8 @@ import {
   type ThreadInspectorPreviewTarget,
 } from "./threadInspectorContext.ts";
 import { BackgroundWorkLine } from "./ThreadBackgroundWorkScreen.tsx";
+import { ThreadGoalLine } from "./ThreadGoalSheet.tsx";
+import { ThreadRunStopLine, useThreadRunStop } from "./ThreadRunStopLine.tsx";
 import { ThreadGuestShareBar, useThreadGuestShare } from "./ThreadGuestShareBar.tsx";
 import { useCanShareWithGuest } from "./ThreadGuestShareScreen.tsx";
 import { ThreadHandoffCard } from "./ThreadHandoffCard.tsx";
@@ -234,6 +237,7 @@ const sameEntryRow = (
   left.data.entry === right.data.entry &&
   left.data.showAssistantMeta === right.data.showAssistantMeta &&
   left.data.compactionActive === right.data.compactionActive &&
+  left.data.continuesSteer === right.data.continuesSteer &&
   left.data.foldLoadFailed === right.data.foldLoadFailed &&
   left.data.worktreeSetupFold?.snapshot === right.data.worktreeSetupFold?.snapshot &&
   left.data.worktreeSetupFold?.turnStarted === right.data.worktreeSetupFold?.turnStarted &&
@@ -389,6 +393,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const approval = requests?.approvals[0] ?? null;
   const userInput = requests?.userInputs[0] ?? null;
   const runControls = useThreadRunControls(threadRef);
+  const runStop = useThreadRunStop(threadRef);
   const [feedCache] = useState(createThreadFeedCache);
   const [foldExpansionState, setFoldExpansionState] = useState(INITIAL_RUN_FOLD_EXPANSION_STATE);
   const [foldExpansion] = useState(() =>
@@ -1148,8 +1153,16 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         : null,
     );
 
-    const toRow = (entry: ThreadFeedEntry): ListItem<Rows> => {
+    const toRow = (
+      entry: ThreadFeedEntry,
+      previous: ThreadFeedEntry | undefined,
+    ): ListItem<Rows> => {
       const message = entry.type === "message" ? entry.message : null;
+      const continuesSteer =
+        message !== null &&
+        message.role === "user" &&
+        previous?.type === "message" &&
+        resolveUserMessageGrouping(message, previous.message, undefined).continuesSteer;
       const showAssistantMeta =
         message !== null &&
         message.role === "assistant" &&
@@ -1171,6 +1184,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           expandedRowIds: expandedIdsForEntry(entry, expandedRows),
           showAssistantMeta,
           compactionActive,
+          ...(continuesSteer ? { continuesSteer } : {}),
           foldLoadFailed: isRunFoldLoadFailed(entry, failedAnchorsByRun),
           dimmed: syncingMessages,
           ...(entry.id === setupFoldRowId ? { worktreeSetupFold: worktreeSetupProps } : {}),
@@ -1180,7 +1194,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
 
     const listed: Array<ListItem<Rows>> = [];
     for (let index = 0; index < presented.length; index += 1) {
-      listed.push(toRow(presented[index]!));
+      listed.push(toRow(presented[index]!, presented[index - 1]));
       if (index === setupAnchorIndex && (worktreeSetupProps !== null || preparingWorktree)) {
         listed.push({
           type: "worktreeSetup",
@@ -1309,7 +1323,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     worktreeSetupProps,
   ]);
 
-  const canQuote = !isProviderSubagent && !handoffClosesComposer && canOperate;
+  const hasComposer = !isProviderSubagent && !handoffClosesComposer;
+  const canQuote = hasComposer && canOperate;
   useEffect(
     () => navigation.addListener("blur", () => workRowCopyRef.current?.cancel()),
     [navigation],
@@ -1358,8 +1373,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           environmentId,
           input: { threadId },
         }),
+      onUseArtifactTemplate: hasComposer
+        ? (template) => applyArtifactTemplateToComposer(threadRef, template)
+        : null,
     }),
-    [canQuote, cwd, environmentId, foldExpansion, threadId, threadRef],
+    [canQuote, cwd, environmentId, foldExpansion, hasComposer, threadId, threadRef],
   );
 
   const timeline = useMemo(
@@ -1564,7 +1582,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                   <ChildThreadApprovals threadRef={threadRef} />
                   <ThreadGuestShareBar threadRef={threadRef} canOperateThread={canOperate} />
                   <ThreadSideChatsRow environmentId={environmentId} threadId={threadId} />
+                  <ThreadRunStopLine threadRef={threadRef} />
                   <BackgroundWorkLine threadRef={threadRef} canOperate={canOperate} />
+                  {runStop === null && approval === null && userInput === null ? (
+                    <ThreadGoalLine threadRef={threadRef} />
+                  ) : null}
                   <ThreadInlineWorkflowCards threadRef={threadRef} />
                   <ThreadStatusPills
                     threadRef={threadRef}

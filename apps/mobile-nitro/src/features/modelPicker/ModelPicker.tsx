@@ -9,10 +9,12 @@ import {
   type ProjectId,
   type ProviderOptionDescriptor,
   type RuntimeMode,
+  type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
+import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import {
   modelFavoriteChanges,
   resolveModelFavoriteSlug,
@@ -67,6 +69,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { SwitchGlyph } from "../settings/controls.tsx";
+import { ChatGptSharingStatus } from "./ChatGptSharingStatus.tsx";
 import {
   buildModelOptions,
   findModelOption,
@@ -241,6 +244,8 @@ type OptionsState = {
   readonly runtimeModes: ReadonlyArray<{ readonly mode: RuntimeMode; readonly label: string }>;
   readonly currentModelLabel: string | null;
   readonly showModelSubtitle: boolean;
+  /** The picked model's provider instance, for apps/mobile's ChatGPT sharing status. */
+  readonly provider: ServerProvider | null;
 };
 
 const ActionsContext = createContext<React.RefObject<PickerActions> | null>(null);
@@ -579,6 +584,7 @@ function OptionsCardView(props: { readonly state: OptionsState; readonly bottomI
         gap: 6,
       }}
     >
+      <ChatGptSharingStatus provider={state.provider} />
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 }}>
         <Text fontSize={13} fontWeight="semibold" color={theme.secondary}>
           {m(msg("Options"))}
@@ -723,6 +729,10 @@ function ModelPickerContent() {
     : filtered;
 
   const descriptors = optionDescriptors(current, selection);
+  const selectedProvider =
+    selection === null
+      ? null
+      : (providers.find((provider) => provider.instanceId === selection.instanceId) ?? null);
   // Runtime applies at once, to the applied model, so a pick narrows the choices rather than
   // offering a mode the applied model lacks.
   const supportsRuntimeMode = (option: ModelOption | null, mode: RuntimeMode) =>
@@ -864,6 +874,7 @@ function ModelPickerContent() {
     current?.key ?? "",
     currentInVisibleRail ? "1" : "0",
     runtimeMode,
+    usesChatGptSharing(selectedProvider) ? (selectedProvider?.auth.email ?? "chatgpt") : "",
     runtimeModes.map((choice) => choice.mode).join(","),
     descriptors
       .map((item) => `${item.id}=${String(getProviderOptionCurrentValue(item, selection) ?? "")}`)
@@ -879,6 +890,7 @@ function ModelPickerContent() {
     runtimeModes,
     currentModelLabel: current?.shortName ?? selection?.model ?? null,
     showModelSubtitle: !currentInVisibleRail,
+    provider: selectedProvider,
   };
 
   const railItems = [
