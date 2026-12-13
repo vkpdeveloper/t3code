@@ -22,7 +22,7 @@ import {
   assistantMessagePlainText,
   collectMobileAssistantTextSelectors,
 } from "../../lib/assistantCitationSelection";
-import { assistantReplyRecord, leadingReply } from "../../lib/messageReply";
+import { assistantReplyRecord } from "../../lib/messageReply";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import {
@@ -127,6 +127,7 @@ import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
   formatComposerContextReference,
+  leadingReply,
 } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { ComposerContextSheet } from "../../components/ComposerContextSheet";
