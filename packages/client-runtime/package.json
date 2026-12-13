@@ -388,6 +388,10 @@
       "types": "./src/state/machines.ts",
       "default": "./src/state/machines.ts"
     },
+    "./machine-presentation": {
+      "types": "./src/machinePresentation.ts",
+      "default": "./src/machinePresentation.ts"
+    },
     "./state/deviceHubAccess": {
       "types": "./src/state/deviceHubAccess.ts",
       "default": "./src/state/deviceHubAccess.ts"

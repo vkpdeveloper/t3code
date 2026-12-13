@@ -8,6 +8,7 @@ import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
 export type AppLink =
   | { readonly kind: "chats" }
   | { readonly kind: "usage" }
+  | { readonly kind: "machine"; readonly machineKey: string }
   | { readonly kind: "workflows" }
   | { readonly kind: "workflow-run"; readonly environmentId: string; readonly runId: string }
   | { readonly kind: "new-chat"; readonly promptSearch?: string }
@@ -106,6 +107,7 @@ export type SettingsLinkScreen =
         | "OverflowPullRequests"
         | "OverflowIssues"
         | "OverflowUsage"
+        | "OverflowMachines"
       >;
     };
 
@@ -284,6 +286,10 @@ export function parseAppLink(href: string): AppLink | null {
       }
       // Thread sub-pages without a dedicated screen still open the thread.
       return { kind: "thread", environmentId, threadId };
+    }
+    case "machines": {
+      const machineKey = decode(segments[1]);
+      return machineKey && segments.length === 2 ? { kind: "machine", machineKey } : null;
     }
     case "pull-requests": {
       const [environmentId, projectId, repository] = segments.slice(1, 4).map(decode);

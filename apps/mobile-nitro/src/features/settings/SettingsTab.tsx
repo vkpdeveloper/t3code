@@ -8,10 +8,12 @@ import { createSheetSplitNavigator } from "../../navigation/createSheetSplitNavi
 import { detailScreens } from "../../navigation/detailScreens.tsx";
 import { routePresentation } from "../../navigation/routePresentations.ts";
 import { SplitEmptyDetail } from "../../navigation/SplitEmptyDetail.tsx";
-import type { DetailRoutes, SettingsRoutes, UsageRoutes } from "../../routes.ts";
+import type { DetailRoutes, MachinesRoutes, SettingsRoutes, UsageRoutes } from "../../routes.ts";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
 import { IssuesScreen } from "../issues/IssuesScreen.tsx";
+import { MachineScreen } from "../machines/MachineScreen.tsx";
+import { MachinesScreen } from "../machines/MachinesScreen.tsx";
 import { PullRequestsScreen } from "../pull-requests/PullRequestsScreen.tsx";
 import { UsageAccountScreen } from "../usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "../usage/UsageScreen.tsx";
@@ -44,7 +46,10 @@ import { ThreadRowsScreen } from "./ThreadRowsScreen.tsx";
 import { CloudVoiceScreen, VoiceModelsScreen, VoiceScreen } from "./VoiceScreens.tsx";
 
 const SettingsStack = createSheetSplitNavigator<
-  SettingsRoutes & DetailRoutes & Pick<UsageRoutes, "UsageAccount">
+  SettingsRoutes &
+    DetailRoutes &
+    Pick<UsageRoutes, "UsageAccount"> &
+    Pick<MachinesRoutes, "Machine">
 >();
 
 /** Matches apps/mobile's pageRoute({ itemStyle: "standard" }) on iOS Settings pages without their own NavigationBar. */
@@ -316,6 +321,19 @@ export function SettingsTab() {
         name="UsageAccount"
         component={StandardUsageAccountScreen}
         options={{ title: m(msg({ context: "screen title" })`Account`) }}
+      />
+      <SettingsStack.Screen
+        name="OverflowMachines"
+        component={MachinesScreen}
+        getId={() => "OverflowMachines"}
+        options={{
+          title: m(msg({ context: "screen title, list of the user's computers" })`Machines`),
+        }}
+      />
+      <SettingsStack.Screen
+        name="Machine"
+        component={MachineScreen}
+        options={{ title: m(msg({ context: "page title for one computer" })`Machine`) }}
       />
       {detailScreens(m)}
     </SettingsStack.Navigator>

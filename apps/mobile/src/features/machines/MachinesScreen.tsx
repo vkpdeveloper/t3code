@@ -1,3 +1,11 @@
+import {
+  cpuFraction,
+  machineDotState,
+  machineSnapshot,
+  machineSummary,
+  memoryFraction,
+  percentOf,
+} from "@t3tools/client-runtime/machine-presentation";
 import type { EnvironmentMachineKind } from "@t3tools/contracts";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
@@ -20,14 +28,6 @@ import {
   type ConnectionStatusDotState,
 } from "../connection/ConnectionStatusDot";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
-import {
-  cpuFraction,
-  machineDotState,
-  machineSnapshot,
-  machineSummary,
-  memoryFraction,
-  percentOf,
-} from "./machinePresentation";
 
 const MAX_CONTENT_WIDTH = 720;
 

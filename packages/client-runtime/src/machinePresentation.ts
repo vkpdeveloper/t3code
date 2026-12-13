@@ -1,17 +1,18 @@
-import type { HostPressureLevel, MachineSnapshot } from "@t3tools/contracts";
+import type { MachineSnapshot } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
-import { msg } from "gt-react-native";
+import { msg, type M } from "gt-i18n";
 
-import type { MessageResolver } from "../../i18n/messages";
-import type { MachineListEntry } from "../../state/machines";
-import type { ConnectionStatusDotState } from "../connection/ConnectionStatusDot";
+import type { MachineEntry } from "./state/machines.ts";
+
+/** A connection phase the apps' status dots already color. */
+export type MachineDotState = "connected" | "connecting" | "offline" | "unsupported";
 
 /** The live sample, while the machine answers and its agent reports. */
-export function machineSnapshot(entry: MachineListEntry): MachineSnapshot | null {
+export function machineSnapshot(entry: MachineEntry): MachineSnapshot | null {
   return entry.reachable && entry.card?.status === "online" ? entry.card.snapshot : null;
 }
 
-export function machineDotState(entry: MachineListEntry): ConnectionStatusDotState {
+export function machineDotState(entry: MachineEntry): MachineDotState {
   if (!entry.reachable) return "offline";
   // An environment that answers is online even when its agent does not report.
   if (entry.kind === "environment" || entry.card === null) return "connected";
@@ -47,12 +48,12 @@ export function memoryFraction(snapshot: MachineSnapshot): number | null {
     : null;
 }
 
-export function uptimeLabel(snapshot: MachineSnapshot, resolve: MessageResolver): string {
+export function uptimeLabel(snapshot: MachineSnapshot, resolve: M): string {
   return resolve(msg`Up ${{ duration: formatDuration(snapshot.uptimeSeconds * 1000, resolve) }}`);
 }
 
 /** Why a machine shows no live data. */
-export function machineStatusLabel(entry: MachineListEntry, resolve: MessageResolver): string {
+export function machineStatusLabel(entry: MachineEntry, resolve: M): string {
   if (!entry.reachable) return entry.error ?? resolve(msg("Offline"));
   switch (entry.card?.status) {
     case undefined:
@@ -73,7 +74,7 @@ export function machineStatusLabel(entry: MachineListEntry, resolve: MessageReso
 }
 
 /** OS and uptime while it reports, or why it does not; and the environment it is relayed through. */
-export function machineSummary(entry: MachineListEntry, resolve: MessageResolver): string {
+export function machineSummary(entry: MachineEntry, resolve: M): string {
   const snapshot = machineSnapshot(entry);
   const parts =
     snapshot === null
@@ -86,9 +87,3 @@ export function machineSummary(entry: MachineListEntry, resolve: MessageResolver
   if (entry.via !== null) parts.push(resolve(msg`via ${{ name: entry.via.label }}`));
   return parts.join(" · ");
 }
-
-export const PRESSURE_BAR_CLASS: Record<HostPressureLevel, string> = {
-  none: "bg-primary",
-  elevated: "bg-warning-foreground",
-  severe: "bg-danger-foreground",
-};

@@ -19,7 +19,7 @@ export type RootRoutes = {
     | {
         readonly screen: keyof TabRoutes;
         readonly params?: {
-          readonly screen: keyof TabStackRoutes | keyof SettingsRoutes;
+          readonly screen: keyof TabStackRoutes | keyof SettingsRoutes | keyof MachinesRoutes;
           readonly params?: object;
           /** `false` keeps the tab's root screen under `screen` when the tab first mounts. */
           readonly initial?: boolean;
@@ -354,6 +354,7 @@ export type SettingsRoutes = {
   OverflowPullRequests: undefined;
   OverflowIssues: undefined;
   OverflowUsage: undefined;
+  OverflowMachines: undefined;
 };
 
 export type UsageRoutes = {
@@ -364,6 +365,11 @@ export type UsageRoutes = {
     readonly windowKind: "session" | "weekly" | "monthly" | "other";
     readonly environmentIds: readonly string[] | null;
   };
+};
+
+export type MachinesRoutes = {
+  Machines: undefined;
+  Machine: { readonly machineKey: string };
 };
 
 /** The Chats, PRs, and Issues tabs' stacks: their root screen, then the details they push. */
@@ -378,5 +384,6 @@ export type TabRoutes = {
   PullRequests: undefined;
   IssuesTab: undefined;
   UsageTab: undefined;
+  MachinesTab: undefined;
   SettingsTab: undefined;
 };

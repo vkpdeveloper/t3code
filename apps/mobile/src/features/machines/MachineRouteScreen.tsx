@@ -6,6 +6,16 @@ import type {
   MachineProcessGroup,
   MachineSnapshot,
 } from "@t3tools/contracts";
+import {
+  cpuFraction,
+  machineDotState,
+  machineSnapshot,
+  machineStatusLabel,
+  memoryFraction,
+  memoryUsedBytes,
+  percentOf,
+  uptimeLabel,
+} from "@t3tools/client-runtime/machine-presentation";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { T, Var, useGT, useMessages } from "gt-react-native";
@@ -24,17 +34,6 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { cn } from "../../lib/cn";
 import { useMachines, type MachineListEntry } from "../../state/machines";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
-import {
-  PRESSURE_BAR_CLASS,
-  cpuFraction,
-  machineDotState,
-  machineSnapshot,
-  machineStatusLabel,
-  memoryFraction,
-  memoryUsedBytes,
-  percentOf,
-  uptimeLabel,
-} from "./machinePresentation";
 
 export type MachineRouteParams = {
   readonly machineKey: string;
@@ -44,6 +43,12 @@ const MAX_CONTENT_WIDTH = 720;
 const TOP_PROCESSES = 5;
 const HISTORY_WINDOW_MS = 60 * 60 * 1000;
 const ThemedSvg = withUniwind(Svg);
+
+const PRESSURE_BAR_CLASS: Record<HostPressureLevel, string> = {
+  none: "bg-primary",
+  elevated: "bg-warning-foreground",
+  severe: "bg-danger-foreground",
+};
 
 const shortPath = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
 const unitName = (unit: string) => unit.replace(/\.service$/, "");
