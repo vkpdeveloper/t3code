@@ -47,7 +47,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useSelectedThreadFeedTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../../components/ui/Button";
-import type { ThreadFeedRow } from "../threads/pending-thread-feed";
+import { botChatSeenMessageId, type ThreadFeedRow } from "../threads/pending-thread-feed";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { alertBotFailure } from "./botFailureAlert";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
@@ -167,10 +167,14 @@ export function deriveBotChatFeed(
       refs,
     });
   };
+  const seenMessageId = botChatSeenMessageId(shown.at(-1), latestRun);
   let replyIndex = 0;
   for (const entry of shown) {
     pushCardsUntil(entry.createdAt);
     push(entry);
+    if (entry.id === seenMessageId) {
+      rows.push({ type: "bot-seen", id: `bot-seen:${entry.id}`, createdAt: entry.createdAt });
+    }
     if (replyOf(entry) !== null) {
       pushSessions(placed.byReply[replyIndex]);
       replyIndex += 1;
@@ -232,6 +236,18 @@ export function BotChatTime(props: { readonly createdAt: string }) {
     <Text className="py-3 text-center text-xs font-t3-medium tabular-nums text-foreground-muted">
       {label}
     </Text>
+  );
+}
+
+export function BotChatSeen() {
+  const gt = useGT();
+  return (
+    // Pulled up into the gap under the bubble, the way a time sits under a message.
+    <Animated.View entering={BOT_SEEN_ENTERING} className="-mt-2 mb-3 items-end pr-1">
+      <Text className="text-xs font-t3-medium text-foreground-muted">
+        {gt({ context: "the bot has read the user's message" })`Seen`}
+      </Text>
+    </Animated.View>
   );
 }
 
@@ -311,8 +327,8 @@ function BotChatStatusLine(props: {
 export const BUBBLE_RADIUS = 20;
 export const GROUPED_CORNER_RADIUS = 6;
 
-// A status pill grows in and its words fade in after; a new reply opens out of its corner; the
-// user's message rises out of the composer. All one-shot, and still with Reduce Motion.
+// A status pill grows in and its words fade in after; a new reply opens out of its corner; "Seen"
+// fades in. All one-shot, and still with Reduce Motion.
 const BOT_PILL_ENTERING = ZoomIn.duration(260).reduceMotion(ReduceMotion.System);
 const BOT_WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
 const BOT_REPLY_ENTERING = new Keyframe({
@@ -325,16 +341,7 @@ const BOT_REPLY_ENTERING = new Keyframe({
 })
   .duration(300)
   .reduceMotion(ReduceMotion.System);
-export const BOT_SENT_ENTERING = new Keyframe({
-  0: { opacity: 0.4, transform: [{ translateY: 56 }, { scale: 0.96 }] },
-  100: {
-    opacity: 1,
-    transform: [{ translateY: 0 }, { scale: 1 }],
-    easing: Easing.bezier(0.32, 0.72, 0, 1),
-  },
-})
-  .duration(340)
-  .reduceMotion(ReduceMotion.System);
+const BOT_SEEN_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 
 /**
  * A reply from the bot as a bubble on the left. A long press opens the message menu; with
