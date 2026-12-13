@@ -1,5 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { EnvironmentId } from "@t3tools/contracts";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -99,6 +100,7 @@ vi.mock(import("../threadNotifications"), async (original) => ({
   setNotificationBadge: state.badge,
 }));
 
+import { useRightPanelStore } from "../rightPanelStore";
 import { useUiStateStore } from "../uiStateStore";
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 
@@ -505,4 +507,49 @@ it("notifies like the sidebar when the filtered project has not loaded", async (
     }),
   );
   expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
+});
+
+it("toasts one notice at a time, and none for a chat open beside the routed thread", async () => {
+  await using app = setup();
+  state.inApp = true;
+  focused = true;
+  const panels = useRightPanelStore.getState().byThreadKey;
+  await using _panels = {
+    [Symbol.asyncDispose]: async () => useRightPanelStore.setState({ byThreadKey: panels }),
+  };
+  app.start();
+  app.openThread("one", "main");
+  const side = (threadId: string) =>
+    useRightPanelStore.setState({
+      byThreadKey: {
+        [scopedThreadKey(scopeThreadRef(EnvironmentId.make("one"), ThreadId.make("main")))]: {
+          isOpen: true,
+          activeSurfaceId: `thread:${threadId}`,
+          surfaces: [
+            { id: `thread:${threadId}`, kind: "thread", threadId: ThreadId.make(threadId) },
+          ],
+        },
+      },
+    });
+  side("side");
+  const asking = (...ids: ReadonlyArray<string>) =>
+    shell(
+      ...["main", "side", "other", "third"].map((id) => ({
+        id,
+        hasPendingApprovals: ids.includes(id),
+      })),
+    );
+  state.shells.set("one", asking());
+  state.toast.mockReturnValueOnce("first").mockReturnValueOnce("second");
+
+  state.shells.set("one", asking("side"));
+  expect(state.toast).not.toHaveBeenCalled();
+
+  state.shells.set("one", asking("side", "other"));
+  state.shells.set("one", asking("side", "other", "third"));
+  expect(state.toast).toHaveBeenCalledTimes(2);
+  expect(state.closeToast).toHaveBeenCalledWith("first");
+
+  side("third");
+  expect(state.closeToast).toHaveBeenCalledWith("second");
 });

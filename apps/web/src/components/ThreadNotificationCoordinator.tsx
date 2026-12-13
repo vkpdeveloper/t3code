@@ -8,7 +8,13 @@ import {
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { Bot, EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import type {
+  Bot,
+  EnvironmentId,
+  OrchestrationV2ThreadShell,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
@@ -69,6 +75,7 @@ import {
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
 import { useUiStateStore } from "../uiStateStore";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 
@@ -189,11 +196,26 @@ export function startThreadNotifications(
         : null;
     return resolveActiveThreadRouteRef(target, draft);
   };
-  const closeOpenedThreadToasts = () => {
+  // The routed thread and a chat open beside it in its right panel. The main window shows only a
+  // placeholder for a popped-out thread.
+  const threadsOnScreen = (): ReadonlyArray<ScopedThreadRef> => {
     const active = activeThread();
-    if (active === null) return;
-    const opened = threadKey(active);
-    closeToasts((key) => key === opened);
+    if (active === null || isThreadPoppedOut(active)) return [];
+    const surface = selectActiveRightPanelSurface(
+      useRightPanelStore.getState().byThreadKey,
+      active,
+    );
+    if (surface?.kind === "thread") {
+      return [active, { environmentId: active.environmentId, threadId: surface.threadId }];
+    }
+    if (surface?.kind === "linked-thread") {
+      return [active, { environmentId: surface.environmentId, threadId: surface.threadId }];
+    }
+    return [active];
+  };
+  const closeOpenedThreadToasts = () => {
+    const opened = new Set(threadsOnScreen().map(threadKey));
+    closeToasts((key) => opened.has(key));
   };
   // A notification shown before the tag filter turned on must not stay on screen. While hiding,
   // one whose thread left the live list (archived) cannot be judged, so it closes too.
@@ -275,7 +297,6 @@ export function startThreadNotifications(
     )
       return;
     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
-    const active = activeThread();
     const aboutThreadIds = message?.threadIds ?? [thread.id];
     const title =
       message !== undefined
@@ -304,13 +325,12 @@ export function startThreadNotifications(
       inAppNotificationsEnabled &&
       document.visibilityState === "visible" &&
       document.hasFocus() &&
-      // The main window has only a placeholder for a popped-out thread.
-      !(
-        active?.environmentId === environmentId &&
-        aboutThreadIds.includes(active.threadId) &&
-        !isThreadPoppedOut(active)
+      !threadsOnScreen().some(
+        (shown) => shown.environmentId === environmentId && aboutThreadIds.includes(shown.threadId),
       )
     ) {
+      // One notice at a time: the newest replaces any still showing.
+      closeToasts(() => true);
       const toastKeys = aboutThreadIds.map((threadId) => threadKey({ environmentId, threadId }));
       const forget = (toastId: ToastId) => {
         for (const key of toastKeys) forgetToast(key, toastId);
@@ -784,6 +804,9 @@ export function startThreadNotifications(
     registry.subscribe(environmentThreadShells.threadRefsAtom, closeHiddenPending),
   ];
   const unsubscribeRoute = router.subscribe("onResolved", closeOpenedThreadToasts);
+  const unsubscribeRightPanel = useRightPanelStore.subscribe((state, previous) => {
+    if (state.byThreadKey !== previous.byThreadKey) closeOpenedThreadToasts();
+  });
   const unsubscribeBots = registry.subscribe(environmentBotsAtom, observeBots, { immediate: true });
   const unsubscribeNativeActions = nativeBotNotifications?.onNotificationAction?.((action) => {
     const target = nativeTargets.get(action.id);
@@ -811,6 +834,7 @@ export function startThreadNotifications(
     unsubscribeEnvironmentIds();
     for (const unsubscribe of unsubscribeHidden) unsubscribe();
     unsubscribeRoute();
+    unsubscribeRightPanel();
     unsubscribeBots();
     unsubscribeNativeActions?.();
     for (const entry of watched.values()) entry.unsubscribe();
