@@ -381,6 +381,73 @@
   "f4482215b2e1d77f": "La solicitud ya no está en espera",
   "e6ba1e177afbaf94": "Caducó o se respondió en otro sitio.",
   "52820fec157bb739": "La solicitud sigue en espera. Inténtalo de nuevo.",
+  "83a931e05f64c696": ["Vincular varias máquinas a ", ["environment"], "…"],
+  "613383a88d730855": "Vincular varios entornos",
+  "42cf08870f863dd3": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
+  "45e0fd69c84703af": "Esta app no conoce otras máquinas. Añádelas primero en Entornos.",
+  "faa4991dbeedcf44": "Comprobando qué máquinas ya están vinculadas…",
+  "9a39c49efb0558f8": [
+    "No se pudo comprobar qué máquinas ya están vinculadas, así que no se puede elegir ninguna: ",
+    ["error"]
+  ],
+  "ca4c9a2f87404e30": "Máquinas",
+  "39b198b273068df8": "Vinculando…",
+  "84612fadbee54841": "Vinculada",
+  "7a06c344a44a1337": "No seleccionar nada",
+  "9dd213c5175c8eca": "Seleccionar todo",
+  "522b0a03d2b2eae6": "Qué pueden hacer allí los agentes de aquí",
+  "dbc792cc6573e39b": [
+    [
+      "linked",
+      "plural",
+      {
+        "one": ["Se vinculó ", 0, " máquina."],
+        "other": ["Se vincularon ", 0, " máquinas."]
+      }
+    ]
+  ],
+  "63f700e941af192e": [
+    "Se vincularon ",
+    ["linked"],
+    " de ",
+    ["total"],
+    ". Las que fallaron siguen seleccionadas para que puedas reintentarlas."
+  ],
+  "d0b7b6ce548dcd16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Vincular ", 0, " máquina"],
+        "other": ["Vincular ", 0, " máquinas"]
+      }
+    ]
+  ],
+  "0a85b907cb9dc873": "Terminado",
+  "78258a630e2c20fe": ["Vinculado desde ", ["environment"]],
+  "795a90347cecb382": "Caducado. Vuelve a vincularlo con un código de emparejamiento nuevo.",
+  "5b60debdda719afc": "No responde en este momento.",
+  "03620c7b7897054d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Caduca en ", ["count"], " día"],
+        "other": ["Caduca en ", ["count"], " días"]
+      }
+    ]
+  ],
+  "b76bd86598f18228": "Accesible",
+  "b745d481a18e6108": "Desactivado",
+  "c0c0088eed04bdaa": "Mantiene las solicitudes al control de versiones en este entorno.",
+  "66767f7dc1521327": "Leer PR",
+  "ee277fa06d5b661e": "Comparte datos de PR con otros entornos habilitados.",
+  "37db37a785bc7fb1": "Leer y actuar",
+  "50b9cb99643f1b8c": "Las acciones pueden usar permisos de control de versiones más amplios que los del entorno original.",
+  "db1e3734340dd332": "No se pudo guardar el permiso de enrutamiento de pull requests",
+  "f7b7925a1f069786": "Vuelve a intentarlo antes de salir de esta pantalla.",
+  "0598695e3535662b": "Enrutamiento de pull requests",
+  "126e9cbfa92cec84": "Elige los entornos en los que confías para compartir datos de PR y usar el acceso al control de versiones de los demás. Activa ambos entornos. Solo se aplica a este cliente.",
   "97ed055d2ecca1c8": [["browser"], " en ", ["os"]],
   "a9e030bdffdd83ec": "Un dispositivo nuevo",
   "c67b083a9ea9c9d8": "¿Aprobar este dispositivo?",
@@ -394,6 +461,9 @@
     ["code"],
     ". Apruébalo solo si ese código coincide."
   ],
+  "98ea6718b81be04d": ["Los permisos de ", ["environment"], " han cambiado"],
+  "84e3d9146dd3e79f": "Esta conexión aún usa los permisos anteriores, así que puede que algunas acciones ya no estén disponibles. Vuelve a emparejar con un enlace nuevo que tenga los permisos que necesitas.",
+  "c3aeaa45820bf6e8": "Entendido",
   "e7a37653f2b87ef6": "No se pudo apagar el dispositivo",
   "dcf0f00c5d2ac4a2": "Dispositivos",
   "18457433acb0b0d5": ["Reintentar ", ["host"]],
@@ -662,7 +732,6 @@
   "ea787f86d6102a07": "Activos",
   "0cf13c0cce4c25bc": "Pospuestos",
   "f8d9f7cd7fdae259": "Resueltos",
-  "0a85b907cb9dc873": "Terminado",
   "e708e26a76b0d6d4": "Arrastra para reordenar, fijar o resolver. Los cambios se guardan al soltar.",
   "d01cbbcbbb3545c6": "Subir",
   "020d18c320e5dd3f": "Bajar",
@@ -757,7 +826,6 @@
     ]
   ],
   "6f083128b9828423": "Deseleccionar todo",
-  "9dd213c5175c8eca": "Seleccionar todo",
   "80573729671bc914": "Cancelar selección",
   "3bcac46e6636e88c": [
     [
@@ -1181,7 +1249,6 @@
   "93d59b8f1587be26": "Este proyecto no sigue ningún repositorio",
   "327bba2f0381e93b": "Elige los repositorios en los que trabaja este hilo.",
   "d8a076d180a42eeb": "Cada uno obtiene su propio worktree en la rama del hilo.",
-  "7a06c344a44a1337": "No seleccionar nada",
   "92be104537cb5f65": "Iniciando el hilo…",
   "7787148f1b8bc2dd": "Espera a que termine de clonarse el proyecto.",
   "ff8f9123d05a95f9": "Aún se están leyendo las ramas del proyecto.",
@@ -3763,7 +3830,6 @@
     ["machine"],
     ". Al mover el hilo, primero se vinculan con un código que este dispositivo crea allí. Elige qué pueden hacer allí los agentes de aquí."
   ],
-  "522b0a03d2b2eae6": "Qué pueden hacer allí los agentes de aquí",
   "0f07629ec19e8b16": "No hay ningún proyecto disponible en esta máquina.",
   "08b6c2cfe79acd94": "Moviendo…",
   "ecda9fcf706022e0": "Añadir proyecto y mover",
@@ -3803,7 +3869,6 @@
     ": Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega su código aquí."
   ],
   "90b84919bd5cb1a2": "Un agente de aquí tampoco tiene allí nunca más acceso que su propio modo aquí. Los hilos que inicia allí no pueden cambiar los hilos, proyectos ni ajustes propios de ese entorno.",
-  "39b198b273068df8": "Vinculando…",
   "27c5912abdd81aef": "Usar este vínculo",
   "b99a1372e730f8ce": "Vincular",
   "f5416717675d12c3": "Vinculado",
@@ -11867,58 +11932,9 @@
   "5883004554464d02": "Cerrar entornos",
   "3f48a92617b7e6ce": "Fijados",
   "f505b62311ba6476": "Otros entornos",
-  "83a931e05f64c696": ["Vincular varias máquinas a ", ["environment"], "…"],
-  "613383a88d730855": "Vincular varios entornos",
-  "9a39c49efb0558f8": [
-    "No se pudo comprobar qué máquinas ya están vinculadas, así que no se puede elegir ninguna: ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Máquinas",
-  "84612fadbee54841": "Vinculada",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": ["Se vinculó ", 0, " máquina."],
-        "other": ["Se vincularon ", 0, " máquinas."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    "Se vincularon ",
-    ["linked"],
-    " de ",
-    ["total"],
-    ". Las que fallaron siguen seleccionadas para que puedas reintentarlas."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Vincular ", 0, " máquina"],
-        "other": ["Vincular ", 0, " máquinas"]
-      }
-    ]
-  ],
   "b550d04490078bda": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
   "c2553b323479499a": "Esta app no conoce otras máquinas. Añádelas primero en Entornos.",
   "03860d65c4052ab5": "Comprobando qué máquinas ya están vinculadas…",
-  "78258a630e2c20fe": ["Vinculado desde ", ["environment"]],
-  "795a90347cecb382": "Caducado. Vuelve a vincularlo con un código de emparejamiento nuevo.",
-  "5b60debdda719afc": "No responde en este momento.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Caduca en ", ["count"], " día"],
-        "other": ["Caduca en ", ["count"], " días"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Accesible",
   "4c6b2d924da2c94d": "Aún no hay entornos conectados.",
   "28494052dfb4647a": [
     "Toca ",
@@ -11929,20 +11945,7 @@
     },
     " para añadir uno."
   ],
-  "b745d481a18e6108": "Desactivado",
-  "c0c0088eed04bdaa": "Mantiene las solicitudes al control de versiones en este entorno.",
-  "66767f7dc1521327": "Leer PR",
-  "ee277fa06d5b661e": "Comparte datos de PR con otros entornos habilitados.",
-  "37db37a785bc7fb1": "Leer y actuar",
-  "50b9cb99643f1b8c": "Las acciones pueden usar permisos de control de versiones más amplios que los del entorno original.",
-  "0598695e3535662b": "Enrutamiento de pull requests",
   "e91d7f236678f00d": ["Enrutamiento de pull requests de ", ["environment"]],
-  "db1e3734340dd332": "No se pudo guardar el permiso de enrutamiento de pull requests",
-  "f7b7925a1f069786": "Vuelve a intentarlo antes de salir de esta pantalla.",
-  "126e9cbfa92cec84": "Elige los entornos en los que confías para compartir datos de PR y usar el acceso al control de versiones de los demás. Activa ambos entornos. Solo se aplica a este cliente.",
-  "98ea6718b81be04d": ["Los permisos de ", ["environment"], " han cambiado"],
-  "84e3d9146dd3e79f": "Esta conexión aún usa los permisos anteriores, así que puede que algunas acciones ya no estén disponibles. Vuelve a emparejar con un enlace nuevo que tenga los permisos que necesitas.",
-  "c3aeaa45820bf6e8": "Entendido",
   "31951cb0a84889e1": "Inicio",
   "a24a6ab86b80bbe6": "Maximizar dispositivo",
   "fbe5b2ed4be9d1cc": "Ocultar controles del dispositivo",

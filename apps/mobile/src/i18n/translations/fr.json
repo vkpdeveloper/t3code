@@ -388,6 +388,72 @@
   "f4482215b2e1d77f": "La demande n’est plus en attente",
   "e6ba1e177afbaf94": "Elle a expiré ou a reçu une réponse ailleurs.",
   "52820fec157bb739": "La demande est toujours en attente. Réessayez.",
+  "83a931e05f64c696": ["Associer plusieurs machines à ", ["environment"], "…"],
+  "613383a88d730855": "Associer plusieurs environnements",
+  "42cf08870f863dd3": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
+  "45e0fd69c84703af": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
+  "faa4991dbeedcf44": "Vérification des machines déjà associées…",
+  "9a39c49efb0558f8": [
+    "Impossible de vérifier quelles machines sont déjà associées ; aucune ne peut donc être choisie : ",
+    ["error"]
+  ],
+  "ca4c9a2f87404e30": "Machines",
+  "39b198b273068df8": "Association…",
+  "84612fadbee54841": "Associée",
+  "7a06c344a44a1337": "Tout désélectionner",
+  "9dd213c5175c8eca": "Tout sélectionner",
+  "522b0a03d2b2eae6": "Ce que les agents d’ici peuvent faire là-bas",
+  "dbc792cc6573e39b": [
+    [
+      "linked",
+      "plural",
+      {
+        "one": [0, " machine associée."],
+        "other": [0, " machines associées."]
+      }
+    ]
+  ],
+  "63f700e941af192e": [
+    ["linked"],
+    " sur ",
+    ["total"],
+    " associées. Celles qui ont échoué restent sélectionnées pour que vous puissiez réessayer."
+  ],
+  "d0b7b6ce548dcd16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Associer ", 0, " machine"],
+        "other": ["Associer ", 0, " machines"]
+      }
+    ]
+  ],
+  "0a85b907cb9dc873": "Terminé",
+  "78258a630e2c20fe": ["Associé depuis ", ["environment"]],
+  "795a90347cecb382": "Expirée. Associez-la à nouveau avec un nouveau code d’appairage.",
+  "5b60debdda719afc": "Ne répond pas pour le moment.",
+  "03620c7b7897054d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Expire dans ", ["count"], " jour"],
+        "other": ["Expire dans ", ["count"], " jours"]
+      }
+    ]
+  ],
+  "b76bd86598f18228": "Joignable",
+  "b745d481a18e6108": "Désactivé",
+  "c0c0088eed04bdaa": "Garder les requêtes de gestion de versions dans cet environnement.",
+  "66767f7dc1521327": "Lire les PR",
+  "ee277fa06d5b661e": "Partage les données des PR avec les autres environnements activés.",
+  "37db37a785bc7fb1": "Lire et agir",
+  "50b9cb99643f1b8c": "Les actions peuvent utiliser des autorisations de gestion de versions plus larges que celles de l’environnement d’origine.",
+  "db1e3734340dd332": "Impossible d’enregistrer l’autorisation de routage des pull requests",
+  "f7b7925a1f069786": "Réessayez avant de quitter cet écran.",
+  "0598695e3535662b": "Routage des pull requests",
+  "126e9cbfa92cec84": "Choisissez les environnements auxquels vous faites confiance pour partager les données des PR et utiliser l’accès à la gestion de versions des uns et des autres. Activez les deux environnements. Ne s’applique qu’à ce client.",
   "97ed055d2ecca1c8": [["browser"], " sur ", ["os"]],
   "a9e030bdffdd83ec": "Un nouvel appareil",
   "c67b083a9ea9c9d8": "Approuver cet appareil ?",
@@ -401,6 +467,9 @@
     ["code"],
     ". N’approuvez que si ce code correspond."
   ],
+  "98ea6718b81be04d": ["Les autorisations ont changé pour ", ["environment"]],
+  "84e3d9146dd3e79f": "Cette connexion utilise encore les anciennes autorisations ; certaines actions peuvent donc ne plus être disponibles. Appairez-la à nouveau avec un nouveau lien qui a les autorisations nécessaires.",
+  "c3aeaa45820bf6e8": "Compris",
   "e7a37653f2b87ef6": "Impossible d’éteindre l’appareil",
   "dcf0f00c5d2ac4a2": "Appareils",
   "18457433acb0b0d5": ["Réessayer ", ["host"]],
@@ -669,7 +738,6 @@
   "ea787f86d6102a07": "Actifs",
   "0cf13c0cce4c25bc": "Reportés",
   "f8d9f7cd7fdae259": "Clos",
-  "0a85b907cb9dc873": "Terminé",
   "e708e26a76b0d6d4": "Faites glisser pour réordonner, épingler ou clore. Les modifications sont enregistrées au dépôt.",
   "d01cbbcbbb3545c6": "Monter",
   "020d18c320e5dd3f": "Descendre",
@@ -764,7 +832,6 @@
     ]
   ],
   "6f083128b9828423": "Tout désélectionner",
-  "9dd213c5175c8eca": "Tout sélectionner",
   "80573729671bc914": "Annuler la sélection",
   "3bcac46e6636e88c": [
     [
@@ -1188,7 +1255,6 @@
   "93d59b8f1587be26": "Ce projet ne suit aucun dépôt",
   "327bba2f0381e93b": "Choisissez les dépôts sur lesquels ce fil travaille.",
   "d8a076d180a42eeb": "Chacun reçoit son propre worktree sur la branche du fil.",
-  "7a06c344a44a1337": "Tout désélectionner",
   "92be104537cb5f65": "Démarrage du fil…",
   "7787148f1b8bc2dd": "Attendez la fin du clonage du projet.",
   "ff8f9123d05a95f9": "Lecture des branches du projet en cours.",
@@ -3780,7 +3846,6 @@
     ["machine"],
     ". Le déplacement du fil les lie d’abord, avec un code que cet appareil crée là-bas. Choisissez ce que les agents d’ici peuvent y faire."
   ],
-  "522b0a03d2b2eae6": "Ce que les agents d’ici peuvent faire là-bas",
   "0f07629ec19e8b16": "Aucun projet n’est disponible sur cette machine.",
   "08b6c2cfe79acd94": "Déplacement…",
   "ecda9fcf706022e0": "Ajouter le projet et déplacer",
@@ -3820,7 +3885,6 @@
     " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
   ],
   "90b84919bd5cb1a2": "Un agent d’ici n’obtient jamais non plus là-bas plus que son propre mode ici. Les fils qu’il y démarre ne peuvent pas modifier les fils, projets ou paramètres propres à cet environnement.",
-  "39b198b273068df8": "Association…",
   "27c5912abdd81aef": "Utiliser ce lien",
   "b99a1372e730f8ce": "Associer",
   "f5416717675d12c3": "Associé",
@@ -11917,57 +11981,9 @@
   "5883004554464d02": "Fermer les environnements",
   "3f48a92617b7e6ce": "Épinglés",
   "f505b62311ba6476": "Autres environnements",
-  "83a931e05f64c696": ["Associer plusieurs machines à ", ["environment"], "…"],
-  "613383a88d730855": "Associer plusieurs environnements",
-  "9a39c49efb0558f8": [
-    "Impossible de vérifier quelles machines sont déjà associées ; aucune ne peut donc être choisie : ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Machines",
-  "84612fadbee54841": "Associée",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": [0, " machine associée."],
-        "other": [0, " machines associées."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    ["linked"],
-    " sur ",
-    ["total"],
-    " associées. Celles qui ont échoué restent sélectionnées pour que vous puissiez réessayer."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Associer ", 0, " machine"],
-        "other": ["Associer ", 0, " machines"]
-      }
-    ]
-  ],
   "b550d04490078bda": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
   "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
   "03860d65c4052ab5": "Vérification des machines déjà associées…",
-  "78258a630e2c20fe": ["Associé depuis ", ["environment"]],
-  "795a90347cecb382": "Expirée. Associez-la à nouveau avec un nouveau code d’appairage.",
-  "5b60debdda719afc": "Ne répond pas pour le moment.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Expire dans ", ["count"], " jour"],
-        "other": ["Expire dans ", ["count"], " jours"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Joignable",
   "4c6b2d924da2c94d": "Aucun environnement connecté pour l’instant.",
   "28494052dfb4647a": [
     "Touchez ",
@@ -11978,20 +11994,7 @@
     },
     " pour en ajouter un."
   ],
-  "b745d481a18e6108": "Désactivé",
-  "c0c0088eed04bdaa": "Garder les requêtes de gestion de versions dans cet environnement.",
-  "66767f7dc1521327": "Lire les PR",
-  "ee277fa06d5b661e": "Partage les données des PR avec les autres environnements activés.",
-  "37db37a785bc7fb1": "Lire et agir",
-  "50b9cb99643f1b8c": "Les actions peuvent utiliser des autorisations de gestion de versions plus larges que celles de l’environnement d’origine.",
-  "0598695e3535662b": "Routage des pull requests",
   "e91d7f236678f00d": ["Routage des pull requests de ", ["environment"]],
-  "db1e3734340dd332": "Impossible d’enregistrer l’autorisation de routage des pull requests",
-  "f7b7925a1f069786": "Réessayez avant de quitter cet écran.",
-  "126e9cbfa92cec84": "Choisissez les environnements auxquels vous faites confiance pour partager les données des PR et utiliser l’accès à la gestion de versions des uns et des autres. Activez les deux environnements. Ne s’applique qu’à ce client.",
-  "98ea6718b81be04d": ["Les autorisations ont changé pour ", ["environment"]],
-  "84e3d9146dd3e79f": "Cette connexion utilise encore les anciennes autorisations ; certaines actions peuvent donc ne plus être disponibles. Appairez-la à nouveau avec un nouveau lien qui a les autorisations nécessaires.",
-  "c3aeaa45820bf6e8": "Compris",
   "31951cb0a84889e1": "Accueil",
   "a24a6ab86b80bbe6": "Agrandir l’appareil",
   "fbe5b2ed4be9d1cc": "Masquer les contrôles de l’appareil",
