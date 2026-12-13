@@ -245,6 +245,7 @@ function codeBlockElement(
   scheme: HighlightScheme,
   accessibilityLabels: AccessibilityLabels,
   selectionMenuConfig: TextSelectionMenuConfig,
+  selectable: boolean,
 ): ReactElement | undefined {
   const renderer = codeFenceRenderer(block.language, mathRenderingEnabled);
   if (renderer.kind === "mermaid") {
@@ -261,7 +262,7 @@ function codeBlockElement(
         md4cFlags={{ latexMath: true }}
         containerStyle={{ flexShrink: 1, minWidth: 0 }}
         flavor="github"
-        selectable
+        selectable={selectable}
         selectionColor={textStyle.selectionColor}
         selectionHandleColor={textStyle.selectionHandleColor}
         onSelectionCopy={notifyClipboardWriteStart}
@@ -462,6 +463,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         themeAppearance,
         accessibilityLabels,
         selectionMenuConfig,
+        props.selectable ?? true,
       ),
   };
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
@@ -503,7 +505,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           marginBottom: props.marginBottom,
         }}
         flavor="github"
-        selectable
+        selectable={props.selectable ?? true}
         contextMenuItems={
           props.onCiteText || props.onReadFromSelection
             ? [

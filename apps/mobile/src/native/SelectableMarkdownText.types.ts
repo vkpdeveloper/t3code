@@ -78,6 +78,8 @@ export interface SelectableMarkdownTextProps {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly models?: ReadonlyArray<SelectableMarkdownModel>;
   readonly preserveSoftBreaks?: boolean;
+  /** Defaults to true. A message bubble passes false: its long-press menu selects instead. */
+  readonly selectable?: boolean;
   readonly onLinkPress?: (href: string) => void;
   readonly onCiteText?: (text: string) => void;
   /** Adds Read from here to the selection menu; `start` is where it starts in its block. */

@@ -113,7 +113,6 @@ import {
   botMessageBody,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
-import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   hasThreadLinks,
   hostedThreadLink,
@@ -463,7 +462,7 @@ const linkedThreadEnvironmentIds = (markdown: string, environmentId: Environment
     : [];
 
 const WIDE_MARKDOWN_BLOCK_OPTIONS = {
-  // iOS blockquotes and selectable text measure separately; definite bubble width matches UIKit's drawing width.
+  // iOS lays out blockquotes and the text beside them separately; definite bubble width matches UIKit's drawing width.
   includeBlockquotes: Platform.OS === "ios",
   includeOrderedLists: Platform.OS === "android",
 } as const;
@@ -1532,6 +1531,8 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly readAloudId?: string | undefined;
   /** The reply is finished, so a selection in it can be read from. */
   readonly readAloudReadable?: boolean;
+  /** False in a bot chat bubble, whose long-press menu selects instead. */
+  readonly selectable?: boolean;
 }) {
   const gt = useGT();
   const liveMarkdown = useLiveThreadLinkLabels(
@@ -1606,6 +1607,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         renderImage={props.renderImage}
         skills={props.skills}
         models={models}
+        selectable={props.selectable}
         readAloud={
           props.readAloudId
             ? {
@@ -1654,6 +1656,7 @@ function AssistantMarkdownBlocks(props: {
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   readonly models: ReturnType<typeof useModelMentions>;
+  readonly selectable?: boolean | undefined;
   readonly readAloud?:
     | { readonly id: string; readonly markdown: string; readonly readable: boolean }
     | undefined;
@@ -1709,6 +1712,7 @@ function AssistantMarkdownBlocks(props: {
         skills: props.skills,
         models: props.models,
         textStyle: props.markdownStyles.nativeTextStyle,
+        selectable: props.selectable,
         onCiteText: props.onCiteText
           ? (text: string) =>
               props.onCiteText?.(text, `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`)
@@ -2451,6 +2455,7 @@ function renderFeedEntry(
             onUseArtifactTemplate={props.onUseArtifactTemplate}
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
+            selectable={false}
           />
         </MarkdownImageAvailableWidthContext>
       </BotReplyBubble>
@@ -3136,14 +3141,13 @@ function renderFeedEntry(
               <AssistantMarkdownContent
                 markdown={renderedText}
                 environmentId={props.environmentId}
-                citationSource={{ threadId: props.threadId, messageId: message.id }}
-                onCiteAssistantText={props.onCiteAssistantText}
                 markdownStyles={styles}
                 linkHandlers={props.markdownLinkHandlers}
                 reply={message.projectedItem}
                 onUseArtifactTemplate={props.onUseArtifactTemplate}
                 renderImage={props.renderMarkdownImage}
                 skills={props.skills}
+                selectable={false}
               />
             </MarkdownImageAvailableWidthContext>
           ) : null}
@@ -3476,20 +3480,13 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   const messages = useMessages();
   const segments = parseReviewCommentMessageSegments(text, messages);
   const hasReviewComment = segments.some((segment) => segment.kind === "review-comment");
-  const contextClipboardFragment = props.context
-    ? (encodeComposerContextFragment({
-        version: 1,
-        source: { environmentId: props.environmentId },
-        records: props.context.records,
-      }) ?? undefined)
-    : undefined;
   if (!text) return null;
   if (!hasReviewComment) {
     return (
       <SelectableMarkdownText
         markdown={text}
         userMessage
-        contextClipboardFragment={contextClipboardFragment}
+        selectable={false}
         skills={props.skills}
         models={models}
         textStyle={props.markdownStyles.nativeTextStyle}
@@ -3523,7 +3520,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             key={segment.id}
             markdown={text}
             userMessage
-            contextClipboardFragment={contextClipboardFragment}
+            selectable={false}
             skills={props.skills}
             models={models}
             textStyle={props.markdownStyles.nativeTextStyle}
