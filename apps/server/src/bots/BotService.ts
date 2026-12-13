@@ -190,6 +190,9 @@ import {
   watchEndReason,
   watchEndText,
   watchRevives,
+  WATCH_STOP_NEEDS_REASON,
+  type BotWatchStopReason,
+  watchStopText,
 } from "./sessionWatch.ts";
 import {
   type CommandFailure,
@@ -531,6 +534,8 @@ export class BotService extends Context.Service<
       readonly goal?: string | null | undefined;
       /** A thread on a linked machine, as read there; `RemoteBots` follows it over the link. */
       readonly remote?: RemoteSessionWatch | undefined;
+      /** Why the bot stops a watch; stopping one without it is refused. */
+      readonly because?: BotWatchStopReason | undefined;
     }) => Effect.Effect<Omit<BotSession, "goal" | "followUpsToday" | "startedByBot">, BotError>;
     /** Watches on linked machines' sessions, for `RemoteBots` to read there. */
     readonly remoteWatches: () => Effect.Effect<
@@ -2583,7 +2588,7 @@ const make = Effect.gen(function* () {
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
         const watches: Array<BotWatch> = [];
         for (const watch of all) {
-          const reason = watchEndReason(shell, watch.touchedAtMs, nowMs);
+          const reason = watchEndReason(shell, watch, nowMs);
           if (reason === null) watches.push(watch);
           else
             yield* endWatchQuietly(
@@ -2901,7 +2906,7 @@ const make = Effect.gen(function* () {
             watch.remote?.environmentId === input.environmentId,
         );
         for (const watch of watches) {
-          if (remoteWatchEndReason(thread, watch.touchedAtMs, nowMs) === null) continue;
+          if (remoteWatchEndReason(thread, watch, nowMs) === null) continue;
           yield* endWatchQuietly(watch, "idle", `"${thread.title}" on ${input.machine}`);
         }
       }).pipe(
@@ -3209,10 +3214,19 @@ const make = Effect.gen(function* () {
 
   const watchThread: BotService["Service"]["watchThread"] = Effect.fn("BotService.watchThread")(
     function* (input) {
-      const goal = (yield* store.getSession(input.bot.id, input.threadId))?.goal ?? null;
+      const listed = yield* store.getSession(input.bot.id, input.threadId);
+      if (input.watching || listed === null || !listed.watching) return yield* applyWatch(input);
+      // A watch is the user's to end: the bot lets go only once it is done or the user asks.
+      const { because } = input;
+      if (because === undefined) return yield* botError(WATCH_STOP_NEEDS_REASON, input.bot.id);
       const session = yield* applyWatch(input);
-      // The bot lets go of a watch with a goal once it sees the goal met, as its wake text asks.
-      if (!input.watching && goal !== null) {
+      yield* store.logAction(
+        input.bot.id,
+        watchStopText(because, { ...listed, title: session.title }),
+        null,
+        input.threadId,
+      );
+      if (because === "goal_met" && listed.goal !== null) {
         const runId = (yield* threads
           .getThreadShell(input.bot.threadId)
           .pipe(Effect.orElseSucceed(() => null)))?.activeRunId;

@@ -355,6 +355,7 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
           threadId: input.threadId,
           watching,
           ...(input.goal === undefined ? {} : { goal: input.goal }),
+          ...(input.because === undefined ? {} : { because: input.because }),
         })
         .pipe(Effect.mapError(botFailure));
       return {

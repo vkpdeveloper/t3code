@@ -152,23 +152,29 @@ type WatchEndShell = Pick<
   | "snoozedUntil"
 >;
 
+/** What ending a watch on its own looks at: when the bot last asked about it, and its goal. */
+interface WatchRest {
+  readonly touchedAtMs: number;
+  readonly goal: string | null;
+}
+
 /**
- * Why a watch here ends without waking the bot, or null while it goes on. Deleting, archiving
- * and settling (by the user or on its own) end it at once. Otherwise it ends once the thread has
- * rested a day: no run, nothing waiting on the user, no message or visit, and the bot not asked
- * about it since `touchedAtMs`. A snooze counts as activity when it ends, so it never ends a watch.
+ * Why a watch here ends without waking the bot, or null. Deleting, archiving and settling end it
+ * at once. One without a goal ends after a day with no run, request, message, visit, snooze or
+ * read by the bot. One with a goal is kept until it is met or the user stops it.
  */
 export function watchEndReason(
   shell: WatchEndShell | null,
-  touchedAtMs: number,
+  watch: WatchRest,
   nowMs: number,
 ): BotWatchEndReason | null {
   if (shell === null || shell.deletedAt !== null) return "deleted";
   if (shell.archivedAt !== null) return "archived";
   if (shell.settledOverride === "settled") return "settled";
+  if (watch.goal !== null) return null;
   if (shell.activeRunId !== null || shell.pendingRuntimeRequest !== null) return null;
   const lastActivityMs = Math.max(
-    touchedAtMs,
+    watch.touchedAtMs,
     ...[
       shell.createdAt,
       shell.latestRunStartedAt,
@@ -185,19 +191,21 @@ export function watchEndReason(
 
 /**
  * The same for a session on a linked machine, read over the link. Archiving or settling there
- * only stops the wakes: the watch stays until it is idle, since no read would see it undone.
+ * only stops the wakes: the watch stays until it is idle, since no read would see it undone. An
+ * idle watch there never comes back, so one with a goal never ends idle.
  */
 export function remoteWatchEndReason(
   thread: Pick<
     OrchestratorMcpThreadDetail,
     "activeRunId" | "pendingRequestCount" | "updatedAt" | "snoozedUntil"
   >,
-  touchedAtMs: number,
+  watch: WatchRest,
   nowMs: number,
 ): "idle" | null {
+  if (watch.goal !== null) return null;
   if (thread.activeRunId !== null || thread.pendingRequestCount > 0) return null;
   const lastActivityMs = Math.max(
-    touchedAtMs,
+    watch.touchedAtMs,
     Date.parse(thread.updatedAt),
     thread.snoozedUntil == null ? 0 : Date.parse(thread.snoozedUntil),
   );
@@ -229,6 +237,31 @@ const WATCH_END_TEXT = {
   settled: "it was settled",
   deleted: "it was deleted",
 } satisfies Record<BotWatchEndReason, string>;
+
+/** Why a bot lets go of a watch: its work is done (its goal met, if it has one), or the user asked. */
+export type BotWatchStopReason = "goal_met" | "user_asked";
+
+export const WATCH_STOP_NEEDS_REASON =
+  'Keep this watch: you are woken each time the session stops, so tell the user what it needs and leave the watch on. Stop it only with `because`: "goal_met" once its goal is met, or "user_asked" when the user asked you to.';
+
+/** The activity line for a watch the bot stopped, so the user sees why it no longer reports. */
+export function watchStopText(
+  because: BotWatchStopReason,
+  session: {
+    readonly title: string;
+    readonly machine?: string | undefined;
+    readonly goal: string | null;
+  },
+): string {
+  const where = session.machine === undefined ? "" : ` on ${session.machine}`;
+  const why =
+    because === "user_asked"
+      ? "the user asked"
+      : session.goal === null
+        ? "its work is done"
+        : "its goal was met";
+  return `Stopped watching "${session.title}"${where}: ${why}.`;
+}
 
 /** The activity line for a watch that ended quietly; `described` names the session. */
 export const watchEndText = (reason: BotWatchEndReason, described: string) =>
@@ -604,8 +637,8 @@ export function botSessionWakeText(input: {
           failed
             ? `If the run before it did not also fail, send one follow-up with \`t3_thread_send\` to retry or work around it, ${quietAfter}; if it did, tell the user what went wrong.`
             : `If not, send one concrete follow-up with \`t3_thread_send\` (what is still short and what to do next), ${quietAfter}.`,
-          "If it is met, tell the user briefly what was done and stop watching with `bot_watch_thread` (`watch: false`), unless the goal says to keep watching.",
-          "If it needs something only the user can give, tell them plainly.",
+          'If it is met, tell the user briefly what was done and stop watching with `bot_watch_thread` (`watch: false`, `because: "goal_met"`), unless the goal says to keep watching.',
+          "If it needs something only the user can give, tell them plainly and keep watching: you are woken again when it next stops.",
         ].join(" ");
   return `${what} ${next}\n\n${goal}`;
 }

@@ -10,6 +10,7 @@ import {
   goalWakeStep,
   rememberWakeKeys,
   remoteSessionWakes,
+  remoteWatchEndReason,
   runEndWake,
   userMessageWake,
   WATCH_IDLE_MS,
@@ -209,11 +210,25 @@ describe("watchEndReason", () => {
     ["was settled", { ...finished, settledOverride: "settled" as const }, 0, 3_000, "settled"],
     ["was deleted", { ...finished, deletedAt: at(3_000) }, 0, 3_000, "deleted"],
   ])("a thread that %s", (_name, shell, touchedAtMs, nowMs, reason) => {
-    expect(watchEndReason(shell, touchedAtMs, nowMs)).toBe(reason);
+    expect(watchEndReason(shell, { touchedAtMs, goal: null }, nowMs)).toBe(reason);
   });
 
   it("ends the watch of a thread that is gone", () => {
-    expect(watchEndReason(null, 0, 0)).toBe("deleted");
+    expect(watchEndReason(null, { touchedAtMs: 0, goal: null }, 0)).toBe("deleted");
+  });
+
+  it("keeps a watch with a goal however long it rests, here or on a linked machine", () => {
+    const watch = { touchedAtMs: 0, goal: "Precision and recall at least 99%" };
+    expect(watchEndReason(finished, watch, later + day)).toBeNull();
+    expect(watchEndReason({ ...finished, archivedAt: at(3_000) }, watch, 3_000)).toBe("archived");
+    const remote = {
+      activeRunId: null,
+      pendingRequestCount: 0,
+      updatedAt: DateTime.formatIso(at(2_000)),
+      snoozedUntil: null,
+    };
+    expect(remoteWatchEndReason(remote, { touchedAtMs: 0, goal: null }, later)).toBe("idle");
+    expect(remoteWatchEndReason(remote, watch, later + day)).toBeNull();
   });
 });
 
