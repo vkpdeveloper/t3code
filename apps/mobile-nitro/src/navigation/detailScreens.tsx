@@ -44,6 +44,7 @@ import { LinkedThreadScreen } from "../features/thread/LinkedThreadScreen.tsx";
 import { McpAppScreen } from "../features/thread/McpApp.tsx";
 import { ThreadAgentsScreen } from "../features/thread/ThreadAgentsScreen.tsx";
 import { ThreadBackgroundWorkScreen } from "../features/thread/ThreadBackgroundWorkScreen.tsx";
+import { ThreadGoalScreen } from "../features/thread/ThreadGoalSheet.tsx";
 import { NativeChildWorkSheet } from "../features/thread/NativeChildWorkSheet.tsx";
 import { ThreadGuestShareScreen } from "../features/thread/ThreadGuestShareScreen.tsx";
 import { ThreadHandoffSheet } from "../features/thread/ThreadHandoffSheet.tsx";
@@ -266,6 +267,7 @@ export function detailScreens(m: MessageResolver) {
         component={ThreadBackgroundWorkScreen}
         options={{ title: m(msg("Background work")) }}
       />
+      <DetailStack.Screen name="ThreadGoal" component={ThreadGoalScreen} options={{ title: "" }} />
       <DetailStack.Screen
         name="Workflows"
         component={StandaloneWorkflowsScreen}

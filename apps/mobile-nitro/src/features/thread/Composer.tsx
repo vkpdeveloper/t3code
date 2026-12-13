@@ -46,6 +46,10 @@ import {
   parseSideChatCommand,
   replaceTextRange,
 } from "@t3tools/shared/composerTrigger";
+import {
+  appendCodexArtifactTemplateUsePrompt,
+  type CodexArtifactTemplate,
+} from "@t3tools/shared/codexArtifactTemplates";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { trimMessageText } from "@t3tools/shared/model";
 import { msg } from "gt-i18n";
@@ -385,7 +389,7 @@ function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compac
 }
 
 // Each mounted thread composer, so the queue sheet's Edit and quote actions can update its draft.
-const draftLoaders = new Map<string, (text: string) => void>();
+const draftLoaders = new Map<string, (text: string, focus?: boolean) => void>();
 const citationInserters = new Map<string, (citation: AssistantCitation) => void>();
 
 const draftKeyOf = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`;
@@ -400,6 +404,19 @@ export function queueComposerDraft(ref: ScopedThreadRef, text: string): void {
   const loader = draftLoaders.get(draftKeyOf(ref));
   if (loader) loader(text);
   else setComposerDraftText(draftKeyOf(ref), text);
+}
+
+/** apps/mobile's Use template: appends the template's prompt to the draft and focuses it. */
+export function applyArtifactTemplateToComposer(
+  ref: ScopedThreadRef,
+  template: CodexArtifactTemplate,
+): void {
+  const key = draftKeyOf(ref);
+  const loader = draftLoaders.get(key);
+  const current = readComposerDraft(key).text;
+  const next = appendCodexArtifactTemplateUsePrompt(current, template);
+  if (loader) loader(next, true);
+  else if (next !== current) setComposerDraftText(key, next);
 }
 
 /** Inserts an assistant citation chip into the thread's composer and focuses it. */
@@ -1111,7 +1128,10 @@ export function Composer(props: {
     <View
       ref={(view) => {
         if (view === null) return;
-        draftLoaders.set(composerKey, (text) => latestReplaceDraft.current(text));
+        draftLoaders.set(composerKey, (text, focus) => {
+          latestReplaceDraft.current(text);
+          if (focus) editor.current?.focus();
+        });
         citationInserters.set(composerKey, (citation) => latestInsertCitation.current(citation));
         return () => {
           draftLoaders.delete(composerKey);

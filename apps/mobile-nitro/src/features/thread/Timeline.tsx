@@ -18,6 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   resolveUserMessageFileCards,
+  resolveUserMessageIntentBadge,
   resolveUserMessagePresentation,
 } from "@t3tools/client-runtime/user-message";
 import {
@@ -61,12 +62,18 @@ import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
+import type {
+  CodexArtifactTemplate,
+  CodexArtifactTemplateKind,
+} from "@t3tools/shared/codexArtifactTemplates";
+import { codexArtifactTemplatePresentationLabel } from "@t3tools/shared/codexArtifactTemplatesCopy";
+import { splitCodexArtifactTemplateMarkdown } from "@t3tools/shared/codexMarkdownDirectives";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@t3tools/shared/proposedPlanText";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, plural, part } from "gt-i18n";
-import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSecondClock } from "../../lib/useSecondClock.ts";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
@@ -129,6 +136,8 @@ export interface TimelineActions {
   readonly toggleGroup: (groupId: string) => void;
   readonly toggleFold: (runId: RunId, deferredWorkItemIds?: ReadonlyArray<string>) => void;
   readonly loadEarlier: () => void;
+  /** apps/mobile's Use template, offered only while the thread has a composer. */
+  readonly onUseArtifactTemplate: ((template: CodexArtifactTemplate) => void) | null;
 }
 
 export const TimelineContext = createContext<TimelineActions | null>(null);
@@ -146,6 +155,8 @@ export interface TimelineRow {
   readonly expandedRowIds: ReadonlyArray<string>;
   readonly showAssistantMeta: boolean;
   readonly compactionActive: boolean;
+  /** A steer right after another steer of the same sender, which carries the badge for both. */
+  readonly continuesSteer?: boolean;
   readonly foldLoadFailed?: boolean;
   readonly worktreeSetupFold?: WorktreeSetupCardProps | null;
   /** The cached entry can be out of date while the thread checks in. */
@@ -279,6 +290,7 @@ const USER_META_LAYOUT = {
   gap: 4,
   marginRight: 2,
 } as const;
+const USER_INTENT_BADGE_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 4 } as const;
 const ASSISTANT_META_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 4 } as const;
 const ASSISTANT_OUTER_META = {
   paddingLeft: 16,
@@ -415,6 +427,7 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 const UserMessage = memo(function UserMessage(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
+  readonly continuesSteer: boolean;
 }) {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
@@ -466,6 +479,13 @@ const UserMessage = memo(function UserMessage(props: {
       : // A referenced file reads as a plain label in the text, so its card stays to open it.
         attachments.filter((attachment) => !(standaloneMedia && isMediaAttachment(attachment)));
   const bubbleImages = bubbleAttachments.filter(isImageAttachment);
+  const intentBadge = props.continuesSteer
+    ? null
+    : resolveUserMessageIntentBadge(
+        message.inputIntent,
+        message.projectedItem?.item.status === "pending",
+        m,
+      );
   return (
     <View>
       {modelSwitch ? (
@@ -572,6 +592,14 @@ const UserMessage = memo(function UserMessage(props: {
           </View>
         ) : null}
         <View layout={USER_META_LAYOUT}>
+          {intentBadge ? (
+            <View layout={USER_INTENT_BADGE_LAYOUT}>
+              <Icon name="arrow.uturn.forward" size={12} color={theme.iconSubtle} />
+              <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
+                {`${intentBadge.label} ·`}
+              </Text>
+            </View>
+          ) : null}
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.createdAt)}
           </Text>
@@ -589,7 +617,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
   readonly showMeta: boolean;
 }) {
   const theme = useTheme();
-  const { threadRef, canQuote, onQuote } = useActions();
+  const { threadRef, canQuote, onQuote, onUseArtifactTemplate } = useActions();
   const { message } = props.entry;
   const embedWidth = useTimelineEmbedWidth();
   const views = useState(() => new Map<string, NativeView>())[0];
@@ -606,7 +634,11 @@ const AssistantMessage = memo(function AssistantMessage(props: {
   return (
     <View layout={props.showMeta ? ASSISTANT_OUTER_META : ASSISTANT_OUTER_COMPACT}>
       {hasText ? (
-        <MessageMarkdown threadRef={threadRef} text={text} streaming={message.streaming} />
+        <AssistantMarkdown
+          text={text}
+          streaming={message.streaming}
+          onUseTemplate={onUseArtifactTemplate}
+        />
       ) : null}
       {attachments.map((attachment) =>
         isImageAttachment(attachment) ? (
@@ -659,6 +691,106 @@ const AssistantMessage = memo(function AssistantMessage(props: {
     </View>
   );
 });
+
+// apps/mobile's ARTIFACT_TEMPLATE_SYMBOL_BY_KIND.
+const ARTIFACT_TEMPLATE_SYMBOL: Record<CodexArtifactTemplateKind, string> = {
+  document: "doc.text",
+  presentation: "chart.bar.xaxis",
+  spreadsheet: "chart.bar.xaxis",
+  site: "safari",
+  "google-docs": "doc.text",
+  "google-slides": "chart.bar.xaxis",
+  "google-sheets": "chart.bar.xaxis",
+  image: "camera",
+  email: "text.bubble",
+  slack: "text.bubble",
+};
+
+/** apps/mobile's AssistantMarkdownBlocks: a Codex artifact template reads as a card, not text. */
+function AssistantMarkdown(props: {
+  readonly text: string;
+  readonly streaming: boolean;
+  readonly onUseTemplate: ((template: CodexArtifactTemplate) => void) | null;
+}) {
+  const { threadRef } = useActions();
+  const segments = useMemo(() => splitCodexArtifactTemplateMarkdown(props.text), [props.text]);
+  const [only] = segments;
+  if (segments.length === 1 && only?.kind === "markdown") {
+    return <MessageMarkdown threadRef={threadRef} text={props.text} streaming={props.streaming} />;
+  }
+  return segments.map((segment) =>
+    segment.kind === "artifact-template" ? (
+      <ArtifactTemplateCard
+        key={`artifact-template:${segment.sourceOffset}`}
+        template={segment.template}
+        onUse={props.onUseTemplate}
+      />
+    ) : segment.markdown.trim().length === 0 ? null : (
+      <MessageMarkdown
+        key={`markdown:${segment.sourceOffset}`}
+        threadRef={threadRef}
+        text={segment.markdown}
+        streaming={props.streaming}
+      />
+    ),
+  );
+}
+
+function ArtifactTemplateCard(props: {
+  readonly template: CodexArtifactTemplate;
+  readonly onUse: ((template: CodexArtifactTemplate) => void) | null;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const { template, onUse } = props;
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        marginTop: 8,
+        marginBottom: 8,
+        padding: 12,
+        borderWidth: 1,
+      }}
+      style={{ background: theme.card, borderColor: theme.border, cornerRadius: 16 }}
+    >
+      <View
+        layout={{
+          width: 40,
+          height: 40,
+          alignItems: "center",
+          justifyContent: "center",
+          borderWidth: 1,
+        }}
+        style={{ background: theme.subtle, borderColor: theme.border, cornerRadius: 12 }}
+      >
+        <Icon
+          name={ARTIFACT_TEMPLATE_SYMBOL[template.artifactKind]}
+          size={20}
+          color={theme.muted}
+        />
+      </View>
+      <View layout={{ flex: 1 }}>
+        <Text fontSize={14} fontWeight="bold" color={theme.foreground} numberOfLines={1}>
+          {template.displayName}
+        </Text>
+        <Text fontSize={12} color={theme.muted}>
+          {codexArtifactTemplatePresentationLabel(template.artifactKind, m)}
+        </Text>
+      </View>
+      {onUse === null ? null : (
+        <Button
+          label={m(msg("Use template"))}
+          tone="secondary"
+          compact
+          onPress={() => onUse(template)}
+        />
+      )}
+    </View>
+  );
+}
 
 function Chevron(props: {
   readonly expanded: boolean;
@@ -1530,7 +1662,7 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
   switch (entry.type) {
     case "message":
       return entry.message.role === "user" ? (
-        <UserMessage entry={entry} />
+        <UserMessage entry={entry} continuesSteer={props.row.continuesSteer === true} />
       ) : (
         <AssistantMessage entry={entry} showMeta={props.row.showAssistantMeta} />
       );

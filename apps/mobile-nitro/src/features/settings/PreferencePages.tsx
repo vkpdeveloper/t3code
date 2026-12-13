@@ -219,9 +219,6 @@ export function ChatScreen() {
           />
         ))}
       </GroupedSection>
-      <Note>
-        {m(msg("Long-press on send, which uses the other option once, is not available yet."))}
-      </Note>
       <GroupedSection title={m(msg({ context: "settings section for haptic feedback" })`Feedback`)}>
         <ToggleRow
           title={m(msg("Streaming haptics"))}
