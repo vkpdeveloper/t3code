@@ -2805,7 +2805,9 @@ describe("MessagesTimeline bot chat", () => {
     await using normal = await renderTimeline(entries, { onCiteAssistantText: () => true });
     await expect.element(normal.getByText(passage, { exact: false })).toBeVisible();
     selectPassage(normal.container);
-    await expect.element(page.getByRole("button", { name: "Cite selection in composer" })).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Cite selection in composer" }))
+      .toBeVisible();
     expect(document.querySelector("[data-bot-selection-reply]")).toBeNull();
   });
 });
