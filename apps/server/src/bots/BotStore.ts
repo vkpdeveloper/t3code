@@ -1,7 +1,7 @@
 import {
   Bot,
   BotRecentRun as BotRecentRunSchema,
-  type BotSession,
+  BotSession,
   BOT_MEMORY_MAX_NOTES,
   BOT_MEMORY_NOTE_MAX_LENGTH,
   BOT_HIDDEN_RUNS_LIMIT,
@@ -52,7 +52,7 @@ import * as ServerConfig from "../config.ts";
 import { makeThreadNotesStore, type ThreadNotesStore } from "./botThreadNotesStore.ts";
 import { type SourceUpdate, UPDATE_REPLY_WINDOW_MS } from "./botEngagement.ts";
 import { isThanksEmoji } from "./botMessageReactions.ts";
-import { type BotFollowUps, followUpsInWindow } from "./sessionWatch.ts";
+import { type BotFollowUps, type BotWatchEndReason, followUpsInWindow } from "./sessionWatch.ts";
 
 /**
  * Bot records, their memory file and their activity log. Data only: the runtime policy reads it
@@ -125,6 +125,8 @@ interface SessionRow {
   readonly started_by_bot: number;
   readonly environment_id: string | null;
   readonly machine: string | null;
+  readonly ended_reason: string | null;
+  readonly touched_at: string | null;
 }
 
 export interface BotIndexEntry {
@@ -139,11 +141,22 @@ export interface BotIndexEntry {
 export interface BotWatch {
   readonly botId: BotId;
   readonly threadId: ThreadId;
+  readonly title: string;
+  /** When the watch began or the bot last acted on or read the thread; idleness counts from it. */
+  readonly touchedAtMs: number;
   readonly recentWakeKeys: ReadonlyArray<string>;
   readonly goal: string | null;
   readonly followUps: BotFollowUps;
   /** Set for a session on a linked machine. */
   readonly remote: { readonly environmentId: EnvironmentId; readonly machine: string } | null;
+}
+
+/** A watch the server ended on its own, which comes back if what ended it is undone. */
+export interface EndedWatch {
+  readonly botId: BotId;
+  readonly threadId: ThreadId;
+  readonly reason: BotWatchEndReason;
+  readonly startedByBot: boolean;
 }
 
 type WatchedSession = Pick<
@@ -253,6 +266,7 @@ const readMorningBrief = (json: string | null) =>
 // A bot thread with years of reactions still sends a small list.
 const MESSAGE_REACTIONS_LISTED_PER_THREAD = 1_000;
 const decodeBot = Schema.decodeUnknownEffect(Bot);
+const decodeSession = Schema.decodeUnknownEffect(BotSession);
 const decodeRecentRun = Schema.decodeUnknownEffect(BotRecentRunSchema);
 // Thanks older than this no longer cheer the pet up.
 const THANKS_WINDOW = { days: 3 } as const;
@@ -370,11 +384,11 @@ export class BotStore extends Context.Service<
       noteId: BotMemoryNoteId,
     ) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
     readonly startActivity: (input: ActivityStart) => Effect.Effect<string, BotError>;
-    /** Logs something the bot did to a session, finished as it is written. */
+    /** Logs something the bot did to a session, or the server did for it, finished as written. */
     readonly logAction: (
       botId: BotId,
       text: string,
-      action: BotSessionAction,
+      action: BotSessionAction | null,
       threadId: ThreadId,
     ) => Effect.Effect<void, BotError>;
     readonly finishActivity: (input: {
@@ -438,6 +452,23 @@ export class BotStore extends Context.Service<
       goal?: string | null,
     ) => Effect.Effect<void, BotError>;
     readonly listWatches: () => Effect.Effect<ReadonlyArray<BotWatch>, BotError>;
+    /** Watches here the server ended on its own and that can still come back. */
+    readonly listEndedWatches: () => Effect.Effect<ReadonlyArray<EndedWatch>, BotError>;
+    /** Any thread the bot started or watches, not only the newest listed with it. */
+    readonly getSession: (
+      botId: BotId,
+      threadId: ThreadId,
+    ) => Effect.Effect<BotSession | null, BotError>;
+    /** Stops a watch without the bot, keeping why; false when it was not watching. */
+    readonly endWatch: (
+      botId: BotId,
+      threadId: ThreadId,
+      reason: BotWatchEndReason,
+    ) => Effect.Effect<boolean, BotError>;
+    /** Starts again a watch the server ended; false when there was none to bring back. */
+    readonly reviveWatch: (botId: BotId, threadId: ThreadId) => Effect.Effect<boolean, BotError>;
+    /** The bot acted on or read a thread it watches, so its watch does not end as idle yet. */
+    readonly touchWatch: (botId: BotId, threadId: ThreadId) => Effect.Effect<void, BotError>;
     readonly setWakeKeys: (
       botId: BotId,
       threadId: ThreadId,
@@ -701,6 +732,10 @@ const make = Effect.gen(function* () {
     yield* sql`ALTER TABLE bot_sessions ADD COLUMN environment_id TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bot_sessions ADD COLUMN machine TEXT`.pipe(Effect.orDie);
   }
+  if (!sessionColumns.some((column) => column.name === "ended_reason")) {
+    yield* sql`ALTER TABLE bot_sessions ADD COLUMN ended_reason TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bot_sessions ADD COLUMN touched_at TEXT`.pipe(Effect.orDie);
+  }
   yield* sql`
     CREATE INDEX IF NOT EXISTS idx_bot_activity_bot_started
     ON bot_activity(bot_id, started_at)
@@ -765,6 +800,26 @@ const make = Effect.gen(function* () {
   const artifactsFolderFor = (botId: BotId) => path.join(folderFor(botId), "artifacts");
   const memoryPath = (botId: BotId) => path.join(folderFor(botId), "memory.json");
 
+  const sessionOf = (session: SessionRow, nowMs: number) => ({
+    threadId: session.thread_id,
+    projectId: session.project_id,
+    title: session.title,
+    startedAt: session.started_at,
+    watching: session.watching === 1,
+    ...(session.watching === 1 || session.ended_reason === null
+      ? {}
+      : { watchEnded: session.ended_reason }),
+    startedByBot: session.started_by_bot === 1,
+    goal: session.goal,
+    followUpsToday: Math.min(
+      followUpsInWindow(followUpsOf(session), nowMs),
+      BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
+    ),
+    ...(session.environment_id === null
+      ? {}
+      : { environmentId: session.environment_id, machine: session.machine ?? "" }),
+  });
+
   const recentRunOf = (run: RecentRunRow) => {
     const notice = run.notice_json === null ? Option.none() : decodeNotice(run.notice_json);
     return {
@@ -797,7 +852,8 @@ const make = Effect.gen(function* () {
     const sessions = yield* sql<SessionRow>`
       SELECT * FROM (
         SELECT *, ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY started_at DESC) AS position
-        FROM bot_sessions WHERE ${sql.in("bot_id", botIds)}
+        FROM bot_sessions
+        WHERE ${sql.in("bot_id", botIds)} AND ended_reason IS NOT 'deleted'
       ) WHERE position <= ${SESSIONS_LISTED_PER_BOT}
       ORDER BY started_at DESC
     `.pipe(NodeSqliteClient.readOnly);
@@ -871,22 +927,9 @@ const make = Effect.gen(function* () {
           updatedAt: row.updated_at,
           ...(pending === 0 ? {} : { pendingOks: pending }),
           recentRuns: (runsByBot.get(row.bot_id) ?? []).map(recentRunOf),
-          sessions: (sessionsByBot.get(row.bot_id) ?? []).map((session) => ({
-            threadId: session.thread_id,
-            projectId: session.project_id,
-            title: session.title,
-            startedAt: session.started_at,
-            watching: session.watching === 1,
-            startedByBot: session.started_by_bot === 1,
-            goal: session.goal,
-            followUpsToday: Math.min(
-              followUpsInWindow(followUpsOf(session), nowMs),
-              BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
-            ),
-            ...(session.environment_id === null
-              ? {}
-              : { environmentId: session.environment_id, machine: session.machine ?? "" }),
-          })),
+          sessions: (sessionsByBot.get(row.bot_id) ?? []).map((session) =>
+            sessionOf(session, nowMs),
+          ),
         });
       }).pipe(
         Effect.catch((cause) =>
@@ -1512,13 +1555,15 @@ const make = Effect.gen(function* () {
       yield* sql`
         INSERT INTO bot_sessions (
           bot_id, thread_id, project_id, title, started_at, watching, last_wake_key, goal,
-          started_by_bot, environment_id, machine
+          started_by_bot, environment_id, machine, touched_at
         )
         VALUES (${botId}, ${session.threadId}, ${session.projectId}, ${session.title}, ${at},
           ${session.watching ? 1 : 0}, ${keys}, ${goal ?? null}, ${session.startedByBot ? 1 : 0},
-          ${session.environmentId ?? null}, ${session.machine ?? null})
+          ${session.environmentId ?? null}, ${session.machine ?? null}, ${at})
         ON CONFLICT (bot_id, thread_id) DO UPDATE SET
           watching = excluded.watching,
+          ended_reason = NULL,
+          touched_at = excluded.touched_at,
           started_by_bot = MAX(started_by_bot, excluded.started_by_bot),
           last_wake_key = COALESCE(excluded.last_wake_key, last_wake_key),
           goal = CASE WHEN ${goal === undefined ? 1 : 0} THEN goal ELSE excluded.goal END
@@ -1535,6 +1580,8 @@ const make = Effect.gen(function* () {
       return rows.map((row) => ({
         botId: row.bot_id as BotId,
         threadId: row.thread_id as ThreadId,
+        title: row.title,
+        touchedAtMs: Date.parse(row.touched_at ?? row.started_at),
         recentWakeKeys: decodeWakeKeys(row.last_wake_key),
         goal: row.goal,
         followUps: followUpsOf(row),
@@ -1545,6 +1592,73 @@ const make = Effect.gen(function* () {
       }));
     },
     Effect.mapError((cause) => botError("Could not read the bots' sessions.", undefined, cause)),
+  );
+
+  const listEndedWatches: BotStore["Service"]["listEndedWatches"] = Effect.fn(
+    "BotStore.listEndedWatches",
+  )(
+    function* () {
+      const rows = yield* sql<SessionRow>`
+        SELECT * FROM bot_sessions
+        WHERE watching = 0 AND ended_reason IN ('idle', 'archived', 'settled')
+          AND environment_id IS NULL
+      `.pipe(NodeSqliteClient.readOnly);
+      return rows.map((row) => ({
+        botId: row.bot_id as BotId,
+        threadId: row.thread_id as ThreadId,
+        reason: row.ended_reason as BotWatchEndReason,
+        startedByBot: row.started_by_bot === 1,
+      }));
+    },
+    Effect.mapError((cause) => botError("Could not read the bots' sessions.", undefined, cause)),
+  );
+
+  const getSession: BotStore["Service"]["getSession"] = Effect.fn("BotStore.getSession")(
+    function* (botId, threadId) {
+      const [row] = yield* sql<SessionRow>`
+        SELECT * FROM bot_sessions WHERE bot_id = ${botId} AND thread_id = ${threadId}
+      `.pipe(NodeSqliteClient.readOnly, Effect.mapError(sessionError(botId)));
+      if (row === undefined) return null;
+      const session = sessionOf(row, DateTime.toEpochMillis(yield* DateTime.now));
+      return yield* decodeSession(session).pipe(Effect.mapError(sessionError(botId)));
+    },
+  );
+
+  const endWatch: BotStore["Service"]["endWatch"] = Effect.fn("BotStore.endWatch")(
+    function* (botId, threadId, reason) {
+      const ended = yield* sql<{ thread_id: string }>`
+        UPDATE bot_sessions SET watching = 0, ended_reason = ${reason}
+        WHERE bot_id = ${botId} AND thread_id = ${threadId} AND watching = 1
+        RETURNING thread_id
+      `.pipe(Effect.mapError(sessionError(botId)));
+      if (ended.length > 0) yield* notify;
+      return ended.length > 0;
+    },
+  );
+
+  const reviveWatch: BotStore["Service"]["reviveWatch"] = Effect.fn("BotStore.reviveWatch")(
+    function* (botId, threadId) {
+      const at = yield* nowIso;
+      const revived = yield* sql<{ thread_id: string }>`
+        UPDATE bot_sessions SET watching = 1, ended_reason = NULL, touched_at = ${at}
+        WHERE bot_id = ${botId} AND thread_id = ${threadId} AND watching = 0
+          AND ended_reason IN ('idle', 'archived', 'settled')
+        RETURNING thread_id
+      `.pipe(Effect.mapError(sessionError(botId)));
+      if (revived.length > 0) yield* notify;
+      return revived.length > 0;
+    },
+  );
+
+  // No `notify`: nothing a client shows changes.
+  const touchWatch: BotStore["Service"]["touchWatch"] = Effect.fn("BotStore.touchWatch")(
+    function* (botId, threadId) {
+      const at = yield* nowIso;
+      yield* sql`
+        UPDATE bot_sessions SET touched_at = ${at}
+        WHERE bot_id = ${botId} AND thread_id = ${threadId} AND watching = 1
+      `.pipe(Effect.mapError(sessionError(botId)));
+    },
   );
 
   const setWakeKeys: BotStore["Service"]["setWakeKeys"] = Effect.fn("BotStore.setWakeKeys")(
@@ -1893,6 +2007,11 @@ const make = Effect.gen(function* () {
     recordSession,
     setWatching,
     listWatches,
+    listEndedWatches,
+    getSession,
+    endWatch,
+    reviveWatch,
+    touchWatch,
     setWakeKeys,
     setFollowUps,
     setMessageReaction,

@@ -96,6 +96,7 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
+import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -128,11 +129,12 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
+import { BOT_PAIR_WINDOW_MS, botRequestRefusal } from "./botMessageLimits.ts";
 import { engagementNote, updateSource } from "./botEngagement.ts";
 import { makeBotRequests, pendingRequestText, pendingSecretWakeNote } from "./botRequests.ts";
 import * as BotSecrets from "./BotSecrets.ts";
 import * as BotStore from "./BotStore.ts";
-import type { BotWatch, RemoteBot } from "./BotStore.ts";
+import type { BotWatch, EndedWatch, RemoteBot } from "./BotStore.ts";
 import { botMakerPrompt } from "./botMakerPrompt.ts";
 import {
   endsLinkedWatch,
@@ -171,7 +173,6 @@ import {
   goalWakeStep,
   isActionableWake,
   isUserWritten,
-  lostContactWake,
   rememberWakeKeys,
   remoteSessionWakes,
   runEndWake,
@@ -180,8 +181,15 @@ import {
   sessionWakeNotice,
   userMessageWake,
   type WakeSession,
+  remoteWatchEndReason,
+  setAsideWake,
+  type BotWatchEndReason,
   type WatchAllEntry,
+  wakesWatchAll,
   watchAllWakeText,
+  watchEndReason,
+  watchEndText,
+  watchRevives,
 } from "./sessionWatch.ts";
 import {
   type CommandFailure,
@@ -225,6 +233,10 @@ const STARTED_RUN_STATUSES: ReadonlySet<string> = new Set(["starting", "running"
 const WATCH_ALL_BATCH = "30 seconds";
 // How often bots watching every session look for patterns across them, beyond failing commands.
 const NOTICE_SWEEP = "30 minutes";
+// How often watches here are checked for having gone idle.
+const WATCH_SWEEP = "1 hour";
+// Finished sessions a bot watching every session hears of at its next wake, newest kept.
+const WATCH_ALL_FINISHED_KEPT = 50;
 const FAILURES_KEPT = 1_000;
 const isPullRequestWake = (message: OrchestrationV2ConversationMessage) =>
   message.role === "user" && message.id.startsWith(PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX);
@@ -244,11 +256,14 @@ const REMOTE_ANSWER_KEPT = "1 hour";
 // A clear the bot asked for waits this long for its turn; then the deletion stops that turn.
 const CLEAR_CHAT_WAIT_MS = 2 * 60 * 60 * 1000;
 
+/** One bot, here by id or on a linked machine by machine and name, as a key. */
+const peerKey = (bot: Bot | RemoteBot) =>
+  "id" in bot ? bot.id : `${bot.machine}/${bot.name}`.toLowerCase();
+
 /** How a bot message names its sender: a bot on a linked machine with that machine. */
 const senderName = (from: Bot | RemoteBot) =>
   "id" in from ? from.name : `${from.name} (${from.machine})`;
 
-/** Another bot's request, from its first run until its answer goes back. */
 /** A request from a bot on a linked machine, whose answer that machine collects. */
 interface RemoteRequest {
   readonly id: string;
@@ -285,16 +300,12 @@ export interface BotTagTarget {
   readonly watch: (goal: string | null) => Effect.Effect<void, BotError>;
 }
 
-/** A change in a thread here watched for a linked machine's bot, for `RemoteBots` to tell it. */
-export interface LinkedWake {
-  readonly environmentId: EnvironmentId;
-  readonly botName: string;
-  readonly text: string;
-}
-
+/** Another bot's request, from its first run until its answer goes back. */
 interface AnswerTracker {
   readonly receiver: Bot;
   readonly asker: BotId | RemoteRequest;
+  /** How many bot requests deep it is; a request its runs send goes one deeper. */
+  readonly depth: number;
   readonly firstRunId: RunId;
   readonly startedAtMs: number;
   /** The first run and the follow-ups its work woke; delegates of any of them hold the answer. */
@@ -428,6 +439,15 @@ export class BotService extends Context.Service<
       /** Paths in the sender's folder or its thread's attachments. */
       readonly files?: ReadonlyArray<string>;
     }) => Effect.Effect<{ readonly bot: Bot }, BotError>;
+    /**
+     * How deep `from`'s request to a bot on a linked machine goes, for that machine to check;
+     * refuses, and logs it, a request the limits here forbid.
+     */
+    readonly remoteRequestDepth: (input: {
+      readonly from: Bot;
+      readonly to: string;
+      readonly machine: string | undefined;
+    }) => Effect.Effect<number, BotError>;
     /** The files a bot may send, checked and with links resolved, for a send to another machine. */
     readonly resolveFiles: (input: {
       readonly bot: Bot;
@@ -443,6 +463,8 @@ export class BotService extends Context.Service<
       readonly to: string;
       readonly text: string;
       readonly attachments: ReadonlyArray<ChatAttachment>;
+      /** How many bot requests deep it goes; absent from machines older than this field. */
+      readonly depth?: number | undefined;
     }) => Effect.Effect<{ readonly bot: Bot; readonly requestId: string }, BotError>;
     /** Waits up to `timeoutMs` for that request's answer; null while the bot still works. */
     readonly remoteAnswer: (input: {
@@ -484,6 +506,16 @@ export class BotService extends Context.Service<
       readonly botThreadId: ThreadId;
       readonly threadId: ThreadId;
     }) => Effect.Effect<void>;
+    /** The bot whose thread is `botThreadId` read a session, so a watch of it is not idle yet. */
+    readonly noteSessionRead: (input: {
+      readonly botThreadId: ThreadId;
+      readonly threadId: ThreadId;
+    }) => Effect.Effect<void>;
+    /** A thread the bot started or watches, however far down its list. */
+    readonly session: (
+      botId: BotId,
+      threadId: ThreadId,
+    ) => Effect.Effect<BotSession | null, BotError>;
     /** Copies the files attached in a session into the bot's artifacts folder. */
     readonly saveThreadFiles: (input: {
       readonly bot: Bot;
@@ -662,9 +694,17 @@ export class BotService extends Context.Service<
     readonly stopThreadWatcher: (
       input: BotStopThreadWatcherInput,
     ) => Effect.Effect<BotThreadNotesResult, BotError>;
-    readonly linkedWakes: Stream.Stream<LinkedWake>;
-    /** A session a linked machine watches for a bot here changed: wakes it in its chat. */
+    /**
+     * Each linked machine a wake was just queued for in `BotStore`'s linked deliveries, for
+     * `RemoteBots` to deliver. Subscribed before it reads what is already queued, so none slips by.
+     */
+    readonly linkedWakes: Effect.Effect<PubSub.Subscription<EnvironmentId>, never, Scope.Scope>;
+    /**
+     * A session a linked machine watches for a bot here changed: wakes it in its chat. A wake `id`
+     * already taken here is dropped, so a retry there wakes it once.
+     */
     readonly receiveLinkedWake: (input: {
+      readonly id?: string | undefined;
       readonly to: string;
       readonly machine: string;
       readonly text: string;
@@ -1289,6 +1329,10 @@ const make = Effect.gen(function* () {
     readonly from: Bot | RemoteBot;
     readonly remoteRequest?: RemoteRequest;
     readonly to: Bot;
+    /** For a request, how deep it goes; for an answer, the depth of the asking run it resumes. */
+    readonly depth: number;
+    /** A request sent from a run that handles `to`'s answer. */
+    readonly repliesToAnswer?: boolean;
     readonly text: string;
     readonly attachments: ReadonlyArray<ChatAttachment>;
     /** Started by a message the user spoke to a desktop pet, so replies stay short and spoken. */
@@ -1297,12 +1341,20 @@ const make = Effect.gen(function* () {
     const { from, to } = input;
     if (input.kind === "answer") yield* answerCall(to.id, from.name);
     const sender = "id" in from ? { fromBotId: from.id } : { fromRemoteBot: from };
-    // Another machine's request also respects the daily cap: nobody here asked for that run.
-    const refusal = to.paused
-      ? "The bot is paused."
-      : input.remoteRequest === undefined
-        ? null
-        : yield* unattendedRunRefusal(store, serverSettings, to);
+    const pair = [peerKey(from), peerKey(to)].toSorted().join(" ");
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const pairRecent = (pairRequests.get(pair) ?? []).filter(
+      (at) => nowMs - at < BOT_PAIR_WINDOW_MS,
+    );
+    // Every delivery starts a paid run nobody here asked for, so each respects the daily cap.
+    const refusal =
+      (input.kind === "request"
+        ? botRequestRefusal({
+            depth: input.depth,
+            repliesToAnswer: input.repliesToAnswer === true,
+            pairRequests: pairRecent.length,
+          })
+        : null) ?? (yield* unattendedRunRefusal(store, serverSettings, to));
     if (refusal !== null) {
       yield* store.startActivity({
         botId: to.id,
@@ -1347,6 +1399,12 @@ const make = Effect.gen(function* () {
       ),
       Effect.provideContext(intakeContext),
     );
+    if (input.kind === "request") pairRequests.set(pair, [...pairRecent, nowMs]);
+    messageRuns.set(sent.run.id, {
+      kind: input.kind,
+      peer: "id" in from ? from.id : from,
+      depth: input.depth,
+    });
     const activityId = yield* store.startActivity({
       botId: to.id,
       trigger: "bot_message",
@@ -1358,7 +1416,7 @@ const make = Effect.gen(function* () {
     const asker = "id" in from ? from.id : input.remoteRequest;
     const tracker =
       input.kind === "request" && asker !== undefined
-        ? yield* openAnswer(to, asker, sent.run.id, activityId, input.spoken === true)
+        ? yield* openAnswer(to, asker, sent.run.id, activityId, input.spoken === true, input.depth)
         : undefined;
     if (tracker !== undefined && "id" in from && STARTED_RUN_STATUSES.has(sent.run.status))
       yield* callAnswering(from.id, to.name);
@@ -1377,7 +1435,10 @@ const make = Effect.gen(function* () {
             },
           }),
       ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, false) }),
-    }).pipe(Effect.forkIn(serviceScope));
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => messageRuns.delete(sent.run.id))),
+      Effect.forkIn(serviceScope),
+    );
   });
 
   /** A file the bot asked to send, checked to stay in what the bot may read, links resolved. */
@@ -1489,16 +1550,52 @@ const make = Effect.gen(function* () {
   // memory like the trackers: after a restart here the asking machine hears the request is gone.
   const remoteRequests = new Map<string, RemoteRequest>();
 
+  // Runs another bot's request or answer started, until they end, for the limits on the
+  // requests they send. In memory: a run that outlives a restart sends as if nobody asked.
+  const messageRuns = new Map<
+    RunId,
+    {
+      readonly kind: "request" | "answer";
+      readonly peer: BotId | RemoteBot;
+      readonly depth: number;
+    }
+  >();
+
+  // When each pair of bots (`peerKey`s, sorted) sent each other requests in the last window.
+  const pairRequests = new Map<string, ReadonlyArray<number>>();
+
+  /** What started `bot`'s running turn, if another bot's message or its request's work did. */
+  const messageOrigin = Effect.fnUntraced(function* (bot: Bot) {
+    const shell = yield* threads
+      .getThreadShell(bot.threadId)
+      .pipe(Effect.orElseSucceed(() => null));
+    const runId = shell?.activeRunId;
+    if (runId == null) return undefined;
+    const started = messageRuns.get(runId);
+    if (started !== undefined) return started;
+    for (const tracker of answerTrackers.values()) {
+      if (tracker.receiver.id !== bot.id || tracker.done || !tracker.runIds.has(runId)) continue;
+      return {
+        kind: "request" as const,
+        peer: typeof tracker.asker === "string" ? tracker.asker : tracker.asker.from,
+        depth: tracker.depth,
+      };
+    }
+    return undefined;
+  });
+
   const openAnswer = Effect.fnUntraced(function* (
     receiver: Bot,
     asker: BotId | RemoteRequest,
     runId: RunId,
     activityId: string,
     spoken: boolean,
+    depth: number,
   ) {
     const tracker: AnswerTracker = {
       receiver,
       asker,
+      depth,
       spoken,
       firstRunId: runId,
       startedAtMs: DateTime.toEpochMillis(yield* DateTime.now),
@@ -1568,6 +1665,7 @@ const make = Effect.gen(function* () {
         kind: "answer",
         from: tracker.receiver,
         to: asker,
+        depth: tracker.depth - 1,
         text: `${text}${staged.note}`,
         attachments: staged.attachments,
         spoken: tracker.spoken,
@@ -1730,10 +1828,13 @@ const make = Effect.gen(function* () {
     const attachments = yield* stageFiles(input.from, input.files ?? []);
     const call = { name: target.name, pet: target.pet };
     yield* updateCall(input.from.id, { ...call, phase: "calling" });
+    const origin = yield* messageOrigin(input.from);
     yield* deliverToBot({
       kind: "request",
       from: input.from,
       to: target,
+      depth: (origin?.depth ?? 0) + 1,
+      repliesToAnswer: origin?.kind === "answer" && origin.peer === target.id,
       text,
       attachments,
       spoken: yield* askedAloud(input.from),
@@ -1747,6 +1848,33 @@ const make = Effect.gen(function* () {
       ),
     );
     return { bot: target };
+  });
+
+  const remoteRequestDepth: BotService["Service"]["remoteRequestDepth"] = Effect.fn(
+    "BotService.remoteRequestDepth",
+  )(function* (input) {
+    const origin = yield* messageOrigin(input.from);
+    const depth = (origin?.depth ?? 0) + 1;
+    const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+    const peer = origin?.kind === "answer" ? origin.peer : undefined;
+    const refusal = botRequestRefusal({
+      depth,
+      // The asked bot's `machine` may be left out, so a bot of that name on any machine matches.
+      repliesToAnswer:
+        typeof peer === "object" &&
+        same(peer.name, input.to) &&
+        (input.machine === undefined || same(peer.machine, input.machine)),
+      // The receiving machine counts the pair's requests.
+      pairRequests: 0,
+    });
+    if (refusal === null) return depth;
+    yield* store.startActivity({
+      botId: input.from.id,
+      trigger: "bot_message",
+      runId: null,
+      skipped: `Did not message ${input.to}: ${refusal}`,
+    });
+    return yield* botError(`${input.to} did not get the message: ${refusal}`, input.from.id);
   });
 
   const resolveFiles: BotService["Service"]["resolveFiles"] = Effect.fn("BotService.resolveFiles")(
@@ -1783,6 +1911,7 @@ const make = Effect.gen(function* () {
       from: input.from,
       remoteRequest: request,
       to: target,
+      depth: input.depth ?? 1,
       text,
       attachments: input.attachments,
     });
@@ -1809,10 +1938,12 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const asker = yield* store.get(input.to);
     if (asker === null) return;
+    // A linked machine's answer resumes a run whose depth this machine did not keep.
     yield* deliverToBot({
       kind: "answer",
       from: input.from,
       to: asker,
+      depth: 0,
       text: input.text,
       attachments: input.attachments,
     });
@@ -2227,6 +2358,7 @@ const make = Effect.gen(function* () {
   const index = yield* Ref.make({
     botThreads: new Map<ThreadId, BotId>(),
     watches: new Map<ThreadId, ReadonlyArray<BotWatch>>(),
+    ended: new Map<ThreadId, ReadonlyArray<EndedWatch>>(),
     watchAll: [] as ReadonlyArray<BotId>,
     botProjects: new Set<ProjectId>(),
   });
@@ -2240,9 +2372,14 @@ const make = Effect.gen(function* () {
     for (const watch of watches.filter((candidate) => candidate.remote === null)) {
       byThread.set(watch.threadId, [...(byThread.get(watch.threadId) ?? []), watch]);
     }
+    const ended = new Map<ThreadId, Array<EndedWatch>>();
+    for (const watch of yield* store.listEndedWatches()) {
+      ended.set(watch.threadId, [...(ended.get(watch.threadId) ?? []), watch]);
+    }
     yield* Ref.set(index, {
       botThreads: new Map(bots.map((bot) => [bot.threadId, bot.botId])),
       watches: byThread,
+      ended,
       watchAll: bots.filter((bot) => bot.watchAll !== "off" && !bot.paused).map((bot) => bot.botId),
       botProjects: new Set(bots.map((bot) => bot.projectId)),
     });
@@ -2427,13 +2564,36 @@ const make = Effect.gen(function* () {
     return wakes.map((wake) => (wake.kind === "needs-input" ? { ...wake, excerpt } : wake));
   });
 
+  /** Ends a watch without waking the bot, and logs why so the user can turn it back on. */
+  const endWatchQuietly = Effect.fn("BotService.endWatchQuietly")(function* (
+    watch: BotWatch,
+    reason: BotWatchEndReason,
+    described: string,
+  ) {
+    if (!(yield* store.endWatch(watch.botId, watch.threadId, reason))) return;
+    yield* store.logAction(watch.botId, watchEndText(reason, described), null, watch.threadId);
+  });
+
   const checkWatchedThread = (threadId: ThreadId, signal?: WatchSignal) =>
     watchLock.withPermits(1)(
       Effect.gen(function* () {
-        const watches = (yield* Ref.get(index)).watches.get(threadId) ?? [];
-        if (watches.length === 0) return;
+        const all = (yield* Ref.get(index)).watches.get(threadId) ?? [];
+        if (all.length === 0) return;
         const shell = yield* threads.getThreadShell(threadId);
-        if (shell === null) return;
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const watches: Array<BotWatch> = [];
+        for (const watch of all) {
+          const reason = watchEndReason(shell, watch.touchedAtMs, nowMs);
+          if (reason === null) watches.push(watch);
+          else
+            yield* endWatchQuietly(
+              watch,
+              reason,
+              shell === null ? `"${watch.title}"` : yield* describeForLog(shell),
+            );
+        }
+        if (watches.length < all.length) yield* reloadIndex;
+        if (shell === null || watches.length === 0) return;
         const candidates = sessionCandidates(shell, signal);
         const keys = candidates.map((wake) => wake.key);
         let woke = false;
@@ -2473,6 +2633,19 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  /** Brings back the watches of a thread that `change` undoes the quiet end of. */
+  const reviveWatches = Effect.fn("BotService.reviveWatches")(function* (
+    threadId: ThreadId,
+    change: "unarchived" | "unsettled" | "new-work",
+  ) {
+    const ended = (yield* Ref.get(index)).ended.get(threadId) ?? [];
+    const revived = ended.filter((watch) => watchRevives(watch.reason, change, watch.startedByBot));
+    if (revived.length === 0) return false;
+    for (const watch of revived) yield* store.reviveWatch(watch.botId, threadId);
+    yield* reloadIndex;
+    return true;
+  });
+
   // Transitions waiting to wake each bot that watches every session, and the keys of the ones
   // each was told of per session. Neither outlives the server: a restart catches up on watched
   // sessions only.
@@ -2480,6 +2653,8 @@ const make = Effect.gen(function* () {
   const watchAllSeen = new Map<BotId, Map<ThreadId, ReadonlyArray<string>>>();
   // Patterns noticed across sessions, waiting to join each such bot's next wake.
   const watchAllNotices = new Map<BotId, ReadonlyArray<string>>();
+  // Sessions that finished needing nothing, waiting to be mentioned at each such bot's next wake.
+  const watchAllFinished = new Map<BotId, ReadonlyArray<WatchAllEntry>>();
 
   const flushWatchAll = Effect.fn("BotService.flushWatchAll")(function* (botId: BotId) {
     const batch = watchAllBatches.get(botId) ?? [];
@@ -2501,12 +2676,20 @@ const make = Effect.gen(function* () {
             title: waiting.session.title,
             limitReached: false,
           });
+    const changed = new Set(batch.map((entry) => entry.session.threadId));
+    const finished =
+      batch.length === 0
+        ? []
+        : (watchAllFinished.get(botId) ?? []).filter(
+            (entry) => !changed.has(entry.session.threadId),
+          );
+    if (batch.length > 0) watchAllFinished.delete(botId);
     const text =
       batch.length === 0
         ? workNoticesText(notices, "alone")
         : notices.length === 0
-          ? watchAllWakeText(batch)
-          : `${watchAllWakeText(batch)}\n\n${workNoticesText(notices, "after-changes")}`;
+          ? watchAllWakeText(batch, finished)
+          : `${watchAllWakeText(batch, finished)}\n\n${workNoticesText(notices, "after-changes")}`;
     yield* sendWake(bot, text, {
       ...(notice === undefined ? {} : { notice }),
       ...(batch.length === 0 ? { label: "Noticed a pattern across sessions." } : {}),
@@ -2514,7 +2697,10 @@ const make = Effect.gen(function* () {
     });
   });
 
-  /** Queues a session's end or request for every bot watching all sessions here, batched. */
+  /**
+   * Queues a session's failure or request for every bot watching all sessions here, batched. A
+   * plain finish waits for that bot's next wake, and the morning brief.
+   */
   const noteForWatchAll = Effect.fn("BotService.noteForWatchAll")(function* (
     threadId: ThreadId,
     run: OrchestrationV2Run | undefined,
@@ -2547,13 +2733,23 @@ const make = Effect.gen(function* () {
       const seen = seenByThread.get(threadId) ?? [];
       const fresh = freshWakes(candidates, seen);
       seenByThread.set(threadId, rememberWakeKeys(seen, keys));
-      if (fresh.length === 0) continue;
+      const session = { threadId, title: shell.title };
+      const finished = fresh.filter((wake) => wake.kind === "finished");
+      if (finished.length > 0)
+        watchAllFinished.set(
+          botId,
+          addToWatchAllBatch(watchAllFinished.get(botId) ?? [], { session, wakes: finished }).slice(
+            -WATCH_ALL_FINISHED_KEPT,
+          ),
+        );
+      const urgent = fresh.filter(wakesWatchAll);
+      if (urgent.length === 0) continue;
       const pending = watchAllBatches.get(botId);
       watchAllBatches.set(
         botId,
         addToWatchAllBatch(pending ?? [], {
-          session: { threadId, title: shell.title },
-          wakes: yield* withRequestText(shell, fresh),
+          session,
+          wakes: yield* withRequestText(shell, urgent),
         }),
       );
       // The first transition opens the window; the rest join it.
@@ -2692,14 +2888,36 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const remoteSessionRead: BotService["Service"]["remoteSessionRead"] = (input) =>
-    remoteSessionWake({
+  const remoteSessionRead: BotService["Service"]["remoteSessionRead"] = Effect.fn(
+    "BotService.remoteSessionRead",
+  )(function* (input) {
+    const { thread } = input.read;
+    yield* watchLock.withPermits(1)(
+      Effect.gen(function* () {
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const watches = (yield* store.listWatches()).filter(
+          (watch) =>
+            watch.threadId === thread.threadId &&
+            watch.remote?.environmentId === input.environmentId,
+        );
+        for (const watch of watches) {
+          if (remoteWatchEndReason(thread, watch.touchedAtMs, nowMs) === null) continue;
+          yield* endWatchQuietly(watch, "idle", `"${thread.title}" on ${input.machine}`);
+        }
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not end an idle watch on a linked machine", { cause }),
+        ),
+      ),
+    );
+    yield* remoteSessionWake({
       environmentId: input.environmentId,
       machine: input.machine,
-      threadId: input.read.thread.threadId,
-      title: input.read.thread.title,
+      threadId: thread.threadId,
+      title: thread.title,
       wakes: remoteSessionWakes(input.read),
     });
+  });
 
   const remoteBotSent: BotService["Service"]["remoteBotSent"] = (input) =>
     watchLock.withPermits(1)(
@@ -2738,37 +2956,16 @@ const make = Effect.gen(function* () {
         const watches = (yield* store.listWatches()).filter(
           (watch) => watch.remote?.environmentId === input.environmentId,
         );
-        const at = DateTime.formatIso(yield* DateTime.now);
+        // Logged, not woken for: the watch picks up again on its own once the machine answers.
         const told = new Set<BotId>();
         for (const watch of watches) {
-          const others = watches.filter((other) => other.botId === watch.botId).length - 1;
-          const wake = lostContactWake(
-            input.environmentId,
-            others > 0
-              ? `${input.reason}; ${others} more of your sessions are there`
-              : input.reason,
-            at,
-          );
-          yield* store.setWakeKeys(
-            watch.botId,
-            watch.threadId,
-            rememberWakeKeys(watch.recentWakeKeys, [wake.key]),
-          );
-          // One wake per bot, however many of its sessions are there.
           if (told.has(watch.botId)) continue;
           told.add(watch.botId);
-          const title =
-            (yield* store.get(watch.botId))?.sessions?.find((s) => s.threadId === watch.threadId)
-              ?.title ?? "a session";
-          yield* wakeForSession(
-            watch,
-            {
-              threadId: watch.threadId,
-              title,
-              machine: input.machine,
-              environmentId: input.environmentId,
-            },
-            [wake],
+          yield* store.logAction(
+            watch.botId,
+            `Cannot follow sessions on ${input.machine} for now (${input.reason}). Watching picks up again once it is back.`,
+            null,
+            watch.threadId,
           );
         }
       }).pipe(
@@ -2847,6 +3044,7 @@ const make = Effect.gen(function* () {
           message.threadId,
           rememberWakeKeys(watch.recentWakeKeys, [botSentKey(message.id)]),
         );
+        yield* store.touchWatch(botId, message.threadId);
         yield* reloadIndex;
       }),
     );
@@ -2869,14 +3067,29 @@ const make = Effect.gen(function* () {
       .pipe(Effect.ignore);
   });
 
+  const noteSessionRead: BotService["Service"]["noteSessionRead"] = Effect.fn(
+    "BotService.noteSessionRead",
+  )(
+    function* (input) {
+      const botId = (yield* Ref.get(index)).botThreads.get(input.botThreadId);
+      if (botId !== undefined) yield* store.touchWatch(botId, input.threadId);
+    },
+    Effect.ignore({ log: true }),
+  );
+
+  const session: BotService["Service"]["session"] = (botId, threadId) =>
+    store.getSession(botId, threadId);
+
   const saveThreadFiles: BotService["Service"]["saveThreadFiles"] = Effect.fn(
     "BotService.saveThreadFiles",
   )(function* (input) {
-    if (!(input.bot.sessions ?? []).some((session) => session.threadId === input.threadId))
+    const listed = yield* store.getSession(input.bot.id, input.threadId);
+    if (listed === null || listed.environmentId !== undefined)
       return yield* botError(
         "Only a session you started or watch here can be read. Use `bot_watch_thread` first.",
         input.bot.id,
       );
+    yield* store.touchWatch(input.bot.id, input.threadId);
     const records = yield* threads
       .getThreadRecords(input.threadId, ["messages"])
       .pipe(
@@ -2931,13 +3144,14 @@ const make = Effect.gen(function* () {
       !input.watching
         ? null
         : wakes.filter((wake) => !checkNow || !isActionableWake(wake)).map((wake) => wake.key);
-    const listed = input.bot.sessions?.find((session) => session.threadId === input.threadId);
+    const listed = yield* store.getSession(input.bot.id, input.threadId);
     // A session on a linked machine stops being watched here, reachable or not.
-    if (!input.watching && listed?.environmentId !== undefined) {
+    if (!input.watching && listed !== null && listed.environmentId !== undefined) {
       const {
         goal: _goal,
         followUpsToday: _followUps,
         startedByBot: _started,
+        watchEnded: _ended,
         ...session
       } = {
         ...listed,
@@ -2995,9 +3209,9 @@ const make = Effect.gen(function* () {
 
   const watchThread: BotService["Service"]["watchThread"] = Effect.fn("BotService.watchThread")(
     function* (input) {
+      const goal = (yield* store.getSession(input.bot.id, input.threadId))?.goal ?? null;
       const session = yield* applyWatch(input);
       // The bot lets go of a watch with a goal once it sees the goal met, as its wake text asks.
-      const goal = input.bot.sessions?.find((s) => s.threadId === input.threadId)?.goal ?? null;
       if (!input.watching && goal !== null) {
         const runId = (yield* threads
           .getThreadShell(input.bot.threadId)
@@ -3027,8 +3241,8 @@ const make = Effect.gen(function* () {
   const stopWatching: BotService["Service"]["stopWatching"] = Effect.fn("BotService.stopWatching")(
     function* (input) {
       const bot = yield* requireBot(input.botId);
-      const session = bot.sessions?.find((candidate) => candidate.threadId === input.threadId);
-      if (session === undefined) return yield* botError("That session is not listed.", bot.id);
+      const session = yield* store.getSession(bot.id, input.threadId);
+      if (session === null) return yield* botError("That session is not listed.", bot.id);
       yield* store.setWatching(bot.id, { ...session, watching: false }, null);
       yield* reloadIndex;
       const updated = yield* requireBot(bot.id);
@@ -3268,7 +3482,7 @@ const make = Effect.gen(function* () {
     ),
     Effect.catch((cause) => Effect.logWarning("Could not read linked watchers", { cause })),
   );
-  const linkedWakesPubSub = yield* PubSub.unbounded<LinkedWake>();
+  const linkedWakesPubSub = yield* PubSub.unbounded<EnvironmentId>();
 
   const watchForLinkedBot: BotService["Service"]["watchForLinkedBot"] = Effect.fn(
     "BotService.watchForLinkedBot",
@@ -3299,25 +3513,32 @@ const make = Effect.gen(function* () {
         if (watchers.length === 0) return;
         const shell = yield* threads.getThreadShell(threadId);
         if (shell === null) return;
-        const candidates = sessionCandidates(shell, signal);
+        const aside = setAsideWake(shell);
+        const candidates = [
+          ...(aside === null ? [] : [aside]),
+          ...sessionCandidates(shell, signal),
+        ];
         const keys = candidates.map((wake) => wake.key);
         for (const watcher of watchers) {
           const fresh = freshWakes(candidates, watcher.recentWakeKeys);
           if (fresh.length === 0) continue;
-          yield* store.setThreadWatcherWakeKeys(
-            watcher.id,
-            rememberWakeKeys(watcher.recentWakeKeys, keys),
-          );
-          yield* PubSub.publish(linkedWakesPubSub, {
-            environmentId: watcher.environmentId,
-            botName: watcher.bot.name,
-            text: linkedWatchWakeText({
-              session: { threadId, title: shell.title },
-              wakes: yield* withRequestText(shell, fresh),
-              goal: watcher.goal,
-            }),
+          yield* store.queueLinkedWake({
+            watcher,
+            wakeKeys: rememberWakeKeys(watcher.recentWakeKeys, keys),
+            endsWatch: fresh.some(endsLinkedWatch),
+            wake: {
+              _tag: "wake",
+              botName: watcher.bot.name,
+              threadId,
+              title: shell.title,
+              text: linkedWatchWakeText({
+                session: { threadId, title: shell.title },
+                wakes: yield* withRequestText(shell, fresh),
+                goal: watcher.goal,
+              }),
+            },
           });
-          if (fresh.some(endsLinkedWatch)) yield* store.removeThreadWatcher(threadId, watcher.id);
+          yield* PubSub.publish(linkedWakesPubSub, watcher.environmentId);
         }
         yield* reloadLinkedWatched;
       }).pipe(
@@ -3332,11 +3553,13 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const bot = yield* find(input.to);
     if (bot === null) return yield* botError(`No bot on this machine is named ${input.to}.`);
+    const { id } = input;
+    if (id !== undefined && !(yield* store.claimLinkedWake(id))) return;
     const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
     if (refusal !== null) return yield* skipWake(bot, refusal).pipe(Effect.asVoid);
     yield* sendWake(bot, `On ${input.machine}: ${input.text}`, {
       source: updateSource("session", `${input.machine}`),
-    });
+    }).pipe(Effect.tapError(() => (id === undefined ? Effect.void : store.releaseLinkedWake(id))));
   });
 
   const receiveRemoteTag: BotService["Service"]["receiveRemoteTag"] = Effect.fn(
@@ -3509,8 +3732,10 @@ const make = Effect.gen(function* () {
             return;
           }
         }
-        if (isUserWritten(event.payload) && current.watches.has(event.threadId)) {
-          yield* checkWatchedThread(event.threadId, { userMessage: event.payload });
+        if (isUserWritten(event.payload)) {
+          yield* reviveWatches(event.threadId, "new-work");
+          if ((yield* Ref.get(index)).watches.has(event.threadId))
+            yield* checkWatchedThread(event.threadId, { userMessage: event.payload });
         }
         if (isUserWritten(event.payload) && (yield* Ref.get(linkedWatched)).has(event.threadId)) {
           yield* checkLinkedWatchers(event.threadId, { userMessage: event.payload });
@@ -3546,6 +3771,8 @@ const make = Effect.gen(function* () {
           STARTED_RUN_STATUSES.has(event.payload.status)
         )
           yield* callAnswering(asked.asker, asked.receiver.name);
+        if (STARTED_RUN_STATUSES.has(event.payload.status))
+          yield* reviveWatches(event.threadId, "new-work");
         if (current.watches.has(event.threadId))
           yield* checkWatchedThread(event.threadId, { run: event.payload });
         if ((yield* Ref.get(linkedWatched)).has(event.threadId))
@@ -3562,12 +3789,22 @@ const make = Effect.gen(function* () {
         (event.type === "turn-item.updated" &&
           event.payload.type === "secret_request" &&
           event.payload.secretStatus === "pending");
+      // Archiving, settling or deleting ends the watch there quietly; undoing it brings it back.
+      if (
+        (event.type === "thread.unarchived" || event.type === "thread.unsettled") &&
+        (yield* reviveWatches(
+          event.threadId,
+          event.type === "thread.unarchived" ? "unarchived" : "unsettled",
+        ))
+      ) {
+        yield* checkWatchedThread(event.threadId);
+      }
       if (
         (event.type === "runtime-request.updated" ||
           (event.type === "turn-item.updated" && event.payload.type === "secret_request") ||
           event.type === "thread.archived" ||
           event.type === "thread.settled" ||
-          event.type === "thread.snoozed") &&
+          event.type === "thread.deleted") &&
         current.watches.has(event.threadId)
       ) {
         yield* checkWatchedThread(event.threadId);
@@ -3592,12 +3829,25 @@ const make = Effect.gen(function* () {
     Effect.delay(NOTICE_SWEEP),
     Effect.forkIn(serviceScope),
   );
+  // Ends watches of threads that went idle; any transition missed meanwhile wakes as it would.
+  yield* Effect.gen(function* () {
+    yield* Effect.forEach(
+      [...(yield* Ref.get(index)).watches.keys()],
+      (threadId) => checkWatchedThread(threadId),
+      { discard: true },
+    );
+  }).pipe(
+    Effect.repeat(Schedule.spaced(WATCH_SWEEP)),
+    Effect.delay(WATCH_SWEEP),
+    Effect.forkIn(serviceScope),
+  );
   // Transitions while the server was down wake the bot now; the stored key keeps them single.
-  yield* Effect.forEach(
-    [...(yield* Ref.get(index)).watches.keys()],
-    (threadId) => checkWatchedThread(threadId),
-    { discard: true },
-  ).pipe(Effect.forkIn(serviceScope));
+  // Watches kept here for linked machines' bots catch up the same way.
+  yield* Effect.gen(function* () {
+    for (const threadId of (yield* Ref.get(index)).watches.keys())
+      yield* checkWatchedThread(threadId);
+    for (const threadId of yield* Ref.get(linkedWatched)) yield* checkLinkedWatchers(threadId);
+  }).pipe(Effect.forkIn(serviceScope));
   const listMemory: BotService["Service"]["listMemory"] = Effect.fn("BotService.listMemory")(
     function* (input) {
       return { notes: yield* store.listMemory(input.botId) };
@@ -3634,8 +3884,8 @@ const make = Effect.gen(function* () {
       const tracker =
         entry.answerToBotId === null
           ? undefined
-          : // After a restart the ask is no longer known to be spoken.
-            yield* openAnswer(bot, entry.answerToBotId, runId, entry.id, false);
+          : // After a restart the ask is no longer known to be spoken, nor how deep it went.
+            yield* openAnswer(bot, entry.answerToBotId, runId, entry.id, false, 1);
       yield* watchUnattendedRun({
         store,
         threads,
@@ -3660,7 +3910,8 @@ const make = Effect.gen(function* () {
   const nightEvents = Effect.fn("BotService.nightEvents")(function* (sinceMs: number) {
     const events: Array<NightEvent> = [];
     const seen = new Set<ThreadId>();
-    for (const bot of yield* store.list()) {
+    const bots = yield* store.list();
+    for (const bot of bots) {
       const night = (yield* store.listRunsSince(
         bot.id,
         DateTime.formatIso(DateTime.makeUnsafe(sinceMs)),
@@ -3698,12 +3949,34 @@ const make = Effect.gen(function* () {
         events.push({ kind: "session", bot: bot.name, title: shell.title, state });
       }
     }
+    // A bot watching every session is not woken for one that just finished; the brief lists it.
+    if (bots.some((bot) => bot.watchAll !== "off" && !bot.paused)) {
+      const current = yield* Ref.get(index);
+      const snapshot = yield* threads
+        .getShellSnapshot({ location: "active" })
+        .pipe(Effect.orElseSucceed(() => ({ threads: [] })));
+      for (const shell of snapshot.threads) {
+        if (
+          seen.has(shell.id) ||
+          current.watches.has(shell.id) ||
+          !isNoticedSession(shell, current) ||
+          shell.status !== "completed" ||
+          shell.activeRunId !== null ||
+          shell.latestRunCompletedAt == null ||
+          DateTime.toEpochMillis(shell.latestRunCompletedAt) < sinceMs
+        )
+          continue;
+        events.push({ kind: "finished", title: shell.title });
+      }
+    }
     const rank = (event: NightEvent) =>
       event.kind === "session"
         ? ["needs-you", "failed", "finished", "working"].indexOf(event.state)
         : event.kind === "runs"
           ? 5
-          : 4;
+          : event.kind === "finished"
+            ? 3
+            : 4;
     return events.toSorted((left, right) => rank(left) - rank(right));
   });
 
@@ -3767,6 +4040,7 @@ const make = Effect.gen(function* () {
     listArtifacts,
     listActivity,
     sendBotMessage,
+    remoteRequestDepth,
     resolveFiles,
     receiveRemoteMessage,
     remoteAnswer,
@@ -3785,6 +4059,8 @@ const make = Effect.gen(function* () {
     remoteSessionStep,
     remoteContactLost,
     logSessionStop,
+    noteSessionRead,
+    session,
     saveThreadFiles,
     startMaker,
     stayQuiet,
@@ -3808,7 +4084,7 @@ const make = Effect.gen(function* () {
     subscribeThreadNotes,
     watchForLinkedBot,
     stopThreadWatcher,
-    linkedWakes: Stream.fromPubSub(linkedWakesPubSub),
+    linkedWakes: PubSub.subscribe(linkedWakesPubSub),
     receiveLinkedWake,
     receiveRemoteTag,
     ...requests,
