@@ -1,14 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type FileDiffFoldChoices,
+  isFileDiffCollapsed,
+  withFileDiffFold,
+} from "@t3tools/client-runtime/pull-request-diff-fold";
+import {
   pullRequestReviewKey,
   reviewDraftReplacement,
 } from "@t3tools/client-runtime/pull-request-review-drafts";
-import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
 import { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-i18n";
+import { msg, plural, part } from "gt-i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
-import { View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import {
@@ -21,26 +25,24 @@ import type { DetailRoutes } from "../../routes.ts";
 import { pullRequests } from "../../state/forge.ts";
 import { usePullRequestReviewDraft } from "../../state/pullRequestReviewDrafts.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { type MenuItem, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { alert, chooseOption } from "../../ui/uikit.ts";
-import { ListMessage } from "../forge/ForgeUI.tsx";
+import { alert, chooseOption, copyText } from "../../ui/uikit.ts";
+import { ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import { ChangedFilesInspectorPane } from "../review/ChangedFilesInspectorPane.tsx";
 import { getCachedNativeReviewDiffData } from "../review/nativeReviewDiffAdapter.ts";
 import { type ReviewDiffHandle, ReviewDiffView } from "../review/ReviewDiffView.tsx";
 import {
+  fileFilterMenuItems,
   pullRequestTarget,
   usePullRequestDiff,
+  usePullRequestFileFilter,
   usePullRequestFilesViewed,
-  withoutTestFiles,
 } from "./pullRequestDiff.ts";
 import { guideFocusedRows } from "@t3tools/client-runtime/review-guide-tour";
 import { annotatePullRequestDiff, reviewPosition } from "./pullRequestDiffComments.ts";
 import { usePullRequestPermissions } from "./pullRequestPermissions.ts";
-
-/** Files opened or closed by hand; the rest follow their viewed mark (viewed files start closed). */
-type FoldChoices = ReadonlyMap<string, boolean>;
 
 /** apps/mobile's PullRequestFile route: the whole diff in the native surface, opened at `path`. */
 export function PullRequestDiffScreen() {
@@ -58,20 +60,28 @@ export function PullRequestDiffScreen() {
   const reviewDraft = usePullRequestReviewDraft(params);
   const diff = usePullRequestDiff(params);
   const viewed = usePullRequestFilesViewed(params, detail);
-  const [hideTests, setHideTests] = useState(false);
+  // The file picked or being read when a filter changed, so filters never hide it.
+  const [pickedPath, setPickedPath] = useState<string | null>(null);
+  const [visibleFileId, setVisibleFileId] = useState<string | null>(null);
+  const filter = usePullRequestFileFilter(diff.parsed, viewed, params.path || undefined, [
+    ...(params.path ? [params.path] : []),
+    ...reviewDraft.draft.comments.map((comment) => comment.path),
+    ...(pickedPath ? [pickedPath] : []),
+  ]);
   const defaultWordWrap = useAtomValue(preferencesAtom, (p) => p.codeWordBreak);
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
   const wordWrap = wordWrapOverride ?? defaultWordWrap;
   const setWordWrap = (update: (current: boolean) => boolean) =>
     setWordWrapOverride((current) => update(current ?? defaultWordWrap));
-  const [folds, setFolds] = useState<FoldChoices>(new Map());
+  const [folds, setFolds] = useState<FileDiffFoldChoices>(new Map());
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   // The head the shown diff was read at; line comments anchor to it, as in apps/mobile.
   const scopeKey = pullRequestReviewKey(params);
   const [diffHead, setDiffHead] = useState({ scopeKey, sha: detail?.headSha ?? null });
   if (diffHead.scopeKey !== scopeKey || (diffHead.sha === null && detail?.headSha))
     setDiffHead({ scopeKey, sha: detail?.headSha ?? null });
   const staleDiff = Boolean(diffHead.sha && detail?.headSha && diffHead.sha !== detail.headSha);
-  const parsed = withoutTestFiles(diff.parsed, hideTests);
+  const parsed = filter.parsed;
   const baseData = useMemo(() => getCachedNativeReviewDiffData({ parsedDiff: parsed }), [parsed]);
   const reviewThreads = activity?.reviewThreads;
   const data = useMemo(
@@ -99,7 +109,11 @@ export function PullRequestDiffScreen() {
     diff.refresh();
     appAtomRegistry.refresh(pullRequests.activity(pullRequest));
     setDiffHead({ scopeKey, sha: detail?.headSha ?? null });
+    setSelectedRowId(null);
+    setFolds(new Map());
   };
+  const selectedRow = data.rows.find((row) => row.id === selectedRowId);
+  const selectedFile = data.files.find((file) => file.id === selectedRow?.fileId);
   const commentOnLine = (rowId: string) => {
     const row = data.rows.find((entry) => entry.id === rowId);
     const file = data.files.find((entry) => entry.id === row?.fileId);
@@ -145,8 +159,7 @@ export function PullRequestDiffScreen() {
 
   const targetPath = params.path || null;
   const target = targetPath ? data.files.find((file) => file.path === targetPath) : undefined;
-  const needsTargetPage =
-    targetPath !== null && target === undefined && !(hideTests && isTestChangedFile(targetPath));
+  const needsTargetPage = targetPath !== null && target === undefined;
   const { loadMore } = diff;
   // The opened file may sit on a later page. With no file shown (every loaded file is a hidden
   // test), the empty state has no scroll to load more from.
@@ -156,7 +169,14 @@ export function PullRequestDiffScreen() {
   }, [loadMore, needsNextPage]);
   const viewedIds = data.files.filter((file) => viewed.isViewed(file.path)).map((file) => file.id);
   const collapsedIds = data.files
-    .filter((file) => folds.get(file.id) ?? (file.id !== target?.id && viewedIds.includes(file.id)))
+    .filter((file) =>
+      isFileDiffCollapsed(
+        file.id,
+        null,
+        folds,
+        file.id !== target?.id && viewedIds.includes(file.id),
+      ),
+    )
     .map((file) => file.id);
   const focusedRowIds = useMemo(
     () => guideFocusedRows(data.rows, target?.id, params.focus).map((row) => row.id),
@@ -164,6 +184,7 @@ export function PullRequestDiffScreen() {
   );
 
   const loadMoreNearEnd = (fileId: string | null) => {
+    setVisibleFileId(fileId);
     const index = data.files.findIndex((file) => file.id === fileId);
     if (index >= data.files.length - 3) diff.loadMore();
   };
@@ -173,7 +194,8 @@ export function PullRequestDiffScreen() {
   const viewedSet = useMemo(() => new Set(viewedIds), [viewedIds]);
   const scrollToChangedFile = (fileId: string) => {
     setSelectedFileId(fileId);
-    setFolds((current) => new Map(current).set(fileId, false));
+    setPickedPath(data.files.find((file) => file.id === fileId)?.path ?? null);
+    setFolds((current) => withFileDiffFold(current, fileId, false));
     handle.current?.scrollToFile(fileId);
   };
   const jumpToFile = () => {
@@ -200,7 +222,7 @@ export function PullRequestDiffScreen() {
       : {
           active: "changes",
           revealKey: scopeKey,
-          revision: `${scopeKey}:${hideTests}:${data.files.length}:${viewedIds.length}:${selectedFileId ?? target?.id ?? ""}`,
+          revision: `${scopeKey}:${filter.hideTestFiles}:${filter.hideViewedFiles}:${data.files.length}:${viewedIds.length}:${selectedFileId ?? target?.id ?? ""}`,
           panes: [
             {
               key: "changes",
@@ -217,6 +239,7 @@ export function PullRequestDiffScreen() {
           ],
         };
 
+  const settled = !diff.pending && diff.error === null && diff.nextCursor === null;
   const empty =
     data.rows.length === 0
       ? diff.error
@@ -225,21 +248,100 @@ export function PullRequestDiffScreen() {
             title: m(msg("Couldn't load changes")),
             detail: diff.error,
           }
-        : diff.pending
-          ? { icon: "ellipsis", title: m(msg("Loading changes")), detail: "" }
-          : { icon: "doc", title: m(msg("No text changes")), detail: "" }
+        : settled && filter.hiddenViewedCount > 0
+          ? {
+              icon: "eye.slash",
+              title: m(msg("All files are hidden")),
+              detail: m(msg("Viewed files are hidden from this review.")),
+              show: { label: m(msg("Show viewed files")), onPress: filter.showViewedFiles },
+            }
+          : settled && filter.hiddenCount > 0
+            ? {
+                icon: "line.3.horizontal.decrease",
+                title: m(msg("Only test files changed")),
+                detail: m(msg("Test files are hidden from this review.")),
+                show: { label: m(msg("Show test files")), onPress: filter.showAll },
+              }
+            : diff.pending || !settled
+              ? { icon: "ellipsis", title: m(msg("Loading changes")), detail: "" }
+              : { icon: "doc", title: m(msg("No text changes")), detail: "" }
       : null;
+  const hiddenSummary = [
+    filter.hideTestFiles && filter.hiddenCount
+      ? m(
+          msg`${plural({ count: filter.hiddenCount }, { one: part`${{ count: filter.hiddenCount }} test hidden`, other: part`${{ count: filter.hiddenCount }} tests hidden` })}`,
+        )
+      : null,
+    filter.hiddenViewedCount
+      ? m(
+          msg`${plural({ count: filter.hiddenViewedCount }, { one: part`${{ count: filter.hiddenViewedCount }} viewed hidden`, other: part`${{ count: filter.hiddenViewedCount }} viewed hidden` })}`,
+        )
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const diffMenu: MenuItem[] = [
+    ...(permissions.verdicts.length
+      ? [
+          {
+            id: "submit-review",
+            title: m(msg("Submit review")),
+            icon: "text.bubble",
+            onPress: () =>
+              navigation.push("PullRequestReview", {
+                ...params,
+                mode: "review",
+                ...(diffHead.sha ? { reviewedHeadSha: diffHead.sha } : {}),
+              }),
+          },
+        ]
+      : []),
+    ...(permissions.canComment
+      ? [
+          {
+            id: "comment-on-pr",
+            title: m(msg("Add comment")),
+            icon: "plus.bubble",
+            onPress: () => navigation.push("PullRequestReview", { ...params, mode: "comment" }),
+          },
+        ]
+      : []),
+    ...(selectedRow && selectedFile && canCommentOnDiff
+      ? [
+          {
+            id: "comment",
+            title: replacingDraftId
+              ? m(msg("Move draft to this line"))
+              : m(msg("Add review comment")),
+            icon: "bubble.left",
+            onPress: () => commentOnLine(selectedRow.id),
+          },
+        ]
+      : []),
+    ...(selectedRow && selectedFile
+      ? [
+          {
+            id: "copy",
+            title: m(msg("Copy line")),
+            icon: "document.on.document",
+            onPress: () => copyText(selectedRow.content ?? ""),
+          },
+        ]
+      : []),
+  ];
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.codeBackground }}>
       {canUseInspector ? <SplitInspector config={inspectorConfig} /> : null}
       <NavigationBar
-        {...(staleDiff || replacingDraftId
+        {...(staleDiff || replacingDraftId || hiddenSummary
           ? {
               title: {
                 text: m(msg`#${{ number: params.number }} changes`),
                 subtitle: staleDiff
                   ? m(msg("Branch changed · Reload to comment"))
-                  : m(msg("Tap a line to move the draft")),
+                  : replacingDraftId
+                    ? m(msg("Tap a line to move the draft"))
+                    : hiddenSummary,
               },
             }
           : {})}
@@ -254,12 +356,7 @@ export function PullRequestDiffScreen() {
         }}
         filters={{
           items: [
-            {
-              id: "hide-tests",
-              title: m(msg("Hide test files")),
-              group: m(msg("Files")),
-              on: hideTests,
-            },
+            ...fileFilterMenuItems(filter, m),
             {
               id: "word-wrap",
               title: m(msg("Word wrap")),
@@ -268,26 +365,54 @@ export function PullRequestDiffScreen() {
             },
           ],
           onSelect: (id) => {
-            if (id === "hide-tests") setHideTests((hide) => !hide);
+            // Hiding or showing files replaces the rows; keep the file being read in place.
+            if (id === "hide-tests" || id === "hide-viewed") {
+              setSelectedRowId(null);
+              setPickedPath(
+                data.files.find((file) => file.id === visibleFileId)?.path ?? pickedPath,
+              );
+            }
+            if (id === "hide-tests") filter.toggle();
+            else if (id === "hide-viewed") filter.toggleViewedFiles();
             else setWordWrap((wrap) => !wrap);
           },
         }}
+        {...(diffMenu.length > 0
+          ? { menu: { title: m(msg("Diff options")), items: diffMenu } }
+          : {})}
       />
+      {viewed.error ? (
+        <Text
+          fontSize={12}
+          color={theme.danger}
+          numberOfLines={0}
+          layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 8, paddingBottom: 8 }}
+        >
+          {viewed.error}
+        </Text>
+      ) : null}
       {empty ? (
-        <ListMessage {...empty} />
+        <View>
+          <ListMessage icon={empty.icon} title={empty.title} detail={empty.detail} />
+          {"show" in empty && empty.show ? (
+            <TextButton label={empty.show.label} onPress={empty.show.onPress} />
+          ) : null}
+        </View>
       ) : (
         <ReviewDiffView
           data={data}
-          contentResetKey={`pr:${params.repository}:${params.number}:${hideTests}`}
+          contentResetKey={`pr:${params.repository}:${params.number}:${filter.hideTestFiles}:${filter.hideViewedFiles}`}
           collapsedFileIds={collapsedIds}
-          selectedRowIds={focusedRowIds}
+          selectedRowIds={selectedRowId ? [selectedRowId] : focusedRowIds}
           viewedFileIds={viewedIds}
-          initialFileId={target?.id ?? ""}
+          initialFileId={
+            data.files.find((file) => file.path === (pickedPath ?? targetPath))?.id ?? ""
+          }
           wordWrap={wordWrap}
           handle={handle}
           onVisibleFileChange={loadMoreNearEnd}
           onToggleFile={(fileId) =>
-            setFolds((current) => new Map(current).set(fileId, !collapsedIds.includes(fileId)))
+            setFolds((current) => withFileDiffFold(current, fileId, !collapsedIds.includes(fileId)))
           }
           {...(viewed.supported
             ? {
@@ -295,16 +420,16 @@ export function PullRequestDiffScreen() {
                   const file = data.files.find((entry) => entry.id === fileId);
                   if (file === undefined) return;
                   // Marking a file viewed closes it, as on the host.
-                  setFolds((current) => {
-                    const next = new Map(current);
-                    next.delete(fileId);
-                    return next;
-                  });
+                  setFolds((current) => withFileDiffFold(current, fileId, undefined));
                   void viewed.toggle(file.path);
                 },
               }
             : {})}
-          onPressLine={commentOnLine}
+          onPressLine={(rowId, gesture) => {
+            setSelectedRowId(rowId);
+            // A long press only selects the line, for the Diff options menu.
+            if (gesture === "tap") commentOnLine(rowId);
+          }}
           onToggleComment={openComment}
           onPullToRefresh={reload}
         />

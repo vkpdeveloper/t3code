@@ -1,9 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { PullRequestDetail } from "@t3tools/contracts";
+import type { PullRequestChangeBreakdown, PullRequestDetail } from "@t3tools/contracts";
 import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { msg, plural, part } from "gt-i18n";
 import { useCallback, useMemo, useState } from "react";
+
+import type { MessageResolver } from "../../i18n/messages.ts";
 
 import type { DetailRoutes } from "../../routes.ts";
 import { commandError, formatQueryError, pullRequests } from "../../state/forge.ts";
@@ -96,6 +99,7 @@ export function usePullRequestFilesViewed(params: PullRequestParams, pr: PullReq
   const server = supported ? AsyncResult.getOrElse(result, () => null) : null;
   const [presses, setPresses] = useState<Readonly<Record<string, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
+  const toggledHere = useCallback((path: string) => path in presses, [presses]);
   const isViewed = useCallback(
     (path: string) =>
       presses[path] ??
@@ -127,14 +131,14 @@ export function usePullRequestFilesViewed(params: PullRequestParams, pr: PullReq
     [allowed, isViewed, server, supported, target],
   );
   return useMemo(
-    () => ({ supported: supported && allowed, isViewed, toggle, error }),
-    [allowed, error, isViewed, supported, toggle],
+    () => ({ supported: supported && allowed, isViewed, toggledHere, toggle, error }),
+    [allowed, error, isViewed, supported, toggle, toggledHere],
   );
 }
 
-export function withoutTestFiles(parsed: ReviewParsedDiff, hide: boolean): ReviewParsedDiff {
-  if (!hide || parsed.kind !== "files") return parsed;
-  const files = parsed.files.filter((file) => !isTestChangedFile(file.path));
+function keepFiles(parsed: ReviewParsedDiff, keep: (path: string) => boolean): ReviewParsedDiff {
+  if (parsed.kind !== "files") return parsed;
+  const files = parsed.files.filter((file) => keep(file.path));
   if (files.length === parsed.files.length) return parsed;
   return {
     ...parsed,
@@ -143,4 +147,182 @@ export function withoutTestFiles(parsed: ReviewParsedDiff, hide: boolean): Revie
     additions: files.reduce((total, file) => total + file.additions, 0),
     deletions: files.reduce((total, file) => total + file.deletions, 0),
   };
+}
+
+/**
+ * apps/mobile keeps these two choices in its preferences; here they hold for the session, shared
+ * by the overview, the file list and the diff.
+ */
+const fileFilterAtom = Atom.make({ hideTestFiles: false, hideViewedFiles: false }).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("nitro:pull-request-file-filter"),
+);
+
+export function setPullRequestFileFilter(
+  changes: Partial<{ readonly hideTestFiles: boolean; readonly hideViewedFiles: boolean }>,
+) {
+  appAtomRegistry.set(fileFilterAtom, { ...appAtomRegistry.get(fileFilterAtom), ...changes });
+}
+
+const PATH_SEPARATOR = "\0";
+
+/**
+ * apps/mobile's usePullRequestFileFilter: hides test files and, where the host marks files
+ * viewed, viewed ones. `includePath` and `keptPaths` stay shown whatever the filters say.
+ */
+export function usePullRequestFileFilter(
+  parsed: ReviewParsedDiff,
+  viewed: ReturnType<typeof usePullRequestFilesViewed>,
+  includePath?: string,
+  keptPaths: ReadonlyArray<string> = [],
+) {
+  const choice = useAtomValue(fileFilterAtom);
+  const { hideTestFiles } = choice;
+  const hideViewedFiles = viewed.supported && choice.hideViewedFiles;
+  const withoutTests = useMemo(
+    () =>
+      hideTestFiles
+        ? keepFiles(parsed, (path) => path === includePath || !isTestChangedFile(path))
+        : parsed,
+    [parsed, hideTestFiles, includePath],
+  );
+  const viewedPaths =
+    withoutTests.kind === "files" && viewed.supported
+      ? withoutTests.files.map((file) => file.path).filter(viewed.isViewed)
+      : [];
+  // Files marked here stay until the screen closes, so marking one never pulls it out from under you.
+  const hiddenViewedPaths = hideViewedFiles
+    ? viewedPaths.filter(
+        (path) => path !== includePath && !keptPaths.includes(path) && !viewed.toggledHere(path),
+      )
+    : [];
+  // A string key keeps the same diff object while the hidden set holds, so native rows aren't rebuilt.
+  const hiddenViewedKey = hiddenViewedPaths.join(PATH_SEPARATOR);
+  const visible = useMemo(() => {
+    if (!hiddenViewedKey) return withoutTests;
+    const hidden = new Set(hiddenViewedKey.split(PATH_SEPARATOR));
+    return keepFiles(withoutTests, (path) => !hidden.has(path));
+  }, [withoutTests, hiddenViewedKey]);
+  const hiddenCount =
+    parsed.kind === "files" && withoutTests.kind === "files"
+      ? parsed.fileCount - withoutTests.fileCount
+      : 0;
+  const viewedCount = viewedPaths.length;
+  const hiddenViewedCount = hiddenViewedPaths.length;
+  const canHideViewedFiles = viewed.supported && (viewedCount > 0 || hideViewedFiles);
+  // Stable while nothing changes, so the native lists that read it aren't handed new rows.
+  return useMemo(
+    () => ({
+      parsed: visible,
+      hideTestFiles,
+      hideViewedFiles,
+      hiddenCount,
+      viewedCount,
+      hiddenViewedCount,
+      canHideViewedFiles,
+      toggle: () => setPullRequestFileFilter({ hideTestFiles: !hideTestFiles }),
+      showAll: () => setPullRequestFileFilter({ hideTestFiles: false }),
+      toggleViewedFiles: () => setPullRequestFileFilter({ hideViewedFiles: !hideViewedFiles }),
+      showViewedFiles: () => setPullRequestFileFilter({ hideViewedFiles: false }),
+    }),
+    [
+      visible,
+      hideTestFiles,
+      hideViewedFiles,
+      hiddenCount,
+      viewedCount,
+      hiddenViewedCount,
+      canHideViewedFiles,
+    ],
+  );
+}
+
+export type PullRequestFileFilter = ReturnType<typeof usePullRequestFileFilter>;
+
+/** apps/mobile's describeFiles: what the list shows, and what the filters hide. */
+export function describeChangedFiles(
+  parsed: Extract<ReviewParsedDiff, { readonly kind: "files" }>,
+  filter: PullRequestFileFilter,
+  viewedSupported: boolean,
+  resolve: MessageResolver,
+) {
+  const count = parsed.fileCount;
+  return [
+    filter.hiddenCount || filter.hiddenViewedCount
+      ? resolve(
+          msg`${plural({ count }, { one: part`${{ count }} visible file`, other: part`${{ count }} visible files` })}`,
+        )
+      : resolve(
+          msg`${plural({ count }, { one: part`${{ count }} changed file`, other: part`${{ count }} changed files` })}`,
+        ),
+    !viewedSupported
+      ? null
+      : filter.hideViewedFiles
+        ? resolve(
+            msg`${plural({ count: filter.hiddenViewedCount }, { one: part`${{ count: filter.hiddenViewedCount }} viewed file hidden`, other: part`${{ count: filter.hiddenViewedCount }} viewed files hidden` })}`,
+          )
+        : resolve(
+            msg`${plural({ count: filter.viewedCount }, { one: part`${{ count: filter.viewedCount }} viewed`, other: part`${{ count: filter.viewedCount }} viewed` })}`,
+          ),
+    filter.hideTestFiles
+      ? resolve(
+          msg`${plural({ count: filter.hiddenCount }, { one: part`${{ count: filter.hiddenCount }} test file hidden`, other: part`${{ count: filter.hiddenCount }} test files hidden` })}`,
+        )
+      : resolve(msg("Test files included")),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** apps/mobile's "Review files" menu choices, for a native filter menu. */
+export function fileFilterMenuItems(
+  filter: Pick<PullRequestFileFilter, "hideTestFiles" | "hideViewedFiles" | "canHideViewedFiles">,
+  resolve: MessageResolver,
+) {
+  const group = resolve(msg("Review files"));
+  return [
+    {
+      id: "hide-tests",
+      title: resolve(msg("Hide test files")),
+      systemImage: "line.3.horizontal.decrease",
+      group,
+      on: filter.hideTestFiles,
+    },
+    ...(filter.canHideViewedFiles
+      ? [
+          {
+            id: "hide-viewed",
+            title: resolve(msg("Hide viewed files")),
+            systemImage: "eye.slash",
+            group,
+            on: filter.hideViewedFiles,
+          },
+        ]
+      : []),
+  ];
+}
+
+const BREAKDOWN_LABELS = {
+  code: msg({ context: "kind of changed file" })`Code`,
+  tests: msg({ context: "kind of changed file" })`Tests`,
+  mocks: msg({ context: "kind of changed file" })`Mocks`,
+  generated: msg({ context: "kind of changed file" })`Generated`,
+  docs: msg({ context: "kind of changed file" })`Docs`,
+} satisfies Record<keyof NonNullable<PullRequestChangeBreakdown>, unknown>;
+
+/** apps/mobile's ChangeBreakdownLine: lines changed per kind of file, skipping untouched kinds. */
+export function changeBreakdownLine(
+  breakdown: NonNullable<PullRequestChangeBreakdown>,
+  resolve: MessageResolver,
+) {
+  return (Object.keys(BREAKDOWN_LABELS) as Array<keyof typeof BREAKDOWN_LABELS>)
+    .flatMap((kind) => {
+      const { additions, deletions } = breakdown[kind];
+      return additions === 0 && deletions === 0
+        ? []
+        : [
+            `${resolve(BREAKDOWN_LABELS[kind])} +${additions.toLocaleString()} −${deletions.toLocaleString()}`,
+          ];
+    })
+    .join(" · ");
 }

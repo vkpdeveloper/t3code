@@ -1018,8 +1018,16 @@
   "80b18b870e99f87f": "Ajoutez-les dans le gestionnaire de tickets pour les utiliser ici.",
   "d195950285932ca0": "Il existe plus de libellés que ceux listés ici.",
   "f68c98020a1dcb99": "Il existe plus de personnes que celles listées ici.",
+  "39e1686dc3a77742": "Note interne",
+  "bd9638c8c6126488": "Répondre au client",
+  "844f581f32518746": ["Réponse à ", ["name"]],
+  "dba9c00ab2c89e1a": "Auteur inconnu",
+  "c28af7f82321f337": "Laisser un commentaire",
+  "a560d74e5ffb3793": "Écrire une réponse",
+  "77a81425efc4d055": "Visibilité du commentaire",
   "a08dc15d5a75f0af": "Titre",
   "9c14882e16c9eef8": "Écrivez en Markdown…",
+  "50951bedd6826c3c": "Vous ne pouvez pas modifier ce commentaire.",
   "08e6731c7e71f01a": "Vous ne pouvez pas modifier ce ticket.",
   "f014b8c4f111a8d0": "Impossible de modifier les libellés",
   "ceb04aa7bec4922a": "La modification des libellés nécessite un accès de triage sur ce gestionnaire de tickets.",
@@ -1027,7 +1035,6 @@
   "6c153c606975ca7d": "La modification des assignés nécessite un accès de triage sur ce gestionnaire de tickets.",
   "49e9fd60a80f16b4": ["État du ticket, ", ["state"]],
   "10970e64555d9978": "État du ticket",
-  "dba9c00ab2c89e1a": "Auteur inconnu",
   "1f2a1a01291a134d": ["Fermé il y a ", ["time"]],
   "e6b4b5bdcd6e1fdd": ["Ouvert il y a ", ["time"]],
   "da726a0e478a93bd": "Modifier",
@@ -1044,9 +1051,16 @@
   "8000324897b0612e": "Fil archivé",
   "ade9e61c4ba82bd0": "Projet",
   "ba3fa151a0d1cbad": "Charger les commentaires plus anciens",
+  "1c7df2de2097f6a2": "Impossible de charger les commentaires.",
   "0973e04154d07e98": "Rien ne s’est encore passé ici.",
+  "9a726dafca1759f6": "Répondre",
+  "f5241e2cbb0a4c18": "Modifier",
+  "e143f589b96cf929": "Supprimer",
+  "142a2a550f7e1106": "modifié",
+  "c8d12cc7e0c3a6f9": "Actions du commentaire",
   "76a4114404a71d1e": "Quelqu’un",
   "8766d8fd086c8040": "Détails du ticket",
+  "e6e624bd1ca20a98": "Supprimer ce commentaire ?",
   "57ef2ee5f9ac77d8": "Les commentaires plus anciens n’ont pas pu être lus.",
   "b1be806dc7b23b2f": "Impossible de charger ce ticket",
   "aebdcc0ed8a1d53c": [
@@ -1065,7 +1079,6 @@
   "ca8e4f30a27fbf0a": "Partager…",
   "6be8c19493f7e7de": [["scope"], " · Hors ligne"],
   "643abdf3e75bfc11": "Actions sur le ticket",
-  "c28af7f82321f337": "Laisser un commentaire",
   "0b5fd614f5e2d41c": "Ouvert",
   "aafd11c2573b140b": "Fermé",
   "840e673a677949cd": "Tous les états",
@@ -1349,14 +1362,43 @@
   "f54278ce75bb9ab5": "Aller au fichier",
   "0ad6e26fba455611": "Fichiers modifiés",
   "61ae015856b50086": "Impossible de charger les modifications",
+  "6aa91844c16ae98a": "Tous les fichiers sont masqués",
+  "6f0b0faf488b3b8f": "Les fichiers consultés sont masqués dans cette revue.",
+  "a66e08aae1c0df14": "Afficher les fichiers consultés",
+  "3c85d83c78b8d9d5": "Seuls des fichiers de test ont changé",
+  "f23504b38c62f3f3": "Les fichiers de test sont masqués dans cette revue.",
+  "311f529785cd0043": "Afficher les fichiers de test",
   "7bd4bc60d5154717": "Chargement des modifications",
   "0a0fade1731c8f3d": "Aucune modification de texte",
+  "8fa4930dcd63cbe2": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " test masqué"],
+        "other": [["count"], " tests masqués"]
+      }
+    ]
+  ],
+  "8b2ce8900d073683": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " consulté masqué"],
+        "other": [["count"], " consultés masqués"]
+      }
+    ]
+  ],
+  "b3ba5706e76376b1": "Déplacer le brouillon sur cette ligne",
+  "eebba08e4433c901": "Ajouter un commentaire de revue",
+  "b64f938e8214f6f9": "Copier la ligne",
   "f72966d8126a0630": "Branche modifiée · Rechargez pour commenter",
   "eefdd9873a20f627": "Touchez une ligne pour déplacer le brouillon",
   "97a2c67c2d848980": "Recharger les modifications",
-  "f6cda4f7a8ff1ba6": "Masquer les fichiers de test",
   "ce4c1599719b5fd0": "Retour à la ligne",
   "e1587a62c8024948": "Voir",
+  "e92e5e418cebaf3e": "Options du diff",
   "598116943e3fc97f": "Vous ne pouvez pas répondre à cette discussion.",
   "7795769fe0c4eb88": "Réponse publiée.",
   "b8434f1fce7a0d70": "Rouvrir",
@@ -1370,7 +1412,6 @@
   "0625920ba828a476": "Charger plus de réponses",
   "c40cfafd34538c75": "Répondre…",
   "863a6af8f7742c8a": "Reconnectez-vous pour enregistrer les modifications.",
-  "50951bedd6826c3c": "Vous ne pouvez pas modifier ce commentaire.",
   "80f92def206defa8": [
     "Vous ne pouvez pas modifier cette ",
     [
@@ -1389,17 +1430,8 @@
   "83af7104b683b346": "Racine du dépôt",
   "376c1a919cb09310": "Charger plus de fichiers",
   "49360e90b2c3fd8e": "Chargement des fichiers modifiés",
-  "a23040dd4c83ab42": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " consulté"],
-        "other": [["count"], " consultés"]
-      }
-    ]
-  ],
-  "ba911d207550f59d": "fichiers de test masqués",
+  "ede7243a4d410419": "Aucun fichier non consulté chargé pour l’instant",
+  "e2806f0e024165ee": "Aucun fichier hors test chargé pour l’instant",
   "301b6a247f93d3b3": "Rechercher des auteurs",
   "abfc2d0b78393de8": "Impossible de rechercher sur l’hôte",
   "11bcecdb3aa5806e": "Aucun auteur correspondant",
@@ -1808,18 +1840,9 @@
   "d5861e2af2c86209": "Ce fournisseur accepte un ID de relecteur mais ne peut pas lister les candidats.",
   "78debc9b193a2bc2": "Identifiant ou ID du relecteur",
   "6c18d86c876365ec": "Retirer la demande de revue",
+  "58e23a6b8c7566f8": "Filtrer les fichiers de la revue",
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "537d193b2147db20": "Les mainteneurs peuvent pousser sur cette branche. Si votre fork a des workflows, cela peut aussi donner accès à ses secrets.",
-  "9e04b82c3fc2dbe5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fichier modifié"],
-        "other": [["count"], " fichiers modifiés"]
-      }
-    ]
-  ],
   "47acf44f8ce2e014": "Aucune modification de texte disponible.",
   "be656bbfc4ac900d": [
     "Impossible de charger cette ",
@@ -1860,7 +1883,6 @@
       }
     ]
   ],
-  "f5241e2cbb0a4c18": "Modifier",
   "6e3e39ec5d8319cb": "a approuvé",
   "19457e00ddb1a4bb": "a demandé des modifications",
   "c6ddd60e25c3224f": "a commenté",
@@ -2034,6 +2056,65 @@
   "52ac6b901825e792": [["title"], " · Archivé"],
   "bf71c45f4bc0373f": [["title"], " · Clos"],
   "c14ef1651db95d7f": "Ouvrir le fil",
+  "9813ea2974604fdf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fichier visible"],
+        "other": [["count"], " fichiers visibles"]
+      }
+    ]
+  ],
+  "9e04b82c3fc2dbe5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fichier modifié"],
+        "other": [["count"], " fichiers modifiés"]
+      }
+    ]
+  ],
+  "1fa5848811dcc79d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fichier consulté masqué"],
+        "other": [["count"], " fichiers consultés masqués"]
+      }
+    ]
+  ],
+  "a23040dd4c83ab42": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " consulté"],
+        "other": [["count"], " consultés"]
+      }
+    ]
+  ],
+  "3305c46717f8dac4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fichier de test masqué"],
+        "other": [["count"], " fichiers de test masqués"]
+      }
+    ]
+  ],
+  "31de93afb846448c": "Fichiers de test inclus",
+  "c06689520944338f": "Fichiers de la revue",
+  "f6cda4f7a8ff1ba6": "Masquer les fichiers de test",
+  "c4e6610982dd7794": "Masquer les fichiers consultés",
+  "a5f8407d3022c4c2": "Code",
+  "25aabb11cf5057a7": "Tests",
+  "5adf6b20efd9050f": "Mocks",
+  "a797a614624e676b": "Générés",
+  "287c3a4af473530e": "Docs",
   "a79c4de5be78c27b": ["Ancienne ligne ", ["line"]],
   "85f11a02707e14fa": ["Ligne ", ["line"]],
   "ba8ee110f0416097": [
@@ -12128,12 +12209,7 @@
   "1abf6226cbbaa6cb": "Abandonner",
   "12a912f709be37d3": "La tâche en attente n’a pas pu être supprimée.",
   "6a66deb361123960": "Publication du commentaire",
-  "a560d74e5ffb3793": "Écrire une réponse",
   "75a44bdd14d5f8f2": "Commenter",
-  "77a81425efc4d055": "Visibilité du commentaire",
-  "39e1686dc3a77742": "Note interne",
-  "bd9638c8c6126488": "Répondre au client",
-  "844f581f32518746": ["Réponse à ", ["name"]],
   "10f20fe7ed18a8e2": "Annuler la réponse",
   "3ae8121f7b01bef0": "Titre du ticket",
   "5339ba60011cc1f8": "Description du ticket",
@@ -12144,12 +12220,7 @@
   "39fa04dde0548693": "Modifier les assignés",
   "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
   "ef739f0494c3851b": ["Ouvrir le fil ", ["title"]],
-  "9a726dafca1759f6": "Répondre",
-  "e143f589b96cf929": "Supprimer",
-  "142a2a550f7e1106": "modifié",
-  "c8d12cc7e0c3a6f9": "Actions du commentaire",
   "ccb1bd8c7385aa66": "Chargement du ticket",
-  "e6e624bd1ca20a98": "Supprimer ce commentaire ?",
   "dd9fcfe87ea82d44": [
     "Fermé il y a",
     " ",
@@ -12338,42 +12409,6 @@
       }
     ]
   ],
-  "a5f8407d3022c4c2": "Code",
-  "25aabb11cf5057a7": "Tests",
-  "5adf6b20efd9050f": "Mocks",
-  "a797a614624e676b": "Générés",
-  "287c3a4af473530e": "Docs",
-  "9813ea2974604fdf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fichier visible"],
-        "other": [["count"], " fichiers visibles"]
-      }
-    ]
-  ],
-  "1fa5848811dcc79d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fichier consulté masqué"],
-        "other": [["count"], " fichiers consultés masqués"]
-      }
-    ]
-  ],
-  "3305c46717f8dac4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fichier de test masqué"],
-        "other": [["count"], " fichiers de test masqués"]
-      }
-    ]
-  ],
-  "31de93afb846448c": "Fichiers de test inclus",
   "f7847c0b477ec483": [
     "Voir le diff de ",
     ["path"],
@@ -12419,17 +12454,6 @@
       }
     ]
   ],
-  "c06689520944338f": "Fichiers de la revue",
-  "c4e6610982dd7794": "Masquer les fichiers consultés",
-  "58e23a6b8c7566f8": "Filtrer les fichiers de la revue",
-  "ede7243a4d410419": "Aucun fichier non consulté chargé pour l’instant",
-  "6aa91844c16ae98a": "Tous les fichiers sont masqués",
-  "6f0b0faf488b3b8f": "Les fichiers consultés sont masqués dans cette revue.",
-  "a66e08aae1c0df14": "Afficher les fichiers consultés",
-  "e2806f0e024165ee": "Aucun fichier hors test chargé pour l’instant",
-  "3c85d83c78b8d9d5": "Seuls des fichiers de test ont changé",
-  "f23504b38c62f3f3": "Les fichiers de test sont masqués dans cette revue.",
-  "311f529785cd0043": "Afficher les fichiers de test",
   "f2e86edcf3904f34": "Recharger les fichiers",
   "00326f5c7cd888bf": [
     "Renommé depuis ",
@@ -12503,30 +12527,6 @@
   "bfafbe8a8ebfd36d": ["Copier la branche de base ", ["branch"]],
   "740484ce384a4e99": ["Copier la branche de tête ", ["branch"]],
   "bdad1a43dd00bd8f": "Modifications",
-  "e92e5e418cebaf3e": "Options du diff",
-  "b3ba5706e76376b1": "Déplacer le brouillon sur cette ligne",
-  "eebba08e4433c901": "Ajouter un commentaire de revue",
-  "b64f938e8214f6f9": "Copier la ligne",
-  "8fa4930dcd63cbe2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " test masqué"],
-        "other": [["count"], " tests masqués"]
-      }
-    ]
-  ],
-  "8b2ce8900d073683": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " consulté masqué"],
-        "other": [["count"], " consultés masqués"]
-      }
-    ]
-  ],
   "d880dd7789e809a9": "Diff indisponible",
   "011c9d839deef1b2": [
     "Ouvrez cette ",
