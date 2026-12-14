@@ -1,4 +1,4 @@
-import type { BotChatActivity } from "@t3tools/shared/botChatActivity";
+import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
 import {
   type BotId,
   type BotOkCard,
@@ -17,7 +17,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { createContext, memo, use, useRef, type ReactNode, type RefObject } from "react";
+import { createContext, memo, use, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { type BotSessionStart, useBotReaction } from "../../state/bots";
 import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
@@ -378,38 +378,50 @@ function BotChatStatus({
   activity,
   streamingReply,
 }: {
-  readonly activity: BotChatActivity;
+  readonly activity: BotChatActivity | null;
   readonly streamingReply: Extract<TimelineRow, { kind: "bot-status" }>["streamingReply"];
 }) {
   const ctx = use(TimelineRowCtx);
   const bot = use(BotChatCtx)!;
+  // Once the bot stops, the line fades out what it last said, in the place it keeps.
+  const [said, setSaid] = useState(activity);
+  if (activity !== null && !sameBotChatActivity(activity, said)) setSaid(activity);
+  const line = activity ?? said;
   // Reads the reply's text as its bubble does, so the two swap in one render.
   const liveText = useAssistantMessageText(
     streamingReply === undefined ? null : ctx.threadRef,
     streamingReply?.itemId,
   );
   const pet = useBotPet(bot.environmentId, bot.petId);
-  const label = useBotChatActivityLabel(bot.environmentId, activity);
+  const label = useBotChatActivityLabel(bot.environmentId, line ?? { kind: "thinking" });
   const reaction = useBotReaction(bot.environmentId, bot.botId);
   const state =
     reaction ??
-    (activity.kind === "exploring" || activity.kind === "browsing"
+    (line?.kind === "exploring" || line?.kind === "browsing"
       ? "searching"
-      : activity.kind === "thinking" || activity.kind === "waiting"
+      : line?.kind === "thinking" || line?.kind === "waiting"
         ? "thinking"
         : "working");
   if (streamingReply !== undefined && (liveText ?? streamingReply.text).trim() !== "") return null;
   return (
     <div className="pb-3">
-      <div
-        role="status"
-        aria-label={label}
-        className="t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm"
-        data-bot-chat-status=""
-      >
-        <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
-        <BotChatWords text={label} />
-      </div>
+      {line === null ? (
+        <div className="h-8" />
+      ) : (
+        <div
+          role={activity === null ? undefined : "status"}
+          aria-label={activity === null ? undefined : label}
+          aria-hidden={activity === null || undefined}
+          className={cn(
+            "t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm",
+            activity === null && "t3-bot-pill-out",
+          )}
+          data-bot-chat-status={activity === null ? undefined : ""}
+        >
+          <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
+          <BotChatWords text={label} />
+        </div>
+      )}
     </div>
   );
 }

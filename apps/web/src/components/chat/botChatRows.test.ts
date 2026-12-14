@@ -67,3 +67,27 @@ describe("deriveBotChatRows sessions", () => {
     ).toEqual(["ask", "started", "early", "ask-again", "update", "fix-login", "new-one"]);
   });
 });
+
+describe("deriveBotChatRows status line", () => {
+  const lineOf = (
+    timelineEntries: TimelineEntry[],
+    isWorking: boolean,
+    activity: Parameters<typeof deriveBotChatRows>[0]["activity"],
+  ) =>
+    deriveBotChatRows({ environmentId, timelineEntries, isWorking, activity }).flatMap((row) =>
+      row.kind === "bot-status" ? [row.activity?.kind ?? "kept place"] : [],
+    );
+  const ask = message("ask", "user", "2026-12-12T10:00:00.000Z");
+  const reply = message("reply", "assistant", "2026-12-12T10:00:05.000Z");
+
+  it("never shows beside the reply, and keeps its place when a run ends without one", () => {
+    expect(lineOf([ask], true, { kind: "thinking" })).toEqual(["thinking"]);
+    // A reply that arrives whole takes the line's place while the run still says it thinks.
+    expect(lineOf([ask, reply], true, { kind: "thinking" })).toEqual([]);
+    expect(lineOf([ask, reply], false, null)).toEqual([]);
+    // A step after the reply brings the line back below it.
+    expect(lineOf([ask, reply], true, { kind: "running" })).toEqual(["running"]);
+    // Without a reply the list keeps the line's height, so it doesn't drop.
+    expect(lineOf([ask], false, null)).toEqual(["kept place"]);
+  });
+});

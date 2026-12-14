@@ -761,7 +761,8 @@ type MessagesTimelineRowContent =
       kind: "bot-status";
       id: string;
       createdAt: null;
-      activity: BotChatActivity;
+      /** Null keeps the line's place, empty, until the bot answers. */
+      activity: BotChatActivity | null;
       /** The reply streaming above it, whose first words take this line's place. */
       streamingReply?: { readonly itemId: TurnItemId | undefined; readonly text: string };
     }

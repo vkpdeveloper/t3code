@@ -188,6 +188,20 @@
     t3-bot-fade-in 220ms ease-out both;
 }
 
+/* A line whose bot stopped fades out in the place it keeps; it stays hidden without motion. */
+@keyframes t3-bot-pill-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.t3-bot-pill-out {
+  opacity: 0;
+  scale: 0.9;
+  animation: t3-bot-pill-out 200ms ease-in;
+}
+
 .t3-bot-word-in {
   animation: t3-bot-word-in 220ms ease-out both;
 }
@@ -205,6 +219,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .t3-bot-pill-in,
+  .t3-bot-pill-out,
   .t3-bot-word-in,
   .t3-bot-bubble-in,
   .t3-bot-rise-in,
