@@ -1,29 +1,41 @@
 import { NativeThemeHost } from "./NativeThemeHost.android";
 import { Switch as ComposeSwitch } from "@expo/ui/jetpack-compose";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import type { ThemedSwitchProps } from "./NativeSwitch.types";
 
 import { useControlTheme } from "./useControlTheme";
+import { useAndroidRipple } from "./useAndroidRipple";
 
 /** RN Pressable must own touch: Compose-handled switch taps can activate the parent row instead. */
 export function NativeSwitch(props: ThemedSwitchProps) {
   const { colors } = useControlTheme();
+  const ripple = useAndroidRipple(20);
+  const value = Boolean(props.value);
+  // Flip the thumb on tap rather than after the owner's round trip; a new `value` takes over.
+  const [optimistic, setOptimistic] = useState({ value, checked: value });
+  if (optimistic.value !== value) setOptimistic({ value, checked: value });
+  const checked = optimistic.checked;
 
   return (
     <Pressable
       disabled={props.disabled}
-      onPress={() => props.onValueChange?.(!props.value)}
+      onPress={() => {
+        setOptimistic({ value, checked: !checked });
+        props.onValueChange?.(!checked);
+      }}
+      android_ripple={ripple}
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
       accessibilityRole="switch"
-      accessibilityState={{ checked: Boolean(props.value), disabled: Boolean(props.disabled) }}
+      accessibilityState={{ checked, disabled: Boolean(props.disabled) }}
       style={props.style}
       testID={props.testID}
     >
       <View importantForAccessibility="no-hide-descendants" pointerEvents="none">
         <NativeThemeHost ignoreSafeAreaKeyboardInsets style={{ width: 52, height: 48 }}>
           <ComposeSwitch
-            value={Boolean(props.value)}
+            value={checked}
             enabled={!props.disabled}
             colors={{
               checkedTrackColor: colors["--color-switch-active-track"],

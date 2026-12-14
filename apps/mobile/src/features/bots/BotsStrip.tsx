@@ -5,6 +5,7 @@ import { useGT } from "gt-react-native";
 import { Atom } from "effect/reactivity";
 import { useState, type ReactNode } from "react";
 import {
+  Platform,
   Pressable,
   ScrollView,
   View,
@@ -16,6 +17,7 @@ import {
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { usePaneRole } from "../../components/ui/Pane";
+import { useAndroidRipple } from "../../components/ui/useAndroidRipple";
 import { useAppActive } from "../../lib/appState";
 import { cn } from "../../lib/cn";
 import { useBot, useBotKeys, type EnvironmentBot } from "../../state/bots";
@@ -37,17 +39,21 @@ const ITEM_WIDTH = 76;
 const AVATAR_SIZE = 64;
 const COLLAPSED_AVATARS = 4;
 const NO_PERMISSION_ATOM = Atom.make(false);
+const PRESS_DELAY = Platform.OS === "android" ? 50 : undefined;
 
 export function UnreadBadge(props: { readonly count: number; readonly className?: string }) {
   if (props.count === 0) return null;
   return (
     <View
       className={cn(
-        "h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1",
+        "min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 py-px",
         props.className,
       )}
     >
-      <Text className="text-[11px] font-t3-medium tabular-nums leading-[14px] text-primary-foreground">
+      <Text
+        className="text-[11px] font-t3-medium tabular-nums leading-[14px] text-primary-foreground"
+        maxFontSizeMultiplier={1.3}
+      >
         {props.count > 99 ? "99+" : props.count}
       </Text>
     </View>
@@ -83,6 +89,7 @@ export function BotsStrip(props: {
       : serverEnvironment.createBot.permissionAtom(makerEnvironment.environmentId),
   );
   const offersCreate = environments.length > 0 && canCreate;
+  const ripple = useAndroidRipple();
   if (keys.length === 0 && !offersCreate) return null;
   const collapsed = loaded && collapsedProjectFolderKeys.has(BOTS_SECTION_KEY);
   const sidebarPane = props.pane === "sidebar";
@@ -110,8 +117,13 @@ export function BotsStrip(props: {
                 accessibilityRole="button"
                 accessibilityLabel={gt`New bot`}
                 onPress={() => navigation.navigate("BotCreate")}
+                android_ripple={ripple}
+                unstable_pressDelay={PRESS_DELAY}
                 className="items-center gap-1.5"
-                style={({ pressed }) => ({ width: ITEM_WIDTH, opacity: pressed ? 0.6 : 1 })}
+                style={({ pressed }) => ({
+                  width: ITEM_WIDTH,
+                  opacity: pressed && Platform.OS !== "android" ? 0.6 : 1,
+                })}
               >
                 <View
                   className={cn(
@@ -149,14 +161,17 @@ function BotsHeader(props: {
   const total = useAtomValue(botsUnreadTotalAtom);
   const sidebarPane = props.pane === "sidebar";
   const muted = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
+  const ripple = useAndroidRipple();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={total > 0 ? gt`Bots, ${{ count: total }} new` : gt`Bots`}
       accessibilityState={{ expanded: !props.collapsed }}
       onPress={props.onToggle}
+      android_ripple={ripple}
+      unstable_pressDelay={PRESS_DELAY}
       className={cn("min-h-11 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ opacity: pressed && Platform.OS !== "android" ? 0.6 : 1 })}
     >
       <Text className={cn("text-xs font-t3-medium", muted)}>{gt`Bots`}</Text>
       <View className="min-w-0 flex-1 flex-row items-center">
@@ -274,6 +289,8 @@ function BotStripPet(props: {
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const machine = useBotMachineLabel(entry);
   const name = entry.bot.name;
+  // Unclipped, so a celebrating pet's confetti can still fly past the item.
+  const ripple = useAndroidRipple();
   return (
     <Pressable
       accessibilityRole="button"
@@ -287,8 +304,13 @@ function BotStripPet(props: {
         navigation.navigate("BotPeek", botRouteParams(entry));
       }}
       delayLongPress={350}
+      android_ripple={ripple}
+      unstable_pressDelay={PRESS_DELAY}
       className="items-center gap-1"
-      style={({ pressed }) => ({ width: ITEM_WIDTH, opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({
+        width: ITEM_WIDTH,
+        opacity: pressed && Platform.OS !== "android" ? 0.7 : 1,
+      })}
     >
       <View>
         <BotPetAvatar
