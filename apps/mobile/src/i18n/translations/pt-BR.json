@@ -14365,7 +14365,6 @@
   "ca910cc23088a216": "Não foi possível baixar a atualização.",
   "2c04f3c4fc32a199": "Não foi possível salvar o estado pendente.",
   "e73066565ec617af": "Baixado, mas não foi possível reiniciar o app.",
-  "33ceaf55cd028504": "Uma nova versão foi baixada e será instalada automaticamente na próxima vez que você sair do app. Instalar agora?",
   "e821adbeb7085e2f": "Depois",
   "f6b7dae49b652100": "Instalar agora",
   "6753deea17e91bf5": "Uso compartilhado do ChatGPT",
@@ -14736,5 +14735,6 @@
   "28d434506031a5f5": "Médio",
   "29fd16a9ca4ce7d3": "Alto",
   "01d1b525c2aa6c9a": "Muito alto",
-  "c9b7ce1556924e85": "Limite de raciocínio"
+  "c9b7ce1556924e85": "Limite de raciocínio",
+  "066169eeffc138bf": "Uma nova versão foi baixada e será instalada automaticamente enquanto você estiver fora do app. Instalar agora?"
 }

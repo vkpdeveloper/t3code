@@ -3,6 +3,8 @@ import { Platform } from "react-native";
 
 interface AndroidLaunchIntentControls {
   consumeLaunchIntent?(kind: "url" | "shortcut" | "notification"): Promise<boolean> | boolean;
+  consumeLaunchResume?(): Promise<boolean>;
+  markResumeAfterReload?(): void;
 }
 
 const native =
@@ -21,4 +23,18 @@ export async function consumeAndroidLaunchIntent(
   if (Platform.OS !== "android") return true;
   if (typeof native?.consumeLaunchIntent !== "function") return true;
   return await native.consumeLaunchIntent(kind);
+}
+
+/**
+ * Whether this launch brings back where the user was: Android recreating a task it stopped, or
+ * an update restarting the app after `markAndroidResumeAfterReload`. False on a fresh start, on
+ * iOS and on older binaries.
+ */
+export async function consumeAndroidLaunchResume(): Promise<boolean> {
+  if (typeof native?.consumeLaunchResume !== "function") return false;
+  return await native.consumeLaunchResume();
+}
+
+export function markAndroidResumeAfterReload(): void {
+  native?.markResumeAfterReload?.();
 }
