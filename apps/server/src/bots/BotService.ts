@@ -2,6 +2,7 @@ import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_OK_WAKE_MESSAGE_ID_PREFIX,
   BOT_REACTION_WAKE_MESSAGE_ID_PREFIX,
+  BOT_REASONING_WAKE_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   BOT_TAG_WAKE_MESSAGE_ID_PREFIX,
   PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
@@ -46,6 +47,7 @@ import {
   BotPetStorageError,
   type BotReactToMessageInput,
   type BotReaction,
+  type BotReasoningLevel,
   type BotRunNotice,
   type BotRunTrigger,
   type BotScreenGlanceInput,
@@ -81,6 +83,7 @@ import {
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
   type ThreadId,
+  type ModelSelection,
   botPetStates,
   BUILT_IN_BOT_PET_IDS,
   formatBotMessage,
@@ -111,6 +114,7 @@ import {
 } from "@t3tools/provider-core/server/subagentProjection";
 import { botChatActivity } from "@t3tools/shared/botChatActivity";
 import { botReplyExcerpt } from "@t3tools/shared/botNotifications";
+import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
 
 import { stageLocalFileAttachment } from "../assets/AttachmentUpload.ts";
@@ -123,6 +127,7 @@ import {
 import * as ServerConfig from "../config.ts";
 import * as Project from "../project/ProjectService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -133,6 +138,15 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import { botFileAccess } from "./botFiles.ts";
+import {
+  cappedReasoning,
+  defaultReasoning,
+  pickedReasoning,
+  reasoningChoice,
+  reasoningControl,
+  reasoningRank,
+  withReasoning,
+} from "./botReasoning.ts";
 import { BOT_PAIR_WINDOW_MS, botRequestRefusal } from "./botMessageLimits.ts";
 import { engagementNote, updateSource } from "./botEngagement.ts";
 import { makeBotRequests, pendingRequestText, pendingSecretWakeNote } from "./botRequests.ts";
@@ -225,6 +239,8 @@ const BOT_REACTION_DURATION = "3 seconds";
 const BOT_REACTION_WINDOW_MS = 20_000;
 const BOT_REACTIONS_PER_WINDOW = 2;
 const SEEN_MESSAGES_KEPT = 5_000;
+const CARRIED_RUNS_KEPT = 20;
+const RAISED_RUN_WAIT_MS = 6 * 60 * 60 * 1_000;
 // Often enough to follow a session's steps, rare enough to keep bot-list pushes cheap.
 const SESSION_ACTIVITY_PUBLISH_MS = 1_500;
 const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
@@ -449,6 +465,17 @@ export class BotService extends Context.Service<
         readonly dataFolder: string;
         readonly uses: number;
       },
+      BotError
+    >;
+    /**
+     * For the bot itself: the reasoning its chat runs at, up to the user's limit. A level at or
+     * under the model's default stays; one above it carries the user's request on for one turn.
+     */
+    readonly setReasoning: (input: {
+      readonly botId: BotId;
+      readonly level: BotReasoningLevel | "default";
+    }) => Effect.Effect<
+      { readonly level: string; readonly limit: BotReasoningLevel; readonly continuing: boolean },
       BotError
     >;
     readonly listActivity: (
@@ -782,6 +809,8 @@ const make = Effect.gen(function* () {
   });
   // Optional so a harness without projects still builds; the log then names the project by id.
   const projects = yield* Effect.serviceOption(Project.ProjectService);
+  // Optional like `projects`; without it a bot cannot change its reasoning.
+  const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   // Sends and file staging run with the services they need, captured once here.
   const intakeContext = yield* Effect.context<
     | ThreadManagementService.ThreadManagementService
@@ -956,31 +985,39 @@ const make = Effect.gen(function* () {
     },
   );
 
+  // Runs that carry on a request at a raised reasoning answer whoever that request came from.
+  const carriedRuns = new Map<RunId, "pet" | "chat">();
+
+  /** Who a run in the bot's chat answers, by its opening message: the pet, a typed chat, or a wake. */
+  const runAudience = Effect.fnUntraced(function* (threadId: ThreadId, runId: RunId) {
+    const carried = carriedRuns.get(runId);
+    if (carried !== undefined) return carried;
+    const opening = yield* threads
+      .getThreadRecords(threadId, ["messages"], {
+        messageRoles: ["user"],
+        messageRunIds: [runId],
+      })
+      .pipe(
+        Effect.map((records) => records.messages[0]),
+        Effect.orElseSucceed(() => undefined),
+      );
+    return opening === undefined || opening.createdBy !== "user"
+      ? ("self" as const)
+      : opening.context?.source === "desktop-pet"
+        ? ("pet" as const)
+        : ("chat" as const);
+  });
+
   const noteReply = Effect.fn("BotService.noteReply")(function* (
     botId: BotId,
     message: OrchestrationV2ConversationMessage,
   ) {
     const text = botReplyExcerpt(message.text, BOT_LAST_REPLY_MAX_LENGTH);
     if (text === null || lastReplies.get(botId)?.text === text) return;
-    // The run's opening message tells a reply to the pet from one to a typed chat or a wake.
-    const opening =
-      message.runId === null
-        ? undefined
-        : yield* threads
-            .getThreadRecords(message.threadId, ["messages"], {
-              messageRoles: ["user"],
-              messageRunIds: [message.runId],
-            })
-            .pipe(
-              Effect.map((records) => records.messages[0]),
-              Effect.orElseSucceed(() => undefined),
-            );
     const answers =
-      opening === undefined || opening.createdBy !== "user"
+      message.runId === null
         ? ("self" as const)
-        : opening.context?.source === "desktop-pet"
-          ? ("pet" as const)
-          : ("chat" as const);
+        : yield* runAudience(message.threadId, message.runId);
     lastReplies.set(botId, { text, at: DateTime.formatIso(message.updatedAt), answers });
     yield* publishLive;
   });
@@ -1153,7 +1190,9 @@ const make = Effect.gen(function* () {
       ...(input.watchAll === undefined ? {} : { watchAll: input.watchAll }),
       ...(input.voice === undefined ? {} : { voice: normalizeVoice(input.voice) }),
       ...(morningBrief === undefined ? {} : { morningBrief }),
+      ...(input.reasoningLimit === undefined ? {} : { reasoningLimit: input.reasoningLimit }),
     });
+    if (bot.reasoningLimit !== current.reasoningLimit) yield* holdReasoningUnderLimit(bot);
     if (input.name !== undefined && input.name !== current.name) {
       yield* threads
         .dispatch({
@@ -3998,6 +4037,193 @@ const make = Effect.gen(function* () {
   );
   const useSkill: BotService["Service"]["useSkill"] = (input) =>
     store.useSkill(input.botId, input.name);
+
+  /** The reasoning control of `selection`'s model, as its provider advertises it. */
+  const reasoningControlFor = (selection: ModelSelection) =>
+    Option.match(providerRegistry, {
+      onNone: () => Effect.undefined,
+      onSome: (registry) =>
+        registry.getProviders.pipe(
+          Effect.map((providers) => {
+            const models =
+              providers.find((provider) => provider.instanceId === selection.instanceId)?.models ??
+              [];
+            const wanted = selection.model.toLowerCase();
+            const model =
+              models.find((candidate) => candidate.slug === selection.model) ??
+              models.find((candidate) =>
+                candidate.aliases?.some((alias) => alias.toLowerCase() === wanted),
+              );
+            return reasoningControl(model?.capabilities?.optionDescriptors ?? []);
+          }),
+        ),
+    });
+
+  const setThreadModel = (bot: Bot, modelSelection: ModelSelection) =>
+    random.uuidV4().pipe(
+      Effect.orDie,
+      Effect.flatMap((id) =>
+        threads.dispatch({
+          type: "thread.model-selection.set",
+          commandId: CommandId.make(`bot-reasoning:${id}`),
+          threadId: bot.threadId,
+          modelSelection,
+        }),
+      ),
+    );
+
+  // The latest raise per bot: the chat's level before it, and the turn that carries it.
+  const raises = new Map<
+    BotId,
+    { readonly from: string | undefined; readonly to: string; readonly runId: RunId }
+  >();
+
+  /** Once the turn a raise started ends, puts the chat back where it was, unless it changed since. */
+  const lowerAfterRaise = Effect.fn("BotService.lowerAfterRaise")(
+    function* (bot: Bot, runId: RunId) {
+      yield* threads
+        .waitForThread({
+          projectId: bot.projectId,
+          threadId: bot.threadId,
+          runId,
+          timeoutMs: RAISED_RUN_WAIT_MS,
+        })
+        .pipe(Effect.ignore);
+      const raise = raises.get(bot.id);
+      if (raise?.runId !== runId) return;
+      raises.delete(bot.id);
+      const shell = yield* threads.getThreadShell(bot.threadId);
+      if (shell === null) return;
+      const control = yield* reasoningControlFor(shell.modelSelection);
+      if (control === undefined || pickedReasoning(shell.modelSelection, control) !== raise.to) {
+        return;
+      }
+      yield* setThreadModel(bot, withReasoning(shell.modelSelection, control, raise.from));
+    },
+    (effect, bot) =>
+      effect.pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not put the bot's reasoning back", { botId: bot.id, cause }),
+        ),
+      ),
+  );
+
+  const setReasoning: BotService["Service"]["setReasoning"] = Effect.fn("BotService.setReasoning")(
+    function* (input) {
+      const bot = yield* requireBot(input.botId);
+      const shell = yield* threads
+        .getThreadShell(bot.threadId)
+        .pipe(Effect.mapError((cause) => botError("Could not read your chat.", bot.id, cause)));
+      if (shell === null) return yield* botError("Your chat is gone.", bot.id);
+      const selection = shell.modelSelection;
+      // A routine run puts the chat's model back when it ends, so a change made now would not last.
+      if (
+        bot.routineModelSelection !== null &&
+        modelSelectionsEqual(selection, bot.routineModelSelection)
+      ) {
+        return yield* botError(
+          "This turn runs on your routine model. Change your reasoning in a turn with the user.",
+          bot.id,
+        );
+      }
+      const control = yield* reasoningControlFor(selection);
+      if (control === undefined) {
+        return yield* botError("Your model has no reasoning setting to change.", bot.id);
+      }
+      const before = pickedReasoning(selection, control);
+      const level =
+        input.level === "default" ? undefined : cappedReasoning(input.level, bot.reasoningLimit);
+      const value = level === undefined ? undefined : reasoningChoice(control, level);
+      if (level !== undefined && value === undefined) {
+        return yield* botError(`Your model has no reasoning level at or under ${level}.`, bot.id);
+      }
+      const result = { level: value ?? "default", limit: bot.reasoningLimit };
+      if (value === before) {
+        // Asked again before the raised turn starts: that turn still carries the request on.
+        const raise = raises.get(bot.id);
+        const pending =
+          raise !== undefined && raise.to === value && raise.runId !== shell.activeRunId;
+        return { ...result, continuing: pending };
+      }
+      const aboveDefault =
+        (reasoningRank(value) ?? 0) > (reasoningRank(defaultReasoning(control)) ?? 0);
+      if (!aboveDefault || value === undefined) {
+        // At or under the default it lasts until the bot changes it again.
+        raises.delete(bot.id);
+        yield* setThreadModel(bot, withReasoning(selection, control, value)).pipe(
+          Effect.mapError((cause) => botError("Could not change your reasoning.", bot.id, cause)),
+        );
+        return { ...result, continuing: false };
+      }
+      // Above it, it lasts one turn that carries on the user's request, so it never stays up.
+      const runId = shell.activeRunId;
+      const audience = runId == null ? ("self" as const) : yield* runAudience(bot.threadId, runId);
+      if (audience === "self") {
+        return yield* botError(
+          "Raise your reasoning only while you answer the user. This turn keeps its level.",
+          bot.id,
+        );
+      }
+      yield* setThreadModel(bot, withReasoning(selection, control, value)).pipe(
+        Effect.mapError((cause) => botError("Could not change your reasoning.", bot.id, cause)),
+      );
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const sent = yield* threads
+        .sendToThread({
+          projectId: bot.projectId,
+          commandId: CommandId.make(`bot-reasoning-wake:${id}`),
+          threadId: bot.threadId,
+          messageId: MessageId.make(`${BOT_REASONING_WAKE_MESSAGE_ID_PREFIX}${id}`),
+          text: `Your reasoning is now ${value} for this turn. Carry on with the user's request from where you stopped.`,
+          attachments: [],
+          mode: "queue",
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(
+          Effect.mapError((cause) => botError("Could not start your next turn.", bot.id, cause)),
+        );
+      carriedRuns.set(sent.run.id, audience);
+      // Only the newest few matter: their replies land within minutes.
+      for (const stale of [...carriedRuns.keys()].slice(0, -CARRIED_RUNS_KEPT)) {
+        carriedRuns.delete(stale);
+      }
+      // A raise within a raise still goes back to where the first one started.
+      const ongoing = raises.get(bot.id);
+      raises.set(bot.id, {
+        from: ongoing !== undefined && ongoing.to === before ? ongoing.from : before,
+        to: value,
+        runId: sent.run.id,
+      });
+      yield* lowerAfterRaise(bot, sent.run.id).pipe(Effect.forkIn(serviceScope));
+      return { ...result, continuing: true };
+    },
+  );
+
+  /** Brings the chat's reasoning down to a lowered limit; the model's own default stays. */
+  const holdReasoningUnderLimit = Effect.fn("BotService.holdReasoningUnderLimit")(
+    function* (bot: Bot) {
+      const shell = yield* threads.getThreadShell(bot.threadId);
+      if (shell === null) return;
+      const control = yield* reasoningControlFor(shell.modelSelection);
+      if (control === undefined) return;
+      const picked = pickedReasoning(shell.modelSelection, control);
+      if ((reasoningRank(picked) ?? 0) <= (reasoningRank(bot.reasoningLimit) ?? 0)) return;
+      yield* setThreadModel(
+        bot,
+        withReasoning(shell.modelSelection, control, reasoningChoice(control, bot.reasoningLimit)),
+      );
+    },
+    (effect, bot) =>
+      effect.pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not bring the bot's reasoning under its limit", {
+            botId: bot.id,
+            cause,
+          }),
+        ),
+      ),
+  );
   const listActivity: BotService["Service"]["listActivity"] = Effect.fn("BotService.listActivity")(
     function* (input) {
       return { entries: yield* store.listActivity(input.botId, input.limit ?? 100) };
@@ -4171,6 +4397,7 @@ const make = Effect.gen(function* () {
     listSkills,
     deleteSkill,
     useSkill,
+    setReasoning,
     listActivity,
     sendBotMessage,
     remoteRequestDepth,

@@ -14752,5 +14752,10 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "5dc4d92596bb4e2b": "Bajo",
+  "28d434506031a5f5": "Medio",
+  "29fd16a9ca4ce7d3": "Alto",
+  "01d1b525c2aa6c9a": "Muy alto",
+  "c9b7ce1556924e85": "Límite de razonamiento"
 }

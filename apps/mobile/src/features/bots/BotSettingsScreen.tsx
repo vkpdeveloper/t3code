@@ -16,7 +16,9 @@ import {
   BOT_ANTI_JOBS_MAX_LENGTH,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
+  BOT_REASONING_LEVELS,
   type BotPetId,
+  type BotReasoningLevel,
   type BotVoice,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
@@ -25,6 +27,7 @@ import { View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { Chip } from "../../components/ui/Chip";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
@@ -66,6 +69,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   const [instructions, setInstructions] = useState(bot.instructions);
   const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
   const [voice, setVoice] = useState<BotVoice | null>(bot.voice);
+  const [reasoningLimit, setReasoningLimit] = useState<BotReasoningLevel>(bot.reasoningLimit);
   const { value: routineModel, set: setRoutineModel } = useBotModelDraft(
     `settings:${environmentId}:${bot.id}`,
     bot.routineModelSelection,
@@ -101,6 +105,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     instructions.trim() !== bot.instructions ||
     antiJobs.trim() !== bot.antiJobs ||
     JSON.stringify(voice) !== JSON.stringify(bot.voice) ||
+    reasoningLimit !== bot.reasoningLimit ||
     JSON.stringify(routineModel) !== JSON.stringify(bot.routineModelSelection) ||
     (cap.valid ? cap.value : NaN) !== bot.dailyRunCap ||
     rememberWholeConversation !== bot.rememberWholeConversation ||
@@ -138,6 +143,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         instructions: instructions.trim(),
         antiJobs: antiJobs.trim(),
         voice,
+        reasoningLimit,
         routineModelSelection: routineModel,
         dailyRunCap: cap.value,
         rememberWholeConversation,
@@ -255,6 +261,11 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           disabled={!canOperate}
           borderTop
         />
+        <ReasoningLimitField
+          value={reasoningLimit}
+          onChange={setReasoningLimit}
+          disabled={!canOperate}
+        />
       </ListSection>
       <ListSection
         title={gt`When nobody is watching`}
@@ -363,5 +374,37 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         </View>
       </ListSection>
     </>
+  );
+}
+
+/** The highest reasoning the bot may switch itself to; it starts at the model's default. */
+function ReasoningLimitField(props: {
+  readonly value: BotReasoningLevel;
+  readonly onChange: (value: BotReasoningLevel) => void;
+  readonly disabled: boolean;
+}) {
+  const gt = useGT();
+  const labels: Record<BotReasoningLevel, string> = {
+    low: gt({ context: "reasoning effort" })`Low`,
+    medium: gt({ context: "reasoning effort" })`Medium`,
+    high: gt({ context: "reasoning effort" })`High`,
+    xhigh: gt({ context: "reasoning effort" })`Extra High`,
+  };
+  return (
+    <View className="gap-2 border-t border-border-subtle px-4 py-3">
+      <Text className="text-sm text-foreground-muted">{gt`Reasoning limit`}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {BOT_REASONING_LEVELS.map((level) => (
+          <Chip
+            key={level}
+            size="small"
+            label={labels[level]}
+            selected={props.value === level}
+            disabled={props.disabled}
+            onPress={() => props.onChange(level)}
+          />
+        ))}
+      </View>
+    </View>
   );
 }

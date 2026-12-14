@@ -23847,5 +23847,10 @@
   "6ac942844712a811": "Reply",
   "f61468b177b2655c": "Send reply",
   "f3b2dcf7991aca0d": "Reply",
-  "12543a98dc52468b": ["Go to the message this replies to: ", ["label"]]
+  "12543a98dc52468b": ["Go to the message this replies to: ", ["label"]],
+  "5dc4d92596bb4e2b": "Low",
+  "28d434506031a5f5": "Medium",
+  "29fd16a9ca4ce7d3": "High",
+  "01d1b525c2aa6c9a": "Extra High",
+  "c9b7ce1556924e85": "Reasoning limit"
 }

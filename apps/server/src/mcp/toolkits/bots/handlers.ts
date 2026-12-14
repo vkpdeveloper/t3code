@@ -286,6 +286,22 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
         .pipe(Effect.mapError(botFailure));
     }),
   ),
+  bot_set_reasoning: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      const set = yield* bots
+        .setReasoning({ botId: bot.id, level: input.level })
+        .pipe(Effect.mapError(botFailure));
+      return {
+        level: set.level,
+        limit: set.limit,
+        // Said plainly: models read on after a flag and answer twice.
+        next: set.continuing
+          ? `Stop here: end this turn now and write nothing more. A new turn at ${set.level} picks up the request.`
+          : "Carry on in this turn.",
+      };
+    }),
+  ),
   bot_stay_quiet: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;

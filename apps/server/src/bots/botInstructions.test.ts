@@ -8,6 +8,7 @@ const bot = {
   antiJobs: "",
   folder: "/home/user/.t3/bots/bot-1",
   rememberWholeConversation: false,
+  reasoningLimit: "xhigh" as const,
 };
 
 const talkLine = (persona: string) =>

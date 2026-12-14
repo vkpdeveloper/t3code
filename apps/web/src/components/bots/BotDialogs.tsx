@@ -9,7 +9,9 @@ import {
   BOT_DAILY_RUN_CAP_MAX,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
+  BOT_REASONING_LEVELS,
   type BotPetId,
+  type BotReasoningLevel,
   type BotVoice,
   type EnvironmentId,
   type ModelSelection,
@@ -44,6 +46,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { BotMachinesNotReady } from "./BotMachinesNotReady";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
@@ -446,6 +449,43 @@ function BotCreateForm(props: {
   );
 }
 
+/** The highest reasoning the bot may switch itself to; it starts at the model's default. */
+function BotReasoningLimitField({
+  value,
+  onChange,
+  disabled,
+}: {
+  readonly value: BotReasoningLevel;
+  readonly onChange: (value: BotReasoningLevel) => void;
+  readonly disabled: boolean;
+}) {
+  const gt = useGT();
+  const labels: Record<BotReasoningLevel, string> = {
+    low: gt({ context: "reasoning effort" })`Low`,
+    medium: gt({ context: "reasoning effort" })`Medium`,
+    high: gt({ context: "reasoning effort" })`High`,
+    xhigh: gt({ context: "reasoning effort" })`Extra High`,
+  };
+  return (
+    <ToggleGroup
+      aria-label={gt`Reasoning limit`}
+      className="flex-wrap"
+      disabled={disabled}
+      value={[value]}
+      onValueChange={(next) => {
+        const picked = BOT_REASONING_LEVELS.find((level) => level === next[0]);
+        if (picked !== undefined) onChange(picked);
+      }}
+    >
+      {BOT_REASONING_LEVELS.map((level) => (
+        <Toggle key={level} value={level}>
+          {labels[level]}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
+}
+
 function BotSettingsDialog({
   entry,
   onClose,
@@ -462,6 +502,7 @@ function BotSettingsDialog({
   const [instructions, setInstructions] = useState(bot.instructions);
   const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
   const [voice, setVoice] = useState<BotVoice | null>(bot.voice);
+  const [reasoningLimit, setReasoningLimit] = useState<BotReasoningLevel>(bot.reasoningLimit);
   const [routineModel, setRoutineModel] = useState<ModelSelection | null>(
     bot.routineModelSelection,
   );
@@ -504,6 +545,7 @@ function BotSettingsDialog({
         instructions: instructions.trim(),
         antiJobs: antiJobs.trim(),
         voice,
+        reasoningLimit,
         routineModelSelection: routineModel,
         dailyRunCap: parsedCap,
         muted,
@@ -589,6 +631,13 @@ function BotSettingsDialog({
                 value={antiJobs}
                 maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
                 onChange={(event) => setAntiJobs(event.target.value)}
+              />
+            </Field>
+            <Field label={gt`Reasoning limit`}>
+              <BotReasoningLimitField
+                value={reasoningLimit}
+                onChange={setReasoningLimit}
+                disabled={saving}
               />
             </Field>
             <Field label={gt`Model for routines`}>

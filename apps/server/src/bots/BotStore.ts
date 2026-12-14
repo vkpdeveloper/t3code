@@ -81,6 +81,7 @@ interface BotRow {
   readonly morning_brief_json: string | null;
   readonly morning_brief_last_at: string | null;
   readonly screen_watch_since: string | null;
+  readonly reasoning_limit: string;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -200,6 +201,7 @@ export type BotRecordPatch = Partial<
     | "watchAll"
     | "voice"
     | "morningBrief"
+    | "reasoningLimit"
   >
 >;
 
@@ -650,6 +652,11 @@ const make = Effect.gen(function* () {
   if (!botColumns.some((column) => column.name === "screen_watch_since")) {
     yield* sql`ALTER TABLE bots ADD COLUMN screen_watch_since TEXT`.pipe(Effect.orDie);
   }
+  if (!botColumns.some((column) => column.name === "reasoning_limit")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN reasoning_limit TEXT NOT NULL DEFAULT 'xhigh'`.pipe(
+      Effect.orDie,
+    );
+  }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
       bot_id TEXT NOT NULL,
@@ -950,6 +957,7 @@ const make = Effect.gen(function* () {
           watchAll: row.watch_all,
           voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
           morningBrief: readMorningBrief(row.morning_brief_json),
+          reasoningLimit: row.reasoning_limit,
           ...(row.screen_watch_since === null
             ? {}
             : { screenWatch: { since: row.screen_watch_since } }),
@@ -1123,6 +1131,7 @@ const make = Effect.gen(function* () {
           morning_brief_json = ${next.morningBrief === null ? null : encodeMorningBriefJson(next.morningBrief)},
           morning_brief_last_at = CASE WHEN ${patch.morningBrief === undefined ? 0 : 1} = 1
             THEN ${at} ELSE morning_brief_last_at END,
+          reasoning_limit = ${next.reasoningLimit},
           updated_at = ${at}
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));

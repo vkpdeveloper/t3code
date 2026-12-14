@@ -24234,5 +24234,10 @@
   "6ac942844712a811": "Antworten",
   "f61468b177b2655c": "Antwort senden",
   "f3b2dcf7991aca0d": "Antworten",
-  "12543a98dc52468b": ["Zur Nachricht, auf die sich dies bezieht: ", ["label"]]
+  "12543a98dc52468b": ["Zur Nachricht, auf die sich dies bezieht: ", ["label"]],
+  "5dc4d92596bb4e2b": "Niedrig",
+  "28d434506031a5f5": "Mittel",
+  "29fd16a9ca4ce7d3": "Hoch",
+  "01d1b525c2aa6c9a": "Sehr hoch",
+  "c9b7ce1556924e85": "Höchster Denkaufwand"
 }

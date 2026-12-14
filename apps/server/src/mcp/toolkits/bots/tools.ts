@@ -1,6 +1,7 @@
 import {
   BOT_OK_DETAIL_MAX_LENGTH,
   BOT_OK_TITLE_MAX_LENGTH,
+  BOT_REASONING_LEVELS,
   BOT_TAG_TEXT_MAX_LENGTH,
   BUILT_IN_BOT_PET_IDS,
   BotAntiJobs,
@@ -171,6 +172,19 @@ const BotSkillUseTool = Tool.make("bot_skill_use", {
   }),
 })
   .annotate(Tool.Title, "Use a skill")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSetReasoningTool = Tool.make("bot_set_reasoning", {
+  ...common,
+  description:
+    "Change how hard you think, up to the user's limit. A level above your model's default carries the request you are answering on in a new turn, then your chat goes back. A lower level, or `default`, stays until you change it.",
+  parameters: Schema.Struct({
+    level: Schema.Literals(["default", ...BOT_REASONING_LEVELS]),
+  }),
+  success: Schema.Struct({ level: Schema.String, limit: Schema.String, next: Schema.String }),
+})
+  .annotate(Tool.Title, "Set reasoning")
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
@@ -518,6 +532,7 @@ export const BotToolkit = Toolkit.make(
   BotClearChatTool,
   BotMemoryReadTool,
   BotSkillUseTool,
+  BotSetReasoningTool,
   BotStayQuietTool,
   BotMessageTool,
   BotListTool,
