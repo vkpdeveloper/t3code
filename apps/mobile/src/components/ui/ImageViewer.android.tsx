@@ -134,6 +134,13 @@ export function ImageViewer(props: {
     cancelAnimation(x);
     cancelAnimation(y);
   };
+  const resetZoom = () => {
+    "worklet";
+    stopZoom();
+    scale.set(FIT.scale);
+    x.set(FIT.x);
+    y.set(FIT.y);
+  };
   const animateZoom = (target: Zoom) => {
     "worklet";
     scale.set(withTiming(target.scale, SETTLE));
@@ -329,10 +336,7 @@ export function ImageViewer(props: {
 
   // TalkBack swipes navigate, so it pages through these actions instead.
   const goToPage = (target: number) => {
-    stopZoom();
-    scale.set(1);
-    x.set(0);
-    y.set(0);
+    resetZoom();
     position.set(withTiming(target, SETTLE));
     setPage(target);
   };
@@ -358,10 +362,7 @@ export function ImageViewer(props: {
               if (previous.width === width && previous.height === height) return;
               frame.set({ width, height });
               // The old offsets no longer fit the new frame, so a resize starts over at fit.
-              stopZoom();
-              scale.set(1);
-              x.set(0);
-              y.set(0);
+              resetZoom();
             }}
             accessible
             accessibilityRole={last > 0 ? "adjustable" : "image"}
@@ -410,7 +411,7 @@ function ViewerPage(props: {
   readonly motion: Motion;
 }) {
   const { index, motion } = props;
-  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
+  const [loading, setLoading] = useState(true);
   // Every rendered page reads the zoom, but only the settled one applies it.
   const zoomStyle = useAnimatedStyle(() => {
     const active = Math.round(motion.position.get()) === index;
@@ -442,13 +443,13 @@ function ViewerPage(props: {
                   return { ...sizes, [index]: { width, height } };
                 });
               }
-              setStatus("loaded");
+              setLoading(false);
             }}
-            onError={() => setStatus("failed")}
+            onError={() => setLoading(false)}
           />
         ) : null}
       </Animated.View>
-      {status === "loading" ? (
+      {loading ? (
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
           <AppActivityIndicator color="#ffffff" />
         </View>
