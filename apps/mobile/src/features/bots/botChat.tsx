@@ -391,7 +391,7 @@ function MessageFlash() {
     <Animated.View
       pointerEvents="none"
       entering={MESSAGE_FLASH}
-      className="absolute -inset-1 rounded-3xl bg-subtle-strong opacity-0"
+      className="absolute -inset-1 rounded-3xl bg-update opacity-0"
     />
   );
 }
