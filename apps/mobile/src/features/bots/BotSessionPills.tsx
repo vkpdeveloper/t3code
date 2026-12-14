@@ -10,7 +10,7 @@ import type { BotId, BotSession, EnvironmentId, ScopedThreadRef } from "@t3tools
 import { useGT, useMessages } from "gt-react-native";
 import { Atom } from "effect/reactivity";
 import { Pressable, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion, ZoomIn } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -19,12 +19,20 @@ import { environmentBots } from "../../state/bots";
 import { environmentThreadShells } from "../../state/threads";
 import { useOpenBotThread } from "./botRoutes";
 
-// A pill grows in, then its words fade in after it; both skip with Reduce Motion.
-const PILL_ENTERING = ZoomIn.duration(260).reduceMotion(ReduceMotion.System);
-const WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
-
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
+
+// Pills rise in one after another, then their words fade in; both skip with Reduce Motion.
+const PILL_ENTERING = Array.from({ length: PILLS_SHOWN }, (_, index) =>
+  new Keyframe({
+    0: { opacity: 0, transform: [{ translateY: 6 }] },
+    100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
+  })
+    .delay(index * 40)
+    .duration(200)
+    .reduceMotion(ReduceMotion.System),
+);
+const WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
 
 type SessionStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
 
@@ -101,7 +109,7 @@ const DOT_CLASS: Record<NonNullable<SessionStatus> | "starting", string> = {
   done: "bg-success",
 };
 
-function SessionPill(props: { readonly state: SessionPillState }) {
+function SessionPill(props: { readonly state: SessionPillState; readonly index: number }) {
   const { state } = props;
   const resolve = useMessages();
   const phrase = usePhrase(state);
@@ -119,7 +127,7 @@ function SessionPill(props: { readonly state: SessionPillState }) {
     .filter((part): part is string => typeof part === "string" && part !== "")
     .join(" · ");
   return (
-    <Animated.View entering={PILL_ENTERING}>
+    <Animated.View entering={PILL_ENTERING[props.index]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${state.title}, ${detail}`}
@@ -168,8 +176,12 @@ export function BotSessionPills(props: {
   const hidden = states.length - PILLS_SHOWN;
   return (
     <View className="mb-5 max-w-[85%] gap-1.5 px-1">
-      {states.slice(0, PILLS_SHOWN).map((state) => (
-        <SessionPill key={`${state.ref.environmentId}:${state.ref.threadId}`} state={state} />
+      {states.slice(0, PILLS_SHOWN).map((state, index) => (
+        <SessionPill
+          key={`${state.ref.environmentId}:${state.ref.threadId}`}
+          state={state}
+          index={index}
+        />
       ))}
       {hidden > 0 ? (
         <Pressable

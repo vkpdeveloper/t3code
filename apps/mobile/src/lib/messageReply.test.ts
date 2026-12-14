@@ -13,12 +13,12 @@ import {
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { assistantReplyRecord } from "./messageReply";
+import { messageReplyRecord } from "./messageReply";
 
 const isResponseRecord = Schema.is(ResponseContextRecord);
 
 it("sends a reply the agent can find, and splits it back off the sent message", () => {
-  const record = assistantReplyRecord({
+  const record = messageReplyRecord({
     environmentId: EnvironmentId.make("env"),
     threadId: ThreadId.make("thread"),
     messageId: MessageId.make("message"),
@@ -38,4 +38,21 @@ it("sends a reply the agent can find, and splits it back off the sent message", 
   expect(projectComposerContextForProvider({ text: sent, records: context.records })).toContain(
     "The user is replying to this earlier response of yours.",
   );
+
+  const own = messageReplyRecord({
+    environmentId: EnvironmentId.make("env"),
+    threadId: ThreadId.make("thread"),
+    messageId: MessageId.make("mine"),
+    itemId: TurnItemId.make("mine-item"),
+    markdown: "Ship **it** tonight",
+    author: "user",
+  });
+  expect(isResponseRecord(own)).toBe(true);
+  expect(own!.citation.text).toBe("Ship it tonight");
+  expect(
+    projectComposerContextForProvider({
+      text: `${formatComposerContextReference(own!)} Hi`,
+      records: [own!],
+    }),
+  ).toContain("earlier message of their own");
 });

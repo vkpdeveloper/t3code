@@ -38,7 +38,7 @@ import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/n
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { memo, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { Keyboard, Platform, View, type ViewInstance } from "react-native";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -76,6 +76,14 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerReplyCard } from "./ReplyQuote";
+import {
+  captureSendFlight,
+  dropUnclaimedSendFlight,
+  SEND_FLIGHT_MAX_LINES,
+  sendFlightLineCount,
+} from "../bots/BotSendFlight.logic";
+import { assistantMessagePlainText } from "../../lib/assistantCitationSelection";
+import { useReduceMotionEnabled } from "../../lib/appState";
 import {
   ComposerAttachmentStrip,
   ComposerAttachmentThumbnail,
@@ -150,9 +158,11 @@ export interface ThreadComposerProps {
   readonly placeholder: string;
   /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
   readonly promptSuggestion?: string | null;
-  /** The assistant message the next send replies to, shown over the input until then. */
+  /** The message the next send replies to, shown over the input until then. */
   readonly replyTo?: ResponseContextRecord | null;
   readonly onClearReply?: () => void;
+  /** In a bot's chat a plain text send flies from the input into its bubble. */
+  readonly sendFlight?: boolean;
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly bottomInset?: number;
@@ -285,6 +295,8 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
   const bodyText = useComposerTextRole();
   const fallbackInputRef = useRef<ComposerEditorHandle>(null);
   const inputRef = props.editorRef ?? fallbackInputRef;
+  const editorFrameRef = useRef<ViewInstance>(null);
+  const reduceMotion = useReduceMotionEnabled();
   const [isFocused, setIsFocused] = useState(false);
   const pendingPastedTextAttachmentCountRef = useRef(0);
   const pendingNativeImagePasteCountRef = useRef(0);
@@ -632,7 +644,31 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
       return;
     props.onClearReply?.();
   };
-  const handleSend = async (followUp?: ActiveTurnComposerAction) => {
+  // Where the text sat as it left, for the bubble it flies into. Only plain text flies: dictation
+  // hides the text, and attachments and chips draw differently in the bubble.
+  const captureFlight = (draft: ReturnType<typeof getComposerDraftSnapshot>, dictated: boolean) => {
+    const text = assistantMessagePlainText(draft.text).trim();
+    const frame = editorFrameRef.current;
+    if (
+      dictated ||
+      reduceMotion ||
+      frame === null ||
+      text === "" ||
+      draft.attachments.length > 0 ||
+      (draft.context?.records.length ?? 0) > 0
+    ) {
+      captureSendFlight(null);
+      return;
+    }
+    frame.measureInWindow((x, y, width, height) =>
+      captureSendFlight(
+        sendFlightLineCount(text, width, bodyText.fontSize) > SEND_FLIGHT_MAX_LINES
+          ? null
+          : { text, x, centerY: y + height / 2, width, at: Date.now() },
+      ),
+    );
+  };
+  const handleSend = async (followUp?: ActiveTurnComposerAction, dictated = false) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
     if (nativeImageSubmit.deferSend(followUp)) return;
@@ -645,6 +681,7 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     if (inFlightThreadIdsRef.current.has(threadKey)) return;
     inFlightThreadIdsRef.current.add(threadKey);
     await inputRef.current?.flushPendingInput();
+    const typed = getComposerDraftSnapshot(composerDraftKey);
     attachReply();
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     // A bot tag goes to the bot's machine or the thread's; a message that starts with the bot is
@@ -680,8 +717,10 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
         )
       );
     };
+    if (props.sendFlight === true) captureFlight(typed, dictated);
     const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));
     inFlightThreadIdsRef.current.delete(threadKey);
+    if (AsyncResult.isFailure(sent) || sent.value === null) dropUnclaimedSendFlight();
     if (AsyncResult.isFailure(sent)) {
       console.error("[composer] send failed", squashAtomCommandFailure(sent));
       return;
@@ -719,7 +758,7 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
   } | null>(null);
   const consumedDictationSend = useRef<object | null>(null);
   const sendAfterDictation = useEffectEvent((followUp?: ActiveTurnComposerAction) => {
-    if (canSend) void handleSend(followUp);
+    if (canSend) void handleSend(followUp, true);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends from the render where the voice session has committed the transcript to the draft and released its lock
   useEffect(() => {
@@ -1019,6 +1058,7 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
               >
                 {/* Keep the editor mounted at opacity 0 under the bars so its draft, height, and focus stay intact. */}
                 <View
+                  ref={editorFrameRef}
                   collapsable={false}
                   accessibilityElementsHidden={dictationCoversDraft}
                   importantForAccessibility={dictationCoversDraft ? "no-hide-descendants" : "auto"}

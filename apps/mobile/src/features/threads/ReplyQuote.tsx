@@ -9,7 +9,7 @@ import { requestThreadMessageJump } from "./threadMessageJump";
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** The message a sent reply answers, on top of the reply's bubble. Tapping it goes there. */
+/** The message a sent reply answers, a small bubble over the reply's own. Tapping it goes there. */
 export function SentReplyQuote(props: { readonly reply: ResponseContextRecord }) {
   const gt = useGT();
   const { citation } = props.reply;
@@ -23,10 +23,9 @@ export function SentReplyQuote(props: { readonly reply: ResponseContextRecord })
           citation.messageId,
         )
       }
-      className="flex-row gap-2 rounded-xl bg-user-bubble-inset py-1.5 pl-2 pr-2.5 active:opacity-70"
+      className="rounded-2xl bg-subtle px-3 py-1.5 active:opacity-70"
     >
-      <View className="w-0.5 rounded-full bg-user-bubble-skill-foreground" />
-      <Text numberOfLines={2} className="min-w-0 flex-1 text-sm text-user-bubble-foreground-muted">
+      <Text numberOfLines={2} className="text-sm text-foreground-secondary">
         {flat(citation.text)}
       </Text>
     </Pressable>
