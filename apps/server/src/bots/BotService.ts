@@ -584,9 +584,7 @@ export class BotService extends Context.Service<
     /** Logs an answer the bot gave a session it watches on a linked machine. */
     readonly logRemoteAnswer: (input: {
       readonly bot: Bot;
-      readonly threadId: ThreadId;
       readonly logged: string;
-      readonly kind: "answered" | "gave_secret";
     }) => Effect.Effect<void, BotError>;
     /** A step in a watched session's run on a linked machine, or null once the run ends. */
     readonly remoteSessionStep: (
@@ -2611,7 +2609,7 @@ const make = Effect.gen(function* () {
     described: string,
   ) {
     if (!(yield* store.endWatch(watch.botId, watch.threadId, reason))) return;
-    yield* store.logAction(watch.botId, watchEndText(reason, described), null, watch.threadId);
+    yield* store.logAction(watch.botId, watchEndText(reason, described));
   });
 
   const checkWatchedThread = (threadId: ThreadId, signal?: WatchSignal) =>
@@ -3019,7 +3017,7 @@ const make = Effect.gen(function* () {
     );
 
   const logRemoteAnswer: BotService["Service"]["logRemoteAnswer"] = (input) =>
-    store.logAction(input.bot.id, input.logged, input.kind, input.threadId);
+    store.logAction(input.bot.id, input.logged);
 
   const remoteSessionStep: BotService["Service"]["remoteSessionStep"] = (threadId, item) =>
     item === null ? endSessionSteps(threadId) : noteSessionStep(threadId, item);
@@ -3038,8 +3036,6 @@ const make = Effect.gen(function* () {
           yield* store.logAction(
             watch.botId,
             `Cannot follow sessions on ${input.machine} for now (${input.reason}). Watching picks up again once it is back.`,
-            null,
-            watch.threadId,
           );
         }
       }).pipe(
@@ -3093,8 +3089,6 @@ const make = Effect.gen(function* () {
     yield* store.logAction(
       botId,
       launched ? `Started the session ${described}.` : `Sent a follow-up to ${described}.`,
-      launched ? "started" : "follow_up",
-      message.threadId,
     );
     if (launched) {
       // Watched from the start: the bot is woken when it finishes without having to ask.
@@ -3132,12 +3126,7 @@ const make = Effect.gen(function* () {
     const shell = yield* describeSession(input.threadId).pipe(Effect.orElseSucceed(() => null));
     if (shell === null) return;
     yield* store
-      .logAction(
-        botId,
-        `Stopped the session ${yield* describeForLog(shell)}.`,
-        "stopped",
-        input.threadId,
-      )
+      .logAction(botId, `Stopped the session ${yield* describeForLog(shell)}.`)
       .pipe(Effect.ignore);
   });
 
@@ -3255,8 +3244,6 @@ const make = Effect.gen(function* () {
         yield* store.logAction(
           input.bot.id,
           `Started the session "${remote.title}" on ${remote.machine}.`,
-          "started",
-          input.threadId,
         );
       yield* reloadIndex;
       if (checkNow)
@@ -3294,8 +3281,6 @@ const make = Effect.gen(function* () {
       yield* store.logAction(
         input.bot.id,
         `Stopped watching "${listed.title}"${where} until it gets new work.`,
-        null,
-        input.threadId,
       );
       const {
         goal: _goal,

@@ -1211,15 +1211,9 @@ const make = Effect.gen(function* () {
     return link;
   });
 
-  const logThere = (
-    bot: Bot,
-    threadId: ThreadId,
-    machine: string,
-    logged: string,
-    kind: "answered" | "gave_secret",
-  ) => {
+  const logThere = (bot: Bot, machine: string, logged: string) => {
     const line = `On ${machine}: ${logged}`;
-    return bots.logRemoteAnswer({ bot, threadId, logged: line, kind }).pipe(
+    return bots.logRemoteAnswer({ bot, logged: line }).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not log a bot's answer on a linked machine", {
           botId: bot.id,
@@ -1238,7 +1232,7 @@ const make = Effect.gen(function* () {
         .pipe(
           Effect.mapError((error) => failure(error.code, `On ${link.label}: ${error.message}`)),
         );
-      return yield* logThere(bot, input.threadId, link.label, logged, "answered");
+      return yield* logThere(bot, link.label, logged);
     },
   );
 
@@ -1253,13 +1247,7 @@ const make = Effect.gen(function* () {
         .pipe(
           Effect.mapError((error) => failure(error.code, `On ${link.label}: ${error.message}`)),
         );
-      return yield* logThere(
-        bot,
-        input.threadId,
-        link.label,
-        `Gave ${given.join(", ")} to "${title}".`,
-        "gave_secret",
-      );
+      return yield* logThere(bot, link.label, `Gave ${given.join(", ")} to "${title}".`);
     },
   );
 

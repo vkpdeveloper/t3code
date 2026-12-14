@@ -1,10 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type BotAwayGroup,
-  type BotAwaySummary,
-  botAwayItemKey,
-  botAwaySince,
-  botAwaySummary,
   type BotChatSessionStart,
   botChatTimeBreak,
   placeBotChatSessions,
@@ -33,29 +28,24 @@ import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { Easing, FadeIn, Keyframe, ReduceMotion, ZoomIn } from "react-native-reanimated";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useNowMinuteMs } from "../../lib/clock";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { type EnvironmentBot, environmentBots } from "../../state/bots";
 import { useQuietThreadShell } from "../../state/entities";
-import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { environmentThreadShells } from "../../state/threads";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useSelectedThreadFeedTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../../components/ui/Button";
 import { botChatSeenMessageId, type ThreadFeedRow } from "../threads/pending-thread-feed";
-import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { alertBotFailure } from "./botFailureAlert";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
 import { SwipeToReply } from "../threads/SwipeToReply";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotPet } from "./petSprites";
-import { useOpenBotThread } from "./botRoutes";
 
 /** What a bot's chat needs beside its rows. */
 export interface BotChatOptions {
@@ -385,170 +375,6 @@ export function BotReplyBubble(props: {
         )}
       </SwipeToReply>
     </Animated.View>
-  );
-}
-
-// Each of the bot's sessions with its shell, null where this app cannot see it.
-const botSessionShellsAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const entry = get(environmentBots.botAtom(key));
-    if (entry === null) return [];
-    return (entry.bot.sessions ?? []).map((session) => ({
-      session,
-      shell: get(
-        environmentThreadShells.quietThreadShellAtom({
-          environmentId: session.environmentId ?? entry.environmentId,
-          threadId: session.threadId,
-        }),
-      ),
-    }));
-  }),
-);
-
-/**
- * What the bot did while the user was away from its chat, read once as the chat opens. Goes on
- * Dismiss and once the user writes; the next open starts a new period from that visit.
- */
-export function BotAwayCard(props: { readonly entry: EnvironmentBot }) {
-  const { entry } = props;
-  const shell = useQuietThreadShell({
-    environmentId: entry.environmentId,
-    threadId: entry.bot.threadId,
-  });
-  const nowMs = useNowMinuteMs();
-  const [sinceMs, setSinceMs] = useState<number | null | undefined>(undefined);
-  const [dismissed, setDismissed] = useState(false);
-  // Taken from the first shell seen, before this visit moves the watermark.
-  if (shell !== null && sinceMs === undefined) {
-    setSinceMs(
-      botAwaySince({
-        lastVisitedAt: shell.lastVisitedAt,
-        lastUserMessageAt: shell.latestUserAuthoredMessageAt,
-        nowMs,
-      }),
-    );
-  }
-  const wroteSince =
-    sinceMs != null &&
-    shell?.latestUserAuthoredMessageAt != null &&
-    Date.parse(shell.latestUserAuthoredMessageAt) > sinceMs;
-  const open = sinceMs != null && !dismissed && !wroteSince;
-  const sessions = useAtomValue(
-    botSessionShellsAtom(environmentBotKey(entry.environmentId, entry.bot.id)),
-  );
-  const activity = useEnvironmentQuery(
-    open
-      ? serverEnvironment.botActivity({
-          environmentId: entry.environmentId,
-          input: { botId: entry.bot.id, limit: BOT_ACTIVITY_LIMIT },
-        })
-      : null,
-  );
-  if (!open || activity.data === null) return null;
-  const summary = botAwaySummary({
-    sinceMs,
-    sessions,
-    activity: activity.data.entries,
-    recentRuns: entry.bot.recentRuns,
-  });
-  if (summary === null) return null;
-  return <BotAwayCardView entry={entry} summary={summary} onDismiss={() => setDismissed(true)} />;
-}
-
-function BotAwayCardView(props: {
-  readonly entry: EnvironmentBot;
-  readonly summary: BotAwaySummary;
-  readonly onDismiss: () => void;
-}) {
-  const gt = useGT();
-  const { summary } = props;
-  const groups: ReadonlyArray<readonly [string, BotAwayGroup]> = [
-    [gt({ context: "sessions a bot started or watches" })`Waiting on you`, summary.waiting],
-    [gt({ context: "sessions a bot started or watches" })`Failed`, summary.failed],
-    [gt({ context: "sessions a bot started or watches" })`Stuck`, summary.stuck],
-    [gt({ context: "sessions a bot started or watches" })`Finished`, summary.finished],
-    [gt({ context: "approvals and questions a bot answered" })`Answered for you`, summary.answered],
-    [gt({ context: "secrets a bot handed to sessions" })`Gave secrets`, summary.secrets],
-    [gt({ context: "messages a bot sent to sessions" })`Sent follow-ups`, summary.followUps],
-  ];
-  return (
-    <View className="mb-5 px-1">
-      <View className="max-w-[92%] self-start rounded-[20px] border-continuous bg-bot-bubble py-2 pl-3.5 pr-1.5">
-        <View className="flex-row items-center justify-between gap-2">
-          <Text className="min-w-0 shrink text-sm font-t3-semibold text-foreground">
-            {gt`While you were away`}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt`Dismiss`}
-            hitSlop={8}
-            onPress={props.onDismiss}
-            className="h-7 w-7 items-center justify-center rounded-full active:bg-subtle"
-          >
-            <SymbolView
-              name="xmark"
-              size={12}
-              tintColorClassName="accent-icon"
-              type="monochrome"
-              weight="semibold"
-            />
-          </Pressable>
-        </View>
-        <View className="gap-2 pb-1.5 pr-2">
-          {groups.map(([label, group]) =>
-            group.count === 0 ? null : (
-              <AwayGroupRow key={label} entry={props.entry} label={label} group={group} />
-            ),
-          )}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function AwayGroupRow(props: {
-  readonly entry: EnvironmentBot;
-  readonly label: string;
-  readonly group: BotAwayGroup;
-}) {
-  const openThread = useOpenBotThread();
-  return (
-    <View>
-      <Text className="text-sm text-foreground-secondary">
-        {props.label}{" "}
-        <Text className="text-sm font-t3-semibold text-foreground">{props.group.count}</Text>
-      </Text>
-      <View className="flex-row flex-wrap gap-x-3">
-        {props.group.items.map((item) => {
-          const threadId = item.threadId;
-          return threadId === null ? (
-            <Text key={botAwayItemKey(item)} numberOfLines={1} className="text-sm text-foreground">
-              {item.title}
-            </Text>
-          ) : (
-            <Pressable
-              key={threadId}
-              accessibilityRole="link"
-              hitSlop={{ top: 6, bottom: 6 }}
-              onPress={() =>
-                openThread({
-                  environmentId: item.environmentId ?? props.entry.environmentId,
-                  threadId,
-                })
-              }
-              className="max-w-full active:opacity-60"
-            >
-              <Text numberOfLines={1} className="text-sm text-foreground underline">
-                {item.title}
-              </Text>
-            </Pressable>
-          );
-        })}
-        {props.group.more > 0 ? (
-          <Text className="text-sm text-foreground-secondary">+{props.group.more}</Text>
-        ) : null}
-      </View>
-    </View>
   );
 }
 

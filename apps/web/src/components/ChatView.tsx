@@ -477,7 +477,6 @@ const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { useBotShowWork } from "./bots/botShowWork";
-import { BotAwayCard } from "./bots/BotAwayCard";
 import { BotThreadHeader } from "./bots/BotThreadChrome";
 import { useBotForThread, useBotHiddenRuns } from "../state/bots";
 
@@ -3773,13 +3772,7 @@ export default function ChatView(props: ChatViewProps) {
       .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
-  // A chat with nothing in it keeps its empty state.
-  const botAwayCard =
-    activeBot !== null && botChatActive && (activeThreadShell?.visibleItemCount ?? 0) > 0 ? (
-      <BotAwayCard key={activeThreadKey} entry={activeBot} />
-    ) : null;
   const timelineFooter =
-    botAwayCard === null &&
     pendingHandoff === null &&
     !hasThreadNow &&
     threadStatusLine === null &&
@@ -3787,7 +3780,6 @@ export default function ChatView(props: ChatViewProps) {
     !hasQueuedTurns &&
     missingWorkspace === null ? null : (
       <>
-        {botAwayCard}
         {pendingHandoff === null ? null : (
           <div className="chat-content-lane">
             <HandoffRow

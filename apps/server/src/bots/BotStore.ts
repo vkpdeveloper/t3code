@@ -21,7 +21,6 @@ import {
   BotOkRoutine,
   BotMorningBrief,
   type BotRunOutcome,
-  type BotSessionAction,
   BotVoice,
   type MessageId,
   BotRunNotice,
@@ -98,8 +97,6 @@ interface ActivityRow {
   readonly skip_count: number | null;
   readonly from_remote_bot: string | null;
   readonly from_remote_machine: string | null;
-  readonly action: string | null;
-  readonly action_thread_id: string | null;
 }
 
 interface RecentRunRow {
@@ -386,12 +383,7 @@ export class BotStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
     readonly startActivity: (input: ActivityStart) => Effect.Effect<string, BotError>;
     /** Logs something the bot did to a session, or the server did for it, finished as written. */
-    readonly logAction: (
-      botId: BotId,
-      text: string,
-      action: BotSessionAction | null,
-      threadId: ThreadId,
-    ) => Effect.Effect<void, BotError>;
+    readonly logAction: (botId: BotId, text: string) => Effect.Effect<void, BotError>;
     readonly finishActivity: (input: {
       readonly activityId: string;
       readonly outcome: Extract<BotRunOutcome, "replied" | "answered" | "failed" | "stayed_quiet">;
@@ -695,10 +687,6 @@ const make = Effect.gen(function* () {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN source TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bot_activity ADD COLUMN user_reaction TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bot_activity ADD COLUMN user_replied_at TEXT`.pipe(Effect.orDie);
-  }
-  if (!activityColumns.some((column) => column.name === "action")) {
-    yield* sql`ALTER TABLE bot_activity ADD COLUMN action TEXT`.pipe(Effect.orDie);
-    yield* sql`ALTER TABLE bot_activity ADD COLUMN action_thread_id TEXT`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_sessions (
@@ -1368,16 +1356,13 @@ const make = Effect.gen(function* () {
   });
 
   const logAction: BotStore["Service"]["logAction"] = Effect.fn("BotStore.logAction")(
-    function* (botId, text, action, threadId) {
+    function* (botId, text) {
       const id = yield* random.uuidV4().pipe(Effect.orDie);
       const at = yield* nowIso;
       yield* sql`
         INSERT INTO bot_activity (
-          activity_id, bot_id, trigger, outcome, started_at, finished_at, reason, action,
-          action_thread_id
-        ) VALUES (
-          ${id}, ${botId}, 'session', 'acted', ${at}, ${at}, ${text}, ${action}, ${threadId}
-        )
+          activity_id, bot_id, trigger, outcome, started_at, finished_at, reason
+        ) VALUES (${id}, ${botId}, 'session', 'acted', ${at}, ${at}, ${text})
       `.pipe(Effect.mapError((cause) => botError("Could not log the bot's action.", botId, cause)));
       yield* notify;
     },
@@ -1484,8 +1469,6 @@ const make = Effect.gen(function* () {
         ? {}
         : { fromRemoteBot: { name: row.from_remote_bot, machine: row.from_remote_machine } }),
       ...(row.skip_count === null ? {} : { skipCount: row.skip_count }),
-      ...(row.action === null ? {} : { action: row.action }),
-      ...(row.action_thread_id === null ? {} : { threadId: row.action_thread_id }),
     });
 
   const listActivity: BotStore["Service"]["listActivity"] = Effect.fn("BotStore.listActivity")(
