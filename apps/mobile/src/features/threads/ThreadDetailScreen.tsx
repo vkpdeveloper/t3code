@@ -249,7 +249,7 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { BotAwayCard, useBotShowWork } from "../bots/botChat";
+import { useBotShowWork } from "../bots/botChat";
 import { BotSendFlightOverlay } from "../bots/BotSendFlight";
 import { useBotForThread } from "../../state/bots";
 import { useOpenBotPage } from "../bots/botRoutes";
@@ -1817,8 +1817,6 @@ function ThreadDetailBody(
                           thread={props.selectedThread}
                           workspace={props.missingWorkspace}
                         />
-                      ) : bot !== null && botChat !== undefined ? (
-                        <BotAwayCard key={selectedThreadKey} entry={bot} />
                       ) : null
                     }
                     worktreeSetup={props.worktreeSetup}

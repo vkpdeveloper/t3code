@@ -348,7 +348,7 @@ export function makeBotRequests(services: {
     });
     yield* watchedSession(bot, input.threadId);
     const logged = yield* answerInSession({ ...answer, botId: bot.id });
-    yield* store.logAction(bot.id, logged, "answered", input.threadId);
+    yield* store.logAction(bot.id, logged);
     return { logged };
   });
 
@@ -364,7 +364,7 @@ export function makeBotRequests(services: {
     const { values, given } = yield* readSecrets(bot, input);
     const title = yield* fillSecretCard({ ...values, botId: bot.id });
     const logged = `Gave ${given.join(", ")} to "${title}".`;
-    yield* store.logAction(bot.id, logged, "gave_secret", input.threadId);
+    yield* store.logAction(bot.id, logged);
     return { logged };
   });
 

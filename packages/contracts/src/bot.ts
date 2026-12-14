@@ -650,17 +650,6 @@ export const BotArtifactsListResult = Schema.Struct({
 });
 export type BotArtifactsListResult = typeof BotArtifactsListResult.Type;
 
-/** What an `acted` entry did to a session. */
-export const BotSessionAction = Schema.Literals([
-  "started",
-  "stopped",
-  /** Answered an approval or a question. */
-  "answered",
-  "gave_secret",
-  "follow_up",
-]);
-export type BotSessionAction = typeof BotSessionAction.Type;
-
 export const BotActivityEntry = Schema.Struct({
   id: TrimmedNonEmptyString,
   trigger: BotRunTrigger,
@@ -678,10 +667,6 @@ export const BotActivityEntry = Schema.Struct({
    * Absent for a single entry.
    */
   skipCount: Schema.optional(PositiveInt),
-  /** Absent from servers older than this field. */
-  action: Schema.optional(BotSessionAction),
-  /** The session an `acted` entry was about. */
-  threadId: Schema.optional(ThreadId),
 });
 export type BotActivityEntry = typeof BotActivityEntry.Type;
 
