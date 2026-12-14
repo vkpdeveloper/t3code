@@ -1010,12 +1010,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       onAnchorSizeChanged(anchorMessageId, size);
     }
   };
-  const anchoredEndSpaceConfig = resolveChatListAnchoredEndSpace(
+  const firstTurnAnchor = resolveChatListAnchoredEndSpace(
     rows,
     anchorMessageId,
     (row) => (row.kind === "message" && row.message.role === "user" ? row.message.id : null),
     { anchorOffset: CHAT_TIMELINE_ANCHOR_OFFSET },
   );
+  // A bot's chat dates its first message with a time row; anchoring that row too lets the two
+  // settle once, instead of the time row scrolling away and coming back when the anchor lets go.
+  const anchoredEndSpaceConfig =
+    firstTurnAnchor !== undefined && rows[firstTurnAnchor.anchorIndex - 1]?.kind === "bot-time"
+      ? { ...firstTurnAnchor, anchorIndex: firstTurnAnchor.anchorIndex - 1 }
+      : firstTurnAnchor;
   const anchoredEndSpace = anchoredEndSpaceConfig
     ? {
         ...anchoredEndSpaceConfig,

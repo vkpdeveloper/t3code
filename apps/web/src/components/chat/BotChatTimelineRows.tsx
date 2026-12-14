@@ -62,9 +62,12 @@ export interface BotChatTimelineOptions {
   readonly okCards: ReadonlyArray<BotOkCard>;
   /** Where the sessions it started or watches sit among its messages. */
   readonly sessions: ReadonlyArray<BotSessionStart>;
-  /** Sends a reply to a selected passage as its own message; false when it can't go. */
+  /** Sends a reply to a selected passage as its own message, settling on whether it went. */
   readonly onSendReply?:
-    | ((input: { readonly reply: ResponseContextRecord; readonly text: string }) => boolean)
+    | ((input: {
+        readonly reply: ResponseContextRecord;
+        readonly text: string;
+      }) => false | Promise<boolean>)
     | undefined;
 }
 
@@ -259,7 +262,9 @@ export const BotChatRowContent = memo(function BotChatRowContent({
       data-message-role={row.kind === "message" ? row.message.role : undefined}
     >
       {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
-      {row.kind === "bot-status" ? <BotChatStatus activity={row.activity} /> : null}
+      {row.kind === "bot-status" ? (
+        <BotChatStatus activity={row.activity} streamingReply={row.streamingReply} />
+      ) : null}
       {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
       {row.kind === "bot-sessions" ? <BotSessionsRow refs={row.refs} /> : null}
       {row.kind === "message" && row.message.role === "user" ? (
@@ -369,8 +374,20 @@ export function useBotChatActivityLabel(
 }
 
 /** One line while the bot works: its pet in motion and a word for what it does. */
-function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
+function BotChatStatus({
+  activity,
+  streamingReply,
+}: {
+  readonly activity: BotChatActivity;
+  readonly streamingReply: Extract<TimelineRow, { kind: "bot-status" }>["streamingReply"];
+}) {
+  const ctx = use(TimelineRowCtx);
   const bot = use(BotChatCtx)!;
+  // Reads the reply's text as its bubble does, so the two swap in one render.
+  const liveText = useAssistantMessageText(
+    streamingReply === undefined ? null : ctx.threadRef,
+    streamingReply?.itemId,
+  );
   const pet = useBotPet(bot.environmentId, bot.petId);
   const label = useBotChatActivityLabel(bot.environmentId, activity);
   const reaction = useBotReaction(bot.environmentId, bot.botId);
@@ -381,6 +398,7 @@ function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
       : activity.kind === "thinking" || activity.kind === "waiting"
         ? "thinking"
         : "working");
+  if (streamingReply !== undefined && (liveText ?? streamingReply.text).trim() !== "") return null;
   return (
     <div className="pb-3">
       <div

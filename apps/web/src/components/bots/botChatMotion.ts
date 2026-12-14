@@ -15,8 +15,11 @@ function claimEntrance(key: string, createdAt: string): boolean {
 }
 
 const SEND_MS = 320;
+const SEND_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 // How long a send origin waits for its bubble before the composer is the origin again.
 const SEND_ORIGIN_MS = 1_000;
+// How long a landed ghost waits for a bubble the list is still scrolling into place.
+const LAND_WAIT_MS = 500;
 let sendOrigin: { readonly rect: DOMRect; readonly at: number } | null = null;
 
 /** The next sent bubble flies from here instead of the composer, once. */
@@ -24,24 +27,44 @@ export function setSendOrigin(rect: DOMRect) {
   sendOrigin = { rect, at: performance.now() };
 }
 
-/** cubic-bezier(0.32, 0.72, 0, 1), solved for x by Newton's method; x(t) only rises. */
-function sendEasing(x: number): number {
-  const [x1, y1, x2, y2] = [0.32, 0.72, 0, 1];
-  const bezier = (t: number, a: number, b: number) =>
-    3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
-  let t = x;
-  for (let step = 0; step < 6; step += 1) {
-    const slope = 3 * (1 - t) ** 2 * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t ** 2 * (1 - x2);
-    t = Math.min(1, Math.max(0, t - (bezier(t, x1, x2) - x) / slope));
+interface Place {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+}
+
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  const view = element.ownerDocument.defaultView!;
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = view.getComputedStyle(node);
+    if (overflowY === "auto" || overflowY === "scroll") return node;
   }
-  return bezier(t, y1, y2);
+  return null;
+}
+
+/** Where the bubble comes to rest: a list near its end is about to scroll the rest of the way. */
+function restingPlace(bubble: HTMLElement, scroller: HTMLElement | null): Place {
+  const rect = bubble.getBoundingClientRect();
+  const remaining =
+    scroller === null ? 0 : scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+  const scrolls = scroller !== null && remaining > 0 && remaining <= scroller.clientHeight;
+  return { left: rect.left, top: rect.top - (scrolls ? remaining : 0), width: rect.width };
+}
+
+/** The color without its alpha, which the blob's layers take as one, so their overlaps don't show. */
+function opaqueColor(doc: Document, color: string) {
+  const context = doc.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (context === null) return { color, alpha: 1 };
+  context.fillStyle = color;
+  context.fillRect(0, 0, 1, 1);
+  const [red = 0, green = 0, blue = 0, alpha = 255] = context.getImageData(0, 0, 1, 1).data;
+  return { color: `rgb(${red} ${green} ${blue})`, alpha: alpha / 255 };
 }
 
 /**
- * The user's new message leaves the composer as a bar of its width and settles into its bubble.
- * A ghost outside the list flies instead of the bubble, so nothing in the list lays out per frame:
- * a text-free blob stretches between the two rects while the text, laid out once at the bubble's
- * width, only moves and fades in. The bubble stays hidden until the ghost lands on it.
+ * The new message leaves the composer as a bar and settles into its bubble. A ghost outside the
+ * list flies on the compositor (transform and opacity only), so a busy main thread can't stall it;
+ * round caps around a stretched 1px middle keep its corners round, and the bubble shows on landing.
  */
 export function sentBubbleRef(messageId: string, createdAt: string) {
   return (row: HTMLElement | null) => {
@@ -56,77 +79,149 @@ export function sentBubbleRef(messageId: string, createdAt: string) {
         : doc
             .querySelector<HTMLElement>('[data-chat-composer-main-surface="true"]')
             ?.getBoundingClientRect();
-    const bubbleSelector = `[data-message-id="${CSS.escape(messageId)}"] [data-user-message-bubble]`;
-    const findBubble = () => doc.querySelector<HTMLElement>(bubbleSelector);
     let bubble = row.querySelector<HTMLElement>("[data-user-message-bubble]");
     if (view === null || from === undefined || bubble === null) return;
-    // The list may still be scrolling the new row into view, so its place is not checked here.
-    const to = bubble.getBoundingClientRect();
-    if (to.width === 0) return;
+    const scroller = scrollerOf(bubble);
+    let target = restingPlace(bubble, scroller);
+    const height = bubble.getBoundingClientRect().height;
+    if (target.width === 0) return;
 
     const style = view.getComputedStyle(bubble);
-    const ghost = doc.createElement("div");
+    const radius = Math.max(
+      ...[
+        style.borderTopLeftRadius,
+        style.borderTopRightRadius,
+        style.borderBottomLeftRadius,
+        style.borderBottomRightRadius,
+      ].map((value) => Number.parseFloat(value) || 0),
+    );
+    // Each cap reaches past its corner, so the middle can overlap it without a seam.
+    const cap = Math.min(2 * radius, Math.min(from.width, target.width) / 2);
+    const fill = opaqueColor(doc, style.backgroundColor);
+    const layer = (css: string) => {
+      const element = doc.createElement("div");
+      element.style.cssText = `position:absolute;left:0;top:0;${css}`;
+      return element;
+    };
+    const ghost = layer("position:fixed;inset:0;z-index:50;pointer-events:none;contain:strict");
     ghost.setAttribute("aria-hidden", "true");
     ghost.inert = true;
-    ghost.style.cssText =
-      "position:fixed;inset:0;z-index:50;pointer-events:none;contain:layout paint style";
-    const blob = doc.createElement("div");
-    blob.style.cssText = `position:absolute;left:0;top:0;height:${to.height}px;border-radius:${style.borderRadius};background:${style.backgroundColor}`;
+    const piece = `height:${height}px;background:${fill.color};transform-origin:0 0`;
+    const leftCap = layer(
+      `${piece};width:${cap}px;border-radius:${style.borderTopLeftRadius} 0 0 ${style.borderBottomLeftRadius}`,
+    );
+    const rightCap = layer(
+      `${piece};width:${cap}px;border-radius:0 ${style.borderTopRightRadius} ${style.borderBottomRightRadius} 0`,
+    );
+    const middle = layer(`${piece};width:1px`);
+    const blob = layer(`opacity:${fill.alpha}`);
+    blob.append(middle, leftCap, rightCap);
     const text = bubble.cloneNode(true) as HTMLElement;
     text.removeAttribute("data-user-message-bubble");
-    text.style.cssText = `position:absolute;left:0;top:0;margin:0;width:${to.width}px;max-width:none;background:transparent;opacity:0`;
+    text.style.cssText = `position:absolute;left:0;top:0;margin:0;width:${target.width}px;max-width:none;background:transparent;visibility:visible`;
     ghost.append(blob, text);
     doc.body.append(ghost);
 
+    const transforms = ({ left, top, width }: Place) => [
+      `translate(${left}px, ${top}px)`,
+      `translate(${left + width - cap}px, ${top}px)`,
+      `translate(${left + cap / 2}px, ${top}px) scaleX(${width - cap})`,
+      `translate(${left}px, ${top}px)`,
+    ];
+    const start = transforms(from);
+    const flight = [leftCap, rightCap, middle, text].map((element, index) =>
+      element.animate([{ transform: start[index]! }, { transform: transforms(target)[index]! }], {
+        duration: SEND_MS,
+        easing: SEND_EASING,
+        fill: "both",
+      }),
+    );
+    text.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: SEND_MS * 0.4,
+      fill: "both",
+    });
+    const aimAt = (place: Place) => {
+      target = place;
+      const end = transforms(place);
+      flight.forEach((animation, index) =>
+        (animation.effect as KeyframeEffect).setKeyframes([
+          { transform: start[index]! },
+          { transform: end[index]! },
+        ]),
+      );
+    };
+
     // The quote over a reply follows the bubble once it lands.
-    const quoteOf = (target: HTMLElement) =>
-      target.parentElement
+    const quoteOf = (element: HTMLElement) =>
+      element.parentElement
         ?.closest("[data-message-id]")
         ?.querySelector<HTMLElement>("[data-bot-reply-quote]");
-    const hide = (target: HTMLElement) => {
-      target.style.visibility = "hidden";
-      quoteOf(target)?.style.setProperty("opacity", "0");
+    const hide = (element: HTMLElement) => {
+      element.style.visibility = "hidden";
+      quoteOf(element)?.style.setProperty("opacity", "0");
     };
     hide(bubble);
-    const start = performance.now();
-    // The list can scroll or remount the row mid-flight, so the target is read every frame.
-    const fly = (now: number) => {
-      if (!bubble?.isConnected) {
-        bubble = findBubble();
-        if (bubble === null) {
-          ghost.remove();
-          return;
-        }
-        hide(bubble);
-      }
-      const progress = Math.min(1, (now - start) / SEND_MS);
-      const eased = sendEasing(progress);
-      const target = bubble.getBoundingClientRect();
-      const left = from.left + (target.left - from.left) * eased;
-      const top = from.top + (target.top - from.top) * eased;
-      blob.style.translate = `${left}px ${top}px`;
-      blob.style.width = `${from.width + (target.width - from.width) * eased}px`;
-      text.style.translate = `${left}px ${top}px`;
-      text.style.opacity = String(Math.min(1, progress / 0.4));
-      if (progress < 1) {
-        view.requestAnimationFrame(fly);
+    const liveBubble = () => {
+      if (bubble?.isConnected) return bubble;
+      bubble = doc.querySelector<HTMLElement>(
+        `[data-message-id="${CSS.escape(messageId)}"] [data-user-message-bubble]`,
+      );
+      if (bubble !== null) hide(bubble);
+      return bubble;
+    };
+    let landed = false;
+    const swap = () => {
+      landed = true;
+      ghost.remove();
+      if (bubble === null) return;
+      bubble.style.visibility = "";
+      const quote = quoteOf(bubble);
+      if (!quote) return;
+      quote.style.opacity = "";
+      quote.animate(
+        [
+          { opacity: 0, transform: "translateY(6px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 180, delay: 60, easing: "ease-out", fill: "backwards" },
+      );
+    };
+    // Whenever the main thread is free, the flight re-aims at where the list now puts the bubble.
+    const track = () => {
+      if (landed) return;
+      const current = liveBubble();
+      if (current === null) {
+        swap();
         return;
       }
-      bubble.style.visibility = "";
-      ghost.remove();
-      const quote = quoteOf(bubble);
-      if (quote) {
-        quote.style.opacity = "";
-        quote.animate(
-          [
-            { opacity: 0, translate: "0 6px" },
-            { opacity: 1, translate: "0 0" },
-          ],
-          { duration: 180, delay: 60, easing: "ease-out", fill: "backwards" },
-        );
+      const place = restingPlace(current, scroller);
+      if (
+        Math.abs(place.left - target.left) > 0.5 ||
+        Math.abs(place.top - target.top) > 0.5 ||
+        Math.abs(place.width - target.width) > 0.5
+      ) {
+        aimAt(place);
       }
+      view.requestAnimationFrame(track);
     };
-    fly(start);
+    view.requestAnimationFrame(track);
+    // Lands once the bubble is where the ghost stopped, so the swap shows no jump.
+    void Promise.all(flight.map((animation) => animation.finished)).then(() => {
+      const landedAt = performance.now();
+      const land = () => {
+        const current = liveBubble();
+        if (current === null) {
+          swap();
+          return;
+        }
+        const rect = current.getBoundingClientRect();
+        const aligned =
+          Math.abs(rect.left - target.left) <= 1 && Math.abs(rect.top - target.top) <= 1;
+        if (aligned || performance.now() - landedAt > LAND_WAIT_MS) swap();
+        else view.requestAnimationFrame(land);
+      };
+      land();
+    }, swap);
   };
 }
 

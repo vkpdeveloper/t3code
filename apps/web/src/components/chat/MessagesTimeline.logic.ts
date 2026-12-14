@@ -762,6 +762,8 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: null;
       activity: BotChatActivity;
+      /** The reply streaming above it, whose first words take this line's place. */
+      streamingReply?: { readonly itemId: TurnItemId | undefined; readonly text: string };
     }
   | {
       /** A bot's chat: the sessions it started or watches, under the reply that says so. */
@@ -3335,8 +3337,14 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     case "bot-time":
       return a.createdAt === (b as typeof a).createdAt;
 
-    case "bot-status":
-      return sameBotChatActivity(a.activity, (b as typeof a).activity);
+    case "bot-status": {
+      const bs = b as typeof a;
+      return (
+        sameBotChatActivity(a.activity, bs.activity) &&
+        a.streamingReply?.itemId === bs.streamingReply?.itemId &&
+        a.streamingReply?.text === bs.streamingReply?.text
+      );
+    }
 
     case "bot-sessions": {
       const bs = b as typeof a;

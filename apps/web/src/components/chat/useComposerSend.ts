@@ -1988,9 +1988,13 @@ export function useComposerSend(input: ComposerSendInput) {
 
   /**
    * Sends a text reply from outside the composer, such as a bot chat's selection popover. The
-   * draft, and any reply waiting in the composer's bar, stay as they are. False when it can't go.
+   * draft, and any reply waiting in the composer's bar, stay as they are. False when it can't go,
+   * else settles on whether the server took it.
    */
-  const sendReply = (input: { readonly reply: ResponseContextRecord; readonly text: string }) => {
+  const sendReply = (input: {
+    readonly reply: ResponseContextRecord;
+    readonly text: string;
+  }): false | Promise<boolean> => {
     const sendCtx = composerRef.current?.getSendContext();
     const text = input.text.trim();
     if (
@@ -2045,7 +2049,7 @@ export function useComposerSend(input: ComposerSendInput) {
       },
     ]);
     setThreadError(threadId, null);
-    void startThreadTurn({
+    return startThreadTurn({
       environmentId,
       input: {
         threadId,
@@ -2065,7 +2069,7 @@ export function useComposerSend(input: ComposerSendInput) {
       if (result._tag === "Success") {
         acknowledgeActiveThreadWoke();
         void recordPromptSent(environmentId);
-        return;
+        return true;
       }
       setOptimisticUserMessages((existing) =>
         existing.filter((message) => message.id !== messageId),
@@ -2077,8 +2081,8 @@ export function useComposerSend(input: ComposerSendInput) {
             m(msg("Failed to send message.")),
         );
       }
+      return false;
     });
-    return true;
   };
 
   const onSendLatest = useStableCallback(onSend);

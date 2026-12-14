@@ -2762,7 +2762,8 @@ describe("MessagesTimeline bot chat", () => {
       getSelection()!.removeAllRanges();
       getSelection()!.addRange(range);
     };
-    const onSendReply = vi.fn(() => true);
+    // The server refuses the first try.
+    const onSendReply = vi.fn(() => Promise.resolve(true)).mockResolvedValueOnce(false);
     const onReplyToResponse = vi.fn(() => true);
     await using screen = await renderTimeline(entries, {
       onReplyToResponse,
@@ -2799,6 +2800,11 @@ describe("MessagesTimeline bot chat", () => {
       text: "Ship it",
     });
     expect(onReplyToResponse).not.toHaveBeenCalled();
+    // A refused reply comes back with its text; the next try goes.
+    await expect.element(field).toHaveValue("Ship it");
+    await userEvent.click(field);
+    await userEvent.keyboard("{Enter}");
+    expect(onSendReply).toHaveBeenCalledTimes(2);
     await expect.element(field).not.toBeInTheDocument();
 
     // Outside a bot's chat the selection offers Cite, as before.
@@ -2809,5 +2815,77 @@ describe("MessagesTimeline bot chat", () => {
       .element(page.getByRole("button", { name: "Cite selection in composer" }))
       .toBeVisible();
     expect(document.querySelector("[data-bot-selection-reply]")).toBeNull();
+  });
+
+  it("flies a sent message on the compositor and lands it on its bubble", async () => {
+    setup();
+    // Only the date is pinned, so the new message counts as just sent while animations run for real.
+    using _now = vi.spyOn(Date, "now").mockReturnValue(Date.parse(CREATED_AT));
+    const composer = document.createElement("div");
+    composer.dataset.chatComposerMainSurface = "true";
+    composer.style.cssText = "position:fixed;left:40px;top:600px;width:600px;height:100px";
+    document.body.append(composer);
+    onTestFinished(() => composer.remove());
+    const props = {
+      ...baseProps(),
+      botChat: {
+        environmentId: ENVIRONMENT_ID,
+        botId: BotId.make("bot-1"),
+        botName: "Goldie",
+        petId: "cat",
+        activity: null,
+        okCards: [],
+        sessions: [],
+      },
+    };
+    const history = [
+      message("Is the deploy green?", { createdAt: "2026-03-17T19:00:00.000Z" }, "user-1"),
+      message(
+        "Yes, it passed.",
+        { role: "assistant", createdAt: "2026-03-17T19:00:00.000Z" },
+        "reply-1",
+      ),
+    ];
+    await using screen = await renderElement(
+      <MessagesTimeline {...props} timelineEntries={history} />,
+    );
+    await expect.element(screen.getByText("Yes, it passed.")).toBeVisible();
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[...history, message("Ship the docs too", {}, "sent")]}
+      />,
+    );
+    const bubble = screen.container.querySelector<HTMLElement>(
+      '[data-message-id="sent"] [data-user-message-bubble]',
+    )!;
+    expect(bubble.style.visibility).toBe("hidden");
+    const animated = (animation: Animation) =>
+      (animation.effect as KeyframeEffect)
+        .getKeyframes()
+        .flatMap(Object.keys)
+        .filter((key) => !["offset", "computedOffset", "easing", "composite"].includes(key));
+    // Only transform and opacity move, which the compositor runs while the main thread is busy.
+    expect(new Set(document.getAnimations().flatMap(animated))).toEqual(
+      new Set(["transform", "opacity"]),
+    );
+    const flight = document.getAnimations().filter((animation) => {
+      const target = (animation.effect as KeyframeEffect).target;
+      return target !== null && !screen.container.contains(target);
+    });
+    const text = flight.find(
+      (animation) =>
+        (animation.effect as KeyframeEffect).target?.textContent?.includes("Ship the docs") &&
+        animated(animation).includes("transform"),
+    )!;
+    await Promise.all(flight.map((animation) => animation.finished));
+    const [, x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(
+      String((text.effect as KeyframeEffect).getKeyframes().at(-1)!.transform),
+    )!;
+    await vi.waitFor(() => expect(bubble.style.visibility).toBe(""));
+    const landed = bubble.getBoundingClientRect();
+    expect(Math.abs(landed.left - Number(x))).toBeLessThanOrEqual(1);
+    expect(Math.abs(landed.top - Number(y))).toBeLessThanOrEqual(1);
+    expect(document.querySelector("body > [aria-hidden=true][inert]")).toBeNull();
   });
 });

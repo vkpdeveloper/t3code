@@ -184,12 +184,22 @@ export function deriveBotChatRows(input: {
   }
   pushCardsUntil(null);
   pushSessions(placed.trailing);
-  if (input.isWorking && input.activity !== null) {
+  // The line stays while a reply streams, so its first words replace it in one change to the list
+  // rather than one row leaving and another growing in different frames.
+  const lastMessage = shown.findLast(({ row }) => row.kind === "message")?.row;
+  const streamingReply =
+    lastMessage?.kind === "message" &&
+    lastMessage.message.role === "assistant" &&
+    lastMessage.message.streaming
+      ? { itemId: lastMessage.projectedItem?.item.id, text: lastMessage.message.text }
+      : undefined;
+  if (input.isWorking && (input.activity !== null || streamingReply !== undefined)) {
     rows.push({
       kind: "bot-status",
       id: BOT_STATUS_ROW_ID,
       createdAt: null,
-      activity: input.activity,
+      activity: input.activity ?? { kind: "thinking" },
+      ...(streamingReply === undefined ? {} : { streamingReply }),
     });
   }
   // Messages in a row from one side sit close together, their touching corners tightened.

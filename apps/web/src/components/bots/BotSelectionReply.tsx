@@ -54,8 +54,11 @@ export function BotSelectionReply({
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
-  /** Posts the reply as its own message; false leaves the field as it is. */
-  onSend: (input: { readonly reply: ResponseContextRecord; readonly text: string }) => boolean;
+  /** Posts the reply as its own message, settling on whether it went; false when it can't go. */
+  onSend: (input: {
+    readonly reply: ResponseContextRecord;
+    readonly text: string;
+  }) => false | Promise<boolean>;
 }) {
   const gt = useGT();
   const view = useOwnerWindow();
@@ -87,9 +90,15 @@ export function BotSelectionReply({
     reset();
   };
   const closeAndRestoreSelection = () => {
-    const range = passage?.anchor.range;
+    if (passage === null) return;
+    const { source, range } = passage.anchor;
+    // Focus left in the field would drop to the page as it closes, and whatever takes focus then
+    // takes the selection with it, so the passage's message holds focus instead.
+    if (popoverRef.current?.contains(view.document.activeElement)) {
+      source.focus({ preventScroll: true });
+    }
     close();
-    if (range === undefined || range.collapsed) return;
+    if (range.collapsed) return;
     const selection = view.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
@@ -104,10 +113,18 @@ export function BotSelectionReply({
       ...(passage.author === undefined ? {} : { author: passage.author }),
       subagents: [],
     });
-    if (!onSend({ reply, text: value })) return;
+    const sent = onSend({ reply, text: value });
+    if (sent === false) return;
     setSendOrigin(popover.getBoundingClientRect());
     view.getSelection()?.removeAllRanges();
     close();
+    // A reply the server refuses comes back with its text, so nothing typed is lost.
+    void sent.then((accepted) => {
+      if (accepted) return;
+      setPassage(passage);
+      setText(value);
+      setPainted(true);
+    });
   };
 
   // A draft, focus, or dictation keeps the field open when its selection goes away.

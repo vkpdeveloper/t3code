@@ -3551,7 +3551,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const sendReplyStable = useStableCallback((input: Parameters<typeof sendReply>[0]) => {
     const sent = sendReply(input);
-    if (!sent) {
+    if (sent === false) {
       toastManager.add({
         type: "warning",
         title: gt`Reply not sent`,
