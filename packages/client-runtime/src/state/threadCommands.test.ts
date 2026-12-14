@@ -346,6 +346,8 @@ describe("remote thread lifecycle commands", () => {
     ["setAutoSettle", { enabled: false }, { autoSettleDisabledAt: expect.any(Object) }],
     ["reorderPin", { orderKey: "b" }, { pinOrderKey: "b" }],
     ["reorderActive", { orderKey: "b" }, { activeOrderKey: "b" }],
+    ["updateMetadata", { title: "Renamed" }, { title: "Renamed" }],
+    ["archive", {}, { archivedAt: expect.anything() }],
   ] as const;
 
   it.effect.each(actions)(
