@@ -14809,5 +14809,20 @@
   "28d434506031a5f5": "Moyen",
   "29fd16a9ca4ce7d3": "Élevé",
   "01d1b525c2aa6c9a": "Très élevé",
-  "c9b7ce1556924e85": "Limite de raisonnement"
+  "c9b7ce1556924e85": "Limite de raisonnement",
+  "a87c630366f35c42": "Activité en cours des agents",
+  "6d6e9a4556b7aefc": "Tous terminés",
+  "e105f5de178e36b7": "Répondre",
+  "2fdd5ce45936fe75": "Une question pour vous",
+  "2959015f4cfacced": "En attente d'une mise à jour",
+  "5b926e910e820366": ["Terminé, ", ["count"], " en échec"],
+  "d95855c349d15cb6": [
+    ["count", "plural", { "one": [["count"], " fil"], "other": [["count"], " fils"] }]
+  ],
+  "70aec09a1038e37b": [
+    ["count", "plural", { "one": [["count"], " actif"], "other": [["count"], " actifs"] }]
+  ],
+  "428b0ff02b1ed4be": "Développer la barre de navigation",
+  "53881ecc3c47c4d4": "Réduire la barre de navigation",
+  "cff1bcc53a82f07d": "Fermer la barre de navigation"
 }

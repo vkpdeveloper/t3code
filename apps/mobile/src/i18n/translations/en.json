@@ -14521,5 +14521,20 @@
   "28d434506031a5f5": "Medium",
   "29fd16a9ca4ce7d3": "High",
   "01d1b525c2aa6c9a": "Extra High",
-  "c9b7ce1556924e85": "Reasoning limit"
+  "c9b7ce1556924e85": "Reasoning limit",
+  "a87c630366f35c42": "Ongoing agent activity",
+  "6d6e9a4556b7aefc": "All finished",
+  "e105f5de178e36b7": "Answer",
+  "2fdd5ce45936fe75": "Question for you",
+  "2959015f4cfacced": "Waiting for an update",
+  "5b926e910e820366": ["Finished, ", ["count"], " failed"],
+  "d95855c349d15cb6": [
+    ["count", "plural", { "one": [["count"], " thread"], "other": [["count"], " threads"] }]
+  ],
+  "70aec09a1038e37b": [
+    ["count", "plural", { "one": [["count"], " live"], "other": [["count"], " live"] }]
+  ],
+  "428b0ff02b1ed4be": "Expand navigation rail",
+  "53881ecc3c47c4d4": "Collapse navigation rail",
+  "cff1bcc53a82f07d": "Close navigation rail"
 }
