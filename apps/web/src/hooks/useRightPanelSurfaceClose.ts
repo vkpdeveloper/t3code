@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
+import { msg } from "gt-react";
 import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
 import { useClosedViewStore } from "../closedViewStore";
 import { closePreviewSession } from "../components/preview/closePreviewSession";
@@ -103,12 +104,14 @@ export function useRightPanelSurfaceClose(input: {
     }
     const localApi = readLocalApi();
     if (!localApi) return;
-    void localApi.dialogs.confirm(message, { variant: "destructive" }).then(
-      (confirmed) => {
-        if (confirmed) closeSurfaces();
-      },
-      () => undefined,
-    );
+    void localApi.dialogs
+      .confirm(message, { variant: "destructive", confirmLabel: m(msg("Close")) })
+      .then(
+        (confirmed) => {
+          if (confirmed) closeSurfaces();
+        },
+        () => undefined,
+      );
   };
   const finishClose = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;

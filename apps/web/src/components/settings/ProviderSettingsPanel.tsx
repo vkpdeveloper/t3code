@@ -152,11 +152,12 @@ function providerInstanceName(instance: ProviderInstanceConfig): string {
 
 async function confirmProviderInstanceRemoval(
   question: string,
+  confirmLabel: string,
   consequence = "",
 ): Promise<boolean> {
   const message = `${question}\n${resolveNow(msg("Its saved settings, including any custom binary path, will be removed."))}${consequence}`;
   const confirmed = await settlePromise(() =>
-    ensureLocalApi().dialogs.confirm(message, { variant: "destructive" }),
+    ensureLocalApi().dialogs.confirm(message, { variant: "destructive", confirmLabel }),
   );
   return confirmed._tag === "Success" && confirmed.value;
 }
@@ -896,6 +897,7 @@ export function EnvironmentProviderSettings({
     async (instanceId: ProviderInstanceId, instance: ProviderInstanceConfig) => {
       const confirmed = await confirmProviderInstanceRemoval(
         gt`Remove the ${{ provider: providerInstanceName(instance) }} provider instance?`,
+        gt`Remove`,
       );
       if (!confirmed) return;
       const updateResult = await persistProviderInstance({
@@ -947,6 +949,7 @@ export function EnvironmentProviderSettings({
       !resolveProviderInstanceEnabled({ driver: driverKind });
     const confirmed = await confirmProviderInstanceRemoval(
       gt`Reset the ${{ provider: providerInstanceName(instance) }} provider to its defaults?`,
+      gt`Reset`,
       turnsOff ? ` ${gt`It will also be turned off.`}` : "",
     );
     if (!confirmed) return;

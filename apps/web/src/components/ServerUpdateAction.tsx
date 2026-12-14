@@ -218,7 +218,7 @@ export function ServerUpdatesAction({
         const confirmed =
           (await requestConfirmDialog(
             gt`Update the T3 Code desktop apps on ${{ servers: desktopTargets.map((target) => target.serverLabel).join(", ") }}? They will close and relaunch on those machines.`,
-            { initialFocus: "confirm" },
+            { initialFocus: "confirm", confirmLabel: gt`Update` },
           )) ?? true;
         if (!confirmed) return;
       }
@@ -340,7 +340,7 @@ export function ServerUpdateAction({
       const confirmed =
         (await requestConfirmDialog(
           gt`Update the T3 Code desktop app that runs the ${{ serverLabel }}? It will close and relaunch on that machine.`,
-          { initialFocus: "confirm" },
+          { initialFocus: "confirm", confirmLabel: gt`Update` },
         )) ?? true;
       if (!confirmed) {
         return;

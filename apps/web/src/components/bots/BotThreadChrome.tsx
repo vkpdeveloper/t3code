@@ -103,9 +103,11 @@ export function BotThreadHeader({
   );
   const onClearChat = async () => {
     const message = gt`Clear ${{ name: entry.bot.name }}'s chat? The whole conversation is deleted and it starts fresh. Its settings, routines, files and memory stay.`;
-    const confirmed =
-      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
-    if (!confirmed) return;
+    const confirmed = await requestConfirmDialog(message, {
+      variant: "destructive",
+      confirmLabel: gt`Clear chat`,
+    });
+    if (confirmed !== true) return;
     const result = await clearChat({
       environmentId: entry.environmentId,
       input: { botId: entry.bot.id },

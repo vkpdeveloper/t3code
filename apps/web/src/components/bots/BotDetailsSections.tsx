@@ -821,10 +821,11 @@ function BotSkillRow({
   const [deleting, setDeleting] = useState(false);
   const threadRef = { environmentId: entry.environmentId, threadId: entry.bot.threadId };
   const confirmDelete = async () => {
-    const message = gt`Delete the skill "${{ name: skill.name }}"? Its saved data stays.`;
-    const confirmed =
-      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
-    if (!confirmed) return;
+    const confirmed = await requestConfirmDialog(
+      gt`Delete the skill "${{ name: skill.name }}"? Its saved data stays.`,
+      { variant: "destructive", confirmLabel: gt`Delete` },
+    );
+    if (confirmed !== true) return;
     setDeleting(true);
     const result = await remove({
       environmentId: entry.environmentId,
@@ -1394,10 +1395,14 @@ function BotRoutineRow({
   );
   const [deleting, setDeleting] = useState(false);
   const confirmDelete = async () => {
-    const message = gt`Delete the routine "${{ title: task.title }}"?`;
-    const confirmed =
-      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
-    if (!confirmed) return;
+    const confirmed = await requestConfirmDialog(
+      gt`Delete the routine "${{ title: task.title }}"?`,
+      {
+        variant: "destructive",
+        confirmLabel: gt`Delete`,
+      },
+    );
+    if (confirmed !== true) return;
     setDeleting(true);
     const result = await remove({ environmentId: entry.environmentId, input: { id: task.id } });
     setDeleting(false);

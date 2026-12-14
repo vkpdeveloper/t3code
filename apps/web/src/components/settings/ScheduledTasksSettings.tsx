@@ -1,4 +1,4 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
@@ -955,11 +955,11 @@ function ScheduledTaskRow({
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
-      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
-      const confirmed =
-        (await requestConfirmDialog(message, { variant: "destructive" })) ??
-        window.confirm(message);
-      if (!confirmed) return;
+      const confirmed = await requestConfirmDialog(
+        `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`,
+        { variant: "destructive", confirmLabel: gt`Delete` },
+      );
+      if (confirmed !== true) return;
     }
     setBusy(true);
     const result =
@@ -974,7 +974,7 @@ function ScheduledTaskRow({
         stackedThreadToast({
           type: "error",
           title: gt`Could not update scheduled task`,
-          description: String(squashAtomCommandFailure(result)),
+          description: errorDisplayMessage(squashAtomCommandFailure(result), messages) ?? undefined,
         }),
       );
     }
@@ -1329,14 +1329,11 @@ function WebhookEndpointField({
   }
   const { address: url, copyable, note } = webhookAddress(endpoint, httpBaseUrl, messages);
   const rotateUrl = async () => {
-    const confirmed =
-      (await requestConfirmDialog(
-        `${gt`Rotate this webhook URL?`}\n${gt`The current URL stops working.`}`,
-        {
-          variant: "destructive",
-        },
-      )) ?? window.confirm(gt`Rotate this webhook URL? The current URL stops working.`);
-    if (!confirmed) return;
+    const confirmed = await requestConfirmDialog(
+      `${gt`Rotate this webhook URL?`}\n${gt`The current URL stops working.`}`,
+      { variant: "destructive", confirmLabel: gt`Rotate` },
+    );
+    if (confirmed !== true) return;
     setRotating(true);
     const result = await rotate({ environmentId, input: { id: task.id } });
     setRotating(false);
@@ -1345,7 +1342,7 @@ function WebhookEndpointField({
         stackedThreadToast({
           type: "error",
           title: gt`Could not rotate webhook URL`,
-          description: String(squashAtomCommandFailure(result)),
+          description: errorDisplayMessage(squashAtomCommandFailure(result), messages) ?? undefined,
         }),
       );
     }

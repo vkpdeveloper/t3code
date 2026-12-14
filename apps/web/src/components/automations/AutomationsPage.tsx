@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -478,11 +479,11 @@ function AutomationRow({
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
-      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
-      const confirmed =
-        (await requestConfirmDialog(message, { variant: "destructive" })) ??
-        window.confirm(message);
-      if (!confirmed) return;
+      const confirmed = await requestConfirmDialog(
+        `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`,
+        { variant: "destructive", confirmLabel: gt`Delete` },
+      );
+      if (confirmed !== true) return;
     }
     setBusy(true);
     const result =
@@ -497,7 +498,7 @@ function AutomationRow({
         stackedThreadToast({
           type: "error",
           title: gt`Could not update scheduled task`,
-          description: String(squashAtomCommandFailure(result)),
+          description: errorDisplayMessage(squashAtomCommandFailure(result), messages) ?? undefined,
         }),
       );
     }

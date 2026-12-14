@@ -21283,7 +21283,6 @@
   ],
   "409dd3970272fe1c": "Zmienić ten adres URL webhooka?",
   "253f6d9237b130af": "Obecny adres URL przestanie działać.",
-  "b8e05df72428d5ee": "Zmienić ten adres URL webhooka? Obecny adres przestanie działać.",
   "54cb3102eb65bb64": "Nie udało się zmienić adresu URL webhooka",
   "983199e7de9c8875": "Adres URL webhooka",
   "9d9564b7dc8eb3e2": "Przechowywane do 24 godzin, gdy to środowisko jest offline. ",
@@ -25829,5 +25828,15 @@
   "28d434506031a5f5": "Średni",
   "29fd16a9ca4ce7d3": "Wysoki",
   "01d1b525c2aa6c9a": "Bardzo wysoki",
-  "c9b7ce1556924e85": "Limit rozumowania"
+  "c9b7ce1556924e85": "Limit rozumowania",
+  "b3b87fb870e58948": "Odepnij",
+  "a4620bf76d66be52": "Zezwól",
+  "3c1b66a2c683daa3": "Wyślij",
+  "795f6b613f378165": "Usuń",
+  "0a3421f8af482b6e": "Dodaj backend",
+  "f22c11cf2fae2bca": "Zabij",
+  "505a2a9deaa8fa0e": "Wyloguj się",
+  "b35f3e01cce70c76": "Resetuj",
+  "c69b98b43ca26ffb": "Zmień",
+  "8da2cb2319c96a81": "Odrzuć"
 }

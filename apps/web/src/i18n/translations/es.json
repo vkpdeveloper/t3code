@@ -19826,7 +19826,6 @@
   ],
   "409dd3970272fe1c": "¿Rotar esta URL de webhook?",
   "253f6d9237b130af": "La URL actual deja de funcionar.",
-  "b8e05df72428d5ee": "¿Rotar esta URL de webhook? La URL actual deja de funcionar.",
   "54cb3102eb65bb64": "No se pudo rotar la URL del webhook",
   "983199e7de9c8875": "URL del webhook",
   "9d9564b7dc8eb3e2": "Se retiene hasta 24 horas mientras este entorno está sin conexión. ",
@@ -24164,5 +24163,15 @@
   "28d434506031a5f5": "Medio",
   "29fd16a9ca4ce7d3": "Alto",
   "01d1b525c2aa6c9a": "Muy alto",
-  "c9b7ce1556924e85": "Límite de razonamiento"
+  "c9b7ce1556924e85": "Límite de razonamiento",
+  "b3b87fb870e58948": "Desfijar",
+  "a4620bf76d66be52": "Permitir",
+  "3c1b66a2c683daa3": "Enviar",
+  "795f6b613f378165": "Quitar",
+  "0a3421f8af482b6e": "Añadir backend",
+  "f22c11cf2fae2bca": "Finalizar",
+  "505a2a9deaa8fa0e": "Cerrar sesión",
+  "b35f3e01cce70c76": "Restablecer",
+  "c69b98b43ca26ffb": "Rotar",
+  "8da2cb2319c96a81": "Descartar"
 }

@@ -191,6 +191,7 @@ function CommentContent({
   const remove = async () => {
     const confirmed = await requestConfirmDialog(gt`Delete this comment?`, {
       variant: "destructive",
+      confirmLabel: gt`Delete`,
     });
     if (confirmed !== true) return;
     setBusy(true);

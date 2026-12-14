@@ -136,7 +136,10 @@ export function DesktopWebLinkCoordinator() {
       reportPairingFailure(error);
       return;
     }
-    const confirmed = (await requestConfirmDialog(gt`Add the backend at ${{ origin }}?`)) ?? false;
+    const confirmed =
+      (await requestConfirmDialog(gt`Add the backend at ${{ origin }}?`, {
+        confirmLabel: gt`Add backend`,
+      })) ?? false;
     if (!confirmed) return;
     const result = await connectPairingEnvironment({ pairingUrl });
     if (result._tag === "Failure") {

@@ -19889,7 +19889,6 @@
   ],
   "409dd3970272fe1c": "Diese Webhook-URL rotieren?",
   "253f6d9237b130af": "Die aktuelle URL funktioniert dann nicht mehr.",
-  "b8e05df72428d5ee": "Diese Webhook-URL rotieren? Die aktuelle URL funktioniert dann nicht mehr.",
   "54cb3102eb65bb64": "Webhook-URL konnte nicht rotiert werden",
   "983199e7de9c8875": "Webhook-URL",
   "9d9564b7dc8eb3e2": "Wird bis zu 24 Stunden zurückgehalten, solange diese Umgebung offline ist. ",
@@ -24238,5 +24237,15 @@
   "28d434506031a5f5": "Mittel",
   "29fd16a9ca4ce7d3": "Hoch",
   "01d1b525c2aa6c9a": "Sehr hoch",
-  "c9b7ce1556924e85": "Höchster Denkaufwand"
+  "c9b7ce1556924e85": "Höchster Denkaufwand",
+  "b3b87fb870e58948": "Loslösen",
+  "a4620bf76d66be52": "Erlauben",
+  "3c1b66a2c683daa3": "Senden",
+  "795f6b613f378165": "Entfernen",
+  "0a3421f8af482b6e": "Backend hinzufügen",
+  "f22c11cf2fae2bca": "Beenden",
+  "505a2a9deaa8fa0e": "Abmelden",
+  "b35f3e01cce70c76": "Zurücksetzen",
+  "c69b98b43ca26ffb": "Rotieren",
+  "8da2cb2319c96a81": "Verwerfen"
 }
