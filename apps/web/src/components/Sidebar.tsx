@@ -1670,11 +1670,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
       const trimmed = title.trim();
       setRenamingThreadRef(null);
-      if (trimmed.length === 0) {
-        toastManager.add({ type: "warning", title: gt`Thread title cannot be empty` });
-        return;
-      }
-      if (trimmed === originalTitle) return;
+      if (trimmed.length === 0 || trimmed === originalTitle) return;
       const result = await updateThreadMetadata({
         environmentId: threadRef.environmentId,
         input: { threadId: threadRef.threadId, title: trimmed },

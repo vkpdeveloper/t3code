@@ -298,7 +298,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     archive: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:archive",
-      execute: archiveThread,
+      execute: withShellReceipt(archiveThread),
       scheduler,
       concurrency,
     }),
@@ -376,7 +376,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     updateMetadata: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:update-metadata",
-      execute: updateThreadMetadata,
+      execute: withShellReceipt(updateThreadMetadata),
       scheduler,
       concurrency,
     }),
@@ -740,6 +740,13 @@ export function createThreadEnvironmentAtoms<R, E>(
     setModelSelection: optimistic.wrap(commands.setModelSelection, (thread, input) => ({
       ...thread,
       modelSelection: input.modelSelection,
+    })),
+    updateMetadata: optimistic.wrap(commands.updateMetadata, (thread, input) =>
+      input.title === undefined ? thread : { ...thread, title: input.title },
+    ),
+    archive: optimistic.wrap(commands.archive, (thread, _input, now) => ({
+      ...thread,
+      archivedAt: thread.archivedAt ?? now,
     })),
   };
 }

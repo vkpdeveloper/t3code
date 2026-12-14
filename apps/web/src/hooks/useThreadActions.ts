@@ -446,17 +446,18 @@ export function useThreadActions() {
     const shouldNavigateToDraft =
       currentRouteThreadRef?.threadId === threadRef.threadId &&
       currentRouteThreadRef.environmentId === threadRef.environmentId;
-    let navigatedDuringArchive = false;
-    // The missing-thread redirect can replace this entry before the reply arrives; any other
-    // history action while the archive is pending is the user's own choice, which must win.
-    const stopWatchingHistory = router.history.subscribe(({ action }) => {
-      if (action.type !== "REPLACE") navigatedDuringArchive = true;
-    });
     const action = ThreadUndo.begin("archive", scopedThreadKey(threadRef));
-    const archiveResult = await archiveThreadMutation({
+    // The archive hides the thread at once, so leave it now instead of after the reply.
+    const archiving = archiveThreadMutation({
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId },
-    }).finally(stopWatchingHistory);
+    });
+    const navigationResult = shouldNavigateToDraft
+      ? await settlePromise(() =>
+          handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId)),
+        )
+      : null;
+    const archiveResult = await archiving;
     if (archiveResult._tag === "Failure") {
       action.finish();
       return archiveResult;
@@ -474,18 +475,7 @@ export function useThreadActions() {
       undo: () => unarchiveThread(threadRef, { navigate: shouldNavigateToDraft }),
       failureTitle: m(msg("Failed to undo archive")),
     });
-
-    if (shouldNavigateToDraft && !navigatedDuringArchive) {
-      const navigationResult = await settlePromise(() =>
-        handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId)),
-      );
-      if (navigationResult._tag === "Failure") {
-        return navigationResult;
-      }
-      return archiveResult;
-    }
-
-    return archiveResult;
+    return navigationResult?._tag === "Failure" ? navigationResult : archiveResult;
   };
 
   const deleteThread = async (
