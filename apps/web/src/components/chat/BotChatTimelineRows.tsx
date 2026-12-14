@@ -113,7 +113,7 @@ function BotBubbleActions({
   );
 }
 
-/** Replies to the whole message in the composer, quoting its opening. */
+/** Replies to the whole message, quoting its opening. */
 function BotReplyButton({
   ctx,
   messageId,
