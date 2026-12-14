@@ -13215,6 +13215,23 @@
   "9af30506fb3e6f7c": "Godzina",
   "ac7bead8f0e54b2c": "Godzina porannego podsumowania",
   "0e6095d334c385c9": "Usuń też jego pliki i pamięć",
+  "be8a7a499bfb7a29": ["Usunąć umiejętność „", ["name"], "”? Zapisane dane zostaną zachowane."],
+  "d9b0adcf16ec974b": "Nie udało się usunąć umiejętności",
+  "e295489262c5a7be": "Jeszcze nie ma umiejętności",
+  "cd6d495319e6863b": "Poproś bota, by jakąś zbudował albo zainstalował ze skills.sh.",
+  "2ead2bacedeb8e36": "Przesuń umiejętność w lewo, aby ją usunąć.",
+  "bdaa92b30056d9ba": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " użycie"],
+        "few": [["count"], " użycia"],
+        "many": [["count"], " użyć"],
+        "other": [["count"], " użycia"]
+      }
+    ]
+  ],
   "b7d8c63c01a657f3": ["Obserwowane przez ", ["name"]],
   "0374ce62c693d43a": ["Uruchomione przez ", ["name"]],
   "7f3e5dff6c93e8de": "Pokaż czat",

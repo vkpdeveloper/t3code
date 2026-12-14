@@ -2264,6 +2264,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:artifacts",
       tag: WS_METHODS.botsArtifactsList,
     }),
+    botSkills: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:bots:skills",
+      tag: WS_METHODS.botsSkillsList,
+    }),
     botActivity: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:activity",
       tag: WS_METHODS.botsActivityList,
@@ -2712,6 +2716,10 @@ export function createServerEnvironmentAtoms<R, E>(
     deleteBotMemory: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:memory-delete",
       tag: WS_METHODS.botsMemoryDelete,
+    }),
+    deleteBotSkill: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:skill-delete",
+      tag: WS_METHODS.botsSkillDelete,
     }),
     rotateScheduledTaskWebhookToken: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:scheduled-task:rotate-webhook-token",

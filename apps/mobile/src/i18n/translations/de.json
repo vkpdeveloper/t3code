@@ -12183,6 +12183,14 @@
   "9af30506fb3e6f7c": "Uhrzeit",
   "ac7bead8f0e54b2c": "Uhrzeit des Morgenberichts",
   "0e6095d334c385c9": "Auch seine Dateien und sein Gedächtnis löschen",
+  "be8a7a499bfb7a29": ["Skill „", ["name"], "“ löschen? Die gespeicherten Daten bleiben erhalten."],
+  "d9b0adcf16ec974b": "Der Skill konnte nicht gelöscht werden",
+  "e295489262c5a7be": "Noch keine Skills",
+  "cd6d495319e6863b": "Bitte den Bot, einen zu bauen oder einen von skills.sh zu installieren.",
+  "2ead2bacedeb8e36": "Wische einen Skill nach links, um ihn zu löschen.",
+  "bdaa92b30056d9ba": [
+    ["count", "plural", { "one": [["count"], " Nutzung"], "other": [["count"], " Nutzungen"] }]
+  ],
   "b7d8c63c01a657f3": ["Beobachtet von ", ["name"]],
   "0374ce62c693d43a": ["Gestartet von ", ["name"]],
   "7f3e5dff6c93e8de": "Chat anzeigen",

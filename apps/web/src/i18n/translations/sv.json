@@ -9529,6 +9529,15 @@
   "ca5f9da157b9e762": "Ta bort anteckning",
   "b5ae324991b3cf42": "Det gick inte att ta bort anteckningen",
   "61a3d1ef248832b0": ["Ladda ned ", ["name"]],
+  "be8a7a499bfb7a29": ["Ta bort färdigheten \"", ["name"], "\"? Sparade data finns kvar."],
+  "d9b0adcf16ec974b": "Det gick inte att ta bort färdigheten",
+  "bdaa92b30056d9ba": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " användning"], "other": [["count"], " användningar"] }
+    ]
+  ],
   "bdf51c8c4540792b": "Rutin",
   "7d5f614ede1c840d": "Webhook",
   "1035d4648f145147": "Botmeddelande",
@@ -9584,6 +9593,7 @@
   "2c5c798252f91fdc": "Lägg till",
   "b67bd5014b48ae5f": "Inget här än. Filer som boten skapar visas här.",
   "9ff0a9d59b025390": "Det finns fler filer i mappen.",
+  "3ff591b8acc591b3": "Inga färdigheter än. Be botten bygga en eller installera en från skills.sh.",
   "81942035bfac2bc8": "Inga egna körningar än.",
   "58a56cb3f0905132": "Visa fler",
   "7a310afe7b7fce0d": "Bevakar alla sessioner på den här datorn",
@@ -11795,6 +11805,7 @@
   "b7664f0815e753f5": "Botaktivitet i kortet",
   "f35ffe322bb0c29d": "Botfiler i kortet",
   "19dc671dc05c00f2": "Botminne i kortet",
+  "5ca23e2331cb9fea": "Botfärdigheter i kortet",
   "a943d82a5f856282": "Bothemligheter",
   "aa3c0b142e86e0b7": "Ändringar",
   "89b47ad6c14843e3": "Servrar",
@@ -11804,6 +11815,7 @@
   "cfa1406e90629dec": "Botaktivitet",
   "f321f46e3f9161e1": "Botfiler",
   "c3f88f524b3248ce": "Botminne",
+  "d1124ca33e3b4b9c": "Botfärdigheter",
   "65ffeb57c792abf4": "Härkomst och sidochattar",
   "be81ceabbb653b72": ["Redigerar ", ["label"]],
   "42f51f3ddf0d05fa": ["Söker på webben efter ", ["label"]],

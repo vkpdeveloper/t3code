@@ -1092,10 +1092,12 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       bot === undefined
         ? undefined
         : Object.fromEntries(
-            [...splitContextEntries(bot.persona), bot.memory].map((value, index) => [
-              `t3_code_bot_${String(index + 1).padStart(2, "0")}`,
-              { kind: "application" as const, value },
-            ]),
+            [...splitContextEntries(bot.persona), ...splitContextEntries(bot.memory)].map(
+              (value, index) => [
+                `t3_code_bot_${String(index + 1).padStart(2, "0")}`,
+                { kind: "application" as const, value },
+              ],
+            ),
           );
     const additionalContext =
       t3Context === undefined &&

@@ -15,12 +15,13 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "botNow", label: msg("Bot status"), defaultVisible: true },
   { id: "botNeedsYou", label: msg("Bot requests"), defaultVisible: true },
   { id: "botSessions", label: msg("Bot sessions"), defaultVisible: true },
-  // These four are long, so they open in the right panel unless the user wants them in the card.
+  // These five are long, so they open in the right panel unless the user wants them in the card.
   { id: "botAllSessions", label: msg("All bot sessions in card"), defaultVisible: false },
   { id: "botRoutines", label: msg("Bot routines"), defaultVisible: true },
   { id: "botActivity", label: msg("Bot activity in card"), defaultVisible: false },
   { id: "botFiles", label: msg("Bot files in card"), defaultVisible: false },
   { id: "botMemory", label: msg("Bot memory in card"), defaultVisible: false },
+  { id: "botSkills", label: msg("Bot skills in card"), defaultVisible: false },
   { id: "botSecrets", label: msg("Bot secrets"), defaultVisible: true },
   {
     id: "changes",
@@ -63,6 +64,7 @@ const BOT_ONLY_ITEMS: ReadonlySet<ThreadDetailsItemId> = new Set([
   "botActivity",
   "botFiles",
   "botMemory",
+  "botSkills",
   "botSecrets",
 ]);
 
@@ -133,6 +135,7 @@ export const THREAD_DETAILS_BLOCKS = [
   { id: "botActivity", group: "bot", label: msg("Bot activity") },
   { id: "botFiles", group: "bot", label: msg("Bot files") },
   { id: "botMemory", group: "bot", label: msg("Bot memory") },
+  { id: "botSkills", group: "bot", label: msg("Bot skills") },
   { id: "botSecrets", group: "bot", label: msg("Bot secrets") },
   { id: "openIn", group: "workspace", label: msg("Open in editor") },
   { id: "scripts", group: "workspace", label: msg("Project scripts") },

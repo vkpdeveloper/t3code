@@ -108,6 +108,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.botsMemoryAdd]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsMemoryDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsSkillDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.botsStartMaker]: AuthOrchestrationOperateScope,
   // A reaction can wake the bot, which runs a turn in its thread.
   [WS_METHODS.botsReactToMessage]: AuthOrchestrationOperateScope,

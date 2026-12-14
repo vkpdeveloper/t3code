@@ -187,6 +187,7 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
   const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
   const artifacts = useEnvironmentQuery(serverEnvironment.botArtifacts(target));
+  const skills = useEnvironmentQuery(serverEnvironment.botSkills(target));
   const activity = useEnvironmentQuery(
     serverEnvironment.botActivity({
       environmentId: entry.environmentId,
@@ -212,6 +213,7 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   }> = [
     { page: "BotMemory", icon: "brain", title: gt`Memory`, count: memory.data?.notes.length },
     { page: "BotFiles", icon: "folder", title: gt`Files`, count: fileCount },
+    { page: "BotSkills", icon: "cube", title: gt`Skills`, count: skills.data?.skills.length },
     {
       page: "BotActivity",
       icon: "clock",

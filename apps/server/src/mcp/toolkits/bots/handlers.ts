@@ -278,6 +278,14 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       return yield* bots.listMemory({ botId: bot.id }).pipe(Effect.mapError(botFailure));
     }),
   ),
+  bot_skill_use: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      return yield* bots
+        .useSkill({ botId: bot.id, name: input.name })
+        .pipe(Effect.mapError(botFailure));
+    }),
+  ),
   bot_stay_quiet: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;

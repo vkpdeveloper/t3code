@@ -66,6 +66,7 @@ import {
   VolumeOffIcon,
   WorkflowIcon,
   BrainIcon,
+  Box,
   FolderIcon,
   HistoryIcon,
   ListTreeIcon,
@@ -672,6 +673,7 @@ const BOT_SECTION_TITLES = {
   activity: msg("Activity"),
   files: msg({ context: "files a bot made" })`Files`,
   memory: msg("Memory"),
+  skills: msg("Skills"),
   sessions: msg("Sessions"),
 } satisfies Record<BotPanelSection, unknown>;
 
@@ -679,6 +681,7 @@ const BOT_SECTION_ICONS = {
   activity: HistoryIcon,
   files: FolderIcon,
   memory: BrainIcon,
+  skills: Box,
   sessions: ListTreeIcon,
 } satisfies Record<BotPanelSection, unknown>;
 

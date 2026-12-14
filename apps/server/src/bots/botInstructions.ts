@@ -1,6 +1,6 @@
 import type { Bot, BotMemoryNote, BotPetMood, BotVoicePreset } from "@t3tools/contracts";
 
-// Codex truncates a context entry past 4,000 bytes; memory goes in its own entry, kept under it.
+// Codex truncates a context entry past 4,000 bytes; the notes alone stay under it.
 const MEMORY_TEXT_MAX_CHARS = 3_400;
 
 const VOICE_PRESETS: Record<BotVoicePreset, string> = {
@@ -33,6 +33,7 @@ export function buildBotPersona(
 ) {
   const folder = bot.folder.replace(/[\\/]+$/, "");
   const artifacts = `${folder}/artifacts`;
+  const skills = `${folder}/.agents/skills`;
   const voice = botVoiceText(bot.voice);
   return [
     "<bot>",
@@ -51,6 +52,7 @@ export function buildBotPersona(
     'The user sees only your messages, not your work. For long work, or a turn nobody asked for, you may send one short heads-up first (like "Checking what\'s going on"), then work and reply.',
     "When the user thanks you or just acknowledges, put an emoji on their message with `bot_react_message` (a fitting `bot_react` motion too, if you like) and stop, or reply in a word or two.",
     "Memory holds notes that outlast this conversation. Save facts you will need later with `bot_remember`, drop stale ones with `bot_forget`, and read them with `bot_memory_read`.",
+    `Skills are abilities you keep for later: each is a folder in ${skills}/<name> with a SKILL.md (frontmatter with \`name\`, the folder's name, and a one-line \`description\` of what it does and when to use it, then how to use it) and any scripts it runs. When the user wants something you will do again and again, such as logging their meals or keeping notes, build a skill for it: pick a short name, write scripts for the steps it repeats (such as adding an entry or totaling them) so each use runs the same way, and keep its data in ${folder}/data/<name>, never in the skill's folder. When the user asks for a skill from skills.sh, install it by running \`npx -y skills add <owner/repo> --skill <name> -a universal --copy -y\` in your folder. Each time you use a skill, call \`bot_skill_use\` first: it gives you its instructions and counts the use the user sees. \`<bot_skills>\` lists yours.`,
     "When the user asks you to forget everything or start over, call `bot_clear_chat`: it clears this whole chat after your turn. Keep memory notes unless they ask to drop those too.",
     "Some turns start with nobody watching: a routine, a webhook, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply (a bot's request still gets its answer).",
     ...(bot.rememberWholeConversation

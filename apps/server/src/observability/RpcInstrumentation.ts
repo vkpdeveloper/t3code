@@ -149,6 +149,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsMemoryUpdate]: "bots",
   [WS_METHODS.botsMemoryDelete]: "bots",
   [WS_METHODS.botsArtifactsList]: "bots",
+  [WS_METHODS.botsSkillsList]: "bots",
+  [WS_METHODS.botsSkillDelete]: "bots",
   [WS_METHODS.botsActivityList]: "bots",
   [WS_METHODS.botsStartMaker]: "bots",
   [WS_METHODS.botsSubscribeMessageReactions]: "bots",

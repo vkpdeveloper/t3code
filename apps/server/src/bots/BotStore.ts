@@ -25,6 +25,8 @@ import {
   type MessageId,
   BotRunNotice,
   BotRunTrigger,
+  type BotSkill,
+  BotSkillName,
   ModelSelection,
   type RunId,
   type ScheduledTaskId,
@@ -51,6 +53,7 @@ import * as ServerConfig from "../config.ts";
 import { makeThreadNotesStore, type ThreadNotesStore } from "./botThreadNotesStore.ts";
 import { type SourceUpdate, UPDATE_REPLY_WINDOW_MS } from "./botEngagement.ts";
 import { isThanksEmoji } from "./botMessageReactions.ts";
+import { botSkillDescription } from "./botSkills.ts";
 import { type BotFollowUps, type BotWatchEndReason, followUpsInWindow } from "./sessionWatch.ts";
 
 /**
@@ -311,6 +314,7 @@ const botError = (message: string, botId?: BotId, cause?: unknown) =>
   });
 
 const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
+const isBotSkillName = Schema.is(BotSkillName);
 
 /** Midnight of the server's local day, so a daily cap resets when the user's day does. */
 const startOfLocalDay = DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone).pipe(
@@ -381,6 +385,26 @@ export class BotStore extends Context.Service<
       botId: BotId,
       noteId: BotMemoryNoteId,
     ) => Effect.Effect<ReadonlyArray<BotMemoryNote>, BotError>;
+    /** Skills with a SKILL.md in the bot's skills folder, by name, with their use counts. */
+    readonly listSkills: (botId: BotId) => Effect.Effect<ReadonlyArray<BotSkill>, BotError>;
+    /** A skill's SKILL.md and folders; counts one use. */
+    readonly useSkill: (
+      botId: BotId,
+      name: BotSkillName,
+    ) => Effect.Effect<
+      {
+        readonly instructions: string;
+        readonly folder: string;
+        readonly dataFolder: string;
+        readonly uses: number;
+      },
+      BotError
+    >;
+    /** Removes the skill's folder and count, keeping its data; the skills left. */
+    readonly deleteSkill: (
+      botId: BotId,
+      name: BotSkillName,
+    ) => Effect.Effect<ReadonlyArray<BotSkill>, BotError>;
     readonly startActivity: (input: ActivityStart) => Effect.Effect<string, BotError>;
     /** Logs something the bot did to a session, or the server did for it, finished as written. */
     readonly logAction: (botId: BotId, text: string) => Effect.Effect<void, BotError>;
@@ -788,9 +812,24 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.orDie);
   }
 
+  // Skills are folders the bot writes itself; only their use counts live here.
+  yield* sql`
+    CREATE TABLE IF NOT EXISTS bot_skill_uses (
+      bot_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      uses INTEGER NOT NULL,
+      last_used_at TEXT NOT NULL,
+      PRIMARY KEY (bot_id, name)
+    )
+  `.pipe(Effect.orDie);
+
   const folderFor = (botId: BotId) => path.join(botsRoot, botId);
   const artifactsFolderFor = (botId: BotId) => path.join(folderFor(botId), "artifacts");
   const memoryPath = (botId: BotId) => path.join(folderFor(botId), "memory.json");
+  // Where `npx skills add` installs in the bot's folder, so skills.sh skills land in place.
+  const skillsFolderFor = (botId: BotId) => path.join(folderFor(botId), ".agents", "skills");
+  const skillDataFolderFor = (botId: BotId, name: BotSkillName) =>
+    path.join(folderFor(botId), "data", name);
 
   const sessionOf = (session: SessionRow, nowMs: number) => ({
     threadId: session.thread_id,
@@ -1125,6 +1164,7 @@ const make = Effect.gen(function* () {
           yield* sql`DELETE FROM bot_ok_cards WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_notices WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bot_hidden_runs WHERE bot_id = ${botId}`;
+          yield* sql`DELETE FROM bot_skill_uses WHERE bot_id = ${botId}`;
           yield* sql`DELETE FROM bots WHERE bot_id = ${botId}`;
         }),
       )
@@ -1228,6 +1268,95 @@ const make = Effect.gen(function* () {
             })
           : Effect.fail(botError("No note has that id.", botId)),
       );
+    },
+  );
+
+  const listSkills: BotStore["Service"]["listSkills"] = Effect.fn("BotStore.listSkills")(
+    function* (botId) {
+      const root = skillsFolderFor(botId);
+      const names = yield* fileSystem
+        .readDirectory(root)
+        .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+      const rows = yield* sql<{ name: string; uses: number; last_used_at: string }>`
+        SELECT name, uses, last_used_at FROM bot_skill_uses WHERE bot_id = ${botId}
+      `.pipe(
+        Effect.mapError((cause) => botError("Could not read the bot's skills.", botId, cause)),
+      );
+      const usesByName = new Map(rows.map((row) => [row.name, row]));
+      const skills: Array<BotSkill> = [];
+      for (const name of names.toSorted()) {
+        if (!isBotSkillName(name)) continue;
+        const skillPath = path.join(root, name, "SKILL.md");
+        // A folder without a readable SKILL.md is not a skill yet, such as one being written.
+        const contents = yield* fileSystem.readFileString(skillPath).pipe(Effect.option);
+        if (contents._tag === "None") continue;
+        const row = usesByName.get(name);
+        skills.push({
+          name,
+          description: botSkillDescription(contents.value),
+          path: skillPath,
+          uses: row?.uses ?? 0,
+          lastUsedAt: row?.last_used_at ?? null,
+        });
+      }
+      return skills;
+    },
+  );
+
+  // Fails naming the skills the bot does have, so it can retry with the right one.
+  const missingSkill = (botId: BotId, name: BotSkillName) =>
+    listSkills(botId).pipe(
+      Effect.flatMap((skills) =>
+        Effect.fail(
+          botError(
+            skills.length === 0
+              ? `No skill is named "${name}"; you have none yet.`
+              : `No skill is named "${name}". Yours: ${skills.map((skill) => skill.name).join(", ")}.`,
+            botId,
+          ),
+        ),
+      ),
+    );
+
+  const useSkill: BotStore["Service"]["useSkill"] = Effect.fn("BotStore.useSkill")(
+    function* (botId, name) {
+      const skillPath = path.join(skillsFolderFor(botId), name, "SKILL.md");
+      const instructions = yield* fileSystem.readFileString(skillPath).pipe(Effect.option);
+      if (instructions._tag === "None") return yield* missingSkill(botId, name);
+      const at = yield* nowIso;
+      const [row] = yield* sql<{ uses: number }>`
+        INSERT INTO bot_skill_uses (bot_id, name, uses, last_used_at)
+        VALUES (${botId}, ${name}, 1, ${at})
+        ON CONFLICT (bot_id, name) DO UPDATE SET
+          uses = uses + 1,
+          last_used_at = excluded.last_used_at
+        RETURNING uses
+      `.pipe(
+        Effect.mapError((cause) => botError("Could not count the skill's use.", botId, cause)),
+      );
+      return {
+        instructions: instructions.value,
+        folder: path.dirname(skillPath),
+        dataFolder: skillDataFolderFor(botId, name),
+        uses: row?.uses ?? 1,
+      };
+    },
+  );
+
+  const deleteSkill: BotStore["Service"]["deleteSkill"] = Effect.fn("BotStore.deleteSkill")(
+    function* (botId, name) {
+      const folder = path.join(skillsFolderFor(botId), name);
+      if (!(yield* fileSystem.exists(folder).pipe(Effect.orElseSucceed(() => false)))) {
+        return yield* missingSkill(botId, name);
+      }
+      // A linked skill (`npx skills add` without --copy) loses only its link.
+      yield* fileSystem
+        .remove(folder, { recursive: true })
+        .pipe(Effect.mapError((cause) => botError("Could not delete the skill.", botId, cause)));
+      yield* sql`DELETE FROM bot_skill_uses WHERE bot_id = ${botId} AND name = ${name}`.pipe(
+        Effect.mapError((cause) => botError("Could not delete the skill.", botId, cause)),
+      );
+      return yield* listSkills(botId);
     },
   );
 
@@ -1983,6 +2112,9 @@ const make = Effect.gen(function* () {
     addMemory,
     updateMemory,
     deleteMemory,
+    listSkills,
+    useSkill,
+    deleteSkill,
     startActivity,
     isUnattendedRun,
     logAction,

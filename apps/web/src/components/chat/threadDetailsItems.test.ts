@@ -71,6 +71,7 @@ describe("thread details items", () => {
       "botActivity",
       "botFiles",
       "botMemory",
+      "botSkills",
       "botSecrets",
       "openIn",
       "scripts",

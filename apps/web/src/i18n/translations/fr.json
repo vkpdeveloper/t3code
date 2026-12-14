@@ -9640,6 +9640,19 @@
   "ca5f9da157b9e762": "Supprimer la note",
   "b5ae324991b3cf42": "Impossible de supprimer la note",
   "61a3d1ef248832b0": ["Télécharger ", ["name"]],
+  "be8a7a499bfb7a29": [
+    "Supprimer le skill « ",
+    ["name"],
+    " » ? Ses données enregistrées sont conservées."
+  ],
+  "d9b0adcf16ec974b": "Impossible de supprimer le skill",
+  "bdaa92b30056d9ba": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " utilisation"], "other": [["count"], " utilisations"] }
+    ]
+  ],
   "bdf51c8c4540792b": "Routine",
   "7d5f614ede1c840d": "Webhook",
   "1035d4648f145147": "Message de bot",
@@ -9695,6 +9708,7 @@
   "2c5c798252f91fdc": "Ajouter",
   "b67bd5014b48ae5f": "Rien pour l'instant. Les fichiers créés par le bot apparaissent ici.",
   "9ff0a9d59b025390": "Le dossier contient d'autres fichiers.",
+  "3ff591b8acc591b3": "Pas encore de skills. Demandez au bot d’en créer un ou d’en installer un depuis skills.sh.",
   "81942035bfac2bc8": "Aucune exécution autonome pour l'instant.",
   "58a56cb3f0905132": "Afficher plus",
   "7a310afe7b7fce0d": "Surveille toutes les sessions de cette machine",
@@ -11912,6 +11926,7 @@
   "b7664f0815e753f5": "Activité du bot dans la carte",
   "f35ffe322bb0c29d": "Fichiers du bot dans la carte",
   "19dc671dc05c00f2": "Mémoire du bot dans la carte",
+  "5ca23e2331cb9fea": "Skills du bot dans la carte",
   "a943d82a5f856282": "Secrets du bot",
   "aa3c0b142e86e0b7": "Modifications",
   "89b47ad6c14843e3": "Serveurs",
@@ -11921,6 +11936,7 @@
   "cfa1406e90629dec": "Activité du bot",
   "f321f46e3f9161e1": "Fichiers du bot",
   "c3f88f524b3248ce": "Mémoire du bot",
+  "d1124ca33e3b4b9c": "Skills du bot",
   "65ffeb57c792abf4": "Lignée et discussions annexes",
   "be81ceabbb653b72": ["Modification de ", ["label"]],
   "42f51f3ddf0d05fa": ["Recherche web de ", ["label"]],
