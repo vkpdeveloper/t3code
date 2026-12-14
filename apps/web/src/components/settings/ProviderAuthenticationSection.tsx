@@ -343,6 +343,7 @@ export function ProviderAuthenticationSection({
                   void ensureLocalApi()
                     .dialogs.confirm(
                       gt`Sign out of ${{ provider: provider.displayName ?? provider.driver }} on ${{ environment: environmentLabel }}? This stops running threads that share this sign-in. Thread history is kept.`,
+                      { confirmLabel: gt`Sign out` },
                     )
                     .then((confirmed) => {
                       if (confirmed) void run(() => logout(target));

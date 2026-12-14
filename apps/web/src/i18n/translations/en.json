@@ -19585,7 +19585,6 @@
   ],
   "409dd3970272fe1c": "Rotate this webhook URL?",
   "253f6d9237b130af": "The current URL stops working.",
-  "b8e05df72428d5ee": "Rotate this webhook URL? The current URL stops working.",
   "54cb3102eb65bb64": "Could not rotate webhook URL",
   "983199e7de9c8875": "Webhook URL",
   "9d9564b7dc8eb3e2": "Held for up to 24 hours while this environment is offline. ",
@@ -23851,5 +23850,15 @@
   "28d434506031a5f5": "Medium",
   "29fd16a9ca4ce7d3": "High",
   "01d1b525c2aa6c9a": "Extra High",
-  "c9b7ce1556924e85": "Reasoning limit"
+  "c9b7ce1556924e85": "Reasoning limit",
+  "b3b87fb870e58948": "Unpin",
+  "a4620bf76d66be52": "Allow",
+  "3c1b66a2c683daa3": "Send",
+  "795f6b613f378165": "Remove",
+  "0a3421f8af482b6e": "Add backend",
+  "f22c11cf2fae2bca": "Kill",
+  "505a2a9deaa8fa0e": "Sign out",
+  "b35f3e01cce70c76": "Reset",
+  "c69b98b43ca26ffb": "Rotate",
+  "8da2cb2319c96a81": "Discard"
 }

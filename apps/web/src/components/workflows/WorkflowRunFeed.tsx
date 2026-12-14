@@ -28,6 +28,7 @@ import {
   SquareIcon,
 } from "~/lib/icons";
 import { secondTick } from "@t3tools/client-runtime/clock";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   createContext,
   useContext,
@@ -99,13 +100,17 @@ const revealOnMount = (element: HTMLElement | null) => {
   element?.scrollIntoView({ block: "nearest" });
 };
 
-function reportFailure(title: string, result: AtomCommandResult<unknown, unknown>) {
+function reportFailure(
+  title: string,
+  result: AtomCommandResult<unknown, unknown>,
+  resolve: MessageResolver,
+) {
   if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
   toastManager.add(
     stackedThreadToast({
       type: "error",
       title,
-      description: String(squashAtomCommandFailure(result)),
+      description: errorDisplayMessage(squashAtomCommandFailure(result), resolve) ?? undefined,
     }),
   );
 }
@@ -299,7 +304,7 @@ export function WorkflowRunFeed({
     setBusy(true);
     const result = await resume(target);
     setBusy(false);
-    reportFailure(gt`Could not resume the run`, result);
+    reportFailure(gt`Could not resume the run`, result, m);
   };
   const cancelRun = async () => {
     if (busy) return;
@@ -307,12 +312,12 @@ export function WorkflowRunFeed({
     setBusy(true);
     const confirmed = await (requestConfirmDialog(
       gt`Cancel ${{ title: run.title }}? Its agents stop and the run cannot be resumed.`,
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Cancel run` },
     ) ?? Promise.resolve(false));
     if (!confirmed) return setBusy(false);
     const result = await cancel(target);
     setBusy(false);
-    reportFailure(gt`Could not cancel the run`, result);
+    reportFailure(gt`Could not cancel the run`, result, m);
   };
   const ended = run.endedAt !== null;
   const ranMs = ended
@@ -1953,6 +1958,7 @@ function WorkflowQuestionCard({
   readonly onOpenThread: (thread: WorkflowThreadTarget) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const view = readWorkflowQuestion(question);
   const drafts = useContext(AnswerDrafts);
   const [ownReason, setOwnReason] = useState<string | null>(null);
@@ -1994,7 +2000,7 @@ function WorkflowQuestionCard({
       },
     });
     setBusy(false);
-    reportFailure(gt`Could not answer the question`, result);
+    reportFailure(gt`Could not answer the question`, result, m);
   };
   return (
     <FeedCard tone="ask" label={view.title} reveal>

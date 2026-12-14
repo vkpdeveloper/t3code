@@ -19708,7 +19708,6 @@
   ],
   "409dd3970272fe1c": "Rotera den här webhook-URL:en?",
   "253f6d9237b130af": "Den nuvarande URL:en slutar fungera.",
-  "b8e05df72428d5ee": "Rotera den här webhook-URL:en? Den nuvarande URL:en slutar fungera.",
   "54cb3102eb65bb64": "Kunde inte rotera webhook-URL:en",
   "983199e7de9c8875": "Webhook-URL",
   "9d9564b7dc8eb3e2": "Hålls kvar i upp till 24 timmar medan miljön är offline. ",
@@ -23997,5 +23996,15 @@
   "28d434506031a5f5": "Medel",
   "29fd16a9ca4ce7d3": "Hög",
   "01d1b525c2aa6c9a": "Extra hög",
-  "c9b7ce1556924e85": "Gräns för resonemang"
+  "c9b7ce1556924e85": "Gräns för resonemang",
+  "b3b87fb870e58948": "Lossa",
+  "a4620bf76d66be52": "Tillåt",
+  "3c1b66a2c683daa3": "Skicka",
+  "795f6b613f378165": "Ta bort",
+  "0a3421f8af482b6e": "Lägg till backend",
+  "f22c11cf2fae2bca": "Döda",
+  "505a2a9deaa8fa0e": "Logga ut",
+  "b35f3e01cce70c76": "Återställ",
+  "c69b98b43ca26ffb": "Rotera",
+  "8da2cb2319c96a81": "Kasta"
 }

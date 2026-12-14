@@ -296,7 +296,7 @@ function InstanceSessionManagement(
       return;
     const confirmed = await ensureLocalApi().dialogs.confirm(
       gt`Permanently delete native ACP session "${{ session: session.title ?? session.sessionId }}"?`,
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Delete` },
     );
     if (
       generation !== projectGeneration.current ||
@@ -400,7 +400,7 @@ function InstanceSessionManagement(
       return;
     const confirmed = await ensureLocalApi().dialogs.confirm(
       gt`Disable ACP provider "${{ provider: provider.providerId }}"?`,
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Disable` },
     );
     if (
       generation !== projectGeneration.current ||

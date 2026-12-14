@@ -2,13 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import { normalizeLineBreaks, type FileContents } from "@pierre/diffs";
 import { Editor, type EditorFactory, type EditorOptions, type Marker } from "@pierre/diffs/edit";
 import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { type EnvironmentId, type WorkflowDefinitionProblem } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useBlocker } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { FileCode2Icon, PlusIcon } from "~/lib/icons";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -121,6 +122,7 @@ function Surface({
   const { resolvedTheme } = useTheme();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
+  const m = useMessages();
   const canSave = useAtomValue(
     serverEnvironment.saveWorkflowDefinition.permissionAtom(environmentId),
   );
@@ -197,7 +199,11 @@ function Surface({
     const result = await save({ environmentId, input: { name, source: edited } });
     setSavingText(null);
     if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) setFailure(String(squashAtomCommandFailure(result)));
+      if (!isAtomCommandInterrupted(result)) {
+        setFailure(
+          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
+        );
+      }
       return;
     }
     setProblems(result.value.problems);
@@ -230,6 +236,7 @@ function Surface({
       !released.current &&
       !(await (requestConfirmDialog(gt`Leave without saving? Your changes to this file are lost.`, {
         variant: "destructive",
+        confirmLabel: gt`Discard`,
       }) ?? Promise.resolve(false))),
     enableBeforeUnload: () => dirty && !released.current,
   });
@@ -389,6 +396,7 @@ export default function WorkflowDefinitionEditor({
     label: "workflow definition delete",
   });
   const gt = useGT();
+  const m = useMessages();
   const [naming, setNaming] = useState<string | null>(null);
   // What the last delete said, on the page it belongs to: the file, or the list once it is gone.
   const [refusal, setRefusal] = useState<{
@@ -431,7 +439,7 @@ export default function WorkflowDefinitionEditor({
   const removeFile = async (target: string) => {
     const confirmed = await (requestConfirmDialog(
       gt`Delete ${{ file: target }}? The workflows it defines can no longer be started.`,
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Delete` },
     ) ?? Promise.resolve(false));
     if (!confirmed) return false;
     const result = await remove({ environmentId, input: { name: target } });
@@ -439,7 +447,12 @@ export default function WorkflowDefinitionEditor({
       if (!isAtomCommandInterrupted(result)) {
         setRefusal({
           at: target,
-          problems: [{ message: String(squashAtomCommandFailure(result)) }],
+          problems: [
+            {
+              message:
+                errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
+            },
+          ],
           deleted: false,
         });
       }

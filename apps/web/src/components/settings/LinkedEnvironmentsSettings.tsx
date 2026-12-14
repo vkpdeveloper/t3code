@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   linkBackBlockLabel,
   linkBatchFailureLabel,
@@ -70,7 +71,7 @@ import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMa
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
-import { m as resolveMessage } from "../../i18n/messages";
+import { m as resolveMessage, type MessageResolver } from "../../i18n/messages";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useSearchableSetting } from "./settingsSearch";
 
@@ -78,7 +79,7 @@ import { useSearchableSetting } from "./settingsSearch";
 const UNLINK_COMMAND_LABEL = "unlink environment";
 const LINK_COMMAND_LABEL = "link environment";
 
-const failureToast = (title: string, description: string, fullDescription?: boolean) =>
+const failureToast = (title: string, description: string | undefined, fullDescription?: boolean) =>
   toastManager.add(
     stackedThreadToast({
       type: "error",
@@ -90,10 +91,10 @@ const failureToast = (title: string, description: string, fullDescription?: bool
 
 // A PeerLinkError is the linking server's advice, such as how to turn linking on at the peer:
 // it is shown whole, since the part a user needs to act on can come last.
-const linkFailureToast = (title: string, failure: unknown) =>
+const linkFailureToast = (title: string, failure: unknown, resolve: MessageResolver) =>
   failureToast(
     title,
-    String(failure),
+    errorDisplayMessage(failure, resolve) ?? undefined,
     typeof failure === "object" &&
       failure !== null &&
       "_tag" in failure &&
@@ -556,7 +557,7 @@ export function LinkEnvironmentDialog({
       }
       handleOpenChange(false);
     } else if (!isAtomCommandInterrupted(result)) {
-      linkFailureToast(gt`Could not link the environment`, squashAtomCommandFailure(result));
+      linkFailureToast(gt`Could not link the environment`, squashAtomCommandFailure(result), m);
     }
   };
   return (
@@ -757,12 +758,13 @@ export function peerLinkStatusText(health: PeerLinkHealth, gt: ReturnType<typeof
 /** Forgets `link` from `environmentId` after the user confirms. */
 export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSummary) {
   const gt = useGT();
+  const m = useMessages();
   const unlink = useAtomCommand(peerLinkEnvironment.unlink, { label: UNLINK_COMMAND_LABEL });
   const [busy, setBusy] = useState(false);
   const forget = async () => {
     const confirmed = await (requestConfirmDialog(
       gt`Forget ${{ label: link.label }}? Agents here stop working there, and their session on ${{ label: link.label }} ends too if it answers.`,
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Forget` },
     ) ?? Promise.resolve(false));
     if (!confirmed) return;
     setBusy(true);
@@ -777,7 +779,10 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
         });
       }
     } else if (!isAtomCommandInterrupted(result)) {
-      failureToast(gt`Could not forget the link`, String(squashAtomCommandFailure(result)));
+      failureToast(
+        gt`Could not forget the link`,
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? undefined,
+      );
     }
   };
   return { busy, forget };

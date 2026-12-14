@@ -251,7 +251,7 @@ function AboutVersionSection() {
           getDesktopUpdateInstallConfirmationMessage(
             updateState ?? { availableVersion: null, downloadedVersion: null },
           ),
-          { initialFocus: "confirm" },
+          { initialFocus: "confirm", confirmLabel: gt`Install` },
         );
       } catch (error) {
         setIsUpdateActionPending(false);
@@ -689,7 +689,7 @@ export function useSettingsRestore(onRestored?: () => void) {
         gt`Restore default settings?`,
         gt`This will reset: ${{ settings: changedSettingLabels.join(", ") }}.`,
       ].join("\n"),
-      { variant: "destructive" },
+      { variant: "destructive", confirmLabel: gt`Reset` },
     );
     if (!confirmed) return;
 

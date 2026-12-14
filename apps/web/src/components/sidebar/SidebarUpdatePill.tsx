@@ -331,7 +331,7 @@ function SidebarUpdateControl() {
       try {
         confirmed = await ensureLocalApi().dialogs.confirm(
           getDesktopUpdateInstallConfirmationMessage(state),
-          { initialFocus: "confirm" },
+          { initialFocus: "confirm", confirmLabel: gt`Install` },
         );
       } catch (error) {
         setIsActionPending(false);
