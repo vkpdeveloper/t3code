@@ -62,8 +62,9 @@ export function FeedbackRequestCard(props: {
             />
           }
         />
-        <CollapsiblePanel>
-          <div className="pt-2 pb-1 pl-5">
+        {/* Timeline rows don't animate height; see MarkdownDetails. */}
+        <CollapsiblePanel animate={false}>
+          <div className="animate-fade-in pt-2 pb-1 pl-5">
             <FeedbackPreview preview={item.preview} />
           </div>
         </CollapsiblePanel>
@@ -197,8 +198,8 @@ function FeedbackPreview({ preview }: { readonly preview: AgentFeedbackPreview }
             <ChevronDownIcon className="size-3.5" aria-hidden />
             {feedbackTraceSummary(preview.trace, m)}
           </CollapsibleTrigger>
-          <CollapsiblePanel>
-            <ol className="mt-2 flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto font-mono text-xs">
+          <CollapsiblePanel animate={false}>
+            <ol className="mt-2 flex animate-fade-in max-h-80 min-w-0 flex-col gap-1 overflow-y-auto font-mono text-xs">
               {feedbackTraceLines(preview.trace, m).map((entry) => (
                 <li key={entry.key} className="min-w-0">
                   <span className="text-muted-foreground">{entry.line}</span>

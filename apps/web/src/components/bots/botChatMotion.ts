@@ -15,11 +15,12 @@ function claimEntrance(key: string, createdAt: string): boolean {
 }
 
 const SEND_MS = 320;
+// The --ease-drawer curve, repeated because Web Animations cannot read CSS variables.
 const SEND_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 // How long a send origin waits for its bubble before the composer is the origin again.
 const SEND_ORIGIN_MS = 1_000;
 // How long a landed ghost waits for a bubble the list is still scrolling into place.
-const LAND_WAIT_MS = 500;
+const LAND_WAIT_MS = 150;
 let sendOrigin: { readonly rect: DOMRect; readonly at: number } | null = null;
 
 /** The next sent bubble flies from here instead of the composer, once. */
@@ -51,14 +52,21 @@ function restingPlace(bubble: HTMLElement, scroller: HTMLElement | null): Place 
   return { left: rect.left, top: rect.top - (scrolls ? remaining : 0), width: rect.width };
 }
 
+// Keyed by the computed color, so a theme change misses the cache instead of reading stale.
+const opaqueColors = new Map<string, { readonly color: string; readonly alpha: number }>();
+
 /** The color without its alpha, which the blob's layers take as one, so their overlaps don't show. */
 function opaqueColor(doc: Document, color: string) {
+  const cached = opaqueColors.get(color);
+  if (cached) return cached;
   const context = doc.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (context === null) return { color, alpha: 1 };
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
   const [red = 0, green = 0, blue = 0, alpha = 255] = context.getImageData(0, 0, 1, 1).data;
-  return { color: `rgb(${red} ${green} ${blue})`, alpha: alpha / 255 };
+  const opaque = { color: `rgb(${red} ${green} ${blue})`, alpha: alpha / 255 };
+  opaqueColors.set(color, opaque);
+  return opaque;
 }
 
 /**
@@ -170,8 +178,36 @@ export function sentBubbleRef(messageId: string, createdAt: string) {
       return bubble;
     };
     let landed = false;
+    const retarget = () => {
+      const current = liveBubble();
+      if (current === null) {
+        swap();
+        return;
+      }
+      const place = restingPlace(current, scroller);
+      if (
+        Math.abs(place.left - target.left) > 0.5 ||
+        Math.abs(place.top - target.top) > 0.5 ||
+        Math.abs(place.width - target.width) > 0.5
+      ) {
+        aimAt(place);
+      }
+    };
+    // The flight re-aims when the list scrolls the bubble into place, or swaps in a new bubble
+    // element; measuring every frame would force a layout per frame while the list settles.
+    const onScroll = () => {
+      if (!landed) retarget();
+    };
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
+    const watch = () => {
+      if (landed) return;
+      if (bubble?.isConnected !== true) retarget();
+      view.requestAnimationFrame(watch);
+    };
+    view.requestAnimationFrame(watch);
     const swap = () => {
       landed = true;
+      scroller?.removeEventListener("scroll", onScroll);
       ghost.remove();
       if (bubble === null) return;
       bubble.style.visibility = "";
@@ -186,25 +222,6 @@ export function sentBubbleRef(messageId: string, createdAt: string) {
         { duration: 180, delay: 60, easing: "ease-out", fill: "backwards" },
       );
     };
-    // Whenever the main thread is free, the flight re-aims at where the list now puts the bubble.
-    const track = () => {
-      if (landed) return;
-      const current = liveBubble();
-      if (current === null) {
-        swap();
-        return;
-      }
-      const place = restingPlace(current, scroller);
-      if (
-        Math.abs(place.left - target.left) > 0.5 ||
-        Math.abs(place.top - target.top) > 0.5 ||
-        Math.abs(place.width - target.width) > 0.5
-      ) {
-        aimAt(place);
-      }
-      view.requestAnimationFrame(track);
-    };
-    view.requestAnimationFrame(track);
     // Lands once the bubble is where the ghost stopped, so the swap shows no jump.
     void Promise.all(flight.map((animation) => animation.finished)).then(() => {
       const landedAt = performance.now();

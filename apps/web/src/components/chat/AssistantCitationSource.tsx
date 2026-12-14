@@ -9,6 +9,7 @@ import {
 import { m } from "~/i18n/messages";
 import { toastManager } from "../ui/toast";
 import { observeResize } from "~/lib/observeResize";
+import { glideListTo } from "./glideListTo";
 
 const CITATION_PULSE_DURATION_MS = 650;
 const CITATION_HIGHLIGHT_HOLD_MS = 1575;
@@ -194,7 +195,7 @@ function observeAssistantCitationSource({
       );
       if (Math.abs(offset - state.scroll) > 1) {
         scrolling = true;
-        void list.scrollToOffset({ offset, animated: !reducedMotion }).then(
+        void glideListTo(list, { offset }).then(
           () => {
             scrolling = false;
             if (!stopped && !activation.dismissed) schedule();

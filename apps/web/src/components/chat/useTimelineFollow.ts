@@ -18,6 +18,7 @@ import {
   type TimelineRunObservation,
 } from "./timelineScrollAnchoring";
 import { createPageScrollController, type PageScrollKey } from "./pageScrollController";
+import { glideListTo } from "./glideListTo";
 import {
   FOLLOWING,
   initialTimelineFollow,
@@ -409,22 +410,19 @@ export function useTimelineFollow(input: TimelineFollowInput) {
           return;
         }
         // LegendList waits for queued layout and the animation before resolving.
-        void list
-          .scrollToIndex({
-            index: anchorIndex,
-            animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-            viewPosition: 0,
-            viewOffset: CHAT_LIST_ANCHOR_OFFSET,
-          })
-          .then(() => {
-            if (legendListRef.current === list && isPositioning()) {
-              scroll.settledAnchor = messageId;
-              releaseHold();
-              scroll.releaseAnchorScrollHold = null;
-            } else {
-              abandon();
-            }
-          });
+        void glideListTo(list, {
+          index: anchorIndex,
+          viewPosition: 0,
+          viewOffset: CHAT_LIST_ANCHOR_OFFSET,
+        }).then(() => {
+          if (legendListRef.current === list && isPositioning()) {
+            scroll.settledAnchor = messageId;
+            releaseHold();
+            scroll.releaseAnchorScrollHold = null;
+          } else {
+            abandon();
+          }
+        });
       });
     };
     requestAnimationFrame(() => positionAnchor(12));

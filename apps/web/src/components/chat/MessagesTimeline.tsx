@@ -1,6 +1,7 @@
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { setTimelineRowRevealer } from "./timelineRowReveal";
+import { glideListTo } from "./glideListTo";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -123,7 +124,6 @@ import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipProvider, TooltipScrollDismissArea } from "../ui/tooltip";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
@@ -238,6 +238,8 @@ function TimelineListFooter({
 }
 
 const EMPTY_TIMELINE_SKILLS: ReadonlyArray<ServerProviderSkill> = [];
+// Never animated: Legend turns each animated pin into a browser smooth scroll and queues later
+// pins behind it, so a streaming reply or a resize leaves the end trailing behind.
 const TIMELINE_MAINTAIN_SCROLL_AT_END = {
   animated: false,
   on: {
@@ -249,10 +251,6 @@ const TIMELINE_MAINTAIN_SCROLL_AT_END = {
 } as const satisfies MaintainScrollAtEndOptions;
 const EMPTY_RUN_IDS: ReadonlySet<RunId> = new Set();
 const EMPTY_TIMELINE_ENTRIES: ReadonlyArray<TimelineEntry> = [];
-const TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH = {
-  ...TIMELINE_MAINTAIN_SCROLL_AT_END,
-  animated: true,
-} as const satisfies MaintainScrollAtEndOptions;
 
 const CITED_HISTORY_LOADING: CitedHistory = { _tag: "loading" };
 
@@ -529,7 +527,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listState.rememberedPosition?.atEnd === false || findOpen ? null : listIdentityKey,
   );
   const restoringThreadPosition = positionedThreadKey !== listIdentityKey;
-  const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
     () => new Map(),
@@ -788,19 +785,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const botNotes = useBotThreadNotes(citationThreadRef).notes;
   const rows = useStableRows(withBotNoteRows(rawRows, botNotes), listIdentityKey);
-  // A shrinking bottom inset is a layout settle: it can reveal an earlier row whose measured
-  // height the animated follow only chases, so the end follows instantly until new rows land.
-  const [insetShrink, setInsetShrink] = useState({
-    inset: contentInsetEndAdjustment,
-    rows: null as ReadonlyArray<MessagesTimelineRow> | null,
-  });
-  if (insetShrink.inset !== contentInsetEndAdjustment) {
-    setInsetShrink({
-      inset: contentInsetEndAdjustment,
-      rows: contentInsetEndAdjustment < insetShrink.inset ? rows : insetShrink.rows,
-    });
-  }
-  const insetSettling = insetShrink.rows === rows;
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
@@ -810,11 +794,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
           (row) => row.kind === "message" && `${routeThreadKey}:${row.message.id}` === id,
         );
         if (index === -1) return false;
-        void listRef.current?.scrollToIndex({
-          index,
-          animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-          viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-        });
+        const list = listRef.current;
+        if (list) void glideListTo(list, { index, viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET });
         return true;
       }),
     [rows, routeThreadKey, listRef],
@@ -898,11 +879,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
         const index = rows.findIndex((row) => row.id === rowId);
         if (index === -1) return false;
         viewportRef.current?.navigate({ releasesFollow: true });
-        void listRef.current?.scrollToIndex({
-          index,
-          animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-          viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-        });
+        const list = listRef.current;
+        if (list) void glideListTo(list, { index, viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET });
         return true;
       }),
     [rows, listRef],
@@ -1372,18 +1350,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     !liveFollowEnabled ||
     fullscreenAppRowId !== null
       ? false
-      : // A bot's chat glides to each new row, as any chat does to a working reply.
-        (isWorking || botChat !== undefined) &&
-          !syncing &&
-          !prefersReducedMotion &&
-          settlingListIdentity === null &&
-          !insetSettling
-        ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
-        : TIMELINE_MAINTAIN_SCROLL_AT_END;
-  // Legend animates every end pin of an animated list and queues resize pins behind a running
-  // smooth scroll, so narrowing the timeline or shrinking its height pushes the live end away.
-  // The scroll observer fires before Legend's item ResizeObserver, so also pin after rewrapped
-  // rows finish measuring in the same frame before paint.
+      : TIMELINE_MAINTAIN_SCROLL_AT_END;
+  // Scroll requests clear Legend's isFollowingEnd while they settle, so a resize in that window
+  // (a drawer opening as an end scroll runs) would leave the end behind. Pin when the list was at
+  // the end before the resize, and again once rewrapped rows measure in the same frame, since the
+  // scroll observer fires before Legend's item ResizeObserver.
   const listViewportSizeRef = useRef<{ readonly width: number; readonly height: number } | null>(
     null,
   );
@@ -1402,13 +1373,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   };
   const pinEndOnResize = useStableCallback((previousHeight?: number) => {
-    if (maintainScrollAtEnd !== TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH) return;
+    if (maintainScrollAtEnd === false) return;
     const list = listRef.current;
     if (!list) return;
     const state = list.getState();
-    // Scroll requests clear isFollowingEnd while settling, so also honor the pre-resize end band.
     if (
-      !state.isFollowingEnd &&
+      state.isFollowingEnd ||
       !resolveTimelineIsAtEnd({ ...state, scrollLength: previousHeight ?? state.scrollLength })
     ) {
       return;
@@ -1984,9 +1954,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               onWheel={forwardMinimapWheel}
               onSelect={(item) => {
                 navigateTimeline();
-                void listRef.current?.scrollToIndex({
+                const list = listRef.current;
+                if (!list) return;
+                void glideListTo(list, {
                   index: item.rowIndex,
-                  animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
                   viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
                 });
               }}
