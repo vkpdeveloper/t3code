@@ -12196,6 +12196,22 @@
   "9af30506fb3e6f7c": "Heure",
   "ac7bead8f0e54b2c": "Heure du point du matin",
   "0e6095d334c385c9": "Supprimer aussi ses fichiers et sa mémoire",
+  "be8a7a499bfb7a29": [
+    "Supprimer le skill « ",
+    ["name"],
+    " » ? Ses données enregistrées sont conservées."
+  ],
+  "d9b0adcf16ec974b": "Impossible de supprimer le skill",
+  "e295489262c5a7be": "Aucun skill pour l’instant",
+  "cd6d495319e6863b": "Demandez au bot d’en créer un ou d’en installer un depuis skills.sh.",
+  "2ead2bacedeb8e36": "Balayez un skill vers la gauche pour le supprimer.",
+  "bdaa92b30056d9ba": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " utilisation"], "other": [["count"], " utilisations"] }
+    ]
+  ],
   "b7d8c63c01a657f3": ["Surveillé par ", ["name"]],
   "0374ce62c693d43a": ["Lancé par ", ["name"]],
   "7f3e5dff6c93e8de": "Afficher le chat",

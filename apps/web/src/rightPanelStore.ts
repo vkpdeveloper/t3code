@@ -50,7 +50,7 @@ export interface DeviceTabTarget {
   name: string;
 }
 
-const BOT_PANEL_SECTIONS = ["activity", "files", "memory", "sessions"] as const;
+const BOT_PANEL_SECTIONS = ["activity", "files", "memory", "skills", "sessions"] as const;
 export type BotPanelSection = (typeof BOT_PANEL_SECTIONS)[number];
 
 export type BotPanelSurface = {

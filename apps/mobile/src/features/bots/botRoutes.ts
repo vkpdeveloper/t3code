@@ -35,6 +35,7 @@ export type BotPage =
   | "BotProfile"
   | "BotMemory"
   | "BotFiles"
+  | "BotSkills"
   | "BotActivity"
   | "BotSessions"
   | "BotRoutines"

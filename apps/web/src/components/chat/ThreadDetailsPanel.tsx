@@ -68,6 +68,7 @@ import {
   BotActivityDisclosure,
   BotFilesDisclosure,
   BotMemoryDisclosure,
+  BotSkillsDisclosure,
   BotNeedsYouSection,
   BotNowSection,
   BotRoutinesCardSection,
@@ -377,6 +378,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           botMemory:
             props.bot && density !== "essential" ? (
               <BotMemoryDisclosure entry={props.bot} inCard={visible.botMemory} />
+            ) : null,
+          botSkills:
+            props.bot && density !== "essential" ? (
+              <BotSkillsDisclosure entry={props.bot} inCard={visible.botSkills} />
             ) : null,
           botSecrets:
             props.bot && density !== "essential" && visible.botSecrets ? (

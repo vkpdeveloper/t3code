@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { buildBotMemory, buildBotPersona } from "../bots/botInstructions.ts";
+import { buildBotSkills } from "../bots/botSkills.ts";
 import { BOT_REACTIONS_IN_CONTEXT, buildBotReactions } from "../bots/botMessageReactions.ts";
 import { buildBotDeclinedOks, OK_DECLINE_QUIET_HOURS } from "../bots/botOkCards.ts";
 import * as BotPets from "../bots/pets/BotPets.ts";
@@ -193,7 +194,10 @@ export const layerFromProjectStore: Layer.Layer<
           .declinedOkTitles(bot.id, declinedSince)
           .pipe(Effect.orElseSucceed(() => [])),
       );
-      const memory = [buildBotMemory(notes), reactions, declined]
+      const skills = buildBotSkills(
+        yield* bots.value.listSkills(bot.id).pipe(Effect.orElseSucceed(() => [])),
+      );
+      const memory = [buildBotMemory(notes), skills, reactions, declined]
         .filter((part) => part !== "")
         .join("\n");
       if (botSecrets._tag === "None") {

@@ -5,6 +5,7 @@ import {
   BOT_MEMORY_MAX_NOTES,
   BOT_MEMORY_NOTE_MAX_LENGTH,
   BotId,
+  BotSkillName,
   EnvironmentId,
   MessageId,
   ModelSelection,
@@ -72,6 +73,51 @@ it.layer(layer)("BotStore memory", (it) => {
       const raw = yield* fileSystem.readFileString(`${store.folderFor(bot.id)}/memory.json`);
       expect(JSON.parse(raw)).toHaveLength(8);
     }),
+  );
+
+  it.effect(
+    "skills are the bot's SKILL.md folders, counted per use, deleted without their data",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* BotStore.BotStore;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const bot = yield* insertBot("bot-skills");
+        const folder = store.folderFor(bot.id);
+        const skills = `${folder}/.agents/skills`;
+        yield* fileSystem.makeDirectory(`${skills}/calories`, { recursive: true });
+        yield* fileSystem.writeFileString(
+          `${skills}/calories/SKILL.md`,
+          "---\nname: calories\ndescription: Log meals: calories by time\n---\nRun log.sh.\n",
+        );
+        // Not skills: one still being written, and a name that is not one path segment.
+        yield* fileSystem.makeDirectory(`${skills}/drafting`, { recursive: true });
+        yield* fileSystem.makeDirectory(`${skills}/.hidden`, { recursive: true });
+        yield* fileSystem.writeFileString(`${skills}/.hidden/SKILL.md`, "x");
+        yield* fileSystem.makeDirectory(`${folder}/data/calories`, { recursive: true });
+
+        const name = BotSkillName.make("calories");
+        expect(yield* store.useSkill(bot.id, name)).toMatchObject({
+          instructions: expect.stringContaining("Run log.sh."),
+          dataFolder: `${folder}/data/calories`,
+          uses: 1,
+        });
+        yield* store.useSkill(bot.id, name);
+        expect(yield* store.listSkills(bot.id)).toEqual([
+          {
+            name: "calories",
+            description: "Log meals: calories by time",
+            path: `${skills}/calories/SKILL.md`,
+            uses: 2,
+            lastUsedAt: expect.any(String),
+          },
+        ]);
+
+        const missing = yield* Effect.flip(store.useSkill(bot.id, BotSkillName.make("notes")));
+        expect(missing.message).toBe('No skill is named "notes". Yours: calories.');
+
+        expect(yield* store.deleteSkill(bot.id, name)).toEqual([]);
+        expect(yield* fileSystem.exists(`${folder}/data/calories`)).toBe(true);
+      }),
   );
 
   it.effect("repeated skips with nothing run between share one row with a count", () =>

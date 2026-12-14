@@ -14,6 +14,7 @@ import {
   BotPetJobStatus,
   BotPetMood,
   BotPetStateId,
+  BotSkillName,
   BotVoice,
   BotWatchGoal,
   MessageId,
@@ -150,6 +151,26 @@ const BotMemoryReadTool = Tool.make("bot_memory_read", {
 })
   .annotate(Tool.Title, "Read memory")
   .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotSkillUseTool = Tool.make("bot_skill_use", {
+  ...common,
+  description:
+    "Open one of your skills before you use it, every time, even if you used it earlier in this chat: returns its SKILL.md and folders and counts the use the user sees.",
+  parameters: Schema.Struct({
+    name: BotSkillName.annotate({ description: "The skill's folder name." }),
+  }),
+  success: Schema.Struct({
+    instructions: Schema.String.annotate({ description: "Its SKILL.md." }),
+    folder: Schema.String.annotate({ description: "Its scripts and files." }),
+    dataFolder: Schema.String.annotate({
+      description: "Where it keeps its data. It may not exist yet.",
+    }),
+    uses: Schema.Number,
+  }),
+})
+  .annotate(Tool.Title, "Use a skill")
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
@@ -496,6 +517,7 @@ export const BotToolkit = Toolkit.make(
   BotForgetTool,
   BotClearChatTool,
   BotMemoryReadTool,
+  BotSkillUseTool,
   BotStayQuietTool,
   BotMessageTool,
   BotListTool,

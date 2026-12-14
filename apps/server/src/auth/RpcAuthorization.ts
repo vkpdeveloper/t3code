@@ -157,6 +157,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.botsMemoryList]: AuthOrchestrationReadScope,
   [WS_METHODS.botsActivityList]: AuthOrchestrationReadScope,
   [WS_METHODS.botsArtifactsList]: AuthFilesystemReadScope,
+  [WS_METHODS.botsSkillsList]: AuthFilesystemReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,

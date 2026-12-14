@@ -11941,6 +11941,14 @@
   "9af30506fb3e6f7c": "Time",
   "ac7bead8f0e54b2c": "Morning brief time",
   "0e6095d334c385c9": "Also delete its files and memory",
+  "be8a7a499bfb7a29": ["Delete the skill \"", ["name"], "\"? Its saved data stays."],
+  "d9b0adcf16ec974b": "Could not delete the skill",
+  "e295489262c5a7be": "No skills yet",
+  "cd6d495319e6863b": "Ask the bot to build one, or to install one from skills.sh.",
+  "2ead2bacedeb8e36": "Swipe a skill left to delete it.",
+  "bdaa92b30056d9ba": [
+    ["count", "plural", { "one": [["count"], " use"], "other": [["count"], " uses"] }]
+  ],
   "b7d8c63c01a657f3": ["Watched by ", ["name"]],
   "0374ce62c693d43a": ["Started by ", ["name"]],
   "7f3e5dff6c93e8de": "Show chat",

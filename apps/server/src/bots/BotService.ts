@@ -10,6 +10,10 @@ import {
   type BotActivityListResult,
   type BotArtifactEntry,
   type BotArtifactsListResult,
+  type BotSkillDeleteInput,
+  type BotSkillName,
+  type BotSkillsListInput,
+  type BotSkillsListResult,
   type BotCalling,
   type BotCallFailureReason,
   type BotCreateInput,
@@ -427,6 +431,26 @@ export class BotService extends Context.Service<
     readonly listArtifacts: (input: {
       readonly botId: BotId;
     }) => Effect.Effect<BotArtifactsListResult, BotError>;
+    readonly listSkills: (
+      input: BotSkillsListInput,
+    ) => Effect.Effect<BotSkillsListResult, BotError>;
+    /** The user's way out of a skill: its folder and count go, its data stays. */
+    readonly deleteSkill: (
+      input: BotSkillDeleteInput,
+    ) => Effect.Effect<BotSkillsListResult, BotError>;
+    /** For the bot itself: a skill's SKILL.md and folders; counts one use. */
+    readonly useSkill: (input: {
+      readonly botId: BotId;
+      readonly name: BotSkillName;
+    }) => Effect.Effect<
+      {
+        readonly instructions: string;
+        readonly folder: string;
+        readonly dataFolder: string;
+        readonly uses: number;
+      },
+      BotError
+    >;
     readonly listActivity: (
       input: BotActivityListInput,
     ) => Effect.Effect<BotActivityListResult, BotError>;
@@ -3962,6 +3986,18 @@ const make = Effect.gen(function* () {
       return { notes: yield* store.deleteMemory(input.botId, input.noteId) };
     },
   );
+  const listSkills: BotService["Service"]["listSkills"] = Effect.fn("BotService.listSkills")(
+    function* (input) {
+      return { skills: yield* store.listSkills(input.botId) };
+    },
+  );
+  const deleteSkill: BotService["Service"]["deleteSkill"] = Effect.fn("BotService.deleteSkill")(
+    function* (input) {
+      return { skills: yield* store.deleteSkill(input.botId, input.name) };
+    },
+  );
+  const useSkill: BotService["Service"]["useSkill"] = (input) =>
+    store.useSkill(input.botId, input.name);
   const listActivity: BotService["Service"]["listActivity"] = Effect.fn("BotService.listActivity")(
     function* (input) {
       return { entries: yield* store.listActivity(input.botId, input.limit ?? 100) };
@@ -4132,6 +4168,9 @@ const make = Effect.gen(function* () {
     updateMemory,
     deleteMemory,
     listArtifacts,
+    listSkills,
+    deleteSkill,
+    useSkill,
     listActivity,
     sendBotMessage,
     remoteRequestDepth,

@@ -12132,6 +12132,14 @@
   "9af30506fb3e6f7c": "Horário",
   "ac7bead8f0e54b2c": "Horário do resumo da manhã",
   "0e6095d334c385c9": "Excluir também os arquivos e a memória",
+  "be8a7a499bfb7a29": ["Excluir a skill \"", ["name"], "\"? Os dados salvos são mantidos."],
+  "d9b0adcf16ec974b": "Não foi possível excluir a skill",
+  "e295489262c5a7be": "Nenhuma skill ainda",
+  "cd6d495319e6863b": "Peça ao bot para criar uma ou instalar uma do skills.sh.",
+  "2ead2bacedeb8e36": "Deslize uma skill para a esquerda para excluí-la.",
+  "bdaa92b30056d9ba": [
+    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+  ],
   "b7d8c63c01a657f3": ["Acompanhado por ", ["name"]],
   "0374ce62c693d43a": ["Iniciado por ", ["name"]],
   "7f3e5dff6c93e8de": "Mostrar chat",

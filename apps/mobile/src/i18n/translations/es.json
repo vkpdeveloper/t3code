@@ -12142,6 +12142,14 @@
   "9af30506fb3e6f7c": "Hora",
   "ac7bead8f0e54b2c": "Hora del resumen matutino",
   "0e6095d334c385c9": "Eliminar también sus archivos y su memoria",
+  "be8a7a499bfb7a29": ["¿Eliminar el skill \"", ["name"], "\"? Sus datos guardados se conservan."],
+  "d9b0adcf16ec974b": "No se pudo eliminar el skill",
+  "e295489262c5a7be": "Aún no hay skills",
+  "cd6d495319e6863b": "Pide al bot que cree uno o que instale uno de skills.sh.",
+  "2ead2bacedeb8e36": "Desliza un skill a la izquierda para eliminarlo.",
+  "bdaa92b30056d9ba": [
+    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+  ],
   "b7d8c63c01a657f3": ["Vigilado por ", ["name"]],
   "0374ce62c693d43a": ["Iniciado por ", ["name"]],
   "7f3e5dff6c93e8de": "Mostrar chat",

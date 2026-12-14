@@ -6,6 +6,7 @@ import type {
   BotArtifactEntry,
   BotMemoryNote,
   BotSession,
+  BotSkill,
   EnvironmentId,
   NodeId,
   OrchestrationV2Subagent,
@@ -15,6 +16,7 @@ import type {
 } from "@t3tools/contracts";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
+  Box,
   BrainIcon,
   ChevronRightIcon,
   CornerDownRightIcon,
@@ -33,7 +35,7 @@ import {
   TriangleAlertIcon,
 } from "~/lib/icons";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { requestConfirmDialog } from "../../confirmDialog";
@@ -464,6 +466,19 @@ export function BotMemoryDisclosure({ entry, inCard }: BotPartRowProps) {
   );
 }
 
+export function BotSkillsDisclosure({ entry, inCard }: BotPartRowProps) {
+  const gt = useGT();
+  return (
+    <BotDisclosure
+      icon={<Box aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />}
+      title={gt`Skills`}
+      panel={inCard ? null : { entry, section: "skills" }}
+    >
+      <BotSkillsSection entry={entry} />
+    </BotDisclosure>
+  );
+}
+
 export function BotSecretsDisclosure({ entry }: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   return (
@@ -495,6 +510,8 @@ export function BotPanelView({
         <BotArtifactsSection entry={entry} />
       ) : section === "memory" ? (
         <BotMemorySection entry={entry} />
+      ) : section === "skills" ? (
+        <BotSkillsSection entry={entry} />
       ) : (
         <BotSessionsSection entry={entry} />
       )}
@@ -746,6 +763,107 @@ function ArtifactRow({
       >
         <DownloadIcon />
       </Button>
+    </li>
+  );
+}
+
+function BotSkillsSection({ entry }: { readonly entry: EnvironmentBot }) {
+  const skills = useEnvironmentQuery(
+    serverEnvironment.botSkills({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id },
+    }),
+  );
+  const { refresh } = skills;
+  const activeRunId =
+    useQuietThreadShell(scopeThreadRef(entry.environmentId, entry.bot.threadId))?.runtime
+      ?.activeRunId ?? null;
+  const listedForRun = useRef(activeRunId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the bot builds, changes and removes skills in its own folder during a run; read the folder again when a run starts or ends
+  useEffect(() => {
+    if (listedForRun.current === activeRunId) return;
+    listedForRun.current = activeRunId;
+    refresh();
+  }, [activeRunId, refresh]);
+  if (skills.error) return <p className="text-xs text-destructive">{skills.error}</p>;
+  if (skills.data === null) return null;
+  if (skills.data.skills.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        <T>No skills yet. Ask the bot to build one, or to install one from skills.sh.</T>
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-0.5">
+      {skills.data.skills.map((skill) => (
+        <BotSkillRow key={skill.name} entry={entry} skill={skill} onDeleted={skills.refresh} />
+      ))}
+    </ul>
+  );
+}
+
+function BotSkillRow({
+  entry,
+  skill,
+  onDeleted,
+}: {
+  readonly entry: EnvironmentBot;
+  readonly skill: BotSkill;
+  readonly onDeleted: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const remove = useAtomCommand(serverEnvironment.deleteBotSkill);
+  const canDelete = useAtomValue(
+    serverEnvironment.deleteBotSkill.permissionAtom(entry.environmentId),
+  );
+  const [deleting, setDeleting] = useState(false);
+  const threadRef = { environmentId: entry.environmentId, threadId: entry.bot.threadId };
+  const confirmDelete = async () => {
+    const message = gt`Delete the skill "${{ name: skill.name }}"? Its saved data stays.`;
+    const confirmed =
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message);
+    if (!confirmed) return;
+    setDeleting(true);
+    const result = await remove({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, name: skill.name },
+    });
+    setDeleting(false);
+    if (result._tag === "Success") onDeleted();
+    else toastBotFailure(gt`Could not delete the skill`, result, m);
+  };
+  return (
+    <li className="flex items-center gap-1.5 text-xs">
+      <Box aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            className="min-w-0 cursor-pointer truncate text-start hover:underline"
+            onClick={() => useRightPanelStore.getState().openFile(threadRef, skill.path)}
+          />
+        }
+        label={skill.description}
+        disabled={skill.description === ""}
+      >
+        {skill.name}
+      </SharedTooltipTrigger>
+      <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">
+        {gt`${plural({ count: skill.uses }, { one: part`${{ count: skill.uses }} use`, other: part`${{ count: skill.uses }} uses` })}`}
+      </span>
+      {canDelete ? (
+        <Button
+          size="icon-xs"
+          variant="ghost-destructive"
+          aria-label={gt`Delete ${{ name: skill.name }}`}
+          disabled={deleting}
+          onClick={() => void confirmDelete()}
+        >
+          <Trash2Icon />
+        </Button>
+      ) : null}
     </li>
   );
 }

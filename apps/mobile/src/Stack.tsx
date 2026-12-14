@@ -841,6 +841,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "bots/:environmentId/:botId/files",
       options: pageRoute(),
     }),
+    BotSkills: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/bots/BotSkillsScreen") as typeof import("./features/bots/BotSkillsScreen")
+        ).BotSkillsScreen;
+      },
+      linking: "bots/:environmentId/:botId/skills",
+      options: pageRoute(),
+    }),
     BotActivity: createNativeStackScreen({
       get screen() {
         return (

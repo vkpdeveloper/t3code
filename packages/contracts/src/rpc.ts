@@ -507,6 +507,9 @@ import {
   BotActivityListResult,
   BotArtifactsListInput,
   BotArtifactsListResult,
+  BotSkillDeleteInput,
+  BotSkillsListInput,
+  BotSkillsListResult,
   BotCreateInput,
   BotDeleteInput,
   BotClearChatInput,
@@ -788,6 +791,8 @@ export const WS_METHODS = {
   botsMemoryUpdate: "bots.memoryUpdate",
   botsMemoryDelete: "bots.memoryDelete",
   botsArtifactsList: "bots.artifactsList",
+  botsSkillsList: "bots.skillsList",
+  botsSkillDelete: "bots.skillDelete",
   botsActivityList: "bots.activityList",
   botsStartMaker: "bots.startMaker",
   botsSubscribeMessageReactions: "bots.subscribeMessageReactions",
@@ -2885,6 +2890,16 @@ const WsBotsArtifactsListRpc = Rpc.make(WS_METHODS.botsArtifactsList, {
   success: BotArtifactsListResult,
   error: botError,
 });
+const WsBotsSkillsListRpc = Rpc.make(WS_METHODS.botsSkillsList, {
+  payload: BotSkillsListInput,
+  success: BotSkillsListResult,
+  error: botError,
+});
+const WsBotsSkillDeleteRpc = Rpc.make(WS_METHODS.botsSkillDelete, {
+  payload: BotSkillDeleteInput,
+  success: BotSkillsListResult,
+  error: botError,
+});
 const WsBotsActivityListRpc = Rpc.make(WS_METHODS.botsActivityList, {
   payload: BotActivityListInput,
   success: BotActivityListResult,
@@ -3127,6 +3142,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsMemoryUpdateRpc,
   WsBotsMemoryDeleteRpc,
   WsBotsArtifactsListRpc,
+  WsBotsSkillsListRpc,
+  WsBotsSkillDeleteRpc,
   WsBotsActivityListRpc,
   WsBotsStartMakerRpc,
   WsBotsSubscribeMessageReactionsRpc,

@@ -650,6 +650,34 @@ export const BotArtifactsListResult = Schema.Struct({
 });
 export type BotArtifactsListResult = typeof BotArtifactsListResult.Type;
 
+/** A skill's folder name in the bot's skills folder: one path segment. */
+export const BotSkillName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u),
+);
+export type BotSkillName = typeof BotSkillName.Type;
+
+export const BotSkill = Schema.Struct({
+  name: BotSkillName,
+  /** From its SKILL.md; empty when it has none. */
+  description: Schema.String,
+  /** Its SKILL.md. */
+  path: TrimmedNonEmptyString,
+  uses: NonNegativeInt,
+  lastUsedAt: Schema.NullOr(IsoDateTime),
+});
+export type BotSkill = typeof BotSkill.Type;
+
+export const BotSkillsListInput = Schema.Struct({ botId: BotId });
+export type BotSkillsListInput = typeof BotSkillsListInput.Type;
+
+export const BotSkillsListResult = Schema.Struct({ skills: Schema.Array(BotSkill) });
+export type BotSkillsListResult = typeof BotSkillsListResult.Type;
+
+/** Removes the skill's folder; its data folder stays. */
+export const BotSkillDeleteInput = Schema.Struct({ botId: BotId, name: BotSkillName });
+export type BotSkillDeleteInput = typeof BotSkillDeleteInput.Type;
+
 export const BotActivityEntry = Schema.Struct({
   id: TrimmedNonEmptyString,
   trigger: BotRunTrigger,
