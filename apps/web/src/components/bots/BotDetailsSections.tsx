@@ -775,14 +775,16 @@ function BotSkillsSection({ entry }: { readonly entry: EnvironmentBot }) {
     }),
   );
   const { refresh } = skills;
-  const repliedAt = entry.bot.lastReply?.at;
-  const listedForReply = useRef(repliedAt);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the bot builds, installs and removes skills in its own folder during a turn; read the folder again once it replies
+  const activeRunId =
+    useQuietThreadShell(scopeThreadRef(entry.environmentId, entry.bot.threadId))?.runtime
+      ?.activeRunId ?? null;
+  const listedForRun = useRef(activeRunId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the bot builds, changes and removes skills in its own folder during a run; read the folder again when a run starts or ends
   useEffect(() => {
-    if (listedForReply.current === repliedAt) return;
-    listedForReply.current = repliedAt;
+    if (listedForRun.current === activeRunId) return;
+    listedForRun.current = activeRunId;
     refresh();
-  }, [repliedAt, refresh]);
+  }, [activeRunId, refresh]);
   if (skills.error) return <p className="text-xs text-destructive">{skills.error}</p>;
   if (skills.data === null) return null;
   if (skills.data.skills.length === 0) {

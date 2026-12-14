@@ -2264,9 +2264,11 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:artifacts",
       tag: WS_METHODS.botsArtifactsList,
     }),
+    // The bot changes its skills on its own, so a list opening again reads the folder again.
     botSkills: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:skills",
       tag: WS_METHODS.botsSkillsList,
+      staleTimeMs: 0,
     }),
     botActivity: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:bots:activity",

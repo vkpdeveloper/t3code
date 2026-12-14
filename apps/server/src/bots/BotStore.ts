@@ -1345,6 +1345,10 @@ const make = Effect.gen(function* () {
 
   const deleteSkill: BotStore["Service"]["deleteSkill"] = Effect.fn("BotStore.deleteSkill")(
     function* (botId, name) {
+      // The count goes first, so a retry after a failed removal cannot bring an old count back.
+      yield* sql`DELETE FROM bot_skill_uses WHERE bot_id = ${botId} AND name = ${name}`.pipe(
+        Effect.mapError((cause) => botError("Could not delete the skill.", botId, cause)),
+      );
       const folder = path.join(skillsFolderFor(botId), name);
       if (!(yield* fileSystem.exists(folder).pipe(Effect.orElseSucceed(() => false)))) {
         return yield* missingSkill(botId, name);
@@ -1353,9 +1357,6 @@ const make = Effect.gen(function* () {
       yield* fileSystem
         .remove(folder, { recursive: true })
         .pipe(Effect.mapError((cause) => botError("Could not delete the skill.", botId, cause)));
-      yield* sql`DELETE FROM bot_skill_uses WHERE bot_id = ${botId} AND name = ${name}`.pipe(
-        Effect.mapError((cause) => botError("Could not delete the skill.", botId, cause)),
-      );
       return yield* listSkills(botId);
     },
   );
