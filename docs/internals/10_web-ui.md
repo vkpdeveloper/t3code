@@ -31,6 +31,10 @@ Style with Tailwind classes in the component that renders the element.
 - Nothing repaints continuously. `animate-spin`, `animate-pulse` and the status loops are set to
   `none` in the theme, so a new loop has to be argued for; arrivals use the one-shot
   `animate-pop-in`, `animate-rise-in` and `animate-fade-in`.
+- Motion takes its durations and curves from the `--motion-*` and `--ease-*` tokens in the theme.
+  Popups open on `--ease-snap` and close faster on `--ease-exit`; hover and selection change at
+  once. Popups, toasts and composer banners use no `backdrop-filter`: a blur repaints whatever
+  streams behind it on every frame.
 - Sizes come from one scale: `text-2xs` (11px) labels, `text-xs` secondary, `text-13` rows and cards,
   `text-15` page titles. Cards use `panel-surface`, section labels `section-label`, and edges
   `border-hairline`.

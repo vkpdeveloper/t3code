@@ -7,11 +7,14 @@ import { extendTailwindMerge } from "tailwind-merge";
 import { DraftId } from "../composerDraftStore";
 import { m, type MessageResolver } from "../i18n/messages";
 
-// Register extra font sizes and background images so tailwind-merge does not
-// treat text-2xs or bg-composer-seam-below as colors.
+// Register extra font sizes, easings and background images so tailwind-merge does not
+// treat text-2xs or bg-composer-seam-below as colors, and resolves ease-snap against ease-out.
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: ["13", "15", "2xs", "3xs", "4xs", "5xs"] },
+    theme: {
+      text: ["13", "15", "2xs", "3xs", "4xs", "5xs"],
+      ease: ["snap", "drawer", "exit"],
+    },
     classGroups: { "bg-image": [{ bg: ["composer-seam-below", "composer-seam-above"] }] },
   },
 });

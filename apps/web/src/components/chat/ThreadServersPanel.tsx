@@ -194,7 +194,6 @@ function ThreadServersList(props: ThreadServersPanelProps) {
             >
               <Tooltip>
                 <TooltipTrigger
-                  delay={200}
                   render={
                     <ThreadDetailsControl
                       size="sm"

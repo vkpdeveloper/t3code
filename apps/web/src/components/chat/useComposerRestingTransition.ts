@@ -3,7 +3,6 @@ import { shouldAnimateComposerRestingTransition } from "../composerFooterLayout"
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 const COMPOSER_RESTING_TRANSITION_CLEANUP_BUFFER_MS = 50;
-const COMPOSER_RESTING_TRANSITION_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const COMPOSER_RESTING_CONTROLS_ARRIVAL_DRIFT_PX = 4;
 
 export function useComposerRestingTransition(
@@ -168,6 +167,12 @@ export function useComposerRestingTransition(
           : animationDurationMs;
       const duration =
         interruptedHeight !== null && !targetChanged ? remainingDuration : animationDurationMs;
+      // Web Animations cannot take var(); styles are still clean from the measurements above.
+      const easing =
+        element.ownerDocument.defaultView
+          ?.getComputedStyle(element)
+          .getPropertyValue("--ease-drawer")
+          .trim() || "ease-out";
       element.style.overflow = "clip";
       surface.style.height = "100%";
 
@@ -197,7 +202,7 @@ export function useComposerRestingTransition(
         [{ height: `${previousHeight}px` }, { height: `${nextHeight}px` }],
         {
           duration,
-          easing: COMPOSER_RESTING_TRANSITION_EASING,
+          easing,
           fill: "both",
         },
       );
@@ -236,7 +241,7 @@ export function useComposerRestingTransition(
             [{ transform: `translate(${offsetX}px, ${offset}px)` }, { transform: "none" }],
             {
               duration,
-              easing: COMPOSER_RESTING_TRANSITION_EASING,
+              easing,
             },
           ),
         );
@@ -278,7 +283,7 @@ export function useComposerRestingTransition(
               ],
               {
                 duration,
-                easing: COMPOSER_RESTING_TRANSITION_EASING,
+                easing,
               },
             ),
           );
@@ -301,7 +306,7 @@ export function useComposerRestingTransition(
                 duration: nextIsCollapsed ? duration : duration / 2,
                 delay: nextIsCollapsed ? 0 : duration / 2,
                 fill: "backwards",
-                easing: COMPOSER_RESTING_TRANSITION_EASING,
+                easing,
               },
             ),
           );
@@ -320,7 +325,7 @@ export function useComposerRestingTransition(
               duration: nextIsCollapsed ? duration : duration / 2,
               delay: nextIsCollapsed ? 0 : duration / 2,
               fill: "backwards",
-              easing: COMPOSER_RESTING_TRANSITION_EASING,
+              easing,
             }),
           );
         }

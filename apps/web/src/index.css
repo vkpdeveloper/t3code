@@ -81,7 +81,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-group(t3-mob
 
 html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobile-draft-headline) {
   animation: t3-mobile-draft-headline-exit var(--mobile-composer-transition-duration)
-    cubic-bezier(0.4, 0, 1, 1) both;
+    var(--ease-exit) both;
   mix-blend-mode: normal;
 }
 
@@ -125,9 +125,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      previewMiniPlayerLayout.ts), then dialogs and popovers (50 and up), including the
      thread details card when it opens as a popover and the composer suggestion menu. */
   --z-sheet: 46;
-  --glass-blur: 12px;
   --glass-opacity: 80%;
-  --glass-saturation: 1.14;
+  /* Glass has no backdrop blur, which repaints whatever streams behind it every frame. Without
+     blur, a thin surface shows crisp text through it, so the setting's 40-100% maps to 85-100%. */
+  --glass-surface-opacity: calc(75% + var(--glass-opacity) / 4);
   --desktop-window-right-resize-inset: 0px;
   --workspace-topbar-height: 52px;
   --workspace-controls-top: 0px;
@@ -162,8 +163,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     /* Keeps the idle thumb above 3:1 (WCAG 1.4.11) on #000; 35% renders as gray 89, just under. */
     --app-scrollbar-thumb: rgb(255 255 255 / 36%);
     --app-scrollbar-thumb-hover: rgb(255 255 255 / 45%);
-    --glass-blur: 16px;
-    --glass-saturation: 1.08;
   }
 }
 
@@ -190,6 +189,24 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* Motion. Hover and selection change at once. Enters snap in; exits are shorter and
+   accelerate away. Panels follow the user's panel animation setting instead.
+   Static, so these are always emitted and JS animations can read them. */
+@theme static {
+  /* Popups closing: tooltips, popovers, menus, dialogs. */
+  --motion-fast: 100ms;
+  /* Popups opening; sheet and toast exits; banners. */
+  --motion-base: 150ms;
+  /* Sheets opening; toasts arriving. */
+  --motion-arrive: 200ms;
+  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+  /* For surfaces that travel (sheets, drawers, pills). */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --default-transition-duration: var(--motion-base);
+  --default-transition-timing-function: var(--ease-snap);
+}
+
 @theme inline {
   /* Two steps below Tailwind's text-xs (12px) for dense UI: metadata rows,
      badges, counters, keyboard hints and diagnostics tables. 2xs is 11px,
@@ -209,11 +226,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --text-4xs--line-height: 1;
   --text-5xs: 0.4375rem;
   --text-5xs--line-height: 1;
-  /* Motion. drawer is the decelerating curve for surfaces that slide or pop in
-     (composer context, pills). */
   --inset-shadow-control-highlight: 0 1px rgb(255 255 255 / 16%);
   --inset-shadow-control-pressed: 0 1px rgb(0 0 0 / 8%);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* The composer's elevation: a soft drop pulled in under the surface, shared
      by the composer, its context strip and attached banners. */
   --shadow-composer: 0 1px 2px rgb(0 0 0 / 5%);
@@ -248,7 +262,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-ping: none;
   --animate-bounce: none;
   --animate-skeleton: none;
-  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-pop-in: pop-in 140ms var(--ease-snap);
   --animate-rise-in: rise-in 180ms var(--ease-snap);
   --animate-fade-in: fade-in 140ms ease-out;
@@ -437,13 +450,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility surface-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--background) !important;
-  }
+  background: color-mix(in srgb, var(--background) var(--glass-surface-opacity), transparent);
 }
 
 @utility alert-glass {
@@ -453,9 +460,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       color-mix(in srgb, var(--alert-glass-tint) 4%, transparent),
       color-mix(in srgb, var(--alert-glass-tint) 4%, transparent)
     ),
-    color-mix(in srgb, var(--background) var(--glass-opacity), transparent) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    color-mix(in srgb, var(--background) var(--glass-surface-opacity), transparent) !important;
 
   &[data-variant="error"] {
     --alert-glass-tint: var(--destructive);
@@ -471,10 +476,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   &[data-variant="warning"] {
     --alert-glass-tint: var(--warning);
-  }
-
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--background) !important;
   }
 }
 
@@ -534,9 +535,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility dialog-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  /* Opaque: without blur, see-through popups show the text behind them sharply. */
+  background: var(--background);
   border-color: color-mix(
     in srgb,
     color-mix(in srgb, var(--contrast-foreground) 10%, transparent),
@@ -554,16 +554,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       inset 0 1px rgb(255 255 255 / 4%),
       0 24px 72px -20px rgb(0 0 0 / 90%);
   }
-
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--popover) !important;
-  }
 }
 
 @utility dialog-backdrop {
   background: color-mix(in srgb, var(--background) 60%, transparent);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
 
   @variant dark {
     background: color-mix(in srgb, var(--background) 64%, transparent);
@@ -575,23 +569,13 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @supports (color: oklch(from white l c h / 1)) {
     --dropdown-glass-surface: oklch(from var(--popover) l c h / 1);
   }
-  background: color-mix(
-    in srgb,
-    var(--dropdown-glass-surface) 18%,
-    color-mix(in srgb, var(--dropdown-glass-surface) var(--glass-opacity), transparent)
-  );
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
+  background: var(--dropdown-glass-surface);
   border: 1px solid
     color-mix(
       in srgb,
       color-mix(in srgb, var(--contrast-foreground) 10%, transparent),
       var(--foreground) var(--appearance-contrast-border-boost)
     );
-
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--dropdown-glass-surface) !important;
-  }
 }
 
 @utility topbar-scroll-fade {
@@ -676,19 +660,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-@keyframes live-tool-shine {
-  from {
-    background-position:
-      -4.5rem 0,
-      0 0;
-  }
-  to {
-    background-position:
-      calc(100% + 4.5rem) 0,
-      0 0;
-  }
-}
-
 @utility live-tool-shine {
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     color: var(--contrast-secondary-label);
@@ -699,24 +670,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   animation: var(--animate-spin);
   animation-play-state: var(--visible-animation-state, paused);
   will-change: var(--visible-animation-will-change, auto);
-}
-
-@keyframes live-activity-focus {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes live-activity-focus-counter {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-100%);
-  }
 }
 
 @utility live-activity-focus {
@@ -1054,7 +1007,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   [data-settings-page-scroll] div.settings-search-target-pulse,
   [data-settings-page-scroll] section.settings-search-target-pulse > div:first-child {
-    animation: settings-search-target-pulse 650ms ease-in-out 2;
+    animation: settings-search-target-pulse 400ms ease-in-out;
     border-radius: 0.75rem;
   }
 
@@ -2960,14 +2913,12 @@ html:is(:not([data-theme-id]), [data-theme-id=""]) [data-slot="sidebar-inner"] {
   }
 }
 
-/* Blur re-renders whatever is behind it on every frame; on black a solid panel looks the same. */
+/* On black a solid panel looks the same as a see-through one. */
 .dropdown-glass,
 .dialog-glass,
 .surface-glass {
   @variant dark {
     background: var(--popover);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 
@@ -2985,8 +2936,6 @@ html:is(:not([data-theme-id]), [data-theme-id=""]) [data-slot="sidebar-inner"] {
 .dialog-backdrop {
   @variant dark {
     background: rgb(0 0 0 / 60%);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 

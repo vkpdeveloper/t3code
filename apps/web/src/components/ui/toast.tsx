@@ -1,6 +1,6 @@
 import { Spinner } from "~/components/ui/spinner";
 
-import { Toast } from "@base-ui/react/toast";
+import { Toast, type ToastManagerUpdateOptions, type ToastObject } from "@base-ui/react/toast";
 import { msg, useGT } from "gt-react";
 import {
   useEffect,
@@ -81,10 +81,21 @@ type BaseToastManager = ReturnType<typeof Toast.createToastManager<ThreadToastDa
 type ToastManagerListener = Parameters<BaseToastManager[" subscribe"]>[0];
 type ToastManagerEvent = Parameters<ToastManagerListener>[0];
 
+// Base UI closes every toast after 5s, too soon to read an error. An error that offers an
+// action stays until it is used or dismissed.
+const ERROR_TOAST_TIMEOUT_MS = 10_000;
+
+function withErrorTimeout<
+  Options extends { type?: string | undefined; timeout?: number | undefined },
+>(options: Options, hasAction: boolean): Options {
+  if (options.type !== "error" || options.timeout !== undefined) return options;
+  return { ...options, timeout: hasAction ? 0 : ERROR_TOAST_TIMEOUT_MS };
+}
+
 /**
  * base-ui's manager drops events while no provider is subscribed. App services raise toasts
  * from before the first render (and while the root error view replaces the providers), so hold
- * those until a provider listens.
+ * those until a provider listens. Errors also get a longer default timeout here.
  */
 function createBufferedToastManager(): BaseToastManager {
   const manager = Toast.createToastManager<ThreadToastData>();
@@ -99,6 +110,24 @@ function createBufferedToastManager(): BaseToastManager {
   });
   return {
     ...manager,
+    add: (options) =>
+      manager.add(withErrorTimeout(options, hasVisibleToastAction(options.actionProps))),
+    // Usually a loading toast that failed; one added with its own timeout keeps it.
+    update<T extends ThreadToastData>(
+      id: string,
+      updates:
+        | ToastManagerUpdateOptions<T>
+        | ((previous: ToastObject<T>) => ToastManagerUpdateOptions<T>),
+    ) {
+      manager.update<T>(id, (previous) => {
+        const next = typeof updates === "function" ? updates(previous) : updates;
+        if (previous.timeout !== undefined) return next;
+        return withErrorTimeout(
+          next,
+          hasVisibleToastAction(next.actionProps ?? previous.actionProps),
+        );
+      });
+    },
     " subscribe"(listener) {
       listeners.add(listener);
       for (const event of pending.splice(0)) listener(event);
@@ -139,7 +168,7 @@ function errorDescriptionClampClass(
 
 const toastCornerDismissClass = "absolute z-20 -top-1.5 -right-1.5";
 const toastCornerOrbClass = cn(
-  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-popover/92 text-muted-foreground shadow-sm outline-none backdrop-blur-sm",
+  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-popover/95 text-muted-foreground shadow-sm outline-none",
   "transition-[color,background-color,box-shadow] hover:bg-popover hover:text-foreground",
   "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
 );
@@ -659,7 +688,7 @@ function Toasts({ position }: { position: ToastPosition }) {
           return (
             <Toast.Root
               className={cn(
-                "dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-lg text-popover-foreground shadow-xl shadow-black/25 [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s] motion-reduce:transition-none",
+                "dropdown-glass absolute z-[calc(9999-var(--toast-index))] w-full overflow-visible select-none rounded-lg text-popover-foreground shadow-xl shadow-black/25 [transition:transform_var(--motion-arrive)_var(--ease-snap),opacity_var(--motion-base)_var(--ease-snap),height_var(--motion-base)_var(--ease-snap)] data-ending-style:duration-(--motion-base) data-ending-style:ease-exit motion-reduce:transition-none",
                 "data-[position*=right]:right-0 data-[position*=right]:left-auto",
                 "data-[position*=left]:right-auto data-[position*=left]:left-0",
                 "data-[position*=center]:right-0 data-[position*=center]:left-0",
@@ -736,7 +765,7 @@ function Toasts({ position }: { position: ToastPosition }) {
                 className={cn(
                   // overflow-x:clip preserves visible vertical overflow; hidden would force overflow-y:auto
                   // and clip detail panels.
-                  "pointer-events-auto min-h-0 overflow-y-visible text-sm transition-opacity duration-250 [overflow-x:clip] data-expanded:opacity-100",
+                  "pointer-events-auto min-h-0 overflow-y-visible text-sm transition-opacity [overflow-x:clip] data-expanded:opacity-100",
                   toast.data?.content !== undefined
                     ? "p-3 pr-8"
                     : stackedActionLayout
@@ -822,7 +851,7 @@ function AnchoredToasts() {
               >
                 <Toast.Root
                   className={cn(
-                    "dropdown-glass relative overflow-visible text-balance text-popover-foreground text-xs shadow-xl shadow-black/25 transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
+                    "dropdown-glass relative overflow-visible text-balance text-popover-foreground text-xs shadow-xl shadow-black/25 transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-(--motion-fast) data-ending-style:ease-exit",
                     tooltipStyle ? "rounded-md" : "rounded-lg",
                   )}
                   data-slot="toast-popup"
