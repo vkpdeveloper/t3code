@@ -53,7 +53,11 @@ describe("sidebar shift guard", () => {
     await userEvent.click(list.button("B"));
     expect(list.pressed).toEqual([]);
 
-    clock.advance(500);
+    clock.advance(249);
+    await userEvent.click(list.button("B"));
+    expect(list.pressed).toEqual([]);
+
+    clock.advance(1);
     await userEvent.click(list.button("B"));
     expect(list.pressed).toEqual(["B"]);
   });
