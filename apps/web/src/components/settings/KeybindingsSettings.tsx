@@ -331,7 +331,6 @@ function WhenExpressionRemoveButton({
   return (
     <Tooltip>
       <TooltipTrigger
-        delay={200}
         render={
           <Button
             type="button"
@@ -1473,7 +1472,6 @@ function BrowserKeybindingNotice() {
   return (
     <Tooltip>
       <TooltipTrigger
-        delay={200}
         render={
           <Button size="icon-micro" variant="ghost-muted" aria-label={message}>
             <TriangleAlertIcon className="size-3.5 text-warning" />

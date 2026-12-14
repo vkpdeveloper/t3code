@@ -21,6 +21,15 @@ function updateAnimations() {
   for (const animation of animations.values()) updateAnimation(animation);
 }
 
+/** For an element that runs its own animation. The theme holds most loops still (`none`), and
+ * those need no observer or compositor layer. */
+export function observeOwnVisibleAnimation(element: HTMLElement | SVGElement | null) {
+  if (element === null) return;
+  const view = element.ownerDocument.defaultView;
+  if (view?.getComputedStyle(element).animationName === "none") return;
+  return observeVisibleAnimation(element);
+}
+
 export function observeVisibleAnimation(element: HTMLElement | SVGElement | null) {
   if (element === null) return;
   element.style.setProperty("--visible-animation-state", "paused");

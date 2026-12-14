@@ -354,7 +354,6 @@ function RemoteSubagentRow(props: {
     <li className="group relative flex h-8 items-center rounded-lg">
       <Tooltip>
         <TooltipTrigger
-          delay={200}
           render={
             <ThreadDetailsControl
               size="sm"
@@ -462,7 +461,6 @@ function DelegatedFromRow(props: {
     <li className="group relative flex h-8 items-center rounded-lg">
       <Tooltip>
         <TooltipTrigger
-          delay={200}
           render={
             <ThreadDetailsControl
               size="sm"
@@ -1007,7 +1005,6 @@ export function ThreadRelationshipsPanel(props: {
     const relationshipLink = (
       <Tooltip>
         <TooltipTrigger
-          delay={200}
           render={
             <ThreadDetailsControl
               size="sm"
@@ -1048,7 +1045,6 @@ export function ThreadRelationshipsPanel(props: {
           <div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
             <Tooltip>
               <TooltipTrigger
-                delay={200}
                 render={
                   <ThreadDetailsControl
                     size="sm"

@@ -99,7 +99,6 @@ function AccessScopeSummary({
     <Popover>
       <PopoverTrigger
         openOnHover
-        delay={250}
         closeDelay={100}
         render={
           <button

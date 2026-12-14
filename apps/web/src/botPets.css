@@ -184,7 +184,7 @@
 .t3-bot-pill-in {
   transform-origin: left center;
   animation:
-    t3-bot-pill-in 220ms cubic-bezier(0.32, 0.72, 0, 1) both,
+    t3-bot-pill-in 220ms var(--ease-drawer) both,
     t3-bot-fade-in 220ms ease-out both;
 }
 
@@ -209,12 +209,12 @@
 .t3-bot-bubble-in {
   transform-origin: left bottom;
   animation:
-    t3-bot-bubble-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both,
+    t3-bot-bubble-in 240ms var(--ease-drawer) both,
     t3-bot-fade-in 160ms ease-out both;
 }
 
 .t3-bot-rise-in {
-  animation: t3-bot-rise-in 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: t3-bot-rise-in 200ms var(--ease-drawer) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

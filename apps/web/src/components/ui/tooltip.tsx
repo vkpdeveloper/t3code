@@ -16,7 +16,20 @@ import { usePortalContainer } from "./portal-container";
 // Base UI's default, restated because a padding object zeroes the sides it omits.
 const COLLISION_PADDING = 5;
 
-const TooltipProvider = TooltipPrimitive.Provider;
+// Every tooltip, Base UI's and the shared one: open after a short rest, and open at once
+// while another is showing or just closed.
+const TOOLTIP_OPEN_DELAY_MS = 400;
+const TOOLTIP_REOPEN_WINDOW_MS = 400;
+
+function TooltipProvider(props: TooltipPrimitive.Provider.Props) {
+  return (
+    <TooltipPrimitive.Provider
+      delay={TOOLTIP_OPEN_DELAY_MS}
+      timeout={TOOLTIP_REOPEN_WINDOW_MS}
+      {...props}
+    />
+  );
+}
 
 export type TooltipVariant = "default" | "glass" | "code" | "path";
 
@@ -123,7 +136,7 @@ function TooltipPositioner({
       className={cn(
         "pointer-events-none z-[140] max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none motion-reduce:transition-none",
         // Defer repositioning until the popup's fade finishes when its trigger scrolls away.
-        holdPositionOnExit && "data-closed:delay-(--default-transition-duration)",
+        holdPositionOnExit && "data-closed:delay-(--motion-fast)",
         instantPosition && "transition-none",
       )}
       collisionPadding={{
@@ -180,7 +193,7 @@ function TooltipPopup({
       >
         <TooltipPrimitive.Popup
           className={cn(
-            "relative flex origin-(--transform-origin) rounded-md text-popover-foreground text-xs transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            "relative flex origin-(--transform-origin) rounded-md text-popover-foreground text-xs transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-(--motion-fast) data-ending-style:ease-exit data-instant:duration-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             variant === "glass"
               ? "dropdown-glass shadow-xl shadow-black/25 before:hidden"
               : "border bg-popover not-dark:bg-clip-padding shadow-md/5",
@@ -214,6 +227,8 @@ const useTooltipScrollTracker = () => use(TooltipScrollContext)?.tracker ?? null
 const useTooltipHoldPositionOnExit = () => use(TooltipScrollContext)?.holdPositionOnExit ?? false;
 
 export {
+  TOOLTIP_OPEN_DELAY_MS,
+  TOOLTIP_REOPEN_WINDOW_MS,
   TooltipProvider,
   Tooltip,
   TooltipTrigger,

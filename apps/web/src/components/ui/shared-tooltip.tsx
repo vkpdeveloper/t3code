@@ -22,17 +22,17 @@ import {
 } from "~/lib/safePolygon";
 
 import {
+  TOOLTIP_OPEN_DELAY_MS,
+  TOOLTIP_REOPEN_WINDOW_MS,
   Tooltip,
   TooltipPopup,
+  TooltipProvider,
   TooltipTrigger,
   type TooltipVariant,
   useTooltipHoldPositionOnExit,
   useTooltipScrollTracker,
 } from "./tooltip";
 
-// Base UI's tooltip timing: open after a rest, reopen at once right after another closed.
-const OPEN_DELAY_MS = 600;
-const REOPEN_WINDOW_MS = 400;
 // Time to travel from the trigger into a hoverable popup.
 const CLOSE_GRACE_MS = 100;
 
@@ -191,7 +191,7 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
       // A Root that mounts open skips Base UI's mount transition, so the popup would slide in from (0,0).
       if (!current.current) flushSync(() => commit({ ...next, open: false }));
       const open = current.current?.open === true;
-      const reopen = performance.now() - lastClosedAt.current < REOPEN_WINDOW_MS;
+      const reopen = performance.now() - lastClosedAt.current < TOOLTIP_REOPEN_WINDOW_MS;
       if (immediate || open || reopen) {
         commit(next);
         return;
@@ -201,7 +201,7 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
         const next = pending.current;
         pending.current = null;
         if (next) commit(next);
-      }, OPEN_DELAY_MS);
+      }, TOOLTIP_OPEN_DELAY_MS);
     };
     const hover: SharedTooltipApi["hover"] = (anchor, content, onHover) => {
       hovered.current.set(anchor, { content, onHover });
@@ -372,7 +372,7 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
 
   return (
     <SharedTooltipContext value={api}>
-      {children}
+      <TooltipProvider>{children}</TooltipProvider>
       {state ? (
         <Tooltip
           open={state.open}

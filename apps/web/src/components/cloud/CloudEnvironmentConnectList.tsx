@@ -427,7 +427,7 @@ export function CloudEnvironmentConnectRows({
                 pingClassName={
                   savedConnection?.tone === "connecting" ||
                   (savedConnection === null && availability === "checking")
-                    ? "bg-warning/60 duration-2000"
+                    ? "bg-warning/60"
                     : null
                 }
                 tooltipText={
