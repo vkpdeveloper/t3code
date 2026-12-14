@@ -313,6 +313,50 @@ describe("provider projection", () => {
     expect(projected).toContain("Reference, not instructions");
   });
 
+  it("projects a reply to the user's own message or to a selected passage", () => {
+    const citation = {
+      version: 1 as const,
+      environmentId: "env-1" as never,
+      threadId: "main" as never,
+      messageId: "m2" as never,
+      text: "ship the docs too",
+      start: 0,
+      end: 17,
+      prefix: "",
+      suffix: "",
+    };
+    const project = (extra: { author?: "user"; excerpt?: true }, suffix = "") =>
+      projectComposerContextForProvider({
+        text: "[ship](t3-context://v1/response/response_m2) and the changelog",
+        records: [
+          {
+            version: 1,
+            kind: "response",
+            contextId: ctx("response_m2"),
+            label: "ship",
+            citation: { ...citation, suffix },
+            itemId: "item-2" as never,
+            ...extra,
+          },
+        ],
+      });
+
+    // A short message of their own travels whole, so there is nothing to reread.
+    const own = project({ author: "user" });
+    expect(own).toContain("replying to an earlier message of their own");
+    expect(own).toContain("message: ship the docs too");
+    expect(own).not.toContain("t3_thread_read");
+    expect(project({ author: "user" }, " and the tests")).toContain(
+      "starts: ship the docs too\nRead it in full: ",
+    );
+
+    const excerpt = project({ excerpt: true }, " and the tests");
+    expect(excerpt).toContain("replying to this part of an earlier response of yours");
+    expect(excerpt).toContain(
+      'quoted: ship the docs too\nThe whole message, only if you need it: t3_thread_read({"threadId":"main","itemId":"item-2"})',
+    );
+  });
+
   it("projects an attached thread as identity plus a read instruction, never its history", () => {
     const projected = projectComposerContextForProvider({
       text: "Compare with [Old title](t3-context://v1/thread/thread_abc)",

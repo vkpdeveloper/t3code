@@ -7,12 +7,13 @@ import {
 } from "@t3tools/contracts";
 import {
   formatComposerContextReference,
+  leadingReply,
   projectComposerContextForProvider,
 } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { assistantReplyRecord, leadingReply } from "./messageReply";
+import { assistantReplyRecord } from "./messageReply";
 
 const isResponseRecord = Schema.is(ResponseContextRecord);
 

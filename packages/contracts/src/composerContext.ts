@@ -267,15 +267,20 @@ export const BotContextRecord = Schema.Struct({
 export type BotContextRecord = typeof BotContextRecord.Type;
 
 /**
- * An earlier assistant response the user is replying to. Only its identity and opening travel:
- * the agent rereads the rest by item id, so a reply costs the same however long the response is.
+ * An earlier message the user is replying to, the assistant's unless `author` says otherwise. Only
+ * its identity and opening (or the passage the user picked) travel: the agent rereads the rest by
+ * item id, so a reply costs the same however long the message is.
  */
 export const ResponseContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("response"),
-  /** Where the response is and how it starts, as the reader saw it. */
+  /** Where the message is and how it starts, as the reader saw it. */
   citation: AssistantCitation,
   itemId: TurnItemId,
+  /** Set when the user replies to their own message. */
+  author: Schema.optional(Schema.Literal("user")),
+  /** Set when `citation` is a passage the user selected rather than the message's opening. */
+  excerpt: Schema.optional(Schema.Literal(true)),
   /** The subagents whose results that response reported on. */
   subagents: Schema.optional(
     Schema.Array(
