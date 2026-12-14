@@ -645,14 +645,11 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     props.onClearReply?.();
   };
   // Where the text sat as it left, for the bubble it flies into. Only plain text flies: dictation
-  // hides the text, and attachments and chips draw differently in the bubble. On Android, measuring
-  // the bubble trails the list's native scroll as it makes room for the new row, so the flight
-  // lands below its bubble; the row rises in instead.
+  // hides the text, and attachments and chips draw differently in the bubble.
   const captureFlight = (draft: ReturnType<typeof getComposerDraftSnapshot>, dictated: boolean) => {
     const text = assistantMessagePlainText(draft.text).trim();
     const frame = editorFrameRef.current;
     if (
-      Platform.OS === "android" ||
       dictated ||
       reduceMotion ||
       frame === null ||

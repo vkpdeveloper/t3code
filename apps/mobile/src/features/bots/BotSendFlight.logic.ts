@@ -1,5 +1,7 @@
-import type { View } from "react-native";
+import type { ScrollViewInstance, View } from "react-native";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
+
+import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
 
 /** The sent text where it sat in the composer, in window points. */
 export interface SendFlightOrigin {
@@ -16,11 +18,38 @@ export interface SendFlightCorners {
   readonly bottomRight: number;
 }
 
+/** Where the bubble's text sits inside the bubble. */
+export interface SendFlightTextBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+}
+
+/**
+ * The list a bubble scrolls in, on Android. Measuring reads the scroll position React last
+ * committed, which trails the native scroll while the JS thread is busy with the send; `offset`
+ * is the native one, kept on the UI thread.
+ */
+export interface SendFlightList {
+  readonly scroll: AnimatedRef<ScrollViewInstance>;
+  readonly content: AnimatedRef<View>;
+  readonly offset: SharedValue<number>;
+}
+
+/** What a bot chat's feed gives its flights: the bubble's text style and the composer's color. */
+export interface SendFlightFeed {
+  readonly textStyle: NativeMarkdownTextStyle;
+  readonly composerTextColor: string;
+  readonly list: SendFlightList | null;
+}
+
 /** The bubble the text flies into: its row stays hidden until `landed` turns 1. */
 export interface SendFlightTarget {
   readonly ref: AnimatedRef<View>;
   readonly width: number;
   readonly height: number;
+  readonly text: SendFlightTextBox;
+  readonly feed: SendFlightFeed;
   readonly corners: SendFlightCorners;
   readonly progress: SharedValue<number>;
   readonly landed: SharedValue<number>;

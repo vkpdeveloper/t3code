@@ -54,7 +54,7 @@ import { alertBotFailure } from "./botFailureAlert";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
 import { SentReplyQuote } from "../threads/ReplyQuote";
 import { SwipeToReply } from "../threads/SwipeToReply";
-import { BotSentBubbleTarget } from "./BotSendFlight";
+import { BotSentBubbleTarget, BotSentBubbleText } from "./BotSendFlight";
 import type { SendFlightCorners } from "./BotSendFlight.logic";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
@@ -489,7 +489,7 @@ export function BotUserBubble(props: {
             borderBottomRightRadius: props.corners.bottomRight,
           }}
         >
-          {props.children}
+          <BotSentBubbleText>{props.children}</BotSentBubbleText>
         </MessageMenuPressable>
       </BotSentBubbleTarget>
       {props.tapback}
