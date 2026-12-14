@@ -1,6 +1,5 @@
 import { NativeThemeHost } from "./NativeThemeHost.android";
 import { Switch as ComposeSwitch } from "@expo/ui/jetpack-compose";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import type { ThemedSwitchProps } from "./NativeSwitch.types";
 
@@ -11,19 +10,13 @@ import { useAndroidRipple } from "./useAndroidRipple";
 export function NativeSwitch(props: ThemedSwitchProps) {
   const { colors } = useControlTheme();
   const ripple = useAndroidRipple(20);
-  const value = Boolean(props.value);
-  // Flip the thumb on tap rather than after the owner's round trip; a new `value` takes over.
-  const [optimistic, setOptimistic] = useState({ value, checked: value });
-  if (optimistic.value !== value) setOptimistic({ value, checked: value });
-  const checked = optimistic.checked;
+  // Controlled: an owner that refuses the change (a denied permission, a failed save) keeps it.
+  const checked = Boolean(props.value);
 
   return (
     <Pressable
       disabled={props.disabled}
-      onPress={() => {
-        setOptimistic({ value, checked: !checked });
-        props.onValueChange?.(!checked);
-      }}
+      onPress={() => props.onValueChange?.(!checked)}
       android_ripple={ripple}
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
