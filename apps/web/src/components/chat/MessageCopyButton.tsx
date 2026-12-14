@@ -22,7 +22,7 @@ export const MessageCopyButton = memo(function MessageCopyButton({
   label?: string;
   icon?: AppIcon;
   extraFlavors?: Readonly<Record<string, string>>;
-  size?: "xs" | "icon-xs";
+  size?: "xs" | "icon-xs" | "icon-xs-pill";
   variant?: "outline" | "ghost";
   className?: string;
 }) {

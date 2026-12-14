@@ -10,6 +10,7 @@ import {
   isCompactionCommandMessage,
   MessageId,
   type ScopedThreadRef,
+  type TurnItemId,
 } from "@t3tools/contracts";
 
 import type { TimelineEntry } from "../../session-logic";
@@ -184,13 +185,41 @@ export function deriveBotChatRows(input: {
   }
   pushCardsUntil(null);
   pushSessions(placed.trailing);
-  if (input.isWorking && input.activity !== null) {
+  // The status line and the bot's reply never show together: the reply takes the line's place in
+  // the same render, and a line with nothing under it keeps its place, so the list moves once.
+  const lastMessage = shown.findLast(({ row }) => row.kind === "message")?.row;
+  const reply =
+    lastMessage?.kind === "message" && lastMessage.message.role === "assistant"
+      ? lastMessage
+      : undefined;
+  const status = (
+    activity: BotChatActivity | null,
+    streamingReply?: { readonly itemId: TurnItemId | undefined; readonly text: string },
+  ) =>
     rows.push({
       kind: "bot-status",
       id: BOT_STATUS_ROW_ID,
       createdAt: null,
-      activity: input.activity,
+      activity,
+      ...(streamingReply === undefined ? {} : { streamingReply }),
     });
+  if (reply?.message.streaming) {
+    // Its first words hide the line (`BotChatStatus`), in the render that shows them.
+    if (input.isWorking) {
+      status(input.activity ?? { kind: "thinking" }, {
+        itemId: reply.projectedItem?.item.id,
+        text: reply.message.text,
+      });
+    }
+  } else if (reply !== undefined) {
+    // A finished reply has said its piece; a step after it, such as a command, brings the line back.
+    if (input.isWorking && input.activity !== null && input.activity.kind !== "thinking") {
+      status(input.activity);
+    }
+  } else if (lastMessage !== undefined) {
+    // Until the bot answers, the line keeps its place, empty while it doesn't work, so a run that
+    // ends without a reply doesn't drop the list.
+    status(input.isWorking ? input.activity : null);
   }
   // Messages in a row from one side sit close together, their touching corners tightened.
   return rows.map((row, index) => {

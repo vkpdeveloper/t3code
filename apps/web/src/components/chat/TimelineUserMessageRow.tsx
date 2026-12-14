@@ -346,10 +346,16 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
 export function UserMessageContent({
   row,
   bubbleOverlay,
+  actions,
+  renderBody,
 }: {
   row: Extract<TimelineRow, { kind: "message" }>;
   /** Drawn on the bubble itself, such as a bot's tapback; plain messages only. */
   bubbleOverlay?: ReactNode;
+  /** Drawn on the bubble in place of the timestamp and actions under it; plain messages only. */
+  actions?: ReactNode;
+  /** Wraps the message's text, as a bot's chat does so a passage of it can be replied to. */
+  renderBody?: (body: ReactNode) => ReactNode;
 }) {
   const ctx = use(TimelineRowCtx);
   return ctx.workflowOpening?.messageId === row.message.id ? (
@@ -368,7 +374,12 @@ export function UserMessageContent({
   ) : resolveUserMessagePresentation(row.message).attribution === "automation" ? (
     <AutomationMessageRow row={row} />
   ) : (
-    <UserTimelineRow row={row} bubbleOverlay={bubbleOverlay} />
+    <UserTimelineRow
+      row={row}
+      bubbleOverlay={bubbleOverlay}
+      actions={actions}
+      renderBody={renderBody}
+    />
   );
 }
 
@@ -579,9 +590,13 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
 function UserTimelineRow({
   row,
   bubbleOverlay,
+  actions,
+  renderBody,
 }: {
   row: Extract<TimelineRow, { kind: "message" }>;
   bubbleOverlay?: ReactNode;
+  actions?: ReactNode;
+  renderBody?: ((body: ReactNode) => ReactNode) | undefined;
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -997,7 +1012,7 @@ function UserTimelineRow({
 
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
-  const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const floatActions = row.groupedWithNext === true && !coarsePointer && actions === undefined;
   const messageActions = (
     <div
       className={cn(
@@ -1258,14 +1273,16 @@ function UserTimelineRow({
             {attachmentsOutsideFold ? null : attachmentsBlock}
             {fileCardsOnly || audioOnly ? null : (
               <div onCopyCapture={onBodyCopyCapture}>
-                <CollapsibleUserMessageBody
-                  text={body.text}
-                  quotes={body.quotes}
-                  renderContextReference={renderContextReference}
-                  skills={ctx.skills}
-                  markdownCwd={ctx.markdownCwd}
-                  collapsible={!folded}
-                />
+                {(renderBody ?? showBody)(
+                  <CollapsibleUserMessageBody
+                    text={body.text}
+                    quotes={body.quotes}
+                    renderContextReference={renderContextReference}
+                    skills={ctx.skills}
+                    markdownCwd={ctx.markdownCwd}
+                    collapsible={!folded}
+                  />,
+                )}
               </div>
             )}
           </div>
@@ -1281,9 +1298,10 @@ function UserTimelineRow({
           </div>
         ) : null}
         {bubbleOverlay}
+        {actions}
       </div>
       <UserMessageProjectedStatus row={row} />
-      {!folded || expanded ? (
+      {actions === undefined && (!folded || expanded) ? (
         <div
           className={cn(
             "flex w-full max-w-[80%] justify-end pe-1",
@@ -1297,6 +1315,8 @@ function UserTimelineRow({
     </div>
   );
 }
+
+const showBody = (body: ReactNode) => body;
 
 const ACTIONS_REVEAL_CLASS_NAME =
   "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100";
@@ -1333,12 +1353,14 @@ function UserMessageIntentMarker({
   );
 }
 
-function RevertUserMessageButton({
+export function RevertUserMessageButton({
   turnCount,
   messageId,
+  size = "xs",
 }: {
   turnCount: number;
   messageId: MessageId;
+  size?: "xs" | "icon-xs-pill";
 }) {
   const ctx = use(TimelineRowCtx);
   const activity = use(TimelineRowActivityCtx);
@@ -1349,7 +1371,7 @@ function RevertUserMessageButton({
       render={
         <Button
           type="button"
-          size="xs"
+          size={size}
           variant="ghost"
           disabled={activity.isRevertingCheckpoint || activity.isWorking}
           onClick={() => ctx.onRevertToTurnCount(turnCount, messageId)}
