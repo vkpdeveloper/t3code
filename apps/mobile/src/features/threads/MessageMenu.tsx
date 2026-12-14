@@ -25,6 +25,8 @@ import { Sheet } from "../../components/ui/Sheet";
 import { useHardwareBack } from "../../lib/backHandler";
 import { cn } from "../../lib/cn";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
 
 const SCREEN_MARGIN = 12;
 const GAP = 8;
@@ -46,6 +48,8 @@ export type MessageMenuOptions = {
   /** The message as read: shown lifted, shared, and offered to select from. Built on open. */
   readonly plainText: () => string;
   readonly tone: "assistant" | "user";
+  /** The bubble's own text style, so the lifted message wraps as its bubble does. */
+  readonly textStyle: NativeMarkdownTextStyle;
   readonly onReply?: () => void;
   /** A bot's quick emoji, in a bar above the lifted message. */
   readonly reactions?: {
@@ -272,14 +276,14 @@ function MessageMenuOverlay(props: {
           hidden,
         )}
       >
-        <Text
-          className={cn(
-            "text-base leading-normal",
-            options.tone === "user" ? "text-user-bubble-foreground" : "text-foreground",
-          )}
-        >
-          {props.plainText}
-        </Text>
+        <SelectableMarkdownText
+          // Every ASCII punctuation mark escaped, so the plain text shows as written.
+          markdown={props.plainText.replace(/[!-/:-@[-`{-~]/g, "\\$&")}
+          userMessage={options.tone === "user"}
+          selectable={false}
+          preserveSoftBreaks
+          textStyle={options.textStyle}
+        />
       </Animated.View>
       <View
         accessibilityRole="menu"

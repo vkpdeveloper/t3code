@@ -2440,6 +2440,7 @@ function renderFeedEntry(
           text: entry.text,
           plainText: () => assistantMessagePlainText(entry.text),
           tone: "assistant",
+          textStyle: markdownStyles.assistant.nativeTextStyle,
         }}
         groupedWithPrevious={props.groupedWithPreviousReply}
         groupedWithNext={props.groupedWithNextReply}
@@ -3029,6 +3030,7 @@ function renderFeedEntry(
                       replaceComposerContextReferences(bodyText, (ref) => ref.label),
                     ),
                   tone: "user",
+                  textStyle: markdownStyles.user.nativeTextStyle,
                   ...(replyToOwn ? { onReply: replyToOwn } : {}),
                 }}
                 quote={replyLead?.reply ?? null}
@@ -3168,6 +3170,7 @@ function renderFeedEntry(
         text: renderedText,
         plainText: () => assistantMessagePlainText(renderedText),
         tone: "assistant" as const,
+        textStyle: markdownStyles.assistant.nativeTextStyle,
         ...(reply ? { onReply: reply } : {}),
       };
       return (
