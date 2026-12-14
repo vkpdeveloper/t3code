@@ -103,9 +103,11 @@ export function MarkdownDetails({
           />
           <span>{summary}</span>
         </CollapsibleTrigger>
-        <CollapsiblePanel ref={revealRef} hiddenUntilFound={searching}>
+        {/* A height animation would resize the virtualized row every frame and jolt the
+            timeline's end follow, so the content only fades in. */}
+        <CollapsiblePanel ref={revealRef} hiddenUntilFound={searching} animate={false}>
           <div
-            className="pb-3 ps-6 text-foreground/[calc(90%+var(--appearance-contrast-boost)/10)]"
+            className="animate-fade-in pb-3 ps-6 text-foreground/[calc(90%+var(--appearance-contrast-boost)/10)]"
             data-markdown-details-content=""
           >
             {content}

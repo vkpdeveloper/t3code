@@ -537,28 +537,26 @@ describe("MessagesTimeline work rows", () => {
         change();
       });
 
-    // Start a smooth streaming pin, then narrow the viewport while it is running.
+    // Streamed growth pins without a smooth scroll, which would trail the end and queue the
+    // resize pin behind it.
     await screen.rerender(
       <MessagesTimeline {...props} timelineEntries={[...entries, reply("first")]} />,
     );
-    await vi.waitFor(() =>
-      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" })),
-    );
+    await pinnedEnd("instant");
     expect(
       await distanceAfterResize(() => {
         container.style.width = "380px";
       }),
     ).toBeLessThan(2);
     await pinnedEnd("instant");
-
-    // Normal streaming growth with a steady viewport still scrolls smoothly.
     await screen.rerender(
       <MessagesTimeline
         {...props}
         timelineEntries={[...entries, reply("first"), reply("second")]}
       />,
     );
-    await pinnedEnd("smooth");
+    await pinnedEnd("instant");
+    expect(scrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
 
     // Shrinking height (terminal drawer) pins immediately, including concurrent row growth
     // and while scrollToOffset temporarily clears Legend's isFollowingEnd.
