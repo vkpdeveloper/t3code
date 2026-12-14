@@ -535,7 +535,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility dialog-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-surface-opacity), transparent);
+  /* Opaque: without blur, see-through popups show the text behind them sharply. */
+  background: var(--background);
   border-color: color-mix(
     in srgb,
     color-mix(in srgb, var(--contrast-foreground) 10%, transparent),
@@ -568,11 +569,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @supports (color: oklch(from white l c h / 1)) {
     --dropdown-glass-surface: oklch(from var(--popover) l c h / 1);
   }
-  background: color-mix(
-    in srgb,
-    var(--dropdown-glass-surface) var(--glass-surface-opacity),
-    transparent
-  );
+  background: var(--dropdown-glass-surface);
   border: 1px solid
     color-mix(
       in srgb,
