@@ -161,10 +161,10 @@ function BotRow({ entry }: { readonly entry: EnvironmentBot }) {
           }
           // Matches the thread rows' hover, open and focus treatment.
           className={cn(
-            "flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-13 text-sidebar-foreground outline-none transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            "flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-13 text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             active
               ? "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border/70 dark:ring-input/70"
-              : "hover:bg-sidebar-row-hover",
+              : "transition-colors duration-100 ease-out hover:bg-sidebar-row-hover hover:duration-0",
           )}
         >
           <BotPetAvatar

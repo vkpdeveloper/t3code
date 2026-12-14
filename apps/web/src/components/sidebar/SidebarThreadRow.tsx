@@ -51,6 +51,7 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
+  EllipsisIcon,
   FolderGit2Icon,
   GitBranchIcon,
   MessageCircleQuestionIcon,
@@ -137,7 +138,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { ShortcutKeys } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -547,6 +548,9 @@ type SortableThreadRowBag = Pick<
 
 export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
 export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
+// Touch screens never hover, so hover controls stay shown there, beside the label they would cover.
+const TOUCH_SHOWN_CONTROLS_CLASS_NAME =
+  "pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100";
 
 /** A card's height in rem, from the lines it shows; summed in px at the 16px default. */
 export function sidebarCardHeightRem(input: {
@@ -1067,6 +1071,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.preventDefault();
     onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
+  const handleMoreClick = (event: ReactMouseEvent<HTMLElement>) => {
+    event.stopPropagation();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    onContextMenu(threadRef, { x: bounds.left, y: bounds.bottom }, contextMenuSourceOf(event));
+  };
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
     if (
@@ -1179,7 +1188,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   };
 
   const rowSurfaceClassName = cn(
-    "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
@@ -1187,11 +1196,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ? "bg-sidebar-row-active text-sidebar-foreground ring-1 ring-inset ring-sidebar-border/70 dark:ring-input/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
       : isSelected || props.sweepAction !== null
         ? "bg-sidebar-row-selected text-sidebar-foreground ring-1 ring-inset ring-sidebar-border/70 dark:ring-input/70"
-        : hasUnsentDraft
-          ? cn(draftSurfaceClassName, "text-sidebar-foreground")
-          : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+        : cn(
+            // A transition takes the duration of the state it enters: hover and highlights land
+            // at once, and only leaving them fades.
+            "transition-colors duration-100 ease-out hover:duration-0",
+            hasUnsentDraft
+              ? cn(draftSurfaceClassName, "text-sidebar-foreground")
+              : shouldRecede
+                ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+          ),
     shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
@@ -1419,6 +1433,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
+  );
+  // Touch screens have no right click, and iOS fires no contextmenu on long press.
+  const moreButton = (
+    <Button
+      size="icon-xs"
+      variant="ghost-muted"
+      aria-label={gt`More thread actions`}
+      aria-haspopup="menu"
+      onClick={handleMoreClick}
+      className="hidden self-center pointer-coarse:inline-flex"
+    >
+      <EllipsisIcon />
+    </Button>
   );
 
   const environmentIcon = (
@@ -1920,7 +1947,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
                     // A Woke label stays in the layout, or the buttons slide from under the pointer.
-                    snoozeMenuOpen && !isWoke && "pointer-events-none absolute right-0 opacity-0",
+                    // Touch keeps it beside the controls for the same reason.
+                    snoozeMenuOpen &&
+                      !isWoke &&
+                      "not-pointer-coarse:pointer-events-none not-pointer-coarse:absolute not-pointer-coarse:right-0 not-pointer-coarse:opacity-0",
                   )}
                 >
                   {pendingSync ? (
@@ -1990,6 +2020,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
                         isWoke && "group-any-hover/sidebar-row:static",
                         controlsTakeRoom,
+                        TOUCH_SHOWN_CONTROLS_CLASS_NAME,
                       )}
                     >
                       <AlarmClockOffIcon className="mb-px size-3" />
@@ -2010,6 +2041,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
                           isWoke && "group-any-hover/sidebar-row:static",
                           controlsTakeRoom,
+                          TOUCH_SHOWN_CONTROLS_CLASS_NAME,
                         )}
                       />
                     }
@@ -2029,6 +2061,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       controlsTakeRoom,
                       showSnoozeButton && "has-[:focus-visible]:static",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
+                      TOUCH_SHOWN_CONTROLS_CLASS_NAME,
                     )}
                   >
                     {showSnoozeButton ? (
@@ -2063,6 +2096,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                   </span>
                 )}
+                {moreButton}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
@@ -2166,8 +2200,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
                             // The open menu takes the row's hover, so it holds the label where hover
                             // put it. A Woke label stays in the layout, or the buttons slide from
-                            // under the pointer.
-                            snoozeMenuOpen && "absolute right-0 opacity-0",
+                            // under the pointer. Touch keeps it beside the controls for the same reason.
+                            snoozeMenuOpen &&
+                              "not-pointer-coarse:absolute not-pointer-coarse:right-0 not-pointer-coarse:opacity-0",
                           ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
@@ -2185,6 +2220,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       // the status label after the pointer leaves. Use focus-visible instead.
                       "pointer-events-none absolute inset-y-0 right-0 flex items-stretch opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
+                      TOUCH_SHOWN_CONTROLS_CLASS_NAME,
                     )}
                   >
                     {hasUnsentDraft ? (
@@ -2239,6 +2275,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                   </span>
                 ) : null}
+                {moreButton}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
