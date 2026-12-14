@@ -1,19 +1,31 @@
-import type { BotChatActivity } from "@t3tools/shared/botChatActivity";
+import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
 import {
   type BotId,
   type BotOkCard,
   type EnvironmentId,
+  type MessageId,
+  type ResponseContextRecord,
   type ScopedThreadRef,
   ThreadId,
+  type TurnItemId,
 } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
+import {
+  leadingReply,
+  replaceComposerContextReferences,
+  responseContextRecord,
+} from "@t3tools/shared/composerContextReferences";
+import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { createContext, memo, use, useRef } from "react";
+import { createContext, memo, use, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { type BotSessionStart, useBotReaction } from "../../state/bots";
 import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
 import { formatChatSeparatorTimestamp } from "../../timestampFormat";
+import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
+import { ReplyIcon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   BotMessageReactButton,
@@ -25,11 +37,18 @@ import { BotPetAvatar } from "../bots/BotPetAvatar";
 import { BotChatWords, BotSessionPills } from "../bots/BotSessionPill";
 import { replyBubbleEntrance, sentBubbleRef } from "../bots/botChatMotion";
 import { useBotPet } from "../bots/petRegistry";
+import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useCitationSourceLinkProps } from "./AssistantCitationChip";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { MessageCopyButton } from "./MessageCopyButton";
-import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
+import {
+  TimelineRowCtx,
+  type TimelineRow,
+  type TimelineRowSharedState,
+} from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
-import { UserMessageContent } from "./TimelineUserMessageRow";
+import { RevertUserMessageButton, UserMessageContent } from "./TimelineUserMessageRow";
 
 /** What a bot's chat needs beside its rows. */
 export interface BotChatTimelineOptions {
@@ -43,9 +62,19 @@ export interface BotChatTimelineOptions {
   readonly okCards: ReadonlyArray<BotOkCard>;
   /** Where the sessions it started or watches sit among its messages. */
   readonly sessions: ReadonlyArray<BotSessionStart>;
+  /** Sends a reply to a selected passage as its own message, settling on whether it went. */
+  readonly onSendReply?:
+    | ((input: {
+        readonly reply: ResponseContextRecord;
+        readonly text: string;
+      }) => false | Promise<boolean>)
+    | undefined;
 }
 
-type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards" | "sessions">;
+type BotChatContext = Omit<
+  BotChatTimelineOptions,
+  "activity" | "okCards" | "sessions" | "onSendReply"
+>;
 
 export const BotChatCtx = createContext<BotChatContext | null>(null);
 
@@ -64,16 +93,156 @@ export function isBotChatRow(
   );
 }
 
+/** A bubble's actions in one small pill beside it, shown on hover and always on touch. */
+function BotBubbleActions({
+  className,
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-background p-0.5 opacity-0 transition-opacity focus-within:opacity-100 has-data-popup-open:opacity-100 group-hover/bot-bubble:opacity-100 pointer-coarse:opacity-100",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Replies to the whole message in the composer, quoting its opening. */
+function BotReplyButton({
+  ctx,
+  messageId,
+  itemId,
+  sourceRef,
+  text,
+  author,
+}: {
+  readonly ctx: TimelineRowSharedState;
+  readonly messageId: MessageId;
+  readonly itemId: TurnItemId | undefined;
+  /** The message's rendered text, which the quote reads its opening from. */
+  readonly sourceRef: RefObject<HTMLElement | null>;
+  readonly text: string;
+  readonly author?: "user";
+}) {
+  const gt = useGT();
+  const { threadRef, onReplyToResponse } = ctx;
+  if (threadRef === null || onReplyToResponse === undefined || itemId === undefined) return null;
+  const reply = () => {
+    const opening = captureAssistantMessageOpening(sourceRef.current, text);
+    if (!opening) return;
+    onReplyToResponse(
+      responseContextRecord({
+        citation: { version: 1, ...threadRef, messageId, ...opening },
+        itemId,
+        ...(author === undefined ? {} : { author }),
+        subagents: [],
+      }),
+    );
+  };
+  const label = gt({ context: "verb, replies to a message" })`Reply`;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          type="button"
+          size="icon-xs-pill"
+          variant="ghost-muted"
+          aria-label={label}
+          onClick={reply}
+        />
+      }
+      label={label}
+    >
+      <ReplyIcon />
+    </SharedTooltipTrigger>
+  );
+}
+
+/** The message a reply answers, as a small muted bubble over the reply; it opens the source. */
+function BotReplyQuote({ record }: { readonly record: ResponseContextRecord }) {
+  const gt = useGT();
+  const linkProps = useCitationSourceLinkProps(record.citation);
+  return (
+    <div className="flex justify-end pb-1">
+      <Link
+        {...linkProps}
+        data-bot-reply-quote=""
+        aria-label={gt`Go to the message this replies to: ${{ label: record.label }}`}
+        dir={textDirection(record.citation.text)}
+        className="line-clamp-2 max-w-[80%] rounded-2xl bg-foreground/[0.07] px-3 py-1.5 text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:bg-foreground/[0.11]"
+      >
+        {record.citation.text.replace(/\s+/g, " ")}
+      </Link>
+    </div>
+  );
+}
+
 function BotUserMessage({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // A sent reply leads with the message it answers, which sits over the bubble instead.
+  const lead = leadingReply(row.message.text, row.message.context);
+  const shown = lead === null ? row : { ...row, message: { ...row.message, text: lead.text } };
+  const plainText = replaceComposerContextReferences(
+    shown.message.text,
+    (reference) => reference.label,
+  );
+  const itemId = row.projectedItem?.sourceItemId;
+  const { threadRef } = ctx;
   return (
-    <div ref={sentBubbleRef(row.message.id, row.message.createdAt)}>
+    <div className="group/bot-bubble" ref={sentBubbleRef(row.message.id, row.message.createdAt)}>
+      {lead === null ? null : <BotReplyQuote record={lead.reply} />}
       <UserMessageContent
-        row={row}
+        row={shown}
         bubbleOverlay={
-          ctx.threadRef === null ? null : (
-            <BotMessageTapback threadRef={ctx.threadRef} messageId={row.message.id} />
+          threadRef === null ? null : (
+            <BotMessageTapback threadRef={threadRef} messageId={row.message.id} />
           )
+        }
+        renderBody={(body) =>
+          threadRef === null ? (
+            body
+          ) : (
+            <div ref={bodyRef} data-bot-reply-item={itemId} data-bot-reply-author="user">
+              <AssistantCitationSource
+                messageId={row.message.id}
+                threadRef={threadRef}
+                itemKey={row.id}
+                request={ctx.citationRequest}
+                listRef={ctx.listRef}
+              >
+                {body}
+              </AssistantCitationSource>
+            </div>
+          )
+        }
+        actions={
+          <BotBubbleActions className="absolute end-full bottom-0 me-1.5">
+            <BotReplyButton
+              ctx={ctx}
+              messageId={row.message.id}
+              itemId={itemId}
+              sourceRef={bodyRef}
+              text={plainText}
+              author="user"
+            />
+            {typeof row.revertTurnCount === "number" ? (
+              <RevertUserMessageButton
+                turnCount={row.revertTurnCount}
+                messageId={row.message.id}
+                size="icon-xs-pill"
+              />
+            ) : null}
+            {plainText.trim() ? (
+              <MessageCopyButton text={plainText} size="icon-xs-pill" variant="ghost" />
+            ) : null}
+          </BotBubbleActions>
         }
       />
     </div>
@@ -93,7 +262,9 @@ export const BotChatRowContent = memo(function BotChatRowContent({
       data-message-role={row.kind === "message" ? row.message.role : undefined}
     >
       {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
-      {row.kind === "bot-status" ? <BotChatStatus activity={row.activity} /> : null}
+      {row.kind === "bot-status" ? (
+        <BotChatStatus activity={row.activity} streamingReply={row.streamingReply} />
+      ) : null}
       {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
       {row.kind === "bot-sessions" ? <BotSessionsRow refs={row.refs} /> : null}
       {row.kind === "message" && row.message.role === "user" ? (
@@ -203,29 +374,54 @@ export function useBotChatActivityLabel(
 }
 
 /** One line while the bot works: its pet in motion and a word for what it does. */
-function BotChatStatus({ activity }: { readonly activity: BotChatActivity }) {
+function BotChatStatus({
+  activity,
+  streamingReply,
+}: {
+  readonly activity: BotChatActivity | null;
+  readonly streamingReply: Extract<TimelineRow, { kind: "bot-status" }>["streamingReply"];
+}) {
+  const ctx = use(TimelineRowCtx);
   const bot = use(BotChatCtx)!;
+  // Once the bot stops, the line fades out what it last said, in the place it keeps.
+  const [said, setSaid] = useState(activity);
+  if (activity !== null && !sameBotChatActivity(activity, said)) setSaid(activity);
+  const line = activity ?? said;
+  // Reads the reply's text as its bubble does, so the two swap in one render.
+  const liveText = useAssistantMessageText(
+    streamingReply === undefined ? null : ctx.threadRef,
+    streamingReply?.itemId,
+  );
   const pet = useBotPet(bot.environmentId, bot.petId);
-  const label = useBotChatActivityLabel(bot.environmentId, activity);
+  const label = useBotChatActivityLabel(bot.environmentId, line ?? { kind: "thinking" });
   const reaction = useBotReaction(bot.environmentId, bot.botId);
   const state =
     reaction ??
-    (activity.kind === "exploring" || activity.kind === "browsing"
+    (line?.kind === "exploring" || line?.kind === "browsing"
       ? "searching"
-      : activity.kind === "thinking" || activity.kind === "waiting"
+      : line?.kind === "thinking" || line?.kind === "waiting"
         ? "thinking"
         : "working");
+  if (streamingReply !== undefined && (liveText ?? streamingReply.text).trim() !== "") return null;
   return (
     <div className="pb-3">
-      <div
-        role="status"
-        aria-label={label}
-        className="t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm"
-        data-bot-chat-status=""
-      >
-        <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
-        <BotChatWords text={label} />
-      </div>
+      {line === null ? (
+        <div className="h-8" />
+      ) : (
+        <div
+          role={activity === null ? undefined : "status"}
+          aria-label={activity === null ? undefined : label}
+          aria-hidden={activity === null || undefined}
+          className={cn(
+            "t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm",
+            activity === null && "t3-bot-pill-out",
+          )}
+          data-bot-chat-status={activity === null ? undefined : ""}
+        >
+          <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
+          <BotChatWords text={label} />
+        </div>
+      )}
     </div>
   );
 }
@@ -235,6 +431,7 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
   const ctx = use(TimelineRowCtx);
   // The reaction bar floats over the bubble, whichever control opens it.
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
   const bot = use(BotChatCtx)!;
   // The list holds a streaming reply's row while only its text grows.
   const liveText = useAssistantMessageText(
@@ -247,7 +444,7 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
   return (
     <div
       className={cn(
-        "group/bot-reply flex min-w-0 items-end gap-1",
+        "group/bot-bubble flex min-w-0 items-end gap-1.5",
         row.groupedWithNext ? "pb-1.5" : "pb-5",
       )}
     >
@@ -266,7 +463,12 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
         data-bot-reply-bubble=""
       >
         <MessageAuthorHeading>{bot.botName}</MessageAuthorHeading>
-        <div data-thread-find-text="true">
+        <div
+          ref={textRef}
+          data-thread-find-text="true"
+          // A streaming reply takes no selection reply; its text is still changing.
+          data-bot-reply-item={row.message.streaming ? undefined : row.projectedItem?.sourceItemId}
+        >
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
@@ -297,7 +499,7 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
         )}
       </div>
       {row.message.streaming ? null : (
-        <span className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 has-data-popup-open:opacity-100 group-hover/bot-reply:opacity-100 pointer-coarse:opacity-100">
+        <BotBubbleActions>
           {ctx.threadRef === null ? null : (
             <BotMessageReactButton
               threadRef={ctx.threadRef}
@@ -305,8 +507,15 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
               anchor={bubbleRef}
             />
           )}
-          <MessageCopyButton text={text} size="icon-xs" variant="ghost" />
-        </span>
+          <BotReplyButton
+            ctx={ctx}
+            messageId={row.message.id}
+            itemId={row.projectedItem?.sourceItemId}
+            sourceRef={textRef}
+            text={text}
+          />
+          <MessageCopyButton text={text} size="icon-xs-pill" variant="ghost" />
+        </BotBubbleActions>
       )}
     </div>
   );

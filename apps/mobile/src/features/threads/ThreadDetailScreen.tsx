@@ -250,6 +250,7 @@ import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { useBotShowWork } from "../bots/botChat";
+import { BotSendFlightOverlay } from "../bots/BotSendFlight";
 import { useBotForThread } from "../../state/bots";
 import { useOpenBotPage } from "../bots/botRoutes";
 
@@ -1524,9 +1525,12 @@ function ThreadDetailBody(
             );
           }
         : undefined;
+    // A bot's chat is a messenger: the keyboard stays up for the next message.
+    const keepsKeyboard = botChat !== undefined;
     let dismissingKeyboard = false;
     const messageId = await props.onSendMessage(followUp, declineBeforeDispatch, () => {
       if (
+        keepsKeyboard ||
         scope.aborted ||
         Platform.OS !== "ios" ||
         !hasUserMessage ||
@@ -1551,11 +1555,21 @@ function ThreadDetailBody(
       deliveryDeferred: props.connectionStateLabel !== "connected",
     });
     setAnchorMessageId(nextAnchorMessageId);
-    if (!dismissingKeyboard) composerEditorRef.current?.blur();
+    if (!dismissingKeyboard && !keepsKeyboard) composerEditorRef.current?.blur();
     const followSubmission =
       contentPresentationKind === "ready" &&
       (dismissingKeyboard || nextAnchorMessageId === messageId);
-    if (dismissingKeyboard || followSubmission) {
+    if (keepsKeyboard) {
+      // At the end the list follows the new row itself; from further up, sending brings it back.
+      if (contentPresentationKind === "ready" && (followSubmission || !isAtEnd)) {
+        requestAnimationFrame(() => {
+          if (scope.aborted) return;
+          void scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false }).catch(() => {
+            if (!scope.aborted) freeze.set(false);
+          });
+        });
+      }
+    } else if (dismissingKeyboard || followSubmission) {
       // Commit the optimistic row before UIKit chooses the closing scroll offset.
       requestAnimationFrame(() => {
         if (scope.aborted) return;
@@ -2230,6 +2244,7 @@ function ThreadDetailBody(
                         }
                         replyTo={replyTo}
                         onClearReply={() => setReply(null)}
+                        sendFlight={botChat !== undefined}
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}
                         connectionState={props.connectionStateLabel}
@@ -2315,6 +2330,7 @@ function ThreadDetailBody(
           </ComposerPopoverHost>
         </KeyboardStickyView>
       ) : null}
+      {botChat !== undefined ? <BotSendFlightOverlay /> : null}
       {goalSheetOpen ? (
         <ThreadGoalSheet
           presentation={goalPresentation}

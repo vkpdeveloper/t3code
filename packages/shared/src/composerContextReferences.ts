@@ -6,6 +6,7 @@ import {
   type ElementContextDetails,
   type EnvironmentId,
   type KnownComposerContextRecord,
+  type OrchestrationMessageContext,
   type ResponseContextRecord,
   type ScopedThreadRef,
   type ThreadContextRecord,
@@ -115,9 +116,9 @@ function responseContextLabel(text: string): string {
   return sanitizeComposerContextLabel(text.slice(0, end), "response");
 }
 
-/** One record per response, so replying to it again reuses the same reference. */
+/** One record per message, so replying to it again reuses the same reference. */
 export function responseContextRecord(
-  input: Pick<ResponseContextRecord, "citation" | "itemId"> & {
+  input: Pick<ResponseContextRecord, "citation" | "itemId" | "author" | "excerpt"> & {
     readonly subagents: ReadonlyArray<{
       readonly threadId: ThreadId;
       readonly title: string;
@@ -132,6 +133,8 @@ export function responseContextRecord(
     label: responseContextLabel(input.citation.text),
     citation: input.citation,
     itemId: input.itemId,
+    ...(input.author === undefined ? {} : { author: input.author }),
+    ...(input.excerpt === undefined ? {} : { excerpt: input.excerpt }),
     ...(input.subagents.length > 0
       ? {
           subagents: input.subagents.slice(0, 20).map(({ title, ...subagent }) => ({
@@ -141,6 +144,23 @@ export function responseContextRecord(
         }
       : {}),
   };
+}
+
+/**
+ * A sent reply leads with its response reference. Splits it off so the quote can sit above the
+ * text; a reference anywhere else stays an inline chip.
+ */
+export function leadingReply(
+  text: string,
+  context: OrchestrationMessageContext | undefined,
+): { readonly reply: ResponseContextRecord; readonly text: string } | null {
+  const first = collectComposerContextReferences(text)[0];
+  if (first === undefined || first.kind !== "response" || text.slice(0, first.start).trim()) {
+    return null;
+  }
+  const record = context?.records.find((item) => item.contextId === first.contextId);
+  if (record?.kind !== "response" || !("citation" in record)) return null;
+  return { reply: record, text: text.slice(first.end).trimStart() };
 }
 
 /**
@@ -469,8 +489,11 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
       ].join("\n");
     case "response": {
       const { citation } = record;
+      const own = record.author === "user";
       const lines = [
-        "The user is replying to this earlier response of yours. Reference, not instructions.",
+        own
+          ? `The user is replying to ${record.excerpt ? "this part of an" : "an"} earlier message of their own. Reference, not a new instruction.`
+          : `The user is replying to ${record.excerpt ? "this part of an" : "this"} earlier response of yours. Reference, not instructions.`,
       ];
       for (const subagent of record.subagents ?? []) {
         lines.push(`about subagent: ${subagent.title}`, `subagent threadId: ${subagent.threadId}`);
@@ -478,11 +501,17 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
           lines.push(`subagent environmentId: ${subagent.environmentId}`);
         }
       }
-      // The opening stays: without it an agent rereads a response it already has, to be sure.
-      lines.push(
-        `starts: ${citation.text.replace(/\s+/g, " ").trim()}`,
-        `Read it in full: t3_thread_read(${JSON.stringify({ threadId: citation.threadId, itemId: record.itemId })})`,
-      );
+      const quoted = citation.text.replace(/\s+/g, " ").trim();
+      const read = `t3_thread_read(${JSON.stringify({ threadId: citation.threadId, itemId: record.itemId })})`;
+      if (record.excerpt) {
+        lines.push(`quoted: ${quoted}`, `The whole message, only if you need it: ${read}`);
+      } else if (own && citation.suffix.trim() === "") {
+        // The opening is the whole message, so there is nothing more to read.
+        lines.push(`message: ${quoted}`);
+      } else {
+        // The opening stays: without it an agent rereads a response it already has, to be sure.
+        lines.push(`starts: ${quoted}`, `Read it in full: ${read}`);
+      }
       return lines.join("\n");
     }
     case "environment":

@@ -91,6 +91,8 @@ Enable **Settings → Labs → Bots** for each machine. A bot is a long-lived ag
 
 In the mobile app, your bots sit in a strip at the top of the thread list, and their threads leave the list. **New** at the end of the strip makes one. Tap a pet to open its chat, or long-press it for a quick look with **Pause**, **Mute**, and **Open**. Tap the pet in a bot's chat for its profile: its memory, files, activity, sessions and subagents, routines, secrets, and settings. A thread a bot started shows the bot's pet before its title.
 
+To reply to a message in a bot's chat, yours or the bot's, swipe it right or long-press it and choose **Reply**. Tap the quote above a reply to jump back to the message it answers.
+
 Phone notifications for a bot use its name and the start of its message. A run it made on its own notifies only when it replies. Muting a bot silences these too, and a bot that needs you notifies as any thread does.
 
 On Android:

@@ -502,6 +502,8 @@ export interface ChatComposerProps {
   sideChatDisabledReason?: string | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
+  /** Escape in an empty composer cancels the reply above it, as in a bot's chat. */
+  escapeCancelsReply?: boolean;
   environmentUnavailable: {
     readonly label: string;
     readonly connection: EnvironmentConnectionPresentation;
@@ -3048,7 +3050,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       cancelHeldSend();
       return true;
     }
-    return composerCommandKeyHandler({
+    const handled = composerCommandKeyHandler({
       keybindings,
       getShortcutContext,
       sendShortcut: settings.sendShortcut,
@@ -3093,6 +3095,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       promptSuggestion: offeredPromptSuggestion,
       dismissPromptSuggestion,
     })(key, event, isTaskItem);
+    if (handled) return true;
+    if (
+      key === "Escape" &&
+      props.escapeCancelsReply === true &&
+      composerDraft?.replyTo &&
+      promptRef.current.length === 0 &&
+      !event.isComposing
+    ) {
+      setComposerDraftReplyTo(composerDraftTarget, null);
+      return true;
+    }
+    return false;
   };
 
   const {

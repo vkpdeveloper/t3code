@@ -1986,6 +1986,105 @@ export function useComposerSend(input: ComposerSendInput) {
     }
   };
 
+  /**
+   * Sends a text reply from outside the composer, such as a bot chat's selection popover. The
+   * draft, and any reply waiting in the composer's bar, stay as they are. False when it can't go,
+   * else settles on whether the server took it.
+   */
+  const sendReply = (input: {
+    readonly reply: ResponseContextRecord;
+    readonly text: string;
+  }): false | Promise<boolean> => {
+    const sendCtx = composerRef.current?.getSendContext();
+    const text = input.text.trim();
+    if (
+      text === "" ||
+      !activeThread ||
+      !isServerThread ||
+      !sendCtx?.providerAvailable ||
+      sendCtx.answeringPendingUserInput ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      activeEnvironmentUnavailable ||
+      threadDetailLoading ||
+      sendInFlightRef.current
+    ) {
+      return false;
+    }
+    const threadId = activeThread.id;
+    const context = buildMessageContext({
+      terminalContexts: [],
+      reviewComments: [],
+      previewAnnotations: [],
+      replyTo: input.reply,
+    });
+    const messageText = formatOutgoingPrompt({
+      provider: sendCtx.selectedProvider,
+      model: sendCtx.selectedModel,
+      models: sendCtx.selectedProviderModels,
+      effort: sendCtx.selectedPromptEffort,
+      text: withReplyReference(text, input.reply),
+    });
+    const messageId = newMessageId();
+    const createdAt = new Date().toISOString();
+    // Queued behind a running turn rather than steering it, as the composer's queue does.
+    const queued = phase === "running" || phase === "connecting";
+    if (!queued) {
+      anchorNewTurn(
+        scopedThreadKey(scopeThreadRef(activeThread.environmentId, threadId)),
+        messageId,
+      );
+    }
+    setOptimisticUserMessages((existing) => [
+      ...existing,
+      {
+        id: messageId,
+        role: "user",
+        text: messageText,
+        ...(context === undefined ? {} : { context }),
+        runId: null,
+        createdAt,
+        updatedAt: createdAt,
+        streaming: false,
+        ...(queued ? { inputIntent: "queued_turn" as const } : {}),
+      },
+    ]);
+    setThreadError(threadId, null);
+    return startThreadTurn({
+      environmentId,
+      input: {
+        threadId,
+        message: {
+          messageId,
+          role: "user",
+          attachments: [],
+          ...withMessageContext({ text: messageText, context }),
+        },
+        modelSelection: sendCtx.selectedModelSelection,
+        runtimeMode,
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        dispatchMode: "queue",
+        createdAt,
+      },
+    }).then((result) => {
+      if (result._tag === "Success") {
+        acknowledgeActiveThreadWoke();
+        void recordPromptSent(environmentId);
+        return true;
+      }
+      setOptimisticUserMessages((existing) =>
+        existing.filter((message) => message.id !== messageId),
+      );
+      if (!isAtomCommandInterrupted(result)) {
+        setThreadError(
+          threadId,
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+            m(msg("Failed to send message.")),
+        );
+      }
+      return false;
+    });
+  };
+
   const onSendLatest = useStableCallback(onSend);
   const reportDraftChangedBeforeSend = () => {
     if (currentRouteThreadKeyRef.current !== routeThreadKey || !activeThread) return;
@@ -2040,5 +2139,6 @@ export function useComposerSend(input: ComposerSendInput) {
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.
   const captureDetachedSend = useStableCallback(() => onSend);
-  return { onSend: onSendWithRouting, captureDetachedSend };
+  const sendReplyStable = useStableCallback(sendReply);
+  return { onSend: onSendWithRouting, captureDetachedSend, sendReply: sendReplyStable };
 }

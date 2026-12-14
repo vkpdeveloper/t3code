@@ -23832,5 +23832,11 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "b31b341f41d5bd1d": "Reply not sent",
+  "68d04250cbd3eb11": "Reply to the selected text",
+  "6ac942844712a811": "Reply",
+  "f61468b177b2655c": "Send reply",
+  "f3b2dcf7991aca0d": "Reply",
+  "12543a98dc52468b": ["Go to the message this replies to: ", ["label"]]
 }

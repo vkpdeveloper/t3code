@@ -29,16 +29,34 @@ function pullOffset(translationX: number) {
   return REPLY_DISTANCE + (translationX - REPLY_DISTANCE) * 0.25;
 }
 
-/** Swipe a message right to reply to it. Renders the message alone without `onReply`. */
+/**
+ * Swipe a message right to reply to it, the user's own too. Renders the message alone without
+ * `onReply`. `alignEnd` spans the row and keeps the message at its trailing side.
+ */
 export function SwipeToReply(props: {
   readonly onReply: (() => void) | undefined;
+  readonly alignEnd?: boolean;
   readonly children: ReactNode;
 }) {
-  if (props.onReply === undefined) return props.children;
-  return <SwipeToReplyFor onReply={props.onReply}>{props.children}</SwipeToReplyFor>;
+  if (props.onReply === undefined) {
+    return props.alignEnd === true ? (
+      <View className="items-end self-stretch">{props.children}</View>
+    ) : (
+      props.children
+    );
+  }
+  return (
+    <SwipeToReplyFor onReply={props.onReply} alignEnd={props.alignEnd === true}>
+      {props.children}
+    </SwipeToReplyFor>
+  );
 }
 
-function SwipeToReplyFor(props: { readonly onReply: () => void; readonly children: ReactNode }) {
+function SwipeToReplyFor(props: {
+  readonly onReply: () => void;
+  readonly alignEnd: boolean;
+  readonly children: ReactNode;
+}) {
   const offset = useSharedValue(0);
   const armed = useSharedValue(false);
   const reply = useEffectEvent(() => props.onReply());
@@ -76,7 +94,7 @@ function SwipeToReplyFor(props: { readonly onReply: () => void; readonly childre
 
   return (
     <GestureDetector gesture={gesture}>
-      <View>
+      <View className={props.alignEnd ? "self-stretch" : undefined}>
         <Animated.View
           pointerEvents="none"
           style={iconStyle}
@@ -90,7 +108,9 @@ function SwipeToReplyFor(props: { readonly onReply: () => void; readonly childre
             />
           </View>
         </Animated.View>
-        <Animated.View style={messageStyle}>{props.children}</Animated.View>
+        <Animated.View style={messageStyle} className={props.alignEnd ? "items-end" : undefined}>
+          {props.children}
+        </Animated.View>
       </View>
     </GestureDetector>
   );

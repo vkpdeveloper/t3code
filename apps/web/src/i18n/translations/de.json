@@ -24219,5 +24219,11 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "b31b341f41d5bd1d": "Antwort nicht gesendet",
+  "68d04250cbd3eb11": "Auf den markierten Text antworten",
+  "6ac942844712a811": "Antworten",
+  "f61468b177b2655c": "Antwort senden",
+  "f3b2dcf7991aca0d": "Antworten",
+  "12543a98dc52468b": ["Zur Nachricht, auf die sich dies bezieht: ", ["label"]]
 }

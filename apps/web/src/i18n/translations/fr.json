@@ -24252,5 +24252,11 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "b31b341f41d5bd1d": "Réponse non envoyée",
+  "68d04250cbd3eb11": "Répondre au texte sélectionné",
+  "6ac942844712a811": "Répondre",
+  "f61468b177b2655c": "Envoyer la réponse",
+  "f3b2dcf7991aca0d": "Répondre",
+  "12543a98dc52468b": ["Aller au message auquel ceci répond : ", ["label"]]
 }

@@ -104,6 +104,8 @@ export function resolveCitationPhase(input: {
   readonly messageId: string;
   readonly entries: ReadonlyArray<TimelineEntry>;
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
+  /** A bot's chat quotes the user's own messages too. */
+  readonly botChat?: boolean;
 }): CitationPhase {
   if (input.history._tag === "failed") return { _tag: "failed" };
   const source = input.entries.find(
@@ -114,7 +116,13 @@ export function resolveCitationPhase(input: {
   );
   // The history store can hold the message a render before the entries do.
   if (!source) return { _tag: "loading" };
-  if (source.kind === "message" && source.message.role !== "assistant") return { _tag: "failed" };
+  if (
+    source.kind === "message" &&
+    source.message.role !== "assistant" &&
+    !(input.botChat === true && source.message.role === "user")
+  ) {
+    return { _tag: "failed" };
+  }
   const row = input.rows.find(
     (candidate) =>
       (candidate.kind === "message" && candidate.message.id === input.messageId) ||

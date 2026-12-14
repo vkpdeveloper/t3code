@@ -1,7 +1,6 @@
 import type {
   EnvironmentId,
   MessageId,
-  OrchestrationMessageContext,
   ResponseContextRecord,
   ThreadId,
   TurnItemId,
@@ -10,23 +9,21 @@ import {
   createAssistantTextSelector,
   splitsSurrogatePair,
 } from "@t3tools/shared/assistantCitations";
-import {
-  collectComposerContextReferences,
-  responseContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+import { responseContextRecord } from "@t3tools/shared/composerContextReferences";
 
 import { assistantMessagePlainText } from "./assistantCitationSelection";
 
-// The agent rereads the rest by item id, so the opening only has to identify the response.
+// The agent rereads the rest by item id, so the opening only has to identify the message.
 const REPLY_OPENING_LENGTH = 300;
 
-/** The reply record for an assistant message: where it is and how it opens. */
-export function assistantReplyRecord(input: {
+/** The reply record for a message, the assistant's or with `author` the user's own. */
+export function messageReplyRecord(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly messageId: MessageId;
   readonly itemId: TurnItemId;
   readonly markdown: string;
+  readonly author?: "user";
 }): ResponseContextRecord | null {
   const text = assistantMessagePlainText(input.markdown);
   const start = text.length - text.trimStart().length;
@@ -43,23 +40,7 @@ export function assistantReplyRecord(input: {
       ...selector,
     },
     itemId: input.itemId,
+    ...(input.author === undefined ? {} : { author: input.author }),
     subagents: [],
   });
-}
-
-/**
- * A sent reply leads with its response reference. Splits it off so the quote can sit above the
- * text; a reference anywhere else stays an inline chip.
- */
-export function leadingReply(
-  text: string,
-  context: OrchestrationMessageContext | undefined,
-): { readonly reply: ResponseContextRecord; readonly text: string } | null {
-  const first = collectComposerContextReferences(text)[0];
-  if (first === undefined || first.kind !== "response" || text.slice(0, first.start).trim()) {
-    return null;
-  }
-  const record = context?.records.find((item) => item.contextId === first.contextId);
-  if (record?.kind !== "response" || !("citation" in record)) return null;
-  return { reply: record, text: text.slice(first.end).trimStart() };
 }

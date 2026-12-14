@@ -94,6 +94,7 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
+import { BotSelectionReply } from "../bots/BotSelectionReply";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import type { ShortcutMatchContext } from "~/keybindings";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
@@ -954,6 +955,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           messageId: citationRequest.citation.messageId,
           entries: timelineEntries,
           rows,
+          botChat: botChat !== undefined,
         })
       : null,
     viewport: timelineViewportElement,
@@ -1008,12 +1010,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       onAnchorSizeChanged(anchorMessageId, size);
     }
   };
-  const anchoredEndSpaceConfig = resolveChatListAnchoredEndSpace(
+  const firstTurnAnchor = resolveChatListAnchoredEndSpace(
     rows,
     anchorMessageId,
     (row) => (row.kind === "message" && row.message.role === "user" ? row.message.id : null),
     { anchorOffset: CHAT_TIMELINE_ANCHOR_OFFSET },
   );
+  // A bot's chat dates its first message with a time row; anchoring that row too lets the two
+  // settle once, instead of the time row scrolling away and coming back when the anchor lets go.
+  const anchoredEndSpaceConfig =
+    firstTurnAnchor !== undefined && rows[firstTurnAnchor.anchorIndex - 1]?.kind === "bot-time"
+      ? { ...firstTurnAnchor, anchorIndex: firstTurnAnchor.anchorIndex - 1 }
+      : firstTurnAnchor;
   const anchoredEndSpace = anchoredEndSpaceConfig
     ? {
         ...anchoredEndSpaceConfig,
@@ -1363,7 +1371,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     !liveFollowEnabled ||
     fullscreenAppRowId !== null
       ? false
-      : isWorking &&
+      : // A bot's chat glides to each new row, as any chat does to a working reply.
+        (isWorking || botChat !== undefined) &&
           !syncing &&
           !prefersReducedMotion &&
           settlingListIdentity === null &&
@@ -1895,8 +1904,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
           >
-            {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
-            citationThreadRef ? (
+            {botChat !== undefined ? (
+              botChat.onSendReply && citationThreadRef ? (
+                <BotSelectionReply
+                  key={listIdentityKey}
+                  viewport={timelineViewportElement}
+                  threadRef={citationThreadRef}
+                  onSend={botChat.onSendReply}
+                />
+              ) : null
+            ) : (onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
+              citationThreadRef ? (
               <AssistantSelectionToolbar
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}
