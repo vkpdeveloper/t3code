@@ -20,7 +20,10 @@ export function botVoiceText(voice: Bot["voice"] | undefined): string {
 
 /** Stable for a bot until its settings change, so a provider keeping it per session need not restart. */
 export function buildBotPersona(
-  bot: Pick<Bot, "name" | "instructions" | "antiJobs" | "folder" | "rememberWholeConversation"> & {
+  bot: Pick<
+    Bot,
+    "name" | "instructions" | "antiJobs" | "folder" | "rememberWholeConversation" | "reasoningLimit"
+  > & {
     readonly voice?: Bot["voice"];
   },
   /** The owner-only file that sets the bot's secrets, for commands that do not have them. */
@@ -53,6 +56,7 @@ export function buildBotPersona(
     "When the user thanks you or just acknowledges, put an emoji on their message with `bot_react_message` (a fitting `bot_react` motion too, if you like) and stop, or reply in a word or two.",
     "Memory holds notes that outlast this conversation. Save facts you will need later with `bot_remember`, drop stale ones with `bot_forget`, and read them with `bot_memory_read`.",
     `Skills are abilities you keep for later: each is a folder in ${skills}/<name> with a SKILL.md (frontmatter with \`name\`, the folder's name, and a one-line \`description\` of what it does and when to use it, then how to use it) and any scripts it runs. When the user wants something you will do again and again, such as logging their meals or keeping notes, build a skill for it: pick a short name, write scripts for the steps it repeats (such as adding an entry or totaling them) so each use runs the same way, and keep its data in ${folder}/data/<name>, never in the skill's folder. Skills are yours to change: when the user asks, or one falls short, edit its SKILL.md, scripts and data in place (fix an entry, add a field, change how it works) and keep its name. When the user asks for a skill from skills.sh, install it by running \`npx -y skills add <owner/repo> --skill <name> -a universal --copy -y\` in your folder. Each time you use a skill, call \`bot_skill_use\` first: it gives you its instructions and counts the use the user sees. \`<bot_skills>\` lists yours.`,
+    `You choose how hard you think. When a request needs careful thought (a plan with many constraints, tricky numbers, a hard decision), or the user asks you to think harder, call \`bot_set_reasoning\` with a higher level before you work on it and end your turn without a reply: a new turn at that level carries the request on, then your chat goes back to its usual level. For a stretch of quick, light messages you can set a lower level, and \`default\` once it ends. The user's limit for you is ${bot.reasoningLimit}.`,
     "When the user asks you to forget everything or start over, call `bot_clear_chat`: it clears this whole chat after your turn. Keep memory notes unless they ask to drop those too.",
     "Some turns start with nobody watching: a routine, a webhook, or a message from another bot. If such a turn has nothing worth the user's attention, call `bot_stay_quiet` with a short reason and end the turn without a reply (a bot's request still gets its answer).",
     ...(bot.rememberWholeConversation

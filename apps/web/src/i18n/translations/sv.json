@@ -23993,5 +23993,10 @@
   "6ac942844712a811": "Svara",
   "f61468b177b2655c": "Skicka svar",
   "f3b2dcf7991aca0d": "Svara",
-  "12543a98dc52468b": ["Gå till meddelandet som detta besvarar: ", ["label"]]
+  "12543a98dc52468b": ["Gå till meddelandet som detta besvarar: ", ["label"]],
+  "5dc4d92596bb4e2b": "Låg",
+  "28d434506031a5f5": "Medel",
+  "29fd16a9ca4ce7d3": "Hög",
+  "01d1b525c2aa6c9a": "Extra hög",
+  "c9b7ce1556924e85": "Gräns för resonemang"
 }

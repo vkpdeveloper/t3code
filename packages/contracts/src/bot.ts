@@ -78,6 +78,11 @@ export const BotVoice = Schema.Struct({
 });
 export type BotVoice = typeof BotVoice.Type;
 
+/** Reasoning levels a bot may pick for itself, lowest first; the user's limit is one of them. */
+export const BOT_REASONING_LEVELS = ["low", "medium", "high", "xhigh"] as const;
+export const BotReasoningLevel = Schema.Literals(BOT_REASONING_LEVELS);
+export type BotReasoningLevel = typeof BotReasoningLevel.Type;
+
 /** When the bot hands the night over each day: a local time in the user's IANA time zone. */
 export const BotMorningBrief = Schema.Struct({
   time: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
@@ -248,6 +253,10 @@ export const Bot = Schema.Struct({
   /** Null: no morning brief. */
   morningBrief: Schema.NullOr(BotMorningBrief).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** The highest reasoning it may switch itself to; it starts each chat at the model's default. */
+  reasoningLimit: BotReasoningLevel.pipe(
+    Schema.withDecodingDefault(Effect.succeed("xhigh" as const)),
   ),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -519,6 +528,7 @@ export const BotUpdateInput = Schema.Struct({
   voice: Schema.optional(Schema.NullOr(BotVoice)),
   /** Null turns it off. */
   morningBrief: Schema.optional(Schema.NullOr(BotMorningBrief)),
+  reasoningLimit: Schema.optional(BotReasoningLevel),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 
@@ -748,6 +758,8 @@ export const BOT_REACTION_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_I
 export const BOT_OK_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}ok:`;
 /** Wakes the bot for a tag in another thread; hidden as a wake, its answer shows there. */
 export const BOT_TAG_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}tag:`;
+/** Carries on the bot's request at the reasoning it just raised; hidden as a wake. */
+export const BOT_REASONING_WAKE_MESSAGE_ID_PREFIX = `${BOT_SESSION_WAKE_MESSAGE_ID_PREFIX}reasoning:`;
 
 export class BotError extends Schema.TaggedError<BotError>()("BotError", {
   message: Schema.String,

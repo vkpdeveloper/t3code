@@ -14601,5 +14601,10 @@
   "1ab119761e56e578": "Anger både ljust och mörkt utseende",
   "24acaf6376f08666": ["Temat ", ["theme"]],
   "fc81bc22e1922b68": ["Utseende ", ["mode"]],
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "5dc4d92596bb4e2b": "Låg",
+  "28d434506031a5f5": "Medel",
+  "29fd16a9ca4ce7d3": "Hög",
+  "01d1b525c2aa6c9a": "Extra hög",
+  "c9b7ce1556924e85": "Gräns för resonemang"
 }
