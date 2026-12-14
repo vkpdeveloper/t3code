@@ -2807,6 +2807,25 @@ describe("MessagesTimeline bot chat", () => {
     expect(onSendReply).toHaveBeenCalledTimes(2);
     await expect.element(field).not.toBeInTheDocument();
 
+    // A message's Reply opens the same field on it, quoting its opening.
+    await userEvent.click(screen.getByRole("button", { name: "Reply", exact: true }));
+    const messageField = page.getByRole("textbox", { name: "Reply to this message" });
+    await expect.element(messageField).toHaveFocus();
+    await userEvent.keyboard("Thanks{Enter}");
+    expect(onSendReply).toHaveBeenLastCalledWith({
+      reply: expect.objectContaining({
+        kind: "response",
+        itemId: "item-reply-2",
+        citation: expect.objectContaining({ messageId: "reply-2" }),
+      }),
+      text: "Thanks",
+    });
+    expect(onSendReply).toHaveBeenLastCalledWith({
+      reply: expect.not.objectContaining({ excerpt: true }),
+      text: "Thanks",
+    });
+    expect(onReplyToResponse).not.toHaveBeenCalled();
+
     // Outside a bot's chat the selection offers Cite, as before.
     await using normal = await renderTimeline(entries, { onCiteAssistantText: () => true });
     await expect.element(normal.getByText(passage, { exact: false })).toBeVisible();

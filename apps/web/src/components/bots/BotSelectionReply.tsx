@@ -8,8 +8,17 @@ import {
 } from "@t3tools/contracts";
 import { responseContextRecord } from "@t3tools/shared/composerContextReferences";
 import { useGT } from "gt-react";
-import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  type Ref,
+  use,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal, flushSync } from "react-dom";
 
 import {
   captureAssistantTextSelection,
@@ -35,23 +44,36 @@ import { Button } from "../ui/button";
 import { usePortalContainer } from "../ui/portal-container";
 import { setSendOrigin } from "./botChatMotion";
 
-interface SelectedPassage {
+interface ReplyTarget {
   readonly citation: AssistantCitation;
   readonly anchor: AssistantCitationSourceAnchor;
   readonly itemId: TurnItemId;
   readonly author: "user" | undefined;
+  /** A passage the user selected; otherwise the whole message, quoted by its opening. */
+  readonly excerpt: boolean;
 }
 
+export interface BotReplyBox {
+  /** Opens the field on a whole message, as its Reply button does; false when it isn't shown. */
+  readonly openMessage: (reply: ResponseContextRecord) => boolean;
+}
+
+// Matches selectionActions, so both placements keep the same distance from the timeline's edges.
+const EDGE_MARGIN = 8;
+
 /**
- * Replies to a passage selected in one finished message of a bot's chat, from a small field over
- * the selection. It shows without taking focus, so copying the selection still works; a click or
- * a typed character moves into it, and the passage then stays painted.
+ * Replies in a bot's chat from a small field over the message. A passage selected in one finished
+ * message opens it without taking focus, so copying the selection still works; a click or a typed
+ * character moves into it, and the passage then stays painted. A message's Reply button opens it
+ * on that message's bottom corner, focused.
  */
 export function BotSelectionReply({
+  ref,
   viewport,
   threadRef,
   onSend,
 }: {
+  ref?: Ref<BotReplyBox>;
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
   /** Posts the reply as its own message, settling on whether it went; false when it can't go. */
@@ -64,7 +86,7 @@ export function BotSelectionReply({
   const view = useOwnerWindow();
   const portalContainer = usePortalContainer();
   const hiddenThread = use(HiddenThreadContext);
-  const [passage, setPassage] = useState<SelectedPassage | null>(null);
+  const [passage, setPassage] = useState<ReplyTarget | null>(null);
   const [text, setText] = useState("");
   const [painted, setPainted] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -109,7 +131,7 @@ export function BotSelectionReply({
     const reply = responseContextRecord({
       citation: passage.citation,
       itemId: passage.itemId,
-      excerpt: true,
+      ...(passage.excerpt ? { excerpt: true } : {}),
       ...(passage.author === undefined ? {} : { author: passage.author }),
       subagents: [],
     });
@@ -165,8 +187,34 @@ export function BotSelectionReply({
       anchor: { source: captured.source, range: captured.range, viewport },
       itemId: TurnItemId.make(itemId),
       author: holder.dataset.botReplyAuthor === "user" ? "user" : undefined,
+      excerpt: true,
     });
   });
+  useImperativeHandle(ref, () => ({
+    openMessage: (reply) => {
+      const source = viewport?.querySelector<HTMLElement>(
+        `[data-assistant-citation-source="${CSS.escape(reply.citation.messageId)}"]`,
+      );
+      if (!viewport || !source) return false;
+      // Nothing is selected, so there is nothing to paint or give back on Escape.
+      const range = view.document.createRange();
+      range.setStart(source, 0);
+      actionsRef.current?.cancel();
+      view.getSelection()?.removeAllRanges();
+      flushSync(() => {
+        setPainted(false);
+        setPassage({
+          citation: reply.citation,
+          anchor: { source, range, viewport },
+          itemId: reply.itemId,
+          author: reply.author,
+          excerpt: false,
+        });
+      });
+      fieldRef.current?.focus({ preventScroll: true });
+      return true;
+    },
+  }));
   const onUnavailable = useEffectEvent(() => reset());
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const field = fieldRef.current;
@@ -196,8 +244,28 @@ export function BotSelectionReply({
   const place = useEffectEvent(() => {
     const popover = popoverRef.current;
     if (popover === null || passage === null) return;
-    const { range, viewport: bounds } = passage.anchor;
+    const { range, source, viewport: bounds } = passage.anchor;
     const box = bounds.getBoundingClientRect();
+    if (!passage.excerpt) {
+      const bubble =
+        source.closest("[data-bot-reply-bubble], [data-user-message-bubble]") ?? source;
+      const rect = bubble.getBoundingClientRect();
+      if (!source.isConnected || !isSelectionRectVisible(rect, [box])) {
+        popover.style.visibility = "hidden";
+        return;
+      }
+      // On the bubble's bottom corner on its own side, kept inside the timeline.
+      const { offsetWidth: width, offsetHeight: height } = popover;
+      const minLeft = Math.max(box.left, 0) + EDGE_MARGIN;
+      const maxLeft = Math.min(box.right, view.innerWidth) - EDGE_MARGIN - width;
+      const minTop = Math.max(box.top, 0) + EDGE_MARGIN;
+      const maxTop = Math.min(box.bottom, view.innerHeight) - EDGE_MARGIN - height;
+      const left = passage.author === "user" ? rect.right - width : rect.left;
+      popover.style.visibility = "";
+      popover.style.left = `${Math.max(minLeft, Math.min(left, maxLeft))}px`;
+      popover.style.top = `${Math.max(minTop, Math.min(rect.bottom - height, maxTop))}px`;
+      return;
+    }
     const rect = range.getBoundingClientRect();
     if (!range.startContainer.isConnected || !isSelectionRectVisible(rect, [box])) {
       popover.style.visibility = "hidden";
@@ -278,10 +346,11 @@ export function BotSelectionReply({
 
   if (passage === null) return null;
   const canSend = text.trim() !== "" && !speech.preparing;
+  const quote = passage.citation.text.replace(/\s+/g, " ").trim();
   return createPortal(
     <div
       ref={popoverRef}
-      className="fixed z-50 flex w-80 max-w-[calc(100vw-1rem)] items-end gap-1 rounded-3xl border border-border bg-popover p-1 ps-3.5 text-popover-foreground shadow-lg"
+      className="fixed z-50 flex w-80 max-w-[calc(100vw-1rem)] flex-col rounded-3xl border border-border bg-popover p-1 ps-3.5 text-popover-foreground shadow-lg sm:pe-1.5"
       data-bot-selection-reply=""
       // Clicks keep the selection; anywhere but a button they move into the field.
       onPointerDown={(event) => {
@@ -292,43 +361,70 @@ export function BotSelectionReply({
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div className="min-w-0 flex-1">
-        <TextFieldDictationCover speech={speech} inset="flush">
-          <textarea
-            ref={fieldRef}
-            rows={1}
-            readOnly={speech.freezesEditor}
-            aria-label={gt`Reply to the selected text`}
-            placeholder={gt({ context: "placeholder of a field that replies to a message" })`Reply`}
-            dir={textDirection(text)}
-            value={text}
-            onChange={(event) => setText(event.currentTarget.value)}
-            onFocus={() => setPainted(true)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-              if (event.key === "Escape") {
-                event.preventDefault();
-                if (speech.state.phase === "idle") closeAndRestoreSelection();
-                else speech.cancel();
-              } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
-                event.preventDefault();
-                speech.submitAfterDictation(send);
-              }
-            }}
-            className="field-sizing-content block max-h-[5.75rem] w-full resize-none bg-transparent py-1.5 text-base leading-5 outline-none placeholder:text-muted-foreground sm:text-sm"
-          />
-        </TextFieldDictationCover>
+      <div className="flex min-w-0 items-center gap-2 pe-2 pt-1.5">
+        <span aria-hidden="true" className="h-3.5 w-0.5 shrink-0 rounded-full bg-primary" />
+        <span dir={textDirection(quote)} className="truncate text-muted-foreground text-xs">
+          {quote}
+        </span>
       </div>
-      <TextFieldSpeechControls speech={speech} />
-      <Button
-        type="button"
-        size="icon-sm-pill"
-        disabled={!canSend}
-        aria-label={gt`Send reply`}
-        onClick={() => speech.submitAfterDictation(send)}
-      >
-        <ArrowUpIcon />
-      </Button>
+      <div className="flex items-end gap-1">
+        <div className="min-w-0 flex-1">
+          <TextFieldDictationCover speech={speech} inset="flush">
+            <textarea
+              ref={fieldRef}
+              rows={1}
+              readOnly={speech.freezesEditor}
+              aria-label={
+                passage.excerpt ? gt`Reply to the selected text` : gt`Reply to this message`
+              }
+              placeholder={gt({
+                context: "placeholder of a field that replies to a message",
+              })`Reply`}
+              dir={textDirection(text)}
+              value={text}
+              onChange={(event) => setText(event.currentTarget.value)}
+              onFocus={() => setPainted(passage.excerpt)}
+              // A whole-message reply with nothing in it closes once focus moves on.
+              onBlur={(event) => {
+                if (
+                  !passage.excerpt &&
+                  text.trim() === "" &&
+                  speech.state.phase === "idle" &&
+                  !speech.setup.open &&
+                  !popoverRef.current?.contains(event.relatedTarget)
+                ) {
+                  close();
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  if (speech.state.phase === "idle") closeAndRestoreSelection();
+                  else speech.cancel();
+                } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  speech.submitAfterDictation(send);
+                }
+              }}
+              className="field-sizing-content block max-h-[5.75rem] w-full resize-none bg-transparent py-1.5 text-base leading-5 outline-none placeholder:text-muted-foreground sm:text-sm"
+            />
+          </TextFieldDictationCover>
+        </div>
+        {/* One text line tall, so the mic and send center on the field's last line. */}
+        <div className="flex h-8 shrink-0 items-center gap-1">
+          <TextFieldSpeechControls speech={speech} />
+          <Button
+            type="button"
+            size="icon-sm-pill"
+            disabled={!canSend}
+            aria-label={gt`Send reply`}
+            onClick={() => speech.submitAfterDictation(send)}
+          >
+            <ArrowUpIcon />
+          </Button>
+        </div>
+      </div>
     </div>,
     portalContainer ?? view.document.body,
   );

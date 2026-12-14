@@ -94,7 +94,7 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
-import { BotSelectionReply } from "../bots/BotSelectionReply";
+import { type BotReplyBox, BotSelectionReply } from "../bots/BotSelectionReply";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import type { ShortcutMatchContext } from "~/keybindings";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
@@ -890,6 +890,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
+  const botReplyBoxRef = useRef<BotReplyBox>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the details card a way to scroll to a row, such as a bot's card waiting for an OK.
   useEffect(
     () =>
@@ -1483,7 +1484,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     canOperateThread,
     onRespondToApproval,
     citationRequest: readyCitationRequest,
-    onReplyToResponse,
+    // A bot's chat replies to a whole message from the same field as a selected passage.
+    onReplyToResponse:
+      botChat?.onSendReply && citationThreadRef && onReplyToResponse
+        ? (reply) => botReplyBoxRef.current?.openMessage(reply) ?? false
+        : onReplyToResponse,
     listRef,
     timestampFormat,
     routeThreadKey,
@@ -1907,6 +1912,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             {botChat !== undefined ? (
               botChat.onSendReply && citationThreadRef ? (
                 <BotSelectionReply
+                  ref={botReplyBoxRef}
                   key={listIdentityKey}
                   viewport={timelineViewportElement}
                   threadRef={citationThreadRef}
