@@ -15882,5 +15882,17 @@
   "c9b7ce1556924e85": "Limit rozumowania",
   "800b2c4ff37131b5": "Odpowiedź na Twoją wiadomość",
   "32906eedaf3f26c6": ["Zatrzymaj ", ["name"]],
-  "4a863d2170dfd9a8": ["Napisz do ", ["name"]]
+  "4a863d2170dfd9a8": ["Napisz do ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Przewiń na koniec, ", ["count"], " nowa wiadomość"],
+        "few": ["Przewiń na koniec, ", ["count"], " nowe wiadomości"],
+        "many": ["Przewiń na koniec, ", ["count"], " nowych wiadomości"],
+        "other": ["Przewiń na koniec, ", ["count"], " nowej wiadomości"]
+      }
+    ]
+  ]
 }

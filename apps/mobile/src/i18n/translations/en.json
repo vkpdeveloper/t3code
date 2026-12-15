@@ -14524,5 +14524,15 @@
   "c9b7ce1556924e85": "Reasoning limit",
   "800b2c4ff37131b5": "Replying to yourself",
   "32906eedaf3f26c6": ["Stop ", ["name"]],
-  "4a863d2170dfd9a8": ["Message ", ["name"]]
+  "4a863d2170dfd9a8": ["Message ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Scroll to end, ", ["count"], " new message"],
+        "other": ["Scroll to end, ", ["count"], " new messages"]
+      }
+    ]
+  ]
 }

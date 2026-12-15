@@ -14801,5 +14801,15 @@
   "c9b7ce1556924e85": "Höchster Denkaufwand",
   "800b2c4ff37131b5": "Antwort an dich selbst",
   "32906eedaf3f26c6": [["name"], " stoppen"],
-  "4a863d2170dfd9a8": ["Nachricht an ", ["name"]]
+  "4a863d2170dfd9a8": ["Nachricht an ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Zum Ende scrollen, ", ["count"], " neue Nachricht"],
+        "other": ["Zum Ende scrollen, ", ["count"], " neue Nachrichten"]
+      }
+    ]
+  ]
 }
