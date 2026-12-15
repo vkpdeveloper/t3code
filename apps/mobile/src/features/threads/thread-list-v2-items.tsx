@@ -224,6 +224,8 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListV2Status, StatusLabel>> =
 /** A row whose environment is checking in, so its content can be out of date. */
 const SYNC_DIMMED_STYLE = { opacity: 0.76 } as const;
 const FADED_CARD_STYLE = { opacity: 0.55 } as const;
+// Drawn over the row's inline background, in the system color for the current light or dark mode.
+const THREAD_ROW_RIPPLE = { foreground: true } as const;
 const DONE_STATUS_LABEL: StatusLabel = {
   label: msg({ context: "thread status, turn finished" })`Done`,
   icon: "checkmark.circle",
@@ -1297,6 +1299,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               className={rowAppearance.className}
               interactionClassName={rowAppearance.interactionClassName}
               interactionOpacity={rowAppearance.interactionOpacity}
+              android_ripple={THREAD_ROW_RIPPLE}
               onPress={() => onSelectPendingTask(pendingTask)}
               style={rowAppearance.cardStyle}
             >
@@ -2395,6 +2398,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
+        android_ripple={THREAD_ROW_RIPPLE}
         className={cn(
           rowBackgroundClassName,
           grouped && "min-h-[44px] justify-center android:min-h-[48px]",
@@ -2462,6 +2466,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
+        android_ripple={THREAD_ROW_RIPPLE}
         accessibilityHint={
           selectionMode ? selectionHint : props.preview ? undefined : swipeAccessibilityHint
         }

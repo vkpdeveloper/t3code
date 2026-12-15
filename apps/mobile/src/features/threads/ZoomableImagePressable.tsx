@@ -3,27 +3,11 @@ import { Platform, Pressable, StyleSheet } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
+import { clampZoom, FIT, zoomAtFocal, type Size } from "../../lib/imageZoom";
+
 const MAX_INLINE_ZOOM = 6;
 // Below UIScrollView's drag hysteresis, so a zoomed pan wins over the feed scroll.
 const ZOOMED_PAN_MIN_DISTANCE = 5;
-
-type Zoom = { readonly scale: number; readonly x: number; readonly y: number };
-type Size = { readonly width: number; readonly height: number };
-
-const FIT: Zoom = { scale: 1, x: 0, y: 0 };
-
-/** Keeps the scaled content covering the frame: translation is about the frame center. */
-function clampZoom(zoom: Zoom, size: Size): Zoom {
-  "worklet";
-  const scale = Math.min(Math.max(zoom.scale, 1), MAX_INLINE_ZOOM);
-  const maxX = ((scale - 1) * size.width) / 2;
-  const maxY = ((scale - 1) * size.height) / 2;
-  return {
-    scale,
-    x: Math.min(Math.max(zoom.x, -maxX), maxX),
-    y: Math.min(Math.max(zoom.y, -maxY), maxY),
-  };
-}
 
 type ZoomableImagePressableProps = Omit<ComponentProps<typeof Pressable>, "children"> & {
   readonly children: ReactNode;
@@ -92,11 +76,13 @@ function IosZoomableImagePressable({
           MAX_INLINE_ZOOM,
         );
         // Keep the content point that started under the fingers under them.
-        const contentX = (start.focalX - start.zoom.x) / start.zoom.scale;
-        const contentY = (start.focalY - start.zoom.y) / start.zoom.scale;
-        zoom.set(
-          clampZoom({ scale, x: focalX - scale * contentX, y: focalY - scale * contentY }, frame),
+        const focused = zoomAtFocal(
+          start.zoom,
+          { x: start.focalX, y: start.focalY },
+          { x: focalX, y: focalY },
+          scale,
         );
+        zoom.set(clampZoom(focused, frame, MAX_INLINE_ZOOM));
       })
       .onFinalize(() => {
         panStart.set({ ...panStart.get(), zoom: zoom.get() });
@@ -135,6 +121,7 @@ function IosZoomableImagePressable({
               y: start.zoom.y + event.translationY - start.translationY,
             },
             size.get(),
+            MAX_INLINE_ZOOM,
           ),
         );
       });

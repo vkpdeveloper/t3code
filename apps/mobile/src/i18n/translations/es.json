@@ -12148,7 +12148,14 @@
   "cd6d495319e6863b": "Pide al bot que cree uno o que instale uno de skills.sh.",
   "2ead2bacedeb8e36": "Desliza un skill a la izquierda para eliminarlo.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uso"],
+        "other": [["count"], " usos"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Vigilado por ", ["name"]],
   "0374ce62c693d43a": ["Iniciado por ", ["name"]],
@@ -14385,7 +14392,6 @@
   "ca910cc23088a216": "No se pudo descargar la actualización.",
   "2c04f3c4fc32a199": "No se pudo guardar el estado pendiente.",
   "e73066565ec617af": "Descargada, pero no se pudo reiniciar la app.",
-  "33ceaf55cd028504": "Se ha descargado una versión nueva que se instala automáticamente la próxima vez que salgas de la app. ¿Instalarla ahora?",
   "e821adbeb7085e2f": "Más tarde",
   "f6b7dae49b652100": "Instalar ahora",
   "6753deea17e91bf5": "Uso compartido de ChatGPT",
@@ -14765,12 +14771,27 @@
   "2959015f4cfacced": "Esperando una actualización",
   "5b926e910e820366": ["Terminado, ", ["count"], " con error"],
   "d95855c349d15cb6": [
-    ["count", "plural", { "one": [["count"], " hilo"], "other": [["count"], " hilos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo"],
+        "other": [["count"], " hilos"]
+      }
+    ]
   ],
   "70aec09a1038e37b": [
-    ["count", "plural", { "one": [["count"], " activo"], "other": [["count"], " activos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " activo"],
+        "other": [["count"], " activos"]
+      }
+    ]
   ],
   "428b0ff02b1ed4be": "Expandir barra de navegación",
   "53881ecc3c47c4d4": "Contraer barra de navegación",
-  "cff1bcc53a82f07d": "Cerrar barra de navegación"
+  "cff1bcc53a82f07d": "Cerrar barra de navegación",
+  "066169eeffc138bf": "Se ha descargado una versión nueva que se instala automáticamente mientras no estás en la app. ¿Instalarla ahora?"
 }

@@ -12209,7 +12209,10 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " utilisation"], "other": [["count"], " utilisations"] }
+      {
+        "one": [["count"], " utilisation"],
+        "other": [["count"], " utilisations"]
+      }
     ]
   ],
   "b7d8c63c01a657f3": ["Surveillé par ", ["name"]],
@@ -14442,7 +14445,6 @@
   "ca910cc23088a216": "Impossible de télécharger la mise à jour.",
   "2c04f3c4fc32a199": "Impossible d’enregistrer l’état en attente.",
   "e73066565ec617af": "Téléchargée, mais impossible de redémarrer l’app.",
-  "33ceaf55cd028504": "Une nouvelle version a été téléchargée et s’installera automatiquement la prochaine fois que vous quitterez l’app. L’installer maintenant ?",
   "e821adbeb7085e2f": "Plus tard",
   "f6b7dae49b652100": "Installer maintenant",
   "6753deea17e91bf5": "Utilisation partagée ChatGPT",
@@ -14817,12 +14819,27 @@
   "2959015f4cfacced": "En attente d'une mise à jour",
   "5b926e910e820366": ["Terminé, ", ["count"], " en échec"],
   "d95855c349d15cb6": [
-    ["count", "plural", { "one": [["count"], " fil"], "other": [["count"], " fils"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil"],
+        "other": [["count"], " fils"]
+      }
+    ]
   ],
   "70aec09a1038e37b": [
-    ["count", "plural", { "one": [["count"], " actif"], "other": [["count"], " actifs"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actif"],
+        "other": [["count"], " actifs"]
+      }
+    ]
   ],
   "428b0ff02b1ed4be": "Développer la barre de navigation",
   "53881ecc3c47c4d4": "Réduire la barre de navigation",
-  "cff1bcc53a82f07d": "Fermer la barre de navigation"
+  "cff1bcc53a82f07d": "Fermer la barre de navigation",
+  "066169eeffc138bf": "Une nouvelle version a été téléchargée et s’installera automatiquement pendant que vous n’utilisez pas l’app. L’installer maintenant ?"
 }

@@ -1,8 +1,9 @@
 import { useState, type RefObject } from "react";
-import { Pressable, TextInput, type TextInputInstance, View } from "react-native";
+import { Platform, Pressable, TextInput, type TextInputInstance, View } from "react-native";
 
 import { SymbolView } from "./AppSymbol";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
+import { useAndroidRipple } from "./useAndroidRipple";
 
 export interface SearchFieldProps {
   readonly autoFocus?: boolean;
@@ -27,7 +28,9 @@ export function SearchField({
   onSubmit,
   onClear,
 }: SearchFieldProps) {
-  const { scale, mediumIconSize } = useAndroidControlSizing();
+  const { scale, mediumIconSize, buttonSize } = useAndroidControlSizing();
+  const clearRipple = useAndroidRipple(24);
+  const paddingHorizontal = 10.5 * scale;
   // The owner's query can reach this field several commits after a keystroke. Show the native
   // text locally and skip `value`s this field sent itself, so a late one cannot rewrite the field.
   const [field, setField] = useState({ text: value, value, sent: [] as string[] });
@@ -49,7 +52,7 @@ export function SearchField({
       style={{
         minHeight: Math.max(48, 42 * scale),
         gap: 7 * scale,
-        paddingHorizontal: 10.5 * scale,
+        paddingHorizontal,
       }}
     >
       <SymbolView
@@ -79,7 +82,15 @@ export function SearchField({
         <Pressable
           accessibilityLabel={clearAccessibilityLabel}
           accessibilityRole="button"
-          hitSlop={10}
+          hitSlop={Platform.OS === "android" ? undefined : 10}
+          android_ripple={clearRipple}
+          className="items-center justify-center"
+          // A full 48dp target on Android, reaching into the field's end padding.
+          style={
+            Platform.OS === "android"
+              ? { width: buttonSize, height: buttonSize, marginRight: -paddingHorizontal }
+              : undefined
+          }
           onPress={() => {
             onClear?.();
             changeText("");

@@ -12,6 +12,7 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { defaultMinSize, fillMaxWidth, size } from "@expo/ui/jetpack-compose/modifiers";
 import { View } from "react-native";
+import { useResolveClassNames } from "uniwind";
 
 import { useControlTheme } from "./useControlTheme";
 import { useScaledTextRole } from "../../features/settings/appearance/useScaledTextRole";
@@ -22,6 +23,9 @@ export function Button(props: ButtonProps) {
   const { colors } = useControlTheme();
   const typography = useScaledTextRole("footnote");
   const { scale, mediumIconSize } = useAndroidControlSizing();
+  // Material 3's disabled container and content: the content colour at 12% and 38%.
+  const disabledContainerColor = useResolveClassNames("bg-foreground/12").backgroundColor;
+  const disabledContentColor = useResolveClassNames("text-foreground/38").color;
   const tone = props.tone ?? "secondary";
   const Component =
     tone === "text" ? TextButton : tone === "secondary" ? FilledTonalButton : ComposeButton;
@@ -59,10 +63,7 @@ export function Button(props: ButtonProps) {
       onAccessibilityAction={() => {
         if (!props.disabled && !props.loading) props.onPress();
       }}
-      style={[
-        props.fullWidth ? { width: "100%" } : { alignSelf: "flex-start" },
-        props.disabled && { opacity: 0.5 },
-      ]}
+      style={props.fullWidth ? { width: "100%" } : { alignSelf: "flex-start" }}
     >
       <View importantForAccessibility="no-hide-descendants">
         <NativeThemeHost
@@ -80,8 +81,8 @@ export function Button(props: ButtonProps) {
             colors={{
               containerColor,
               contentColor,
-              disabledContainerColor: colors["--color-subtle-strong"],
-              disabledContentColor: colors["--color-foreground-muted"],
+              disabledContainerColor,
+              disabledContentColor,
             }}
           >
             <Row verticalAlignment="center">
@@ -100,9 +101,7 @@ export function Button(props: ButtonProps) {
                       <SymbolView
                         name={props.icon}
                         size={mediumIconSize}
-                        tintColor={
-                          props.disabled ? colors["--color-foreground-muted"] : contentColor
-                        }
+                        tintColor={props.disabled ? disabledContentColor : contentColor}
                       />
                     </View>
                   </RNHostView>

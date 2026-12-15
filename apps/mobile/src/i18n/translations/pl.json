@@ -15511,7 +15511,6 @@
   "ca910cc23088a216": "Nie udało się pobrać aktualizacji.",
   "2c04f3c4fc32a199": "Nie udało się zapisać stanu oczekujących.",
   "e73066565ec617af": "Pobrano, ale nie udało się ponownie uruchomić aplikacji.",
-  "33ceaf55cd028504": "Nowa wersja została pobrana i zainstaluje się automatycznie przy następnym wyjściu z aplikacji. Zainstalować ją teraz?",
   "e821adbeb7085e2f": "Później",
   "f6b7dae49b652100": "Zainstaluj teraz",
   "6753deea17e91bf5": "Udostępnione użycie ChatGPT",
@@ -15912,5 +15911,6 @@
   ],
   "428b0ff02b1ed4be": "Rozwiń pasek nawigacji",
   "53881ecc3c47c4d4": "Zwiń pasek nawigacji",
-  "cff1bcc53a82f07d": "Zamknij pasek nawigacji"
+  "cff1bcc53a82f07d": "Zamknij pasek nawigacji",
+  "066169eeffc138bf": "Nowa wersja została pobrana i zainstaluje się automatycznie, gdy nie będziesz korzystać z aplikacji. Zainstalować ją teraz?"
 }

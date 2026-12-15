@@ -6,6 +6,7 @@ import { AppText as Text } from "./AppText";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
+import { useAndroidRipple } from "./useAndroidRipple";
 
 export function ControlPill(props: {
   readonly icon?: ComponentProps<typeof SymbolView>["name"];
@@ -19,6 +20,7 @@ export function ControlPill(props: {
 }) {
   const variant = props.variant ?? "circle";
   const { smallIconSize } = useAndroidControlSizing();
+  const ripple = useAndroidRipple();
 
   const iconTintClassName =
     variant === "primary"
@@ -44,6 +46,7 @@ export function ControlPill(props: {
       : variant === "danger"
         ? "bg-danger"
         : "bg-subtle",
+    "android:overflow-hidden",
     props.className,
   );
   const labelClassName = cn(
@@ -102,6 +105,7 @@ export function ControlPill(props: {
       accessibilityRole="button"
       onPress={props.onPress}
       disabled={props.disabled}
+      android_ripple={ripple}
       className={containerClassName}
     >
       {props.iconNode ? (

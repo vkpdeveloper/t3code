@@ -4,26 +4,31 @@ import { Pressable, View } from "react-native";
 import type { ThemedSwitchProps } from "./NativeSwitch.types";
 
 import { useControlTheme } from "./useControlTheme";
+import { useAndroidRipple } from "./useAndroidRipple";
 
 /** RN Pressable must own touch: Compose-handled switch taps can activate the parent row instead. */
 export function NativeSwitch(props: ThemedSwitchProps) {
   const { colors } = useControlTheme();
+  const ripple = useAndroidRipple(20);
+  // Controlled: an owner that refuses the change (a denied permission, a failed save) keeps it.
+  const checked = Boolean(props.value);
 
   return (
     <Pressable
       disabled={props.disabled}
-      onPress={() => props.onValueChange?.(!props.value)}
+      onPress={() => props.onValueChange?.(!checked)}
+      android_ripple={ripple}
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
       accessibilityRole="switch"
-      accessibilityState={{ checked: Boolean(props.value), disabled: Boolean(props.disabled) }}
+      accessibilityState={{ checked, disabled: Boolean(props.disabled) }}
       style={props.style}
       testID={props.testID}
     >
       <View importantForAccessibility="no-hide-descendants" pointerEvents="none">
         <NativeThemeHost ignoreSafeAreaKeyboardInsets style={{ width: 52, height: 48 }}>
           <ComposeSwitch
-            value={Boolean(props.value)}
+            value={checked}
             enabled={!props.disabled}
             colors={{
               checkedTrackColor: colors["--color-switch-active-track"],

@@ -69,7 +69,8 @@ export function useCompactComposerEditor(
     hasContent &&
     (contentHeight > text.lineHeight * 1.5 ||
       (compactWidth > 0 && contentSize.width > compactWidth));
-  const compactRowHeight = Math.max(44, minimum);
+  // Matches the row's buttons, which are 48dp on Android.
+  const compactRowHeight = Math.max(Platform.OS === "android" ? 48 : 44, minimum);
   const compactBottom = (compactRowHeight - minimum) / 2;
   const isRTL = I18nManager.isRTL;
   const expandedRowHeight = height + EXPANDED_EDITOR_BOTTOM;

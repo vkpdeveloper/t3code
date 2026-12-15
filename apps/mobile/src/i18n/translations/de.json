@@ -12189,7 +12189,14 @@
   "cd6d495319e6863b": "Bitte den Bot, einen zu bauen oder einen von skills.sh zu installieren.",
   "2ead2bacedeb8e36": "Wische einen Skill nach links, um ihn zu löschen.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " Nutzung"], "other": [["count"], " Nutzungen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Nutzung"],
+        "other": [["count"], " Nutzungen"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Beobachtet von ", ["name"]],
   "0374ce62c693d43a": ["Gestartet von ", ["name"]],
@@ -14432,7 +14439,6 @@
   "ca910cc23088a216": "Das Update konnte nicht heruntergeladen werden.",
   "2c04f3c4fc32a199": "Ausstehender Zustand konnte nicht gespeichert werden.",
   "e73066565ec617af": "Heruntergeladen, aber die App konnte nicht neu gestartet werden.",
-  "33ceaf55cd028504": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, wenn du die App das nächste Mal verlässt. Stattdessen jetzt installieren?",
   "e821adbeb7085e2f": "Später",
   "f6b7dae49b652100": "Jetzt installieren",
   "6753deea17e91bf5": "Geteilte ChatGPT-Nutzung",
@@ -14806,12 +14812,27 @@
   "2959015f4cfacced": "Wartet auf ein Update",
   "5b926e910e820366": ["Fertig, ", ["count"], " fehlgeschlagen"],
   "d95855c349d15cb6": [
-    ["count", "plural", { "one": [["count"], " Thread"], "other": [["count"], " Threads"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
+      }
+    ]
   ],
   "70aec09a1038e37b": [
-    ["count", "plural", { "one": [["count"], " aktiv"], "other": [["count"], " aktiv"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktiv"],
+        "other": [["count"], " aktiv"]
+      }
+    ]
   ],
   "428b0ff02b1ed4be": "Navigationsleiste erweitern",
   "53881ecc3c47c4d4": "Navigationsleiste einklappen",
-  "cff1bcc53a82f07d": "Navigationsleiste schließen"
+  "cff1bcc53a82f07d": "Navigationsleiste schließen",
+  "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?"
 }
