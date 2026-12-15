@@ -274,10 +274,13 @@ const DOTTED_SCRIPT = `(() => {
   return [...new Set(values.filter((value) => value.trim()))];
 })()`;
 
+/** A snapshot failed only because frames came or went while it read them. */
+export const PAGE_CHANGED = "The page changed while capturing its snapshot. Take another snapshot.";
+
 const pageChanged = () =>
   new ServerBrowserOperationError({
     tag: "PreviewAutomationExecutionError",
-    message: "The page changed while capturing its snapshot. Take another snapshot.",
+    message: PAGE_CHANGED,
   });
 
 type SnapshotStage = typeof PreviewAutomationSnapshotStage.Type;
@@ -597,6 +600,35 @@ const shrinkImage = async (
   return result.value as string;
 };
 
+/**
+ * Runs `capture` while a screencast keeps a background tab painting. A background tab in a
+ * headful browser paints only now and then, so a plain capture of it often waits past its
+ * deadline. The screencast's own first frame can be stale; captures after it are current.
+ */
+const whilePainting = async <A>(cdp: CDPSession, timeoutMs: number, capture: () => Promise<A>) => {
+  let onFrame: ((frame: { readonly sessionId: number }) => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const painting = new Promise<void>((resolve) => {
+    onFrame = (frame) => {
+      void cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(constVoid);
+      resolve();
+    };
+    cdp.on("Page.screencastFrame", onFrame);
+    // The capture's own deadline reports a tab that never paints.
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  try {
+    // The smallest frames: only the painting matters, not the screencast's images.
+    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 1, maxWidth: 64 });
+    await painting;
+    return await capture();
+  } finally {
+    clearTimeout(timer);
+    if (onFrame) cdp.off("Page.screencastFrame", onFrame);
+    void cdp.send("Page.stopScreencast").catch(constVoid);
+  }
+};
+
 // Never pass a clip scale: Chromium mirrors the top-left of the page into a `backdrop-filter`
 // in any capture it shrinks.
 export const captureViewport = async (
@@ -607,14 +639,18 @@ export const captureViewport = async (
     readonly maxWidth?: number;
     readonly maxHeight?: number;
     readonly timeoutMs?: number;
+    /** The page is a background tab in the user's own browser. */
+    readonly backgroundTab?: boolean | undefined;
   },
 ) => {
   const timeoutMs = options.timeoutMs ?? SCREENSHOT_TIMEOUT_MS;
   const deadline = performance.now() + timeoutMs;
-  const capture = cdp.send("Page.captureScreenshot", {
-    format: options.format,
-    ...(options.quality === undefined ? {} : { quality: options.quality }),
-  });
+  const shot = () =>
+    cdp.send("Page.captureScreenshot", {
+      format: options.format,
+      ...(options.quality === undefined ? {} : { quality: options.quality }),
+    });
+  const capture = options.backgroundTab ? whilePainting(cdp, timeoutMs, shot) : shot();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -717,6 +753,8 @@ type SnapshotInput = {
   /** Headless pages render at the scale the server set; a desktop page at its display's. */
   readonly renderScale: number | "display";
   readonly fullScreenshot?: boolean | undefined;
+  /** A background tab in the user's own browser, captured through a screencast. */
+  readonly backgroundTab?: boolean | undefined;
   readonly consoleEntries: ReadonlyArray<PreviewAutomationConsoleEntry>;
   readonly networkEntries: ReadonlyArray<PreviewAutomationNetworkEntry>;
   readonly actionTimeline: PreviewAutomationSnapshot["actionTimeline"];
@@ -782,17 +820,22 @@ const capture = async (
     // A cheap real frame still sizes the screenshot; computing it from metrics drifted from the PNG.
     track("screenshot", () =>
       metadataOnly
-        ? captureViewport(input.cdp, { format: "jpeg", quality: 10 }).then((data) => ({
+        ? captureViewport(input.cdp, {
+            format: "jpeg",
+            quality: 10,
+            backgroundTab: input.backgroundTab,
+          }).then((data) => ({
             data,
             full: undefined,
           }))
-        : captureViewport(input.cdp, { format: "png" }).then(async (full) =>
-            scale < 1
-              ? {
-                  data: await shrinkPng(input.cdp, full, scale),
-                  full: input.fullScreenshot ? full : undefined,
-                }
-              : { data: full, full: undefined },
+        : captureViewport(input.cdp, { format: "png", backgroundTab: input.backgroundTab }).then(
+            async (full) =>
+              scale < 1
+                ? {
+                    data: await shrinkPng(input.cdp, full, scale),
+                    full: input.fullScreenshot ? full : undefined,
+                  }
+                : { data: full, full: undefined },
           ),
     ),
   ]);

@@ -108,7 +108,18 @@ const BoundedUrl = Schema.String.check(Schema.isTrimmed())
   .check(Schema.isMaxLength(2048))
   .annotate({ description: "Absolute http(s) URL, or a bare host (https)." });
 
-export const BrowserUseOpenInput = Schema.Struct({ url: BoundedUrl });
+export const BrowserUseOpenInput = Schema.Struct({
+  url: BoundedUrl,
+  group: Schema.optional(
+    Schema.String.check(Schema.isTrimmed())
+      .check(Schema.isNonEmpty())
+      .check(Schema.isMaxLength(32))
+      .annotate({
+        description:
+          "Name for this thread's tab group in the user's browser: 1 to 3 words saying what you are doing, such as 'Gmail cleanup'. Give it on the thread's first open; a new name renames the group.",
+      }),
+  ),
+});
 export type BrowserUseOpenInput = typeof BrowserUseOpenInput.Type;
 
 export const BrowserUseNavigateInput = Schema.Struct({ tabId: TabTarget, url: BoundedUrl });

@@ -49,7 +49,7 @@ const attached = (targetId: string, type = "page") => ({
 });
 
 it("never lets Playwright reach or change the user's own tabs", async () => {
-  const { transport, sent, seen, emit } = browser();
+  const { transport, sent, seen, emit, answer } = browser();
   for (const [id, method, params] of [
     [1, "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true }],
     [2, "Target.activateTarget", { targetId: "user-tab" }],
@@ -62,11 +62,37 @@ it("never lets Playwright reach or change the user's own tabs", async () => {
     transport.send({ id, method, params });
   }
   emit(attached("user-tab"));
+  answer("Target.getTargetInfo", {
+    targetInfo: { targetId: "user-tab", type: "page", url: "", title: "" },
+  });
   await settle();
 
-  expect(sent).toEqual([]);
-  expect(seen.map((message) => message.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  expect(seen.filter((message) => message.error).map((message) => message.id)).toEqual([6, 7]);
+  // Only a read, to tell the user's tab from an iframe in one of Browser Use's tabs.
+  expect(sent.map((message) => message.method)).toEqual(["Target.getTargetInfo"]);
+  expect(seen.map((message) => message.id)).toEqual([1, 2, 3, 4, 5, 7, 6]);
+  expect(seen.filter((message) => message.error).map((message) => message.id)).toEqual([7, 6]);
+});
+
+it("lets Playwright attach to the cross-origin iframes in Browser Use's tabs", async () => {
+  const { transport, sent, seen, emit, answer } = browser();
+  transport.own.add("agent-tab");
+  // A tab's own auto-attach reaches Chrome; only the browser-wide one is answered here.
+  transport.send({
+    id: 1,
+    method: "Target.setAutoAttach",
+    sessionId: "session-agent-tab",
+    params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true },
+  });
+  expect(sent.at(-1)).toMatchObject({ id: 1, method: "Target.setAutoAttach" });
+
+  transport.send({ id: 2, method: "Target.attachToTarget", params: { targetId: "iframe" } });
+  answer("Target.getTargetInfo", {
+    targetInfo: { targetId: "iframe", type: "iframe", url: "", title: "", parentId: "agent-tab" },
+  });
+  await settle();
+  expect(sent.at(-1)).toMatchObject({ id: 2, method: "Target.attachToTarget" });
+  emit(attached("iframe", "iframe"));
+  expect(seen.at(-1)).toMatchObject({ method: "Target.attachedToTarget" });
 });
 
 it("opens Playwright's new pages as background tabs and adopts the tabs they open", async () => {

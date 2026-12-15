@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as NodeHttp from "node:http";
 
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as BrowserUse from "./BrowserUse.ts";
 
@@ -64,6 +65,7 @@ const withBrowserUse = <A, E>(
     Effect.provide(
       BrowserUse.layer.pipe(
         Layer.provide(ServerSettings.layerTest({ enableBrowserUse: true })),
+        Layer.provide(ServerConfig.layerTest(config, { prefix: "t3-browser-use-state-" })),
         Layer.provide(NodeServices.layer),
       ),
     ),

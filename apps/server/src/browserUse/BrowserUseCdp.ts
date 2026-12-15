@@ -10,6 +10,8 @@ import type {
   Page,
 } from "playwright-core";
 
+import { TAB_GROUP_EXTENSION_ICON } from "./tabGroupExtensionIcon.ts";
+
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
 const loadPlaywright = () =>
@@ -96,6 +98,8 @@ interface TargetInfo {
   readonly url: string;
   readonly title: string;
   readonly openerId?: string;
+  /** For an iframe or worker, the target it runs in. */
+  readonly parentId?: string;
 }
 
 interface CdpMessage {
@@ -113,8 +117,6 @@ interface CdpMessage {
 
 // Answered here and never sent: each would change the user's browser beyond Browser Use's tabs.
 const ANSWERED_HERE = new Set([
-  "Target.setAutoAttach",
-  "Target.setDiscoverTargets",
   "Target.activateTarget",
   "Page.bringToFront",
   "Browser.close",
@@ -124,6 +126,11 @@ const ANSWERED_HERE = new Set([
   "Browser.resetPermissions",
   "Browser.setPermission",
 ]);
+
+// Answered here only for the browser, where they would reach every tab the user has. A tab's
+// own auto-attach must reach Chrome: it attaches the tab's cross-origin iframes, which Playwright
+// otherwise keeps as empty frames that fail every snapshot.
+const ANSWERED_FOR_BROWSER = new Set(["Target.setAutoAttach", "Target.setDiscoverTargets"]);
 
 /**
  * Playwright's view of the user's browser: only the tabs Browser Use opened. Its usual root
@@ -137,6 +144,8 @@ export class OwnTargetsTransport implements ConnectOverCDPTransport {
   onOpened: ((targetId: string, openerId: string) => void) | undefined;
   onDestroyed: ((targetId: string) => void) | undefined;
   readonly own = new Set<string>();
+  /** Cross-origin iframes and workers inside `own` tabs, which Playwright may attach to. */
+  private readonly frames = new Set<string>();
   /** Attached on this connection; Playwright fails on a second attach to one target. */
   readonly attached = new Set<string>();
   private readonly socket: CdpSocket;
@@ -208,8 +217,13 @@ export class OwnTargetsTransport implements ConnectOverCDPTransport {
     const reply = (body: { readonly result: object } | { readonly error: object }) =>
       // Playwright's connection does not expect a reply inside its own send.
       queueMicrotask(() => this.onmessage?.({ id, ...(sessionId ? { sessionId } : {}), ...body }));
-    if (method !== undefined && ANSWERED_HERE.has(method)) return reply({ result: {} });
     const browserLevel = sessionId === undefined || this.browserSessions.has(sessionId);
+    if (
+      method !== undefined &&
+      (ANSWERED_HERE.has(method) || (browserLevel && ANSWERED_FOR_BROWSER.has(method)))
+    ) {
+      return reply({ result: {} });
+    }
     if (browserLevel && method === "Target.createTarget") {
       this.openTarget(params?.url ?? "about:blank").then(
         (targetId) => reply({ result: { targetId } }),
@@ -217,15 +231,44 @@ export class OwnTargetsTransport implements ConnectOverCDPTransport {
       );
       return;
     }
+    const targetId = params?.targetId ?? "";
+    const refuse = () =>
+      reply({ error: { code: -32000, message: "Browser Use only uses tabs it opened." } });
+    if (browserLevel && method === "Target.closeTarget" && !this.own.has(targetId)) return refuse();
     if (
       browserLevel &&
-      (method === "Target.attachToTarget" || method === "Target.closeTarget") &&
-      !this.own.has(params?.targetId ?? "")
+      method === "Target.attachToTarget" &&
+      !this.own.has(targetId) &&
+      !this.frames.has(targetId)
     ) {
-      return reply({ error: { code: -32000, message: "Browser Use only uses tabs it opened." } });
+      // Playwright attaches to a cross-origin iframe's own target to read it.
+      this.insideOwnTab(targetId).then((inside) => {
+        if (!inside) return refuse();
+        this.frames.add(targetId);
+        this.forward(message, id, method, sessionId);
+      }, refuse);
+      return;
     }
+    this.forward(message, id, method, sessionId);
+  }
+
+  private forward(message: object, id: number, method?: string, sessionId?: string) {
     if (sessionId === undefined && method !== undefined) this.rootRequests.set(id, method);
     this.socket.send(JSON.stringify(message));
+  }
+
+  /** Whether `targetId` is an iframe or worker running inside one of Browser Use's tabs. */
+  private async insideOwnTab(targetId: string) {
+    let current: string | undefined = targetId;
+    // Each nested cross-origin iframe is a level; real pages stay well under this.
+    for (let depth = 0; current !== undefined && depth < 10; depth += 1) {
+      if (this.own.has(current)) return true;
+      const { targetInfo }: { targetInfo: TargetInfo } = await this.call("Target.getTargetInfo", {
+        targetId: current,
+      });
+      current = targetInfo.parentId;
+    }
+    return false;
   }
 
   private receive(message: CdpMessage) {
@@ -252,7 +295,13 @@ export class OwnTargetsTransport implements ConnectOverCDPTransport {
       const target = message.params?.targetInfo;
       switch (message.method) {
         case "Target.attachedToTarget":
-          if (target && !this.own.has(target.targetId) && target.type !== "browser") return;
+          if (
+            target &&
+            !this.own.has(target.targetId) &&
+            !this.frames.has(target.targetId) &&
+            target.type !== "browser"
+          )
+            return;
           break;
         case "Target.targetCreated":
           if (
@@ -274,12 +323,136 @@ export class OwnTargetsTransport implements ConnectOverCDPTransport {
           const targetId = message.params?.targetId;
           if (targetId === undefined) return;
           this.attached.delete(targetId);
+          this.frames.delete(targetId);
           if (this.own.delete(targetId)) this.onDestroyed?.(targetId);
           return;
         }
       }
     }
     this.onmessage?.(message);
+  }
+}
+
+/**
+ * The extension Browser Use loads into the user's browser for tab groups, which CDP has no
+ * command for. Loaded over CDP, Chrome needs no developer mode for it and drops it on restart.
+ * Its worker only has to exist: Browser Use runs the `chrome.tabGroups` calls in it.
+ */
+export const TAB_GROUP_EXTENSION: Readonly<Record<string, string | Uint8Array>> = {
+  "manifest.json": JSON.stringify(
+    {
+      manifest_version: 3,
+      name: "T3 Code Browser Use",
+      description: "Keeps each T3 Code thread's tabs in its own tab group.",
+      version: "1.0",
+      icons: { "32": "icon.png" },
+      action: { default_icon: { "32": "icon.png" }, default_title: "T3 Code Browser Use" },
+      permissions: ["tabs", "tabGroups", "debugger"],
+      background: { service_worker: "worker.js" },
+    },
+    null,
+    2,
+  ),
+  "worker.js": "// T3 Code runs chrome.tabGroups calls here over the DevTools protocol.\n",
+  "icon.png": TAB_GROUP_EXTENSION_ICON,
+};
+
+export const TAB_GROUP_COLORS = [
+  "blue",
+  "red",
+  "yellow",
+  "green",
+  "pink",
+  "purple",
+  "cyan",
+  "orange",
+] as const;
+
+// Puts a tab in a group, made in the tab's window when the group is gone, as when the user
+// closed or ungrouped it. `title` renames an existing group.
+const GROUP_TAB = `async ({ targetId, groupId, title, rename, color }) => {
+  const target = (await chrome.debugger.getTargets()).find((each) => each.id === targetId);
+  if (target?.tabId === undefined) throw new Error("The tab is gone.");
+  const existing = groupId === null ? null : await chrome.tabGroups.get(groupId).catch(() => null);
+  if (existing) {
+    await chrome.tabs.group({ groupId: existing.id, tabIds: [target.tabId] });
+    if (rename && existing.title !== title) await chrome.tabGroups.update(existing.id, { title });
+    return existing.id;
+  }
+  const { windowId } = await chrome.tabs.get(target.tabId);
+  const id = await chrome.tabs.group({ tabIds: [target.tabId], createProperties: { windowId } });
+  await chrome.tabGroups.update(id, { title, color });
+  return id;
+}`;
+
+/** Runs `chrome.tabGroups` in the tab group extension's worker. */
+export class TabGroups {
+  private worker: Promise<string> | undefined;
+  private readonly transport: OwnTargetsTransport;
+  private readonly extensionPath: string;
+
+  constructor(transport: OwnTargetsTransport, extensionPath: string) {
+    this.transport = transport;
+    this.extensionPath = extensionPath;
+  }
+
+  /** Puts the tab in group `groupId`, or a new one, and returns the group's id. */
+  group(input: {
+    readonly targetId: string;
+    readonly groupId: number | null;
+    readonly title: string;
+    readonly rename: boolean;
+    readonly color: (typeof TAB_GROUP_COLORS)[number];
+  }) {
+    return this.run<number>(`(${GROUP_TAB})(${JSON.stringify(input)})`);
+  }
+
+  private async run<A>(expression: string): Promise<A> {
+    // An idle extension worker stops; loading the extension again starts it.
+    for (let attempt = 0; ; attempt += 1) {
+      this.worker ??= this.startWorker();
+      try {
+        const reply = await this.transport.call<{
+          readonly result: { readonly value: A };
+          readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
+        }>(
+          "Runtime.evaluate",
+          { expression, awaitPromise: true, returnByValue: true },
+          await this.worker,
+        );
+        if (reply.exceptionDetails) {
+          throw new Error(reply.exceptionDetails.exception?.description ?? "Tab grouping failed.");
+        }
+        return reply.result.value;
+      } catch (cause) {
+        this.worker = undefined;
+        if (attempt > 0) throw cause;
+      }
+    }
+  }
+
+  private async startWorker() {
+    const { id } = await this.transport.call<{ readonly id: string }>("Extensions.loadUnpacked", {
+      path: this.extensionPath,
+    });
+    const url = `chrome-extension://${id}/`;
+    for (let wait = 0; wait < 20; wait += 1) {
+      const { targetInfos } = await this.transport.call<{
+        readonly targetInfos: ReadonlyArray<TargetInfo>;
+      }>("Target.getTargets");
+      const worker = targetInfos.find(
+        (target) => target.type === "service_worker" && target.url.startsWith(url),
+      );
+      if (worker !== undefined) {
+        const { sessionId } = await this.transport.call<{ readonly sessionId: string }>(
+          "Target.attachToTarget",
+          { targetId: worker.targetId, flatten: true },
+        );
+        return sessionId;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error("The tab group extension did not start.");
   }
 }
 
@@ -302,16 +475,27 @@ export class BrowserUseCdpSession {
   readonly browser: Browser;
   readonly context: BrowserContext;
   readonly transport: OwnTargetsTransport;
+  readonly tabGroups: TabGroups;
   private readonly pages = new Map<string, Promise<OwnPage>>();
   private readonly targetIds = new WeakMap<Page, string>();
 
-  private constructor(browser: Browser, context: BrowserContext, transport: OwnTargetsTransport) {
+  private constructor(
+    browser: Browser,
+    context: BrowserContext,
+    transport: OwnTargetsTransport,
+    tabGroups: TabGroups,
+  ) {
     this.browser = browser;
     this.context = context;
     this.transport = transport;
+    this.tabGroups = tabGroups;
   }
 
-  static async connect(socket: CdpSocket, newTarget: (url: string) => object) {
+  static async connect(
+    socket: CdpSocket,
+    newTarget: (url: string) => object,
+    tabGroupExtension: string,
+  ) {
     const transport = new OwnTargetsTransport(socket, newTarget);
     // Lets the transport see tabs that Browser Use's tabs open; Playwright never sees the rest.
     await transport.call("Target.setDiscoverTargets", { discover: true });
@@ -323,7 +507,12 @@ export class BrowserUseCdpSession {
       transport.close();
       throw new Error("The browser has no default profile to open tabs in.");
     }
-    return new BrowserUseCdpSession(browser, context, transport);
+    return new BrowserUseCdpSession(
+      browser,
+      context,
+      transport,
+      new TabGroups(transport, tabGroupExtension),
+    );
   }
 
   get product() {
