@@ -12210,7 +12210,6 @@
   "8e6707552b27b2b7": "Speichern",
   "04ec3abe9a3aecbc": "Noch keine Bots.",
   "498919a0542a5d2b": "Ziel",
-  "8b5a0d3dcb414dc1": "Weitermachen, bis jede Quelle bei 99 % ist",
   "bf44cecf30d9154c": "Neu",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " neu"],
   "03027d58fe8e299a": "Bots",
@@ -14801,5 +14800,11 @@
   "4896f6813eed9c6d": ["Uhrzeit des Morgenberichts, ", ["time"]],
   "769a737747b012cf": [
     ["count", "plural", { "one": ["Noch ", ["count"]], "other": ["Noch ", ["count"]] }]
-  ]
+  ],
+  "4896f6813eed9c6d": ["Uhrzeit des Morgenberichts, ", ["time"]],
+  "769a737747b012cf": [
+    ["count", "plural", { "one": ["Noch ", ["count"]], "other": ["Noch ", ["count"]] }]
+  ],
+  "6c4d52ab1cd16698": "Bot erstellen",
+  "0881df7952315cc0": "Weitermachen, bis die Tests bestehen"
 }

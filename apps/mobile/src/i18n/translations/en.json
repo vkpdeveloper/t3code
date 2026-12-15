@@ -11968,7 +11968,6 @@
   "8e6707552b27b2b7": "Save",
   "04ec3abe9a3aecbc": "No bots yet.",
   "498919a0542a5d2b": "Goal",
-  "8b5a0d3dcb414dc1": "Keep going until every source is at 99%",
   "bf44cecf30d9154c": "New",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " new"],
   "03027d58fe8e299a": "Bots",
@@ -14524,5 +14523,11 @@
   "4896f6813eed9c6d": ["Morning brief time, ", ["time"]],
   "769a737747b012cf": [
     ["count", "plural", { "one": [["count"], " left"], "other": [["count"], " left"] }]
-  ]
+  ],
+  "4896f6813eed9c6d": ["Morning brief time, ", ["time"]],
+  "769a737747b012cf": [
+    ["count", "plural", { "one": [["count"], " left"], "other": [["count"], " left"] }]
+  ],
+  "6c4d52ab1cd16698": "Make a bot",
+  "0881df7952315cc0": "Keep going until the tests pass"
 }

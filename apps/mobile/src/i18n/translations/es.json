@@ -12169,7 +12169,6 @@
   "8e6707552b27b2b7": "Guardar",
   "04ec3abe9a3aecbc": "Aún no hay bots.",
   "498919a0542a5d2b": "Objetivo",
-  "8b5a0d3dcb414dc1": "Sigue hasta que cada fuente esté al 99 %",
   "bf44cecf30d9154c": "Nuevo",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " nuevos"],
   "03027d58fe8e299a": "Bots",
@@ -14760,5 +14759,11 @@
   "4896f6813eed9c6d": ["Hora del resumen matutino, ", ["time"]],
   "769a737747b012cf": [
     ["count", "plural", { "one": ["Queda ", ["count"]], "other": ["Quedan ", ["count"]] }]
-  ]
+  ],
+  "4896f6813eed9c6d": ["Hora del resumen matutino, ", ["time"]],
+  "769a737747b012cf": [
+    ["count", "plural", { "one": ["Queda ", ["count"]], "other": ["Quedan ", ["count"]] }]
+  ],
+  "6c4d52ab1cd16698": "Crear un bot",
+  "0881df7952315cc0": "Sigue hasta que pasen las pruebas"
 }

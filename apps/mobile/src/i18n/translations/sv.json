@@ -12069,7 +12069,6 @@
   "8e6707552b27b2b7": "Spara",
   "04ec3abe9a3aecbc": "Inga bottar än.",
   "498919a0542a5d2b": "Mål",
-  "8b5a0d3dcb414dc1": "Fortsätt tills varje källa är på 99 %",
   "bf44cecf30d9154c": "Ny",
   "67e9d2973dbf550e": ["Bottar, ", ["count"], " nya"],
   "03027d58fe8e299a": "Bottar",
@@ -14609,5 +14608,11 @@
   "4896f6813eed9c6d": ["Tid för morgonsammanfattningen, ", ["time"]],
   "769a737747b012cf": [
     ["count", "plural", { "one": [["count"], " kvar"], "other": [["count"], " kvar"] }]
-  ]
+  ],
+  "4896f6813eed9c6d": ["Tid för morgonsammanfattningen, ", ["time"]],
+  "769a737747b012cf": [
+    ["count", "plural", { "one": [["count"], " kvar"], "other": [["count"], " kvar"] }]
+  ],
+  "6c4d52ab1cd16698": "Skapa en bot",
+  "0881df7952315cc0": "Fortsätt tills testerna går igenom"
 }

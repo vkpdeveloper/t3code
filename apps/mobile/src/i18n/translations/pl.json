@@ -13251,7 +13251,6 @@
   "8e6707552b27b2b7": "Zapisz",
   "04ec3abe9a3aecbc": "Nie ma jeszcze botów.",
   "498919a0542a5d2b": "Cel",
-  "8b5a0d3dcb414dc1": "Kontynuuj, aż każde źródło osiągnie 99%",
   "bf44cecf30d9154c": "Nowy",
   "67e9d2973dbf550e": ["Boty, nowe: ", ["count"]],
   "03027d58fe8e299a": "Boty",
@@ -15891,5 +15890,20 @@
         "other": ["Zostało ", ["count"]]
       }
     ]
-  ]
+  ],
+  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zostały ", ["count"]],
+        "many": ["Zostało ", ["count"]],
+        "one": ["Został ", ["count"]],
+        "other": ["Zostało ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Utwórz bota",
+  "0881df7952315cc0": "Kontynuuj, aż testy przejdą"
 }
