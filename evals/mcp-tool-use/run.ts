@@ -56,9 +56,9 @@ import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
-import { ComputerToolkit } from "../../apps/server/src/mcp/toolkits/computer/tools.ts";
 import { BrowserUseToolkit } from "../../apps/server/src/mcp/toolkits/browserUse/tools.ts";
 import { browserUseOffMessage } from "./browserUseOff.ts";
+import { CUA_DRIVER_PREFIX, readCuaDriverTools } from "./cuaDriverTools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import {
@@ -330,6 +330,8 @@ const McpToolUseWorld = Schema.StructWithRest(
     browserAgentAccess: Schema.optional(Schema.Boolean),
     /** false: Browser Use is off. T3 denies every `browser_use_*` call. */
     browserUse: Schema.optional(Schema.Boolean),
+    /** true: Computer Use is on and set up, so the agent gets Cua Driver's own MCP tools. */
+    computerUse: Schema.optional(Schema.Boolean),
     /** The Agent feedback mode; absent is off. On, T3 lists its tools and its text has the mode's line. */
     agentFeedback: Schema.optional(Contracts.AgentFeedbackMode),
     /** Every capture reaches T3 with adb screencap's warning ahead of the PNG: T3 reports 0×0. */
@@ -509,11 +511,17 @@ const CODEX_NAMES: Readonly<Record<string, string>> = {
   write_stdin: "write_stdin",
   web__run: "WebFetch",
 };
+/** Codex names MCP tools with `_` for the server's `-`: `mcp__computer_use__click`. */
+const CUA_DRIVER_CODEX_PREFIX = CUA_DRIVER_PREFIX.replaceAll("-", "_");
+const codexToolName = (name: string) =>
+  name.replace(T3_PREFIX, "mcp__t3_code__").replace(CUA_DRIVER_PREFIX, CUA_DRIVER_CODEX_PREFIX);
+/** Computer Use's tools grade by Cua Driver's own names, such as `click`. */
 export const normalizeToolName = (name: string) => {
   const bare = name.slice(name.lastIndexOf(".") + 1);
-  return isT3Name(bare)
-    ? bare.slice(T3_PREFIX.length)
-    : (CODEX_NAMES[bare] ?? bare.slice(bare.lastIndexOf("_") + 1));
+  if (isT3Name(bare)) return bare.slice(T3_PREFIX.length);
+  for (const prefix of [CUA_DRIVER_PREFIX, CUA_DRIVER_CODEX_PREFIX])
+    if (bare.startsWith(prefix)) return bare.slice(prefix.length);
+  return CODEX_NAMES[bare] ?? bare.slice(bare.lastIndexOf("_") + 1);
 };
 export const normalizeToolInput = (name: string, input: unknown) => {
   const decode = t3InputDecoders.get(normalizeToolName(name));
@@ -543,7 +551,6 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   DeviceToolkit,
   HtmlToolkit,
   MessageToolkit,
-  ComputerToolkit,
   BrowserUseToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
@@ -757,9 +764,12 @@ export const buildBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: Contracts.AgentFeedbackMode;
     readonly arm?: Arm;
+    /** Cua Driver's tools, which T3 adds as their own MCP server while Computer Use is on. */
+    readonly computerUseTools?: ReadonlyArray<ApiTool>;
   },
 ) => {
   const t3 = visibleT3Tools(options);
+  const mcp = options.computerUseTools ?? [];
   const firstAssistant = template.messages.findIndex((message) => message.role === "assistant");
   const head = template.messages.slice(0, firstAssistant === -1 ? undefined : firstAssistant);
   const systemTexts = [
@@ -776,6 +786,7 @@ export const buildBase = (
   const names = [
     ...nativeDeferred,
     ...t3.filter((tool) => !alwaysLoaded.has(tool.name)).map((tool) => tool.name),
+    ...mcp.map((tool) => tool.name),
   ]
     .toSorted()
     .join("\n");
@@ -831,7 +842,8 @@ export const buildBase = (
     ],
     /** Tools ToolSearch loads: T3 tools from source, and native tools the template only names. */
     t3,
-    deferred: [...t3, ...nativeDeferred.map((name) => ({ name, ...nativeSchema(name) }))],
+    mcp,
+    deferred: [...t3, ...mcp, ...nativeDeferred.map((name) => ({ name, ...nativeSchema(name) }))],
   };
 };
 
@@ -857,9 +869,11 @@ const buildCodexBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: Contracts.AgentFeedbackMode;
     readonly arm?: Arm;
+    readonly computerUseTools?: ReadonlyArray<ApiTool>;
   },
 ): Base => {
   const t3 = visibleT3Tools(options);
+  const mcp = options.computerUseTools ?? [];
   const contentText = (item: Block) =>
     Array.isArray(item.content)
       ? item.content.map((block: Block) => valueText(block.text)).join("\n")
@@ -926,7 +940,8 @@ const buildCodexBase = (
     },
     nativeTools,
     t3,
-    deferred: [...t3],
+    mcp,
+    deferred: [...t3, ...mcp],
     codex: { ...template, input, reasoning: { ...template.reasoning, effort } },
   };
 };
@@ -956,7 +971,7 @@ const codexCall = (name: string, input: unknown) => {
           : `python3 -c ${JSON.stringify(`from pathlib import Path; p=Path(${JSON.stringify(file)}); p.write_text(p.read_text().replace(${JSON.stringify(args.old_string)}, ${JSON.stringify(args.new_string)}))`)}`;
     return `text(await tools.exec_command(${JSON.stringify({ cmd: command })}));`;
   }
-  return `text(await tools.${name.replace("mcp__t3-code__", "mcp__t3_code__")}(${JSON.stringify(input)}));`;
+  return `text(await tools.${codexToolName(name)}(${JSON.stringify(input)}));`;
 };
 const codexMessages = (messages: ReadonlyArray<ApiMessage>): Array<Block> =>
   messages.flatMap((message) =>
@@ -2981,8 +2996,8 @@ export const executeCodex = async (
 };
 
 const codexCatalog = (base: Base) => [
-  ...base.t3.map((tool) => ({
-    name: tool.name.replace("mcp__t3-code__", "mcp__t3_code__"),
+  ...[...base.t3, ...base.mcp].map((tool) => ({
+    name: codexToolName(tool.name),
     description: `${valueText(tool.description)}\nInput JSON schema: ${JSON.stringify(tool.input_schema)}`,
   })),
   ...[
@@ -3539,12 +3554,17 @@ const main = Effect.gen(function* () {
     templatePath.endsWith(".gz") ? NodeZlib.gunzipSync(templateBytes) : templateBytes,
   );
   const keepUserInstructions = flags["user-instructions"] === "keep";
+  // Read only when a case turns Computer Use on, since it starts a real Cua Driver.
+  const cuaDriverTools = selected.some((testCase) => testCase.setup.world?.computerUse === true)
+    ? yield* Effect.promise(readCuaDriverTools)
+    : [];
   const buildFor = (
     role: McpToolUseCase["setup"]["role"],
     deviceAccess: boolean,
     browserAccess: boolean,
     forge: boolean,
     agentFeedback: Contracts.AgentFeedbackMode = "off",
+    computerUse = false,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3559,6 +3579,7 @@ const main = Effect.gen(function* () {
               browserAccess,
               agentFeedback,
               arm: flags.arm,
+              computerUseTools: computerUse ? cuaDriverTools : [],
             }),
           ),
         )
@@ -3574,6 +3595,7 @@ const main = Effect.gen(function* () {
               browserAccess,
               agentFeedback,
               arm: flags.arm,
+              computerUseTools: computerUse ? cuaDriverTools : [],
             });
             return role === "native-subagent"
               ? Effect.promise(() =>
@@ -3584,14 +3606,15 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.world?.computerUse === true}`;
   const base = yield* buildFor("top", true, true, true);
-  const bases = new Map<string, Base>([["top:true:true:true:off", base]]);
+  const bases = new Map<string, Base>([["top:true:true:true:off:false", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback] = key.split(":") as [
+    const [role, device, browser, forge, feedback, computerUse] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
+      string,
       string,
       string,
       string,
@@ -3605,6 +3628,7 @@ const main = Effect.gen(function* () {
         browser === "true",
         forge === "true",
         feedback as Contracts.AgentFeedbackMode,
+        computerUse === "true",
       ),
     );
   }

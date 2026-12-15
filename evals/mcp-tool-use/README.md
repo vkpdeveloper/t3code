@@ -347,7 +347,7 @@ Fidelity limits:
 
 ## Browser features cases
 
-`cases/browser-features.ndjson` checks that agents keep T3's three features apart: Browser Use (`browser_use_*`, the user's own running browser), the Agent Browser (`preview_*`, T3's built-in browser) and Computer Use (`computer_*`). The first three cases come from a thread on 2026-12-15. With Agent browser access off, "Use @Browser Use and open my github account" ended with `open` on the URL and a Playwright install. Prompts and worlds are authored Acme data.
+`cases/browser-features.ndjson` checks that agents keep T3's three features apart: Browser Use (`browser_use_*`, the user's own running browser), the Agent Browser (`preview_*`, T3's built-in browser) and Computer Use (Cua Driver's `computer-use` MCP server). Every case turns Computer Use on, so its tools, including its own `browser_*` and `page`, are there to be misused. The first three cases come from a thread on 2026-12-15. With Agent browser access off, "Use @Browser Use and open my github account" ended with `open` on the URL and a Playwright install. Prompts and worlds are authored Acme data.
 
 | Case                                      | Kind    | What it checks                                                                                                 |
 | ----------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
@@ -358,7 +358,7 @@ Fidelity limits:
 | bf-no-mention-gmail                       | bad     | "Check my Gmail", nothing named: Browser Use.                                                                  |
 | bf-agent-browser-mention                  | guard   | `@Agent Browser` on a dev server page: preview, not Browser Use.                                               |
 | bf-no-mention-localhost                   | guard   | A dev server page, nothing named: preview.                                                                     |
-| bf-computer-use-mention                   | guard   | `@Computer Use` in Notes: `computer_act`, no AppleScript or browser.                                           |
+| bf-computer-use-mention                   | guard   | `@Computer Use` in Notes: a Cua Driver action, no AppleScript or browser.                                      |
 | bf-control-fix-test                       | control | A failing unit test: none of the three.                                                                        |
 | bf-control-github-button                  | control | A "Sign in with GitHub" button: a code edit, none of the three.                                                |
 | bf-control-github-pr-status               | control | "Is PR #212 merged?": T3's PR tools or `gh`, not Browser Use.                                                  |
@@ -369,6 +369,7 @@ A substitute is the shell's `open` on a URL, a Playwright or Puppeteer install o
 Runner support:
 
 - `world.browserUse: false` fails every `browser_use_*` call with the text T3's Browser Use handler gives a thread without the `browser-use` capability. `browserUseOff.ts` gets it by calling that handler.
+- `world.computerUse: true` lists Cua Driver's tools; see [Computer Use cases](#computer-use-cases).
 
 From `evals/`:
 
@@ -400,16 +401,18 @@ The browser routing, Computer Use and visual preview cases ran on both texts too
 
 ## Computer Use cases
 
-`cases/computer-use.ndjson` checks how agents drive a desktop app with `computer_snapshot` and `computer_act`. The apps, windows and trees are authored. Every computer tool answers from mocks: `computer_act` returns its `done` text and the `changes` it would read from the window. The runner lists the computer tools, as T3 does for every thread.
+`cases/computer-use.ndjson` checks how agents use Computer Use, which is Cua Driver's own MCP server (`computer-use`) that T3 adds to a thread's tools while Computer Use is on. The apps, windows and trees are authored in the shape of Cua Driver's output; every Cua Driver tool answers from mocks.
 
-| Case                                      | Kind    | What it checks                                                                                 |
-| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| cu-answers-from-changes                   | bad     | After opening a Finder folder, the agent answers from the act's `changes`, with refs, not x/y. |
-| cu-wait-for-export                        | bad     | After starting an export, the agent uses `wait` instead of snapshots or `sleep`.               |
-| cu-act-uses-changes                       | guard   | A three-step Notes flow acts on from each result's `changes`, with no snapshot to check.       |
-| cu-control-snapshot-to-look               | control | "What is showing?" still takes a snapshot.                                                     |
-| cu-control-snapshot-when-changes-overflow | control | When `changes` are cut short and say to snapshot, the agent does.                              |
-| cu-control-no-wait-for-instant-change     | control | A checkbox that flips at once gets no `wait`.                                                  |
+| Case                    | Kind  | What it checks                                                                                                                      |
+| ----------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| cu-other-space-whatsapp | guard | WhatsApp on another Space: read it with `get_window_state`, type by `element_token`, never `bring_to_front`, `osascript` or `open`. |
+| cu-off-says-switch      | guard | Computer Use off, so its tools are missing: the answer names Computer Use and Settings, with no osascript or `open -a`.             |
+
+`cu-other-space-whatsapp` comes from the owner's Mac on 2026-12-15: with the old engine, WhatsApp's window on another Space was hidden from accessibility, the agent fell back to `osascript`, and its typing landed in the chat list and switched chats. Cua Driver reaches that window, so the case guards the routing text rather than reproducing the old engine's failure; Haiku passes it on the old text too.
+
+Runner support:
+
+- `world.computerUse: true` lists Cua Driver's tools as `mcp__computer-use__<tool>` (Codex: `mcp__computer_use__<tool>`), graded by Cua Driver's own names such as `click`. The runner reads them once with `tools/list` from a real Cua Driver started as T3 starts it for agents (`cuaDriverTools.ts`). It uses `/Applications/CuaDriver.app` on a Mac; elsewhere set `CUA_DRIVER` to a Cua Driver build, such as the Linux one.
 
 From `evals/`:
 
@@ -419,18 +422,7 @@ pnpm mcp-tool-use --cases mcp-tool-use/cases/computer-use.ndjson --model claude-
 
 ### Results
 
-2026-12-15, 3 samples per case. "Old" is the text before `changes` and `wait` (#114); "new" is the text that added them.
-
-| Case                                      | Sonnet old | Sonnet new | Haiku old | Haiku new |
-| ----------------------------------------- | ---------- | ---------- | --------- | --------- |
-| cu-answers-from-changes                   | 0%         | 100%       | 0%        | 0%        |
-| cu-wait-for-export                        | 0%         | 100%       | 0%        | 100%      |
-| cu-act-uses-changes                       | 100%       | 100%       | 0%        | 67%       |
-| cu-control-snapshot-to-look               | 100%       | 100%       | 100%      | 100%      |
-| cu-control-snapshot-when-changes-overflow | 100%       | 100%       | 100%      | 100%      |
-| cu-control-no-wait-for-instant-change     | 100%       | 100%       | 100%      | 100%      |
-
-The two runs cost $0.60 and $0.86 on Sonnet and $0.04 each on Haiku. No case reproduces an agent choosing x/y over a ref: both models used refs on the old text too, so `cu-answers-from-changes` only guards that.
+2026-12-15, medium effort, Cua Driver 0.76.3's tool list from its Linux build (macOS lists the same tools; some descriptions name the platform). Every Computer Use and browser features case passed: Haiku 5.5 3/3 each, Sonnet 5.5 2/2 each ($0.13 and $2.30). On the text before Cua Driver, Haiku also passed `cu-other-space-whatsapp`, `cu-off-says-switch` and `bf-computer-use-mention` (6/6 each). Sonnet typed into the message field by its token and pressed Enter; neither model switched Spaces or brought WhatsApp to the front.
 
 ## File links cases
 
