@@ -15,13 +15,16 @@ import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListSection } from "../../components/ui/ListSection";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { usePullToRefresh } from "../../state/use-pull-to-refresh";
 import { fileRoutePathSegments } from "../files/filePath";
 import { alertBotFailure } from "./botFailureAlert";
+import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
@@ -40,12 +43,12 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const skills = useEnvironmentQuery(
-    serverEnvironment.botSkills({
-      environmentId: entry.environmentId,
-      input: { botId: entry.bot.id },
-    }),
-  );
+  const skillsAtom = serverEnvironment.botSkills({
+    environmentId: entry.environmentId,
+    input: { botId: entry.bot.id },
+  });
+  const skills = useEnvironmentQuery(skillsAtom);
+  const pull = usePullToRefresh(skillsAtom);
   const canDelete = useAtomValue(
     serverEnvironment.deleteBotSkill.permissionAtom(entry.environmentId),
   );
@@ -81,10 +84,11 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerClassName="gap-3 px-4 pt-3"
       contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      refreshControl={
+        <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
+      }
     >
-      {skills.error !== null ? (
-        <Text className="px-1 text-sm text-danger-foreground">{skills.error}</Text>
-      ) : null}
+      <BotLoadState query={skills} />
       {skills.data !== null && list.length === 0 ? (
         <EmptyState
           variant="plain"

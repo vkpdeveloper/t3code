@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import type { BotMemoryNote } from "@t3tools/contracts";
+import { BOT_MEMORY_NOTE_MAX_LENGTH, type BotMemoryNote } from "@t3tools/contracts";
 import * as Haptics from "../../lib/haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -13,17 +13,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RelativeTime } from "../../components/RelativeTime";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import * as Dialog from "../../components/ui/Dialog";
+import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import { ListSection } from "../../components/ui/ListSection";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { Sheet } from "../../components/ui/Sheet";
 import { Toast } from "../../components/ui/Toast";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { usePullToRefresh } from "../../state/use-pull-to-refresh";
 import { alertBotFailure } from "./botFailureAlert";
+import { BotTextField } from "./BotFormFields";
+import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
@@ -43,8 +48,12 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
   const m = useMessages();
   const { entry } = props;
   const insets = useSafeAreaInsets();
-  const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
-  const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
+  const memoryAtom = serverEnvironment.botMemory({
+    environmentId: entry.environmentId,
+    input: { botId: entry.bot.id },
+  });
+  const memory = useEnvironmentQuery(memoryAtom);
+  const pull = usePullToRefresh(memoryAtom);
   const canOperate = useAtomValue(
     serverEnvironment.addBotMemory.permissionAtom(entry.environmentId),
   );
@@ -54,43 +63,28 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
   const [removed, setRemoved] = useState<{ readonly text: string; readonly at: number } | null>(
     null,
   );
+  // The open note sheet, for a new note when `note` is null.
+  const [sheet, setSheet] = useState<{ readonly note: BotMemoryNote | null } | null>(null);
 
-  const add = (text: string) => {
-    const trimmed = text.trim();
-    if (trimmed === "") return;
-    void addNote({
+  const add = async (text: string) => {
+    const result = await addNote({
       environmentId: entry.environmentId,
-      input: { botId: entry.bot.id, text: trimmed },
-    }).then((result) => {
-      if (result._tag === "Success") memory.refresh();
-      else alertBotFailure(gt`Could not add the note`, result, m);
+      input: { botId: entry.bot.id, text },
     });
+    if (result._tag === "Success") memory.refresh();
+    else alertBotFailure(gt`Could not add the note`, result, m);
+    return result._tag === "Success";
   };
-  const promptAdd = () =>
-    Dialog.prompt({
-      title: gt`New note`,
-      placeholder: gt`Something it should remember`,
-      initialValue: "",
-      confirmText: gt`Add`,
-      onConfirm: add,
+  const save = async (note: BotMemoryNote | null, text: string) => {
+    if (note === null) return add(text);
+    const result = await updateNote({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, noteId: note.id, text },
     });
-  const edit = (note: BotMemoryNote) =>
-    Dialog.prompt({
-      title: gt`Edit note`,
-      initialValue: note.text,
-      confirmText: gt`Save`,
-      onConfirm: (text) => {
-        const trimmed = text.trim();
-        if (trimmed === "" || trimmed === note.text) return;
-        void updateNote({
-          environmentId: entry.environmentId,
-          input: { botId: entry.bot.id, noteId: note.id, text: trimmed },
-        }).then((result) => {
-          if (result._tag === "Success") memory.refresh();
-          else alertBotFailure(gt`Could not save the note`, result, m);
-        });
-      },
-    });
+    if (result._tag === "Success") memory.refresh();
+    else alertBotFailure(gt`Could not save the note`, result, m);
+    return result._tag === "Success";
+  };
   const remove = async (note: BotMemoryNote) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const result = await deleteNote({
@@ -114,10 +108,11 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-3 px-4 pt-3"
         contentContainerStyle={{ paddingBottom: insets.bottom + 112 }}
+        refreshControl={
+          <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
+        }
       >
-        {memory.error !== null ? (
-          <Text className="px-1 text-sm text-danger-foreground">{memory.error}</Text>
-        ) : null}
+        <BotLoadState query={memory} />
         {memory.data !== null && notes.length === 0 ? (
           <EmptyState
             variant="plain"
@@ -133,7 +128,7 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
                 note={note}
                 first={index === 0}
                 canOperate={canOperate}
-                onEdit={() => edit(note)}
+                onEdit={() => setSheet({ note })}
                 onDelete={() => void remove(note)}
               />
             ))}
@@ -148,7 +143,7 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
           tone="primary"
           className="absolute right-4"
           style={{ bottom: insets.bottom + 16 }}
-          onPress={promptAdd}
+          onPress={() => setSheet({ note: null })}
         />
       ) : null}
       {removed === null ? null : (
@@ -160,14 +155,78 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
               label: gt`Undo`,
               onPress: () => {
                 setRemoved(null);
-                add(removed.text);
+                void add(removed.text);
               },
             }}
             onDismiss={() => setRemoved(null)}
           />
         </View>
       )}
+      {sheet === null ? null : (
+        <MemoryNoteSheet
+          note={sheet.note}
+          onSave={(text) => save(sheet.note, text)}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </View>
+  );
+}
+
+/** Writes a new note or edits one, in a field tall enough to read a long note whole. */
+function MemoryNoteSheet(props: {
+  readonly note: BotMemoryNote | null;
+  readonly onSave: (text: string) => Promise<boolean>;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const [text, setText] = useState(props.note?.text ?? "");
+  const [saving, setSaving] = useState(false);
+  const trimmed = text.trim();
+  const submit = async () => {
+    if (trimmed === props.note?.text) {
+      props.onClose();
+      return;
+    }
+    setSaving(true);
+    const saved = await props.onSave(trimmed);
+    setSaving(false);
+    // A failed save keeps the sheet open so the text is not lost.
+    if (saved) props.onClose();
+  };
+  return (
+    <Sheet
+      title={props.note === null ? gt`New note` : gt`Edit note`}
+      onClose={props.onClose}
+      dismissDisabled={saving}
+    >
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-4 px-4 pt-2 pb-8"
+      >
+        <ListSection>
+          <BotTextField
+            label={gt({ context: "noun, something a bot remembers" })`Note`}
+            value={text}
+            onChange={setText}
+            maxLength={BOT_MEMORY_NOTE_MAX_LENGTH}
+            placeholder={gt`Something it should remember`}
+            multiline
+            autoFocus
+            disabled={saving}
+          />
+        </ListSection>
+        <Button
+          label={props.note === null ? gt`Add` : gt`Save`}
+          tone="primary"
+          fullWidth
+          loading={saving}
+          disabled={trimmed === ""}
+          onPress={() => void submit()}
+        />
+      </ScrollView>
+    </Sheet>
   );
 }
 

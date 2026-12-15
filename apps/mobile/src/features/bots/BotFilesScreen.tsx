@@ -18,16 +18,23 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { fileRoutePathSegments } from "../files/filePath";
 import { useFileChipShare } from "../threads/useFileChipShare";
+import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
 const GRID_GAP = 6;
 const GRID_COLUMNS = 3;
 
+const artifactsAtom = (entry: EnvironmentBot) =>
+  serverEnvironment.botArtifacts({
+    environmentId: entry.environmentId,
+    input: { botId: entry.bot.id },
+  });
+
 export function BotFilesScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
   return (
-    <BotPage params={props.route.params} title={() => gt`Files`}>
+    <BotPage params={props.route.params} title={() => gt`Files`} refreshQuery={artifactsAtom}>
       {(entry) => <BotFilesBody entry={entry} />}
     </BotPage>
   );
@@ -54,20 +61,14 @@ function useFileActions(entry: EnvironmentBot) {
 function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const { entry } = props;
-  const artifacts = useEnvironmentQuery(
-    serverEnvironment.botArtifacts({
-      environmentId: entry.environmentId,
-      input: { botId: entry.bot.id },
-    }),
-  );
+  const artifacts = useEnvironmentQuery(artifactsAtom(entry));
   const run = useFileActions(entry);
   // Sized from the grid's own width, so a split-view column or tablet pane fits three a row.
   const [gridWidth, setGridWidth] = useState(0);
   const tile = Math.floor((gridWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS);
-  if (artifacts.error !== null) {
-    return <Text className="px-1 text-sm text-danger-foreground">{artifacts.error}</Text>;
+  if (artifacts.error !== null || artifacts.data === null) {
+    return <BotLoadState query={artifacts} />;
   }
-  if (artifacts.data === null) return null;
   const folders = groupBotArtifacts(artifacts.data.entries);
   if (folders.length === 0) {
     return (
@@ -124,7 +125,7 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
         </View>
       ))}
       {artifacts.data.truncated ? (
-        <Text className="px-1 text-xs text-foreground-muted">{gt`More files are in the folder.`}</Text>
+        <Text className="px-1 text-xs text-foreground-muted">{gt`Some files are not shown.`}</Text>
       ) : null}
     </>
   );
@@ -161,6 +162,8 @@ function ImageTile(props: {
     path: props.file.absolutePath,
   };
   const asset = useAssetUrlState(props.entry.environmentId, resource, props.file.modifiedAt);
+  // The icon holds the tile until the image draws, and stays if it never does.
+  const [loaded, setLoaded] = useState(false);
   return (
     <Menu
       actions={menu}
@@ -173,9 +176,17 @@ function ImageTile(props: {
         accessibilityRole="imagebutton"
         accessibilityLabel={fileName(props.file)}
         onPress={() => props.onAction("open", props.file)}
-        className="overflow-hidden rounded-xl bg-grouped-card"
+        className="items-center justify-center overflow-hidden rounded-xl bg-grouped-card"
         style={{ width: props.size, height: props.size }}
       >
+        {loaded ? null : (
+          <SymbolView
+            name="photo"
+            size={24}
+            tintColorClassName="accent-foreground-muted"
+            type="monochrome"
+          />
+        )}
         {asset._tag === "Success" ? (
           <Image
             source={assetImageSource(
@@ -186,7 +197,8 @@ function ImageTile(props: {
             )}
             recyclingKey={props.file.path}
             contentFit="cover"
-            style={{ width: props.size, height: props.size }}
+            onLoad={() => setLoaded(true)}
+            style={{ position: "absolute", top: 0, left: 0, width: props.size, height: props.size }}
           />
         ) : null}
       </Pressable>
