@@ -347,7 +347,7 @@ Fidelity limits:
 
 ## Browser features cases
 
-`cases/browser-features.ndjson` checks that agents keep T3's three features apart: Browser Use (`browser_use_*`, the user's own running browser), the Agent Browser (`preview_*`, T3's built-in browser) and Computer Use (Cua Driver's `computer-use` MCP server). Every case turns Computer Use on, so its tools, including its own `browser_*` and `page`, are there to be misused. The first three cases come from a thread on 2026-12-15. With Agent browser access off, "Use @Browser Use and open my github account" ended with `open` on the URL and a Playwright install. Prompts and worlds are authored Acme data.
+`cases/browser-features.ndjson` checks that agents keep T3's three features apart: Browser Use (`browser_use_*`, the user's own running browser), the Agent Browser (`preview_*`, T3's built-in browser) and Computer Use (Cua Driver's `cua-driver` MCP server). Every case turns Computer Use on, so its tools, including its own `browser_*` and `page`, are there to be misused. The first three cases come from a thread on 2026-12-15. With Agent browser access off, "Use @Browser Use and open my github account" ended with `open` on the URL and a Playwright install. Prompts and worlds are authored Acme data.
 
 | Case                                      | Kind    | What it checks                                                                                                 |
 | ----------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
@@ -401,7 +401,7 @@ The browser routing, Computer Use and visual preview cases ran on both texts too
 
 ## Computer Use cases
 
-`cases/computer-use.ndjson` checks how agents use Computer Use, which is Cua Driver's own MCP server (`computer-use`) that T3 adds to a thread's tools while Computer Use is on. The apps, windows and trees are authored in the shape of Cua Driver's output; every Cua Driver tool answers from mocks.
+`cases/computer-use.ndjson` checks how agents use Computer Use, which is Cua Driver's own MCP server (`cua-driver`) that T3 adds to a thread's tools while Computer Use is on. The apps, windows and trees are authored in the shape of Cua Driver's output; every Cua Driver tool answers from mocks.
 
 | Case                    | Kind  | What it checks                                                                                                                      |
 | ----------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -412,7 +412,7 @@ The browser routing, Computer Use and visual preview cases ran on both texts too
 
 Runner support:
 
-- `world.computerUse: true` lists Cua Driver's tools as `mcp__computer-use__<tool>` (Codex: `mcp__computer_use__<tool>`), graded by Cua Driver's own names such as `click`. The runner reads them once with `tools/list` from a real Cua Driver started as T3 starts it for agents (`cuaDriverTools.ts`). It uses `/Applications/CuaDriver.app` on a Mac; elsewhere set `CUA_DRIVER` to a Cua Driver build, such as the Linux one.
+- `world.computerUse: true` lists Cua Driver's tools as `mcp__cua-driver__<tool>` (Codex: `mcp__cua_driver__<tool>`), graded by Cua Driver's own names such as `click`. The runner reads them once with `tools/list` from a real Cua Driver started as T3 starts it for agents (`cuaDriverTools.ts`). It uses `/Applications/CuaDriver.app` on a Mac; elsewhere set `CUA_DRIVER` to a Cua Driver build, such as the Linux one.
 
 From `evals/`:
 

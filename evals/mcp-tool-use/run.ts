@@ -511,7 +511,7 @@ const CODEX_NAMES: Readonly<Record<string, string>> = {
   write_stdin: "write_stdin",
   web__run: "WebFetch",
 };
-/** Codex names MCP tools with `_` for the server's `-`: `mcp__computer_use__click`. */
+/** Codex names MCP tools with `_` for the server's `-`: `mcp__cua_driver__click`. */
 const CUA_DRIVER_CODEX_PREFIX = CUA_DRIVER_PREFIX.replaceAll("-", "_");
 const codexToolName = (name: string) =>
   name.replace(T3_PREFIX, "mcp__t3_code__").replace(CUA_DRIVER_PREFIX, CUA_DRIVER_CODEX_PREFIX);

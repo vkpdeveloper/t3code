@@ -11,7 +11,7 @@ import { mcpServerVariableRecord } from "@t3tools/contracts";
 
 import { COMPUTER_USE_MCP_SERVER } from "../../apps/server/src/computer/ComputerUse.ts";
 
-/** How Claude Code names the server's tools: `mcp__computer-use__click`. */
+/** How Claude Code names the server's tools: `mcp__cua-driver__click`. */
 export const CUA_DRIVER_PREFIX = `mcp__${COMPUTER_USE_MCP_SERVER.name}__`;
 
 interface CuaDriverTool {

@@ -28,8 +28,10 @@ const CUA_DRIVER = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver";
 /** Cua Driver's telemetry is on by default; the env turns it off for each process T3 starts. */
 const TELEMETRY_OFF = { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0" };
 
+// Not `computer-use`: Claude Code reserves that name for its own computer use and reports a server
+// given it as disabled.
 export const COMPUTER_USE_MCP_SERVER: ResolvedMcpServer = {
-  name: "computer-use",
+  name: "cua-driver",
   transport: {
     type: "stdio",
     command: CUA_DRIVER,

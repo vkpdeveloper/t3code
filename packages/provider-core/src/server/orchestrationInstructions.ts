@@ -13,7 +13,7 @@ export const T3_CODE_BROWSER_FEATURE_ROUTING = `### Browser Use, Agent Browser a
 Three separate T3 Code features. \`@Browser Use\`, \`@Agent Browser\` and \`@Computer Use\` in a message name them.
 - Browser Use (\`browser_use_*\`): the user's own running browser, signed in as them.
 - Agent Browser (\`preview_*\`): T3 Code's built-in browser, shared with the user.
-- Computer Use (the \`computer-use\` MCP server's tools): apps on the user's Mac.
+- Computer Use (the \`cua-driver\` MCP server's tools): apps on the user's Mac.
 
 Use the one the user names or asks for, and only it: no other feature, shell \`open\`, \`osascript\`, Playwright, Puppeteer or curl in its place. If its tools are missing or say it is off, tell the user to turn on "Browser Use", "Agent browser access" or "Computer Use" in Settings > Browser, and stop. None named: Browser Use for a site the user is signed in to, such as their email or a dashboard, unless another tool of yours reaches it; Computer Use for an app outside the browser; the Agent Browser for other browser work, such as dev servers and previews. Never use browser or computer tools of your own.
 
