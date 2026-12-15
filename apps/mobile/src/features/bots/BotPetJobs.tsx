@@ -29,6 +29,7 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { botPetEnvironment } from "../../state/bots";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { alertBotFailure } from "./botFailureAlert";
 import { useBotEnvironments } from "./botPresence";
 import { petJobProgressMessage, petJobSummary } from "./petCopy";
 import { useBotPetList } from "./petSprites";
@@ -177,6 +178,11 @@ function PetJobRow(props: { readonly environmentId: EnvironmentId; readonly job:
         ? await drawMissing({ environmentId, input: { petId: job.petId } })
         : await learnMotion({ environmentId, input: { petId: job.petId, motion: job.label } });
     if (result._tag === "Success") dismissPetJob(job.id);
+    else alertBotFailure(gt`Could not start drawing again`, result, m);
+  };
+  const cancel = async () => {
+    const result = await cancelJob({ environmentId, input: { jobId: job.id } });
+    alertBotFailure(gt`Could not stop drawing`, result, m);
   };
   return (
     <View className="gap-2">
@@ -235,7 +241,7 @@ function PetJobRow(props: { readonly environmentId: EnvironmentId; readonly job:
           <Button
             label={gt({ context: "stop a pet drawing" })`Cancel`}
             size="compact"
-            onPress={() => void cancelJob({ environmentId, input: { jobId: job.id } })}
+            onPress={() => void cancel()}
           />
         ) : null}
         {canLearn && canRetryBotPetJob(job, list) ? (

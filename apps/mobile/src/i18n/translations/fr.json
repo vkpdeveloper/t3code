@@ -14812,5 +14812,7 @@
   "64ca46379425f626": "Note",
   "263d36da8e612d1e": "Balayez une routine vers la gauche pour la supprimer.",
   "ba6a94ab85466c0c": "Ouvre la discussion du bot.",
-  "917224e435fb85d0": "Certains fichiers ne sont pas affichés."
+  "917224e435fb85d0": "Certains fichiers ne sont pas affichés.",
+  "1bd580e25bfbd45d": "Impossible de relancer le dessin",
+  "e1bb4c2751d86e73": "Impossible d'arrêter le dessin"
 }
