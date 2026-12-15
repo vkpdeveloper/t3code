@@ -310,11 +310,12 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const routineCount = tasks.data?.tasks.filter(
     (task) => task.threadId === entry.bot.threadId,
   ).length;
+  const activityCount = activity.data?.entries.length;
   const rows: ReadonlyArray<{
     readonly page: BotPageName;
     readonly icon: AppSymbolName;
     readonly title: string;
-    readonly count: number | undefined;
+    readonly count: number | string | undefined;
   }> = [
     { page: "BotMemory", icon: "brain", title: gt`Memory`, count: memory.data?.notes.length },
     { page: "BotFiles", icon: "folder", title: gt`Files`, count: fileCount },
@@ -323,7 +324,11 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
       page: "BotActivity",
       icon: "clock",
       title: gt`Activity`,
-      count: activity.data?.entries.length,
+      // Only its newest runs are read, so a full read means there are more.
+      count:
+        activityCount !== undefined && activityCount >= BOT_ACTIVITY_LIMIT
+          ? `${BOT_ACTIVITY_LIMIT}+`
+          : activityCount,
     },
     {
       page: "BotSessions",
