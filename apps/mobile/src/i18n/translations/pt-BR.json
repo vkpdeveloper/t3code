@@ -14821,45 +14821,10 @@
   "066169eeffc138bf": "Uma nova versão foi baixada e será instalada automaticamente enquanto você estiver fora do app. Instalar agora?",
   "fe07417ad744e88c": "Acesso dos agentes",
   "ceb1427f019ed230": "Computer Use",
-  "cd6c90d018d80bce": "Perfil do Browser Use",
-  "d36a36649501698d": "Usado por último",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Seu navegador com login",
   "bcdb2cf249156c5b": "O navegador integrado do T3 Code",
   "0976652523623ab1": "Apps neste computador",
-  "87ff5e13c1bc72d7": [
-    "Nenhum perfil do Chrome, Edge, Brave, Chromium ou Vivaldi foi encontrado em ",
-    ["machine"],
-    ". Instale um, entre na sua conta lá e verifique de novo."
-  ],
-  "30bd405f72d6fb60": "Iniciando seu navegador para verificar se funciona…",
-  "833cf3004af93bfc": [
-    ["profile"],
-    " foi iniciado, mas nenhum login foi trazido. Entre em um site com esse perfil ou, no Linux, execute o T3 Code na sua sessão de desktop e verifique de novo."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "O Browser Use está pronto com ",
-          ["profile"],
-          ". Os logins de ",
-          ["count"],
-          " site foram trazidos."
-        ],
-        "other": [
-          "O Browser Use está pronto com ",
-          ["profile"],
-          ". Os logins de ",
-          ["count"],
-          " sites foram trazidos."
-        ]
-      }
-    ]
-  ],
-  "2fc1ea098114d189": "O Browser Use roda no navegador dos agentes.",
   "cb791792ff4a4596": "Verificar se funciona",
   "8ef4f163f8e19884": ["Não foi possível abrir os Ajustes do Sistema em ", ["machine"], "."],
   "025e055a542159e0": "O Computer Use está pronto.",
@@ -14886,7 +14851,31 @@
   "6c5444f4f9b5551c": "Permissões do Mac",
   "4edb9fc4345a7aaa": "Permitido",
   "cbdb3b82b3a894d0": "Permitir",
-  "2c5c4f98c552a1bf": "Quando você pede, os agentes trabalham em uma cópia do seu navegador com login.",
   "fdd85d435b416a2c": "Quando você pede, os agentes veem e usam os apps do seu Mac.",
-  "53e644011a3c3c4a": ["Permitir ", ["permission"]]
+  "53e644011a3c3c4a": ["Permitir ", ["permission"]],
+  "1eb63abf9cffe467": "seu navegador",
+  "b5961186f6cdd9b2": ["Não foi possível abrir. Copie o link e abra no ", ["browser"], "."],
+  "5753457f6651fdfa": ["Não foi possível conectar a ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Clique em Permitir no ", ["browser"], " e verifique de novo."],
+  "cf6c88f291c2ce17": [
+    "Nenhum Chrome, Edge, Brave, Vivaldi ou Chromium foi encontrado em ",
+    ["machine"],
+    ". Instale um e verifique de novo."
+  ],
+  "5cc80b5a58ff6b7a": ["Ativar abre a página no ", ["browser"], " em ", ["machine"], "."],
+  "30c906d79805452d": "Configuração do Browser Use",
+  "5dd7eaf8607a0a05": ["Abra o ", ["browser"]],
+  "83088443689a76d8": "Aberto",
+  "a835188b1daf3551": "Ative a depuração remota",
+  "2717f8e8ae8f9be9": ["Abra ", ["url"], " e ative a depuração remota."],
+  "a2f62cffc8c54f40": "Ativada",
+  "7a63f1fcf97315f7": "Ativar",
+  "fd98895d6f62f073": ["Clique em Permitir quando o ", ["browser"], " pedir"],
+  "c780f43acf79a0fb": ["O ", ["browser"], " está pedindo agora."],
+  "bd84af222b139a2d": "Foi cancelado. Verifique de novo e clique em Permitir.",
+  "49966310269a84bc": "Abre uma aba em segundo plano, lê e fecha.",
+  "60ede1a76e565916": "Funciona",
+  "d92dbaee59ac63cb": "Verificar",
+  "af03890314b4b052": "Automático",
+  "c46d06f07958b759": "Quando você pede, os agentes usam seu próprio navegador."
 }

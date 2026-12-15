@@ -34,6 +34,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,
   // Opens System Settings on the Mac that runs T3 Code.
   [WS_METHODS.computerUseOpenSettings]: AuthSettingsWriteScope,
+  // Opens a page in the browser on the machine that runs T3 Code.
+  [WS_METHODS.browserUseOpenDebugging]: AuthSettingsWriteScope,
+  [WS_METHODS.browserUseCheck]: AuthPreviewOperateScope,
   [WS_METHODS.machinesAdd]: AuthSettingsWriteScope,
   [WS_METHODS.machinesRemove]: AuthSettingsWriteScope,
   // Ends processes and removes worktrees, as Stop on a terminal does.

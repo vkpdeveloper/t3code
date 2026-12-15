@@ -425,7 +425,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                         "enableBrowserUse",
                         projectSelected
                           ? gt`Environment-wide setting. Select All projects to change it.`
-                          : gt`When you ask, agents work in a copy of your signed-in browser.`,
+                          : gt`When you ask, agents use your own browser.`,
                       )}
                       value={uniform("enableBrowserUse")}
                       disabled={disabledFor("enableBrowserUse")}
@@ -454,13 +454,10 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   <BrowserUseSetupSection
                     environmentId={setup.environmentId}
                     machine={setup.label}
-                    saved={setup.serverConfig.settings.browserUseProfile}
-                    disabled={disabledFor("browserUseProfile")}
-                    managed={managed("browserUseProfile")}
-                    browserAccess={setup.serverConfig.settings.enableAgentBrowserAccess}
-                    browserAccessDisabled={disabledFor("enableAgentBrowserAccess")}
-                    onChange={(profile) => write({ browserUseProfile: profile })}
-                    onEnableBrowserAccess={() => write({ enableAgentBrowserAccess: true })}
+                    saved={setup.serverConfig.settings.browserUseBrowser}
+                    disabled={disabledFor("browserUseBrowser")}
+                    managed={managed("browserUseBrowser")}
+                    onChange={(browser) => write({ browserUseBrowser: browser })}
                   />
                 ) : null}
                 {setup?.serverConfig.settings.enableAgentComputerUse &&

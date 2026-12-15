@@ -14606,45 +14606,10 @@
   "066169eeffc138bf": "A new version has been downloaded and installs automatically while you're away from the app. Install it now instead?",
   "fe07417ad744e88c": "Agent access",
   "ceb1427f019ed230": "Computer Use",
-  "cd6c90d018d80bce": "Browser Use profile",
-  "d36a36649501698d": "Last used",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Your signed-in browser",
   "bcdb2cf249156c5b": "T3 Code's built-in browser",
   "0976652523623ab1": "Apps on this computer",
-  "87ff5e13c1bc72d7": [
-    "No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on ",
-    ["machine"],
-    ". Install one and sign in there, then check again."
-  ],
-  "30bd405f72d6fb60": "Starting your browser to check it works…",
-  "833cf3004af93bfc": [
-    ["profile"],
-    " started, but none of its sign-ins came through. Sign in to a site in that profile, or on Linux run T3 Code in your desktop session, then check again."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use is ready with ",
-          ["profile"],
-          ". Sign-ins for ",
-          ["count"],
-          " site came through."
-        ],
-        "other": [
-          "Browser Use is ready with ",
-          ["profile"],
-          ". Sign-ins for ",
-          ["count"],
-          " sites came through."
-        ]
-      }
-    ]
-  ],
-  "2fc1ea098114d189": "Browser Use runs in the agent browser.",
   "cb791792ff4a4596": "Check it works",
   "8ef4f163f8e19884": ["Could not open System Settings on ", ["machine"], "."],
   "025e055a542159e0": "Computer Use is ready.",
@@ -14671,7 +14636,31 @@
   "6c5444f4f9b5551c": "Mac permissions",
   "4edb9fc4345a7aaa": "Allowed",
   "cbdb3b82b3a894d0": "Allow",
-  "2c5c4f98c552a1bf": "When you ask, agents work in a copy of your signed-in browser.",
   "fdd85d435b416a2c": "When you ask, agents see and use the apps on your Mac.",
-  "53e644011a3c3c4a": ["Allow ", ["permission"]]
+  "53e644011a3c3c4a": ["Allow ", ["permission"]],
+  "1eb63abf9cffe467": "your browser",
+  "b5961186f6cdd9b2": ["Could not open it. Copy the link and open it in ", ["browser"], "."],
+  "5753457f6651fdfa": ["Could not reach ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Click Allow in ", ["browser"], ", then check again."],
+  "cf6c88f291c2ce17": [
+    "No Chrome, Edge, Brave, Vivaldi or Chromium was found on ",
+    ["machine"],
+    ". Install one, then check again."
+  ],
+  "5cc80b5a58ff6b7a": ["Turn on opens the page in ", ["browser"], " on ", ["machine"], "."],
+  "30c906d79805452d": "Browser Use setup",
+  "5dd7eaf8607a0a05": ["Open ", ["browser"]],
+  "83088443689a76d8": "Open",
+  "a835188b1daf3551": "Turn on remote debugging",
+  "2717f8e8ae8f9be9": ["Open ", ["url"], ", then turn on Allow remote debugging."],
+  "a2f62cffc8c54f40": "On",
+  "7a63f1fcf97315f7": "Turn on",
+  "fd98895d6f62f073": ["Click Allow when ", ["browser"], " asks"],
+  "c780f43acf79a0fb": [["browser"], " is asking now."],
+  "bd84af222b139a2d": "It was cancelled. Check again and click Allow.",
+  "49966310269a84bc": "Opens a tab in the background, reads it and closes it.",
+  "60ede1a76e565916": "Works",
+  "d92dbaee59ac63cb": "Check",
+  "af03890314b4b052": "Automatic",
+  "c46d06f07958b759": "When you ask, agents use your own browser."
 }

@@ -14687,45 +14687,10 @@
   "066169eeffc138bf": "En ny version har laddats ned och installeras automatiskt medan du är borta från appen. Vill du installera den nu i stället?",
   "fe07417ad744e88c": "Agentåtkomst",
   "ceb1427f019ed230": "Computer Use",
-  "cd6c90d018d80bce": "Browser Use-profil",
-  "d36a36649501698d": "Senast använd",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Din inloggade webbläsare",
   "bcdb2cf249156c5b": "T3 Codes inbyggda webbläsare",
   "0976652523623ab1": "Appar på den här datorn",
-  "87ff5e13c1bc72d7": [
-    "Ingen profil från Chrome, Edge, Brave, Chromium eller Vivaldi hittades på ",
-    ["machine"],
-    ". Installera en, logga in där och kontrollera igen."
-  ],
-  "30bd405f72d6fb60": "Startar din webbläsare för att kontrollera att den fungerar…",
-  "833cf3004af93bfc": [
-    ["profile"],
-    " startade, men inga av dess inloggningar följde med. Logga in på en webbplats i den profilen, eller kör T3 Code i din skrivbordssession på Linux, och kontrollera sedan igen."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use är klart med ",
-          ["profile"],
-          ". Inloggningar för ",
-          ["count"],
-          " webbplats följde med."
-        ],
-        "other": [
-          "Browser Use är klart med ",
-          ["profile"],
-          ". Inloggningar för ",
-          ["count"],
-          " webbplatser följde med."
-        ]
-      }
-    ]
-  ],
-  "2fc1ea098114d189": "Browser Use körs i agenternas webbläsare.",
   "cb791792ff4a4596": "Kontrollera att det fungerar",
   "8ef4f163f8e19884": ["Det gick inte att öppna Systeminställningar på ", ["machine"], "."],
   "025e055a542159e0": "Computer Use är klart.",
@@ -14752,7 +14717,35 @@
   "6c5444f4f9b5551c": "Mac-behörigheter",
   "4edb9fc4345a7aaa": "Tillåtet",
   "cbdb3b82b3a894d0": "Tillåt",
-  "2c5c4f98c552a1bf": "När du ber om det arbetar agenter i en kopia av din inloggade webbläsare.",
   "fdd85d435b416a2c": "När du ber om det ser och använder agenter apparna på din Mac.",
-  "53e644011a3c3c4a": ["Tillåt ", ["permission"]]
+  "53e644011a3c3c4a": ["Tillåt ", ["permission"]],
+  "1eb63abf9cffe467": "din webbläsare",
+  "b5961186f6cdd9b2": [
+    "Det gick inte att öppna. Kopiera länken och öppna den i ",
+    ["browser"],
+    "."
+  ],
+  "5753457f6651fdfa": ["Det gick inte att nå ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Klicka på Tillåt i ", ["browser"], " och kontrollera sedan igen."],
+  "cf6c88f291c2ce17": [
+    "Ingen Chrome, Edge, Brave, Vivaldi eller Chromium hittades på ",
+    ["machine"],
+    ". Installera en och kontrollera sedan igen."
+  ],
+  "5cc80b5a58ff6b7a": ["Slå på öppnar sidan i ", ["browser"], " på ", ["machine"], "."],
+  "30c906d79805452d": "Konfigurera Browser Use",
+  "5dd7eaf8607a0a05": ["Öppna ", ["browser"]],
+  "83088443689a76d8": "Öppen",
+  "a835188b1daf3551": "Slå på fjärrfelsökning",
+  "2717f8e8ae8f9be9": ["Öppna ", ["url"], " och slå sedan på fjärrfelsökning."],
+  "a2f62cffc8c54f40": "På",
+  "7a63f1fcf97315f7": "Slå på",
+  "fd98895d6f62f073": ["Klicka på Tillåt när ", ["browser"], " frågar"],
+  "c780f43acf79a0fb": [["browser"], " frågar nu."],
+  "bd84af222b139a2d": "Det avbröts. Kontrollera igen och klicka på Tillåt.",
+  "49966310269a84bc": "Öppnar en flik i bakgrunden, läser den och stänger den.",
+  "60ede1a76e565916": "Fungerar",
+  "d92dbaee59ac63cb": "Kontrollera",
+  "af03890314b4b052": "Automatiskt",
+  "c46d06f07958b759": "När du ber om det använder agenter din egen webbläsare."
 }

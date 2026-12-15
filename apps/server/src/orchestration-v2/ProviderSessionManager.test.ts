@@ -1783,7 +1783,7 @@ it.effect(
 );
 
 it.effect(
-  "ProviderSessionManagerV2 withholds the preview capability when agent browser access is off",
+  "ProviderSessionManagerV2 withholds preview without agent browser access, and grants Browser Use on its own",
   () =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
@@ -1819,7 +1819,7 @@ it.effect(
         const resolved = yield* registry.resolve(token!);
         assert.deepEqual(
           resolved?.capabilities,
-          new Set(["orchestration", "worktree", "pull-requests", "issues"]),
+          new Set(["orchestration", "worktree", "pull-requests", "issues", "browser-use"]),
         );
 
         yield* manager.close(providerSessionId);
@@ -1833,6 +1833,7 @@ it.effect(
             mcpConfigs,
             serverSettingsLayer: ServerSettings.layerTest({
               enableAgentBrowserAccess: false,
+              enableBrowserUse: true,
             }).pipe(Layer.orDie),
           }),
         ),

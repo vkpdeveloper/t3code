@@ -14,12 +14,18 @@ Then type `@` in the composer and pick **Browser Use** or **Computer Use**, or j
 
 ## Browser Use
 
-Browser Use runs your installed Chrome, Edge, Brave, Chromium, Vivaldi, or Helium with your profile, so sites see you signed in. It works on macOS, Windows, and Linux. It never opens a window or touches the browser you are using: the agent works in a background copy of the profile, which T3 Code refreshes from your real profile each time Browser Use starts. Saved passwords, card details, history, extensions, and your open tabs are not copied.
+Browser Use lets agents work in the Chrome, Edge, Brave, Vivaldi, or Chromium you already have open, so sites see you signed in. It works on macOS, Windows, and Linux, with no extension and no copy of your profile. It does not need **Agent browser access**, which is only for the built-in T3 browser.
 
-- Setup picks the profile (by default, the one you used last) and starts the browser once to check how many sites' sign-ins came through.
-- Watch the agent in the thread's browser panel, which shows a **Browser Use** badge. Click **Take control** to step in.
-- Browser Use runs on the machine that runs T3 Code. On a remote server, it uses a browser installed there.
-- Linux: run T3 Code in your desktop session, so the browser can unlock your saved sign-ins from the system keyring. If setup says no sign-ins came through, this is the usual cause.
+The agent opens its own tabs in the background of your browser. Your tab stays in front and keeps focus, and the agent never reads or changes the tabs you opened. A link the agent clicks opens in the same tab. A page that opens a new tab by itself, such as some sign-in popups, comes to the front as it always does in your browser, until the agent closes it.
+
+Setup checks each step and updates as you go:
+
+1. **Open your browser** on the machine that runs T3 Code. On a remote server, Browser Use uses a browser open there.
+2. **Turn on remote debugging**: open `chrome://inspect/#remote-debugging` (`edge://`, `brave://` or `vivaldi://` in those browsers) and turn on **Allow remote debugging for this browser instance**. **Turn on** opens that page in your browser for you. The setting stays on until you turn it off.
+3. **Click Allow** when your browser asks to allow remote debugging. It asks each time an agent starts working in it after a break.
+4. **Check it works**: T3 Code opens a tab in the background, reads it, and closes it.
+
+While an agent works, your browser shows that it is being controlled by automated software. T3 Code lets go of the browser a couple of minutes after the agent's last step, and the notice goes away. If you have more than one of these browsers, setup lets you pick one; **Automatic** uses the first one with remote debugging on.
 
 ## Computer Use
 

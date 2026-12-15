@@ -91,17 +91,20 @@ export function createPreviewEnvironmentAtoms<R, E>(
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
-    browserUseProfiles: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:preview:browser-use-profiles",
-      tag: WS_METHODS.browserUseProfiles,
-      // A settings read; the host lists its installed browsers again on each open.
+    // Setup polls while open, so turning on remote debugging or allowing it shows by itself.
+    browserUseStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:browser-use-status",
+      tag: WS_METHODS.browserUseStatus,
       idleTtlMs: 0,
+      refreshIntervalMs: 2_000,
     }),
-    // Keyed by the profile setup shows, so a newly saved choice checks again by itself.
-    browserUseCheck: createEnvironmentRpcQueryAtomFamily(runtime, {
+    browserUseOpenDebugging: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:browser-use-open-debugging",
+      tag: WS_METHODS.browserUseOpenDebugging,
+    }),
+    browserUseCheck: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:browser-use-check",
       tag: WS_METHODS.browserUseCheck,
-      idleTtlMs: 0,
     }),
     computerUseStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:computer-use-status",

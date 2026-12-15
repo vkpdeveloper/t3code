@@ -48,7 +48,7 @@ import { ModelSelection } from "./modelSelection.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
-import { BrowserUseProfileSelection } from "./browserUse.ts";
+import { BrowserUseBrowserId } from "./browserUse.ts";
 import {
   BrowserRecordingFrameRate,
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
@@ -1507,10 +1507,13 @@ export const ServerSettings = Schema.Struct({
   ),
 
   enableAgentBrowserAccess: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** Lets agents open the `browser-use` profile: a copy of the user's own browser profile. */
+  /** Grants agents the `browser_use_*` tools, which work in the user's own running browser. */
   enableBrowserUse: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /** Null runs Browser Use in the installed browser profile used last. */
-  browserUseProfile: Schema.NullOr(BrowserUseProfileSelection).pipe(
+  /**
+   * Null uses the first installed browser with remote debugging on. Replaces `browserUseProfile`,
+   * which named a profile to copy; that key is ignored, since attaching needs no profile.
+   */
+  browserUseBrowser: Schema.NullOr(BrowserUseBrowserId).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   /** Lets agents see and operate this Mac's apps through `computer_*` tools. macOS only. */
@@ -2271,7 +2274,7 @@ export const ServerSettingsPatch = Schema.Struct({
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enableBrowserUse: Schema.optionalKey(Schema.Boolean),
-  browserUseProfile: Schema.optionalKey(Schema.NullOr(BrowserUseProfileSelection)),
+  browserUseBrowser: Schema.optionalKey(Schema.NullOr(BrowserUseBrowserId)),
   enableAgentComputerUse: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),
   cloudSpeechCredentials: Schema.optionalKey(
