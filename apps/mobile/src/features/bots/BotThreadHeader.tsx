@@ -7,6 +7,7 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
+import { cn } from "../../lib/cn";
 import type { EnvironmentBot } from "../../state/bots";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotShowWork } from "./botChat";
@@ -28,11 +29,15 @@ const SETTLED_STATES: ReadonlySet<string> = new Set(["idle", "happy", "sleeping"
 /**
  * What a bot's chat shows in its bar: the pet reacting live, the name and how it is doing. A run
  * that finishes while the chat is open ends on a happy hop, and the pet says hello in its mood
- * when the chat opens.
+ * when the chat opens. A connection status, such as syncing, takes the status line while it lasts.
  */
-export function useBotThreadHeader(entry: EnvironmentBot): {
+export function useBotThreadHeader(
+  entry: EnvironmentBot,
+  connection: { readonly statusLabel: string | null; readonly statusAccent: boolean },
+): {
   readonly title: string;
   readonly subtitle: string;
+  readonly subtitleAccent: boolean;
   readonly titleContent: ReactNode;
   readonly actions: ReadonlyArray<AppBarAction>;
 } {
@@ -50,7 +55,9 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
   // One job fits here; the bot's profile lists them all.
   const petJob = leadBotPetJob(useBotPetJobs(entry.environmentId, entry.bot.pet));
   // The job leads, so a long status cannot push it out of the one-line subtitle.
-  const status = petJob === undefined ? botStatus : `${m(petJobSummary(petJob))} · ${botStatus}`;
+  const ownStatus = petJob === undefined ? botStatus : `${m(petJobSummary(petJob))} · ${botStatus}`;
+  const status = connection.statusLabel ?? ownStatus;
+  const statusAccent = connection.statusLabel !== null && connection.statusAccent;
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const key = botEntryKey(entry);
   const justCreated = useAtomValue(justCreatedBotKeyAtom) === key;
@@ -82,6 +89,7 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
   return {
     title: entry.bot.name,
     subtitle: status,
+    subtitleAccent: statusAccent,
     titleContent: (
       <Pressable
         accessibilityRole="button"
@@ -103,7 +111,10 @@ export function useBotThreadHeader(entry: EnvironmentBot): {
           <Text className="font-t3-medium text-lg text-header-foreground" numberOfLines={1}>
             {entry.bot.name}
           </Text>
-          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+          <Text
+            className={cn("text-xs", statusAccent ? "text-primary-text" : "text-foreground-muted")}
+            numberOfLines={1}
+          >
             {status}
           </Text>
         </View>
