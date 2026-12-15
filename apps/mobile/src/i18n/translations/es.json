@@ -12137,10 +12137,8 @@
   "cc84de5aae856d4e": "Sin límite",
   "4c0d67106e19f867": "Recordar toda la conversación en sus propias ejecuciones",
   "70ff8c4c9016b1d4": "Vigilar todas las sesiones de esta máquina",
-  "904d05a0343bec4d": "Usa una hora como 08:00.",
   "fe153fb8ceadd2f9": "Resumen matutino",
   "9af30506fb3e6f7c": "Hora",
-  "ac7bead8f0e54b2c": "Hora del resumen matutino",
   "0e6095d334c385c9": "Eliminar también sus archivos y su memoria",
   "be8a7a499bfb7a29": ["¿Eliminar el skill \"", ["name"], "\"? Sus datos guardados se conservan."],
   "d9b0adcf16ec974b": "No se pudo eliminar el skill",
@@ -12178,7 +12176,6 @@
   "8e6707552b27b2b7": "Guardar",
   "04ec3abe9a3aecbc": "Aún no hay bots.",
   "498919a0542a5d2b": "Objetivo",
-  "8b5a0d3dcb414dc1": "Sigue hasta que cada fuente esté al 99 %",
   "bf44cecf30d9154c": "Nuevo",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " nuevos"],
   "03027d58fe8e299a": "Bots",
@@ -14764,6 +14761,19 @@
   "29fd16a9ca4ce7d3": "Alto",
   "01d1b525c2aa6c9a": "Muy alto",
   "c9b7ce1556924e85": "Límite de razonamiento",
+  "4896f6813eed9c6d": ["Hora del resumen matutino, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Queda ", ["count"]],
+        "other": ["Quedan ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Crear un bot",
+  "0881df7952315cc0": "Sigue hasta que pasen las pruebas",
   "a87c630366f35c42": "Actividad de agentes en curso",
   "6d6e9a4556b7aefc": "Todos terminados",
   "e105f5de178e36b7": "Responder",

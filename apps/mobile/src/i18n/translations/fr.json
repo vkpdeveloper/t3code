@@ -12191,10 +12191,8 @@
   "cc84de5aae856d4e": "Aucune limite",
   "4c0d67106e19f867": "Se souvenir de toute la conversation lors de ses propres exécutions",
   "70ff8c4c9016b1d4": "Surveiller toutes les sessions de cette machine",
-  "904d05a0343bec4d": "Indiquez une heure comme 08:00.",
   "fe153fb8ceadd2f9": "Point du matin",
   "9af30506fb3e6f7c": "Heure",
-  "ac7bead8f0e54b2c": "Heure du point du matin",
   "0e6095d334c385c9": "Supprimer aussi ses fichiers et sa mémoire",
   "be8a7a499bfb7a29": [
     "Supprimer le skill « ",
@@ -12236,7 +12234,6 @@
   "8e6707552b27b2b7": "Enregistrer",
   "04ec3abe9a3aecbc": "Aucun bot pour l'instant.",
   "498919a0542a5d2b": "Objectif",
-  "8b5a0d3dcb414dc1": "Continuer jusqu'à ce que chaque source soit à 99 %",
   "bf44cecf30d9154c": "Nouveau",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " nouveaux"],
   "03027d58fe8e299a": "Bots",
@@ -14812,6 +14809,19 @@
   "29fd16a9ca4ce7d3": "Élevé",
   "01d1b525c2aa6c9a": "Très élevé",
   "c9b7ce1556924e85": "Limite de raisonnement",
+  "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " restant"],
+        "other": [["count"], " restants"]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Créer un bot",
+  "0881df7952315cc0": "Continuer jusqu'à ce que les tests passent",
   "a87c630366f35c42": "Activité en cours des agents",
   "6d6e9a4556b7aefc": "Tous terminés",
   "e105f5de178e36b7": "Répondre",

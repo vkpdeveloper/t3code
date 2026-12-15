@@ -13210,10 +13210,8 @@
   "cc84de5aae856d4e": "Bez limitu",
   "4c0d67106e19f867": "Pamiętaj całą rozmowę przy własnych uruchomieniach",
   "70ff8c4c9016b1d4": "Obserwuj wszystkie sesje na tym komputerze",
-  "904d05a0343bec4d": "Wpisz godzinę, np. 08:00.",
   "fe153fb8ceadd2f9": "Poranne podsumowanie",
   "9af30506fb3e6f7c": "Godzina",
-  "ac7bead8f0e54b2c": "Godzina porannego podsumowania",
   "0e6095d334c385c9": "Usuń też jego pliki i pamięć",
   "be8a7a499bfb7a29": ["Usunąć umiejętność „", ["name"], "”? Zapisane dane zostaną zachowane."],
   "d9b0adcf16ec974b": "Nie udało się usunąć umiejętności",
@@ -13253,7 +13251,6 @@
   "8e6707552b27b2b7": "Zapisz",
   "04ec3abe9a3aecbc": "Nie ma jeszcze botów.",
   "498919a0542a5d2b": "Cel",
-  "8b5a0d3dcb414dc1": "Kontynuuj, aż każde źródło osiągnie 99%",
   "bf44cecf30d9154c": "Nowy",
   "67e9d2973dbf550e": ["Boty, nowe: ", ["count"]],
   "03027d58fe8e299a": "Boty",
@@ -15879,6 +15876,21 @@
   "29fd16a9ca4ce7d3": "Wysoki",
   "01d1b525c2aa6c9a": "Bardzo wysoki",
   "c9b7ce1556924e85": "Limit rozumowania",
+  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zostały ", ["count"]],
+        "many": ["Zostało ", ["count"]],
+        "one": ["Został ", ["count"]],
+        "other": ["Zostało ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Utwórz bota",
+  "0881df7952315cc0": "Kontynuuj, aż testy przejdą",
   "a87c630366f35c42": "Bieżąca aktywność agenta",
   "6d6e9a4556b7aefc": "Wszystkie zakończone",
   "e105f5de178e36b7": "Odpowiedz",

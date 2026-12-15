@@ -12033,10 +12033,8 @@
   "cc84de5aae856d4e": "Ingen gräns",
   "4c0d67106e19f867": "Kom ihåg hela samtalet vid egna körningar",
   "70ff8c4c9016b1d4": "Bevaka alla sessioner på den här datorn",
-  "904d05a0343bec4d": "Ange en tid som 08:00.",
   "fe153fb8ceadd2f9": "Morgonsammanfattning",
   "9af30506fb3e6f7c": "Tid",
-  "ac7bead8f0e54b2c": "Tid för morgonsammanfattningen",
   "0e6095d334c385c9": "Ta även bort dess filer och minne",
   "be8a7a499bfb7a29": ["Ta bort färdigheten \"", ["name"], "\"? Sparade data finns kvar."],
   "d9b0adcf16ec974b": "Det gick inte att ta bort färdigheten",
@@ -12074,7 +12072,6 @@
   "8e6707552b27b2b7": "Spara",
   "04ec3abe9a3aecbc": "Inga bottar än.",
   "498919a0542a5d2b": "Mål",
-  "8b5a0d3dcb414dc1": "Fortsätt tills varje källa är på 99 %",
   "bf44cecf30d9154c": "Ny",
   "67e9d2973dbf550e": ["Bottar, ", ["count"], " nya"],
   "03027d58fe8e299a": "Bottar",
@@ -14609,6 +14606,19 @@
   "29fd16a9ca4ce7d3": "Hög",
   "01d1b525c2aa6c9a": "Extra hög",
   "c9b7ce1556924e85": "Gräns för resonemang",
+  "4896f6813eed9c6d": ["Tid för morgonsammanfattningen, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kvar"],
+        "other": [["count"], " kvar"]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Skapa en bot",
+  "0881df7952315cc0": "Fortsätt tills testerna går igenom",
   "a87c630366f35c42": "Pågående agentaktivitet",
   "6d6e9a4556b7aefc": "Alla klara",
   "e105f5de178e36b7": "Svara",

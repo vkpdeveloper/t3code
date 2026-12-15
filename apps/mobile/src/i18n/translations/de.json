@@ -12178,10 +12178,8 @@
   "cc84de5aae856d4e": "Kein Limit",
   "4c0d67106e19f867": "Bei eigenen Läufen das ganze Gespräch behalten",
   "70ff8c4c9016b1d4": "Alle Sitzungen auf diesem Rechner beobachten",
-  "904d05a0343bec4d": "Gib eine Uhrzeit wie 08:00 ein.",
   "fe153fb8ceadd2f9": "Morgenbericht",
   "9af30506fb3e6f7c": "Uhrzeit",
-  "ac7bead8f0e54b2c": "Uhrzeit des Morgenberichts",
   "0e6095d334c385c9": "Auch seine Dateien und sein Gedächtnis löschen",
   "be8a7a499bfb7a29": ["Skill „", ["name"], "“ löschen? Die gespeicherten Daten bleiben erhalten."],
   "d9b0adcf16ec974b": "Der Skill konnte nicht gelöscht werden",
@@ -12219,7 +12217,6 @@
   "8e6707552b27b2b7": "Speichern",
   "04ec3abe9a3aecbc": "Noch keine Bots.",
   "498919a0542a5d2b": "Ziel",
-  "8b5a0d3dcb414dc1": "Weitermachen, bis jede Quelle bei 99 % ist",
   "bf44cecf30d9154c": "Neu",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " neu"],
   "03027d58fe8e299a": "Bots",
@@ -14805,6 +14802,19 @@
   "29fd16a9ca4ce7d3": "Hoch",
   "01d1b525c2aa6c9a": "Sehr hoch",
   "c9b7ce1556924e85": "Höchster Denkaufwand",
+  "4896f6813eed9c6d": ["Uhrzeit des Morgenberichts, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Noch ", ["count"]],
+        "other": ["Noch ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Bot erstellen",
+  "0881df7952315cc0": "Weitermachen, bis die Tests bestehen",
   "a87c630366f35c42": "Laufende Agentenaktivität",
   "6d6e9a4556b7aefc": "Alle fertig",
   "e105f5de178e36b7": "Antworten",
