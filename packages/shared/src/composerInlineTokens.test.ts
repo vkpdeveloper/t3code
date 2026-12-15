@@ -2,6 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   collectComposerInlineTokens as collectWithoutMath,
+  collectComposerToolMentions,
+  COMPOSER_TOOL_MENTION_SOURCE,
+  composerToolForMention,
   type CollectComposerInlineTokensOptions,
   composerFileLinksToPlainText,
   composerMathRanges,
@@ -44,14 +47,62 @@ describe("collectComposerInlineTokens", () => {
     ]);
   });
 
-  it("keeps @Browser Use and @Computer Use as text, not file mentions", () => {
+  it("reads @Browser Use, @Agent Browser and @Computer Use as tools, not file mentions", () => {
     expect(
       collectComposerInlineTokens(
-        "@Browser Use check mail, then @Computer Use and @Browser.md too",
+        "@Browser Use check mail, then @agent browser, @COMPUTER USE and @Browser.md too",
       ),
     ).toEqual([
-      { type: "mention", value: "Browser.md", source: "@Browser.md", start: 48, end: 59 },
+      { type: "tool", value: "browser-use", source: "@Browser Use", start: 0, end: 12 },
+      { type: "tool", value: "agent-browser", source: "@agent browser", start: 30, end: 44 },
+      { type: "tool", value: "computer-use", source: "@COMPUTER USE", start: 46, end: 59 },
+      { type: "mention", value: "Browser.md", source: "@Browser.md", start: 64, end: 75 },
     ]);
+  });
+
+  it("waits for a space before chipping a typed tool, and keeps it while backspace removes it", () => {
+    expect(collectComposerInlineTokens("Use @Computer Use")).toEqual([]);
+    // Still typing a longer word: neither a tool nor a file.
+    expect(collectComposerInlineTokens("Use @Computer User ")).toEqual([
+      { type: "mention", value: "Computer", source: "@Computer", start: 4, end: 13 },
+    ]);
+    const [tool] = collectComposerInlineTokens("Use @Computer Use ");
+    expect(tool).toEqual({
+      type: "tool",
+      value: "computer-use",
+      source: "@Computer Use",
+      start: 4,
+      end: 17,
+    });
+    expect(
+      collectComposerInlineTokens("Use @Computer Use", { preserveTrailingFrom: [tool!] }),
+    ).toEqual([tool]);
+    expect(restoreTrailingTokenSpace("Use @Agent Browser", collectComposerInlineTokens)).toBe(
+      "Use @Agent Browser ",
+    );
+  });
+
+  it("leaves tool names inside words, emails and quoted mentions alone", () => {
+    expect(
+      collectComposerToolMentions(
+        'me@Browser Use, `x`@Agent Browser, @"Browser Use", @Browser Use-case and @Computer Use.app',
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds a sent message's tool mentions, including one that ends it", () => {
+    expect(collectComposerToolMentions("Open it with @Agent Browser.\n@Browser Use")).toEqual([
+      { type: "tool", value: "agent-browser", source: "@Agent Browser", start: 13, end: 27 },
+      { type: "tool", value: "browser-use", source: "@Browser Use", start: 29, end: 41 },
+    ]);
+    expect(composerToolForMention("@computer use")).toBe("computer-use");
+    expect(composerToolForMention("@Browser.md")).toBeUndefined();
+  });
+
+  it("shares one tool pattern that native regex engines read without flags", () => {
+    const pattern = new RegExp(COMPOSER_TOOL_MENTION_SOURCE);
+    expect(pattern.test("\u200E@Computer Use")).toBe(true);
+    expect(pattern.flags).toBe("");
   });
 
   it("leaves digits-only dollar amounts and compact monetary expressions as text", () => {

@@ -2,7 +2,9 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { themeColorContrastRatio } from "@t3tools/shared/mobileTheme";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  mentionCandidates,
   mentionedSkills,
+  mentionedTools,
   mentionLinkPattern,
   mentionLinksJson,
   mentionLinkTarget,
@@ -115,5 +117,34 @@ describe("mention links", () => {
       details: "Codex\nmodel:codex/gpt-6",
     });
     expect(mentionLinkTarget("$HOME", skills, models)).toBeNull();
+  });
+
+  it("gives each spelling of a tool mention its pill and names the tool it asks for", () => {
+    const text = "Use @Agent Browser, then @agent browser and @Computer Use; me@Browser Use stays";
+    expect(mentionCandidates(text).tools).toBe(true);
+    const tools = mentionedTools(text);
+    expect(tools).toEqual([
+      { tool: "agent-browser", source: "@Agent Browser" },
+      { tool: "agent-browser", source: "@agent browser" },
+      { tool: "computer-use", source: "@Computer Use" },
+    ]);
+    const pattern = new RegExp(mentionLinkPattern([], [], tools)!, "gu");
+    expect(text.match(pattern)).toEqual(["@Agent Browser", "@agent browser", "@Computer Use"]);
+    const entries = JSON.parse(mentionLinksJson([], [], mentionLook, tools)) as Array<{
+      readonly url?: string;
+      readonly icon?: string;
+      readonly pill?: { readonly label: string };
+    }>;
+    expect(entries.slice(1).map(({ url, icon, pill }) => [url, icon, pill?.label])).toEqual([
+      ["@Agent Browser", "context-chip-icons/globe.png", "Agent Browser"],
+      ["@agent browser", "context-chip-icons/globe.png", "Agent Browser"],
+      ["@Computer Use", "context-chip-icons/monitor.png", "Computer Use"],
+    ]);
+    expect(mentionLinkTarget("@agent browser", [], [], tools)).toEqual({
+      kind: "tool",
+      tool: "agent-browser",
+      title: "Agent Browser",
+    });
+    expect(mentionCandidates("email me@Browser Use").tools).toBe(false);
   });
 });

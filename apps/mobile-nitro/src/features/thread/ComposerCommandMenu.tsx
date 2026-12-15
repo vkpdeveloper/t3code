@@ -583,6 +583,13 @@ const SKILL_SOURCE_SYMBOL: Record<ProviderSkillSourceKind, string> = {
   other: "cube",
 };
 
+// apps/mobile's: Agent Browser keeps the browser panel's globe, so Browser Use takes a browser's compass.
+const TOOL_SYMBOLS = {
+  "browser-use": "safari",
+  "agent-browser": "globe",
+  "computer-use": "desktopcomputer",
+} as const satisfies Record<ComposerToolItem["tool"], string>;
+
 function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) {
   const { item, theme } = props;
   if (item.type === "model") return <ProviderIcon driver={item.option.driver} size={16} />;
@@ -592,8 +599,7 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
   }
   if (item.type === "thread") return <Icon name="text.bubble" size={14} color={theme.iconSubtle} />;
   if (item.type === "tool") {
-    const name = item.tool === "browser-use" ? "globe" : "desktopcomputer";
-    return <Icon name={name} size={14} color={theme.iconSubtle} />;
+    return <Icon name={TOOL_SYMBOLS[item.tool]} size={14} color={theme.iconSubtle} />;
   }
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;

@@ -132,6 +132,13 @@ const SKILL_SOURCE_SYMBOL_BY_KIND: Record<ProviderSkillSourceKind, AppSymbolName
   other: "cube",
 };
 
+// Agent Browser keeps the browser panel's globe, so Browser Use takes a browser's compass.
+const TOOL_SYMBOLS = {
+  "browser-use": "safari",
+  "agent-browser": "globe",
+  "computer-use": "desktopcomputer",
+} as const satisfies Record<ComposerToolItem["tool"], AppSymbolName>;
+
 function itemIcon(item: ComposerCommandItem): AppSymbolName | null {
   switch (item.type) {
     case "pull-request":
@@ -150,7 +157,7 @@ function itemIcon(item: ComposerCommandItem): AppSymbolName | null {
     case "environment":
       return ENVIRONMENT_MACHINE_SYMBOLS[item.machine];
     case "tool":
-      return item.tool === "browser-use" ? "globe" : "desktopcomputer";
+      return TOOL_SYMBOLS[item.tool];
   }
 }
 

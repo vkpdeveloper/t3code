@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ENRICHED_INLINE_FILE_LINK_REGEX, threadChipTargets } from "./enrichedLinkPresentation";
+import {
+  ENRICHED_INLINE_FILE_LINK_REGEX,
+  enrichedTextLinkRegex,
+  threadChipTargets,
+} from "./enrichedLinkPresentation";
 
 describe("Enriched link presentation", () => {
   it("recognizes file-shaped code without turning commands or URLs into links", () => {
@@ -82,5 +86,14 @@ describe("Enriched link presentation", () => {
       },
     ]);
     expect(threadChipTargets(here, "No links here.")).toEqual([]);
+  });
+
+  it("links tool mentions only in text that names one, and reads any spelling", () => {
+    expect(enrichedTextLinkRegex(undefined, undefined, false)).toBeNull();
+    const pattern = new RegExp(enrichedTextLinkRegex(undefined, undefined, true)!.source, "gu");
+    expect("Try @Browser Use, me@Agent Browser, @computer use.".match(pattern)).toEqual([
+      "@Browser Use",
+      "@computer use",
+    ]);
   });
 });

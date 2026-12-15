@@ -2,6 +2,7 @@ import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSk
 import type { ServerProviderSkill } from "@t3tools/contracts";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import { COMPOSER_TOOL_NAMES } from "@t3tools/shared/composerInlineTokens";
 import { fileDisplayName } from "@t3tools/shared/path";
 import {
   CircleDashedIcon,
@@ -26,6 +27,7 @@ import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SkillChipIcon } from "./SkillInlineText";
+import { TOOL_MENTION_ICONS } from "./ToolMentionChip";
 
 type Theme = "light" | "dark";
 
@@ -94,6 +96,17 @@ export function CollapsedComposerPromptPreview(props: {
             label={fileDisplayName(segment.path)}
           />
         );
+      case "tool": {
+        const Icon = TOOL_MENTION_ICONS[segment.tool];
+        return (
+          <ContextChipShell
+            key={key}
+            kind="tool"
+            icon={<Icon aria-hidden="true" />}
+            label={COMPOSER_TOOL_NAMES[segment.tool]}
+          />
+        );
+      }
       case "context-reference": {
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
         return entry ? (

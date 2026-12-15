@@ -6,6 +6,7 @@ import {
   collectComposerInlineTokens,
   composerMathRanges,
   type ComposerInlineToken,
+  type ComposerTool,
 } from "@t3tools/shared/composerInlineTokens";
 import { markdownMathRanges } from "~/markdown/wordsHast";
 
@@ -22,6 +23,11 @@ export type ComposerPromptSegment =
   | {
       type: "skill";
       name: string;
+      source: string;
+    }
+  | {
+      type: "tool";
+      tool: ComposerTool;
       source: string;
     }
   | {
@@ -155,6 +161,8 @@ function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegmen
         path: match.value,
         source: match.source,
       });
+    } else if (match.type === "tool") {
+      segments.push({ type: "tool", tool: match.value, source: match.source });
     } else if (match.type === "model") {
       segments.push({
         type: "model",

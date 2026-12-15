@@ -19,6 +19,7 @@ import {
   mentionCandidates,
   mentionedModelSources,
   mentionedSkills,
+  mentionedTools,
   mentionLinksJson,
   type MentionLinkTarget,
   mentionLinkTarget,
@@ -101,11 +102,11 @@ const modelMentionsAtom = Atom.family((key: string) => {
 
 export function hasMentionCandidates(text: string): boolean {
   const candidates = mentionCandidates(text);
-  return candidates.skills || candidates.models;
+  return candidates.skills || candidates.models || candidates.tools;
 }
 
 /**
- * A message's `$skill` and model mentions as apps/mobile's chips: the `linksJson` entries that
+ * A message's `$skill`, model and tool mentions as apps/mobile's chips: the `linksJson` entries that
  * make the renderer link and draw them, and what a mention's URL names for its tap and menu. It
  * subscribes to the thread's skills and the environment's models, so call it only from a
  * component mounted for text that `hasMentionCandidates`.
@@ -135,13 +136,19 @@ export function useMentionLinks(
   const { regular, medium } = typography.nativeUiFonts;
   return useMemo(() => {
     const skills = mentionedSkills(text, threadSkills);
+    const tools = mentionedTools(text);
     const body = messageTextColor(theme, variant);
     return {
-      linksJson: mentionLinksJson(skills, models, {
-        color: (accent) => (accent === undefined ? body : messageChipColor(theme, accent, body)),
-        fontFamily: medium === regular ? "" : medium,
-      }),
-      target: (url: string) => mentionLinkTarget(url, skills, models),
+      linksJson: mentionLinksJson(
+        skills,
+        models,
+        {
+          color: (accent) => (accent === undefined ? body : messageChipColor(theme, accent, body)),
+          fontFamily: medium === regular ? "" : medium,
+        },
+        tools,
+      ),
+      target: (url: string) => mentionLinkTarget(url, skills, models, tools),
     };
   }, [text, threadSkills, models, theme, variant, regular, medium]);
 }

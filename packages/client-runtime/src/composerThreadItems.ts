@@ -5,6 +5,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
+import { COMPOSER_TOOL_NAMES, type ComposerTool } from "@t3tools/shared/composerInlineTokens";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 import { fileBasename } from "@t3tools/shared/path";
 
@@ -176,44 +177,34 @@ export function matchComposerEnvironmentItems(
     }));
 }
 
-export type ComposerTool = "browser-use" | "computer-use";
-
 export interface ComposerToolItem {
   readonly id: string;
   readonly type: "tool";
   readonly tool: ComposerTool;
   readonly label: string;
   readonly description: string;
-  /** Inserted as plain text; agent instructions route `@Browser Use` and `@Computer Use`. */
+  /** Inserted as plain text; agent instructions route the mention by its English name. */
   readonly text: string;
 }
 
-// The mention is what agents are told to look for, so it stays in English in every language.
-const COMPOSER_TOOLS = [
-  {
-    tool: "browser-use",
-    mention: "@Browser Use",
-    label: msg("Browser Use"),
-    description: msg("Your signed-in browser"),
-  },
-  {
-    tool: "computer-use",
-    mention: "@Computer Use",
-    label: msg("Computer Use"),
-    description: msg("Apps on this computer"),
-  },
-] as const;
+/** What each T3 feature a prompt can mention does, for its menu item and chip. */
+export const COMPOSER_TOOL_DESCRIPTIONS = {
+  "browser-use": msg("Your signed-in browser"),
+  "agent-browser": msg("T3 Code's built-in browser"),
+  "computer-use": msg("Apps on this computer"),
+} as const satisfies Record<ComposerTool, unknown>;
 
 export function matchComposerToolItems(query: string, resolve: M = mFallback): ComposerToolItem[] {
   const wanted = query.trim().toLowerCase().replaceAll(/\s+/g, "");
-  return COMPOSER_TOOLS.filter((tool) =>
-    tool.mention.slice(1).toLowerCase().replaceAll(" ", "").includes(wanted),
-  ).map((tool) => ({
-    id: `tool:${tool.tool}`,
-    type: "tool",
-    tool: tool.tool,
-    label: resolve(tool.label),
-    description: resolve(tool.description),
-    text: `${tool.mention} `,
-  }));
+  return (Object.keys(COMPOSER_TOOL_NAMES) as ComposerTool[])
+    .filter((tool) => COMPOSER_TOOL_NAMES[tool].toLowerCase().replaceAll(" ", "").includes(wanted))
+    .map((tool) => ({
+      id: `tool:${tool}`,
+      type: "tool",
+      tool,
+      // Product names stay in English, as the mention agents look for does.
+      label: COMPOSER_TOOL_NAMES[tool],
+      description: resolve(COMPOSER_TOOL_DESCRIPTIONS[tool]),
+      text: `@${COMPOSER_TOOL_NAMES[tool]} `,
+    }));
 }

@@ -20,8 +20,6 @@ import {
 import {
   BlocksIcon,
   FolderIcon,
-  GlobeIcon,
-  MonitorIcon,
   MessagesSquareIcon,
   PackageIcon,
   SettingsIcon,
@@ -42,6 +40,7 @@ import { BotGuestAvatar } from "../bots/BotGuestAvatar";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
+import { TOOL_MENTION_ICONS } from "./ToolMentionChip";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
@@ -315,6 +314,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
   const pullRequestPresentation =
     props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
+  const ToolIcon = props.item.type === "tool" ? TOOL_MENTION_ICONS[props.item.tool] : null;
   const descriptionRef = useRef<HTMLSpanElement>(null);
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the rendered description so only cut-off text gets a tooltip
@@ -363,12 +363,8 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
-      {props.item.type === "tool" ? (
-        props.item.tool === "browser-use" ? (
-          <GlobeIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
-        ) : (
-          <MonitorIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
-        )
+      {ToolIcon ? (
+        <ToolIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
       {props.item.type === "bot" ? (
         <BotGuestAvatar

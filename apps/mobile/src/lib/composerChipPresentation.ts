@@ -1,4 +1,5 @@
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import type { ComposerTool } from "@t3tools/shared/composerInlineTokens";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-react-native";
@@ -90,6 +91,17 @@ export function contextChipAccent(
     readableChipAccents.set(key, readable);
   }
   return readable;
+}
+
+const TOOL_CHIP_ICONS = {
+  "browser-use": "app-window",
+  "agent-browser": "globe",
+  "computer-use": "monitor",
+} as const satisfies Record<ComposerTool, ContextChipIcon>;
+
+/** `@Browser Use`, `@Agent Browser` or `@Computer Use`: thread colors, as on web. */
+export function toolChipPresentation(tool: ComposerTool) {
+  return { accent: CONTEXT_CHIP_PRESENTATIONS.thread.accent, icon: TOOL_CHIP_ICONS[tool] };
 }
 
 export const UNAVAILABLE_CONTEXT_CHIP_PRESENTATION: ContextChipPresentation = {
