@@ -97,6 +97,8 @@ function createBotChatRowsProjector() {
     const sameOptions =
       previous !== null &&
       previous.input.isWorking === input.isWorking &&
+      previous.input.latestRun?.runId === input.latestRun?.runId &&
+      previous.input.latestRun?.status === input.latestRun?.status &&
       previous.input.environmentId === input.environmentId &&
       previous.input.okCards === input.okCards &&
       previous.input.sessions === input.sessions &&
@@ -142,6 +144,7 @@ export function useIncrementalTimelineRows(
     return projectBotChat({
       timelineEntries: input.timelineEntries,
       isWorking: input.isWorking,
+      latestRun: input.latestRun ?? null,
       activity: botChat.activity,
       okCards: botChat.okCards,
       sessions: botChat.sessions,
