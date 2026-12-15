@@ -12047,7 +12047,10 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " användning"], "other": [["count"], " användningar"] }
+      {
+        "one": [["count"], " användning"],
+        "other": [["count"], " användningar"]
+      }
     ]
   ],
   "b7d8c63c01a657f3": ["Bevakas av ", ["name"]],
@@ -14606,5 +14609,34 @@
   "29fd16a9ca4ce7d3": "Hög",
   "01d1b525c2aa6c9a": "Extra hög",
   "c9b7ce1556924e85": "Gräns för resonemang",
+  "a87c630366f35c42": "Pågående agentaktivitet",
+  "6d6e9a4556b7aefc": "Alla klara",
+  "e105f5de178e36b7": "Svara",
+  "2fdd5ce45936fe75": "En fråga till dig",
+  "2959015f4cfacced": "Väntar på en uppdatering",
+  "5b926e910e820366": ["Klart, ", ["count"], " misslyckades"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd"],
+        "other": [["count"], " trådar"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktiv"],
+        "other": [["count"], " aktiva"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Expandera navigeringsfältet",
+  "53881ecc3c47c4d4": "Fäll ihop navigeringsfältet",
+  "cff1bcc53a82f07d": "Stäng navigeringsfältet",
   "066169eeffc138bf": "En ny version har laddats ned och installeras automatiskt medan du är borta från appen. Vill du installera den nu i stället?"
 }

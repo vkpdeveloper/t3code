@@ -78,6 +78,15 @@ class T3WorkspaceNavigationModule : Module() {
       Prop("newThreadTitle") { view: T3WorkspaceNavigationView, value: String ->
         view.newThreadTitle = value
       }
+      Prop("expandRailLabel") { view: T3WorkspaceNavigationView, value: String ->
+        view.expandRailLabel = value
+      }
+      Prop("collapseRailLabel") { view: T3WorkspaceNavigationView, value: String ->
+        view.collapseRailLabel = value
+      }
+      Prop("closeRailLabel") { view: T3WorkspaceNavigationView, value: String ->
+        view.closeRailLabel = value
+      }
       Prop("selectedTab") { view: T3WorkspaceNavigationView, value: String ->
         view.selectedTab = value
       }
@@ -139,6 +148,9 @@ class T3WorkspaceNavigationView(
   var tabTitles by mutableStateOf(emptyMap<String, String>())
   var expandedTabTitles by mutableStateOf(emptyMap<String, String>())
   var newThreadTitle by mutableStateOf("New thread")
+  var expandRailLabel by mutableStateOf("Expand navigation rail")
+  var collapseRailLabel by mutableStateOf("Collapse navigation rail")
+  var closeRailLabel by mutableStateOf("Close navigation rail")
   var selectedTab by mutableStateOf("threads")
   var rail by mutableStateOf(false)
   var floating by mutableStateOf(false)
@@ -299,7 +311,7 @@ class T3WorkspaceNavigationView(
       val railShape = RoundedCornerShape(topEnd = 16.dp * fraction, bottomEnd = 16.dp * fraction)
       if (fraction > 0f) {
         Scrim(
-          contentDescription = "Close navigation rail",
+          contentDescription = closeRailLabel,
           onClick = { expanded = false },
           alpha = { fraction },
         )
@@ -321,8 +333,7 @@ class T3WorkspaceNavigationView(
           IconButton(
             onClick = { expanded = !expanded },
             modifier = Modifier.semantics {
-              contentDescription =
-                if (expanded) "Collapse navigation rail" else "Expand navigation rail"
+              contentDescription = if (expanded) collapseRailLabel else expandRailLabel
             },
           ) {
             Icon(

@@ -38,6 +38,8 @@ export interface NativeTerminalSurfaceProps extends ViewProps {
   readonly foregroundColor?: string;
   readonly mutedForegroundColor?: string;
   readonly terminalKey: string;
+  /** Android only: what TalkBack calls the terminal. */
+  readonly terminalLabel?: string;
   readonly initialBuffer: string;
   readonly fontSize: number;
   /** React Native family name; a system mono name selects the platform monospace font. */

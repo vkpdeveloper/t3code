@@ -12189,7 +12189,14 @@
   "cd6d495319e6863b": "Bitte den Bot, einen zu bauen oder einen von skills.sh zu installieren.",
   "2ead2bacedeb8e36": "Wische einen Skill nach links, um ihn zu löschen.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " Nutzung"], "other": [["count"], " Nutzungen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Nutzung"],
+        "other": [["count"], " Nutzungen"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Beobachtet von ", ["name"]],
   "0374ce62c693d43a": ["Gestartet von ", ["name"]],
@@ -14798,5 +14805,34 @@
   "29fd16a9ca4ce7d3": "Hoch",
   "01d1b525c2aa6c9a": "Sehr hoch",
   "c9b7ce1556924e85": "Höchster Denkaufwand",
+  "a87c630366f35c42": "Laufende Agentenaktivität",
+  "6d6e9a4556b7aefc": "Alle fertig",
+  "e105f5de178e36b7": "Antworten",
+  "2fdd5ce45936fe75": "Frage an dich",
+  "2959015f4cfacced": "Wartet auf ein Update",
+  "5b926e910e820366": ["Fertig, ", ["count"], " fehlgeschlagen"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktiv"],
+        "other": [["count"], " aktiv"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Navigationsleiste erweitern",
+  "53881ecc3c47c4d4": "Navigationsleiste einklappen",
+  "cff1bcc53a82f07d": "Navigationsleiste schließen",
   "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?"
 }
