@@ -14,16 +14,23 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useMessageTimeFormatter } from "../threads/useMessageTimeFormatter";
 import { BOT_RUN_OUTCOME_LABELS, BOT_RUN_TRIGGER_LABELS } from "./botCopy";
+import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
 /** The profile counts the same page of runs, so both share one request. */
 export const BOT_ACTIVITY_LIMIT = 200;
 
+const activityAtom = (entry: EnvironmentBot) =>
+  serverEnvironment.botActivity({
+    environmentId: entry.environmentId,
+    input: { botId: entry.bot.id, limit: BOT_ACTIVITY_LIMIT },
+  });
+
 export function BotActivityScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
   return (
-    <BotPage params={props.route.params} title={() => gt`Activity`}>
+    <BotPage params={props.route.params} title={() => gt`Activity`} refreshQuery={activityAtom}>
       {(entry) => <BotActivityBody entry={entry} />}
     </BotPage>
   );
@@ -48,16 +55,10 @@ function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
   const locale = useFormattingLocale();
   const nowMs = useNowMinuteMs();
-  const activity = useEnvironmentQuery(
-    serverEnvironment.botActivity({
-      environmentId: props.entry.environmentId,
-      input: { botId: props.entry.bot.id, limit: BOT_ACTIVITY_LIMIT },
-    }),
-  );
-  if (activity.error !== null) {
-    return <Text className="px-1 text-sm text-danger-foreground">{activity.error}</Text>;
+  const activity = useEnvironmentQuery(activityAtom(props.entry));
+  if (activity.error !== null || activity.data === null) {
+    return <BotLoadState query={activity} />;
   }
-  if (activity.data === null) return null;
   if (activity.data.entries.length === 0) {
     return (
       <EmptyState

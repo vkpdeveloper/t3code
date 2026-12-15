@@ -17,13 +17,16 @@ import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import { ListSection } from "../../components/ui/ListSection";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { Toast } from "../../components/ui/Toast";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { usePullToRefresh } from "../../state/use-pull-to-refresh";
 import { alertBotFailure } from "./botFailureAlert";
+import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
@@ -43,8 +46,12 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
   const m = useMessages();
   const { entry } = props;
   const insets = useSafeAreaInsets();
-  const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
-  const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
+  const memoryAtom = serverEnvironment.botMemory({
+    environmentId: entry.environmentId,
+    input: { botId: entry.bot.id },
+  });
+  const memory = useEnvironmentQuery(memoryAtom);
+  const pull = usePullToRefresh(memoryAtom);
   const canOperate = useAtomValue(
     serverEnvironment.addBotMemory.permissionAtom(entry.environmentId),
   );
@@ -114,10 +121,11 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-3 px-4 pt-3"
         contentContainerStyle={{ paddingBottom: insets.bottom + 112 }}
+        refreshControl={
+          <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
+        }
       >
-        {memory.error !== null ? (
-          <Text className="px-1 text-sm text-danger-foreground">{memory.error}</Text>
-        ) : null}
+        <BotLoadState query={memory} />
         {memory.data !== null && notes.length === 0 ? (
           <EmptyState
             variant="plain"

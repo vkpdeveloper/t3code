@@ -1,4 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
+import type { AsyncResult, Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -7,8 +8,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import type { EnvironmentBot } from "../../state/bots";
+import { usePullToRefresh } from "../../state/use-pull-to-refresh";
 import { useRouteBot, type BotRouteParams } from "./botRoutes";
 
 /**
@@ -21,12 +24,17 @@ export function BotPage(props: {
   readonly actions?: (entry: EnvironmentBot) => ReadonlyArray<AppBarAction>;
   /** Draws its own scrolling list instead of the page's scroll view. */
   readonly scrolls?: boolean;
+  /** The query a pull on the page's scroll view reads again. */
+  readonly refreshQuery?: (
+    entry: EnvironmentBot,
+  ) => Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>;
   readonly children: (entry: EnvironmentBot) => ReactNode;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const entry = useRouteBot(props.params);
+  const pull = usePullToRefresh(entry === null ? null : (props.refreshQuery?.(entry) ?? null));
   return (
     <View className="flex-1 bg-screen">
       <AppBar
@@ -53,6 +61,14 @@ export function BotPage(props: {
           keyboardDismissMode="on-drag"
           contentContainerClassName="gap-5 px-4 pt-3"
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+          refreshControl={
+            props.refreshQuery === undefined ? undefined : (
+              <RefreshControl
+                refreshing={pull.refreshing}
+                onRefresh={() => void pull.onRefresh()}
+              />
+            )
+          }
         >
           {props.children(entry)}
         </ScreenScrollView>
