@@ -6,6 +6,8 @@ import { Pressable } from "react-native";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
+import { iosPressedClassName, useAndroidRipple } from "../../components/ui/useAndroidRipple";
+import { cn } from "../../lib/cn";
 import type { ComposerMediaSource } from "../../lib/composerImages";
 import { useComposerCamera } from "./ComposerCamera";
 
@@ -27,13 +29,18 @@ export function ComposerAttachmentButton(props: {
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
   const { camera, takePhoto } = useComposerCamera();
+  const ripple = useAndroidRipple(24);
   const label = props.children ? gt`Add image` : gt`Add attachment`;
   const button = props.children ?? (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
-      className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
+      className={cn(
+        "size-[44px] shrink-0 items-center justify-center rounded-full disabled:opacity-50 android:size-[48px]",
+        iosPressedClassName,
+      )}
+      android_ripple={ripple}
       disabled={props.disabled}
     >
       <SymbolView

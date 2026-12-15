@@ -19,6 +19,7 @@ import { cn } from "../lib/cn";
 import { AppText as Text } from "./ui/AppText";
 import { SymbolView } from "./ui/AppSymbol";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
+import { iosPressedClassName, useAndroidRipple } from "./ui/useAndroidRipple";
 
 const COMPOSER_TOOLBAR_GAP = 8;
 const COMPOSER_TOOLBAR_FADE_WIDTH = 18;
@@ -297,13 +298,18 @@ export function ComposerActionButton(props: {
   const { scale, smallIconSize } = useAndroidControlSizing();
   const circleSize = Math.round((props.size === "large" ? 44 : 30) * scale);
   const fadeIcon = props.disabled === true && props.variant !== "danger";
+  const ripple = useAndroidRipple(24);
   return (
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
-      className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
+      className={cn(
+        "size-[44px] shrink-0 items-center justify-center android:size-[48px]",
+        iosPressedClassName,
+      )}
       style={props.size === "large" ? { width: 62 } : undefined}
+      android_ripple={ripple}
       disabled={props.disabled}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
@@ -363,6 +369,7 @@ export function ComposerToolbarButton(props: {
 }) {
   const variant = props.variant ?? "default";
   const isCircle = !props.label && props.showChevron === false;
+  const ripple = useAndroidRipple();
   const iconTintClassName =
     variant === "primary"
       ? props.disabled
@@ -379,8 +386,10 @@ export function ComposerToolbarButton(props: {
       accessibilityState={props.active === undefined ? undefined : { selected: props.active }}
       disabled={props.disabled}
       onPress={props.onPress}
+      android_ripple={ripple}
       className={cn(
-        "h-[44px] max-w-[172px] flex-row items-center justify-center rounded-full border active:opacity-70 android:h-[48px]",
+        "h-[44px] max-w-[172px] flex-row items-center justify-center rounded-full border android:h-[48px] android:overflow-hidden",
+        iosPressedClassName,
         variant === "primary" && "shadow-lg shadow-adaptive-black-a10-a25 disabled:shadow-none",
         isCircle ? "w-[44px] android:w-[48px]" : "gap-2 px-3.5 android:min-w-[48px]",
         variant === "primary"
@@ -410,7 +419,7 @@ export function ComposerToolbarButton(props: {
             Platform.OS === "android" && props.minWidth !== undefined
               ? Math.max(48, props.minWidth)
               : props.minWidth,
-          opacity: props.disabled ? 0.55 : pressed ? 0.72 : 1,
+          opacity: props.disabled ? 0.55 : pressed && Platform.OS !== "android" ? 0.72 : 1,
         },
         props.style,
       ]}

@@ -24,6 +24,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
+import { iosPressedClassName, useAndroidRipple } from "../../components/ui/useAndroidRipple";
 import { cn } from "../../lib/cn";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
@@ -174,6 +175,7 @@ function VoiceActionButton(props: {
   const loading = props.loading === true;
   const touchIcon = useRef<AppSymbolName | null>(null);
   const iconSize = Math.round((props.size === "large" ? 24 : 20) * scale);
+  const ripple = useAndroidRipple(24);
 
   return (
     <Pressable
@@ -181,9 +183,10 @@ function VoiceActionButton(props: {
       accessibilityRole="button"
       accessibilityState={{ busy: props.loading, disabled: props.disabled && !loading }}
       className={cn(
-        "size-[44px] shrink-0 items-center justify-center",
-        !props.disabled && "active:opacity-70",
+        "size-[44px] shrink-0 items-center justify-center android:size-[48px]",
+        !props.disabled && iosPressedClassName,
       )}
+      android_ripple={ripple}
       accessibilityActions={
         props.onCancel ? [{ name: "cancel", label: gt`Cancel dictation` }] : undefined
       }

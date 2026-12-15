@@ -2,7 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useGT } from "gt-react-native";
 import { memo, useState } from "react";
-import { Pressable, type ColorValue } from "react-native";
+import { Pressable, type ColorValue, type PressableProps } from "react-native";
 
 import { useDeadlinePassed } from "../../lib/clock";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -22,6 +22,8 @@ export const CopyTextButton = memo(function CopyTextButton(props: {
   readonly borderColor?: ColorValue;
   readonly iconSize?: number;
   readonly buttonSize?: number;
+  readonly hitSlop?: PressableProps["hitSlop"];
+  readonly haptic?: "light-impact" | "selection";
 }) {
   const gt = useGT();
   const [copiedAtMs, setCopiedAtMs] = useState<number | null>(null);
@@ -35,13 +37,14 @@ export const CopyTextButton = memo(function CopyTextButton(props: {
       accessibilityRole="button"
       accessibilityLabel={copied ? gt`Copied` : props.accessibilityLabel}
       disabled={props.text.length === 0}
-      hitSlop={8}
+      hitSlop={props.hitSlop ?? 8}
       onLongPress={props.onLongPress}
       onPress={async () => {
         props.onBeforeCopy?.();
+        const copyOptions = props.haptic ? { feedback: props.haptic } : undefined;
         try {
           if (props.onCopy) await props.onCopy();
-          else if (!(await tryCopyTextWithHaptic(props.text))) {
+          else if (!(await tryCopyTextWithHaptic(props.text, copyOptions))) {
             Dialog.alert(gt`Could not copy`, gt`Try again.`);
             return;
           }

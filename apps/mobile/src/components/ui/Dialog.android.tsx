@@ -1,8 +1,7 @@
 import { NativeThemeHost } from "./NativeThemeHost.android";
 import {
   AlertDialog,
-  Button,
-  OutlinedButton,
+  TextButton,
   Icon,
   FlowRow,
   Column,
@@ -18,7 +17,6 @@ import { useScaledTextRole } from "../../features/settings/appearance/useScaledT
 import { msg, useGT } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 import { m } from "../../i18n/messages";
-import { themeColorWithContrast } from "../../lib/mobileTheme";
 import type { Alert, AlertButton } from "react-native";
 import type { ConfirmDialogRequest, TextInputDialogRequest } from "./Dialog.types";
 
@@ -118,6 +116,19 @@ export function Host() {
   };
 
   if (presented?.kind === "alert") {
+    const actions = presented.request.buttons ?? [{ text: gt`OK` }];
+    const runAction = (action: AlertButton) => {
+      dismiss(presented.id);
+      action.onPress?.();
+    };
+    // Back answers an alert the way its only button or its cancel button would, unless the
+    // caller chose `cancelable`; then Back dismisses as React Native's Alert does.
+    const backAction =
+      presented.request.options?.cancelable === undefined
+        ? actions.length === 1
+          ? actions[0]
+          : actions.find((action) => action.style === "cancel")
+        : undefined;
     return (
       <DialogPresentation
         key={presented.id}
@@ -126,13 +137,10 @@ export function Host() {
           message: presented.request.message ?? undefined,
           confirmText: "",
         }}
-        alertActions={presented.request.buttons ?? [{ text: gt`OK` }]}
-        dismissable={presented.request.options?.cancelable ?? false}
-        onAlertAction={(action) => {
-          dismiss(presented.id);
-          action.onPress?.();
-        }}
-        onCancel={handleCancel}
+        alertActions={actions}
+        dismissable={presented.request.options?.cancelable ?? backAction !== undefined}
+        onAlertAction={runAction}
+        onCancel={backAction ? () => runAction(backAction) : handleCancel}
         onConfirm={handleConfirm}
       />
     );
@@ -173,33 +181,20 @@ function DialogPresentation(props: DialogPresentationProps) {
     },
   ];
   const destructive = actions.some((action) => action.style === "destructive");
-  // Error text colors can be pastel in dark themes. Filled actions need a white-label contrast pair.
-  const destructiveFill = themeColorWithContrast(colors["--color-danger-foreground"], "#ffffff");
-  const renderAction = (action: AlertButton, index: number) => {
-    const isDestructive = action.style === "destructive";
-    const isPrimary = isDestructive || index === actions.length - 1;
-    const Component = isPrimary ? Button : OutlinedButton;
-    return (
-      <Component
-        key={index}
-        onClick={() => (props.alertActions ? props.onAlertAction?.(action) : action.onPress?.())}
-        colors={{
-          containerColor: isDestructive
-            ? destructiveFill
-            : isPrimary
-              ? colors["--color-prominent-action"]
-              : "#00000000",
-          contentColor: isDestructive
-            ? "#ffffff"
-            : isPrimary
-              ? colors["--color-prominent-action-foreground"]
-              : colors["--color-foreground"],
-        }}
-      >
-        <Text style={bodyTypography}>{action.text ?? ""}</Text>
-      </Component>
-    );
-  };
+  const renderAction = (action: AlertButton, index: number) => (
+    <TextButton
+      key={index}
+      onClick={() => (props.alertActions ? props.onAlertAction?.(action) : action.onPress?.())}
+      colors={{
+        contentColor:
+          action.style === "destructive"
+            ? colors["--color-danger-foreground"]
+            : colors["--color-primary-text"],
+      }}
+    >
+      <Text style={{ ...bodyTypography, fontWeight: "500" }}>{action.text ?? ""}</Text>
+    </TextButton>
+  );
   return (
     <NativeThemeHost ignoreSafeAreaKeyboardInsets style={{ height: 0, width: 0 }}>
       <AlertDialog
