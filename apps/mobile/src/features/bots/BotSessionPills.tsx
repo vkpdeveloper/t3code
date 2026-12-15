@@ -22,17 +22,18 @@ import { useDrillIntoBotThread } from "./botRoutes";
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
 
-// Pills rise in one after another, then their words fade in; both skip with Reduce Motion.
+// Pills rise in one after another, then their words fade in, all within 200ms; both skip with
+// Reduce Motion.
 const PILL_ENTERING = Array.from({ length: PILLS_SHOWN }, (_, index) =>
   new Keyframe({
     0: { opacity: 0, transform: [{ translateY: 6 }] },
     100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
   })
-    .delay(index * 40)
-    .duration(200)
+    .delay(index * 20)
+    .duration(160)
     .reduceMotion(ReduceMotion.System),
 );
-const WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
+const WORDS_ENTERING = FadeIn.delay(60).duration(140).reduceMotion(ReduceMotion.System);
 
 type SessionStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
 
@@ -140,7 +141,8 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
         <Text className="min-w-0 shrink text-sm text-foreground" numberOfLines={1}>
           {state.title}
         </Text>
-        <Animated.View key={detail} entering={WORDS_ENTERING}>
+        {/* Capped so a long status leaves the title room; a short one never truncates. */}
+        <Animated.View key={detail} entering={WORDS_ENTERING} className="max-w-[50%]">
           <Text className="text-sm text-foreground-secondary" numberOfLines={1}>
             {detail}
           </Text>
