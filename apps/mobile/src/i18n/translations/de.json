@@ -14802,5 +14802,13 @@
   "64be727cb9b7844e": "Die Stummschaltung des Bots konnte nicht aufgehoben werden",
   "118311ecf09f3985": "Der Bot konnte nicht stummgeschaltet werden",
   "bfbbf322af5b8557": "Der Bot konnte nicht fortgesetzt werden",
-  "1804ebbc01826f9e": "Der Bot konnte nicht pausiert werden"
+  "1804ebbc01826f9e": "Der Bot konnte nicht pausiert werden",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " wartet auf dein OK"], "other": [["count"], " warten auf dein OK"] }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Chat"
 }

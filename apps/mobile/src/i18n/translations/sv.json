@@ -14610,5 +14610,13 @@
   "64be727cb9b7844e": "Det gick inte att slå på ljudet för botten",
   "118311ecf09f3985": "Det gick inte att stänga av ljudet för botten",
   "bfbbf322af5b8557": "Det gick inte att återuppta botten",
-  "1804ebbc01826f9e": "Det gick inte att pausa botten"
+  "1804ebbc01826f9e": "Det gick inte att pausa botten",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " väntar på ditt OK"], "other": [["count"], " väntar på ditt OK"] }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Chatt"
 }

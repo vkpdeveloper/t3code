@@ -14740,5 +14740,13 @@
   "64be727cb9b7844e": "Não foi possível reativar o som do bot",
   "118311ecf09f3985": "Não foi possível silenciar o bot",
   "bfbbf322af5b8557": "Não foi possível retomar o bot",
-  "1804ebbc01826f9e": "Não foi possível pausar o bot"
+  "1804ebbc01826f9e": "Não foi possível pausar o bot",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " aguardando seu OK"], "other": [["count"], " aguardando seu OK"] }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Chat"
 }

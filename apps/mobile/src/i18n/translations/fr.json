@@ -14813,5 +14813,16 @@
   "64be727cb9b7844e": "Impossible de réactiver le son du bot",
   "118311ecf09f3985": "Impossible de mettre le bot en sourdine",
   "bfbbf322af5b8557": "Impossible de relancer le bot",
-  "1804ebbc01826f9e": "Impossible de mettre le bot en pause"
+  "1804ebbc01826f9e": "Impossible de mettre le bot en pause",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en attente de votre accord"],
+        "other": [["count"], " en attente de votre accord"]
+      }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Discussion"
 }

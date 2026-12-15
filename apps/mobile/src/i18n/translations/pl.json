@@ -15883,5 +15883,18 @@
   "64be727cb9b7844e": "Nie udało się wyłączyć wyciszenia bota",
   "118311ecf09f3985": "Nie udało się wyciszyć bota",
   "bfbbf322af5b8557": "Nie udało się wznowić bota",
-  "1804ebbc01826f9e": "Nie udało się wstrzymać bota"
+  "1804ebbc01826f9e": "Nie udało się wstrzymać bota",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " czeka na Twoją zgodę"],
+        "few": [["count"], " czekają na Twoją zgodę"],
+        "many": [["count"], " czeka na Twoją zgodę"],
+        "other": [["count"], " czeka na Twoją zgodę"]
+      }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Czat"
 }

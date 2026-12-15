@@ -1,30 +1,41 @@
-import type { StaticScreenProps } from "@react-navigation/native";
-import { botPetCareMotion } from "@t3tools/client-runtime/bots";
+import { useAtomValue } from "@effect/atom-react";
+import { type StaticScreenProps, useNavigation, useRoute } from "@react-navigation/native";
+import { botPetCareMotion, botSessionStatus } from "@t3tools/client-runtime/bots";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react-native";
+import { Atom } from "effect/reactivity";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import { Menu } from "../../components/ui/Menu";
 import { ListSection } from "../../components/ui/ListSection";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
-import type { EnvironmentBot } from "../../state/bots";
+import { environmentBotKey, environmentBots, type EnvironmentBot } from "../../state/bots";
 import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { environmentThreadShells } from "../../state/threads";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotPage } from "./BotPage";
 import { BotPetJobs } from "./BotPetJobs";
 import { botSecretEnvironment } from "../../state/botSecrets";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
+import { useBotOkCards } from "./botChat";
 import { BotMuteButton } from "./BotMuteButton";
 import { BotPauseButton } from "./BotPauseButton";
 import { useBotLiveActivity, useBotPresence, useBotStatusText } from "./botPresence";
-import { useOpenBotPage, type BotPage as BotPageName, type BotRouteParams } from "./botRoutes";
+import {
+  useOpenBotPage,
+  useOpenBotThread,
+  type BotPage as BotPageName,
+  type BotRouteParams,
+} from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen";
 import { useBotPet } from "./petSprites";
@@ -44,13 +55,116 @@ export function BotProfileScreen(props: StaticScreenProps<BotRouteParams>) {
 
 function BotProfileBody(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
+  const openChat = useOpenChatFromProfile(entry);
   return (
     <>
+      <BotNeedsYouSection entry={entry} openChat={openChat} />
       <BotProfileHero entry={entry} />
       <BotPetJobs environmentId={entry.environmentId} petId={entry.bot.pet} />
-      <BotQuickActions entry={entry} />
+      <BotQuickActions entry={entry} openChat={openChat} />
       <BotProfileRows entry={entry} />
     </>
+  );
+}
+
+/** Opens the bot's chat, or goes back to it when this profile was opened from there. */
+function useOpenChatFromProfile(entry: EnvironmentBot) {
+  const navigation = useNavigation();
+  const routeKey = useRoute().key;
+  const openThread = useOpenBotThread();
+  return () => {
+    const routes = navigation.getState()?.routes ?? [];
+    const below = routes[routes.findIndex((route) => route.key === routeKey) - 1];
+    const params =
+      below?.name === "Thread"
+        ? (below.params as ReactNavigation.RootParamList["Thread"])
+        : undefined;
+    if (params?.environmentId === entry.environmentId && params.threadId === entry.bot.threadId) {
+      navigation.goBack();
+      return;
+    }
+    openThread({ environmentId: entry.environmentId, threadId: entry.bot.threadId });
+  };
+}
+
+// The sessions it started that wait on the user, by their quiet shells; one atom per bot.
+const waitingSessionsAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const entry = get(environmentBots.botAtom(key));
+    if (entry === null) return [];
+    return (entry.bot.sessions ?? []).flatMap((session) => {
+      const ref = scopeThreadRef(session.environmentId ?? entry.environmentId, session.threadId);
+      const shell = get(environmentThreadShells.quietThreadShellAtom(ref));
+      return shell !== null && botSessionStatus(shell) === "needs-input"
+        ? [{ ref, title: shell.title }]
+        : [];
+    });
+  }).pipe(Atom.withLabel(`mobile-bot-waiting-sessions:${key}`)),
+);
+
+/** What "Needs you" is about: its cards waiting for an OK and its sessions waiting on the user. */
+function BotNeedsYouSection(props: {
+  readonly entry: EnvironmentBot;
+  readonly openChat: () => void;
+}) {
+  const gt = useGT();
+  const { entry } = props;
+  const openThread = useOpenBotThread();
+  const pendingOks = entry.bot.pendingOks;
+  // Older servers do not count its waiting cards, so read them from its chat instead.
+  const cards = useBotOkCards(
+    entry.environmentId,
+    pendingOks === undefined ? entry.bot.threadId : null,
+  );
+  const okCount = pendingOks ?? cards.filter((card) => card.answeredAt === null).length;
+  const waiting = useAtomValue(
+    waitingSessionsAtom(environmentBotKey(entry.environmentId, entry.bot.id)),
+  );
+  if (okCount === 0 && waiting.length === 0) return null;
+  return (
+    <ListSection title={gt({ context: "status of a bot" })`Needs you`}>
+      {okCount === 0 ? null : (
+        <NavigationRow
+          title={gt`${plural(
+            { count: okCount },
+            {
+              one: part`${{ count: okCount }} waiting for your OK`,
+              other: part`${{ count: okCount }} waiting for your OK`,
+            },
+          )}`}
+          className="bg-grouped-card"
+          leading={
+            <SymbolView
+              name="exclamationmark.triangle"
+              size={20}
+              tintColorClassName="accent-warning-foreground"
+              type="monochrome"
+            />
+          }
+          onPress={props.openChat}
+        />
+      )}
+      {waiting.map((session, index) => (
+        <NavigationRow
+          key={`${session.ref.environmentId}:${session.ref.threadId}`}
+          title={session.title}
+          className={
+            okCount === 0 && index === 0
+              ? "bg-grouped-card"
+              : "border-t border-border-subtle bg-grouped-card"
+          }
+          leading={
+            <SymbolView
+              name="terminal"
+              size={20}
+              tintColorClassName="accent-warning-foreground"
+              type="monochrome"
+            />
+          }
+          onPress={() => openThread(session.ref)}
+        />
+      ))}
+    </ListSection>
   );
 }
 
@@ -146,15 +260,25 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
   );
 }
 
-function BotQuickActions(props: { readonly entry: EnvironmentBot }) {
+function BotQuickActions(props: { readonly entry: EnvironmentBot; readonly openChat: () => void }) {
+  const gt = useGT();
   const { entry } = props;
   return (
-    <View className="flex-row gap-2">
-      <View className="flex-1">
-        <BotPauseButton entry={entry} />
-      </View>
-      <View className="flex-1">
-        <BotMuteButton entry={entry} />
+    <View className="gap-2">
+      <Button
+        label={gt({ context: "button that opens a bot's chat" })`Chat`}
+        icon="text.bubble"
+        tone="primary"
+        fullWidth
+        onPress={props.openChat}
+      />
+      <View className="flex-row gap-2">
+        <View className="flex-1">
+          <BotPauseButton entry={entry} />
+        </View>
+        <View className="flex-1">
+          <BotMuteButton entry={entry} />
+        </View>
       </View>
     </View>
   );

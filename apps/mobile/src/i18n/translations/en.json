@@ -14525,5 +14525,13 @@
   "64be727cb9b7844e": "Could not unmute the bot",
   "118311ecf09f3985": "Could not mute the bot",
   "bfbbf322af5b8557": "Could not resume the bot",
-  "1804ebbc01826f9e": "Could not pause the bot"
+  "1804ebbc01826f9e": "Could not pause the bot",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " waiting for your OK"], "other": [["count"], " waiting for your OK"] }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Chat"
 }
