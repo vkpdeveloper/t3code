@@ -9,13 +9,14 @@ import {
   type EnvironmentId,
   isCompactionCommandMessage,
   MessageId,
+  type RunId,
   type ScopedThreadRef,
   type TurnItemId,
 } from "@t3tools/contracts";
 
 import type { TimelineEntry } from "../../session-logic";
 import type { ChatMessage } from "../../types";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow, TimelineLatestRun } from "./MessagesTimeline.logic";
 
 type MessageRow = Extract<MessagesTimelineRow, { kind: "message" }>;
 
@@ -123,6 +124,8 @@ export function deriveBotChatRows(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly isWorking: boolean;
   readonly activity: BotChatActivity | null;
+  /** The thread's latest run, whose failure the status line reports. */
+  readonly latestRun?: TimelineLatestRun | null;
   /** Its "needs your OK" cards, oldest first, placed among the messages by when they were asked. */
   readonly okCards?: ReadonlyArray<BotOkCard>;
   /** The sessions it started or watches, each under one reply (see `placeBotChatSessions`). */
@@ -195,6 +198,7 @@ export function deriveBotChatRows(input: {
   const status = (
     activity: BotChatActivity | null,
     streamingReply?: { readonly itemId: TurnItemId | undefined; readonly text: string },
+    failed?: { readonly runId: RunId; readonly message: ChatMessage },
   ) =>
     rows.push({
       kind: "bot-status",
@@ -202,6 +206,7 @@ export function deriveBotChatRows(input: {
       createdAt: null,
       activity,
       ...(streamingReply === undefined ? {} : { streamingReply }),
+      ...(failed === undefined ? {} : { failed }),
     });
   if (reply?.message.streaming) {
     // Its first words hide the line (`BotChatStatus`), in the render that shows them.
@@ -216,10 +221,18 @@ export function deriveBotChatRows(input: {
     if (input.isWorking && input.activity !== null && input.activity.kind !== "thinking") {
       status(input.activity);
     }
-  } else if (lastMessage !== undefined) {
+  } else if (lastMessage?.kind === "message") {
     // Until the bot answers, the line keeps its place, empty while it doesn't work, so a run that
-    // ends without a reply doesn't drop the list.
-    status(input.isWorking ? input.activity : null);
+    // ends without a reply doesn't drop the list. A run the user's message started that failed
+    // says so there, until they send another.
+    const latestRun = input.latestRun;
+    const failed =
+      !input.isWorking &&
+      latestRun?.status === "failed" &&
+      lastMessage.message.runId === latestRun.runId
+        ? { runId: latestRun.runId, message: lastMessage.message }
+        : undefined;
+    status(input.isWorking ? input.activity : null, undefined, failed);
   }
   // Messages in a row from one side sit close together, their touching corners tightened.
   return rows.map((row, index) => {
