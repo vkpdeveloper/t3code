@@ -24,6 +24,7 @@ import {
 import { useOpenBotPage } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
 import { useBotPet } from "./petSprites";
+import { useClearBotChat } from "./useClearBotChat";
 
 const SETTLED_STATES: ReadonlySet<string> = new Set(["idle", "happy", "sleeping"]);
 /**
@@ -80,6 +81,21 @@ export function useBotThreadHeader(
     onPress: () => setShowWork(!showWork),
     overflowOnly: true,
   };
+  const settingsAction: AppBarAction = {
+    accessibilityLabel: gt`Settings`,
+    icon: "gearshape",
+    onPress: () => openPage("BotSettings", entry),
+    overflowOnly: true,
+  };
+  const { canClear, clear } = useClearBotChat(entry);
+  const clearAction: AppBarAction = {
+    accessibilityLabel: gt`Clear chat`,
+    icon: "trash",
+    onPress: clear,
+    disabled: !canClear,
+    destructive: true,
+    overflowOnly: true,
+  };
   const openProfile = () => openPage("BotProfile", entry);
   const profileAction: AppBarAction = {
     accessibilityLabel: gt`Open bot`,
@@ -120,6 +136,6 @@ export function useBotThreadHeader(
         </View>
       </Pressable>
     ),
-    actions: [profileAction, workAction],
+    actions: [profileAction, settingsAction, workAction, clearAction],
   };
 }
