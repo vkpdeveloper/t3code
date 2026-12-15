@@ -8,6 +8,7 @@ import * as DateTime from "effect/DateTime";
 import { useCallback, useContext, useState } from "react";
 import { AppState, View } from "react-native";
 
+import { useAppForeground } from "../../lib/appState";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { peerLinkEnvironment } from "../../state/peerLinks";
@@ -45,20 +46,15 @@ export function LinkedEnvironmentsSection(props: {
   );
   const [nowMs, setNowMs] = useState(Date.now);
   const hasLinks = supported && (links.data?.links.length ?? 0) > 0;
+  const foreground = useAppForeground();
   useFocusEffect(
     useCallback(() => {
-      if (!hasLinks) return;
+      if (!hasLinks || !foreground) return;
       const updateNow = () => setNowMs(Date.now());
       updateNow();
       const timer = setInterval(updateNow, 60_000);
-      const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") updateNow();
-      });
-      return () => {
-        clearInterval(timer);
-        subscription.remove();
-      };
-    }, [hasLinks]),
+      return () => clearInterval(timer);
+    }, [hasLinks, foreground]),
   );
   if (!supported || links.error || !links.data || links.data.links.length === 0) return null;
   const now = DateTime.makeUnsafe(nowMs);

@@ -15,6 +15,7 @@ import { Menu } from "../../components/ui/Menu";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { m } from "../../i18n/messages";
 import { useAppForeground } from "../../lib/appState";
+import { useHardwareBack } from "../../lib/backHandler";
 
 import { useThreadServerBrowserTabs } from "../../state/preview";
 import { usePreparedConnection } from "../../state/session";
@@ -119,6 +120,12 @@ function BrowserPreviewScreen({
 
   const ready = streaming && canControl;
   const command: PreviewStreamRef["command"] = (input) => streamRef.current?.command(input);
+  const canGoBack = ready && (tab?.canGoBack ?? false);
+  const back = () => command({ type: "history", delta: -1 });
+  useHardwareBack(canGoBack, () => {
+    back();
+    return true;
+  });
   const showPictureInPicture =
     // Android WebView cannot play video in picture in picture.
     Platform.OS === "ios" &&
@@ -137,9 +144,9 @@ function BrowserPreviewScreen({
         bar={{
           url: tab ? browserTabUrl(tab) : "",
           editable: ready,
-          canGoBack: ready && (tab?.canGoBack ?? false),
+          canGoBack,
           onClose,
-          onBack: () => command({ type: "history", delta: -1 }),
+          onBack: back,
           onReload: () => command({ type: "reload" }),
           onSubmit: (value) => {
             const url = normalizedOrNull(value);
