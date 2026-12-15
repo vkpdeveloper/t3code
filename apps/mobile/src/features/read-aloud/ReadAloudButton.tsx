@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGT } from "gt-react-native";
-import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
+import { ReplyActionButton } from "../threads/ReplyActionButton";
 import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "./playback";
 import { useReadAloudSettings } from "./useReadAloudSettings";
@@ -55,12 +55,10 @@ export function ReadAloudButton({
           ? gt`Resume reading`
           : gt`Read aloud`;
   return (
-    <Pressable
-      accessibilityRole="button"
+    <ReplyActionButton
       accessibilityLabel={label}
       accessibilityState={{ selected: reading }}
-      className="items-center justify-center"
-      style={{ width: buttonSize, height: buttonSize }}
+      size={buttonSize}
       onPress={async () => {
         await readAloudController.toggle(id, text, settings);
         alertReadAloudError(id, gt`Could not read aloud`);
@@ -72,6 +70,6 @@ export function ReadAloudButton({
         size={iconSize}
         tintColorClassName={reading ? "accent-foreground" : "accent-foreground-secondary"}
       />
-    </Pressable>
+    </ReplyActionButton>
   );
 }

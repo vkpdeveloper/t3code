@@ -1,7 +1,7 @@
 import { BOT_REACTION_QUICK_EMOJIS } from "@t3tools/client-runtime/state/bot-message-reactions";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   type LayoutRectangle,
   Pressable,
@@ -13,7 +13,15 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
-import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -33,14 +41,17 @@ const GAP = 8;
 const MENU_WIDTH = 220;
 const MIN_PREVIEW_HEIGHT = 44;
 
-// One-shot on open; the pressed message rises a little out of the blur.
+// One-shot on open; the pressed message rises a little out of the blur and its actions grow from
+// under it. Everything fades together on close.
 const BACKDROP_ENTERING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
-const LIFT_ENTERING = new Keyframe({
-  0: { transform: [{ scale: 0.96 }] },
-  100: { transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
-})
-  .duration(200)
-  .reduceMotion(ReduceMotion.System);
+const OVERLAY_EXITING = FadeOut.duration(120).reduceMotion(ReduceMotion.System);
+const LIFT_TIMING = {
+  duration: 200,
+  easing: Easing.out(Easing.cubic),
+  reduceMotion: ReduceMotion.System,
+};
+const CARD_TIMING = { ...LIFT_TIMING, duration: 180 };
+const CARD_ORIGIN = { transformOrigin: "top" } as const;
 
 export type MessageMenuOptions = {
   /** What Copy writes: the message as sent. */
@@ -230,11 +241,29 @@ function MessageMenuOverlay(props: {
       menu: { top: top + headerBlock + preview.height + GAP, left: align(menu.width) },
     };
   })();
-  const hidden = place?.top == null ? "opacity-0" : undefined;
+  const placed = place?.top != null;
+  const hidden = placed ? undefined : "opacity-0";
+  const lift = useSharedValue(0);
+  const card = useSharedValue(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the lift once the message and its actions are measured and shown; until then they sit hidden
+  useEffect(() => {
+    if (!placed) return;
+    lift.set(withTiming(1, LIFT_TIMING));
+    card.set(withTiming(1, CARD_TIMING));
+  }, [placed, lift, card]);
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ scale: 0.96 + 0.04 * lift.get() }] }));
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: card.get(),
+    transform: [{ scale: 0.92 + 0.08 * card.get() }],
+  }));
 
   return (
     <OverlayPortal>
-      <Animated.View entering={BACKDROP_ENTERING} className="absolute inset-0">
+      <Animated.View
+        entering={BACKDROP_ENTERING}
+        exiting={OVERLAY_EXITING}
+        className="absolute inset-0"
+      >
         <BackdropBlur />
         <Pressable
           ref={overlayRef}
@@ -250,7 +279,8 @@ function MessageMenuOverlay(props: {
         />
       </Animated.View>
       {reactions ? (
-        <View
+        <Animated.View
+          exiting={OVERLAY_EXITING}
           onLayout={(event) => setHeader(sizeOf(event.nativeEvent.layout))}
           style={place?.top == null ? undefined : place.header}
           className={cn("absolute", hidden)}
@@ -260,15 +290,16 @@ function MessageMenuOverlay(props: {
             onPick={(emoji) => run(() => reactions.onPick(emoji))()}
             onMore={run(reactions.onMore)}
           />
-        </View>
+        </Animated.View>
       ) : null}
       <Animated.View
-        entering={LIFT_ENTERING}
+        exiting={OVERLAY_EXITING}
         pointerEvents="none"
         onLayout={(event) => setPreview(sizeOf(event.nativeEvent.layout))}
         style={[
           { width: props.anchor.width, maxHeight: place?.maxPreview },
           place?.top == null ? undefined : place.preview,
+          liftStyle,
         ]}
         className={cn(
           "absolute overflow-hidden rounded-[20px] px-3.5 py-2.5 shadow-lg shadow-black/25",
@@ -285,14 +316,17 @@ function MessageMenuOverlay(props: {
           textStyle={options.textStyle}
         />
       </Animated.View>
-      <View
+      <Animated.View
         accessibilityRole="menu"
+        exiting={OVERLAY_EXITING}
         onLayout={(event) => setMenu(sizeOf(event.nativeEvent.layout))}
-        style={[{ width: MENU_WIDTH }, place?.top == null ? undefined : place.menu]}
-        className={cn(
-          "absolute overflow-hidden rounded-2xl bg-grouped-card py-1 shadow-lg shadow-black/25",
-          hidden,
-        )}
+        style={[
+          CARD_ORIGIN,
+          { width: MENU_WIDTH },
+          place?.top == null ? undefined : place.menu,
+          cardStyle,
+        ]}
+        className="absolute overflow-hidden rounded-2xl bg-grouped-card py-1 shadow-lg shadow-black/25"
       >
         {actions.map((action) => (
           <Pressable
@@ -305,7 +339,7 @@ function MessageMenuOverlay(props: {
             <SymbolView name={action.icon} size={17} tintColorClassName="accent-icon-muted" />
           </Pressable>
         ))}
-      </View>
+      </Animated.View>
     </OverlayPortal>
   );
 }
