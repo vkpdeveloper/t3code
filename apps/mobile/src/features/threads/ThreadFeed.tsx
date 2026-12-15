@@ -337,6 +337,7 @@ import {
 } from "./thread-work-log";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
+  BotChatFailed,
   BotChatGreetingPet,
   BotChatSeen,
   BotChatStatus,
@@ -2297,6 +2298,11 @@ function renderFeedEntry(
   if (entry.type === "bot-status") {
     return props.botChat === undefined ? null : (
       <BotChatStatus runId={entry.runId} chat={props.botChat} />
+    );
+  }
+  if (entry.type === "bot-failed") {
+    return props.botChat === undefined ? null : (
+      <BotChatFailed chat={props.botChat} threadId={props.threadId} retryText={entry.retryText} />
     );
   }
   if (entry.type === "bot-sessions") {
@@ -4730,6 +4736,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "bot-time" ||
     row.type === "bot-seen" ||
     row.type === "bot-status" ||
+    row.type === "bot-failed" ||
     row.type === "bot-ok" ||
     row.type === "bot-sessions" ||
     row.type === "bot-note"
@@ -5440,6 +5447,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "bot-time" &&
         info.item.type !== "bot-seen" &&
         info.item.type !== "bot-status" &&
+        info.item.type !== "bot-failed" &&
         info.item.type !== "bot-ok" &&
         info.item.type !== "bot-sessions" &&
         info.item.type !== "bot-note" &&

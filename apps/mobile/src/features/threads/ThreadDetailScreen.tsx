@@ -608,6 +608,8 @@ function ThreadDetailBody(
   });
   const [botShowWork] = useBotShowWork(bot);
   const openBotPage = useOpenBotPage();
+  // Stable, so a changed send path does not re-render the memoized feed.
+  const retryBotMessage = useStableCallback(props.onSendCommand);
   // A bot's thread reads as a chat unless the user asked to see its work.
   const botChat =
     bot === null || botShowWork
@@ -618,6 +620,7 @@ function ThreadDetailBody(
           name: bot.bot.name,
           petId: bot.bot.pet,
           onShowSessions: () => openBotPage("BotSessions", bot),
+          onRetry: props.canOperateThread ? retryBotMessage : undefined,
         };
   const childThreadInputs = useChildThreadInputs(
     props.draftMode
