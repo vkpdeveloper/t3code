@@ -55,7 +55,7 @@ export const ComputerSnapshotTool = Tool.make("computer_snapshot", {
 
 const ComputerActTool = Tool.make("computer_act", {
   description:
-    "Computer Use: act in an app window. Prefer `ref`: click on a clickable ref, set_value and perform run through accessibility, without moving the user's mouse or taking focus. x/y (screenshot pixels), press, type without a ref, scroll, drag and hover use the real mouse and keyboard and bring the window to the front. type: text into ref or at the caret. set_value: replace a field's whole value. press: `key` with `modifiers`. scroll: deltaX/deltaY at ref, x/y or the window; a ref alone scrolls it into view. drag: from ref or x/y to toRef or toX/toY. perform: an action the ref lists. activate: bring the window to the front. Start a closed app from the shell, such as `open -a Name` on macOS.",
+    "Computer Use: act in an app window. Prefer `ref`. In the background, without moving the user's mouse or taking focus: click on a clickable ref, set_value, perform, scroll without x/y, and on macOS type and press. x/y (screenshot pixels), other clicks, drag and hover use the real mouse and keyboard and bring the window to the front, and refuse while the user is using the Mac or another thread just did. type: text into ref or at the app's caret. set_value: replace a field's whole value. press: `key` with `modifiers`, in ref if given. scroll: deltaX/deltaY lines at ref, x/y or the window; a ref alone scrolls it into view. drag: from ref or x/y to toRef or toX/toY. perform: an action the ref lists. activate: bring the window to the front. Start a closed app from the shell, such as `open -a Name` on macOS.",
   parameters: ComputerUseActInput,
   success: ComputerUseActResult,
   failure: ComputerToolFailure,

@@ -43,6 +43,7 @@ type Library = typeof Xa11y;
 type App = Xa11y.App;
 type Element = Xa11y.Element;
 type Screenshot = Xa11y.Screenshot;
+type KeyModifier = NonNullable<ComputerUseActInput["modifiers"]>[number];
 
 const isComputerUseError = Schema.is(ComputerUseError);
 
@@ -80,6 +81,15 @@ const ACTION_METHODS = {
   decrement: "decrement",
   scroll_into_view: "scrollIntoView",
 } as const satisfies Record<string, keyof Element>;
+// Real input waits until the user has left the mouse and keyboard alone this long.
+const USER_PAUSE_MS = 1_500;
+const USER_WAIT_MS = 5_000;
+// After a thread uses the real mouse or keyboard, other threads' real input waits this long.
+const DRIVER_HOLD_MS = 15_000;
+// One scroll step moves about one wheel line.
+const LINE_PIXELS = 40;
+const SCROLL_AREA_ROLES = new Set(["AXScrollArea", "scroll pane"]);
+const MAX_SCROLL_ANCESTORS = 8;
 
 interface AppState {
   readonly app: ComputerUseApp;
@@ -133,11 +143,238 @@ function macPermissionReader(load: (name: string) => unknown): MacPermissions {
   }
 }
 
+/** Native macOS input. Every call fails soft, and the worker then uses xa11y's front-window input. */
+interface MacInput {
+  /** Seconds since the user last used a mouse, trackpad or keyboard; null when unknown. */
+  readonly idleSeconds: () => number | null;
+  /** These post keys to one app's process without activating it; false when they could not. */
+  readonly typeText: (pid: number, text: string) => boolean;
+  readonly pressKey: (pid: number, key: string, modifiers: ReadonlyArray<KeyModifier>) => boolean;
+}
+
+const NO_MAC_INPUT: MacInput = {
+  idleSeconds: () => null,
+  typeText: () => false,
+  pressKey: () => false,
+};
+
+interface Clock {
+  readonly now: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
+}
+
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- this worker runs in its own process, outside any Effect runtime.
+const SYSTEM_CLOCK: Clock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+// oxlint-enable effecttsgo/global-date, effecttsgo/global-timers
+
+// HIToolbox virtual key codes for the key names xa11y's InputSim accepts.
+const MAC_KEY_CODES = new Map(
+  Object.entries({
+    Enter: 0x24,
+    Return: 0x24,
+    Tab: 0x30,
+    Space: 0x31,
+    Backspace: 0x33,
+    Escape: 0x35,
+    Esc: 0x35,
+    Delete: 0x75,
+    Insert: 0x72,
+    Home: 0x73,
+    End: 0x77,
+    PageUp: 0x74,
+    PageDown: 0x79,
+    ArrowLeft: 0x7b,
+    Left: 0x7b,
+    ArrowRight: 0x7c,
+    Right: 0x7c,
+    ArrowDown: 0x7d,
+    Down: 0x7d,
+    ArrowUp: 0x7e,
+    Up: 0x7e,
+    F1: 0x7a,
+    F2: 0x78,
+    F3: 0x63,
+    F4: 0x76,
+    F5: 0x60,
+    F6: 0x61,
+    F7: 0x62,
+    F8: 0x64,
+    F9: 0x65,
+    F10: 0x6d,
+    F11: 0x67,
+    F12: 0x6f,
+    F13: 0x69,
+    F14: 0x6b,
+    F15: 0x71,
+    F16: 0x6a,
+    F17: 0x40,
+    F18: 0x4f,
+    F19: 0x50,
+    F20: 0x5a,
+    a: 0x00,
+    s: 0x01,
+    d: 0x02,
+    f: 0x03,
+    h: 0x04,
+    g: 0x05,
+    z: 0x06,
+    x: 0x07,
+    c: 0x08,
+    v: 0x09,
+    b: 0x0b,
+    q: 0x0c,
+    w: 0x0d,
+    e: 0x0e,
+    r: 0x0f,
+    y: 0x10,
+    t: 0x11,
+    "1": 0x12,
+    "2": 0x13,
+    "3": 0x14,
+    "4": 0x15,
+    "6": 0x16,
+    "5": 0x17,
+    "=": 0x18,
+    "9": 0x19,
+    "7": 0x1a,
+    "-": 0x1b,
+    "8": 0x1c,
+    "0": 0x1d,
+    "]": 0x1e,
+    o: 0x1f,
+    u: 0x20,
+    "[": 0x21,
+    i: 0x22,
+    p: 0x23,
+    l: 0x25,
+    j: 0x26,
+    "'": 0x27,
+    k: 0x28,
+    ";": 0x29,
+    "\\": 0x2a,
+    ",": 0x2b,
+    "/": 0x2c,
+    n: 0x2d,
+    m: 0x2e,
+    ".": 0x2f,
+    "`": 0x32,
+  }),
+);
+
+const MAC_MODIFIERS: Record<KeyModifier, { readonly code: number; readonly flag: number }> = {
+  Shift: { code: 0x38, flag: 0x2_0000 },
+  Ctrl: { code: 0x3b, flag: 0x4_0000 },
+  Alt: { code: 0x3a, flag: 0x8_0000 },
+  Meta: { code: 0x37, flag: 0x10_0000 },
+};
+
+// CGEventKeyboardSetUnicodeString may drop longer strings.
+const MAX_KEY_EVENT_CHARS = 20;
+
+/**
+ * Reads hardware idle time and posts keys straight to an app's process, which reaches the app
+ * without activating it and leaves the user's own typing in the front app alone.
+ */
+function macInputReader(load: (name: string) => unknown): MacInput {
+  try {
+    const koffi = load("koffi") as typeof import("koffi");
+    const frameworks = "/System/Library/Frameworks";
+    const graphics = koffi.load(`${frameworks}/CoreGraphics.framework/CoreGraphics`);
+    const foundation = koffi.load(`${frameworks}/CoreFoundation.framework/CoreFoundation`);
+    const secondsSinceLastEvent = graphics.func(
+      "double CGEventSourceSecondsSinceLastEventType(int32_t stateID, uint32_t eventType)",
+    );
+    const createKeyEvent = graphics.func(
+      "void *CGEventCreateKeyboardEvent(void *source, uint16_t virtualKey, bool keyDown)",
+    );
+    const setUnicode = graphics.func(
+      "void CGEventKeyboardSetUnicodeString(void *event, unsigned long length, str16 text)",
+    );
+    const setFlags = graphics.func("void CGEventSetFlags(void *event, uint64_t flags)");
+    const postToPid = graphics.func("void CGEventPostToPid(int32_t pid, void *event)");
+    const release = foundation.func("void CFRelease(void *object)");
+
+    const post = (pid: number, code: number, down: boolean, flags: number, text?: string) => {
+      const event: unknown = createKeyEvent(null, code, down);
+      if (!event) throw new Error("CGEventCreateKeyboardEvent returned null.");
+      try {
+        // Explicit flags keep modifiers the user is holding out of these events.
+        setFlags(event, flags);
+        if (text !== undefined) setUnicode(event, text.length, text);
+        postToPid(pid, event);
+      } finally {
+        release(event);
+      }
+    };
+    const attempt = (run: () => void) => {
+      try {
+        run();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const typeText = (pid: number, text: string) =>
+      attempt(() => {
+        text.split(/\r\n|\r|\n/).forEach((line, index) => {
+          if (index > 0) {
+            post(pid, 0x24, true, 0);
+            post(pid, 0x24, false, 0);
+          }
+          const chars = Array.from(line);
+          for (let start = 0; start < chars.length; start += MAX_KEY_EVENT_CHARS) {
+            const chunk = chars.slice(start, start + MAX_KEY_EVENT_CHARS).join("");
+            post(pid, 0, true, 0, chunk);
+            post(pid, 0, false, 0, chunk);
+          }
+        });
+      });
+    return {
+      // The HID system state counts hardware events only, not synthetic ones like ours.
+      idleSeconds: () => {
+        try {
+          return secondsSinceLastEvent(1, 0xffff_ffff) as number;
+        } catch {
+          return null;
+        }
+      },
+      typeText,
+      pressKey: (pid, key, modifiers) => {
+        const code =
+          MAC_KEY_CODES.get(key) ??
+          (modifiers.length > 0 ? MAC_KEY_CODES.get(key.toLowerCase()) : undefined);
+        if (code === undefined)
+          return modifiers.length === 0 && Array.from(key).length === 1 && typeText(pid, key);
+        return attempt(() => {
+          let flags = 0;
+          for (const modifier of modifiers) {
+            flags |= MAC_MODIFIERS[modifier].flag;
+            post(pid, MAC_MODIFIERS[modifier].code, true, flags);
+          }
+          post(pid, code, true, flags);
+          post(pid, code, false, flags);
+          for (const modifier of modifiers.toReversed()) {
+            flags &= ~MAC_MODIFIERS[modifier].flag;
+            post(pid, MAC_MODIFIERS[modifier].code, false, flags);
+          }
+        });
+      },
+    };
+  } catch {
+    return NO_MAC_INPUT;
+  }
+}
+
 export function makeComputerUse(
   library: Library,
   platform: NodeJS.Platform,
   macPermissions: MacPermissions = NO_MAC_PERMISSIONS,
   responsibleApp: () => ComputerUseResponsibleApp | null = () => null,
+  macInput: MacInput = NO_MAC_INPUT,
+  clock: Clock = SYSTEM_CLOCK,
 ) {
   const permissionHint = () => {
     if (platform !== "darwin") return "Computer Use runs only when T3 Code runs on a Mac.";
@@ -439,6 +676,139 @@ export function makeComputerUse(
   // Pointer and keyboard input lands on whatever is in front, so bring the window there first.
   const bringToFront = (state: AppState) => state.window.activate().catch(() => undefined);
 
+  let driver: { readonly threadId: string; readonly at: number } | undefined;
+  const backgroundActions = `Ref actions through accessibility still work: click on a clickable ref, set_value, perform, ${platform === "darwin" ? "type, press" : "type with a ref"} and scroll with a ref.`;
+
+  /**
+   * Real input moves the user's pointer and types into whatever is in front, so it waits for the
+   * user to pause and lets one thread drive at a time.
+   */
+  const drive = async <A>(
+    state: AppState,
+    threadId: string,
+    run: (sim: Xa11y.InputSim) => Promise<A>,
+  ): Promise<A> => {
+    const sim = inputSim();
+    const held =
+      driver && driver.threadId !== threadId ? driver.at + DRIVER_HOLD_MS - clock.now() : 0;
+    if (held > 0)
+      throw refuse(
+        "unavailable",
+        `Another T3 Code thread is using the mouse and keyboard on this computer. ${backgroundActions} Otherwise try again in ${Math.ceil(held / 1_000)} seconds.`,
+      );
+    const deadline = clock.now() + USER_WAIT_MS;
+    for (
+      let idle = macInput.idleSeconds();
+      idle !== null && idle * 1_000 < USER_PAUSE_MS;
+      idle = macInput.idleSeconds()
+    ) {
+      const pause = USER_PAUSE_MS - idle * 1_000;
+      if (clock.now() + pause > deadline)
+        throw refuse(
+          "unavailable",
+          `The user is using this Mac right now, so Computer Use will not take over the mouse and keyboard. ${backgroundActions} Otherwise wait a moment and try again, or ask the user.`,
+        );
+      await clock.sleep(pause);
+    }
+    driver = { threadId, at: clock.now() };
+    try {
+      await bringToFront(state);
+      return await run(sim);
+    } finally {
+      driver = { threadId, at: clock.now() };
+    }
+  };
+
+  const isScrollBar = (element: Element) => read(() => element.role, "") === "scroll_bar";
+  // A hidden bar can report a 1x1 box, which has no orientation and must match neither axis.
+  const runsAlong = (element: Element, vertical: boolean) => {
+    const rect = read(() => element.bounds, null);
+    return rect !== null && (vertical ? rect.height > rect.width : rect.width > rect.height);
+  };
+  const span = (element: Element, vertical: boolean) => {
+    const rect = read(() => element.bounds, null);
+    return rect === null ? 0 : vertical ? rect.height : rect.width;
+  };
+  // xa11y reports scroll areas as plain groups; their native role is only in `raw`.
+  const isScrollArea = (element: Element) => {
+    const raw = read(() => element.raw, {} as Record<string, unknown>);
+    return SCROLL_AREA_ROLES.has(String(raw.ax_role ?? raw.atspi_role ?? ""));
+  };
+
+  const scrollAreaFor = async (element: Element) => {
+    let current: Element | null = element;
+    for (let depth = 0; current !== null && depth <= MAX_SCROLL_ANCESTORS; depth += 1) {
+      if (isScrollArea(current)) return current;
+      current = await current.parent().catch(() => null);
+    }
+    return undefined;
+  };
+
+  /**
+   * Scrolls by setting the scroll bars of the area holding `start`, which needs no pointer.
+   * Undefined when that does not work, so the caller falls back to the wheel.
+   */
+  const scrollWithBars = async (
+    start: Element,
+    deltaX: number,
+    deltaY: number,
+  ): Promise<{ readonly moved: boolean } | undefined> => {
+    const area = await scrollAreaFor(start);
+    if (area === undefined) return undefined;
+    const parts = await area.children().catch(() => [] as Element[]);
+    const barFor = (from: ReadonlyArray<Element>, vertical: boolean) =>
+      from.find((part) => isScrollBar(part) && runsAlong(part, vertical));
+    const moves: Array<{
+      readonly vertical: boolean;
+      readonly now: number;
+      readonly next: number;
+    }> = [];
+    for (const [delta, vertical] of [
+      [deltaX, false],
+      [deltaY, true],
+    ] as const) {
+      if (delta === 0) continue;
+      const bar = barFor(parts, vertical);
+      const now = bar === undefined ? null : read(() => bar.numericValue, null);
+      if (bar === undefined || now === null) return undefined;
+      const min = read(() => bar.minValue, null) ?? 0;
+      const max = read(() => bar.maxValue, null) ?? 1;
+      const range = max - min;
+      const overflow =
+        Math.max(
+          0,
+          ...parts.filter((part) => !isScrollBar(part)).map((part) => span(part, vertical)),
+        ) - span(area, vertical);
+      // AT-SPI bars count pixels; macOS bars run 0 to 1 across the content's overflow.
+      const perLine =
+        range > 2 ? LINE_PIXELS : overflow > 0 ? (range * LINE_PIXELS) / overflow : range / 10;
+      const next = Math.min(max, Math.max(min, now + delta * perLine));
+      if (next !== now) {
+        const set = await bar.setNumericValue(next).then(
+          () => true,
+          () => false,
+        );
+        if (!set) return undefined;
+      }
+      moves.push({ vertical, now, next });
+    }
+    const changed = moves.filter((move) => move.next !== move.now);
+    if (changed.length === 0) return { moved: false };
+    // Some apps accept a new value without scrolling, so trust only a value that moved.
+    const after = await area.children().catch(() => [] as Element[]);
+    for (const move of changed) {
+      const bar = barFor(after, move.vertical);
+      if (bar === undefined || read(() => bar.numericValue, null) === move.now) return undefined;
+    }
+    return { moved: true };
+  };
+
+  /** With no ref, scrolls the window's longest scroll bar along the main axis asked for. */
+  const mainScrollBar = (state: AppState, vertical: boolean) =>
+    [...state.refs.values()]
+      .filter((element) => isScrollBar(element) && runsAlong(element, vertical))
+      .toSorted((left, right) => span(right, vertical) - span(left, vertical))[0];
+
   const act = async (
     params: ComputerUseActInput & ThreadScoped,
   ): Promise<{ readonly done: string }> => {
@@ -446,6 +816,7 @@ export function makeComputerUse(
     const element = elementFor(state, params.ref);
     const point = pointFor(state, params.x, params.y, "");
     const target = element ?? point;
+    const pid = state.app.pid;
     const needTarget = () => {
       if (target === undefined)
         throw refuse("invalidInput", `${params.action} needs ref, or x and y.`);
@@ -474,31 +845,30 @@ export function makeComputerUse(
           if (pressed) return { done: `Pressed ${what}.` };
         }
         const at = needTarget();
-        const sim = inputSim();
-        await bringToFront(state);
-        await sim.click(at, { button, count });
+        await drive(state, params.threadId, (sim) => sim.click(at, { button, count }));
         return {
           done: `Clicked ${what}${count > 1 ? ` ${count} times` : ""}${button === "left" ? "" : ` with the ${button} button`}.`,
         };
       }
       case "type": {
-        if (params.text === undefined) throw refuse("invalidInput", "type needs text.");
+        const text = params.text;
+        if (text === undefined) throw refuse("invalidInput", "type needs text.");
         if (element) {
           await element.focus().catch(() => undefined);
-          const typed = await element.typeText(params.text).then(
+          const typed = await element.typeText(text).then(
             () => true,
             () => false,
           );
           if (typed) return { done: `Typed into ${what}.` };
-        } else if (point) {
-          const sim = inputSim();
-          await bringToFront(state);
-          await sim.click(point);
         }
-        const sim = inputSim();
-        await bringToFront(state);
-        await sim.typeText(params.text);
-        return { done: `Typed ${params.text.length} characters into ${what}.` };
+        if (!point && pid !== null && macInput.typeText(pid, text))
+          return { done: `Typed ${text.length} characters into ${what}.` };
+        await drive(state, params.threadId, async (sim) => {
+          if (point) await sim.click(point);
+          else if (element) await element.focus().catch(() => undefined);
+          await sim.typeText(text);
+        });
+        return { done: `Typed ${text.length} characters into ${what}.` };
       }
       case "set_value": {
         if (!element) throw refuse("invalidInput", "set_value needs ref.");
@@ -514,39 +884,65 @@ export function makeComputerUse(
         return { done: `Set ${what}.` };
       }
       case "press": {
-        if (!params.key) throw refuse("invalidInput", "press needs key.");
-        const sim = inputSim();
-        await bringToFront(state);
-        if (element) await element.focus().catch(() => undefined);
+        const key = params.key;
+        if (!key) throw refuse("invalidInput", "press needs key.");
         const modifiers = params.modifiers ?? [];
-        if (modifiers.length > 0) await sim.chord(params.key, [...modifiers]);
-        else await sim.press(params.key);
-        return { done: `Pressed ${[...modifiers, params.key].join("+")}.` };
+        const done = { done: `Pressed ${[...modifiers, key].join("+")}.` };
+        if (element) await element.focus().catch(() => undefined);
+        if (pid !== null && macInput.pressKey(pid, key, modifiers)) return done;
+        await drive(state, params.threadId, async (sim) => {
+          // Activating the window can move focus back to where the window last had it.
+          if (element) await element.focus().catch(() => undefined);
+          if (modifiers.length > 0) await sim.chord(key, [...modifiers]);
+          else await sim.press(key);
+        });
+        return done;
       }
       case "scroll": {
-        if (element && params.deltaX === undefined && params.deltaY === undefined) {
-          await element.scrollIntoView();
+        const deltaX = params.deltaX ?? 0;
+        const deltaY = params.deltaY ?? 0;
+        if (deltaX === 0 && deltaY === 0) {
+          if (!element)
+            throw refuse(
+              "invalidInput",
+              "scroll needs deltaX or deltaY, or a ref to scroll into view.",
+            );
+          // macOS has no general scroll-into-view call; some elements offer AXScrollToVisible.
+          if (read(() => element.actions, [] as string[]).includes("scroll_to_visible"))
+            await element.performAction("scroll_to_visible");
+          else if (platform === "darwin")
+            throw refuse(
+              "actionFailed",
+              `${what} cannot scroll itself into view on macOS. Scroll with deltaY and a ref in the same list.`,
+            );
+          else await element.scrollIntoView();
           return { done: `Scrolled ${what} into view.` };
         }
-        const sim = inputSim();
-        await bringToFront(state);
-        await sim.scroll(target ?? state.window, params.deltaX ?? 0, params.deltaY ?? 0);
+        const start = point ? undefined : (element ?? mainScrollBar(state, deltaY !== 0));
+        if (start) {
+          const scrolled = await scrollWithBars(start, deltaX, deltaY);
+          if (scrolled)
+            return {
+              done: scrolled.moved
+                ? `Scrolled ${what}.`
+                : `${what} is already scrolled as far as it goes that way.`,
+            };
+        }
+        await drive(state, params.threadId, (sim) =>
+          sim.scroll(target ?? state.window, deltaX, deltaY),
+        );
         return { done: `Scrolled ${what}.` };
       }
       case "drag": {
         const from = needTarget();
         const to = elementFor(state, params.toRef) ?? pointFor(state, params.toX, params.toY, "to");
         if (to === undefined) throw refuse("invalidInput", "drag needs toRef, or toX and toY.");
-        const sim = inputSim();
-        await bringToFront(state);
-        await sim.drag(from, to);
+        await drive(state, params.threadId, (sim) => sim.drag(from, to));
         return { done: `Dragged ${what}.` };
       }
       case "hover": {
         const at = needTarget();
-        const sim = inputSim();
-        await bringToFront(state);
-        await sim.moveTo(at);
+        await drive(state, params.threadId, (sim) => sim.moveTo(at));
         return { done: `Moved the pointer to ${what}.` };
       }
       case "perform": {
@@ -622,6 +1018,7 @@ export async function runComputerUseWorker(): Promise<void> {
       platform,
       macPermissions,
       responsibleApp,
+      platform === "darwin" ? macInputReader(load) : NO_MAC_INPUT,
     ).handle;
   } catch (cause) {
     const detail = `Computer Use could not load its accessibility library on this machine: ${cause instanceof Error ? cause.message : String(cause)}`;

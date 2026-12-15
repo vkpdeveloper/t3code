@@ -99,7 +99,9 @@ export const ComputerUseActInput = Schema.Struct({
   clickCount: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 }))),
   deltaX: Schema.optional(Schema.Number.check(Schema.isFinite())),
   deltaY: Schema.optional(
-    Schema.Number.check(Schema.isFinite()).annotate({ description: "Positive scrolls down." }),
+    Schema.Number.check(Schema.isFinite()).annotate({
+      description: "Lines, like mouse wheel notches. Positive scrolls down.",
+    }),
   ),
   name: Schema.optional(
     Schema.String.check(Schema.isMaxLength(64)).annotate({
