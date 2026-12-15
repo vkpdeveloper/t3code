@@ -1707,7 +1707,11 @@ export const layerDeviceToolkit = Layer.mergeAll(
 
 const layerComputerToolkit = Layer.mergeAll(
   toolkitRegistration(ComputerStandardToolkit, ComputerHandlers.layerStandard),
-  imageToolRegistration(registerComputerSnapshot(), ComputerHandlers.layerSnapshot),
+  // Its first use of each app asks the person, so it takes the client's reply like toolkits do.
+  imageToolRegistration(
+    withClientInput(registerComputerSnapshot()),
+    ComputerHandlers.layerSnapshot,
+  ),
 );
 
 /**
