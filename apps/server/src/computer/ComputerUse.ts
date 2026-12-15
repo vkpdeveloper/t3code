@@ -22,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import type { ComputerUseWorkerReply, ComputerUseWorkerRequest } from "./computerUseWorker.ts";
+import { readResponsibleApp } from "./responsibleApp.ts";
 
 /** A native call that has not answered by then is stuck; the worker is replaced. */
 const REQUEST_DEADLINE_MS = 30_000;
@@ -69,6 +70,7 @@ const UNSUPPORTED: ComputerUseStatus = {
   supported: false,
   accessibility: null,
   screenRecording: null,
+  responsibleApp: null,
 };
 
 const failure = (reason: ComputerUseErrorReason, detail: string) =>
@@ -182,6 +184,8 @@ const make = Effect.gen(function* () {
   const client = makeWorkerClient(host);
   yield* Effect.addFinalizer(() => Effect.sync(client.close));
   let lastStatus: ComputerUseStatus | undefined;
+  // macOS grants these to the app that started this server, which stays the same while it runs.
+  let responsibleApp: ReturnType<typeof readResponsibleApp> | undefined;
 
   const call = <A>(
     params: WorkerParams,
@@ -207,11 +211,15 @@ const make = Effect.gen(function* () {
   const status = Effect.promise(async (): Promise<ComputerUseStatus> => {
     if (platform !== "darwin") return UNSUPPORTED;
     const probe = makeWorkerClient(host);
-    const reply = await probe.request({ method: "permissions", params: {} }).finally(probe.close);
+    responsibleApp ??= readResponsibleApp(process.pid, host.executable);
+    const [reply, app] = await Promise.all([
+      probe.request({ method: "permissions", params: {} }).finally(probe.close),
+      responsibleApp,
+    ]);
     const permissions = reply.ok
       ? (reply.result as Pick<ComputerUseStatus, "accessibility" | "screenRecording">)
       : { accessibility: null, screenRecording: null };
-    const next = { supported: true, ...permissions };
+    const next = { supported: true, ...permissions, responsibleApp: app };
     if (
       lastStatus !== undefined &&
       (lastStatus.accessibility !== next.accessibility ||

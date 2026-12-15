@@ -194,20 +194,31 @@ export function ComputerUseSetupSection(props: {
       setError(m(msg`Could not open System Settings on ${{ machine: props.machine }}.`));
   };
 
+  const ready = accessibility && screenRecording;
+  const progress = ready
+    ? m(msg("Computer Use is ready."))
+    : unreadable
+      ? m(
+          msg`Could not read the permissions on ${{ machine: props.machine }}. Update T3 Code there and try again.`,
+        )
+      : askedScreenRecording && !screenRecording
+        ? m(
+            msg`Turned on Screen Recording? Restart T3 Code on ${{ machine: props.machine }} to finish.`,
+          )
+        : m(msg`Opens System Settings on ${{ machine: props.machine }}.`);
+  // A server started from a terminal or by launchd gets these under that app, not T3 Code.
+  const otherApp =
+    status.data?.responsibleApp?.isT3Code === false ? status.data.responsibleApp : null;
+  const appHint =
+    otherApp === null || ready || unreadable
+      ? undefined
+      : m(
+          msg`In System Settings, turn on ${{ app: otherApp.name }} in both lists, or add it with +.`,
+        );
   const footer =
     error ??
     status.error ??
-    (accessibility && screenRecording
-      ? m(msg("Computer Use is ready."))
-      : unreadable
-        ? m(
-            msg`Could not read the permissions on ${{ machine: props.machine }}. Update T3 Code there and try again.`,
-          )
-        : askedScreenRecording && !screenRecording
-          ? m(
-              msg`Turned on Screen Recording? Restart T3 Code on ${{ machine: props.machine }} to finish.`,
-            )
-          : m(msg`Opens System Settings on ${{ machine: props.machine }}.`));
+    (appHint === undefined ? progress : m(msg`${{ subtitle: progress }} ${{ reason: appHint }}`));
   const permissions = [
     {
       id: "accessibility",

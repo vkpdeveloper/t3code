@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 const AppTarget = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)).annotate({
@@ -139,12 +140,24 @@ export type ComputerUsePermission = typeof ComputerUsePermission.Type;
 export const ComputerUseStatusInput = Schema.Struct({});
 export type ComputerUseStatusInput = typeof ComputerUseStatusInput.Type;
 
+/** The app macOS grants Computer Use's permissions to: the one that started the server. */
+export const ComputerUseResponsibleApp = Schema.Struct({
+  /** As System Settings lists it, such as "Terminal", or the server binary under launchd. */
+  name: Schema.String,
+  isT3Code: Schema.Boolean,
+});
+export type ComputerUseResponsibleApp = typeof ComputerUseResponsibleApp.Type;
+
 export const ComputerUseStatus = Schema.Struct({
   /** Computer Use runs only on a Mac. */
   supported: Schema.Boolean,
   /** Null when the server could not read it. */
   accessibility: Schema.NullOr(Schema.Boolean),
   screenRecording: Schema.NullOr(Schema.Boolean),
+  /** Null when unknown, including from servers older than this field. */
+  responsibleApp: Schema.NullOr(ComputerUseResponsibleApp).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
 });
 export type ComputerUseStatus = typeof ComputerUseStatus.Type;
 

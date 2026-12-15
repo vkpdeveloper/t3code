@@ -23895,6 +23895,11 @@
   "bbe70cc8c7962429": ["Allow these on ", ["machine"], ". Allow opens System Settings there."],
   "a4baaa54485c4ced": "Click, type and read controls in apps.",
   "7ce19411ac364178": "See app windows.",
+  "703637ec8fc3b659": [
+    "In System Settings, turn on ",
+    ["app"],
+    " in both lists, or add it with +."
+  ],
   "edabc4ed44d7ef68": [
     "No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on ",
     ["machine"],

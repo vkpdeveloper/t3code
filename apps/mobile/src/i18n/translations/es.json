@@ -14894,6 +14894,11 @@
     " para terminar."
   ],
   "ba5896300e799540": ["Abre Configuración del Sistema en ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "En Configuración del Sistema, activa ",
+    ["app"],
+    " en ambas listas o añádelo con +."
+  ],
   "d41ca29da08b4323": "Accesibilidad",
   "a4baaa54485c4ced": "Hacer clic, escribir y leer controles en las apps.",
   "69a369f4b19909de": "Grabación de pantalla",

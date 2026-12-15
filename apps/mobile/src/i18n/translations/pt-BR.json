@@ -14873,6 +14873,11 @@
     " para concluir."
   ],
   "ba5896300e799540": ["Abre os Ajustes do Sistema em ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "Nos Ajustes do Sistema, ative ",
+    ["app"],
+    " nas duas listas ou adicione com +."
+  ],
   "d41ca29da08b4323": "Acessibilidade",
   "a4baaa54485c4ced": "Clicar, digitar e ler controles nos apps.",
   "69a369f4b19909de": "Gravação de Tela",

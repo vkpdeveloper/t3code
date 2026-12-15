@@ -25870,6 +25870,11 @@
   ],
   "a4baaa54485c4ced": "Klikanie, pisanie i odczytywanie elementów sterujących w aplikacjach.",
   "7ce19411ac364178": "Widzenie okien aplikacji.",
+  "703637ec8fc3b659": [
+    "W Ustawieniach systemowych włącz ",
+    ["app"],
+    " na obu listach lub dodaj za pomocą +."
+  ],
   "edabc4ed44d7ef68": [
     "Na ",
     ["machine"],

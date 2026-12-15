@@ -16019,6 +16019,11 @@
     ", aby dokończyć."
   ],
   "ba5896300e799540": ["Otwiera Ustawienia systemowe na ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "W Ustawieniach systemowych włącz ",
+    ["app"],
+    " na obu listach lub dodaj za pomocą +."
+  ],
   "d41ca29da08b4323": "Dostępność",
   "a4baaa54485c4ced": "Klikanie, pisanie i odczytywanie elementów sterujących w aplikacjach.",
   "69a369f4b19909de": "Nagrywanie ekranu",

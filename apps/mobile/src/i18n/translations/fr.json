@@ -14942,6 +14942,11 @@
     " pour terminer."
   ],
   "ba5896300e799540": ["Ouvre Réglages Système sur ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "Dans Réglages Système, activez ",
+    ["app"],
+    " dans les deux listes ou ajoutez-le avec +."
+  ],
   "d41ca29da08b4323": "Accessibilité",
   "a4baaa54485c4ced": "Cliquer, saisir et lire les commandes dans les applications.",
   "69a369f4b19909de": "Enregistrement de l’écran",

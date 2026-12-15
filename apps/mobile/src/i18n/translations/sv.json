@@ -14739,6 +14739,11 @@
     " för att slutföra."
   ],
   "ba5896300e799540": ["Öppnar Systeminställningar på ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "Slå på ",
+    ["app"],
+    " i båda listorna i Systeminställningar, eller lägg till den med +."
+  ],
   "d41ca29da08b4323": "Tillgänglighet",
   "a4baaa54485c4ced": "Klicka, skriva och läsa kontroller i appar.",
   "69a369f4b19909de": "Skärminspelning",

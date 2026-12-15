@@ -188,16 +188,25 @@ export function ComputerUseSetupSection(props: {
       setError(gt`Could not open System Settings on ${{ machine: props.machine }}.`);
   };
 
+  const ready = accessibility && screenRecording;
+  const progress = ready
+    ? gt`Computer Use is ready.`
+    : unreadable
+      ? gt`Could not read the permissions on ${{ machine: props.machine }}. Update T3 Code there and try again.`
+      : askedScreenRecording && !screenRecording
+        ? gt`Turned on Screen Recording? Restart T3 Code on ${{ machine: props.machine }} to finish.`
+        : opensNote;
+  // A server started from a terminal or by launchd gets these under that app, not T3 Code.
+  const otherApp =
+    status.data?.responsibleApp?.isT3Code === false ? status.data.responsibleApp : null;
+  const appHint =
+    otherApp === null || ready || unreadable
+      ? undefined
+      : gt`In System Settings, turn on ${{ app: otherApp.name }} in both lists, or add it with +.`;
   const footer =
     error ??
     status.error ??
-    (accessibility && screenRecording
-      ? gt`Computer Use is ready.`
-      : unreadable
-        ? gt`Could not read the permissions on ${{ machine: props.machine }}. Update T3 Code there and try again.`
-        : askedScreenRecording && !screenRecording
-          ? gt`Turned on Screen Recording? Restart T3 Code on ${{ machine: props.machine }} to finish.`
-          : opensNote);
+    (appHint === undefined ? progress : gt`${{ subtitle: progress }} ${{ reason: appHint }}`);
   const permissions = [
     {
       id: "accessibility",
