@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import type * as Xa11y from "@crowecawcaw/xa11y";
 
+import type { ComputerUseActInput } from "@t3tools/contracts";
+
 import { makeComputerUse, type ComputerUseWorkerRequest } from "./computerUseWorker.ts";
 
 // Plain objects suffice: the worker only checks these classes with instanceof.
@@ -11,38 +13,97 @@ class FakeError {
   }
 }
 
-/** One app, "Google Chrome", with a window holding a Save button that counts its presses. */
+interface FakeFields {
+  readonly role: string;
+  readonly name: string;
+  readonly actions?: ReadonlyArray<string>;
+  readonly children?: Array<FakeElement>;
+  readonly raw?: Record<string, unknown>;
+  readonly bounds?: Xa11y.Rect;
+  readonly numericValue?: number;
+  readonly minValue?: number;
+  readonly maxValue?: number;
+}
+interface FakeElement {
+  parentElement: FakeElement | null;
+  numericValue: number | null;
+}
+
+/**
+ * One app, "Google Chrome", whose window holds a scrolling list with a Save button that counts
+ * its presses, and a scroll bar.
+ */
 const fakeLibrary = () => {
   const pressed: string[] = [];
-  const element = (fields: {
-    readonly role: string;
-    readonly name: string;
-    readonly actions?: ReadonlyArray<string>;
-    readonly children?: ReadonlyArray<unknown>;
-  }) => ({
-    value: null,
-    checked: null,
-    expanded: null,
-    focused: false,
-    selected: false,
-    editable: false,
-    enabled: true,
-    visible: true,
-    active: true,
-    actions: fields.actions ?? [],
-    ...fields,
-    children: () => Promise.resolve(fields.children ?? []),
-    press: () => {
-      pressed.push(fields.name);
-      return Promise.resolve();
-    },
-    activate: () => Promise.resolve(),
+  const activated: string[] = [];
+  const realInput: string[] = [];
+  const element = (fields: FakeFields): FakeElement => {
+    const node = {
+      value: null,
+      checked: null,
+      expanded: null,
+      focused: false,
+      selected: false,
+      editable: false,
+      enabled: true,
+      visible: true,
+      active: true,
+      raw: {},
+      bounds: null,
+      minValue: null,
+      maxValue: null,
+      actions: fields.actions ?? [],
+      ...fields,
+      numericValue: fields.numericValue ?? null,
+      parentElement: null as FakeElement | null,
+      children: () => Promise.resolve(fields.children ?? []),
+      parent: () => Promise.resolve(node.parentElement),
+      focus: () => Promise.resolve(),
+      press: () => {
+        pressed.push(fields.name);
+        return Promise.resolve();
+      },
+      activate: () => {
+        activated.push(fields.name);
+        return Promise.resolve();
+      },
+      setNumericValue: (value: number) => {
+        node.numericValue = value;
+        return Promise.resolve();
+      },
+    };
+    for (const child of fields.children ?? []) child.parentElement = node;
+    return node;
+  };
+  const items = [element({ role: "button", name: "Save", actions: ["press"] })];
+  const list = element({
+    role: "group",
+    name: "",
+    bounds: { x: 0, y: 0, width: 280, height: 1000 },
+    children: items,
   });
-  const contents: unknown[] = [element({ role: "button", name: "Save", actions: ["press"] })];
-  const window = element({ role: "window", name: "Inbox", children: contents });
-  /** Puts a new button first in the window, so a later snapshot numbers its refs differently. */
-  const prependButton = (name: string) =>
-    contents.unshift(element({ role: "button", name, actions: ["press"] }));
+  const scrollBar = element({
+    role: "scroll_bar",
+    name: "",
+    bounds: { x: 280, y: 0, width: 20, height: 200 },
+    numericValue: 0,
+    minValue: 0,
+    maxValue: 1,
+  });
+  const scrollArea = element({
+    role: "group",
+    name: "",
+    raw: { ax_role: "AXScrollArea" },
+    bounds: { x: 0, y: 0, width: 300, height: 200 },
+    children: [list, scrollBar],
+  });
+  const window = element({ role: "window", name: "Inbox", children: [scrollArea] });
+  /** Puts a new button first in the list, so a later snapshot numbers its refs differently. */
+  const prependButton = (name: string) => {
+    const button = element({ role: "button", name, actions: ["press"] });
+    button.parentElement = list;
+    items.unshift(button);
+  };
   const app = {
     name: "Google Chrome",
     pid: 42,
@@ -50,6 +111,12 @@ const fakeLibrary = () => {
     windows: () => Promise.resolve([window]),
     children: () => Promise.resolve([window]),
   };
+  const recordInput =
+    (kind: string) =>
+    (...args: ReadonlyArray<unknown>) => {
+      realInput.push(`${kind} ${args.map((arg) => JSON.stringify(arg) ?? "").join(" ")}`.trim());
+      return Promise.resolve();
+    };
   const library = {
     App: {
       byName: (name: string) =>
@@ -59,9 +126,13 @@ const fakeLibrary = () => {
       list: () => Promise.resolve([app]),
     },
     screenshot: () => Promise.reject(new FakeError("no display")),
-    inputSim: () => {
-      throw new FakeError("no input");
-    },
+    inputSim: () => ({
+      moveTo: () => recordInput("moveTo")(),
+      press: recordInput("press"),
+      chord: recordInput("chord"),
+      typeText: recordInput("typeText"),
+      scroll: (_target: unknown, dx: number, dy: number) => recordInput("scroll")(dx, dy),
+    }),
     PermissionDeniedError: class extends FakeError {},
     AccessibilityNotEnabledError: class extends FakeError {},
     SelectorNotMatchedError: class extends FakeError {},
@@ -70,11 +141,61 @@ const fakeLibrary = () => {
     InvalidSelectorError: class extends FakeError {},
     PlatformError: class extends FakeError {},
   };
-  return { library: library as unknown as typeof Xa11y, pressed, prependButton };
+  return {
+    library: library as unknown as typeof Xa11y,
+    pressed,
+    activated,
+    realInput,
+    scrollBar,
+    prependButton,
+  };
+};
+
+/** Native Mac input that records what it posts, with idle time the test sets. */
+const fakeMacInput = () => {
+  const posted: string[] = [];
+  const input = {
+    idleSeconds: (): number | null => 60,
+    typeText: (pid: number, text: string) => {
+      posted.push(`${pid}: ${text}`);
+      return true;
+    },
+    pressKey: (pid: number, key: string, modifiers: ReadonlyArray<string>) => {
+      posted.push(`${pid}: ${[...modifiers, key].join("+")}`);
+      return true;
+    },
+  };
+  return { input, posted };
+};
+
+const fakeClock = () => {
+  const clock = {
+    time: 0,
+    now: () => clock.time,
+    sleep: (ms: number) => {
+      clock.time += ms;
+      return Promise.resolve();
+    },
+  };
+  return clock;
 };
 
 const request = (body: Omit<ComputerUseWorkerRequest, "id">) =>
   ({ ...body, id: 1 }) as ComputerUseWorkerRequest;
+
+const MAC_GRANTED = () => ({ accessibility: true, screenRecording: true });
+
+const actor = (handle: ReturnType<typeof makeComputerUse>["handle"]) => ({
+  look: (threadId: string) =>
+    handle(
+      request({
+        method: "snapshot",
+        params: { app: "chrome", threadId, includeImage: false, maxImageSide: 1440 },
+      }),
+    ),
+  act: (threadId: string, params: Omit<ComputerUseActInput, "app">) =>
+    handle(request({ method: "act", params: { app: "chrome", threadId, ...params } })),
+});
 
 describe("computerUseWorker", () => {
   // regression: refs from a snapshot by partial name were lost to acts by that same name
@@ -143,6 +264,60 @@ describe("computerUseWorker", () => {
     await click("b", "e2");
     expect(pressed).toEqual(["Save", "Delete"]);
     expect(await click("c", "e2")).toMatchObject({ ok: false, reason: "staleRef" });
+  });
+
+  it("types, presses keys and scrolls on macOS without the user's mouse, keyboard or focus", async () => {
+    const { library, activated, realInput, scrollBar } = fakeLibrary();
+    const mac = fakeMacInput();
+    const { look, act } = actor(
+      makeComputerUse(library, "darwin", MAC_GRANTED, undefined, mac.input, fakeClock()).handle,
+    );
+    await look("a");
+
+    expect(await act("a", { action: "type", text: "hello" })).toMatchObject({ ok: true });
+    expect(await act("a", { action: "press", key: "a", modifiers: ["Meta"] })).toMatchObject({
+      ok: true,
+    });
+    expect(await act("a", { action: "scroll", ref: "e2", deltaY: 4 })).toMatchObject({
+      ok: true,
+      result: { done: 'Scrolled button "Save".' },
+    });
+
+    expect(mac.posted).toEqual(["42: hello", "42: Meta+a"]);
+    // Four lines of 40 pixels over 800 pixels of overflow.
+    expect(scrollBar.numericValue).toBeCloseTo(0.2);
+    expect(realInput).toEqual([]);
+    expect(activated).toEqual([]);
+  });
+
+  it("waits for the user, and for other threads, before taking the real mouse", async () => {
+    const { library, realInput } = fakeLibrary();
+    const mac = fakeMacInput();
+    const clock = fakeClock();
+    const { look, act } = actor(
+      makeComputerUse(library, "darwin", MAC_GRANTED, undefined, mac.input, clock).handle,
+    );
+    const hover = (threadId: string) => act(threadId, { action: "hover", ref: "e2" });
+    await look("a");
+    await look("b");
+
+    mac.input.idleSeconds = () => 0.2;
+    expect(await hover("a")).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining("The user is using this Mac right now"),
+    });
+    expect(realInput).toEqual([]);
+
+    const touched = clock.time - 500;
+    mac.input.idleSeconds = () => (clock.time - touched) / 1_000;
+    expect(await hover("a")).toMatchObject({ ok: true });
+    expect(await hover("b")).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining("Another T3 Code thread is using the mouse and keyboard"),
+    });
+    clock.time += 16_000;
+    expect(await hover("b")).toMatchObject({ ok: true });
+    expect(realInput).toEqual(["moveTo", "moveTo"]);
   });
 
   it("points agents to setup while a Mac permission is missing", async () => {
