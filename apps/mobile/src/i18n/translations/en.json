@@ -14520,5 +14520,9 @@
   "29fd16a9ca4ce7d3": "High",
   "01d1b525c2aa6c9a": "Extra High",
   "c9b7ce1556924e85": "Reasoning limit",
-  "4896f6813eed9c6d": ["Morning brief time, ", ["time"]]
+  "4896f6813eed9c6d": ["Morning brief time, ", ["time"]],
+  "4896f6813eed9c6d": ["Morning brief time, ", ["time"]],
+  "769a737747b012cf": [
+    ["count", "plural", { "one": [["count"], " left"], "other": [["count"], " left"] }]
+  ]
 }

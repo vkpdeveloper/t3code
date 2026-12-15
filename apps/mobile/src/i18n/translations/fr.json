@@ -14808,5 +14808,9 @@
   "29fd16a9ca4ce7d3": "Élevé",
   "01d1b525c2aa6c9a": "Très élevé",
   "c9b7ce1556924e85": "Limite de raisonnement",
-  "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]]
+  "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]],
+  "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]],
+  "769a737747b012cf": [
+    ["count", "plural", { "one": [["count"], " restant"], "other": [["count"], " restants"] }]
+  ]
 }

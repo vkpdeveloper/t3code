@@ -15878,5 +15878,18 @@
   "29fd16a9ca4ce7d3": "Wysoki",
   "01d1b525c2aa6c9a": "Bardzo wysoki",
   "c9b7ce1556924e85": "Limit rozumowania",
-  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]]
+  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]],
+  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zostały ", ["count"]],
+        "many": ["Zostało ", ["count"]],
+        "one": ["Został ", ["count"]],
+        "other": ["Zostało ", ["count"]]
+      }
+    ]
+  ]
 }
