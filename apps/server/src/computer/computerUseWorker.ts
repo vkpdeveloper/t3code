@@ -10,6 +10,7 @@ import type {
   ComputerUseApp,
   ComputerUseAppsInput,
   ComputerUseErrorReason,
+  ComputerUsePermission,
   ComputerUseResponsibleApp,
   ComputerUseSnapshotInput,
   ComputerUseSnapshotResult,
@@ -29,7 +30,11 @@ export type ComputerUseWorkerRequest = { readonly id: number } & (
       readonly params: ComputerUseSnapshotInput & ThreadScoped & { readonly maxImageSide: number };
     }
   | { readonly method: "act"; readonly params: ComputerUseActInput & ThreadScoped }
-  | { readonly method: "permissions"; readonly params: Record<string, never> }
+  | {
+      readonly method: "permissions";
+      /** `ask` prompts first, which lists the app that started T3 Code in System Settings. */
+      readonly params: { readonly ask?: ComputerUsePermission };
+    }
 );
 
 export type ComputerUseWorkerReply =
@@ -124,6 +129,59 @@ function macPermissionReader(load: (name: string) => unknown): MacPermissions {
     });
   } catch {
     return NO_MAC_PERMISSIONS;
+  }
+}
+
+/** Asks macOS for a permission. A first ask adds the app that started T3 Code to its list. */
+function macPermissionAsker(
+  load: (name: string) => unknown,
+): (permission: ComputerUsePermission) => void {
+  try {
+    const koffi = load("koffi") as typeof import("koffi");
+    const frameworks = "/System/Library/Frameworks";
+    const services = koffi.load(`${frameworks}/ApplicationServices.framework/ApplicationServices`);
+    const foundation = koffi.load(`${frameworks}/CoreFoundation.framework/CoreFoundation`);
+    const trustedWithOptions = services.func("bool AXIsProcessTrustedWithOptions(void *options)");
+    const createDictionary = foundation.func(
+      "void *CFDictionaryCreate(void *allocator, _In_ void **keys, _In_ void **values, long count, void *keyCallBacks, void *valueCallBacks)",
+    );
+    const release = foundation.func("void CFRelease(void *object)");
+    const requestScreen = koffi
+      .load(`${frameworks}/CoreGraphics.framework/CoreGraphics`)
+      .func("bool CGRequestScreenCaptureAccess()");
+    const promptKey: unknown = koffi.decode(
+      services.symbol("kAXTrustedCheckOptionPrompt"),
+      "void *",
+    );
+    const booleanTrue: unknown = koffi.decode(foundation.symbol("kCFBooleanTrue"), "void *");
+    const keyCallBacks: unknown = foundation.symbol("kCFTypeDictionaryKeyCallBacks");
+    const valueCallBacks: unknown = foundation.symbol("kCFTypeDictionaryValueCallBacks");
+    return (permission) => {
+      try {
+        if (permission === "screen-recording") {
+          requestScreen();
+          return;
+        }
+        const options: unknown = createDictionary(
+          null,
+          [promptKey],
+          [booleanTrue],
+          1,
+          keyCallBacks,
+          valueCallBacks,
+        );
+        if (!options) return;
+        try {
+          trustedWithOptions(options);
+        } finally {
+          release(options);
+        }
+      } catch {
+        // Opening System Settings still lets the user add the app by hand.
+      }
+    };
+  } catch {
+    return () => {};
   }
 }
 
@@ -1045,6 +1103,7 @@ export async function runComputerUseWorker(): Promise<void> {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- this worker runs in its own process, outside any Effect runtime.
   const platform = process.platform;
   const macPermissions = platform === "darwin" ? macPermissionReader(load) : NO_MAC_PERMISSIONS;
+  const askMacPermission = platform === "darwin" ? macPermissionAsker(load) : () => {};
   // Read only when a hint needs it: the setup probe starts a worker every two seconds.
   let app: ComputerUseResponsibleApp | null | undefined;
   const responsibleApp = () => {
@@ -1071,6 +1130,8 @@ export async function runComputerUseWorker(): Promise<void> {
   NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
     const request = JSON.parse(line) as ComputerUseWorkerRequest;
     queue = queue.then(async () => {
+      if (request.method === "permissions" && request.params.ask !== undefined)
+        askMacPermission(request.params.ask);
       process.stdout.write(`${JSON.stringify(await handle(request))}\n`);
     });
   });

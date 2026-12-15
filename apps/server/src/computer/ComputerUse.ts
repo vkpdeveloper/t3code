@@ -234,6 +234,11 @@ const make = Effect.gen(function* () {
     permission: ComputerUsePermission,
   ) {
     if (platform !== "darwin") return;
+    // macOS lists an app only after it asks, and a server started from Terminal never has.
+    const probe = makeWorkerClient(host);
+    yield* Effect.promise(() =>
+      probe.request({ method: "permissions", params: { ask: permission } }).finally(probe.close),
+    ).pipe(Effect.timeout("3 seconds"), Effect.ignore);
     yield* Effect.callback<void>((resume) => {
       NodeChildProcess.execFile("open", [PERMISSION_SETTINGS_URLS[permission]], () =>
         resume(Effect.void),
