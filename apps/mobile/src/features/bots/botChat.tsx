@@ -54,6 +54,7 @@ import { BOT_SENT_MESSAGE_LANDS_MS, BotSentBubbleTarget, BotSentBubbleText } fro
 import type { SendFlightCorners } from "./BotSendFlight.logic";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { useBotScreenActive } from "./BotsStrip";
 import { useBotPet } from "./petSprites";
 
 /** What a bot's chat needs beside its rows. */
@@ -330,6 +331,7 @@ function BotChatStatusLine(props: {
 }) {
   const pet = useBotPet(props.chat.environmentId, props.chat.petId);
   const label = useActivityLabel(props.chat.environmentId, props.activity);
+  const active = useBotScreenActive();
   const reaction = useAtomValue(
     environmentBots.botReactionAtom(environmentBotKey(props.chat.environmentId, props.chat.botId)),
   );
@@ -353,7 +355,13 @@ function BotChatStatusLine(props: {
         accessibilityLabel={label}
         className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3"
       >
-        <BotPetAvatar pet={pet} state={state} size={26} loop={reaction !== null} />
+        <BotPetAvatar
+          pet={pet}
+          state={state}
+          size={26}
+          motion={active ? "auto" : "still"}
+          loop={reaction !== null}
+        />
         <Animated.View
           key={label}
           entering={label === firstLabel ? BOT_WORDS_ENTERING : BOT_WORDS_CHANGING}
@@ -529,10 +537,13 @@ export function BotReplyBubble(props: {
     borderBottomLeftRadius: props.groupedWithNext ? GROUPED_CORNER_RADIUS : BUBBLE_RADIUS,
   };
   const arrived = props.enterAnimated === true;
+  const screenActive = useBotScreenActive();
+  // Decided once as the bubble mounts: one tap per reply, and only where the user is looking.
+  const [buzzes] = useState(() => arrived && screenActive && !props.groupedWithPrevious);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a light tap from the haptic engine as a new reply arrives in the open chat
   useEffect(() => {
-    if (arrived) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, [arrived]);
+    if (buzzes) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [buzzes]);
   return (
     <Animated.View
       className={props.groupedWithNext ? "mb-1 px-1" : "mb-3 px-1"}

@@ -21,6 +21,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 import java.security.MessageDigest
+import org.json.JSONObject
 
 class AgentMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -48,6 +49,8 @@ class AgentActivityExpiryReceiver : BroadcastReceiver() {
 object AgentNotifications {
   private const val STORE = "t3-agent-notifications"
   private const val LOCAL_STORE = "t3-agent-notifications-local"
+  // Kept apart from STORE, which signing out clears, so later pushes keep the app language.
+  private const val COPY_STORE = "t3-agent-notifications-copy"
   private const val ACTIVITY_CHANNEL = "agent-activity"
   private const val ALERT_CHANNEL = "agent-alerts"
   private const val ACTIVITY_TAG = "t3-agent-activity"
@@ -100,6 +103,23 @@ object AgentNotifications {
     }
       .forEach { manager.cancel(it.tag, it.id) }
   }
+
+  @Synchronized
+  fun publishCopy(context: Context, json: String) {
+    context.getSharedPreferences(COPY_STORE, Context.MODE_PRIVATE).edit()
+      .putString("copy", json).apply()
+    // Renames the channels once they exist, so system settings follow the app language.
+    val created = Build.VERSION.SDK_INT >= 26 &&
+      manager(context).getNotificationChannel(ALERT_CHANNEL) != null
+    if (created) channels(context)
+  }
+
+  internal fun copy(context: Context) = AgentActivityCopy(
+    runCatching {
+      context.getSharedPreferences(COPY_STORE, Context.MODE_PRIVATE).getString("copy", null)
+        ?.let(::JSONObject)
+    }.getOrNull()
+  )
 
   @Volatile private var threadOnScreen: String? = null
 
@@ -278,7 +298,7 @@ object AgentNotifications {
     }
     val title = data["alert_title"].orEmpty().take(120)
     // Grouped alerts list up to five 120-character thread titles.
-    val body = data["alert_body"].orEmpty().take(608)
+    val body = copy(context).alertBody(data["alert_body"].orEmpty().take(608))
     val threadGroup = data["alert_group"]?.takeIf { it.isNotBlank() }
     // alert_id is unique per turn; keying on the thread makes its next alert replace this one.
     // The tag carries the whole group, since distinct groups can share a String hash.
@@ -335,7 +355,7 @@ object AgentNotifications {
     }
     val summary = base(context, ALERT_CHANNEL)
       .setContentTitle(data["alert_title"].orEmpty().take(120))
-      .setContentText(data["alert_body"].orEmpty().take(608))
+      .setContentText(copy(context).alertBody(data["alert_body"].orEmpty().take(608)))
       .setStyle(style)
       .setGroup(group)
       .setGroupSummary(true)
@@ -540,7 +560,8 @@ object AgentNotifications {
       Intent(context, AgentActivityDismissReceiver::class.java),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val presentation = ActivityPresentation(data, active)
+    val copy = copy(context)
+    val presentation = ActivityPresentation(data, active, copy)
     val openThread = contentIntent(context, scheme, data["activity_path"], ACTIVITY_ID)
     // Retained results still need Android's ongoing flag to remain promoted.
     val ongoing = active || Build.VERSION.SDK_INT >= 36
@@ -556,7 +577,7 @@ object AgentNotifications {
     presentation.applyTo(builder, context)
     val action = presentation.action
     if (action != null && openThread != null) builder.addAction(0, action, openThread)
-    if (ongoing) builder.addAction(0, "Dismiss", dismissIntent)
+    if (ongoing) builder.addAction(0, copy.dismiss, dismissIntent)
     manager(context).notify(ACTIVITY_TAG, ACTIVITY_ID, builder.build())
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       // Notification timeouts were added in API 26. One inexact alarm also
@@ -592,12 +613,17 @@ object AgentNotifications {
 
   private fun channels(context: Context) {
     if (Build.VERSION.SDK_INT >= 26) {
+      val copy = copy(context)
       manager(context).createNotificationChannels(
         listOf(
-          NotificationChannel(ALERT_CHANNEL, "Agent alerts", NotificationManager.IMPORTANCE_HIGH),
+          NotificationChannel(
+            ALERT_CHANNEL,
+            copy.alertChannel,
+            NotificationManager.IMPORTANCE_HIGH
+          ),
           NotificationChannel(
             ACTIVITY_CHANNEL,
-            "Ongoing agent activity",
+            copy.activityChannel,
             NotificationManager.IMPORTANCE_LOW
           ),
         )

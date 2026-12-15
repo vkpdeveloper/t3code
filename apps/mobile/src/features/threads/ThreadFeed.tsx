@@ -258,6 +258,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { REPLY_ACTION_HIT_SLOP, ReplyActionButton } from "./ReplyActionButton";
 import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
@@ -648,15 +649,14 @@ function AssistantForkButton(props: {
   if (!canFork || runId === null) return null;
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <ReplyActionButton
       accessibilityLabel={gt`Fork from this response`}
       disabled={busy}
+      size={props.buttonSize}
       onPress={() => {
         const targetThreadId = ThreadId.make(uuidv4());
         const stillOnSourcePage = watchShownPage();
         setBusy(true);
-        void Haptics.selectionAsync();
         void forkFromRun({
           environmentId: props.environmentId,
           input: {
@@ -694,12 +694,6 @@ function AssistantForkButton(props: {
           })
           .finally(() => setBusy(false));
       }}
-      className="h-7 w-7 items-center justify-center disabled:opacity-40"
-      style={
-        Platform.OS === "android"
-          ? { width: props.buttonSize, height: props.buttonSize }
-          : undefined
-      }
     >
       {busy ? (
         <AppActivityIndicator size="small" />
@@ -711,7 +705,7 @@ function AssistantForkButton(props: {
           type="monochrome"
         />
       )}
-    </Pressable>
+    </ReplyActionButton>
   );
 }
 
@@ -725,21 +719,14 @@ function AssistantShareButton(props: {
   if (props.text.trim().length === 0) return null;
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <ReplyActionButton
       accessibilityLabel={gt`Share response`}
+      size={props.buttonSize}
       onPress={() => {
-        void Haptics.selectionAsync();
         Share.share({ message: props.text }).catch((cause: unknown) =>
           console.error("Failed to share response.", cause),
         );
       }}
-      className="h-7 w-7 items-center justify-center"
-      style={
-        Platform.OS === "android"
-          ? { width: props.buttonSize, height: props.buttonSize }
-          : undefined
-      }
     >
       <SymbolView
         name="square.and.arrow.up"
@@ -747,7 +734,7 @@ function AssistantShareButton(props: {
         tintColor={props.iconColor}
         type="monochrome"
       />
-    </Pressable>
+    </ReplyActionButton>
   );
 }
 
@@ -3257,7 +3244,7 @@ function renderFeedEntry(
           onPlaybackStart={props.onPlaybackStart}
         />
         {showAssistantMeta ? (
-          <View className="mt-1 flex-row items-center gap-1">
+          <View className="mt-1 flex-row items-center gap-2">
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
               text={renderedText}
@@ -3265,6 +3252,8 @@ function renderFeedEntry(
               tintColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
+              hitSlop={REPLY_ACTION_HIT_SLOP}
+              haptic="selection"
             />
             <AssistantShareButton
               text={renderedText}

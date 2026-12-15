@@ -23,6 +23,10 @@ class T3AgentNotificationsModule : Module() {
       }
     }
 
+    Function("publishActivityCopy") { json: String ->
+      appContext.reactContext?.let { AgentNotifications.publishCopy(it, json) }
+    }
+
     Function("clear") {
       appContext.reactContext?.let { AgentNotifications.clear(it) }
     }

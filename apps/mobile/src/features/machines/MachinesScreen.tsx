@@ -120,7 +120,7 @@ const MachineRow = memo(function MachineRow(props: {
         navigation.dispatch(StackActions.push("Machine", { machineKey: props.machineKey }))
       }
       android_ripple={{ color: rippleStyle.backgroundColor }}
-      unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+      interactionClassName="bg-foreground/5"
       className="bg-grouped-card"
     >
       <View className="min-h-16 flex-row items-center gap-3 px-4 py-3">

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Bundle
 import android.view.ActionMode
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -15,6 +16,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.OverScroller
 import com.facebook.react.common.assets.ReactFontManager
 import kotlin.math.ceil
@@ -156,6 +158,15 @@ internal class TerminalCanvasView(context: Context) : View(context) {
     isFocusableInTouchMode = true
     paint.typeface = typefaces.regular
     updateCellMetrics()
+  }
+
+  // TalkBack's double tap is an accessibility click, which never reaches the touch handlers.
+  override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+    if (action != AccessibilityNodeInfo.ACTION_CLICK) {
+      return super.performAccessibilityAction(action, arguments)
+    }
+    onRequestKeyboard?.invoke()
+    return true
   }
 
   fun setFrame(value: TerminalFrame) {

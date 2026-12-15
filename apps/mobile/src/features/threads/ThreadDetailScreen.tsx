@@ -30,7 +30,7 @@ import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
-import { useAppActive } from "../../lib/appState";
+import { useAppActive, useAppForeground } from "../../lib/appState";
 import {
   effectiveSnoozed,
   threadWokeAt,
@@ -97,7 +97,7 @@ import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 import {
   useCallback,
   useEffect,
@@ -245,6 +245,7 @@ import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { useNewBotReplyCount } from "./use-new-bot-reply-count";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -772,12 +773,14 @@ function ThreadDetailBody(
     useDeadlinePassed(statusRequest?.retryAt ?? null),
   );
   const [lifecycleNow, setLifecycleNow] = useState(() => new Date().toISOString());
+  const foreground = useAppForeground();
   useFocusEffect(
     useCallback(() => {
+      if (!foreground) return;
       setLifecycleNow(new Date().toISOString());
       const timer = setInterval(() => setLifecycleNow(new Date().toISOString()), 60_000);
       return () => clearInterval(timer);
-    }, []),
+    }, [foreground]),
   );
   const configLoaded = props.serverConfig !== null;
   const snoozed = configLoaded && effectiveSnoozed(props.selectedThread, { now: lifecycleNow });
@@ -1656,6 +1659,7 @@ function ThreadDetailBody(
   } | null>(null);
   const replyTo =
     botChat !== undefined && reply?.threadKey === selectedThreadKey ? reply.record : null;
+  const botName = botChat === undefined ? undefined : bot?.bot.name;
   const handleReplyToMessage = (record: ResponseContextRecord) => {
     if (!canCiteAssistantText || botChat === undefined) return;
     setReply({ threadKey: selectedThreadKey, record });
@@ -1681,6 +1685,10 @@ function ThreadDetailBody(
   };
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
+  const newReplyCount = useNewBotReplyCount(
+    props.selectedThreadFeed,
+    botChat !== undefined && showScrollToEndButton,
+  );
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
@@ -1986,6 +1994,7 @@ function ThreadDetailBody(
                         : null
                     }
                     showScrollToEnd={showScrollToEndButton}
+                    newMessageCount={newReplyCount}
                     onScrollToEnd={handleScrollToEnd}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
@@ -2244,8 +2253,13 @@ function ThreadDetailBody(
                               : gt`Send a message to decline and redirect the agent`
                             : replyTo
                               ? gt`Reply to this message`
-                              : gt`Ask anything`
+                              : botName !== undefined
+                                ? gt({ context: "verb, writing to a bot by its name" })`Message ${{
+                                    name: botName,
+                                  }}`
+                                : gt`Ask anything`
                         }
+                        botName={botName}
                         replyTo={replyTo}
                         onClearReply={() => setReply(null)}
                         sendFlight={botChat !== undefined}
