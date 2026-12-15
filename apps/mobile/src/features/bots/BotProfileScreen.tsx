@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { botPetCareMotion } from "@t3tools/client-runtime/bots";
 import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts";
@@ -8,7 +7,6 @@ import { Platform, Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import { Menu } from "../../components/ui/Menu";
 import { ListSection } from "../../components/ui/ListSection";
@@ -18,13 +16,13 @@ import type { EnvironmentBot } from "../../state/bots";
 import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotPage } from "./BotPage";
 import { BotPetJobs } from "./BotPetJobs";
 import { botSecretEnvironment } from "../../state/botSecrets";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { BotMuteButton } from "./BotMuteButton";
+import { BotPauseButton } from "./BotPauseButton";
 import { useBotLiveActivity, useBotPresence, useBotStatusText } from "./botPresence";
 import { useOpenBotPage, type BotPage as BotPageName, type BotRouteParams } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
@@ -149,28 +147,11 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
 }
 
 function BotQuickActions(props: { readonly entry: EnvironmentBot }) {
-  const gt = useGT();
   const { entry } = props;
-  const setPaused = useAtomCommand(serverEnvironment.setBotPaused, "bot pause");
-  const canOperate = useAtomValue(
-    serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
-  );
   return (
     <View className="flex-row gap-2">
       <View className="flex-1">
-        <Button
-          label={entry.bot.paused ? gt`Resume` : gt`Pause`}
-          icon={entry.bot.paused ? "play" : "pause"}
-          tone="secondary"
-          fullWidth
-          disabled={!canOperate}
-          onPress={() =>
-            void setPaused({
-              environmentId: entry.environmentId,
-              input: { botId: entry.bot.id, paused: !entry.bot.paused },
-            })
-          }
-        />
+        <BotPauseButton entry={entry} />
       </View>
       <View className="flex-1">
         <BotMuteButton entry={entry} />

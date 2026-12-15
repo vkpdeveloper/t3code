@@ -11887,9 +11887,7 @@
   "ddbe20c5de85f60c": "Tryck länge för reaktioner och mer",
   "677569c3e4c1000e": "Tryck länge för fler alternativ",
   "ce39b9d5853f3e1f": "Öppnar reaktioner. Tryck länge för att se vem som reagerade",
-  "e535b50af97d67e9": "Ljud av",
   "fdacfa462e6fa207": "Stäng av ljud",
-  "8fd28247287bb378": "Ljud av. Slå på aviseringar igen",
   "b9d2f18d8979851f": "Stäng av aviseringar",
   "fe65165a0b9030ac": ["Till ", ["name"], " · väntar på svar"],
   "5c7074c4794f65f2": ["Till ", ["name"]],
@@ -14606,5 +14604,11 @@
   "28d434506031a5f5": "Medel",
   "29fd16a9ca4ce7d3": "Hög",
   "01d1b525c2aa6c9a": "Extra hög",
-  "c9b7ce1556924e85": "Gräns för resonemang"
+  "c9b7ce1556924e85": "Gräns för resonemang",
+  "fa081cfca6657e83": "Slå på ljud",
+  "83f4910b9deaae96": "Slå på aviseringar igen",
+  "64be727cb9b7844e": "Det gick inte att slå på ljudet för botten",
+  "118311ecf09f3985": "Det gick inte att stänga av ljudet för botten",
+  "bfbbf322af5b8557": "Det gick inte att återuppta botten",
+  "1804ebbc01826f9e": "Det gick inte att pausa botten"
 }

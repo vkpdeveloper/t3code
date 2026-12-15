@@ -13060,9 +13060,7 @@
   "ddbe20c5de85f60c": "Przytrzymaj, aby zobaczyć reakcje i więcej",
   "677569c3e4c1000e": "Przytrzymaj, aby zobaczyć więcej opcji",
   "ce39b9d5853f3e1f": "Otwiera reakcje. Przytrzymaj, aby zobaczyć, kto zareagował",
-  "e535b50af97d67e9": "Wyciszony",
   "fdacfa462e6fa207": "Wycisz",
-  "8fd28247287bb378": "Wyciszony. Włącz powiadomienia ponownie",
   "b9d2f18d8979851f": "Wycisz powiadomienia",
   "fe65165a0b9030ac": ["Do ", ["name"], " · czeka na odpowiedź"],
   "5c7074c4794f65f2": ["Do ", ["name"]],
@@ -15879,5 +15877,11 @@
   "28d434506031a5f5": "Średni",
   "29fd16a9ca4ce7d3": "Wysoki",
   "01d1b525c2aa6c9a": "Bardzo wysoki",
-  "c9b7ce1556924e85": "Limit rozumowania"
+  "c9b7ce1556924e85": "Limit rozumowania",
+  "fa081cfca6657e83": "Wyłącz wyciszenie",
+  "83f4910b9deaae96": "Wyłącz wyciszenie powiadomień",
+  "64be727cb9b7844e": "Nie udało się wyłączyć wyciszenia bota",
+  "118311ecf09f3985": "Nie udało się wyciszyć bota",
+  "bfbbf322af5b8557": "Nie udało się wznowić bota",
+  "1804ebbc01826f9e": "Nie udało się wstrzymać bota"
 }

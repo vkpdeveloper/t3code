@@ -12045,9 +12045,7 @@
   "ddbe20c5de85f60c": "Appui long pour les réactions et plus",
   "677569c3e4c1000e": "Appui long pour plus d'options",
   "ce39b9d5853f3e1f": "Ouvre les réactions. Appui long pour voir qui a réagi",
-  "e535b50af97d67e9": "En sourdine",
   "fdacfa462e6fa207": "Mettre en sourdine",
-  "8fd28247287bb378": "En sourdine. Réactiver les notifications",
   "b9d2f18d8979851f": "Mettre les notifications en sourdine",
   "fe65165a0b9030ac": ["Pour ", ["name"], " · en attente de réponse"],
   "5c7074c4794f65f2": ["Pour ", ["name"]],
@@ -14809,5 +14807,11 @@
   "28d434506031a5f5": "Moyen",
   "29fd16a9ca4ce7d3": "Élevé",
   "01d1b525c2aa6c9a": "Très élevé",
-  "c9b7ce1556924e85": "Limite de raisonnement"
+  "c9b7ce1556924e85": "Limite de raisonnement",
+  "fa081cfca6657e83": "Réactiver le son",
+  "83f4910b9deaae96": "Réactiver les notifications",
+  "64be727cb9b7844e": "Impossible de réactiver le son du bot",
+  "118311ecf09f3985": "Impossible de mettre le bot en sourdine",
+  "bfbbf322af5b8557": "Impossible de relancer le bot",
+  "1804ebbc01826f9e": "Impossible de mettre le bot en pause"
 }

@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
@@ -8,10 +7,9 @@ import { Button } from "../../components/ui/Button";
 import { FitSheet } from "../../components/ui/FitSheet";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import type { EnvironmentBot } from "../../state/bots";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotMuteButton } from "./BotMuteButton";
+import { BotPauseButton } from "./BotPauseButton";
 import { useBotPresence, useBotStatusText } from "./botPresence";
 import { botRouteParams, useOpenBotThread, useRouteBot, type BotRouteParams } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
@@ -48,10 +46,6 @@ function BotPeekBody(props: { readonly entry: EnvironmentBot }) {
   const { state, reacting, statusLine, celebrating } = useBotPresence(entry);
   const status = useBotStatusText(entry, statusLine);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
-  const setPaused = useAtomCommand(serverEnvironment.setBotPaused, "bot pause");
-  const canOperate = useAtomValue(
-    serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
-  );
   return (
     <>
       <BotPetAvatar
@@ -83,19 +77,7 @@ function BotPeekBody(props: { readonly entry: EnvironmentBot }) {
         />
         <View className="flex-row gap-2">
           <View className="flex-1">
-            <Button
-              label={entry.bot.paused ? gt`Resume` : gt`Pause`}
-              icon={entry.bot.paused ? "play" : "pause"}
-              tone="secondary"
-              fullWidth
-              disabled={!canOperate}
-              onPress={() =>
-                void setPaused({
-                  environmentId: entry.environmentId,
-                  input: { botId: entry.bot.id, paused: !entry.bot.paused },
-                })
-              }
-            />
+            <BotPauseButton entry={entry} />
           </View>
           <View className="flex-1">
             <BotMuteButton entry={entry} />
