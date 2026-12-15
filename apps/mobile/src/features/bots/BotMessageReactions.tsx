@@ -7,7 +7,7 @@ import {
   createBotMessageReactionAtoms,
 } from "@t3tools/client-runtime/state/bot-message-reactions";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, type StyleProp, View, type ViewStyle } from "react-native";

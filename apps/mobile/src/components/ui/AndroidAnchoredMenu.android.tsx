@@ -10,6 +10,7 @@ import type {
 } from "react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { KeyboardController, useKeyboardState } from "react-native-keyboard-controller";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { useHardwareBack } from "../../lib/backHandler";
 import {
@@ -19,6 +20,7 @@ import {
 import { WindowHingeContext } from "../../native/window-hinge-context";
 import { OverlayPortal } from "./OverlayPortal";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
+import { useAndroidRipple } from "./useAndroidRipple";
 import { MenuPopup } from "./MenuPopup";
 
 const SCREEN_MARGIN = 12;
@@ -159,6 +161,7 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
   // State, not a ref: `open` reaches render-prop children, and the compiler
   // bails out of the whole component when a ref might be read during render.
   const [anchorNode, setAnchorNode] = useState<ViewInstance | null>(null);
+  const ripple = useAndroidRipple();
 
   const open = () => {
     const keyboardWasVisible = KeyboardController.isVisible();
@@ -203,6 +206,8 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
       className={props.className}
       collapsable={false}
       style={props.style}
+      // Children sit under pointerEvents="none", so the trigger draws the press feedback.
+      android_ripple={ripple}
       onPress={open}
     >
       <View
@@ -231,6 +236,8 @@ function OpenedMenu(props: {
   const [overlay, setOverlay] = useState<OverlayFrame | null>(null);
   const windowHinge = use(WindowHingeContext);
   const overlayRef = useRef<ViewInstance>(null);
+  const fade = useSharedValue(0);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.get() }));
 
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const keyboardHeight = useKeyboardState((state) => state.height);
@@ -343,15 +350,20 @@ function OpenedMenu(props: {
         >
           <Pressable accessible={false} className="absolute inset-0" onPress={close} />
           {local === null || !anchor.keyboardWasVisible ? null : (
-            <View
-              // No entering animation: it freezes this frame before the Compose host reports its size.
+            <Animated.View
+              // Not an entering animation, which freezes this frame before the Compose host reports
+              // its size; an opacity fade leaves layout alone.
               className="absolute overflow-hidden bg-card-alt shadow-md"
-              style={{
-                left,
-                width: menuWidth,
-                borderRadius: 4 * scale,
-                ...verticalPlacement,
-              }}
+              onLayout={() => fade.set(withTiming(1, { duration: 120 }))}
+              style={[
+                {
+                  left,
+                  width: menuWidth,
+                  borderRadius: 4 * scale,
+                  ...verticalPlacement,
+                },
+                fadeStyle,
+              ]}
             >
               {/* Compose DropdownMenu takes focus; in-window editor menus preserve the keyboard. */}
 
@@ -374,7 +386,7 @@ function OpenedMenu(props: {
                   onClose={close}
                 />
               </ScrollView>
-            </View>
+            </Animated.View>
           )}
         </View>
       </OverlayPortal>

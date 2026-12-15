@@ -12125,10 +12125,8 @@
   "cc84de5aae856d4e": "Sem limite",
   "4c0d67106e19f867": "Lembrar a conversa inteira nas próprias execuções",
   "70ff8c4c9016b1d4": "Acompanhar todas as sessões desta máquina",
-  "904d05a0343bec4d": "Use um horário como 08:00.",
   "fe153fb8ceadd2f9": "Resumo da manhã",
   "9af30506fb3e6f7c": "Horário",
-  "ac7bead8f0e54b2c": "Horário do resumo da manhã",
   "0e6095d334c385c9": "Excluir também os arquivos e a memória",
   "be8a7a499bfb7a29": ["Excluir a skill \"", ["name"], "\"? Os dados salvos são mantidos."],
   "d9b0adcf16ec974b": "Não foi possível excluir a skill",
@@ -12136,7 +12134,14 @@
   "cd6d495319e6863b": "Peça ao bot para criar uma ou instalar uma do skills.sh.",
   "2ead2bacedeb8e36": "Deslize uma skill para a esquerda para excluí-la.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uso"],
+        "other": [["count"], " usos"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Acompanhado por ", ["name"]],
   "0374ce62c693d43a": ["Iniciado por ", ["name"]],
@@ -12159,7 +12164,6 @@
   "8e6707552b27b2b7": "Salvar",
   "04ec3abe9a3aecbc": "Ainda não há bots.",
   "498919a0542a5d2b": "Objetivo",
-  "8b5a0d3dcb414dc1": "Continue até cada fonte chegar a 99%",
   "bf44cecf30d9154c": "Novo",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " novas"],
   "03027d58fe8e299a": "Bots",
@@ -14363,7 +14367,6 @@
   "ca910cc23088a216": "Não foi possível baixar a atualização.",
   "2c04f3c4fc32a199": "Não foi possível salvar o estado pendente.",
   "e73066565ec617af": "Baixado, mas não foi possível reiniciar o app.",
-  "33ceaf55cd028504": "Uma nova versão foi baixada e será instalada automaticamente na próxima vez que você sair do app. Instalar agora?",
   "e821adbeb7085e2f": "Depois",
   "f6b7dae49b652100": "Instalar agora",
   "6753deea17e91bf5": "Uso compartilhado do ChatGPT",
@@ -14745,8 +14748,71 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " aguardando seu OK"], "other": [["count"], " aguardando seu OK"] }
+      {
+        "one": [["count"], " aguardando seu OK"],
+        "other": [["count"], " aguardando seu OK"]
+      }
     ]
   ],
-  "0ce7cd7320ff0cb5": "Chat"
+  "0ce7cd7320ff0cb5": "Chat",
+  "c6f16f6beb47e84f": [["name"], " não conseguiu responder"],
+  "7e74202c4b84a7a3": "Carregar mensagens anteriores",
+  "a5cc60147112048d": "Carregando mensagens anteriores…",
+  "7fe84bcd7cd3083d": "Falhou",
+  "800b2c4ff37131b5": "Respondendo à sua mensagem",
+  "32906eedaf3f26c6": ["Parar ", ["name"]],
+  "4a863d2170dfd9a8": ["Mensagem para ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Rolar até o fim, ", ["count"], " nova mensagem"],
+        "other": ["Rolar até o fim, ", ["count"], " novas mensagens"]
+      }
+    ]
+  ],
+  "4896f6813eed9c6d": ["Horário do resumo da manhã, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Resta ", ["count"]],
+        "other": ["Restam ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Criar um bot",
+  "0881df7952315cc0": "Continue até os testes passarem",
+  "a87c630366f35c42": "Atividade dos agentes em andamento",
+  "6d6e9a4556b7aefc": "Todos concluídos",
+  "e105f5de178e36b7": "Responder",
+  "2fdd5ce45936fe75": "Pergunta para você",
+  "2959015f4cfacced": "Aguardando uma atualização",
+  "5b926e910e820366": ["Concluído, ", ["count"], " com falha"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ativo"],
+        "other": [["count"], " ativos"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Expandir barra de navegação",
+  "53881ecc3c47c4d4": "Recolher barra de navegação",
+  "cff1bcc53a82f07d": "Fechar barra de navegação",
+  "066169eeffc138bf": "Uma nova versão foi baixada e será instalada automaticamente enquanto você estiver fora do app. Instalar agora?"
 }

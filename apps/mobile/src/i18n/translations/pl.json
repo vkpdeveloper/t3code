@@ -13208,10 +13208,8 @@
   "cc84de5aae856d4e": "Bez limitu",
   "4c0d67106e19f867": "Pamiętaj całą rozmowę przy własnych uruchomieniach",
   "70ff8c4c9016b1d4": "Obserwuj wszystkie sesje na tym komputerze",
-  "904d05a0343bec4d": "Wpisz godzinę, np. 08:00.",
   "fe153fb8ceadd2f9": "Poranne podsumowanie",
   "9af30506fb3e6f7c": "Godzina",
-  "ac7bead8f0e54b2c": "Godzina porannego podsumowania",
   "0e6095d334c385c9": "Usuń też jego pliki i pamięć",
   "be8a7a499bfb7a29": ["Usunąć umiejętność „", ["name"], "”? Zapisane dane zostaną zachowane."],
   "d9b0adcf16ec974b": "Nie udało się usunąć umiejętności",
@@ -13251,7 +13249,6 @@
   "8e6707552b27b2b7": "Zapisz",
   "04ec3abe9a3aecbc": "Nie ma jeszcze botów.",
   "498919a0542a5d2b": "Cel",
-  "8b5a0d3dcb414dc1": "Kontynuuj, aż każde źródło osiągnie 99%",
   "bf44cecf30d9154c": "Nowy",
   "67e9d2973dbf550e": ["Boty, nowe: ", ["count"]],
   "03027d58fe8e299a": "Boty",
@@ -15509,7 +15506,6 @@
   "ca910cc23088a216": "Nie udało się pobrać aktualizacji.",
   "2c04f3c4fc32a199": "Nie udało się zapisać stanu oczekujących.",
   "e73066565ec617af": "Pobrano, ale nie udało się ponownie uruchomić aplikacji.",
-  "33ceaf55cd028504": "Nowa wersja została pobrana i zainstaluje się automatycznie przy następnym wyjściu z aplikacji. Zainstalować ją teraz?",
   "e821adbeb7085e2f": "Później",
   "f6b7dae49b652100": "Zainstaluj teraz",
   "6753deea17e91bf5": "Udostępnione użycie ChatGPT",
@@ -15896,5 +15892,73 @@
       }
     ]
   ],
-  "0ce7cd7320ff0cb5": "Czat"
+  "0ce7cd7320ff0cb5": "Czat",
+  "c6f16f6beb47e84f": [["name"], ": nie udało się odpowiedzieć"],
+  "7e74202c4b84a7a3": "Wczytaj wcześniejsze wiadomości",
+  "a5cc60147112048d": "Wczytywanie wcześniejszych wiadomości…",
+  "7fe84bcd7cd3083d": "Niepowodzenie",
+  "800b2c4ff37131b5": "Odpowiedź na Twoją wiadomość",
+  "32906eedaf3f26c6": ["Zatrzymaj ", ["name"]],
+  "4a863d2170dfd9a8": ["Napisz do ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Przewiń na koniec, ", ["count"], " nowa wiadomość"],
+        "few": ["Przewiń na koniec, ", ["count"], " nowe wiadomości"],
+        "many": ["Przewiń na koniec, ", ["count"], " nowych wiadomości"],
+        "other": ["Przewiń na koniec, ", ["count"], " nowej wiadomości"]
+      }
+    ]
+  ],
+  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Zostały ", ["count"]],
+        "many": ["Zostało ", ["count"]],
+        "one": ["Został ", ["count"]],
+        "other": ["Zostało ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Utwórz bota",
+  "0881df7952315cc0": "Kontynuuj, aż testy przejdą",
+  "a87c630366f35c42": "Bieżąca aktywność agenta",
+  "6d6e9a4556b7aefc": "Wszystkie zakończone",
+  "e105f5de178e36b7": "Odpowiedz",
+  "2fdd5ce45936fe75": "Pytanie do Ciebie",
+  "2959015f4cfacced": "Oczekiwanie na aktualizację",
+  "5b926e910e820366": ["Zakończono, nieudane: ", ["count"]],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wątek"],
+        "few": [["count"], " wątki"],
+        "many": [["count"], " wątków"],
+        "other": [["count"], " wątku"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " działa"],
+        "few": [["count"], " działają"],
+        "many": [["count"], " działa"],
+        "other": [["count"], " działa"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Rozwiń pasek nawigacji",
+  "53881ecc3c47c4d4": "Zwiń pasek nawigacji",
+  "cff1bcc53a82f07d": "Zamknij pasek nawigacji",
+  "066169eeffc138bf": "Nowa wersja została pobrana i zainstaluje się automatycznie, gdy nie będziesz korzystać z aplikacji. Zainstalować ją teraz?"
 }

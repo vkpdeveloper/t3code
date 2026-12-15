@@ -11934,10 +11934,8 @@
   "cc84de5aae856d4e": "No limit",
   "4c0d67106e19f867": "Remember the whole conversation on its own runs",
   "70ff8c4c9016b1d4": "Watch all sessions on this machine",
-  "904d05a0343bec4d": "Use a time like 08:00.",
   "fe153fb8ceadd2f9": "Morning brief",
   "9af30506fb3e6f7c": "Time",
-  "ac7bead8f0e54b2c": "Morning brief time",
   "0e6095d334c385c9": "Also delete its files and memory",
   "be8a7a499bfb7a29": ["Delete the skill \"", ["name"], "\"? Its saved data stays."],
   "d9b0adcf16ec974b": "Could not delete the skill",
@@ -11945,7 +11943,14 @@
   "cd6d495319e6863b": "Ask the bot to build one, or to install one from skills.sh.",
   "2ead2bacedeb8e36": "Swipe a skill left to delete it.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " use"], "other": [["count"], " uses"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " use"],
+        "other": [["count"], " uses"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Watched by ", ["name"]],
   "0374ce62c693d43a": ["Started by ", ["name"]],
@@ -11968,7 +11973,6 @@
   "8e6707552b27b2b7": "Save",
   "04ec3abe9a3aecbc": "No bots yet.",
   "498919a0542a5d2b": "Goal",
-  "8b5a0d3dcb414dc1": "Keep going until every source is at 99%",
   "bf44cecf30d9154c": "New",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " new"],
   "03027d58fe8e299a": "Bots",
@@ -14156,7 +14160,6 @@
   "ca910cc23088a216": "Could not download the update.",
   "2c04f3c4fc32a199": "Could not save pending state.",
   "e73066565ec617af": "Downloaded, but could not restart the app.",
-  "33ceaf55cd028504": "A new version has been downloaded and installs automatically the next time you leave the app. Install it now instead?",
   "e821adbeb7085e2f": "Later",
   "f6b7dae49b652100": "Install Now",
   "6753deea17e91bf5": "ChatGPT shared usage",
@@ -14530,8 +14533,71 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " waiting for your OK"], "other": [["count"], " waiting for your OK"] }
+      {
+        "one": [["count"], " waiting for your OK"],
+        "other": [["count"], " waiting for your OK"]
+      }
     ]
   ],
-  "0ce7cd7320ff0cb5": "Chat"
+  "0ce7cd7320ff0cb5": "Chat",
+  "c6f16f6beb47e84f": [["name"], " could not answer"],
+  "7e74202c4b84a7a3": "Load earlier messages",
+  "a5cc60147112048d": "Loading earlier messages…",
+  "7fe84bcd7cd3083d": "Failed",
+  "800b2c4ff37131b5": "Replying to yourself",
+  "32906eedaf3f26c6": ["Stop ", ["name"]],
+  "4a863d2170dfd9a8": ["Message ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Scroll to end, ", ["count"], " new message"],
+        "other": ["Scroll to end, ", ["count"], " new messages"]
+      }
+    ]
+  ],
+  "4896f6813eed9c6d": ["Morning brief time, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " left"],
+        "other": [["count"], " left"]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Make a bot",
+  "0881df7952315cc0": "Keep going until the tests pass",
+  "a87c630366f35c42": "Ongoing agent activity",
+  "6d6e9a4556b7aefc": "All finished",
+  "e105f5de178e36b7": "Answer",
+  "2fdd5ce45936fe75": "Question for you",
+  "2959015f4cfacced": "Waiting for an update",
+  "5b926e910e820366": ["Finished, ", ["count"], " failed"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " live"],
+        "other": [["count"], " live"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Expand navigation rail",
+  "53881ecc3c47c4d4": "Collapse navigation rail",
+  "cff1bcc53a82f07d": "Close navigation rail",
+  "066169eeffc138bf": "A new version has been downloaded and installs automatically while you're away from the app. Install it now instead?"
 }

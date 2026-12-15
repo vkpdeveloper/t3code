@@ -9,30 +9,32 @@ import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models
 import type { BotId, BotSession, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { Atom } from "effect/reactivity";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { iosPressedClassName, useAndroidRipple } from "../../components/ui/useAndroidRipple";
 import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { environmentBots } from "../../state/bots";
 import { environmentThreadShells } from "../../state/threads";
-import { useOpenBotThread } from "./botRoutes";
+import { useDrillIntoBotThread } from "./botRoutes";
 
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
 
-// Pills rise in one after another, then their words fade in; both skip with Reduce Motion.
+// Pills rise in one after another, then their words fade in, all within 200ms; both skip with
+// Reduce Motion.
 const PILL_ENTERING = Array.from({ length: PILLS_SHOWN }, (_, index) =>
   new Keyframe({
     0: { opacity: 0, transform: [{ translateY: 6 }] },
     100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
   })
-    .delay(index * 40)
-    .duration(200)
+    .delay(index * 20)
+    .duration(160)
     .reduceMotion(ReduceMotion.System),
 );
-const WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
+const WORDS_ENTERING = FadeIn.delay(60).duration(140).reduceMotion(ReduceMotion.System);
 
 type SessionStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
 
@@ -114,7 +116,8 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
   const resolve = useMessages();
   const phrase = usePhrase(state);
   const nowMs = useNowMinuteMs(state.status === "working");
-  const openThread = useOpenBotThread();
+  const openThread = useDrillIntoBotThread();
+  const ripple = useAndroidRipple();
   const elapsedMs =
     state.status === "working" && state.runStartedAt !== null
       ? nowMs - Date.parse(state.runStartedAt)
@@ -134,13 +137,19 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
         onPress={() =>
           openThread({ environmentId: state.ref.environmentId, threadId: state.ref.threadId })
         }
-        className="min-h-9 max-w-full flex-row items-center gap-2 self-start rounded-full border border-border px-3 active:opacity-70"
+        android_ripple={ripple}
+        unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+        className={cn(
+          "min-h-9 max-w-full flex-row items-center gap-2 self-start rounded-full border border-border px-3 android:overflow-hidden",
+          iosPressedClassName,
+        )}
       >
         <View className={cn("size-2 rounded-full", DOT_CLASS[state.status ?? "starting"])} />
         <Text className="min-w-0 shrink text-sm text-foreground" numberOfLines={1}>
           {state.title}
         </Text>
-        <Animated.View key={detail} entering={WORDS_ENTERING}>
+        {/* Capped so a long status leaves the title room; a short one never truncates. */}
+        <Animated.View key={detail} entering={WORDS_ENTERING} className="max-w-[50%]">
           <Text className="text-sm text-foreground-secondary" numberOfLines={1}>
             {detail}
           </Text>
@@ -161,6 +170,7 @@ export function BotSessionPills(props: {
   readonly onShowAll: () => void;
 }) {
   const gt = useGT();
+  const ripple = useAndroidRipple();
   const all = useAtomValue(
     sessionPillStatesAtom(environmentBotKey(props.environmentId, props.botId)),
   );
@@ -187,7 +197,12 @@ export function BotSessionPills(props: {
         <Pressable
           accessibilityRole="button"
           onPress={props.onShowAll}
-          className="min-h-9 justify-center self-start px-3 active:opacity-70"
+          android_ripple={ripple}
+          unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+          className={cn(
+            "min-h-9 justify-center self-start px-3 android:overflow-hidden android:rounded-full",
+            iosPressedClassName,
+          )}
         >
           <Text className="text-sm text-foreground-secondary">
             {gt`+${{ count: hidden }} more`}

@@ -1,4 +1,4 @@
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 import {
   createContext,
   type ReactNode,
@@ -52,23 +52,29 @@ import {
 
 // A sent message rises out of the composer into its place, growing to full size as it lands.
 // Transform and opacity only, so the list measures the row once and stays at its end.
-export const SENT_MESSAGE_ENTERING = new Keyframe({
-  0: { opacity: 0.4, transform: [{ translateY: 56 }, { scale: 0.96 }] },
-  100: {
-    opacity: 1,
-    transform: [{ translateY: 0 }, { scale: 1 }],
-    easing: Easing.bezier(0.32, 0.72, 0, 1),
-  },
-})
-  .duration(340)
-  .reduceMotion(ReduceMotion.System);
+const sentMessageEntering = (durationMs: number) =>
+  new Keyframe({
+    0: { opacity: 0.4, transform: [{ translateY: 56 }, { scale: 0.96 }] },
+    100: {
+      opacity: 1,
+      transform: [{ translateY: 0 }, { scale: 1 }],
+      easing: Easing.bezier(0.32, 0.72, 0, 1),
+    },
+  })
+    .duration(durationMs)
+    .reduceMotion(ReduceMotion.System);
+export const SENT_MESSAGE_ENTERING = sentMessageEntering(340);
+/** How long a bot chat's sent message takes to land, rising or flying from the composer. */
+export const BOT_SENT_MESSAGE_LANDS_MS = 220;
+const BOT_SENT_MESSAGE_ENTERING = sentMessageEntering(BOT_SENT_MESSAGE_LANDS_MS);
 // With Reduce Motion a bot chat's sent message still fades in rather than popping.
 const SENT_MESSAGE_FADE = FadeIn.duration(150).reduceMotion(ReduceMotion.Never);
 
-const FLIGHT_SPRING = { damping: 30, stiffness: 300, overshootClamping: true };
+// Lands in about BOT_SENT_MESSAGE_LANDS_MS: slightly underdamped, clamped where it first arrives.
+const FLIGHT_SPRING = { damping: 41, stiffness: 560, overshootClamping: true };
 // A hidden row shows by then whatever happened to its flight, such as a recycled row.
 const FLIGHT_RELEASE_MS = 700;
-// About the first 120ms of the spring, in which the text takes on its bubble.
+// About the first 90ms of the spring, in which the text takes on its bubble.
 const BECOME_BUBBLE = 0.67;
 // The user bubble's px-3.5 py-2.5.
 const BUBBLE_PADDING_X = 14;
@@ -127,7 +133,7 @@ export function BotSentMessageRow(props: {
     <Animated.View
       className={props.className}
       {...(props.enterAnimated
-        ? { entering: reduceMotion ? SENT_MESSAGE_FADE : SENT_MESSAGE_ENTERING }
+        ? { entering: reduceMotion ? SENT_MESSAGE_FADE : BOT_SENT_MESSAGE_ENTERING }
         : {})}
     >
       {props.children}

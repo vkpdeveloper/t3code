@@ -12189,10 +12189,8 @@
   "cc84de5aae856d4e": "Aucune limite",
   "4c0d67106e19f867": "Se souvenir de toute la conversation lors de ses propres exécutions",
   "70ff8c4c9016b1d4": "Surveiller toutes les sessions de cette machine",
-  "904d05a0343bec4d": "Indiquez une heure comme 08:00.",
   "fe153fb8ceadd2f9": "Point du matin",
   "9af30506fb3e6f7c": "Heure",
-  "ac7bead8f0e54b2c": "Heure du point du matin",
   "0e6095d334c385c9": "Supprimer aussi ses fichiers et sa mémoire",
   "be8a7a499bfb7a29": [
     "Supprimer le skill « ",
@@ -12207,7 +12205,10 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " utilisation"], "other": [["count"], " utilisations"] }
+      {
+        "one": [["count"], " utilisation"],
+        "other": [["count"], " utilisations"]
+      }
     ]
   ],
   "b7d8c63c01a657f3": ["Surveillé par ", ["name"]],
@@ -12231,7 +12232,6 @@
   "8e6707552b27b2b7": "Enregistrer",
   "04ec3abe9a3aecbc": "Aucun bot pour l'instant.",
   "498919a0542a5d2b": "Objectif",
-  "8b5a0d3dcb414dc1": "Continuer jusqu'à ce que chaque source soit à 99 %",
   "bf44cecf30d9154c": "Nouveau",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " nouveaux"],
   "03027d58fe8e299a": "Bots",
@@ -14440,7 +14440,6 @@
   "ca910cc23088a216": "Impossible de télécharger la mise à jour.",
   "2c04f3c4fc32a199": "Impossible d’enregistrer l’état en attente.",
   "e73066565ec617af": "Téléchargée, mais impossible de redémarrer l’app.",
-  "33ceaf55cd028504": "Une nouvelle version a été téléchargée et s’installera automatiquement la prochaine fois que vous quitterez l’app. L’installer maintenant ?",
   "e821adbeb7085e2f": "Plus tard",
   "f6b7dae49b652100": "Installer maintenant",
   "6753deea17e91bf5": "Utilisation partagée ChatGPT",
@@ -14824,5 +14823,65 @@
       }
     ]
   ],
-  "0ce7cd7320ff0cb5": "Discussion"
+  "0ce7cd7320ff0cb5": "Discussion",
+  "c6f16f6beb47e84f": [["name"], " n’a pas pu répondre"],
+  "7e74202c4b84a7a3": "Charger les messages précédents",
+  "a5cc60147112048d": "Chargement des messages précédents…",
+  "7fe84bcd7cd3083d": "Échec",
+  "800b2c4ff37131b5": "Réponse à votre message",
+  "32906eedaf3f26c6": ["Arrêter ", ["name"]],
+  "4a863d2170dfd9a8": ["Écrire à ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Faire défiler jusqu’à la fin, ", ["count"], " nouveau message"],
+        "other": ["Faire défiler jusqu’à la fin, ", ["count"], " nouveaux messages"]
+      }
+    ]
+  ],
+  "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " restant"],
+        "other": [["count"], " restants"]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Créer un bot",
+  "0881df7952315cc0": "Continuer jusqu'à ce que les tests passent",
+  "a87c630366f35c42": "Activité en cours des agents",
+  "6d6e9a4556b7aefc": "Tous terminés",
+  "e105f5de178e36b7": "Répondre",
+  "2fdd5ce45936fe75": "Une question pour vous",
+  "2959015f4cfacced": "En attente d'une mise à jour",
+  "5b926e910e820366": ["Terminé, ", ["count"], " en échec"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil"],
+        "other": [["count"], " fils"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " actif"],
+        "other": [["count"], " actifs"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Développer la barre de navigation",
+  "53881ecc3c47c4d4": "Réduire la barre de navigation",
+  "cff1bcc53a82f07d": "Fermer la barre de navigation",
+  "066169eeffc138bf": "Une nouvelle version a été téléchargée et s’installera automatiquement pendant que vous n’utilisez pas l’app. L’installer maintenant ?"
 }

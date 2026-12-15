@@ -43,7 +43,7 @@ Open **Settings → Providers** and click **Update now** on individual providers
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
+- Update the mobile app via the App Store or Google Play. Smaller updates download in the background and install while you're away from the app: on iOS when you switch away, on Android after a few minutes away or the next time the app starts. Drafts and queued messages are kept, and on Android the chat you had open reopens.
 
 ## Troubleshooting
 
