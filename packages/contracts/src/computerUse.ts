@@ -17,6 +17,8 @@ export const ComputerUseApp = Schema.Struct({
   name: Schema.String,
   pid: Schema.NullOr(Schema.Int),
   foreground: Schema.Boolean,
+  /** A password manager or T3 Code itself, which Computer Use may not use. */
+  blocked: Schema.optional(Schema.Boolean),
 });
 export type ComputerUseApp = typeof ComputerUseApp.Type;
 
@@ -124,6 +126,8 @@ export const ComputerUseErrorReason = Schema.Literals([
   "invalidInput",
   "actionFailed",
   "timeout",
+  "blocked",
+  "notAllowed",
 ]);
 export type ComputerUseErrorReason = typeof ComputerUseErrorReason.Type;
 

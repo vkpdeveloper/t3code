@@ -34,6 +34,10 @@ In the desktop app, **Allow** opens the right pane of System Settings with T3 Co
 
 While an agent uses an app, the desktop app shows it in the macOS menu bar, such as **Agent using Figma**, even with its window closed. Its menu has **Stop**, which stops that thread's turn, and **Open thread**. The item goes away about 15 seconds after the agent's last step in the app, or when its turn ends. A server that runs without the desktop app shows no menu-bar item; stop the agent from its thread instead.
 
+The first time an agent in a thread wants an app, T3 Code asks you, such as "Let the agent see and use Figma?", even in full access. Your answer counts for that app in that thread until T3 Code restarts. If you decline, the agent asks you what to do instead. An agent whose provider cannot show the question cannot use Computer Use; Claude and Codex threads show it.
+
+Computer Use never works in password managers and secret stores (Keychain Access, Passwords, 1Password, Bitwarden, Dashlane, LastPass, KeePassXC, and Enpass) or in T3 Code itself.
+
 ## Providers' own browser and computer tools
 
 T3 Code turns off Codex's built-in Computer Use and Browser Use in its threads, and no longer turns on Claude in Chrome for you, so every agent uses the same tools. Claude in Chrome still works if you turn it on yourself with `--chrome` in the instance's **Launch arguments**.

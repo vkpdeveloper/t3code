@@ -144,6 +144,7 @@ import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as BrowserUse from "./preview/BrowserUse.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
+import * as ComputerUseAccess from "./computer/ComputerUseAccess.ts";
 import * as ComputerUseActivity from "./computer/ComputerUseActivity.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
@@ -614,7 +615,7 @@ const layerDevice = DeviceService.layer.pipe(
   Layer.provide(NetService.layer),
 );
 
-const layerComputerUse = ComputerUse.layer;
+const layerComputerUse = Layer.merge(ComputerUse.layer, ComputerUseAccess.layer);
 
 const layerMachineAgents = MachineAgents.layer.pipe(
   Layer.provide(MachineAgentInstaller.layer),

@@ -1,8 +1,10 @@
-import { type ComputerUseApp, ComputerUseError, type ThreadId } from "@t3tools/contracts";
+import { ComputerUseError, type ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as ComputerUse from "../../../computer/ComputerUse.ts";
+import * as ComputerUseAccess from "../../../computer/ComputerUseAccess.ts";
 import * as ComputerUseActivity from "../../../computer/ComputerUseActivity.ts";
+import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { ComputerSnapshotToolkit, ComputerStandardToolkit, ComputerToolkit } from "./tools.ts";
@@ -19,51 +21,51 @@ const requireComputerUse = McpInvocationContext.requireThreadMcpCapability("comp
   ),
 );
 
-/** The running app an agent's `app` names, found as the worker finds it: by pid, else by name. */
-const findApp = Effect.fnUntraced(function* (
-  computer: ComputerUse.ComputerUse["Service"],
-  target: string,
-) {
-  const wanted = target.trim();
-  if (/^\d+$/.test(wanted)) {
-    const { apps } = yield* computer.apps({});
-    return apps.find((app) => app.pid === Number(wanted));
-  }
-  const { apps } = yield* computer.apps({ query: wanted });
-  const lower = wanted.toLowerCase();
-  return apps.find((app) => app.name.toLowerCase() === lower) ?? apps[0];
-});
-
 const handlers = Effect.gen(function* () {
   const computer = yield* ComputerUse.ComputerUse;
   const activity = yield* ComputerUseActivity.ComputerUseActivity;
+  const access = yield* ComputerUseAccess.ComputerUseAccess;
 
-  /** Runs `use` in the app `target` names, shown in the menu bar as in use. */
+  /**
+   * Runs `use` in the app `target` names once this thread may use it, shown in the menu bar.
+   * `use` gets the app's pid, so the worker acts in the app that was allowed.
+   */
   const inApp = Effect.fn("ComputerUse.inApp")(function* <A>(
     threadId: ThreadId,
     target: string,
-    use: Effect.Effect<A, ComputerUseError>,
+    use: (app: string) => Effect.Effect<A, ComputerUseError>,
   ) {
-    const app: ComputerUseApp | undefined = yield* findApp(computer, target).pipe(
-      Effect.orElseSucceed(() => undefined),
+    const { apps } = yield* computer.apps({});
+    const app = yield* access.admit({ threadId, target, apps, ask: McpClientInput.askApproval });
+    return yield* activity.inUse(
+      threadId,
+      app.name,
+      use(app.pid === null ? app.name : String(app.pid)),
     );
-    return yield* activity.inUse(threadId, app?.name ?? target.trim(), use);
   });
 
   return {
     computer_apps: McpToolAccess.readsAsCaller((input) =>
-      requireComputerUse.pipe(Effect.andThen(computer.apps(input))),
+      requireComputerUse.pipe(
+        Effect.andThen(computer.apps(input)),
+        Effect.flatMap(({ apps }) => access.markBlocked(apps)),
+        Effect.map((apps) => ({ apps })),
+      ),
     ),
     computer_snapshot: McpToolAccess.readsAsCaller((input) =>
       Effect.gen(function* () {
         const { thread } = yield* requireComputerUse;
-        return yield* inApp(thread.threadId, input.app, computer.snapshot(input, thread.threadId));
+        return yield* inApp(thread.threadId, input.app, (app) =>
+          computer.snapshot({ ...input, app }, thread.threadId),
+        );
       }),
     ),
     computer_act: McpToolAccess.actsAsCaller((input) =>
       Effect.gen(function* () {
         const { thread } = yield* requireComputerUse;
-        return yield* inApp(thread.threadId, input.app, computer.act(input, thread.threadId));
+        return yield* inApp(thread.threadId, input.app, (app) =>
+          computer.act({ ...input, app }, thread.threadId),
+        );
       }),
     ),
   } satisfies McpToolAccess.Handlers<typeof ComputerToolkit.tools>;
