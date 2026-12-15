@@ -5,6 +5,11 @@ import {
   placeBotChatSessions,
 } from "@t3tools/client-runtime/bots";
 import { type BotChatActivity, botChatActivity } from "@t3tools/shared/botChatActivity";
+import {
+  leadingReply,
+  replaceComposerContextReferences,
+} from "@t3tools/shared/composerContextReferences";
+import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import {
   type ThreadFeedLatestRun,
@@ -31,7 +36,7 @@ import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-r
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
-import { useNowMinuteMs } from "../../lib/clock";
+import { useDeadlinePassed, useNowMinuteMs } from "../../lib/clock";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { type EnvironmentBot, environmentBots } from "../../state/bots";
 import { useQuietThreadShell } from "../../state/entities";
@@ -45,7 +50,7 @@ import { alertBotFailure } from "./botFailureAlert";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
 import { SentReplyQuote } from "../threads/ReplyQuote";
 import { SwipeToReply } from "../threads/SwipeToReply";
-import { BotSentBubbleTarget, BotSentBubbleText } from "./BotSendFlight";
+import { BOT_SENT_MESSAGE_LANDS_MS, BotSentBubbleTarget, BotSentBubbleText } from "./BotSendFlight";
 import type { SendFlightCorners } from "./BotSendFlight.logic";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
@@ -56,9 +61,12 @@ import { useBotPet } from "./petSprites";
 export interface BotChatOptions {
   readonly environmentId: EnvironmentId;
   readonly botId: BotId;
+  readonly name: string;
   readonly petId: string;
   /** Opens every session it started or watches. */
   readonly onShowSessions: () => void;
+  /** Sends the user's words again after a failed run; absent when they cannot operate the thread. */
+  readonly onRetry: ((text: string) => Promise<unknown>) | undefined;
 }
 
 /**
@@ -185,7 +193,38 @@ export function deriveBotChatFeed(
       runId: latestRun.runId,
     });
   }
+  // The run the user's last message started failed: the chat says so until they send another.
+  const lastUser = shown.findLast(
+    (entry) => entry.type === "message" && entry.message.role === "user",
+  );
+  if (
+    latestRun?.status === "failed" &&
+    lastUser?.type === "message" &&
+    lastUser.pendingMessage === undefined &&
+    lastUser.message.runId === latestRun.runId
+  ) {
+    rows.push({
+      type: "bot-failed",
+      id: `bot-failed:${latestRun.runId}`,
+      createdAt: latestRun.completedAt ?? lastUser.createdAt,
+      retryText: botChatRetryText(lastUser.message),
+    });
+  }
   return rows;
+}
+
+/**
+ * The user's own message as text to send again. Its context does not go with it, so a reply
+ * leaves its quote behind and any other reference reads as its label.
+ */
+function botChatRetryText(
+  message: Extract<ThreadFeedRow, { readonly type: "message" }>["message"],
+): string | null {
+  const { text, attribution } = resolveUserMessagePresentation(message);
+  if (attribution !== null) return null;
+  const body = leadingReply(text, message.context)?.text ?? text;
+  const plain = replaceComposerContextReferences(body, (ref) => ref.label).trim();
+  return plain === "" ? null : plain;
 }
 
 // One formatter per locale; Hermes pays tens of milliseconds to build one.
@@ -334,6 +373,88 @@ function BotChatStatusLine(props: {
   );
 }
 
+/** An empty chat's pet, waving once. */
+export function BotChatGreetingPet(props: { readonly chat: BotChatOptions }) {
+  const pet = useBotPet(props.chat.environmentId, props.chat.petId);
+  return <BotPetAvatar pet={pet} state="greeting" size={96} />;
+}
+
+const resetFormatters = new Map<string, Intl.DateTimeFormat>();
+
+// The viewer's local time; naming the zone keeps it unambiguous.
+function formatResetTime(locale: string, resetAt: string): string {
+  const formatter = cachedFormatter(resetFormatters, locale, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${formatter.format(new Date(resetAt))} (${formatter.resolvedOptions().timeZone})`;
+}
+
+/**
+ * Where the status pill was when the run failed: the pet, that it could not answer and why when the
+ * thread says, and the user's message sent again in one tap.
+ */
+export function BotChatFailed(props: {
+  readonly chat: BotChatOptions;
+  readonly threadId: ThreadId;
+  readonly retryText: string | null;
+}) {
+  const { chat, retryText } = props;
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const pet = useBotPet(chat.environmentId, chat.petId);
+  const runtime = useQuietThreadShell({
+    environmentId: chat.environmentId,
+    threadId: props.threadId,
+  })?.runtime;
+  const limited = runtime?.lastErrorClass === "usage_limit";
+  const resetAt = limited ? (runtime.usageLimitResetAt ?? null) : null;
+  const resetPassed = useDeadlinePassed(resetAt === null ? null : Date.parse(resetAt));
+  const [retrying, setRetrying] = useState(false);
+  // Worded as the thread's timeline words the limit.
+  const reason = !limited
+    ? null
+    : resetAt === null
+      ? gt`Usage limit reached.`
+      : gt`Usage limit reached. Retry after ${{ resetTime: formatResetTime(locale, resetAt) }}.`;
+  // A limit that has not reset would fail the same way.
+  const onRetry = limited && !resetPassed ? undefined : chat.onRetry;
+  const retry = async (send: (text: string) => Promise<unknown>, text: string) => {
+    setRetrying(true);
+    await send(text);
+    setRetrying(false);
+  };
+  return (
+    <Animated.View
+      entering={BOT_PILL_ENTERING}
+      style={LEFT_CENTER_ORIGIN}
+      className="mb-3 items-start gap-2"
+    >
+      <View className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3">
+        <BotPetAvatar pet={pet} state="oops" size={26} />
+        <Text className="shrink text-sm text-foreground-secondary">
+          {gt`${{ name: chat.name }} could not answer`}
+        </Text>
+      </View>
+      {reason === null ? null : (
+        <Text className="px-1 text-xs text-foreground-muted">{reason}</Text>
+      )}
+      {onRetry === undefined || retryText === null ? null : (
+        <Button
+          label={gt`Try again`}
+          icon="arrow.clockwise"
+          size="compact"
+          loading={retrying}
+          disabled={retrying}
+          onPress={() => void retry(onRetry, retryText)}
+        />
+      )}
+    </Animated.View>
+  );
+}
+
 // The user's bubbles round at 20 too; messages in a run share tighter corners on their side.
 export const BUBBLE_RADIUS = 20;
 export const GROUPED_CORNER_RADIUS = 6;
@@ -345,30 +466,30 @@ const BOT_PILL_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
   100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
 })
-  .duration(220)
+  .duration(180)
   .reduceMotion(ReduceMotion.System);
-const BOT_WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
+const BOT_WORDS_ENTERING = FadeIn.delay(60).duration(140).reduceMotion(ReduceMotion.System);
 const BOT_WORDS_CHANGING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const BOT_REPLY_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 10 }, { scale: 0.96 }] },
-  // Opaque after 160 of its 260ms.
-  62: { opacity: 1, easing: Easing.out(Easing.cubic) },
+  // Opaque after 120 of its 200ms.
+  60: { opacity: 1, easing: Easing.out(Easing.cubic) },
   100: {
     opacity: 1,
     transform: [{ translateY: 0 }, { scale: 1 }],
     easing: Easing.out(Easing.cubic),
   },
 })
-  .duration(260)
+  .duration(200)
   .reduceMotion(ReduceMotion.System);
-const BOT_SEEN_ENTERING = FadeIn.delay(300).duration(200).reduceMotion(ReduceMotion.System);
+const BOT_SEEN_ENTERING = FadeIn.delay(150).duration(150).reduceMotion(ReduceMotion.System);
 // After its message's bubble has landed, from the composer or rising.
 const SENT_QUOTE_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 6 }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
 })
-  .delay(410)
-  .duration(180)
+  .delay(BOT_SENT_MESSAGE_LANDS_MS)
+  .duration(140)
   .reduceMotion(ReduceMotion.System);
 const LEFT_CENTER_ORIGIN = { transformOrigin: "left center" } as const;
 const LEFT_BOTTOM_ORIGIN = { transformOrigin: "left bottom" } as const;

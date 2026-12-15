@@ -338,6 +338,8 @@ import {
 } from "./thread-work-log";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
+  BotChatFailed,
+  BotChatGreetingPet,
   BotChatSeen,
   BotChatStatus,
   BotChatTime,
@@ -2285,6 +2287,11 @@ function renderFeedEntry(
       <BotChatStatus runId={entry.runId} chat={props.botChat} />
     );
   }
+  if (entry.type === "bot-failed") {
+    return props.botChat === undefined ? null : (
+      <BotChatFailed chat={props.botChat} threadId={props.threadId} retryText={entry.retryText} />
+    );
+  }
   if (entry.type === "bot-sessions") {
     return props.botChat === undefined ? null : (
       <BotSessionPills
@@ -2709,13 +2716,15 @@ function renderFeedEntry(
           ? leadingReply(presentation.text, message.context)
           : null;
       const bodyText = replyLead?.text ?? renderedText;
-      const intentBadge = props.userMessageGrouping.continuesSteer
-        ? null
-        : resolveUserMessageIntentBadge(
-            message.inputIntent,
-            message.projectedItem?.item.status === "pending",
-            props.m,
-          );
+      // A bot's chat is a messenger: a message sent while it works is just another message.
+      const intentBadge =
+        props.userMessageGrouping.continuesSteer || props.botChat !== undefined
+          ? null
+          : resolveUserMessageIntentBadge(
+              message.inputIntent,
+              message.projectedItem?.item.status === "pending",
+              props.m,
+            );
       const referenceIds = new Set(
         collectComposerContextReferences(message.text).map((reference) => reference.contextId),
       );
@@ -2858,10 +2867,7 @@ function renderFeedEntry(
       // A bot's chat marks time where the talk pauses, so a message only says what is still to come.
       const showMeta =
         bubbleBodyVisible &&
-        (props.botChat === undefined ||
-          showPending ||
-          intentBadge !== null ||
-          (foldRowId !== null && senderRef !== null));
+        (props.botChat === undefined || showPending || (foldRowId !== null && senderRef !== null));
       const { groupedWithPrevious, groupedWithNext } = props.userMessageGrouping;
       // A bot's reactions sit on the bubble's corner, or on the media or files sent without one.
       const botTapback =
@@ -3066,7 +3072,9 @@ function renderFeedEntry(
               ) : null}
               <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
                 {showPending
-                  ? m(msg({ context: "message not yet sent" })`Pending`)
+                  ? props.botChat === undefined
+                    ? m(msg({ context: "message not yet sent" })`Pending`)
+                    : m(msg("Sending…"))
                   : props.formatMessageTime(message.createdAt)}
               </Text>
               {props.onEditPendingMessage !== null &&
@@ -3586,10 +3594,12 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
 
 function ThreadFeedPlaceholder(props: {
   readonly bottomInset: number;
-  readonly detail: string;
+  readonly detail?: string;
   readonly horizontalPadding: number;
   readonly title: string;
   readonly topInset: number;
+  /** Drawn above the title. */
+  readonly children?: ReactNode;
 }) {
   return (
     <View
@@ -3604,10 +3614,13 @@ function ThreadFeedPlaceholder(props: {
       }}
     >
       <View className="max-w-[320px] items-center gap-2">
+        {props.children}
         <Text className="text-center font-t3-bold text-lg text-foreground">{props.title}</Text>
-        <Text className="text-center text-sm leading-normal text-foreground-secondary">
-          {props.detail}
-        </Text>
+        {props.detail === undefined ? null : (
+          <Text className="text-center text-sm leading-normal text-foreground-secondary">
+            {props.detail}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -4713,6 +4726,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     row.type === "bot-time" ||
     row.type === "bot-seen" ||
     row.type === "bot-status" ||
+    row.type === "bot-failed" ||
     row.type === "bot-ok" ||
     row.type === "bot-sessions" ||
     row.type === "bot-note"
@@ -4734,6 +4748,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ?.map((seam) => (
             <ThreadFeedGapControl
               key={seam}
+              botChat={props.botChat !== undefined}
               loading={historyLoading}
               onLoad={() => onLoadGap(seam)}
             />
@@ -5423,6 +5438,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         info.item.type !== "bot-time" &&
         info.item.type !== "bot-seen" &&
         info.item.type !== "bot-status" &&
+        info.item.type !== "bot-failed" &&
         info.item.type !== "bot-ok" &&
         info.item.type !== "bot-sessions" &&
         info.item.type !== "bot-note" &&
@@ -5693,7 +5709,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                     <WorktreePreparingHeader />
                   ) : null}
                   {props.historyControls ? (
-                    <ThreadFeedLoadEarlierControl {...props.historyControls} />
+                    <ThreadFeedLoadEarlierControl
+                      {...props.historyControls}
+                      botChat={props.botChat !== undefined}
+                    />
                   ) : null}
                 </>
               }
@@ -5737,13 +5756,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { left: contentLeftInset, right: contentRightInset }]}
           >
-            <ThreadFeedPlaceholder
-              title={gt`No conversation yet`}
-              detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
-              topInset={topContentInset}
-              bottomInset={bottomContentInset}
-              horizontalPadding={horizontalPadding}
-            />
+            {props.botChat === undefined ? (
+              <ThreadFeedPlaceholder
+                title={gt`No conversation yet`}
+                detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
+                topInset={topContentInset}
+                bottomInset={bottomContentInset}
+                horizontalPadding={horizontalPadding}
+              />
+            ) : (
+              <ThreadFeedPlaceholder
+                title={gt`Say hello to ${{ name: props.botChat.name }}`}
+                topInset={topContentInset}
+                bottomInset={bottomContentInset}
+                horizontalPadding={horizontalPadding}
+              >
+                <BotChatGreetingPet chat={props.botChat} />
+              </ThreadFeedPlaceholder>
+            )}
           </View>
         ) : null}
         <VideoPreviewModal
@@ -5780,15 +5810,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
 });
 
-function ThreadFeedGapControl(props: { loading?: boolean; onLoad: () => Promise<unknown> }) {
+function ThreadFeedGapControl(props: {
+  botChat: boolean;
+  loading?: boolean;
+  onLoad: () => Promise<unknown>;
+}) {
   const gt = useGT();
   const loading = props.loading === true;
+  // A bot's chat holds only messages; its skipped stretch is earlier messages.
+  const label = props.botChat ? gt`Load earlier messages` : gt`Load skipped activity`;
+  const loadingLabel = props.botChat
+    ? gt`Loading earlier messages…`
+    : gt`Loading skipped activity…`;
   return (
     <View className="mb-3 items-center px-2">
       <Button
-        label={loading ? gt`Loading skipped activity…` : gt`Load skipped activity`}
+        label={loading ? loadingLabel : label}
         tone="secondary"
-        accessibilityLabel={gt`Load skipped activity`}
+        accessibilityLabel={label}
         disabled={loading}
         onPress={() => {
           void props.onLoad();
@@ -5800,21 +5839,27 @@ function ThreadFeedGapControl(props: { loading?: boolean; onLoad: () => Promise<
   );
 }
 
-function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
+function ThreadFeedLoadEarlierControl(
+  props: ThreadFeedHistoryControls & { readonly botChat: boolean },
+) {
   const gt = useGT();
   const theme = useUniwindTheme();
   const mutedColor = theme["--color-icon-subtle"];
   if (!props.hasMoreHistory && props.error === null) {
     return null;
   }
+  const label = props.botChat ? gt`Load earlier messages` : gt`Load earlier activity`;
+  const loadingLabel = props.botChat
+    ? gt`Loading earlier messages…`
+    : gt`Loading earlier activity…`;
   return (
     <View className="mb-3 items-center gap-1.5 px-2">
       {props.hasMoreHistory ? (
         <View className="self-center">
           <Button
-            label={props.loading ? gt`Loading earlier activity…` : gt`Load earlier activity`}
+            label={props.loading ? loadingLabel : label}
             tone="secondary"
-            accessibilityLabel={gt`Load earlier activity`}
+            accessibilityLabel={label}
             disabled={props.loading}
             onPress={props.onLoadEarlier}
             icon="chevron.up"
