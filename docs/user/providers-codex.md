@@ -55,6 +55,6 @@ T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.
 
-## OpenAI Chrome extension
+## Browser and computer use
 
-Using your signed-in Chrome profile via [OpenAI's Chrome extension](https://learn.chatgpt.com/docs/chrome-extension) requires a browser connection for the Codex thread. For remote environments, forward the remote page's port or use a reachable URL—T3 Code's built-in preview browser uses its own separate session.
+In T3 Code threads, Codex uses T3 Code's [Browser Use and Computer Use](./browser-and-computer-use.md), the same as every other agent. T3 Code turns off Codex's own Computer Use, Browser Use, and Chrome extension tools for those threads.

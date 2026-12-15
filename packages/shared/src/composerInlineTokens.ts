@@ -127,6 +127,9 @@ function* fileLinkMatches(text: string) {
   }
 }
 
+// `@Browser Use` and `@Computer Use` ask for T3's tools; they stay text, not file mentions.
+const TOOL_MENTION_REGEX = /^@(?:Browser|Computer) Use(?![\w./-])/i;
+
 function collectMentionTokens(text: string): ComposerInlineToken[] {
   const matches: ComposerInlineToken[] = [];
 
@@ -179,6 +182,7 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
       continue;
     }
     const start = (match.index ?? 0) + prefix.length;
+    if (quotedPath === undefined && TOOL_MENTION_REGEX.test(text.slice(start))) continue;
     const trimmed = quotedPath === undefined ? rawPath.length - path.length : 0;
     const end = start + fullMatch.length - prefix.length - trimmed;
     matches.push({

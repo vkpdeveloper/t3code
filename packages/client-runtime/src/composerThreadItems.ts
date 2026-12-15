@@ -175,3 +175,45 @@ export function matchComposerEnvironmentItems(
       description: resolve(msg({ context: "noun, search result type" })`Machine`),
     }));
 }
+
+export type ComposerTool = "browser-use" | "computer-use";
+
+export interface ComposerToolItem {
+  readonly id: string;
+  readonly type: "tool";
+  readonly tool: ComposerTool;
+  readonly label: string;
+  readonly description: string;
+  /** Inserted as plain text; agent instructions route `@Browser Use` and `@Computer Use`. */
+  readonly text: string;
+}
+
+// The mention is what agents are told to look for, so it stays in English in every language.
+const COMPOSER_TOOLS = [
+  {
+    tool: "browser-use",
+    mention: "@Browser Use",
+    label: msg("Browser Use"),
+    description: msg("Your signed-in browser"),
+  },
+  {
+    tool: "computer-use",
+    mention: "@Computer Use",
+    label: msg("Computer Use"),
+    description: msg("Apps on this computer"),
+  },
+] as const;
+
+export function matchComposerToolItems(query: string, resolve: M = mFallback): ComposerToolItem[] {
+  const wanted = query.trim().toLowerCase().replaceAll(/\s+/g, "");
+  return COMPOSER_TOOLS.filter((tool) =>
+    tool.mention.slice(1).toLowerCase().replaceAll(" ", "").includes(wanted),
+  ).map((tool) => ({
+    id: `tool:${tool.tool}`,
+    type: "tool",
+    tool: tool.tool,
+    label: resolve(tool.label),
+    description: resolve(tool.description),
+    text: `${tool.mention} `,
+  }));
+}

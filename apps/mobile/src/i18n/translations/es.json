@@ -3299,7 +3299,6 @@
   "8a0d63098b57730b": "Espacio de trabajo predeterminado",
   "87116d3aa4641da2": "Permisos predeterminados",
   "6e01051c277edcf0": "Streaming de respuestas",
-  "080216bcb7953282": "Navegador de vista previa",
   "cc274ca68179cb42": "Acceso de agentes al navegador",
   "f10b70ce3d236ea6": "Permite que los agentes usen el navegador de vista previa de la app.",
   "053874d81eaeaa89": "Límites de uso",
@@ -14840,5 +14839,13 @@
   "428b0ff02b1ed4be": "Expandir barra de navegación",
   "53881ecc3c47c4d4": "Contraer barra de navegación",
   "cff1bcc53a82f07d": "Cerrar barra de navegación",
-  "066169eeffc138bf": "Se ha descargado una versión nueva que se instala automáticamente mientras no estás en la app. ¿Instalarla ahora?"
+  "066169eeffc138bf": "Se ha descargado una versión nueva que se instala automáticamente mientras no estás en la app. ¿Instalarla ahora?",
+  "fe07417ad744e88c": "Acceso de los agentes",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Permite que los agentes vean y usen las apps de este equipo cuando pidas Computer Use.",
+  "cd6c90d018d80bce": "Perfil de Browser Use",
+  "d36a36649501698d": "Usado por última vez",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Tu navegador con la sesión iniciada",
+  "0976652523623ab1": "Apps de este equipo"
 }

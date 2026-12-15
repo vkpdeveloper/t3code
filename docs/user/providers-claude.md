@@ -50,14 +50,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 
 ## Claude in Chrome
 
-When the [Claude in Chrome extension](https://code.claude.com/docs/en/chrome) is installed in a common Chrome, Edge, Brave, or other Chromium browser profile on the machine that runs Claude, new Claude sessions start with Claude in Chrome on. Ask Claude to use your browser when a task needs your signed-in sites. Claude still uses T3 Code's own browser for normal preview work.
-
-- You need a direct Anthropic `/login` plan. The extension must be on and signed in to the same Claude account. Claude Code keeps Chrome off for API keys, `setup-token`, Bedrock/Vertex, WSL, and organizations that block it. The first connection can ask you to restart your browser.
-- T3 Code looks for the extension only on the machine that runs Claude. Claude Code picks the browser it connects to.
-- If T3 Code does not find your browser profile, add `--chrome` to **Launch arguments**.
-- To turn it off, add `--no-chrome` to **Launch arguments**. You can also set `CLAUDE_CODE_ENABLE_CFC=0` in the instance's **Environment → Variables** or in your user or managed Claude settings. Or turn off **Enabled by default** in Claude Code's `/chrome` menu.
-- Turning off **Settings → Browser → Agent browser access** only stops T3 Code from turning it on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot turn it on.
-- Claude acts on sites under your normal Claude permissions. Your permission mode and rules decide when it asks first.
+For your signed-in sites, Claude uses [Browser Use](./browser-and-computer-use.md) like every other agent, so T3 Code no longer turns on the [Claude in Chrome extension](https://code.claude.com/docs/en/chrome) for you. To use the extension anyway, add `--chrome` to **Launch arguments** (it needs a direct Anthropic `/login` plan and the extension signed in to the same Claude account).
 
 ## OpenRouter and local routers
 

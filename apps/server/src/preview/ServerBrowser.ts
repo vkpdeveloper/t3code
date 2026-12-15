@@ -4,6 +4,7 @@
 import {
   BrowserProfile,
   BrowserProfileId,
+  BROWSER_USE_PROFILE_ID,
   BUILT_IN_BROWSER_PROFILES,
   DEFAULT_BROWSER_PROFILE_ID,
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
@@ -95,6 +96,7 @@ import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
+import * as BrowserUse from "./BrowserUse.ts";
 import { presentAsChrome, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
@@ -289,6 +291,13 @@ export class ServerBrowserTabNotFoundError extends Schema.TaggedError<ServerBrow
 }
 
 const isTabNotFound = Schema.is(ServerBrowserTabNotFoundError);
+
+// Agents open it by id or name like a client profile; clients never report it.
+const BROWSER_USE_PROFILE: BrowserProfile = {
+  id: BROWSER_USE_PROFILE_ID,
+  name: "Browser Use",
+  kind: "persistent",
+};
 const isHostSetupError = Schema.is(
   Schema.Union([
     PreviewBrowserHost.PreviewBrowserSandboxError,
@@ -757,6 +766,7 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
+  const browserUse = yield* BrowserUse.BrowserUse;
   const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
@@ -790,6 +800,18 @@ const make = Effect.gen(function* () {
     idleBrowserMs: 5 * 60_000,
     executable: () => runPromise(previewBrowser.executable),
     chrome: { version: PreviewBrowser.VERSION, platform: host.platform },
+    browserUse: () =>
+      runPromise(
+        browserUse.prepare.pipe(
+          Effect.mapError(
+            (cause) =>
+              new ServerBrowserPage.ServerBrowserOperationError({
+                tag: "PreviewAutomationExecutionError",
+                message: cause.message,
+              }),
+          ),
+        ),
+      ),
     // An agent scope keeps Chrome out of the server's memory protection and OOM score.
     launcher: async (executable) => {
       const launch = await runPromise(
@@ -1321,8 +1343,9 @@ const make = Effect.gen(function* () {
     }
   };
 
+  // Browser Use runs the user's installed browser here; the desktop app cannot draw that profile.
   const desktopRenders = (snapshot: PreviewSessionSnapshot) =>
-    desktopChannel.available && !snapshot.headless
+    desktopChannel.available && !snapshot.headless && snapshot.profileId !== BROWSER_USE_PROFILE_ID
       ? runPromise(
           Effect.gen(function* () {
             const key = { threadId: snapshot.threadId, tabId: snapshot.tabId };
@@ -2360,8 +2383,13 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const agentProfiles = (): ReadonlyArray<BrowserProfile> => [
+    ...(reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES),
+    BROWSER_USE_PROFILE,
+  ];
+
   const profileStatus = () => {
-    const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
+    const profiles = agentProfiles();
     return {
       profiles: profiles.map((profile) => ({
         id: profile.id,
@@ -2374,7 +2402,7 @@ const make = Effect.gen(function* () {
 
   const resolveOpenProfile = (requested: string | undefined): string | undefined => {
     if (requested === undefined) return reportedProfiles?.defaultProfileId;
-    const profiles = reportedProfiles?.profiles ?? BUILT_IN_BROWSER_PROFILES;
+    const profiles = agentProfiles();
     const wanted = requested.toLowerCase();
     const match =
       findBrowserProfile(profiles, requested) ??

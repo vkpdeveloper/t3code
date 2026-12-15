@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type ComposerEnvironmentCandidate,
+  type ComposerToolItem,
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
+  matchComposerToolItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
@@ -166,7 +168,8 @@ type CommandItem =
       readonly pullRequest: PullRequestContextMetadata;
       readonly label: string;
       readonly description: string;
-    };
+    }
+  | ComposerToolItem;
 
 /** Replaces the trigger's range of the draft with `replacement`. */
 export type ComposerMenuEdit = (trigger: ComposerTrigger, replacement: string) => void;
@@ -456,6 +459,8 @@ function replacementFor(item: CommandItem): string {
       return `${formatComposerModelMention(item.option.selection.instanceId, item.option.selection.model)} `;
     case "model-picker":
       return "";
+    case "tool":
+      return item.text;
   }
 }
 
@@ -586,6 +591,10 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
     return <Icon name={status.icon} size={14} color={toneColor(theme, status.tone)} />;
   }
   if (item.type === "thread") return <Icon name="text.bubble" size={14} color={theme.iconSubtle} />;
+  if (item.type === "tool") {
+    const name = item.tool === "browser-use" ? "globe" : "desktopcomputer";
+    return <Icon name={name} size={14} color={theme.iconSubtle} />;
+  }
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;
   }
@@ -795,6 +804,7 @@ function MenuPopover(props: {
               }${entry.title}`,
             }))
           : [
+              ...matchComposerToolItems(trigger.query, m),
               ...matchComposerThreadItems(
                 {
                   shells,

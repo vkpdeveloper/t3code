@@ -11,6 +11,7 @@ import type {
   ServerProviderSlashCommand,
 } from "@t3tools/contracts";
 import type { BotMentionCandidate } from "@t3tools/client-runtime/bot-mentions";
+import type { ComposerToolItem } from "@t3tools/client-runtime/composerThreadItems";
 import type { ComposerTriggerKind } from "@t3tools/shared/composerTrigger";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { msg, useMessages } from "gt-react-native";
@@ -87,6 +88,7 @@ export type ComposerCommandItem =
       readonly label: string;
       readonly description: string;
     }
+  | ComposerToolItem
   | {
       readonly id: string;
       readonly type: "model";
@@ -147,6 +149,8 @@ function itemIcon(item: ComposerCommandItem): AppSymbolName | null {
       return "text.bubble";
     case "environment":
       return ENVIRONMENT_MACHINE_SYMBOLS[item.machine];
+    case "tool":
+      return item.tool === "browser-use" ? "globe" : "desktopcomputer";
   }
 }
 

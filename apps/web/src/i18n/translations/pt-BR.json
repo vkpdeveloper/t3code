@@ -9615,7 +9615,14 @@
   "be8a7a499bfb7a29": ["Excluir a skill \"", ["name"], "\"? Os dados salvos são mantidos."],
   "d9b0adcf16ec974b": "Não foi possível excluir a skill",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uso"],
+        "other": [["count"], " usos"]
+      }
+    ]
   ],
   "bdf51c8c4540792b": "Rotina",
   "7d5f614ede1c840d": "Webhook",
@@ -24178,5 +24185,19 @@
   "b35f3e01cce70c76": "Redefinir",
   "c69b98b43ca26ffb": "Trocar",
   "8da2cb2319c96a81": "Descartar",
-  "c6f16f6beb47e84f": [["name"], " não conseguiu responder"]
+  "c6f16f6beb47e84f": [["name"], " não conseguiu responder"],
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Seu navegador com login",
+  "ceb1427f019ed230": "Computer Use",
+  "0976652523623ab1": "Apps neste computador",
+  "f5be9580e575145c": ["Usado por último: ", ["profile"]],
+  "d36a36649501698d": "Usado por último",
+  "d8812cf18257a42b": "Nenhum perfil do Chrome, Edge, Brave, Chromium ou Vivaldi foi encontrado neste computador.",
+  "f5ceb29f3bdaab6e": "O perfil com login que os agentes usam quando você pede Browser Use. Eles trabalham em uma cópia, então seu navegador nunca é alterado.",
+  "cf5a030266f23b91": "Redefinir o perfil do Browser Use para o padrão",
+  "cd6c90d018d80bce": "Perfil do Browser Use",
+  "55d2ebbab1cd0138": "Permite que os agentes vejam e usem apps neste computador quando você pede Computer Use. Vale a partir da próxima sessão do agente.",
+  "11fd3b2c025e235f": "Redefinir o Computer Use para o padrão",
+  "efa3f0f9de40c867": "browser use chrome edge brave login conta cookies perfil meu navegador agente",
+  "bbd6cfd89063681a": "computer use desktop apps controlar mouse teclado acessibilidade tela agente"
 }

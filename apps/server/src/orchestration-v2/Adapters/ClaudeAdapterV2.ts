@@ -198,10 +198,6 @@ import {
 } from "../../provider/Drivers/ClaudeExecutable.ts";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
 import {
-  hasClaudeInChromeExtension,
-  readClaudeInChromeDefaultEnabled,
-} from "../../provider/Drivers/ClaudeChrome.ts";
-import {
   hasClaudeSkillMention,
   planClaudeSkillDispatch,
   type ClaudeSkillTarget,
@@ -2808,7 +2804,8 @@ Text you write before a tool call may reach the user only as a one-line summary.
 `;
 
 // Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
-const CLAUDE_BROWSER_INSTRUCTIONS = `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()} A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.`;
+const CLAUDE_BROWSER_INSTRUCTIONS = `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}
+- A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it. Load Computer Use with ToolSearch \`select:mcp__t3-code__computer_apps,mcp__t3-code__computer_snapshot,mcp__t3-code__computer_act\`.`;
 
 // Native subagents start from their task, not this session's system prompt.
 const subagentInstructions =
@@ -2857,11 +2854,6 @@ export function makeClaudeQueryOptions(input: {
   readonly appendSystemPromptFileText?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
-  /**
-   * The adapter found Claude in Chrome and no explicit choice, so the process starts with
-   * CLAUDE_CODE_ENABLE_CFC=1. Claude Code still lets user and managed settings turn it off.
-   */
-  readonly claudeInChrome?: boolean;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -2954,10 +2946,7 @@ export function makeClaudeQueryOptions(input: {
   const browserInstructions =
     input.mcpServers !== undefined && input.browserToolsAvailable === true;
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
-  const environment =
-    input.claudeInChrome === true && browserInstructions && input.environment !== undefined
-      ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
-      : input.environment;
+  const environment = input.environment;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -6807,7 +6796,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   ).pipe(Effect.provideService(Path.Path, path));
   const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
-  const hostHome = yield* HostProcess.HomeDirectory;
   const customHome =
     adapterOptions.settings.homePath.trim().length > 0 ||
     adapterOptions.environment.CLAUDE_CONFIG_DIR !== hostEnvironment.CLAUDE_CONFIG_DIR;
@@ -6909,41 +6897,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       return claudeToolSearchOverride(readEnv("ENABLE_TOOL_SEARCH"));
     },
   );
-  // Claude Code connects Chrome in SDK sessions only when asked at startup. With browser access on
-  // and no explicit choice, offer CLAUDE_CODE_ENABLE_CFC=1 as a process default when the machine
-  // running Claude has the extension. User and managed settings env still win over it in Claude.
-  const resolveClaudeInChrome = Effect.fn("ClaudeAdapterV2.resolveClaudeInChrome")(
-    function* (browserToolsAvailable: boolean, cwd: string | null) {
-      // Windows env names ignore case, so an existing Claude_Code_Enable_Cfc is still a choice.
-      // Node's Windows spawn keeps the first case-insensitive match in sorted key order.
-      const instanceEnv = (name: string) => {
-        const environment = adapterOptions.environment;
-        if (hostPlatform !== "win32") return environment[name];
-        const key = Object.keys(environment)
-          .sort()
-          .find((key) => key.toUpperCase() === name);
-        return key === undefined ? undefined : environment[key];
-      };
-      if (!browserToolsAvailable || instanceEnv("CLAUDE_CODE_ENABLE_CFC") !== undefined)
-        return false;
-      const launchArgs = parseCliArgs(
-        adapterOptions.settings.launchArgs,
-        claudeLaunchArgParseOptions,
-      ).flags;
-      if (launchArgs.chrome !== undefined || launchArgs["no-chrome"] !== undefined) return false;
-      const host = { platform: hostPlatform, home: hostHome, environment: hostEnvironment };
-      if (!(yield* hasClaudeInChromeExtension(host))) return false;
-      // Claude resolves a relative CLAUDE_CONFIG_DIR against its own cwd, the server cwd when null.
-      const configDir = instanceEnv("CLAUDE_CONFIG_DIR")?.trim();
-      const accountConfigPath = configDir
-        ? path.resolve(cwd ?? ".", configDir, ".claude.json")
-        : path.join(hostHome, ".claude.json");
-      return (yield* readClaudeInChromeDefaultEnabled(accountConfigPath)) !== false;
-    },
-    Effect.provideService(FileSystem.FileSystem, fileSystem),
-    Effect.provideService(Path.Path, path),
-  );
-
   const resolveAutoCompactWindow = Effect.fn("ClaudeAdapterV2.resolveAutoCompactWindow")(function* (
     cwd: string | null,
     modelSelection: ModelSelection,
@@ -15414,23 +15367,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           // Read before closing the live process so a bad path leaves it running.
-          const [appendSystemPromptFileText, toolSearchOverride, claudeInChrome] =
-            yield* Effect.all(
-              [
-                readClaudeAppendSystemPromptFile({
-                  settings: adapterOptions.settings,
-                  cwd: turnInput.runtimePolicy.cwd,
-                  fileSystem,
-                  path,
-                }),
-                resolveToolSearchOverride(turnInput.runtimePolicy.cwd, launchArgSettings),
-                resolveClaudeInChrome(
-                  mcpSession?.capabilities?.has("preview") === true,
-                  turnInput.runtimePolicy.cwd,
-                ),
-              ],
-              { concurrency: "unbounded" },
-            );
+          const [appendSystemPromptFileText, toolSearchOverride] = yield* Effect.all(
+            [
+              readClaudeAppendSystemPromptFile({
+                settings: adapterOptions.settings,
+                cwd: turnInput.runtimePolicy.cwd,
+                fileSystem,
+                path,
+              }),
+              resolveToolSearchOverride(turnInput.runtimePolicy.cwd, launchArgSettings),
+            ],
+            { concurrency: "unbounded" },
+          );
           const closingExisting =
             existing !== null && (yield* Ref.get(queryContext)) === existing ? existing : null;
           const closedExistingNativeThreadId =
@@ -15527,7 +15475,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
-            claudeInChrome,
           });
           if (shouldResume) {
             yield* adoptClaudeSessionTaskList({

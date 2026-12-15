@@ -1335,6 +1335,24 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("allow disable enable open drive preview tools sessions project override")],
   },
   {
+    id: "browser-use-profile",
+    title: msg("Browser Use profile"),
+    to: "/settings/browser",
+    scope: "environment",
+    searchTerms: [
+      msg("browser use chrome edge brave signed in account cookies profile my browser agent"),
+    ],
+  },
+  {
+    id: "agent-computer-use",
+    title: msg("Computer Use"),
+    to: "/settings/browser",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("computer use desktop apps control mouse keyboard accessibility screen agent"),
+    ],
+  },
+  {
     id: "device-sources",
     title: msg("Device sources"),
     to: "/settings/devices",

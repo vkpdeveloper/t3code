@@ -3319,7 +3319,6 @@
   "8a0d63098b57730b": "Espace de travail par défaut",
   "87116d3aa4641da2": "Autorisations par défaut",
   "6e01051c277edcf0": "Affichage progressif des réponses",
-  "080216bcb7953282": "Navigateur d’aperçu",
   "cc274ca68179cb42": "Accès des agents au navigateur",
   "f10b70ce3d236ea6": "Autorise les agents à utiliser le navigateur d’aperçu intégré.",
   "053874d81eaeaa89": "Limites d’utilisation",
@@ -14888,5 +14887,13 @@
   "428b0ff02b1ed4be": "Développer la barre de navigation",
   "53881ecc3c47c4d4": "Réduire la barre de navigation",
   "cff1bcc53a82f07d": "Fermer la barre de navigation",
-  "066169eeffc138bf": "Une nouvelle version a été téléchargée et s’installera automatiquement pendant que vous n’utilisez pas l’app. L’installer maintenant ?"
+  "066169eeffc138bf": "Une nouvelle version a été téléchargée et s’installera automatiquement pendant que vous n’utilisez pas l’app. L’installer maintenant ?",
+  "fe07417ad744e88c": "Accès des agents",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Autorise les agents à voir et utiliser les applications de cet ordinateur quand vous demandez Computer Use.",
+  "cd6c90d018d80bce": "Profil Browser Use",
+  "d36a36649501698d": "Dernier utilisé",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Votre navigateur connecté",
+  "0976652523623ab1": "Applications de cet ordinateur"
 }
