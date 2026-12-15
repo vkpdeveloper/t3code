@@ -144,6 +144,7 @@ import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as BrowserUse from "./preview/BrowserUse.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
+import * as ComputerUseActivity from "./computer/ComputerUseActivity.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
@@ -1086,9 +1087,10 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(layerIssueService),
   // The same activity instance RunExecutionService reports to, by layer memoization.
   Layer.provide(
-    ServerBrowser.layer.pipe(
-      Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
-    ),
+    Layer.merge(
+      ServerBrowser.layer,
+      ComputerUseActivity.layerDesktopMenuBar.pipe(Layer.provideMerge(ComputerUseActivity.layer)),
+    ).pipe(Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer))),
   ),
   // Shared by the server browser that launches it and the settings that list its profiles.
   Layer.provide(BrowserUse.layer),

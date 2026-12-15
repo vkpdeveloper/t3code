@@ -1,10 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Names download files on the shared disk.
 /** The manager owns the single debugger attachment; the relay shares it. */
 import {
+  type ComputerUseActivity,
   DesktopBrowserCommand,
   DesktopBrowserEvent,
   type DesktopBrowserEvent as DesktopBrowserEventType,
+  type EnvironmentId,
   type PreviewAutomationLoadError,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as NodePath from "node:path";
@@ -211,6 +214,11 @@ interface AttachedTab {
   stopWaiting: (() => void) | null;
 }
 
+/** A thread whose agent uses an app on this Mac, in the environment that runs it. */
+export interface ComputerUseEntry extends ComputerUseActivity {
+  readonly environmentId: EnvironmentId;
+}
+
 export class DesktopBrowserHost extends Context.Service<
   DesktopBrowserHost,
   {
@@ -246,6 +254,10 @@ export class DesktopBrowserHost extends Context.Service<
       readonly key: DesktopBrowserTabKey;
       readonly size: { readonly width: number; readonly height: number } | null;
     }>;
+    /** Every thread using Computer Use, each time the backend reports a change. */
+    readonly computerUse: Stream.Stream<ReadonlyArray<ComputerUseEntry>>;
+    /** Asks the backend to stop a thread that is using Computer Use. */
+    readonly stopComputerUse: (threadId: ThreadId) => void;
   }
 >()("@t3tools/desktop/preview/DesktopBrowserHost") {}
 
@@ -265,6 +277,7 @@ export const make = Effect.gen(function* () {
     readonly key: DesktopBrowserTabKey;
     readonly size: { readonly width: number; readonly height: number } | null;
   }>();
+  const computerUse = yield* PubSub.unbounded<ReadonlyArray<ComputerUseEntry>>();
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const tabs = new Map<string, AttachedTab>();
   /** Threads whose agent turn runs, by the server's account. */
@@ -1017,6 +1030,16 @@ export const make = Effect.gen(function* () {
         else endAgentTurn(command.value.threadId);
         return;
       }
+      if (command.value.type === "computerUse") {
+        const { environmentId, activity } = command.value;
+        runFork(
+          PubSub.publish(
+            computerUse,
+            activity.map((entry) => ({ ...entry, environmentId })),
+          ),
+        );
+        return;
+      }
       const tab = tabs.get(keyOf(command.value));
       if (!tab) return;
       if (command.value.type === "pointer") {
@@ -1072,6 +1095,8 @@ export const make = Effect.gen(function* () {
     pointers: Stream.fromPubSub(pointers),
     painting: Stream.fromPubSub(painting),
     viewerSizes: Stream.fromPubSub(viewerSizes),
+    computerUse: Stream.fromPubSub(computerUse),
+    stopComputerUse: (threadId) => emit({ type: "computerUseStop", threadId }),
     // Subscribes before announcing, so no attach falls between the two.
     events: Stream.unwrap(
       Effect.gen(function* () {
@@ -1081,11 +1106,11 @@ export const make = Effect.gen(function* () {
       }),
     ).pipe(
       Stream.map((event) => lineEncoder.encode(`${encodeEvent(event)}\n`)),
-      // The backend that asked for these sizes has gone.
+      // The backend that asked for these sizes, and used Computer Use, has gone.
       Stream.ensuring(
         Effect.sync(() => {
           for (const tab of tabs.values()) setViewerSize(tab, null);
-        }),
+        }).pipe(Effect.andThen(PubSub.publish(computerUse, []))),
       ),
     ),
     handleCommandLine,

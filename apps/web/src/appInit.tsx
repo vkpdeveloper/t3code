@@ -61,7 +61,7 @@ import {
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
-import { useThreadPopoutStore } from "./threadPopoutStore";
+import { revealThreadPopout, useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
@@ -132,6 +132,17 @@ function startClientAppearance(): void {
   subscribeClientSettings(apply);
   subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, apply);
   apply();
+}
+
+/** Desktop main asks for a thread, such as from the Computer Use menu-bar item. */
+function startDesktopOpenThread(router: AppRouter) {
+  window.desktopBridge?.onOpenThread?.((thread) => {
+    if (revealThreadPopout(thread)) return;
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: thread.environmentId, threadId: thread.threadId },
+    });
+  });
 }
 
 function readOpenThreadRef(router: AppRouter): ScopedThreadRef | null {
@@ -302,7 +313,10 @@ export function startAppServices(): AppRouter {
   startModelPreferencesMigration();
   startGitHubStarPromptSync();
   startAgentOpenedPreviews();
-  if (isElectron) startElectronBrowserHost();
+  if (isElectron) {
+    startElectronBrowserHost();
+    startDesktopOpenThread(router);
+  }
   startPreviewTitleRecording();
   startBrowserProfileReporting();
   installChatRouteCommands(router);
