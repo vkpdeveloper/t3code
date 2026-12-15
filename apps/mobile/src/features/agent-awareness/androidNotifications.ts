@@ -2,8 +2,11 @@ import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
 import { Linking, Platform } from "react-native";
 
+import { agentActivityCopy } from "./androidAgentActivityCopy";
+
 interface AndroidAgentNotifications {
   configure(deviceId: string, userId: string, scheme: string, ongoingEnabled: boolean): void;
+  publishActivityCopy?(json: string): void;
   clear(): void;
   setThreadOnScreen?(path: string | null): void;
   openLiveUpdateSettings?(): boolean;
@@ -41,11 +44,23 @@ function appScheme(): string {
   return (Array.isArray(scheme) ? scheme[0] : scheme) ?? "t3code";
 }
 
+let publishedActivityCopy: string | null = null;
+
+/** Hands native code the words agent notifications show, in the language on screen. */
+export function publishAndroidAgentActivityCopy(): void {
+  if (!native?.publishActivityCopy) return;
+  const json = JSON.stringify(agentActivityCopy());
+  if (json === publishedActivityCopy) return;
+  native.publishActivityCopy(json);
+  publishedActivityCopy = json;
+}
+
 export function configureAndroidAgentNotifications(
   deviceId: string,
   userId: string,
   ongoingEnabled: boolean,
 ): void {
+  publishAndroidAgentActivityCopy();
   native?.configure?.(deviceId, userId, appScheme(), ongoingEnabled);
 }
 
@@ -82,6 +97,7 @@ export function supportsAndroidBackgroundConnection(): boolean {
 }
 
 export function configureAndroidLocalAgentNotifications(ongoingEnabled: boolean): void {
+  publishAndroidAgentActivityCopy();
   native?.configureLocal?.(appScheme(), ongoingEnabled);
 }
 

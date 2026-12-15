@@ -9,10 +9,11 @@ import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models
 import type { BotId, BotSession, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { Atom } from "effect/reactivity";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { iosPressedClassName, useAndroidRipple } from "../../components/ui/useAndroidRipple";
 import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { environmentBots } from "../../state/bots";
@@ -116,6 +117,7 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
   const phrase = usePhrase(state);
   const nowMs = useNowMinuteMs(state.status === "working");
   const openThread = useDrillIntoBotThread();
+  const ripple = useAndroidRipple();
   const elapsedMs =
     state.status === "working" && state.runStartedAt !== null
       ? nowMs - Date.parse(state.runStartedAt)
@@ -135,7 +137,12 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
         onPress={() =>
           openThread({ environmentId: state.ref.environmentId, threadId: state.ref.threadId })
         }
-        className="min-h-9 max-w-full flex-row items-center gap-2 self-start rounded-full border border-border px-3 active:opacity-70"
+        android_ripple={ripple}
+        unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+        className={cn(
+          "min-h-9 max-w-full flex-row items-center gap-2 self-start rounded-full border border-border px-3 android:overflow-hidden",
+          iosPressedClassName,
+        )}
       >
         <View className={cn("size-2 rounded-full", DOT_CLASS[state.status ?? "starting"])} />
         <Text className="min-w-0 shrink text-sm text-foreground" numberOfLines={1}>
@@ -163,6 +170,7 @@ export function BotSessionPills(props: {
   readonly onShowAll: () => void;
 }) {
   const gt = useGT();
+  const ripple = useAndroidRipple();
   const all = useAtomValue(
     sessionPillStatesAtom(environmentBotKey(props.environmentId, props.botId)),
   );
@@ -189,7 +197,12 @@ export function BotSessionPills(props: {
         <Pressable
           accessibilityRole="button"
           onPress={props.onShowAll}
-          className="min-h-9 justify-center self-start px-3 active:opacity-70"
+          android_ripple={ripple}
+          unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+          className={cn(
+            "min-h-9 justify-center self-start px-3 android:overflow-hidden android:rounded-full",
+            iosPressedClassName,
+          )}
         >
           <Text className="text-sm text-foreground-secondary">
             {gt`+${{ count: hidden }} more`}

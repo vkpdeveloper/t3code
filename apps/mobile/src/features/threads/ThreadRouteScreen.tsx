@@ -743,7 +743,7 @@ function ThreadRouteHeader(
   return <PlainThreadRouteHeader {...props} />;
 }
 
-/** A bot's chat: its pet, name and status take the title; connection states still show. */
+/** A bot's chat: its pet, name and status take the title; connection states show as its status. */
 function BotThreadRouteHeader(
   props: ComponentProps<typeof ThreadRouteHeader> & { readonly bot: EnvironmentBot },
 ) {
@@ -757,16 +757,16 @@ function BotThreadRouteHeader(
     originLabel: _originLabel,
     ...headerProps
   } = props;
-  const header = useBotThreadHeader(bot);
+  const header = useBotThreadHeader(bot, { statusLabel, statusAccent });
   return (
     <ThreadHeader
       {...headerProps}
       title={header.title}
-      titleContent={statusLabel === null ? header.titleContent : undefined}
+      titleContent={header.titleContent}
       leadingActions={header.actions}
       repositoryControls={false}
-      subtitle={statusLabel ?? header.subtitle}
-      subtitleAccent={statusLabel !== null && statusAccent}
+      subtitle={header.subtitle}
+      subtitleAccent={header.subtitleAccent}
     />
   );
 }

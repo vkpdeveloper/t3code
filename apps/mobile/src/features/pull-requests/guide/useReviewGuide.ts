@@ -5,6 +5,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react-native";
 import { useRef, useState } from "react";
+import { useAppForeground } from "../../../lib/appState";
 import { usePullRequestConnected } from "../usePullRequestConnected";
 import { composerPullRequests } from "../../../state/pull-requests";
 import { useEnvironmentQuery } from "../../../state/query";
@@ -38,8 +39,9 @@ export function useReviewGuide(params: PullRequestParams, visible = true) {
   // A failed read keeps the last good answer, whose Running run can no longer be confirmed.
   const running = starting || (!query.error && query.data?.run?._tag === "Running");
   const refresh = query.refresh;
+  const foreground = useAppForeground();
   useFocusEffect(() => {
-    if (!enabled || !visible) return;
+    if (!enabled || !visible || !foreground) return;
     refresh();
     if (!running) return;
     const timer = setInterval(refresh, 5_000);

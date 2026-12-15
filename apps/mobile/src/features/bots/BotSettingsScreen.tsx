@@ -21,10 +21,12 @@ import {
   type BotReasoningLevel,
   type BotVoice,
 } from "@t3tools/contracts";
+import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
@@ -47,19 +49,30 @@ import { alertBotFailure } from "./botFailureAlert";
 import { BotVoiceField } from "./BotVoiceField";
 import { BotPage } from "./BotPage";
 import { useBotEnvironments } from "./botPresence";
-import type { BotRouteParams } from "./botRoutes";
+import { useRouteBot, type BotRouteParams } from "./botRoutes";
 import { usePickStartedPet } from "./petSprites";
 
 export function BotSettingsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
-  return (
+  const entry = useRouteBot(props.route.params);
+  // The form draws the page, so its Save can sit in the bar too.
+  return entry === null ? (
     <BotPage params={props.route.params} title={() => gt`Settings`}>
-      {(entry) => <BotSettingsForm key={`${entry.environmentId}:${entry.bot.id}`} entry={entry} />}
+      {() => null}
     </BotPage>
+  ) : (
+    <BotSettingsForm
+      key={`${entry.environmentId}:${entry.bot.id}`}
+      params={props.route.params}
+      entry={entry}
+    />
   );
 }
 
-function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
+function BotSettingsForm(props: {
+  readonly params: BotRouteParams;
+  readonly entry: EnvironmentBot;
+}) {
   const gt = useGT();
   const navigation = useNavigation();
   const { bot, environmentId } = props.entry;
@@ -83,12 +96,15 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
   );
   const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
   const [briefTime, setBriefTime] = useState(bot.morningBrief?.time ?? null);
+  const [briefPickerOpen, setBriefPickerOpen] = useState(false);
   const brief = briefTime === null ? null : localMorningBrief(briefTime);
-  const briefValid = briefTime === null || brief !== null;
   const briefChanged =
     (briefTime === null ? null : (brief?.time ?? briefTime)) !== (bot.morningBrief?.time ?? null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const busy = saving || clearing || deleting;
   const leaving = useRef(false);
   const m = useMessages();
   const updateBot = useAtomCommand(serverEnvironment.updateBot, "bot settings save");
@@ -111,7 +127,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     rememberWholeConversation !== bot.rememberWholeConversation ||
     watchAll !== (bot.watchAll !== "off") ||
     briefChanged;
-  const canSave = canOperate && dirty && !saving && name.trim() !== "" && cap.valid && briefValid;
+  const canSave = canOperate && dirty && !busy && name.trim() !== "" && cap.valid;
 
   usePreventRemove(dirty, ({ data }) => {
     if (leaving.current) {
@@ -165,6 +181,22 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
     if (navigation.canGoBack()) navigation.goBack();
   };
 
+  // Back to the bot's chat when it is underneath, so the fresh start is what the user sees.
+  const leaveAfterClear = () => {
+    const state = navigation.getState();
+    if (state === undefined || !navigation.isFocused()) return;
+    const { index, routes } = state;
+    const chat = routes.findLastIndex(
+      (route) =>
+        route.name === "Thread" &&
+        route.params !== undefined &&
+        "threadId" in route.params &&
+        route.params.threadId === bot.threadId,
+    );
+    if (chat >= 0 && chat < index) navigation.dispatch(StackActions.pop(index - chat));
+    else if (navigation.canGoBack()) navigation.goBack();
+  };
+
   const clear = () =>
     Dialog.confirm({
       title: gt`Clear ${{ name: bot.name }}'s chat?`,
@@ -173,10 +205,14 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
       destructive: true,
       onConfirm: () => {
         void (async () => {
-          setSaving(true);
+          setClearing(true);
           const result = await clearChat({ environmentId, input: { botId: bot.id } });
-          setSaving(false);
-          if (result._tag !== "Success") alertBotFailure(gt`Could not clear the chat`, result, m);
+          setClearing(false);
+          if (result._tag !== "Success") {
+            alertBotFailure(gt`Could not clear the chat`, result, m);
+            return;
+          }
+          leaveAfterClear();
         })();
       },
     });
@@ -191,9 +227,9 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
       destructive: true,
       onConfirm: () => {
         void (async () => {
-          setSaving(true);
+          setDeleting(true);
           const result = await deleteBot({ environmentId, input: { botId: bot.id, deleteFiles } });
-          setSaving(false);
+          setDeleting(false);
           if (result._tag !== "Success") {
             alertBotFailure(gt`Could not delete the bot`, result, m);
             return;
@@ -204,7 +240,7 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
       },
     });
 
-  return (
+  const fields = (
     <>
       <ListSection>
         <BotTextField
@@ -318,26 +354,50 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
           />
         </View>
       </ListSection>
-      <ListSection footer={briefValid ? undefined : gt`Use a time like 08:00.`}>
+      <ListSection>
         <ListToggleRow
           label={gt`Morning brief`}
           value={briefTime !== null}
-          onValueChange={(on) => setBriefTime(on ? DEFAULT_MORNING_BRIEF_TIME : null)}
+          onValueChange={(on) => {
+            setBriefPickerOpen(false);
+            setBriefTime(on ? DEFAULT_MORNING_BRIEF_TIME : null);
+          }}
           disabled={!canOperate}
         />
         {briefTime === null ? null : (
-          <View className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3">
-            <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Time`}</Text>
-            <TextInput
-              accessibilityLabel={gt`Morning brief time`}
-              value={briefTime}
-              onChangeText={setBriefTime}
-              keyboardType="numbers-and-punctuation"
-              placeholder={DEFAULT_MORNING_BRIEF_TIME}
-              readOnly={!canOperate}
-              className="min-w-20 text-right font-sans text-base text-foreground"
-            />
-          </View>
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Morning brief time, ${{ time: formatBriefTime(briefTime) }}`}
+              disabled={!canOperate}
+              onPress={() => setBriefPickerOpen((open) => !open)}
+              className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
+            >
+              <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Time`}</Text>
+              <Text className="text-base text-foreground-muted">{formatBriefTime(briefTime)}</Text>
+              <SymbolView
+                name="chevron.right"
+                size={14}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+              />
+            </Pressable>
+            {briefPickerOpen ? (
+              <DateTimePicker
+                value={briefPickerValue(briefTime)}
+                mode="time"
+                display={Platform.OS === "ios" ? "spinner" : "default"}
+                onDismiss={() => setBriefPickerOpen(false)}
+                onValueChange={(_, selected) => {
+                  // Android shows a dialog that closes on pick; iOS stays inline.
+                  if (Platform.OS === "android") setBriefPickerOpen(false);
+                  setBriefTime(
+                    `${String(selected.getHours()).padStart(2, "0")}:${String(selected.getMinutes()).padStart(2, "0")}`,
+                  );
+                }}
+              />
+            ) : null}
+          </>
         )}
       </ListSection>
       <Button
@@ -352,7 +412,8 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
         <ListActionRow
           label={gt`Clear chat`}
           tone="danger"
-          disabled={!canClearChat || saving}
+          disabled={!canClearChat || busy}
+          loading={clearing}
           onPress={clear}
         />
       </ListSection>
@@ -368,13 +429,50 @@ function BotSettingsForm(props: { readonly entry: EnvironmentBot }) {
             icon="trash"
             label={gt`Delete bot`}
             tone="danger"
-            disabled={!canOperate || saving}
+            disabled={!canOperate || busy}
+            loading={deleting}
             onPress={remove}
           />
         </View>
       </ListSection>
     </>
   );
+
+  return (
+    <BotPage
+      params={props.params}
+      title={() => gt`Settings`}
+      confirm={{
+        label: gt`Save`,
+        onPress: () => void save(),
+        disabled: !canSave,
+        loading: saving,
+      }}
+    >
+      {() => fields}
+    </BotPage>
+  );
+}
+
+function briefTimeParts(time: string) {
+  const [hours = 8, minutes = 0] = time.split(":").map(Number);
+  return { hours, minutes };
+}
+
+// A stored brief time names no date or zone, so format it in UTC where nothing can shift it.
+function formatBriefTime(time: string) {
+  const { hours, minutes } = briefTimeParts(time);
+  return new Date(Date.UTC(2000, 0, 1, hours, minutes)).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  });
+}
+
+// Native pickers read local hours, and 2000-01-01 has no DST change in any zone, unlike today.
+function briefPickerValue(time: string) {
+  const { hours, minutes } = briefTimeParts(time);
+  return new Date(2000, 0, 1, hours, minutes);
 }
 
 /** The highest reasoning the bot may switch itself to; it starts at the model's default. */

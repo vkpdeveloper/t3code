@@ -48,7 +48,7 @@ internal class BotCopy(json: JSONObject?) {
   val create = json.text("create", "Create a bot")
 }
 
-private fun JSONObject?.text(key: String, fallback: String) =
+internal fun JSONObject?.text(key: String, fallback: String) =
   this?.optString(key)?.takeIf { it.isNotBlank() } ?: fallback
 
 class BotReplyReceiver : BroadcastReceiver() {
@@ -218,12 +218,12 @@ object Bots {
    * Alert bodies read "<status>: <text>". What the bot said, or why its run matters, is the
    * message; a request in its chat shows what it needs, which a mute never silences.
    */
-  internal fun message(body: String): Pair<String, Boolean> {
+  internal fun message(context: Context, body: String): Pair<String, Boolean> {
     val phase = ActivityPhase.forStatus(body.substringBefore(": ", ""))
     return when {
       phase == ActivityPhase.COMPLETED || phase == ActivityPhase.FAILED ->
         body.substringAfter(": ") to false
-      phase != null -> phase.heading to phase.needsUser
+      phase != null -> AgentNotifications.copy(context).heading(phase) to phase.needsUser
       else -> body to false
     }
   }
@@ -241,7 +241,7 @@ object Bots {
     at: Long,
     path: String
   ): String? {
-    val (text, needsUser) = message(body)
+    val (text, needsUser) = message(context, body)
     val needsYou = needsUser || path != bot.path
     if (!needsYou && bot.muted) return null
     channel(context)

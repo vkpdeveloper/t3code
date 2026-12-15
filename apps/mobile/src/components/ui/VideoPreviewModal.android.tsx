@@ -5,6 +5,7 @@ import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "./AppActivityIndicator";
+import { useLightSystemBars } from "../../lib/lightSystemBars";
 import { useLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import { usePreviewPresentation, videoPreviewKey } from "../../lib/previewPresentation";
 import { useMediaActions } from "../../state/mediaActions";
@@ -121,6 +122,7 @@ function OpenVideoPreviewModal(props: {
     onAttachFile: props.onAttachFile,
   });
   const saveToLibrary = mediaActions.actions.find(({ id }) => id === "save-to-library");
+  useLightSystemBars(true);
 
   return (
     <Modal

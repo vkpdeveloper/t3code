@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { AppText } from "./AppText";
 import { SymbolView, type AppSymbolName } from "./AppSymbol";
+import { iosPressedClassName, useAndroidRipple } from "./useAndroidRipple";
 
 const ChipGlass = withUniwind(GlassView, {
   style: { fromClassName: "className" },
@@ -25,6 +26,7 @@ export function Chip(props: {
   readonly disabled?: boolean;
 }) {
   const small = props.size === "small";
+  const ripple = useAndroidRipple();
   const layout = cn(
     "flex-row items-center gap-1.5 rounded-2xl px-3",
     small ? "py-1" : "min-h-8 py-1.5",
@@ -80,7 +82,11 @@ export function Chip(props: {
       disabled={props.disabled}
       onPress={props.onPress}
       hitSlop={6}
-      className={props.disabled ? "opacity-45" : "active:opacity-70"}
+      android_ripple={ripple}
+      className={cn(
+        "android:overflow-hidden android:rounded-2xl",
+        props.disabled ? "opacity-45" : iosPressedClassName,
+      )}
     >
       {body}
     </Pressable>
