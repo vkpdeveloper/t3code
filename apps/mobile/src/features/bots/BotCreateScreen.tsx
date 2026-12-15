@@ -396,6 +396,8 @@ function StepPage(props: {
         ))}
       </View>
       <ScreenScrollView
+        // The whole screen already avoids the keyboard, keeping the footer above it.
+        avoidsKeyboard={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerClassName="gap-5 px-4 pt-5 pb-6"

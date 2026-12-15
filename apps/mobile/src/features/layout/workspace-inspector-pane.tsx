@@ -1,7 +1,6 @@
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import Animated, {
-  cubicBezier,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
@@ -11,13 +10,10 @@ import Animated, {
 } from "react-native-reanimated";
 
 import type { WorkspacePaneLayout } from "../../lib/layout";
-import { WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
+import { WORKSPACE_PANE_CSS_EASING, WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
 import { WorkspacePaneDivider } from "./workspace-pane-divider";
 import { InspectorPanes } from "./inspector-host";
 import type { InspectorContent } from "./inspector-panes";
-
-// CSS form of WORKSPACE_PANE_TIMING's Easing.inOut(Easing.cubic).
-const PANE_EASING = cubicBezier(0.65, 0, 0.35, 1);
 
 /** Pass layout props to avoid an import cycle with AdaptiveWorkspaceLayout. */
 export function WorkspaceInspectorPane(props: {
@@ -79,7 +75,7 @@ export function WorkspaceInspectorPane(props: {
     transitionProperty: "width",
     transitionDuration:
       !inspectorVisible || resizing || reduceMotion ? 0 : WORKSPACE_PANE_TIMING.duration,
-    transitionTimingFunction: PANE_EASING,
+    transitionTimingFunction: WORKSPACE_PANE_CSS_EASING,
   } as const;
   const beginResize = () => {
     resizeStartWidth.current = inspectorWidth ?? 0;
