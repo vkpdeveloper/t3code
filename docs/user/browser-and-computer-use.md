@@ -23,7 +23,7 @@ Browser Use runs your installed Chrome, Edge, Brave, Chromium, Vivaldi, or Heliu
 
 ## Computer Use
 
-Computer Use lets agents see an app's window (its controls and a screenshot) and click, type, scroll, and drag in it. It works when T3 Code runs on a Mac. When it can, the agent presses buttons, fills fields, types, uses keyboard shortcuts, and scrolls in the background, without moving your mouse or bringing the window to the front. Dragging, hovering, and clicks on a screenshot position use the real mouse. Before using the real mouse, the agent waits for you to pause, and leaves it alone while you keep working.
+Computer Use lets agents see an app's window (its controls and a screenshot) and click, type, scroll, and drag in it. It works when T3 Code runs on a Mac, including with apps such as Slack, VS Code, Notion, and Discord. When it can, the agent presses buttons, fills fields, types, uses keyboard shortcuts, and scrolls in the background, without moving your mouse or bringing the window to the front. Dragging, hovering, and clicks on a screenshot position use the real mouse. Before using the real mouse, the agent waits for you to pause, and leaves it alone while you keep working.
 
 Setup asks for two Mac permissions and updates as you grant them:
 

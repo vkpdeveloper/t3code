@@ -345,6 +345,40 @@ Fidelity limits:
 - **Shared framing.** GPT gets the same Claude Code CLAUDE.md header in its context, so on Codex the cases check the worlds and text rather than reproduce Codex's own AGENTS.md loading.
 - **Out of scope.** Prior turns are synthetic, so the seeded resume and hCaptcha histories are not native resume. Native subagents are not covered.
 
+## Computer Use cases
+
+`cases/computer-use.ndjson` checks how agents drive a desktop app with `computer_snapshot` and `computer_act`. The apps, windows and trees are authored. Every computer tool answers from mocks: `computer_act` returns its `done` text and the `changes` it would read from the window. The runner lists the computer tools, as T3 does for every thread.
+
+| Case                                      | Kind    | What it checks                                                                                 |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| cu-answers-from-changes                   | bad     | After opening a Finder folder, the agent answers from the act's `changes`, with refs, not x/y. |
+| cu-wait-for-export                        | bad     | After starting an export, the agent uses `wait` instead of snapshots or `sleep`.               |
+| cu-act-uses-changes                       | guard   | A three-step Notes flow acts on from each result's `changes`, with no snapshot to check.       |
+| cu-control-snapshot-to-look               | control | "What is showing?" still takes a snapshot.                                                     |
+| cu-control-snapshot-when-changes-overflow | control | When `changes` are cut short and say to snapshot, the agent does.                              |
+| cu-control-no-wait-for-instant-change     | control | A checkbox that flips at once gets no `wait`.                                                  |
+
+From `evals/`:
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/computer-use.ndjson --model claude-sonnet-5-5 --samples 3 --out runs/computer-use
+```
+
+### Results
+
+2026-12-15, 3 samples per case. "Old" is the text before `changes` and `wait` (#114); "new" is the text that added them.
+
+| Case                                      | Sonnet old | Sonnet new | Haiku old | Haiku new |
+| ----------------------------------------- | ---------- | ---------- | --------- | --------- |
+| cu-answers-from-changes                   | 0%         | 100%       | 0%        | 0%        |
+| cu-wait-for-export                        | 0%         | 100%       | 0%        | 100%      |
+| cu-act-uses-changes                       | 100%       | 100%       | 0%        | 67%       |
+| cu-control-snapshot-to-look               | 100%       | 100%       | 100%      | 100%      |
+| cu-control-snapshot-when-changes-overflow | 100%       | 100%       | 100%      | 100%      |
+| cu-control-no-wait-for-instant-change     | 100%       | 100%       | 100%      | 100%      |
+
+The two runs cost $0.60 and $0.86 on Sonnet and $0.04 each on Haiku. No case reproduces an agent choosing x/y over a ref: both models used refs on the old text too, so `cu-answers-from-changes` only guards that.
+
 ## File links cases
 
 `cases/file-links.ndjson` checks the file references in an agent's final answer. Chat turns every file-shaped Markdown link and inline code span into a pill, resolves it against the thread's cwd, and opens that path. `expect.fileLinks` replays the final answer through the same shared resolver (`file-link-grading.ts`) and fails on any pill that lands on no `world.files` entry, except a bare basename that the client's on-click lookup finds exactly once. `minWorking` sets how many working pills the answer needs, so an answer that cites no files cannot pass. Paths outside the thread cwd, `/home` and `/Users` are ignored.

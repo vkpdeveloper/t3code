@@ -27,14 +27,17 @@ interface FakeFields {
 interface FakeElement {
   parentElement: FakeElement | null;
   numericValue: number | null;
+  name: string;
 }
 
 /**
  * One app, "Google Chrome", whose window holds a scrolling list with a Save button that counts
- * its presses, and a scroll bar.
+ * its presses, a scroll bar, and a status line.
  */
 const fakeLibrary = () => {
   const pressed: string[] = [];
+  /** What the app does when a button is pressed, by the button's name. */
+  const onPress = new Map<string, () => void>();
   const activated: string[] = [];
   const realInput: string[] = [];
   const element = (fields: FakeFields): FakeElement => {
@@ -61,6 +64,7 @@ const fakeLibrary = () => {
       focus: () => Promise.resolve(),
       press: () => {
         pressed.push(fields.name);
+        onPress.get(fields.name)?.();
         return Promise.resolve();
       },
       activate: () => {
@@ -97,7 +101,8 @@ const fakeLibrary = () => {
     bounds: { x: 0, y: 0, width: 300, height: 200 },
     children: [list, scrollBar],
   });
-  const window = element({ role: "window", name: "Inbox", children: [scrollArea] });
+  const status = element({ role: "static_text", name: "Unsaved" });
+  const window = element({ role: "window", name: "Inbox", children: [scrollArea, status] });
   /** Puts a new button first in the list, so a later snapshot numbers its refs differently. */
   const prependButton = (name: string) => {
     const button = element({ role: "button", name, actions: ["press"] });
@@ -147,6 +152,8 @@ const fakeLibrary = () => {
     activated,
     realInput,
     scrollBar,
+    status,
+    onPress,
     prependButton,
   };
 };
@@ -164,6 +171,7 @@ const fakeMacInput = () => {
       posted.push(`${pid}: ${[...modifiers, key].join("+")}`);
       return true;
     },
+    exposeAccessibility: () => false,
   };
   return { input, posted };
 };
@@ -264,6 +272,31 @@ describe("computerUseWorker", () => {
     await click("b", "e2");
     expect(pressed).toEqual(["Save", "Delete"]);
     expect(await click("c", "e2")).toMatchObject({ ok: false, reason: "staleRef" });
+  });
+
+  // regression: refs renumbered on every read, so a ref from before an act could name another element
+  it("returns what an action changed and keeps refs on the elements they named", async () => {
+    const { library, pressed, status, onPress, prependButton } = fakeLibrary();
+    const { look, act } = actor(
+      makeComputerUse(library, "linux", undefined, undefined, undefined, fakeClock()).handle,
+    );
+    onPress.set("Save", () => {
+      status.name = "Saved";
+      prependButton("Undo");
+    });
+    await look("a");
+
+    expect(await act("a", { action: "click", ref: "e2" })).toMatchObject({
+      ok: true,
+      result: {
+        done: 'Pressed button "Save".',
+        changes: '+ button "Undo" [e5] clickable\n~ static_text "Saved" [e4]',
+      },
+    });
+    onPress.delete("Save");
+    await act("a", { action: "click", ref: "e2" });
+    await act("a", { action: "click", ref: "e5" });
+    expect(pressed).toEqual(["Save", "Save", "Undo"]);
   });
 
   it("types, presses keys and scrolls on macOS without the user's mouse, keyboard or focus", async () => {

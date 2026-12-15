@@ -4,6 +4,7 @@ import * as NodeReadline from "node:readline";
 import type * as Xa11y from "@crowecawcaw/xa11y";
 import { ComputerUseError } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { encode as encodeJpeg } from "jpeg-js";
 import type {
   ComputerUseActInput,
   ComputerUseApp,
@@ -15,6 +16,7 @@ import type {
   ComputerUseStatus,
 } from "@t3tools/contracts";
 
+import { clip, describeChanges, read, readView, renderView, type View } from "./computerUseTree.ts";
 import { readResponsibleAppSync } from "./responsibleApp.ts";
 
 /** Refs belong to the thread that took the snapshot, so threads on one app never share them. */
@@ -50,25 +52,16 @@ const isComputerUseError = Schema.is(ComputerUseError);
 const refuse = (reason: ComputerUseErrorReason, detail: string) =>
   new ComputerUseError({ reason, detail });
 
-const MAX_NODES = 900;
-const MAX_DEPTH = 40;
-const MAX_TEXT = 160;
 // Each state holds element handles and a screenshot; the oldest go once a busy worker keeps many.
 const MAX_STATES = 24;
-// Containers that carry no name, value or action only add indentation.
-const STRUCTURAL_ROLES = new Set([
-  "group",
-  "generic",
-  "unknown",
-  "filler",
-  "panel",
-  "section",
-  "layered_pane",
-  "split_pane",
-  "layout_table",
-  "layout_table_row",
-  "layout_table_cell",
-]);
+const JPEG_QUALITY = 70;
+// Most apps redraw within this after an action; slower ones need a `wait`.
+const SETTLE_MS = 200;
+const WAIT_SECONDS = 10;
+// Leaves room under the server's 30 second deadline to read the window afterwards.
+const MAX_WAIT_SECONDS = 20;
+// Electron apps build their accessibility tree only once asked; the first read waits this long.
+const ELECTRON_WARMUP_MS = 400;
 const ACTION_METHODS = {
   press: "press",
   focus: "focus",
@@ -93,24 +86,15 @@ const MAX_SCROLL_ANCESTORS = 8;
 
 interface AppState {
   readonly app: ComputerUseApp;
+  readonly handle: App;
   readonly window: Element;
-  readonly refs: ReadonlyMap<string, Element>;
+  /** The app's window titles when last read, to spot one an action opens. */
+  titles: ReadonlyArray<string>;
+  /** The elements and refs of the last read; absent until this thread snapshots the app. */
+  view: View | undefined;
   /** Maps screenshot pixels back to the desktop; absent when the capture failed. */
   readonly shot: Screenshot | undefined;
 }
-
-const clip = (text: string | null | undefined) => {
-  const flat = (text ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > MAX_TEXT ? `${flat.slice(0, MAX_TEXT - 1)}…` : flat;
-};
-
-const read = <A>(get: () => A, fallback: A): A => {
-  try {
-    return get();
-  } catch {
-    return fallback;
-  }
-};
 
 const describe = (element: Element) => {
   const name = clip(read(() => element.name, null));
@@ -143,19 +127,22 @@ function macPermissionReader(load: (name: string) => unknown): MacPermissions {
   }
 }
 
-/** Native macOS input. Every call fails soft, and the worker then uses xa11y's front-window input. */
-interface MacInput {
+/** Native macOS calls. Every call fails soft, and the worker then does what it does elsewhere. */
+interface MacNative {
   /** Seconds since the user last used a mouse, trackpad or keyboard; null when unknown. */
   readonly idleSeconds: () => number | null;
   /** These post keys to one app's process without activating it; false when they could not. */
   readonly typeText: (pid: number, text: string) => boolean;
   readonly pressKey: (pid: number, key: string, modifiers: ReadonlyArray<KeyModifier>) => boolean;
+  /** Asks an Electron app for its full accessibility tree; true when the app took it. */
+  readonly exposeAccessibility: (pid: number) => boolean;
 }
 
-const NO_MAC_INPUT: MacInput = {
+const NO_MAC_NATIVE: MacNative = {
   idleSeconds: () => null,
   typeText: () => false,
   pressKey: () => false,
+  exposeAccessibility: () => false,
 };
 
 interface Clock {
@@ -278,12 +265,13 @@ const MAX_KEY_EVENT_CHARS = 20;
  * Reads hardware idle time and posts keys straight to an app's process, which reaches the app
  * without activating it and leaves the user's own typing in the front app alone.
  */
-function macInputReader(load: (name: string) => unknown): MacInput {
+function macNativeReader(load: (name: string) => unknown): MacNative {
   try {
     const koffi = load("koffi") as typeof import("koffi");
     const frameworks = "/System/Library/Frameworks";
     const graphics = koffi.load(`${frameworks}/CoreGraphics.framework/CoreGraphics`);
     const foundation = koffi.load(`${frameworks}/CoreFoundation.framework/CoreFoundation`);
+    const services = koffi.load(`${frameworks}/ApplicationServices.framework/ApplicationServices`);
     const secondsSinceLastEvent = graphics.func(
       "double CGEventSourceSecondsSinceLastEventType(int32_t stateID, uint32_t eventType)",
     );
@@ -296,6 +284,14 @@ function macInputReader(load: (name: string) => unknown): MacInput {
     const setFlags = graphics.func("void CGEventSetFlags(void *event, uint64_t flags)");
     const postToPid = graphics.func("void CGEventPostToPid(int32_t pid, void *event)");
     const release = foundation.func("void CFRelease(void *object)");
+    const createString = foundation.func(
+      "void *CFStringCreateWithCString(void *allocator, const char *text, uint32_t encoding)",
+    );
+    const booleanTrue: unknown = koffi.decode(foundation.symbol("kCFBooleanTrue"), "void *");
+    const createAppElement = services.func("void *AXUIElementCreateApplication(int32_t pid)");
+    const setAttribute = services.func(
+      "int32_t AXUIElementSetAttributeValue(void *element, void *attribute, void *value)",
+    );
 
     const post = (pid: number, code: number, down: boolean, flags: number, text?: string) => {
       const event: unknown = createKeyEvent(null, code, down);
@@ -342,6 +338,22 @@ function macInputReader(load: (name: string) => unknown): MacInput {
         }
       },
       typeText,
+      // Chromium's switch for its tree. AXEnhancedUserInterface would also work, but it breaks
+      // window animations in some apps.
+      exposeAccessibility: (pid) => {
+        let app: unknown;
+        let attribute: unknown;
+        try {
+          app = createAppElement(pid);
+          attribute = createString(null, "AXManualAccessibility", 0x0800_0100);
+          return Boolean(app && attribute) && setAttribute(app, attribute, booleanTrue) === 0;
+        } catch {
+          return false;
+        } finally {
+          if (attribute) release(attribute);
+          if (app) release(app);
+        }
+      },
       pressKey: (pid, key, modifiers) => {
         const code =
           MAC_KEY_CODES.get(key) ??
@@ -364,7 +376,7 @@ function macInputReader(load: (name: string) => unknown): MacInput {
       },
     };
   } catch {
-    return NO_MAC_INPUT;
+    return NO_MAC_NATIVE;
   }
 }
 
@@ -373,7 +385,7 @@ export function makeComputerUse(
   platform: NodeJS.Platform,
   macPermissions: MacPermissions = NO_MAC_PERMISSIONS,
   responsibleApp: () => ComputerUseResponsibleApp | null = () => null,
-  macInput: MacInput = NO_MAC_INPUT,
+  macNative: MacNative = NO_MAC_NATIVE,
   clock: Clock = SYSTEM_CLOCK,
 ) {
   const permissionHint = () => {
@@ -458,7 +470,18 @@ export function makeComputerUse(
     });
   };
 
-  const resolveApp = async (target: string): Promise<App> => {
+  const exposed = new Set<number>();
+  const exposeAccessibility = async (app: App) => {
+    const pid = read(() => app.pid, null);
+    if (pid === null || exposed.has(pid)) return app;
+    exposed.add(pid);
+    if (macNative.exposeAccessibility(pid)) await clock.sleep(ELECTRON_WARMUP_MS);
+    return app;
+  };
+
+  const resolveApp = async (target: string) => exposeAccessibility(await findApp(target));
+
+  const findApp = async (target: string): Promise<App> => {
     const trimmed = target.trim();
     if (/^\d+$/.test(trimmed)) {
       return library.App.byPid(Number(trimmed), { timeout: 0 }).catch(() => {
@@ -512,64 +535,6 @@ export function makeComputerUse(
     return { window, titles };
   };
 
-  const renderTree = async (window: Element) => {
-    const lines: string[] = [];
-    const refs = new Map<string, Element>();
-    let nodes = 0;
-    let truncated = false;
-    const windowVisible = read(() => window.visible, true);
-    const visit = async (element: Element, depth: number, indent: number): Promise<void> => {
-      if (nodes >= MAX_NODES) {
-        truncated = true;
-        return;
-      }
-      nodes += 1;
-      const role = read(() => element.role, "element");
-      const name = clip(read(() => element.name, null));
-      const value = clip(read(() => element.value, null));
-      const actions = read(() => element.actions, [] as string[]);
-      const structural = STRUCTURAL_ROLES.has(role) && !name && !value && actions.length === 0;
-      let childIndent = indent;
-      if (!structural) {
-        const ref = `e${refs.size + 1}`;
-        refs.set(ref, element);
-        const states = [
-          read(() => element.focused, false) ? "focused" : "",
-          read(() => element.enabled, true) ? "" : "disabled",
-          read(() => element.checked, null) === null ? "" : `checked=${element.checked}`,
-          read(() => element.selected, false) ? "selected" : "",
-          read(() => element.expanded, null) === null
-            ? ""
-            : element.expanded
-              ? "expanded"
-              : "collapsed",
-          read(() => element.editable, false) ? "editable" : "",
-        ].filter(Boolean);
-        const extraActions = actions.filter((action) => action !== "press" && action !== "focus");
-        lines.push(
-          `${"  ".repeat(indent)}- ${role}${name ? ` "${name}"` : ""} [${ref}]` +
-            (value && value !== name ? ` value="${value}"` : "") +
-            (states.length > 0 ? ` (${states.join(", ")})` : "") +
-            (actions.includes("press") ? " clickable" : "") +
-            (extraActions.length > 0 ? ` actions=${extraActions.join(",")}` : ""),
-        );
-        childIndent = indent + 1;
-      }
-      if (depth >= MAX_DEPTH) return;
-      const children = await element.children().catch(() => [] as Element[]);
-      for (const child of children) {
-        if (windowVisible && read(() => child.visible, true) === false) continue;
-        await visit(child, depth + 1, childIndent);
-        if (nodes >= MAX_NODES) {
-          truncated = true;
-          return;
-        }
-      }
-    };
-    await visit(window, 0, 0);
-    return { tree: lines.join("\n"), refs, truncated };
-  };
-
   const capture = async (window: Element, maxSide: number) => {
     let shot = await library.screenshot({ element: window });
     const longest = Math.max(shot.width, shot.height);
@@ -588,7 +553,9 @@ export function makeComputerUse(
   ): Promise<ComputerUseSnapshotResult> => {
     const app = await resolveApp(params.app);
     const { window, titles } = await pickWindow(app, params.window);
-    const { tree, refs, truncated } = await renderTree(window);
+    const appSummary = summary(app);
+    const key = `${params.threadId}|${appKey(appSummary)}`;
+    const { view } = await readView(window, states.get(key)?.view);
     let shot: Screenshot | undefined;
     let note: string | undefined;
     if (params.includeImage !== false && macPermissions().screenRecording === false) {
@@ -600,9 +567,8 @@ export function makeComputerUse(
         return undefined;
       });
     }
-    const appSummary = summary(app);
-    const state = { app: appSummary, window, refs, shot };
-    remember(`${params.threadId}|${appKey(appSummary)}`, state);
+    const state: AppState = { app: appSummary, handle: app, window, titles, view, shot };
+    remember(key, state);
     if (appSummary.pid !== null)
       remember(`${params.threadId}|name:${appSummary.name.toLowerCase()}`, state);
     return {
@@ -610,15 +576,21 @@ export function makeComputerUse(
       window: clip(read(() => window.name, null)) || "(untitled)",
       windows: titles,
       tree:
-        tree || "(This window shares no elements with accessibility; use the screenshot and x/y.)",
-      truncated,
+        renderView(view) ||
+        "(This window shares no elements with accessibility; use the screenshot and x/y.)",
+      truncated: view.truncated,
       ...(note === undefined ? {} : { note }),
       ...(shot === undefined
         ? {}
         : {
             screenshot: {
-              mimeType: "image/png" as const,
-              data: shot.toPng().toString("base64"),
+              mimeType: "image/jpeg" as const,
+              data: Buffer.from(
+                encodeJpeg(
+                  { data: shot.pixels, width: shot.width, height: shot.height },
+                  JPEG_QUALITY,
+                ).data,
+              ).toString("base64"),
               width: shot.width,
               height: shot.height,
             },
@@ -636,17 +608,17 @@ export function makeComputerUse(
     // A partial name such as "chrome" finds the snapshot taken under the app's full name.
     const snapshotted = states.get(`${threadId}|${appKey(summary(app))}`);
     if (snapshotted) return snapshotted;
-    const { window } = await pickWindow(app, undefined);
-    return { app: summary(app), window, refs: new Map(), shot: undefined };
+    const { window, titles } = await pickWindow(app, undefined);
+    return { app: summary(app), handle: app, window, titles, view: undefined, shot: undefined };
   };
 
   const elementFor = (state: AppState, ref: string | undefined) => {
     if (ref === undefined) return undefined;
-    const element = state.refs.get(ref);
+    const element = state.view?.refs.get(ref);
     if (element) return element;
     throw refuse(
       "staleRef",
-      `${ref} is not in the latest snapshot of ${state.app.name}. Call computer_snapshot again.`,
+      `${ref} is not among the current refs of ${state.app.name}. Call computer_snapshot again.`,
     );
   };
 
@@ -698,9 +670,9 @@ export function makeComputerUse(
       );
     const deadline = clock.now() + USER_WAIT_MS;
     for (
-      let idle = macInput.idleSeconds();
+      let idle = macNative.idleSeconds();
       idle !== null && idle * 1_000 < USER_PAUSE_MS;
-      idle = macInput.idleSeconds()
+      idle = macNative.idleSeconds()
     ) {
       const pause = USER_PAUSE_MS - idle * 1_000;
       if (clock.now() + pause > deadline)
@@ -805,14 +777,80 @@ export function makeComputerUse(
 
   /** With no ref, scrolls the window's longest scroll bar along the main axis asked for. */
   const mainScrollBar = (state: AppState, vertical: boolean) =>
-    [...state.refs.values()]
+    [...(state.view?.refs.values() ?? [])]
       .filter((element) => isScrollBar(element) && runsAlong(element, vertical))
       .toSorted((left, right) => span(right, vertical) - span(left, vertical))[0];
 
-  const act = async (
+  /** What the action changed in the window, read the way the last snapshot read it. */
+  const changesIn = async (state: AppState, previous: View) => {
+    let text: string;
+    try {
+      const { view, changes } = await readView(state.window, previous);
+      state.view = view;
+      text = describeChanges(changes, view);
+    } catch {
+      state.view = undefined;
+      text = `The ${state.app.name} window no longer answers; it may have closed. Call computer_snapshot to see the app.`;
+    }
+    const windows = await state.handle.windows().catch(() => undefined);
+    if (windows !== undefined) {
+      const titles = windows.map((window) => clip(read(() => window.name, null)) || "(untitled)");
+      const opened = titles.filter((title) => !state.titles.includes(title));
+      state.titles = titles;
+      if (opened.length > 0)
+        text += `\nNew window: ${opened.map((title) => `"${title}"`).join(", ")}. Snapshot it with \`window\`.`;
+    }
+    return text;
+  };
+
+  const act = async (params: ComputerUseActInput & ThreadScoped) => {
+    const state = await stateFor(params.threadId, params.app);
+    const previous = state.view;
+    const { done } = await perform(state, params);
+    if (previous === undefined) return { done };
+    if (params.action !== "wait") await clock.sleep(SETTLE_MS);
+    return { done, changes: await changesIn(state, previous) };
+  };
+
+  const waitFor = async (state: AppState, params: ComputerUseActInput) => {
+    const target = elementFor(state, params.ref);
+    // A ref waits on its role and exact name, since an element handle cannot be watched.
+    const role = target ? read(() => target.role, "") : params.role;
+    const name = target ? read(() => target.name, null) : undefined;
+    const text = target ? undefined : params.text;
+    if (!text && !role) throw refuse("invalidInput", "wait needs text, role or ref.");
+    const quote = (value: string) => {
+      if (!value.includes('"')) return `"${value}"`;
+      if (!value.includes("'")) return `'${value}'`;
+      throw refuse("invalidInput", "wait text cannot hold both ' and \".");
+    };
+    const selector = name
+      ? `${role}[name=${quote(name)}]`
+      : text
+        ? `${role ?? ""}[name*=${quote(text)}], ${role ?? ""}[value*=${quote(text)}]`
+        : role!;
+    const seconds = Math.min(params.seconds ?? WAIT_SECONDS, MAX_WAIT_SECONDS);
+    const span = `${seconds} second${seconds === 1 ? "" : "s"}`;
+    const what = target ? describe(target) : `${role ?? "Text"}${text ? ` "${text}"` : ""}`;
+    const locator = state.handle.locator(selector);
+    const met = await (
+      params.gone || target ? locator.waitHidden(seconds) : locator.waitVisible(seconds)
+    ).then(
+      () => true,
+      (cause: unknown) => {
+        if (cause instanceof library.TimeoutError) return false;
+        throw cause;
+      },
+    );
+    if (params.gone || target)
+      return { done: met ? `${what} is gone.` : `${what} is still there after ${span}.` };
+    return { done: met ? `${what} appeared.` : `${what} did not appear within ${span}.` };
+  };
+
+  const perform = async (
+    state: AppState,
     params: ComputerUseActInput & ThreadScoped,
   ): Promise<{ readonly done: string }> => {
-    const state = await stateFor(params.threadId, params.app);
     const element = elementFor(state, params.ref);
     const point = pointFor(state, params.x, params.y, "");
     const target = element ?? point;
@@ -861,7 +899,7 @@ export function makeComputerUse(
           );
           if (typed) return { done: `Typed into ${what}.` };
         }
-        if (!point && pid !== null && macInput.typeText(pid, text))
+        if (!point && pid !== null && macNative.typeText(pid, text))
           return { done: `Typed ${text.length} characters into ${what}.` };
         await drive(state, params.threadId, async (sim) => {
           if (point) await sim.click(point);
@@ -889,7 +927,7 @@ export function makeComputerUse(
         const modifiers = params.modifiers ?? [];
         const done = { done: `Pressed ${[...modifiers, key].join("+")}.` };
         if (element) await element.focus().catch(() => undefined);
-        if (pid !== null && macInput.pressKey(pid, key, modifiers)) return done;
+        if (pid !== null && macNative.pressKey(pid, key, modifiers)) return done;
         await drive(state, params.threadId, async (sim) => {
           // Activating the window can move focus back to where the window last had it.
           if (element) await element.focus().catch(() => undefined);
@@ -953,6 +991,8 @@ export function makeComputerUse(
         else await element.performAction(params.name);
         return { done: `Performed ${params.name} on ${what}.` };
       }
+      case "wait":
+        return waitFor(state, params);
       case "activate": {
         await state.window.activate();
         return { done: `Brought ${state.app.name} to the front.` };
@@ -1018,7 +1058,7 @@ export async function runComputerUseWorker(): Promise<void> {
       platform,
       macPermissions,
       responsibleApp,
-      platform === "darwin" ? macInputReader(load) : NO_MAC_INPUT,
+      platform === "darwin" ? macNativeReader(load) : NO_MAC_NATIVE,
     ).handle;
   } catch (cause) {
     const detail = `Computer Use could not load its accessibility library on this machine: ${cause instanceof Error ? cause.message : String(cause)}`;
