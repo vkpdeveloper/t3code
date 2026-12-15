@@ -615,6 +615,7 @@ function ThreadDetailBody(
       : {
           environmentId: bot.environmentId,
           botId: bot.bot.id,
+          name: bot.bot.name,
           petId: bot.bot.pet,
           onShowSessions: () => openBotPage("BotSessions", bot),
         };

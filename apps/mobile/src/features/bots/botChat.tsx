@@ -55,6 +55,7 @@ import { useBotPet } from "./petSprites";
 export interface BotChatOptions {
   readonly environmentId: EnvironmentId;
   readonly botId: BotId;
+  readonly name: string;
   readonly petId: string;
   /** Opens every session it started or watches. */
   readonly onShowSessions: () => void;
@@ -324,6 +325,12 @@ function BotChatStatusLine(props: {
       </View>
     </Animated.View>
   );
+}
+
+/** An empty chat's pet, waving once. */
+export function BotChatGreetingPet(props: { readonly chat: BotChatOptions }) {
+  const pet = useBotPet(props.chat.environmentId, props.chat.petId);
+  return <BotPetAvatar pet={pet} state="greeting" size={96} />;
 }
 
 // The user's bubbles round at 20 too; messages in a run share tighter corners on their side.

@@ -337,6 +337,7 @@ import {
 } from "./thread-work-log";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
+  BotChatGreetingPet,
   BotChatSeen,
   BotChatStatus,
   BotChatTime,
@@ -3597,10 +3598,12 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
 
 function ThreadFeedPlaceholder(props: {
   readonly bottomInset: number;
-  readonly detail: string;
+  readonly detail?: string;
   readonly horizontalPadding: number;
   readonly title: string;
   readonly topInset: number;
+  /** Drawn above the title. */
+  readonly children?: ReactNode;
 }) {
   return (
     <View
@@ -3615,10 +3618,13 @@ function ThreadFeedPlaceholder(props: {
       }}
     >
       <View className="max-w-[320px] items-center gap-2">
+        {props.children}
         <Text className="text-center font-t3-bold text-lg text-foreground">{props.title}</Text>
-        <Text className="text-center text-sm leading-normal text-foreground-secondary">
-          {props.detail}
-        </Text>
+        {props.detail === undefined ? null : (
+          <Text className="text-center text-sm leading-normal text-foreground-secondary">
+            {props.detail}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -5748,13 +5754,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { left: contentLeftInset, right: contentRightInset }]}
           >
-            <ThreadFeedPlaceholder
-              title={gt`No conversation yet`}
-              detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
-              topInset={topContentInset}
-              bottomInset={bottomContentInset}
-              horizontalPadding={horizontalPadding}
-            />
+            {props.botChat === undefined ? (
+              <ThreadFeedPlaceholder
+                title={gt`No conversation yet`}
+                detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
+                topInset={topContentInset}
+                bottomInset={bottomContentInset}
+                horizontalPadding={horizontalPadding}
+              />
+            ) : (
+              <ThreadFeedPlaceholder
+                title={gt`Say hello to ${{ name: props.botChat.name }}`}
+                topInset={topContentInset}
+                bottomInset={bottomContentInset}
+                horizontalPadding={horizontalPadding}
+              >
+                <BotChatGreetingPet chat={props.botChat} />
+              </ThreadFeedPlaceholder>
+            )}
           </View>
         ) : null}
         <VideoPreviewModal
