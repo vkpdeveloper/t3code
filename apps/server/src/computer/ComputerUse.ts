@@ -43,11 +43,14 @@ export class ComputerUse extends Context.Service<
     readonly apps: (
       input: ComputerUseAppsInput,
     ) => Effect.Effect<ComputerUseAppsResult, ComputerUseError>;
+    /** Refs from a thread's snapshot serve only that thread's acts. */
     readonly snapshot: (
       input: ComputerUseSnapshotInput,
+      threadId: string,
     ) => Effect.Effect<ComputerUseSnapshotResult, ComputerUseError>;
     readonly act: (
       input: ComputerUseActInput,
+      threadId: string,
     ) => Effect.Effect<ComputerUseActResult, ComputerUseError>;
     /** The Mac permissions Computer Use needs, as this server's process holds them now. */
     readonly status: Effect.Effect<ComputerUseStatus>;
@@ -239,15 +242,15 @@ const make = Effect.gen(function* () {
         Schema.decodeUnknownEffect(ComputerUseAppsResult),
       );
     }),
-    snapshot: Effect.fn("ComputerUse.snapshot")(function* (input) {
+    snapshot: Effect.fn("ComputerUse.snapshot")(function* (input, threadId) {
       return yield* call(
-        { method: "snapshot", params: { ...input, maxImageSide: MAX_IMAGE_SIDE } },
+        { method: "snapshot", params: { ...input, threadId, maxImageSide: MAX_IMAGE_SIDE } },
         Schema.decodeUnknownEffect(ComputerUseSnapshotResult),
       );
     }),
-    act: Effect.fn("ComputerUse.act")(function* (input) {
+    act: Effect.fn("ComputerUse.act")(function* (input, threadId) {
       return yield* call(
-        { method: "act", params: input },
+        { method: "act", params: { ...input, threadId } },
         Schema.decodeUnknownEffect(ComputerUseActResult),
       );
     }),

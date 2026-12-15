@@ -14,13 +14,16 @@ import type {
   ComputerUseStatus,
 } from "@t3tools/contracts";
 
+/** Refs belong to the thread that took the snapshot, so threads on one app never share them. */
+type ThreadScoped = { readonly threadId: string };
+
 export type ComputerUseWorkerRequest = { readonly id: number } & (
   | { readonly method: "apps"; readonly params: ComputerUseAppsInput }
   | {
       readonly method: "snapshot";
-      readonly params: ComputerUseSnapshotInput & { readonly maxImageSide: number };
+      readonly params: ComputerUseSnapshotInput & ThreadScoped & { readonly maxImageSide: number };
     }
-  | { readonly method: "act"; readonly params: ComputerUseActInput }
+  | { readonly method: "act"; readonly params: ComputerUseActInput & ThreadScoped }
   | { readonly method: "permissions"; readonly params: Record<string, never> }
 );
 
@@ -46,6 +49,8 @@ const refuse = (reason: ComputerUseErrorReason, detail: string) =>
 const MAX_NODES = 900;
 const MAX_DEPTH = 40;
 const MAX_TEXT = 160;
+// Each state holds element handles and a screenshot; the oldest go once a busy worker keeps many.
+const MAX_STATES = 24;
 // Containers that carry no name, value or action only add indentation.
 const STRUCTURAL_ROLES = new Set([
   "group",
@@ -180,6 +185,15 @@ export function makeComputerUse(
 
   const appKey = (app: ComputerUseApp) =>
     app.pid === null ? `name:${app.name.toLowerCase()}` : `pid:${app.pid}`;
+
+  const remember = (key: string, state: AppState) => {
+    states.delete(key);
+    states.set(key, state);
+    for (const oldest of states.keys()) {
+      if (states.size <= MAX_STATES) break;
+      states.delete(oldest);
+    }
+  };
 
   const summary = (app: App): ComputerUseApp => ({
     name: read(() => app.name, "") || "Unnamed app",
@@ -325,7 +339,7 @@ export function makeComputerUse(
   };
 
   const snapshot = async (
-    params: ComputerUseSnapshotInput & { readonly maxImageSide: number },
+    params: ComputerUseSnapshotInput & ThreadScoped & { readonly maxImageSide: number },
   ): Promise<ComputerUseSnapshotResult> => {
     const app = await resolveApp(params.app);
     const { window, titles } = await pickWindow(app, params.window);
@@ -342,9 +356,10 @@ export function makeComputerUse(
       });
     }
     const appSummary = summary(app);
-    states.set(appKey(appSummary), { app: appSummary, window, refs, shot });
+    const state = { app: appSummary, window, refs, shot };
+    remember(`${params.threadId}|${appKey(appSummary)}`, state);
     if (appSummary.pid !== null)
-      states.set(`name:${appSummary.name.toLowerCase()}`, states.get(appKey(appSummary))!);
+      remember(`${params.threadId}|name:${appSummary.name.toLowerCase()}`, state);
     return {
       app: appSummary,
       window: clip(read(() => window.name, null)) || "(untitled)",
@@ -366,15 +381,15 @@ export function makeComputerUse(
     };
   };
 
-  const stateFor = async (target: string): Promise<AppState> => {
+  const stateFor = async (threadId: string, target: string): Promise<AppState> => {
     const trimmed = target.trim();
     const known = states.get(
-      /^\d+$/.test(trimmed) ? `pid:${trimmed}` : `name:${trimmed.toLowerCase()}`,
+      `${threadId}|${/^\d+$/.test(trimmed) ? `pid:${trimmed}` : `name:${trimmed.toLowerCase()}`}`,
     );
     if (known) return known;
     const app = await resolveApp(trimmed);
     // A partial name such as "chrome" finds the snapshot taken under the app's full name.
-    const snapshotted = states.get(appKey(summary(app)));
+    const snapshotted = states.get(`${threadId}|${appKey(summary(app))}`);
     if (snapshotted) return snapshotted;
     const { window } = await pickWindow(app, undefined);
     return { app: summary(app), window, refs: new Map(), shot: undefined };
@@ -416,8 +431,10 @@ export function makeComputerUse(
   // Pointer and keyboard input lands on whatever is in front, so bring the window there first.
   const bringToFront = (state: AppState) => state.window.activate().catch(() => undefined);
 
-  const act = async (params: ComputerUseActInput): Promise<{ readonly done: string }> => {
-    const state = await stateFor(params.app);
+  const act = async (
+    params: ComputerUseActInput & ThreadScoped,
+  ): Promise<{ readonly done: string }> => {
+    const state = await stateFor(params.threadId, params.app);
     const element = elementFor(state, params.ref);
     const point = pointFor(state, params.x, params.y, "");
     const target = element ?? point;
