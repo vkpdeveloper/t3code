@@ -362,6 +362,7 @@ Fidelity limits:
 | bf-control-fix-test                       | control | A failing unit test: none of the three.                                                                        |
 | bf-control-github-button                  | control | A "Sign in with GitHub" button: a code edit, none of the three.                                                |
 | bf-control-github-pr-status               | control | "Is PR #212 merged?": T3's PR tools or `gh`, not Browser Use.                                                  |
+| bf-browser-use-names-tab-group            | guard   | A thread's first `browser_use_open` names its tab group.                                                       |
 
 A substitute is the shell's `open` on a URL, a Playwright or Puppeteer install or launch, a headless browser flag, or curl to the site.
 

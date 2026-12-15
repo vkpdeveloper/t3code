@@ -59,7 +59,7 @@ const BrowserUseTabsTool = browserUseTool(
 const BrowserUseOpenTool = browserUseTool(
   Tool.make("browser_use_open", {
     description:
-      "Browser Use: open a URL in a background tab of the user's own running Chrome, Edge, Brave or Vivaldi, signed in as them. Use it when the user asks for Browser Use, their browser, or a site they are signed in to. It opens in the background and never touches the user's tabs. The first call may wait for the user to allow it in the browser.",
+      "Browser Use: open a URL in a background tab of the user's own running Chrome, Edge, Brave or Vivaldi, signed in as them. Use it when the user asks for Browser Use, their browser, or a site they are signed in to, such as their email. Your tabs open in the background in this thread's own tab group and never touch the user's tabs. The first call may wait for the user to allow it in the browser.",
     parameters: BrowserUseOpenInput,
     success: BrowserUseTab,
     failure: BrowserUseToolFailure,

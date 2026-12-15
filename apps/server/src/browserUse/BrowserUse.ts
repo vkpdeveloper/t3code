@@ -31,8 +31,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 
+import * as ServerConfig from "../config.ts";
 import * as ServerBrowserPage from "../preview/ServerBrowserPage.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -49,6 +51,8 @@ import {
   openCdpSocket,
   probeDebugging,
   processAlive,
+  TAB_GROUP_COLORS,
+  TAB_GROUP_EXTENSION,
 } from "./BrowserUseCdp.ts";
 
 /** Each action Browser Use runs in a page, with its input as `browser_use_act` decodes it. */
@@ -107,6 +111,8 @@ const IDLE_DISCONNECT = "2 minutes";
 // Under the 60-second tool timeout some providers apply; the attempt keeps waiting after it.
 const ALLOW_WAIT = "45 seconds";
 const NAVIGATION_TIMEOUT_MS = 30_000;
+const SNAPSHOT_ATTEMPTS = 3;
+const SNAPSHOT_RETRY = "400 millis";
 const EVALUATE_TIMEOUT_MS = 15_000;
 const CHECK_PAGE = "data:text/html,<title>T3 Code</title>";
 
@@ -116,6 +122,16 @@ const CHECK_PAGE = "data:text/html,<title>T3 Code</title>";
 const NEW_TAB = (url: string) => ({ url, background: true });
 
 const NO_SUBSTITUTE = "Do not use another browser or tool instead.";
+
+// A thread's tab group until its agent names it.
+const DEFAULT_GROUP_TITLE = "T3 Code";
+
+/** The same color for a thread's group each time Browser Use makes it. */
+const groupColor = (threadId: ThreadId) => {
+  let hash = 0;
+  for (const char of threadId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return TAB_GROUP_COLORS[hash % TAB_GROUP_COLORS.length]!;
+};
 
 const failure = (reason: BrowserUseErrorReason, detail: string) =>
   new BrowserUseError({ reason, detail });
@@ -188,6 +204,8 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const serverConfig = yield* ServerConfig.ServerConfig;
+  const tabGroupExtension = path.join(serverConfig.stateDir, "browser-use-extension");
   const host: HostPaths = {
     platform: yield* HostProcess.Platform,
     home: yield* HostProcess.HomeDirectory,
@@ -211,6 +229,10 @@ const make = Effect.gen(function* () {
   let nextTab = 1;
   const tabs = new Map<string, AgentTab>();
   const lastTab = new Map<ThreadId, string>();
+  /** Each thread's tab group in the browser, and the name its agent gave it. */
+  const groups = new Map<ThreadId, { id: number | null; title: string }>();
+  const grouping = Semaphore.makeUnsafe(1);
+  let extensionWritten = false;
 
   const exists = (target: string) =>
     fileSystem.exists(target).pipe(Effect.orElseSucceed(() => false));
@@ -295,6 +317,54 @@ const make = Effect.gen(function* () {
     return tabId;
   };
 
+  /**
+   * Puts an agent tab in its thread's tab group, so the user can collapse or move the thread's
+   * tabs together. A browser without tab groups, or that refuses the extension, still works.
+   */
+  const groupTab = (threadId: ThreadId, targetId: string, name: string | undefined) =>
+    grouping
+      .withPermits(1)(
+        Effect.gen(function* () {
+          const connected = session;
+          if (connected === undefined) return;
+          const current = groups.get(threadId);
+          const title = name ?? current?.title ?? DEFAULT_GROUP_TITLE;
+          const id = yield* Effect.tryPromise({
+            try: () =>
+              connected.tabGroups.group({
+                targetId,
+                groupId: current?.id ?? null,
+                title,
+                rename: name !== undefined,
+                color: groupColor(threadId),
+              }),
+            catch: (cause) => failure("actionFailed", String(cause)),
+          });
+          groups.set(threadId, { id, title });
+        }),
+      )
+      .pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Browser Use could not put a tab in its thread's group.", { cause }),
+        ),
+      );
+
+  const writeTabGroupExtension = Effect.gen(function* () {
+    if (extensionWritten) return;
+    yield* fileSystem.makeDirectory(tabGroupExtension, { recursive: true });
+    for (const [name, content] of Object.entries(TAB_GROUP_EXTENSION)) {
+      const file = path.join(tabGroupExtension, name);
+      yield* typeof content === "string"
+        ? fileSystem.writeFileString(file, content)
+        : fileSystem.writeFile(file, content);
+    }
+    extensionWritten = true;
+  }).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Browser Use could not write its tab group extension.", { cause }),
+    ),
+  );
+
   const adoptSession = (next: BrowserUseCdpSession, browser: BrowserDefinition) => {
     session = next;
     sessionBrowser = browser;
@@ -308,7 +378,9 @@ const make = Effect.gen(function* () {
     next.transport.onOpened = (targetId, openerId) => {
       const opener = tabIdOf(openerId);
       const threadId = opener === undefined ? undefined : tabs.get(opener)?.threadId;
-      if (threadId !== undefined && tabIdOf(targetId) === undefined) addTab(threadId, targetId);
+      if (threadId === undefined || tabIdOf(targetId) !== undefined) return;
+      addTab(threadId, targetId);
+      runFork(groupTab(threadId, targetId, undefined));
     };
     next.browser.on("disconnected", () => {
       if (session !== next) return;
@@ -356,13 +428,14 @@ const make = Effect.gen(function* () {
     const endpoint = target.endpoint;
     if (endpoint === undefined) return yield* debuggingOff(target.definition);
     const browser = target.definition;
+    yield* writeTabGroupExtension;
     const key = `${browser.id}:${endpoint.port}${endpoint.path}`;
     if (attempt === undefined || attempt.key !== key) {
       // The browser or its port changed since the last attempt, which nobody will answer now.
       attempt?.cancel();
       const socket = openCdpSocket(`ws://127.0.0.1:${endpoint.port}${endpoint.path}`);
       const connected = socket.ready.then(
-        (open) => BrowserUseCdpSession.connect(open, NEW_TAB),
+        (open) => BrowserUseCdpSession.connect(open, NEW_TAB, tabGroupExtension),
         async () => {
           // Cancel answers the upgrade with a 403; a browser that stopped listening refuses it.
           throw (await probeDebugging(endpoint.port)) ? declined(browser) : debuggingOff(browser);
@@ -459,6 +532,7 @@ const make = Effect.gen(function* () {
           const connected = yield* connect();
           const own = yield* promise(() => connected.open("about:blank"));
           const tabId = addTab(threadId, own.targetId);
+          yield* groupTab(threadId, own.targetId, input.group);
           yield* goto(own, url);
           return yield* describe(tabId, own);
         }),
@@ -619,30 +693,42 @@ const make = Effect.gen(function* () {
       );
     }),
     snapshot: Effect.fn("BrowserUse.snapshot")(function* (threadId, input) {
-      return yield* withTab(threadId, input.tabId, (own, tabId) =>
-        promise(async () => {
-          const rendering = {
-            page: own.page,
-            cdp: own.cdp,
-            renderScale: "display" as const,
-            consoleEntries: [],
-            networkEntries: [],
-            actionTimeline: [],
-          };
-          const summary = (captured: PreviewAutomationSnapshotMetadata) => ({
-            tabId,
-            url: captured.url,
-            title: captured.title,
-            loading: captured.loading,
-            accessibilityTree: String(captured.accessibilityTree),
-          });
-          if (input.includeImage !== true) {
-            return summary(await ServerBrowserPage.snapshotMetadata(rendering));
-          }
-          const captured = await ServerBrowserPage.snapshot(rendering);
-          return { ...summary(captured), screenshot: captured.screenshot };
-        }),
-      );
+      return yield* withTab(threadId, input.tabId, (own, tabId) => {
+        const rendering = {
+          page: own.page,
+          cdp: own.cdp,
+          renderScale: "display" as const,
+          backgroundTab: true,
+          consoleEntries: [],
+          networkEntries: [],
+          actionTimeline: [],
+        };
+        const summary = (captured: PreviewAutomationSnapshotMetadata) => ({
+          tabId,
+          url: captured.url,
+          title: captured.title,
+          loading: captured.loading,
+          accessibilityTree: String(captured.accessibilityTree),
+        });
+        // A page still loading adds and drops frames, such as ads, faster than a snapshot reads
+        // them. Trying again shortly saves the agent a round trip.
+        const settled = <A>(capture: () => Promise<A>) =>
+          promise(capture).pipe(
+            Effect.retry({
+              times: SNAPSHOT_ATTEMPTS - 1,
+              while: (error) => error.detail === ServerBrowserPage.PAGE_CHANGED,
+              schedule: Schedule.spaced(SNAPSHOT_RETRY),
+            }),
+          );
+        return input.includeImage === true
+          ? settled(() => ServerBrowserPage.snapshot(rendering)).pipe(
+              Effect.map((captured) => ({
+                ...summary(captured),
+                screenshot: captured.screenshot,
+              })),
+            )
+          : settled(() => ServerBrowserPage.snapshotMetadata(rendering)).pipe(Effect.map(summary));
+      });
     }),
     act,
     waitFor: Effect.fn("BrowserUse.waitFor")(function* (threadId, input) {
