@@ -14890,10 +14890,66 @@
   "066169eeffc138bf": "Une nouvelle version a été téléchargée et s’installera automatiquement pendant que vous n’utilisez pas l’app. L’installer maintenant ?",
   "fe07417ad744e88c": "Accès des agents",
   "ceb1427f019ed230": "Computer Use",
-  "84df57d39f6fdf86": "Autorise les agents à voir et utiliser les applications de cet ordinateur quand vous demandez Computer Use.",
   "cd6c90d018d80bce": "Profil Browser Use",
   "d36a36649501698d": "Dernier utilisé",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Votre navigateur connecté",
-  "0976652523623ab1": "Applications de cet ordinateur"
+  "0976652523623ab1": "Applications de cet ordinateur",
+  "87ff5e13c1bc72d7": [
+    "Aucun profil Chrome, Edge, Brave, Chromium ou Vivaldi n’a été trouvé sur ",
+    ["machine"],
+    ". Installez-en un, connectez-vous-y, puis vérifiez de nouveau."
+  ],
+  "30bd405f72d6fb60": "Démarrage de votre navigateur pour vérifier qu’il fonctionne…",
+  "833cf3004af93bfc": [
+    ["profile"],
+    " a démarré, mais aucune de ses connexions n’a été reprise. Connectez-vous à un site dans ce profil ou, sous Linux, lancez T3 Code dans votre session de bureau, puis vérifiez de nouveau."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use est prêt avec ",
+          ["profile"],
+          ". Les connexions de ",
+          ["count"],
+          " site ont été reprises."
+        ],
+        "other": [
+          "Browser Use est prêt avec ",
+          ["profile"],
+          ". Les connexions de ",
+          ["count"],
+          " sites ont été reprises."
+        ]
+      }
+    ]
+  ],
+  "2fc1ea098114d189": "Browser Use s’exécute dans le navigateur des agents.",
+  "cb791792ff4a4596": "Vérifier que ça fonctionne",
+  "8ef4f163f8e19884": ["Impossible d’ouvrir Réglages Système sur ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use est prêt.",
+  "8be51200f34b8354": [
+    "Impossible de lire les autorisations sur ",
+    ["machine"],
+    ". Mettez à jour T3 Code là-bas et réessayez."
+  ],
+  "1cfe5b8fb2022434": [
+    "Enregistrement de l’écran activé ? Redémarrez T3 Code sur ",
+    ["machine"],
+    " pour terminer."
+  ],
+  "ba5896300e799540": ["Ouvre Réglages Système sur ", ["machine"], "."],
+  "d41ca29da08b4323": "Accessibilité",
+  "a4baaa54485c4ced": "Cliquer, saisir et lire les commandes dans les applications.",
+  "69a369f4b19909de": "Enregistrement de l’écran",
+  "7ce19411ac364178": "Voir les fenêtres des applications.",
+  "6c5444f4f9b5551c": "Autorisations Mac",
+  "4edb9fc4345a7aaa": "Autorisé",
+  "cbdb3b82b3a894d0": "Autoriser",
+  "2c5c4f98c552a1bf": "À votre demande, les agents travaillent dans une copie de votre navigateur connecté.",
+  "fdd85d435b416a2c": "À votre demande, les agents voient et utilisent les applications de votre Mac.",
+  "53e644011a3c3c4a": ["Autoriser ", ["permission"]]
 }

@@ -14883,10 +14883,66 @@
   "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?",
   "fe07417ad744e88c": "Agentenzugriff",
   "ceb1427f019ed230": "Computer Use",
-  "84df57d39f6fdf86": "Agenten dürfen Apps auf diesem Computer sehen und bedienen, wenn du Computer Use anforderst.",
   "cd6c90d018d80bce": "Browser-Use-Profil",
   "d36a36649501698d": "Zuletzt verwendet",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Dein angemeldeter Browser",
-  "0976652523623ab1": "Apps auf diesem Computer"
+  "0976652523623ab1": "Apps auf diesem Computer",
+  "87ff5e13c1bc72d7": [
+    "Auf ",
+    ["machine"],
+    " wurde kein Profil von Chrome, Edge, Brave, Chromium oder Vivaldi gefunden. Installiere eines, melde dich dort an und prüfe dann erneut."
+  ],
+  "30bd405f72d6fb60": "Dein Browser wird gestartet, um zu prüfen, ob er funktioniert …",
+  "833cf3004af93bfc": [
+    ["profile"],
+    " wurde gestartet, aber keine seiner Anmeldungen kam an. Melde dich in diesem Profil bei einer Website an oder starte T3 Code unter Linux in deiner Desktop-Sitzung und prüfe dann erneut."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use ist mit ",
+          ["profile"],
+          " bereit. Anmeldungen für ",
+          ["count"],
+          " Website kamen an."
+        ],
+        "other": [
+          "Browser Use ist mit ",
+          ["profile"],
+          " bereit. Anmeldungen für ",
+          ["count"],
+          " Websites kamen an."
+        ]
+      }
+    ]
+  ],
+  "2fc1ea098114d189": "Browser Use läuft im Agenten-Browser.",
+  "cb791792ff4a4596": "Prüfen, ob es funktioniert",
+  "8ef4f163f8e19884": ["Systemeinstellungen auf ", ["machine"], " konnten nicht geöffnet werden."],
+  "025e055a542159e0": "Computer Use ist bereit.",
+  "8be51200f34b8354": [
+    "Die Berechtigungen auf ",
+    ["machine"],
+    " konnten nicht gelesen werden. Aktualisiere T3 Code dort und versuche es erneut."
+  ],
+  "1cfe5b8fb2022434": [
+    "Bildschirmaufnahme eingeschaltet? Starte T3 Code auf ",
+    ["machine"],
+    " neu, um abzuschließen."
+  ],
+  "ba5896300e799540": ["Öffnet die Systemeinstellungen auf ", ["machine"], "."],
+  "d41ca29da08b4323": "Barrierefreiheit",
+  "a4baaa54485c4ced": "In Apps klicken, tippen und Bedienelemente lesen.",
+  "69a369f4b19909de": "Bildschirmaufnahme",
+  "7ce19411ac364178": "App-Fenster sehen.",
+  "6c5444f4f9b5551c": "Mac-Berechtigungen",
+  "4edb9fc4345a7aaa": "Erlaubt",
+  "cbdb3b82b3a894d0": "Erlauben",
+  "2c5c4f98c552a1bf": "Auf deine Bitte arbeiten Agenten mit einer Kopie deines angemeldeten Browsers.",
+  "fdd85d435b416a2c": "Auf deine Bitte sehen und bedienen Agenten die Apps auf deinem Mac.",
+  "53e644011a3c3c4a": ["Erlauben: ", ["permission"]]
 }

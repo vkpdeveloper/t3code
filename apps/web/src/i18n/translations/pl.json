@@ -25846,12 +25846,77 @@
   "0976652523623ab1": "Aplikacje na tym komputerze",
   "f5be9580e575145c": ["Ostatnio używany: ", ["profile"]],
   "d36a36649501698d": "Ostatnio używany",
-  "d8812cf18257a42b": "Na tym komputerze nie znaleziono profilu Chrome, Edge, Brave, Chromium ani Vivaldi.",
-  "f5ceb29f3bdaab6e": "Zalogowany profil, którego agenci używają, gdy prosisz o Browser Use. Pracują na kopii, więc Twoja przeglądarka pozostaje nietknięta.",
-  "cf5a030266f23b91": "Resetuj profil Browser Use do wartości domyślnej",
   "cd6c90d018d80bce": "Profil Browser Use",
-  "55d2ebbab1cd0138": "Pozwól agentom widzieć i obsługiwać aplikacje na tym komputerze, gdy prosisz o Computer Use. Działa od następnej sesji agenta.",
-  "11fd3b2c025e235f": "Resetuj Computer Use do wartości domyślnej",
   "efa3f0f9de40c867": "browser use chrome edge brave zalogowany konto cookies profil moja przeglądarka agent",
-  "bbd6cfd89063681a": "computer use pulpit aplikacje sterowanie mysz klawiatura dostępność ekran agent"
+  "4d7c186ccea8df8d": "Nie udało się otworzyć Ustawień systemowych. Otwórz tam Prywatność i ochrona.",
+  "8ef4f163f8e19884": ["Nie udało się otworzyć Ustawień systemowych na ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use jest gotowe.",
+  "8be51200f34b8354": [
+    "Nie udało się odczytać uprawnień na ",
+    ["machine"],
+    ". Zaktualizuj tam T3 Code i spróbuj ponownie."
+  ],
+  "c520ca48921330f8": "Włączono nagrywanie ekranu? Zamknij i ponownie otwórz T3 Code, aby dokończyć.",
+  "1cfe5b8fb2022434": [
+    "Włączono nagrywanie ekranu? Uruchom ponownie T3 Code na ",
+    ["machine"],
+    ", aby dokończyć."
+  ],
+  "b6c9f7439636444a": "Zezwól na nie, aby agenci mogli widzieć i obsługiwać aplikacje na tym Macu.",
+  "bbe70cc8c7962429": [
+    "Zezwól na nie na ",
+    ["machine"],
+    ". Przycisk Zezwól otwiera tam Ustawienia systemowe."
+  ],
+  "a4baaa54485c4ced": "Klikanie, pisanie i odczytywanie elementów sterujących w aplikacjach.",
+  "7ce19411ac364178": "Widzenie okien aplikacji.",
+  "edabc4ed44d7ef68": [
+    "Na ",
+    ["machine"],
+    " nie znaleziono profilu Chrome, Edge, Brave, Chromium ani Vivaldi. Zainstaluj jedną z nich, zaloguj się tam i otwórz to ponownie."
+  ],
+  "833cf3004af93bfc": [
+    ["profile"],
+    " uruchomił się, ale żadne logowanie nie zostało przeniesione. Zaloguj się do strony w tym profilu lub w Linuksie uruchom T3 Code w sesji pulpitu, a potem sprawdź ponownie."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use jest gotowe z profilem ",
+          ["profile"],
+          ". Przeniesiono logowania z ",
+          ["count"],
+          " strony."
+        ],
+        "other": [
+          "Browser Use jest gotowe z profilem ",
+          ["profile"],
+          ". Przeniesiono logowania z ",
+          ["count"],
+          " stron."
+        ]
+      }
+    ]
+  ],
+  "249a185e5e605a5e": [
+    "Agenci pracują na kopii tego profilu na ",
+    ["machine"],
+    ", więc Twoja przeglądarka pozostaje nietknięta. Zapisane hasła, historia i otwarte karty nie są kopiowane."
+  ],
+  "2fc1ea098114d189": "Browser Use działa w przeglądarce agentów.",
+  "3e57c8ff2f8b1b07": "Skonfiguruj Computer Use",
+  "11abf926b7c35e41": "Później",
+  "300c937c9aa522e8": "Uruchamianie przeglądarki, aby sprawdzić, czy działa…",
+  "6149710bb59965c5": "Skonfiguruj Browser Use",
+  "52d0aad8b2121b6d": "Profil",
+  "2b0fc6b18b980104": "Zalogowany profil, którego używają agenci.",
+  "2c5c4f98c552a1bf": "Na Twoją prośbę agenci pracują w kopii Twojej zalogowanej przeglądarki.",
+  "2fc9a407d7c7fd6e": "Wymaga uprawnień na Macu, zanim agenci będą mogli z niego korzystać.",
+  "fdd85d435b416a2c": "Na Twoją prośbę agenci widzą i obsługują aplikacje na Twoim Macu.",
+  "47da3d47764feedb": "Skonfiguruj",
+  "b79a9cab0f956b6d": "Dokończ konfigurację",
+  "ec09cdabe73f9334": "computer use mac pulpit aplikacje sterowanie mysz klawiatura dostępność nagrywanie ekranu agent"
 }

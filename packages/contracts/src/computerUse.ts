@@ -132,3 +132,21 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
     return this.detail;
   }
 }
+
+export const ComputerUsePermission = Schema.Literals(["accessibility", "screen-recording"]);
+export type ComputerUsePermission = typeof ComputerUsePermission.Type;
+
+export const ComputerUseStatusInput = Schema.Struct({});
+export type ComputerUseStatusInput = typeof ComputerUseStatusInput.Type;
+
+export const ComputerUseStatus = Schema.Struct({
+  /** Computer Use runs only on a Mac. */
+  supported: Schema.Boolean,
+  /** Null when the server could not read it. */
+  accessibility: Schema.NullOr(Schema.Boolean),
+  screenRecording: Schema.NullOr(Schema.Boolean),
+});
+export type ComputerUseStatus = typeof ComputerUseStatus.Type;
+
+export const ComputerUseOpenSettingsInput = Schema.Struct({ permission: ComputerUsePermission });
+export type ComputerUseOpenSettingsInput = typeof ComputerUseOpenSettingsInput.Type;

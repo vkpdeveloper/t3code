@@ -1375,7 +1375,11 @@ export interface DesktopPetOverlayBridge {
   onLookFailed: (listener: (reason: string) => void) => () => void;
 }
 
-export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
+export const SystemSettingsPaneSchema = Schema.Literals([
+  "full-disk-access",
+  "accessibility",
+  "screen-recording",
+]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export interface DesktopBridge {

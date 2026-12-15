@@ -104,6 +104,26 @@ describe("computerUseWorker", () => {
     ).toMatchObject({ ok: false, reason: "staleRef" });
   });
 
+  it("points agents to setup while a Mac permission is missing", async () => {
+    const { library, pressed } = fakeLibrary();
+    let permissions = { accessibility: false, screenRecording: false };
+    const { handle } = makeComputerUse(library, "darwin", () => permissions);
+    const snapshot = { method: "snapshot", params: { app: "chrome", maxImageSide: 1440 } } as const;
+
+    expect(await handle(request(snapshot))).toMatchObject({
+      ok: false,
+      reason: "permission",
+      detail: expect.stringContaining("Settings > Browser > Computer Use"),
+    });
+    expect(pressed).toEqual([]);
+
+    permissions = { accessibility: true, screenRecording: false };
+    expect(await handle(request(snapshot))).toMatchObject({
+      ok: true,
+      result: { note: expect.stringContaining("Screen & System Audio Recording") },
+    });
+  });
+
   it("names the running apps when none matches", async () => {
     const { library } = fakeLibrary();
     const { handle } = makeComputerUse(library, "linux");

@@ -25,7 +25,10 @@ import {
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
-import { BrowserUseProfileSection } from "./components/BrowserUseProfileSection";
+import {
+  BrowserUseSetupSection,
+  ComputerUseSetupSection,
+} from "./components/AgentUseSetupSections";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
@@ -286,6 +289,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     targets.map((target) => target.environment.serverConfig.managedPolicy),
     m,
   );
+  const anyMac = displayTargets.some(
+    (target) => target.environment.serverConfig.environment.platform.os === "darwin",
+  );
+  const setup =
+    !projectSelected && displayTargets.length === 1 && reference !== null
+      ? reference.environment
+      : null;
   const disabledFor = (key: string) =>
     disabled ||
     managed(key) !== undefined ||
@@ -409,27 +419,55 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   />
                   <View className="border-t border-border-subtle">
                     <SettingsSwitchRow
-                      icon="desktopcomputer"
-                      label={gt`Computer Use`}
+                      icon="safari"
+                      label={gt`Browser Use`}
                       subtitle={managedSubtitle(
-                        "enableAgentComputerUse",
+                        "enableBrowserUse",
                         projectSelected
                           ? gt`Environment-wide setting. Select All projects to change it.`
-                          : gt`Let agents see and use apps on this computer when you ask for Computer Use.`,
+                          : gt`When you ask, agents work in a copy of your signed-in browser.`,
                       )}
-                      value={uniform("enableAgentComputerUse")}
-                      disabled={disabledFor("enableAgentComputerUse")}
-                      onValueChange={(value) => write({ enableAgentComputerUse: value })}
+                      value={uniform("enableBrowserUse")}
+                      disabled={disabledFor("enableBrowserUse")}
+                      onValueChange={(value) => write({ enableBrowserUse: value })}
                     />
                   </View>
+                  {anyMac ? (
+                    <View className="border-t border-border-subtle">
+                      <SettingsSwitchRow
+                        icon="desktopcomputer"
+                        label={gt`Computer Use`}
+                        subtitle={managedSubtitle(
+                          "enableAgentComputerUse",
+                          projectSelected
+                            ? gt`Environment-wide setting. Select All projects to change it.`
+                            : gt`When you ask, agents see and use the apps on your Mac.`,
+                        )}
+                        value={uniform("enableAgentComputerUse")}
+                        disabled={disabledFor("enableAgentComputerUse")}
+                        onValueChange={(value) => write({ enableAgentComputerUse: value })}
+                      />
+                    </View>
+                  ) : null}
                 </SettingsSection>
-                {!projectSelected && displayTargets.length === 1 ? (
-                  <BrowserUseProfileSection
-                    environmentId={reference.environment.environmentId}
-                    saved={reference.settings.browserUseProfile}
+                {setup?.serverConfig.settings.enableBrowserUse ? (
+                  <BrowserUseSetupSection
+                    environmentId={setup.environmentId}
+                    machine={setup.label}
+                    saved={setup.serverConfig.settings.browserUseProfile}
                     disabled={disabledFor("browserUseProfile")}
-                    footer={managed("browserUseProfile")}
+                    managed={managed("browserUseProfile")}
+                    browserAccess={setup.serverConfig.settings.enableAgentBrowserAccess}
+                    browserAccessDisabled={disabledFor("enableAgentBrowserAccess")}
                     onChange={(profile) => write({ browserUseProfile: profile })}
+                    onEnableBrowserAccess={() => write({ enableAgentBrowserAccess: true })}
+                  />
+                ) : null}
+                {setup?.serverConfig.settings.enableAgentComputerUse &&
+                setup.serverConfig.environment.platform.os === "darwin" ? (
+                  <ComputerUseSetupSection
+                    environmentId={setup.environmentId}
+                    machine={setup.label}
                   />
                 ) : null}
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />

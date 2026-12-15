@@ -378,7 +378,18 @@ import {
   PreviewAdjustInput,
   PreviewSessionSnapshot,
 } from "./preview.ts";
-import { BrowserUseProfilesInput, BrowserUseProfilesResult } from "./browserUse.ts";
+import {
+  BrowserUseCheckError,
+  BrowserUseCheckInput,
+  BrowserUseCheckResult,
+  BrowserUseProfilesInput,
+  BrowserUseProfilesResult,
+} from "./browserUse.ts";
+import {
+  ComputerUseOpenSettingsInput,
+  ComputerUseStatus,
+  ComputerUseStatusInput,
+} from "./computerUse.ts";
 import { MachineHostConfig } from "./machineHosts.ts";
 import {
   MachineAgentError,
@@ -677,6 +688,9 @@ export const WS_METHODS = {
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
   browserUseProfiles: "browserUse.profiles",
+  browserUseCheck: "browserUse.check",
+  computerUseStatus: "computerUse.status",
+  computerUseOpenSettings: "computerUse.openSettings",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2337,6 +2351,23 @@ const WsBrowserUseProfilesRpc = Rpc.make(WS_METHODS.browserUseProfiles, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsBrowserUseCheckRpc = Rpc.make(WS_METHODS.browserUseCheck, {
+  payload: BrowserUseCheckInput,
+  success: BrowserUseCheckResult,
+  error: Schema.Union([BrowserUseCheckError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerUseStatusRpc = Rpc.make(WS_METHODS.computerUseStatus, {
+  payload: ComputerUseStatusInput,
+  success: ComputerUseStatus,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsComputerUseOpenSettingsRpc = Rpc.make(WS_METHODS.computerUseOpenSettings, {
+  payload: ComputerUseOpenSettingsInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsPreviewReportProfilesRpc = Rpc.make(WS_METHODS.previewReportProfiles, {
   payload: PreviewReportProfilesInput,
   error: EnvironmentAuthorizationError,
@@ -3297,6 +3328,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
   WsBrowserUseProfilesRpc,
+  WsBrowserUseCheckRpc,
+  WsComputerUseStatusRpc,
+  WsComputerUseOpenSettingsRpc,
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
   WsSubscribePreviewEventsRpc,

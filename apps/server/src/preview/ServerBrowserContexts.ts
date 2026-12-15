@@ -71,6 +71,7 @@ interface Options {
     readonly userDataDirectory: string;
     readonly profileDirectory: string;
     readonly version: string | undefined;
+    readonly label: string;
   }>;
   /** Closes the shared browser once it has held no context for this long. */
   readonly idleBrowserMs?: number;
@@ -158,6 +159,8 @@ export class ServerBrowserContexts {
   private closing: Promise<void> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private pendingSharedContexts = 0;
+  /** The browser and profile the running Browser Use session copied, such as "Chrome · Work". */
+  browserUseLabel: string | undefined;
 
   constructor(options: Options) {
     this.options = options;
@@ -306,6 +309,7 @@ export class ServerBrowserContexts {
   }) {
     if (!this.options.browserUse) throw new Error("Browser Use is not available on this server.");
     const target = await this.options.browserUse();
+    this.browserUseLabel = target.label;
     const env = this.options.env ?? process.env;
     const userAgent = target.version
       ? chromeUserAgent({ version: target.version, platform: this.options.chrome.platform })
@@ -344,6 +348,13 @@ export class ServerBrowserContexts {
     for (const page of context.pages()) watch(page);
     context.on("page", watch);
     return context;
+  }
+
+  /** Ends a Browser Use session with no tabs, so the next one copies the current settings. */
+  async retireIdleBrowserUse() {
+    const pending = this.contexts.get(JSON.stringify([BROWSER_USE_PROFILE_ID, null]));
+    const context = await pending?.catch(() => undefined);
+    if (context) await this.retireBrowserUse(context);
   }
 
   private async retireBrowserUse(context: BrowserContext) {

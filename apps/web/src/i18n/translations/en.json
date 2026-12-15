@@ -23875,12 +23875,73 @@
   "0976652523623ab1": "Apps on this computer",
   "f5be9580e575145c": ["Last used: ", ["profile"]],
   "d36a36649501698d": "Last used",
-  "d8812cf18257a42b": "No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on this computer.",
-  "f5ceb29f3bdaab6e": "The signed-in profile agents use when you ask for Browser Use. They work on a copy, so your own browser is never touched.",
-  "cf5a030266f23b91": "Reset Browser Use profile to default",
   "cd6c90d018d80bce": "Browser Use profile",
-  "55d2ebbab1cd0138": "Let agents see and use apps on this computer when you ask for Computer Use. Applies when the agent session next starts.",
-  "11fd3b2c025e235f": "Reset Computer Use to default",
   "efa3f0f9de40c867": "browser use chrome edge brave signed in account cookies profile my browser agent",
-  "bbd6cfd89063681a": "computer use desktop apps control mouse keyboard accessibility screen agent"
+  "4d7c186ccea8df8d": "Could not open System Settings. Open Privacy & Security there.",
+  "8ef4f163f8e19884": ["Could not open System Settings on ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use is ready.",
+  "8be51200f34b8354": [
+    "Could not read the permissions on ",
+    ["machine"],
+    ". Update T3 Code there and try again."
+  ],
+  "c520ca48921330f8": "Turned on Screen Recording? Quit and reopen T3 Code to finish.",
+  "1cfe5b8fb2022434": [
+    "Turned on Screen Recording? Restart T3 Code on ",
+    ["machine"],
+    " to finish."
+  ],
+  "b6c9f7439636444a": "Allow these so agents can see and use the apps on this Mac.",
+  "bbe70cc8c7962429": ["Allow these on ", ["machine"], ". Allow opens System Settings there."],
+  "a4baaa54485c4ced": "Click, type and read controls in apps.",
+  "7ce19411ac364178": "See app windows.",
+  "edabc4ed44d7ef68": [
+    "No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on ",
+    ["machine"],
+    ". Install one and sign in there, then reopen this."
+  ],
+  "833cf3004af93bfc": [
+    ["profile"],
+    " started, but none of its sign-ins came through. Sign in to a site in that profile, or on Linux run T3 Code in your desktop session, then check again."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use is ready with ",
+          ["profile"],
+          ". Sign-ins for ",
+          ["count"],
+          " site came through."
+        ],
+        "other": [
+          "Browser Use is ready with ",
+          ["profile"],
+          ". Sign-ins for ",
+          ["count"],
+          " sites came through."
+        ]
+      }
+    ]
+  ],
+  "249a185e5e605a5e": [
+    "Agents work in a copy of this profile on ",
+    ["machine"],
+    ", so your own browser is never touched. Saved passwords, history and open tabs stay behind."
+  ],
+  "2fc1ea098114d189": "Browser Use runs in the agent browser.",
+  "3e57c8ff2f8b1b07": "Set up Computer Use",
+  "11abf926b7c35e41": "Later",
+  "300c937c9aa522e8": "Starting your browser to check it works…",
+  "6149710bb59965c5": "Set up Browser Use",
+  "52d0aad8b2121b6d": "Profile",
+  "2b0fc6b18b980104": "The signed-in profile agents use.",
+  "2c5c4f98c552a1bf": "When you ask, agents work in a copy of your signed-in browser.",
+  "2fc9a407d7c7fd6e": "Needs Mac permissions before agents can use it.",
+  "fdd85d435b416a2c": "When you ask, agents see and use the apps on your Mac.",
+  "47da3d47764feedb": "Set up",
+  "b79a9cab0f956b6d": "Finish setup",
+  "ec09cdabe73f9334": "computer use mac desktop apps control mouse keyboard accessibility screen recording agent"
 }

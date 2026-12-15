@@ -1507,12 +1507,14 @@ export const ServerSettings = Schema.Struct({
   ),
 
   enableAgentBrowserAccess: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Lets agents open the `browser-use` profile: a copy of the user's own browser profile. */
+  enableBrowserUse: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Null runs Browser Use in the installed browser profile used last. */
   browserUseProfile: Schema.NullOr(BrowserUseProfileSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
-  /** Lets agents see and operate this machine's desktop apps through `computer_*` tools. */
-  enableAgentComputerUse: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Lets agents see and operate this Mac's apps through `computer_*` tools. macOS only. */
+  enableAgentComputerUse: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Lets clients reach this machine's loopback ports over `/api/preview/tunnel`. */
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
@@ -2268,6 +2270,7 @@ export const ServerSettingsPatch = Schema.Struct({
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
+  enableBrowserUse: Schema.optionalKey(Schema.Boolean),
   browserUseProfile: Schema.optionalKey(Schema.NullOr(BrowserUseProfileSelection)),
   enableAgentComputerUse: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),

@@ -24192,12 +24192,77 @@
   "0976652523623ab1": "Apps neste computador",
   "f5be9580e575145c": ["Usado por último: ", ["profile"]],
   "d36a36649501698d": "Usado por último",
-  "d8812cf18257a42b": "Nenhum perfil do Chrome, Edge, Brave, Chromium ou Vivaldi foi encontrado neste computador.",
-  "f5ceb29f3bdaab6e": "O perfil com login que os agentes usam quando você pede Browser Use. Eles trabalham em uma cópia, então seu navegador nunca é alterado.",
-  "cf5a030266f23b91": "Redefinir o perfil do Browser Use para o padrão",
   "cd6c90d018d80bce": "Perfil do Browser Use",
-  "55d2ebbab1cd0138": "Permite que os agentes vejam e usem apps neste computador quando você pede Computer Use. Vale a partir da próxima sessão do agente.",
-  "11fd3b2c025e235f": "Redefinir o Computer Use para o padrão",
   "efa3f0f9de40c867": "browser use chrome edge brave login conta cookies perfil meu navegador agente",
-  "bbd6cfd89063681a": "computer use desktop apps controlar mouse teclado acessibilidade tela agente"
+  "4d7c186ccea8df8d": "Não foi possível abrir os Ajustes do Sistema. Abra Privacidade e Segurança lá.",
+  "8ef4f163f8e19884": ["Não foi possível abrir os Ajustes do Sistema em ", ["machine"], "."],
+  "025e055a542159e0": "O Computer Use está pronto.",
+  "8be51200f34b8354": [
+    "Não foi possível ler as permissões em ",
+    ["machine"],
+    ". Atualize o T3 Code lá e tente de novo."
+  ],
+  "c520ca48921330f8": "Ativou a Gravação de Tela? Feche e abra o T3 Code de novo para concluir.",
+  "1cfe5b8fb2022434": [
+    "Ativou a Gravação de Tela? Reinicie o T3 Code em ",
+    ["machine"],
+    " para concluir."
+  ],
+  "b6c9f7439636444a": "Permita estes acessos para que os agentes vejam e usem os apps deste Mac.",
+  "bbe70cc8c7962429": [
+    "Permita estes acessos em ",
+    ["machine"],
+    ". Permitir abre os Ajustes do Sistema lá."
+  ],
+  "a4baaa54485c4ced": "Clicar, digitar e ler controles nos apps.",
+  "7ce19411ac364178": "Ver as janelas dos apps.",
+  "edabc4ed44d7ef68": [
+    "Nenhum perfil do Chrome, Edge, Brave, Chromium ou Vivaldi foi encontrado em ",
+    ["machine"],
+    ". Instale um, entre na sua conta lá e abra isto de novo."
+  ],
+  "833cf3004af93bfc": [
+    ["profile"],
+    " foi iniciado, mas nenhum login foi trazido. Entre em um site com esse perfil ou, no Linux, execute o T3 Code na sua sessão de desktop e verifique de novo."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "O Browser Use está pronto com ",
+          ["profile"],
+          ". Os logins de ",
+          ["count"],
+          " site foram trazidos."
+        ],
+        "other": [
+          "O Browser Use está pronto com ",
+          ["profile"],
+          ". Os logins de ",
+          ["count"],
+          " sites foram trazidos."
+        ]
+      }
+    ]
+  ],
+  "249a185e5e605a5e": [
+    "Os agentes trabalham em uma cópia deste perfil em ",
+    ["machine"],
+    ", então seu navegador nunca é alterado. Senhas salvas, histórico e abas abertas não são copiados."
+  ],
+  "2fc1ea098114d189": "O Browser Use roda no navegador dos agentes.",
+  "3e57c8ff2f8b1b07": "Configurar o Computer Use",
+  "11abf926b7c35e41": "Depois",
+  "300c937c9aa522e8": "Iniciando seu navegador para verificar se funciona…",
+  "6149710bb59965c5": "Configurar o Browser Use",
+  "52d0aad8b2121b6d": "Perfil",
+  "2b0fc6b18b980104": "O perfil com login que os agentes usam.",
+  "2c5c4f98c552a1bf": "Quando você pede, os agentes trabalham em uma cópia do seu navegador com login.",
+  "2fc9a407d7c7fd6e": "Precisa de permissões do Mac antes que os agentes possam usá-lo.",
+  "fdd85d435b416a2c": "Quando você pede, os agentes veem e usam os apps do seu Mac.",
+  "47da3d47764feedb": "Configurar",
+  "b79a9cab0f956b6d": "Concluir configuração",
+  "ec09cdabe73f9334": "computer use mac desktop apps controlar mouse teclado acessibilidade gravação de tela agente"
 }

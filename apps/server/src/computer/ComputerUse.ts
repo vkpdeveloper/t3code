@@ -9,6 +9,8 @@ import {
   ComputerUseError,
   type ComputerUseErrorReason,
   ComputerUseSnapshotResult,
+  ComputerUseStatus,
+  type ComputerUsePermission,
   type ComputerUseActInput,
   type ComputerUseAppsInput,
   type ComputerUseSnapshotInput,
@@ -47,8 +49,24 @@ export class ComputerUse extends Context.Service<
     readonly act: (
       input: ComputerUseActInput,
     ) => Effect.Effect<ComputerUseActResult, ComputerUseError>;
+    /** The Mac permissions Computer Use needs, as this server's process holds them now. */
+    readonly status: Effect.Effect<ComputerUseStatus>;
+    /** Opens the System Settings pane for a permission on the Mac that runs T3 Code. */
+    readonly openSettings: (permission: ComputerUsePermission) => Effect.Effect<void>;
   }
 >()("t3/computer/ComputerUse") {}
+
+const PERMISSION_SETTINGS_URLS: Record<ComputerUsePermission, string> = {
+  accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+  "screen-recording":
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+};
+
+const UNSUPPORTED: ComputerUseStatus = {
+  supported: false,
+  accessibility: null,
+  screenRecording: null,
+};
 
 const failure = (reason: ComputerUseErrorReason, detail: string) =>
   new ComputerUseError({ reason, detail });
@@ -152,12 +170,15 @@ const makeWorkerClient = (host: {
 };
 
 const make = Effect.gen(function* () {
-  const client = makeWorkerClient({
+  const host = {
     executable: yield* HostProcess.ExecutablePath,
     isExecutable: yield* HostProcess.IsExecutable,
     environment: yield* HostProcess.Environment,
-  });
+  };
+  const platform = yield* HostProcess.Platform;
+  const client = makeWorkerClient(host);
   yield* Effect.addFinalizer(() => Effect.sync(client.close));
+  let lastStatus: ComputerUseStatus | undefined;
 
   const call = <A>(
     params: WorkerParams,
@@ -178,7 +199,40 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  // macOS can keep a process's old answer after a grant, so each read asks a new process,
+  // and a change restarts the worker that acts so it gets the new grant too.
+  const status = Effect.promise(async (): Promise<ComputerUseStatus> => {
+    if (platform !== "darwin") return UNSUPPORTED;
+    const probe = makeWorkerClient(host);
+    const reply = await probe.request({ method: "permissions", params: {} }).finally(probe.close);
+    const permissions = reply.ok
+      ? (reply.result as Pick<ComputerUseStatus, "accessibility" | "screenRecording">)
+      : { accessibility: null, screenRecording: null };
+    const next = { supported: true, ...permissions };
+    if (
+      lastStatus !== undefined &&
+      (lastStatus.accessibility !== next.accessibility ||
+        lastStatus.screenRecording !== next.screenRecording)
+    )
+      client.close();
+    lastStatus = next;
+    return next;
+  }).pipe(Effect.withSpan("ComputerUse.status"));
+
+  const openSettings = Effect.fn("ComputerUse.openSettings")(function* (
+    permission: ComputerUsePermission,
+  ) {
+    if (platform !== "darwin") return;
+    yield* Effect.callback<void>((resume) => {
+      NodeChildProcess.execFile("open", [PERMISSION_SETTINGS_URLS[permission]], () =>
+        resume(Effect.void),
+      );
+    });
+  });
+
   return ComputerUse.of({
+    status,
+    openSettings,
     apps: Effect.fn("ComputerUse.apps")(function* (input) {
       return yield* call(
         { method: "apps", params: input },

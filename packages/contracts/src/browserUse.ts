@@ -52,3 +52,26 @@ export const sameBrowserUseProfile = (
   right !== undefined &&
   left.browser === right.browser &&
   left.profile === right.profile;
+
+export const BrowserUseCheckInput = Schema.Struct({
+  /** The saved profile the caller shows; a check for another one fails rather than mislead. */
+  profile: Schema.optional(Schema.NullOr(BrowserUseProfileSelection)),
+});
+export type BrowserUseCheckInput = typeof BrowserUseCheckInput.Type;
+
+export const BrowserUseCheckResult = Schema.Struct({
+  /** The browser and profile it ran, such as "Chrome · Work". */
+  label: Schema.String,
+  /** Sites with cookies the copy could read; zero means the sign-ins did not come through. */
+  sites: Schema.Int,
+});
+export type BrowserUseCheckResult = typeof BrowserUseCheckResult.Type;
+
+export class BrowserUseCheckError extends Schema.TaggedError<BrowserUseCheckError>()(
+  "BrowserUseCheckError",
+  { detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
