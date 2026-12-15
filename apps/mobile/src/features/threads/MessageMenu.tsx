@@ -1,5 +1,5 @@
 import { BOT_REACTION_QUICK_EMOJIS } from "@t3tools/client-runtime/state/bot-message-reactions";
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
