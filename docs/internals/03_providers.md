@@ -72,9 +72,11 @@ and permission claims match what the protocol can enforce.
   read-only installs (such as Nix) manual-only.
 - **Browser and computer use are T3's, not the provider's.** Browser Use (the `browser-use`
   preview profile, a headless copy of the user's own browser profile) and the `computer_*` tools
-  give every model the same capability. Adapters turn off a provider's own equivalents (Codex's
-  `computer_use` and `browser_use` features) and never turn them on themselves, so routing in the
-  agent instructions stays unambiguous.
+  give every model the same capability. Adapters turn off a provider's own equivalents in every
+  thread and never turn them on themselves, so routing in the agent instructions stays
+  unambiguous. Codex's come from OpenAI plugins its desktop app installs in the shared
+  `CODEX_HOME` (Computer Use, Chrome, the in-app browser); its `computer_use` and `browser_use`
+  feature flags only gate the Codex desktop app, so turning those off alone changes nothing.
 - **Attachments stay outside the project workspace.** Never copy uploads into the project tree to
   bypass a provider's sandbox or approval rules.
 - **T3 MCP tools.** Inject the thread's authenticated MCP server so agents can reach T3 tools, and
