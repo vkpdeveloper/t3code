@@ -102,8 +102,10 @@ const mocks = vi.hoisted(() => ({
     readonly className?: string;
     readonly style: Record<string, unknown>;
   }>,
-  renderedPressables: [] as Array<{
+  renderedFabs: [] as Array<{
     readonly accessibilityLabel?: string;
+    readonly accessible?: boolean;
+    readonly pointerEvents?: string;
     readonly style: Record<string, unknown>;
   }>,
 }));
@@ -147,11 +149,29 @@ vi.mock("@expo/ui/jetpack-compose", () => {
 });
 vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
   defaultMinSize: () => null,
-  fillMaxWidth: () => null,
   height: () => null,
-  onSizeChanged: () => null,
   size: () => null,
 }));
+vi.mock("react-native-reanimated", () => ({
+  default: {
+    View: (props: {
+      readonly accessibilityLabel?: string;
+      readonly accessible?: boolean;
+      readonly pointerEvents?: string;
+      readonly style?: unknown;
+      readonly children?: ReactNode;
+    }) => {
+      mocks.renderedFabs.push({
+        accessibilityLabel: props.accessibilityLabel,
+        accessible: props.accessible,
+        pointerEvents: props.pointerEvents,
+        style: flattenStyle(props.style),
+      });
+      return createElement("div", null, props.children);
+    },
+  },
+}));
+vi.mock("../../../lib/appState", () => ({ useReduceMotionEnabled: () => false }));
 vi.mock("../../../components/ui/NativeThemeHost.android", () => ({
   NativeThemeHost: ({ children }: { readonly children?: ReactNode }) =>
     createElement("div", null, children),
@@ -168,17 +188,6 @@ vi.mock("react-native", () => ({
   },
   I18nManager: { isRTL: false },
   Keyboard: { dismiss: () => undefined },
-  Pressable: (props: {
-    readonly accessibilityLabel?: string;
-    readonly style?: unknown;
-    readonly children?: ReactNode;
-  }) => {
-    mocks.renderedPressables.push({
-      accessibilityLabel: props.accessibilityLabel,
-      style: flattenStyle(props.style),
-    });
-    return createElement("button", null, props.children);
-  },
   StyleSheet: { absoluteFill: {}, create: <T>(styles: T) => styles },
   useWindowDimensions: () => ({ width: 400, height: 800, fontScale: 1 }),
   View: (props: {
@@ -315,7 +324,7 @@ function setup(split: boolean, floating: boolean, state = selected("usage")) {
   mocks.openWorkspaceTab = () => undefined;
   mocks.backListeners.clear();
   mocks.renderedViews.length = 0;
-  mocks.renderedPressables.length = 0;
+  mocks.renderedFabs.length = 0;
   const nodeRequire = NodeModule.createRequire(import.meta.url);
   const previousXmlExtension = nodeRequire.extensions[".xml"];
   nodeRequire.extensions[".xml"] = (module) => {
@@ -513,13 +522,11 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
     width: paneWidth - FLOATING_TABS.edge,
     bottom: 24 + FLOATING_TABS.bottom,
     height: expectedMetrics.height,
+    alignItems: "flex-end",
   });
   expect(fabContainer?.style.right).toBeUndefined();
-  expect(mocks.renderedPressables).toContainEqual(
-    expect.objectContaining({
-      accessibilityLabel: "New thread",
-      style: expect.objectContaining({ right: 0, width: expectedMetrics.height }),
-    }),
+  expect(mocks.renderedFabs).toContainEqual(
+    expect.objectContaining({ accessibilityLabel: "New thread", accessible: true }),
   );
   // Narrow split panes still keep enough outer width for the unscaled 56dp native FAB.
   expect(floatingTabsComposePosition(24, 48, 60)).toEqual({
@@ -531,7 +538,7 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
   expect(observedBottomInset).toBe(expectedClearance);
 });
 
-it("hides the Android compose FAB while the soft keyboard is visible without dropping bottom clearance", async () => {
+it("fades the Android compose FAB out while the soft keyboard is visible without dropping bottom clearance", async () => {
   using _actEnvironment = setup(true, true, selected("usage"));
   mocks.keyboardShowing = true;
 
@@ -565,8 +572,14 @@ it("hides the Android compose FAB while the soft keyboard is visible without dro
     ),
   );
 
-  expect(mocks.renderedViews.find((view) => view.className === "absolute")).toBeUndefined();
-  expect(mocks.renderedPressables).toHaveLength(0);
+  // It stays mounted so it can animate out and back in, but can't be tapped or focused.
+  expect(mocks.renderedFabs.at(-1)).toEqual(
+    expect.objectContaining({
+      accessible: false,
+      pointerEvents: "none",
+      style: expect.objectContaining({ opacity: 0 }),
+    }),
+  );
   expect(observedClearance).toBe(expectedClearance);
   expect(observedBottomInset).toBe(expectedClearance);
 });

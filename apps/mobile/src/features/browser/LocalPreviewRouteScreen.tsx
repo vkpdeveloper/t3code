@@ -10,6 +10,7 @@ import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { m } from "../../i18n/messages";
+import { useHardwareBack } from "../../lib/backHandler";
 import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -79,6 +80,10 @@ export function LocalPreviewScreen(props: {
   };
   const back = () => void webView.current?.goBack();
   const canGoBack = page?.canGoBack ?? false;
+  useHardwareBack(canGoBack, () => {
+    back();
+    return true;
+  });
   const pageColor = failed || tunnelOff || unsupported !== null ? null : page?.pageColor || null;
 
   return (

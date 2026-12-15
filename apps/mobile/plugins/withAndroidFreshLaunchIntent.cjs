@@ -1,9 +1,9 @@
 const { withMainActivity } = require("expo/config-plugins");
 
-// Android replays the task's initial deep-link, notification, or shortcut intent when reopening
-// from Recents (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) or recreating the activity after JS already
-// consumed it. Drop it before super.onCreate so stale threads do not reopen, while preserving
-// unconsumed launch intents across pre-boot activity recreations.
+// Android replays the task's launch intent when reopening from Recents or recreating the activity
+// after JS consumed it; drop it before super.onCreate so stale threads do not reopen, keeping
+// unconsumed intents across pre-boot recreations. MainActivity passes null to super.onCreate, so
+// the intent also tells JS when Android recreates a task it stopped.
 const LAUNCH_INTENT_METHOD = `
   // Drops a replayed deep-link, notification, or shortcut intent when launched from Recents
   // or recreated after JS already consumed it; added by withAndroidFreshLaunchIntent.
@@ -39,10 +39,17 @@ const LAUNCH_INTENT_METHOD = `
         .putExtra("com.t3tools.t3code.LAUNCH_INTENT_CONSUMED", true),
     )
   }
+
+  // Read by T3NativeControls.consumeLaunchResume: JS reopens the chat that was on screen.
+  private fun markRestoredTask(savedInstanceState: Bundle?) {
+    if (savedInstanceState == null) return
+    intent?.putExtra("com.t3tools.t3code.RESTORED_TASK", true)
+  }
 `;
 
 const LAUNCH_INTENT_ON_CREATE_CALL = `
-    dropReplayedLaunchIntent(savedInstanceState)`;
+    dropReplayedLaunchIntent(savedInstanceState)
+    markRestoredTask(savedInstanceState)`;
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -92,7 +99,11 @@ function applyAndroidFreshLaunchIntent(contents) {
 
   next = next.replace(
     /override fun onCreate\(savedInstanceState: Bundle\?\) \{[\s\S]*?\n  \}/,
-    (onCreate) => onCreate.replace(/\n[ \t]*dropReplayedLaunchIntent\(savedInstanceState\)/g, ""),
+    (onCreate) =>
+      onCreate.replace(
+        /\n[ \t]*(?:dropReplayedLaunchIntent|markRestoredTask)\(savedInstanceState\)/g,
+        "",
+      ),
   );
   return insertAfter(
     next,

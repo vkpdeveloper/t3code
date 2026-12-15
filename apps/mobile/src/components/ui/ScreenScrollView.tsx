@@ -1,5 +1,6 @@
 import { createContext, use, type ComponentProps } from "react";
 import { Platform } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { cn } from "../../lib/cn";
 import { NativeScrollView as ScrollView } from "../../native/NativeScrollViewMarker";
 
@@ -10,11 +11,18 @@ export const ScreenScrollViewBottomInset = createContext(0);
  */
 export const ScreenScrollViewSurface = createContext<string | undefined>(undefined);
 
-export function ScreenScrollView(props: ComponentProps<typeof ScrollView>) {
+export function ScreenScrollView({
+  avoidsKeyboard = true,
+  ...props
+}: ComponentProps<typeof ScrollView> & {
+  /** Turn off where an ancestor already keeps the screen above the keyboard. */
+  readonly avoidsKeyboard?: boolean;
+}) {
   const bottomInset = use(ScreenScrollViewBottomInset);
   const surface = use(ScreenScrollViewSurface);
-  return (
+  const scrollView = (
     <ScrollView
+      automaticallyAdjustKeyboardInsets={Platform.OS === "ios" && avoidsKeyboard}
       {...props}
       className={Platform.OS === "ios" && surface ? cn(surface, props.className) : props.className}
       contentInset={
@@ -31,5 +39,15 @@ export function ScreenScrollView(props: ComponentProps<typeof ScrollView>) {
         },
       ]}
     />
+  );
+  // KeyboardProvider stops Android from resizing the window for the keyboard, so the scroll view
+  // shrinks itself, and Android scrolls the focused field back into view as it does. The wrapper
+  // grows and shrinks like the bare scroll view would.
+  return Platform.OS === "android" && avoidsKeyboard ? (
+    <KeyboardAvoidingView automaticOffset behavior="padding" className="shrink grow">
+      {scrollView}
+    </KeyboardAvoidingView>
+  ) : (
+    scrollView
   );
 }

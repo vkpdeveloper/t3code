@@ -765,6 +765,8 @@ type MessagesTimelineRowContent =
       activity: BotChatActivity | null;
       /** The reply streaming above it, whose first words take this line's place. */
       streamingReply?: { readonly itemId: TurnItemId | undefined; readonly text: string };
+      /** The run the user's last message started failed; the line says so in its place. */
+      failed?: { readonly runId: RunId; readonly message: ChatMessage };
     }
   | {
       /** A bot's chat: the sessions it started or watches, under the reply that says so. */
@@ -3343,7 +3345,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         sameBotChatActivity(a.activity, bs.activity) &&
         a.streamingReply?.itemId === bs.streamingReply?.itemId &&
-        a.streamingReply?.text === bs.streamingReply?.text
+        a.streamingReply?.text === bs.streamingReply?.text &&
+        a.failed?.runId === bs.failed?.runId &&
+        a.failed?.message === bs.failed?.message
       );
     }
 
