@@ -14809,6 +14809,19 @@
   "29fd16a9ca4ce7d3": "Élevé",
   "01d1b525c2aa6c9a": "Très élevé",
   "c9b7ce1556924e85": "Limite de raisonnement",
+  "800b2c4ff37131b5": "Réponse à votre message",
+  "32906eedaf3f26c6": ["Arrêter ", ["name"]],
+  "4a863d2170dfd9a8": ["Écrire à ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Faire défiler jusqu’à la fin, ", ["count"], " nouveau message"],
+        "other": ["Faire défiler jusqu’à la fin, ", ["count"], " nouveaux messages"]
+      }
+    ]
+  ],
   "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]],
   "769a737747b012cf": [
     [

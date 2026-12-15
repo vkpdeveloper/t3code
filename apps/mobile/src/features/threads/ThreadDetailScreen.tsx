@@ -245,6 +245,7 @@ import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { useNewBotReplyCount } from "./use-new-bot-reply-count";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -1654,6 +1655,7 @@ function ThreadDetailBody(
   } | null>(null);
   const replyTo =
     botChat !== undefined && reply?.threadKey === selectedThreadKey ? reply.record : null;
+  const botName = botChat === undefined ? undefined : bot?.bot.name;
   const handleReplyToMessage = (record: ResponseContextRecord) => {
     if (!canCiteAssistantText || botChat === undefined) return;
     setReply({ threadKey: selectedThreadKey, record });
@@ -1679,6 +1681,10 @@ function ThreadDetailBody(
   };
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
+  const newReplyCount = useNewBotReplyCount(
+    props.selectedThreadFeed,
+    botChat !== undefined && showScrollToEndButton,
+  );
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
@@ -1984,6 +1990,7 @@ function ThreadDetailBody(
                         : null
                     }
                     showScrollToEnd={showScrollToEndButton}
+                    newMessageCount={newReplyCount}
                     onScrollToEnd={handleScrollToEnd}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
@@ -2242,8 +2249,13 @@ function ThreadDetailBody(
                               : gt`Send a message to decline and redirect the agent`
                             : replyTo
                               ? gt`Reply to this message`
-                              : gt`Ask anything`
+                              : botName !== undefined
+                                ? gt({ context: "verb, writing to a bot by its name" })`Message ${{
+                                    name: botName,
+                                  }}`
+                                : gt`Ask anything`
                         }
+                        botName={botName}
                         replyTo={replyTo}
                         onClearReply={() => setReply(null)}
                         sendFlight={botChat !== undefined}

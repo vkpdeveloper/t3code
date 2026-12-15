@@ -163,6 +163,8 @@ export interface ThreadComposerProps {
   readonly onClearReply?: () => void;
   /** In a bot's chat a plain text send flies from the input into its bubble. */
   readonly sendFlight?: boolean;
+  /** In a bot's chat, its name, for the reply card and the stop button. */
+  readonly botName?: string;
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly bottomInset?: number;
@@ -984,8 +986,12 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
             onPress={openSettings}
           />
         ) : null}
-        {props.replyTo && props.onClearReply ? (
-          <ComposerReplyCard reply={props.replyTo} onCancel={props.onClearReply} />
+        {props.replyTo && props.onClearReply && props.botName !== undefined ? (
+          <ComposerReplyCard
+            reply={props.replyTo}
+            botName={props.botName}
+            onCancel={props.onClearReply}
+          />
         ) : null}
 
         <ComposerSurface
@@ -1282,7 +1288,11 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
                 {showStopAction && !dictationOwnsSend ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
-                    accessibilityLabel={gt`Stop agent`}
+                    accessibilityLabel={
+                      props.botName === undefined
+                        ? gt`Stop agent`
+                        : gt`Stop ${{ name: props.botName }}`
+                    }
                     icon="stop.fill"
                     variant="danger"
                     disabled={!props.canOperateThread}

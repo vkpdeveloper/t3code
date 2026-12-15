@@ -14802,6 +14802,19 @@
   "29fd16a9ca4ce7d3": "Hoch",
   "01d1b525c2aa6c9a": "Sehr hoch",
   "c9b7ce1556924e85": "Höchster Denkaufwand",
+  "800b2c4ff37131b5": "Antwort an dich selbst",
+  "32906eedaf3f26c6": [["name"], " stoppen"],
+  "4a863d2170dfd9a8": ["Nachricht an ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Zum Ende scrollen, ", ["count"], " neue Nachricht"],
+        "other": ["Zum Ende scrollen, ", ["count"], " neue Nachrichten"]
+      }
+    ]
+  ],
   "4896f6813eed9c6d": ["Uhrzeit des Morgenberichts, ", ["time"]],
   "769a737747b012cf": [
     [
