@@ -860,11 +860,16 @@ function codexReplayPreamble(input: {
   ];
 }
 
+const isOutbound = (entry: CodexReplay.CodexAppServerReplayEntry | undefined, method: string) =>
+  entry?.type === "expect_outbound" &&
+  Predicate.isObject(entry.frame) &&
+  entry.frame.method === method;
+
 /**
- * Every turn/start follows a config/read, and a thread's first turn on a connection names it
- * unless the transcript names it itself. A thread start, resume or fork follows a config/read
- * unless it retries a failed request or the transcript reads config itself. Inserts those
- * exchanges and shifts later client ids.
+ * Inserts the exchanges a transcript leaves out and shifts later client ids: initialization lists
+ * features; a thread start, resume or fork reads config unless it retries or the transcript reads
+ * it; every turn/start reads config; a thread's first turn on a connection names it unless the
+ * transcript does.
  */
 function withConfigReadBeforeTurnStart(
   entries: ReadonlyArray<CodexReplay.CodexAppServerReplayEntry>,
@@ -877,10 +882,29 @@ function withConfigReadBeforeTurnStart(
   let transcriptReads = 0;
   let previousOutbound: { readonly method: string; readonly id: number } | undefined;
   let failedMethod: string | undefined;
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
     const frame = entry.type === "runtime_exit" ? undefined : entry.frame;
     if (!Predicate.isObject(frame) || typeof frame.id !== "number") {
       result.push(entry);
+      if (
+        isOutbound(entry, "initialized") &&
+        !isOutbound(entries[index + 1], "experimentalFeature/list")
+      ) {
+        const id = (previousOutbound?.id ?? 0) + offset + 1;
+        result.push(
+          {
+            type: "expect_outbound",
+            label: "experimentalFeature/list",
+            frame: { id, method: "experimentalFeature/list", params: { limit: 1000 } },
+          },
+          {
+            type: "emit_inbound",
+            label: "experimentalFeature/list",
+            frame: { id, result: { data: [], nextCursor: null } },
+          },
+        );
+        offset += 1;
+      }
       continue;
     }
     if (entry.type === "expect_outbound" && typeof frame.method === "string") {
@@ -2813,9 +2837,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           model: "gpt-5.4",
           threadSource: "user",
           config: {
-            "tools.update_plan.enabled": true,
-            mcp_optional_startup_grace_ms: 10_000,
-            "features.concurrent_reasoning_summaries": true,
+            ...CodexAdapterV2.CODEX_THREAD_CONFIG,
             "shell_environment_policy.set.T3CODE_THREAD_ID": `thread-${scenario}`,
             "mcp_servers.envprobe.env.T3CODE_THREAD_ID": `thread-${scenario}`,
             "mcp_servers.shared": {
@@ -2848,6 +2870,97 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             },
           },
         },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("turns off the browser and computer use Codex reports, without T3's MCP server", () =>
+    Effect.gen(function* () {
+      const scenario = "built-in-use-off";
+      const requests: Array<unknown> = [];
+      const preamble = codexReplayPreamble({
+        nativeThreadId: "built-in-use-thread",
+        nativeTurnId: "unused",
+        prompt: "unused",
+      });
+      const feature = (name: string) => ({
+        name,
+        stage: "stable",
+        enabled: true,
+        defaultEnabled: true,
+      });
+      const config = {
+        ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+        "plugins.computer-use@openai-bundled.enabled": false,
+        "plugins.browser@openai-curated-remote.enabled": false,
+        "features.computer_use": false,
+        "features.browser_use_external": false,
+        "features.in_app_browser": false,
+        "plugins.chrome-beta@openai-bundled.enabled": false,
+        "shell_environment_policy.set.T3CODE_THREAD_ID": `thread-${scenario}`,
+      };
+      yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario,
+          entries: [
+            ...preamble.slice(0, 3),
+            {
+              type: "expect_outbound",
+              label: "experimentalFeature/list",
+              frame: { id: 2, method: "experimentalFeature/list", params: { limit: 1000 } },
+            },
+            {
+              type: "emit_inbound",
+              label: "experimentalFeature/list",
+              frame: {
+                id: 2,
+                result: {
+                  data: ["computer_use", "browser_use_external", "in_app_browser", "plugins"].map(
+                    feature,
+                  ),
+                  nextCursor: null,
+                },
+              },
+            },
+            {
+              type: "expect_outbound",
+              label: "config/read",
+              frame: { id: 3, method: "config/read", params: { includeLayers: false } },
+            },
+            {
+              type: "emit_inbound",
+              label: "config/read",
+              frame: {
+                id: 3,
+                result: {
+                  config: {
+                    plugins: {
+                      "chrome-beta@openai-bundled": { enabled: true },
+                      "sites@openai-bundled": { enabled: true },
+                      // The user's own plugins stay theirs.
+                      "chrome-devtools@acme": { enabled: true },
+                    },
+                  },
+                  origins: {},
+                },
+              },
+            },
+            {
+              type: "expect_outbound",
+              label: "thread/start",
+              frame: { id: 4, method: "thread/start", params: { config } },
+            },
+            withReplayRequestId(preamble[4]!, 4),
+          ],
+        }),
+        () => Effect.void,
+        (method, params) =>
+          Effect.sync(() => {
+            if (method === "thread/start") requests.push(params);
+          }),
+      );
+      assert.deepEqual(requests, [
+        { cwd: "/workspace", model: "gpt-5.4", threadSource: "user", config },
       ]);
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
@@ -5120,8 +5233,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           "cause.method",
           failAt === 4 ? "thread/unarchive" : "thread/resume",
         );
-        // The thread start and the resume each read config first.
-        assert.nestedPropertyVal(error, "cause.requestId", String(failAt + 2));
+        // Initialization lists features, and the thread start and the resume each read config first.
+        assert.nestedPropertyVal(error, "cause.requestId", String(failAt + 3));
         return;
       }
       const resumed = yield* resume;
