@@ -11,11 +11,15 @@ import * as Dialog from "../../components/ui/Dialog";
 import { Toast } from "../../components/ui/Toast";
 import { useDeadlinePassed } from "../../lib/clock";
 import { uuidv4 } from "../../lib/uuid";
-import { appAtomRegistry } from "../../state/atom-registry";
 import { useBotForThread } from "../../state/bots";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { threadDeepLink } from "../agent-awareness/notificationPayload";
-import { type BotInAppNotice, botInAppNoticeAtom } from "./botInAppNotices";
+import {
+  type BotInAppNotice,
+  botInAppNoticeAtom,
+  closeBotInAppNotice,
+  holdBotInAppNotice,
+} from "./botInAppNotices";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { PET_FRAME_MS } from "./petTicker";
 import { useBotPet } from "./petSprites";
@@ -24,9 +28,6 @@ import { useBotPet } from "./petSprites";
 const BOT_NOTICE_TIMEOUT_MS = 12_000;
 // The pet calls three times, then holds still.
 const PET_CALL_MS = PET_FRAME_MS * BOT_PET_FRAMES_PER_STATE * 3;
-
-const closeNotice = (id: string) =>
-  appAtomRegistry.update(botInAppNoticeAtom, (current) => (current?.id === id ? null : current));
 
 /** The card a bot raises at the top of the screen while its chat is not open. */
 export function BotNotificationHost(props: { readonly onOpen: (path: string) => void }) {
@@ -52,12 +53,15 @@ function BotNotificationCard(props: {
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
   const holding = focused || draft.trim() !== "";
-  const close = () => closeNotice(notice.id);
+  const close = () => closeBotInAppNotice(notice.id);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the card on a timer, held open while the user types a reply
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the card on a timer; while the user types a reply it holds instead, so a newer notice waits
   useEffect(() => {
-    if (holding) return;
-    const timer = setTimeout(() => closeNotice(notice.id), BOT_NOTICE_TIMEOUT_MS);
+    if (holding) {
+      holdBotInAppNotice(notice.id, true);
+      return () => holdBotInAppNotice(notice.id, false);
+    }
+    const timer = setTimeout(() => closeBotInAppNotice(notice.id), BOT_NOTICE_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [holding, notice.id]);
 

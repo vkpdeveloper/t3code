@@ -48,6 +48,10 @@ const botNoticeInputsAtom = Atom.make((get) =>
 
 let noticeSequence = 0;
 
+// A card the user is writing a reply in stays up; the newest notice meanwhile waits for it.
+let heldNoticeId: string | null = null;
+let waitingNotice: BotInAppNotice | null = null;
+
 const isOnScreen = (
   onScreen: string | null,
   environmentId: EnvironmentId,
@@ -62,14 +66,42 @@ export const botThreadDeepLinks = (): ReadonlySet<string> =>
       .map(({ environmentId, bot }) => threadDeepLink(environmentId, bot.threadId)),
   );
 
+/** A card holds while its reply field is focused or has a draft. */
+export function holdBotInAppNotice(id: string, held: boolean): void {
+  if (held) heldNoticeId = id;
+  else if (heldNoticeId === id) heldNoticeId = null;
+}
+
+/** Closes the card for `id`, then shows the notice that waited for it, unless its chat is open. */
+export function closeBotInAppNotice(id: string): void {
+  if (appAtomRegistry.get(botInAppNoticeAtom)?.id !== id) return;
+  if (heldNoticeId === id) heldNoticeId = null;
+  const next = waitingNotice;
+  waitingNotice = null;
+  const answered =
+    next !== null && isOnScreen(threadDeepLinkOnScreenNow(), next.environmentId, next.threadIds);
+  appAtomRegistry.set(botInAppNoticeAtom, answered ? null : next);
+}
+
+const showBotInAppNotice = (notice: BotInAppNotice) => {
+  if (appAtomRegistry.get(botInAppNoticeAtom)?.id === heldNoticeId) waitingNotice = notice;
+  else appAtomRegistry.set(botInAppNoticeAtom, notice);
+};
+
 /** App-lifetime: raises a bot's in-app card when it speaks up away from its chat. */
 export function installBotInAppNotices(): () => void {
   const memories = new Map<string, BotNoticeMemory>();
   // Opening the chat or session another way answers the card too.
   const stopOnScreen = subscribeThreadDeepLinkOnScreen((onScreen) => {
+    if (
+      waitingNotice !== null &&
+      isOnScreen(onScreen, waitingNotice.environmentId, waitingNotice.threadIds)
+    ) {
+      waitingNotice = null;
+    }
     const current = appAtomRegistry.get(botInAppNoticeAtom);
     if (current !== null && isOnScreen(onScreen, current.environmentId, current.threadIds)) {
-      appAtomRegistry.set(botInAppNoticeAtom, null);
+      closeBotInAppNotice(current.id);
     }
   });
   const stopBots = appAtomRegistry.subscribe(
@@ -93,7 +125,7 @@ export function installBotInAppNotices(): () => void {
           continue;
         }
         const requestedAt = Date.parse(shell?.latestRun?.requestedAt ?? "");
-        appAtomRegistry.set(botInAppNoticeAtom, {
+        showBotInAppNotice({
           ...announcement,
           id: `${key}:${(noticeSequence += 1)}`,
           environmentId,
@@ -110,5 +142,6 @@ export function installBotInAppNotices(): () => void {
   return () => {
     stopOnScreen();
     stopBots();
+    waitingNotice = null;
   };
 }
