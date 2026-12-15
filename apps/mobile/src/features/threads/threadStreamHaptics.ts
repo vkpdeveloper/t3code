@@ -2,7 +2,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentThreadDetails } from "../../state/threads";
@@ -75,7 +75,7 @@ const streamHapticsFamily = Atom.family((key: string) => {
         previous = latest;
         if (!tick) return;
         lastTickAt = now;
-        void Haptics.selectionAsync();
+        void Haptics.frequentTickAsync();
       },
       { immediate: true },
     );

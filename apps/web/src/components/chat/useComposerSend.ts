@@ -1987,12 +1987,12 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   /**
-   * Sends a text reply from outside the composer, such as a bot chat's selection popover. The
-   * draft, and any reply waiting in the composer's bar, stay as they are. False when it can't go,
-   * else settles on whether the server took it.
+   * Sends text from outside the composer, such as a bot chat's selection popover or its "Try
+   * again", replying to a passage when given. The draft, and any reply waiting in the composer's
+   * bar, stay as they are. False when it can't go, else settles on whether the server took it.
    */
   const sendReply = (input: {
-    readonly reply: ResponseContextRecord;
+    readonly reply?: ResponseContextRecord | undefined;
     readonly text: string;
   }): false | Promise<boolean> => {
     const sendCtx = composerRef.current?.getSendContext();
@@ -2015,14 +2015,14 @@ export function useComposerSend(input: ComposerSendInput) {
       terminalContexts: [],
       reviewComments: [],
       previewAnnotations: [],
-      replyTo: input.reply,
+      replyTo: input.reply ?? null,
     });
     const messageText = formatOutgoingPrompt({
       provider: sendCtx.selectedProvider,
       model: sendCtx.selectedModel,
       models: sendCtx.selectedProviderModels,
       effort: sendCtx.selectedPromptEffort,
-      text: withReplyReference(text, input.reply),
+      text: withReplyReference(text, input.reply ?? null),
     });
     const messageId = newMessageId();
     const createdAt = new Date().toISOString();

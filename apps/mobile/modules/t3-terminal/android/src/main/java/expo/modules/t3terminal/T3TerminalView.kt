@@ -9,6 +9,7 @@ import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -82,8 +83,14 @@ class T3TerminalView(context: Context, appContext: AppContext) : ExpoView(contex
     set(value) {
       if (field == value) return
       field = value
-      contentDescription = "t3-terminal-$value"
       recreateTerminal()
+    }
+
+  // The canvas is the one element TalkBack stops on.
+  var terminalLabel: String = "Terminal"
+    set(value) {
+      field = value
+      terminalCanvas.contentDescription = value
     }
 
   // Expo sets a batch's props in no fixed order, so the buffer waits for the whole batch:
@@ -183,6 +190,7 @@ class T3TerminalView(context: Context, appContext: AppContext) : ExpoView(contex
     }
 
   init {
+    terminalCanvas.contentDescription = terminalLabel
     terminalCanvas.fontSizeSp = fontSize
     terminalCanvas.onRequestKeyboard = { requestKeyboardFocus() }
     terminalCanvas.onScrollRows = { delta ->
@@ -243,6 +251,12 @@ class T3TerminalView(context: Context, appContext: AppContext) : ExpoView(contex
     applyTheme()
   }
 
+  // UI automation finds the terminal by this id, which TalkBack does not read out.
+  override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+    super.onInitializeAccessibilityNodeInfo(info)
+    info.viewIdResourceName = "t3-terminal-$terminalKey"
+  }
+
   override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
     super.onSizeChanged(width, height, oldWidth, oldHeight)
     if (width != oldWidth || height != oldHeight) emitResize()
@@ -279,6 +293,8 @@ class T3TerminalView(context: Context, appContext: AppContext) : ExpoView(contex
     inputView.typeface = Typeface.MONOSPACE
     inputView.textSize = max(fontSize, 13f)
     inputView.alpha = 0.01f
+    // Only receives keyboard input; TalkBack would announce an invisible password field.
+    inputView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     inputView.isFocusableInTouchMode = true
     inputView.imeOptions = EditorInfo.IME_ACTION_SEND or
       EditorInfo.IME_FLAG_NO_EXTRACT_UI or

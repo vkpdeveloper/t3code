@@ -1,4 +1,4 @@
-import { act, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import {
@@ -98,29 +98,18 @@ vi.mock("react-native", () => ({
   View: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0 }) }));
-vi.mock("react-native-image-viewing", () => ({
-  default: function ImageViewing(props: {
+vi.mock("./ImageViewer.android", () => ({
+  ImageViewer: function ImageViewer(props: {
     images: readonly { uri?: string }[];
-    imageIndex: number;
-    HeaderComponent?: ComponentType<{ imageIndex: number }>;
+    initialIndex: number;
   }) {
     useState(() => harness.mounts++);
     harness.previews.push({
       kind: "image",
       images: props.images,
-      selectedIndex: props.imageIndex,
+      selectedIndex: props.initialIndex,
     });
-    const [index, setIndex] = useState(props.imageIndex);
-    const Header = props.HeaderComponent;
-    if (!Header) return null;
-    return (
-      <>
-        <Header imageIndex={index} />
-        {props.images.map(({ uri }, imageIndex) => (
-          <button key={uri} data-page={imageIndex} onClick={() => setIndex(imageIndex)} />
-        ))}
-      </>
-    );
+    return null;
   },
 }));
 
