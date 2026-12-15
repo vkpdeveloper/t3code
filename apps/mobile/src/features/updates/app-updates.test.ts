@@ -1,9 +1,10 @@
-import { AppState } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createAppUpdateDeferral,
   installAppUpdateChecks,
+  onLongAndroidBackground,
   runAppUpdateCheck,
   type AppUpdateCheckState,
   type AppUpdateClient,
@@ -22,6 +23,7 @@ vi.mock("react-native", () => ({
     currentState: "active",
     addEventListener: vi.fn(() => ({ remove: vi.fn() })),
   },
+  Platform: { OS: "ios" },
 }));
 
 function makeUpdateClient(overrides: Partial<AppUpdateClient> = {}): AppUpdateClient {
@@ -173,5 +175,38 @@ describe("installAppUpdateChecks", () => {
     dispose();
 
     expect(remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe("onLongAndroidBackground", () => {
+  it("restarts only after minutes away with JS running, not on a short trip or a paused stay", () => {
+    vi.useFakeTimers({ now: 0 });
+    let onChange: (state: AppStateStatus) => void = () => {};
+    vi.mocked(AppState.addEventListener).mockImplementationOnce((_type, listener) => {
+      onChange = listener;
+      return { remove: vi.fn() };
+    });
+    const apply = vi.fn();
+    onLongAndroidBackground(apply, false);
+
+    // A permission dialog or Custom Tab reports background and returns within a minute.
+    onChange("background");
+    vi.advanceTimersByTime(60_000);
+    onChange("active");
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(apply).not.toHaveBeenCalled();
+
+    // Without a headless task, timers pause while away and the first one fires late on return.
+    onChange("background");
+    vi.setSystemTime(30 * 60_000);
+    vi.advanceTimersByTime(30_000);
+    expect(apply).not.toHaveBeenCalled();
+    onChange("active");
+
+    // Background connection keeps JS running through a long stay away.
+    onChange("background");
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(apply).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 });

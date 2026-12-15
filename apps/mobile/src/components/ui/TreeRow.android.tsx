@@ -123,7 +123,7 @@ function AndroidCompactStopButton(props: {
               radius: Math.round(buttonSize / 2),
             }
       }
-      className={cn("items-center justify-center", !disabled && "active:opacity-70")}
+      className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
     >
       <View

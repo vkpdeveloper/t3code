@@ -38,6 +38,11 @@ function headerOptions(header: HeaderStyle, itemStyle: "editor" | "standard"): A
   };
 }
 
+// react-native-screens gives an Android full-screen modal the sideways page push. Screens that
+// close with an X rise from the bottom instead, so they never read as a drill-in.
+const ANDROID_MODAL_ANIMATION =
+  Platform.OS === "android" ? { animation: "slide_from_bottom" as const } : undefined;
+
 export interface PageRouteOptions {
   readonly title?: string;
   /** Glass bars let content scroll under them. Defaults to glass. */
@@ -110,7 +115,7 @@ export function sheetRoute(options: SheetRouteOptions): AppScreenOptions {
     return { ...shared, presentation: "card" };
   }
   if (Platform.OS === "android" && options.android === "fullScreen") {
-    return { ...shared, presentation: "fullScreenModal" };
+    return { ...shared, ...ANDROID_MODAL_ANIMATION, presentation: "fullScreenModal" };
   }
   return {
     ...shared,
@@ -142,6 +147,7 @@ export function modalRoute(options: ModalRouteOptions = {}): AppScreenOptions {
       : undefined),
     headerBackVisible: false,
     presentation: "fullScreenModal",
+    ...ANDROID_MODAL_ANIMATION,
   };
 }
 
@@ -160,6 +166,7 @@ export function immersiveRoute(
     presentation: "fullScreenModal",
     headerShown: false,
     gestureEnabled: false,
+    ...(Platform.OS === "android" ? { animation: "fade_from_bottom" as const } : undefined),
     ...(options.fullWidth
       ? { sheetPrefersHorizontalBars: true, nativeContentInsetHorizontally: false }
       : undefined),

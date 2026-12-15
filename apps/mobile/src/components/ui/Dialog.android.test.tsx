@@ -19,8 +19,7 @@ vi.mock("@expo/ui/jetpack-compose", () => {
       DismissButton: Slot,
       ConfirmButton: Slot,
     }),
-    Button,
-    OutlinedButton: Button,
+    TextButton: Button,
     Column: Slot,
     FlowRow: Slot,
     Icon: () => null,
@@ -38,7 +37,6 @@ vi.mock("../../features/settings/appearance/AppearancePreferencesProvider", () =
 vi.mock("../../features/settings/appearance/useScaledTextRole", () => ({
   useScaledTextRole: () => ({}),
 }));
-vi.mock("../../lib/mobileTheme", () => ({ themeColorWithContrast: () => "#ffffff" }));
 
 import * as Dialog from "./Dialog.android";
 
