@@ -1652,6 +1652,7 @@ function ThreadDetailBody(
   } | null>(null);
   const replyTo =
     botChat !== undefined && reply?.threadKey === selectedThreadKey ? reply.record : null;
+  const botName = botChat === undefined ? undefined : bot?.bot.name;
   const handleReplyToMessage = (record: ResponseContextRecord) => {
     if (!canCiteAssistantText || botChat === undefined) return;
     setReply({ threadKey: selectedThreadKey, record });
@@ -2240,8 +2241,13 @@ function ThreadDetailBody(
                               : gt`Send a message to decline and redirect the agent`
                             : replyTo
                               ? gt`Reply to this message`
-                              : gt`Ask anything`
+                              : botName !== undefined
+                                ? gt({ context: "verb, writing to a bot by its name" })`Message ${{
+                                    name: botName,
+                                  }}`
+                                : gt`Ask anything`
                         }
+                        botName={botName}
                         replyTo={replyTo}
                         onClearReply={() => setReply(null)}
                         sendFlight={botChat !== undefined}
