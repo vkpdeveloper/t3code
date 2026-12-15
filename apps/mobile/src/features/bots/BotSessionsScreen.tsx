@@ -322,7 +322,8 @@ function SubagentRow(props: {
         : subagent.status === "idle"
           ? null
           : "stopped";
-  // A provider's own subagent lives inside the bot's chat; a delegate has a thread of its own.
+  // A provider's own subagent lives inside the bot's chat, so its row does not open anything; a
+  // delegate has a thread of its own.
   const childThreadId = subagent.childThreadId;
   return (
     <WorkRow
@@ -334,11 +335,10 @@ function SubagentRow(props: {
       details={[model]}
       goalLine=""
       startedAt={subagent.startedAt === null ? null : DateTime.formatIso(subagent.startedAt)}
-      onOpen={() =>
-        openThread({
-          environmentId: entry.environmentId,
-          threadId: childThreadId ?? entry.bot.threadId,
-        })
+      onOpen={
+        childThreadId === null
+          ? null
+          : () => openThread({ environmentId: entry.environmentId, threadId: childThreadId })
       }
       onStop={
         active
@@ -364,7 +364,8 @@ function WorkRow(props: {
   /** A watch's goal and follow-ups; empty for none. */
   readonly goalLine: string;
   readonly startedAt: string | null;
-  readonly onOpen: () => void;
+  /** Null for work with no page of its own. */
+  readonly onOpen: (() => void) | null;
   readonly onStop: (() => void) | null;
   readonly watch: {
     readonly onStop: () => void;
@@ -387,10 +388,13 @@ function WorkRow(props: {
   return (
     <View className={cn("flex-row items-center", !props.first && "border-t border-border-subtle")}>
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={props.onOpen === null ? undefined : "button"}
         accessibilityLabel={[title, props.kind, statusLabel].filter(Boolean).join(", ")}
-        onPress={props.onOpen}
-        className="min-w-0 flex-1 gap-1 px-4 py-3 active:opacity-70"
+        onPress={props.onOpen ?? undefined}
+        className={cn(
+          "min-w-0 flex-1 gap-1 px-4 py-3",
+          props.onOpen !== null && "active:opacity-70",
+        )}
       >
         <View className="flex-row items-baseline gap-2">
           <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
