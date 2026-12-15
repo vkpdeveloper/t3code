@@ -1765,6 +1765,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           botId: botChat.botId,
           botName: botChat.botName,
           petId: botChat.petId,
+          onSendReply: botChat.onSendReply,
         };
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
