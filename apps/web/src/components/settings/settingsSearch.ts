@@ -1340,7 +1340,9 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/browser",
     scope: "environment-defaults",
     searchTerms: [
-      msg("browser use chrome edge brave signed in account cookies profile my browser agent"),
+      msg(
+        "browser use chrome edge brave vivaldi signed in account my browser remote debugging agent",
+      ),
     ],
   },
   {

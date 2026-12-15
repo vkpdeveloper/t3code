@@ -1133,7 +1133,7 @@ function AgentBrowserAccessSetting() {
   );
 }
 
-/** Browser Use runs on any machine; turning it on opens setup to pick the profile and check it. */
+/** Browser Use runs on any machine; turning it on opens setup to connect the browser and check it. */
 function BrowserUseSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1153,7 +1153,7 @@ function BrowserUseSetting() {
         serverScoped
         settingKeys={["enableBrowserUse"]}
         {...searchableSetting("browser-use")}
-        description={gt`When you ask, agents work in a copy of your signed-in browser.`}
+        description={gt`When you ask, agents use your own browser.`}
         control={
           <div className="flex items-center gap-2">
             {settings.enableBrowserUse && environments.length > 0 ? (

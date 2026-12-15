@@ -142,7 +142,7 @@ import * as PreviewAgentActivity from "./preview/PreviewAgentActivity.ts";
 import * as DesktopBrowserChannel from "./preview/DesktopBrowserChannel.ts";
 import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
-import * as BrowserUse from "./preview/BrowserUse.ts";
+import * as BrowserUse from "./browserUse/BrowserUse.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
 import * as ComputerUseAccess from "./computer/ComputerUseAccess.ts";
 import * as ComputerUseActivity from "./computer/ComputerUseActivity.ts";
@@ -1093,7 +1093,7 @@ const layerMakeRoutes = Layer.mergeAll(
       ComputerUseActivity.layerDesktopMenuBar.pipe(Layer.provideMerge(ComputerUseActivity.layer)),
     ).pipe(Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer))),
   ),
-  // Shared by the server browser that launches it and the settings that list its profiles.
+  // One connection to the user's browser, shared by Browser Use setup and the agents' tools.
   Layer.provide(BrowserUse.layer),
   Layer.provide(PreviewBrowser.layer),
   // Links to other environments, shared by clients (WebSocket) and agents (/mcp).

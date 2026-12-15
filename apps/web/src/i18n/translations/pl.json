@@ -25845,10 +25845,6 @@
   "bcdb2cf249156c5b": "Wbudowana przeglądarka T3 Code",
   "ceb1427f019ed230": "Computer Use",
   "0976652523623ab1": "Aplikacje na tym komputerze",
-  "f5be9580e575145c": ["Ostatnio używany: ", ["profile"]],
-  "d36a36649501698d": "Ostatnio używany",
-  "cd6c90d018d80bce": "Profil Browser Use",
-  "efa3f0f9de40c867": "browser use chrome edge brave zalogowany konto cookies profil moja przeglądarka agent",
   "4d7c186ccea8df8d": "Nie udało się otworzyć Ustawień systemowych. Otwórz tam Prywatność i ochrona.",
   "8ef4f163f8e19884": ["Nie udało się otworzyć Ustawień systemowych na ", ["machine"], "."],
   "025e055a542159e0": "Computer Use jest gotowe.",
@@ -25876,53 +25872,54 @@
     ["app"],
     " na obu listach lub dodaj za pomocą +."
   ],
-  "edabc4ed44d7ef68": [
-    "Na ",
-    ["machine"],
-    " nie znaleziono profilu Chrome, Edge, Brave, Chromium ani Vivaldi. Zainstaluj jedną z nich, zaloguj się tam i otwórz to ponownie."
-  ],
-  "833cf3004af93bfc": [
-    ["profile"],
-    " uruchomił się, ale żadne logowanie nie zostało przeniesione. Zaloguj się do strony w tym profilu lub w Linuksie uruchom T3 Code w sesji pulpitu, a potem sprawdź ponownie."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use jest gotowe z profilem ",
-          ["profile"],
-          ". Przeniesiono logowania z ",
-          ["count"],
-          " strony."
-        ],
-        "other": [
-          "Browser Use jest gotowe z profilem ",
-          ["profile"],
-          ". Przeniesiono logowania z ",
-          ["count"],
-          " stron."
-        ]
-      }
-    ]
-  ],
-  "249a185e5e605a5e": [
-    "Agenci pracują na kopii tego profilu na ",
-    ["machine"],
-    ", więc Twoja przeglądarka pozostaje nietknięta. Zapisane hasła, historia i otwarte karty nie są kopiowane."
-  ],
-  "2fc1ea098114d189": "Browser Use działa w przeglądarce agentów.",
   "3e57c8ff2f8b1b07": "Skonfiguruj Computer Use",
   "11abf926b7c35e41": "Później",
-  "300c937c9aa522e8": "Uruchamianie przeglądarki, aby sprawdzić, czy działa…",
   "6149710bb59965c5": "Skonfiguruj Browser Use",
-  "52d0aad8b2121b6d": "Profil",
-  "2b0fc6b18b980104": "Zalogowany profil, którego używają agenci.",
-  "2c5c4f98c552a1bf": "Na Twoją prośbę agenci pracują w kopii Twojej zalogowanej przeglądarki.",
   "2fc9a407d7c7fd6e": "Wymaga uprawnień na Macu, zanim agenci będą mogli z niego korzystać.",
   "fdd85d435b416a2c": "Na Twoją prośbę agenci widzą i obsługują aplikacje na Twoim Macu.",
   "47da3d47764feedb": "Skonfiguruj",
   "b79a9cab0f956b6d": "Dokończ konfigurację",
-  "ec09cdabe73f9334": "computer use mac pulpit aplikacje sterowanie mysz klawiatura dostępność nagrywanie ekranu agent"
+  "ec09cdabe73f9334": "computer use mac pulpit aplikacje sterowanie mysz klawiatura dostępność nagrywanie ekranu agent",
+  "1eb63abf9cffe467": "przeglądarka",
+  "5753457f6651fdfa": ["Nie udało się połączyć z ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Kliknij Zezwól w ", ["browser"], ", a potem sprawdź ponownie."],
+  "b5961186f6cdd9b2": ["Nie udało się otworzyć. Skopiuj link i otwórz go w ", ["browser"], "."],
+  "dd47e77f09105486": [
+    "Agenci pracują w Twojej własnej przeglądarce na ",
+    ["machine"],
+    ". Otwierają własne karty w tle i nie ruszają Twoich."
+  ],
+  "9ea42a22f31f0ab7": [
+    "Na ",
+    ["machine"],
+    " nie znaleziono Chrome, Edge, Brave, Vivaldi ani Chromium. Zainstaluj jedną z nich i otwórz to ponownie."
+  ],
+  "af03890314b4b052": "Automatycznie",
+  "5dd7eaf8607a0a05": ["Otwórz ", ["browser"]],
+  "83088443689a76d8": "Otwarta",
+  "a835188b1daf3551": "Włącz zdalne debugowanie",
+  "a2f62cffc8c54f40": "Włączone",
+  "fd98895d6f62f073": ["Kliknij Zezwól, gdy ", ["browser"], " zapyta"],
+  "c780f43acf79a0fb": [["browser"], " właśnie pyta."],
+  "bd84af222b139a2d": "Anulowano. Sprawdź ponownie i kliknij Zezwól.",
+  "4edb9fc4345a7aaa": "Zezwolono",
+  "cb791792ff4a4596": "Sprawdź, czy działa",
+  "49966310269a84bc": "Otwiera kartę w tle, odczytuje ją i zamyka.",
+  "60ede1a76e565916": "Działa",
+  "7f293b2001d3c37d": "Przeglądarka",
+  "96bfaa7febb645a9": [
+    "Otwórz",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", a potem włącz zdalne debugowanie."
+  ],
+  "60c8b304f2f8b2a5": "Skopiowano",
+  "f990aa3ba59020c1": "Kopiuj",
+  "3e1f7546401a7b65": "Włącz",
+  "b910422811f84837": "Sprawdź",
+  "c46d06f07958b759": "Na Twoją prośbę agenci korzystają z Twojej własnej przeglądarki.",
+  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi zalogowany konto moja przeglądarka zdalne debugowanie agent"
 }

@@ -1,11 +1,11 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Owns Playwright resources and their idle timer outside the Effect runtime.
-import { BROWSER_USE_PROFILE_ID, INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
+import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
 
@@ -65,14 +65,6 @@ interface Options {
   readonly env?: NodeJS.ProcessEnv;
   /** Names Chrome in the browser's own user agent, which is all a service worker ever sends. */
   readonly chrome: { readonly version: string; readonly platform: NodeJS.Platform };
-  /** Refreshes the Browser Use copy of the user's profile and names the browser that opens it. */
-  readonly browserUse?: () => Promise<{
-    readonly executable: string;
-    readonly userDataDirectory: string;
-    readonly profileDirectory: string;
-    readonly version: string | undefined;
-    readonly label: string;
-  }>;
   /** Closes the shared browser once it has held no context for this long. */
   readonly idleBrowserMs?: number;
   readonly onContextClose?: (context: BrowserContext) => void;
@@ -92,16 +84,6 @@ const UA_SYSTEMS: Partial<Record<NodeJS.Platform, string>> = {
 };
 
 const chromeToken = (major: string) => `Chrome/${major}.0.0.0`;
-
-const BROWSER_USE_IDLE_MS = 60_000;
-
-// Playwright's defaults swap the OS key store for a fake one, which would leave a real profile's
-// cookies unreadable and the user signed out.
-const BROWSER_USE_IGNORED_DEFAULT_ARGS = [
-  "--enable-automation",
-  "--use-mock-keychain",
-  "--password-store=basic",
-];
 
 const chromeUserAgent = (chrome: Options["chrome"]) => {
   const major = /^\d+/.exec(chrome.version)?.[0];
@@ -159,8 +141,6 @@ export class ServerBrowserContexts {
   private closing: Promise<void> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private pendingSharedContexts = 0;
-  /** The browser and profile the running Browser Use session copied, such as "Chrome · Work". */
-  browserUseLabel: string | undefined;
 
   constructor(options: Options) {
     this.options = options;
@@ -284,7 +264,6 @@ export class ServerBrowserContexts {
 
   private async createContext(profileId: string, isolationKey?: string) {
     const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 };
-    if (profileId === BROWSER_USE_PROFILE_ID) return this.browserUseContext(contextOptions);
     if (isolationKey !== undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) {
       return this.sharedContext(contextOptions);
     }
@@ -301,70 +280,6 @@ export class ServerBrowserContexts {
     );
     stubWorkerBadges(context);
     return context;
-  }
-
-  private async browserUseContext(contextOptions: {
-    readonly viewport: { width: number; height: number };
-    readonly deviceScaleFactor: number;
-  }) {
-    if (!this.options.browserUse) throw new Error("Browser Use is not available on this server.");
-    const target = await this.options.browserUse();
-    this.browserUseLabel = target.label;
-    const env = this.options.env ?? process.env;
-    const userAgent = target.version
-      ? chromeUserAgent({ version: target.version, platform: this.options.chrome.platform })
-      : null;
-    const { chromium } = loadPlaywright();
-    const context = await this.launch(target.executable, (executablePath) =>
-      chromium.launchPersistentContext(target.userDataDirectory, {
-        ...contextOptions,
-        executablePath,
-        env,
-        headless: true,
-        args: [
-          `--profile-directory=${target.profileDirectory}`,
-          "--force-device-scale-factor=2",
-          "--disable-blink-features=AutomationControlled",
-          ...(userAgent ? [`--user-agent=${userAgent}`] : []),
-        ],
-        ignoreDefaultArgs: BROWSER_USE_IGNORED_DEFAULT_ARGS,
-        chromiumSandbox: !sandboxDisabled(env),
-      }),
-    );
-    stubWorkerBadges(context);
-    // Closing once idle lets the next session copy the profile again, with the user's newer
-    // sign-ins. The grace period covers an agent that closes one tab and opens the next.
-    // Watching the startup page too retires a context whose first tab never opened.
-    let idle: ReturnType<typeof setTimeout> | undefined;
-    const watch = (page: Page) => {
-      clearTimeout(idle);
-      page.once("close", () => {
-        if (context.pages().length > 0) return;
-        clearTimeout(idle);
-        idle = setTimeout(() => void this.retireBrowserUse(context), BROWSER_USE_IDLE_MS);
-        idle.unref();
-      });
-    };
-    for (const page of context.pages()) watch(page);
-    context.on("page", watch);
-    return context;
-  }
-
-  /** Ends a Browser Use session with no tabs, so the next one copies the current settings. */
-  async retireIdleBrowserUse() {
-    const pending = this.contexts.get(JSON.stringify([BROWSER_USE_PROFILE_ID, null]));
-    const context = await pending?.catch(() => undefined);
-    if (context) await this.retireBrowserUse(context);
-  }
-
-  private async retireBrowserUse(context: BrowserContext) {
-    const key = JSON.stringify([BROWSER_USE_PROFILE_ID, null]);
-    const pending = this.contexts.get(key);
-    if (pending === undefined || (await pending.catch(() => undefined)) !== context) return;
-    if (context.pages().length > 0) return;
-    // Forgotten first, so an open during the close launches a fresh copy.
-    this.contexts.delete(key);
-    await context.close().catch(constVoid);
   }
 
   private profileDirectory(profileId: string) {

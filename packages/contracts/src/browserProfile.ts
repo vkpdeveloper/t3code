@@ -27,12 +27,6 @@ export type BrowserProfile = typeof BrowserProfile.Type;
 
 export const DEFAULT_BROWSER_PROFILE_ID: BrowserProfileId = "default";
 export const INCOGNITO_BROWSER_PROFILE_ID: BrowserProfileId = "incognito";
-/**
- * Browser Use: the server's own headless copy of a profile from the user's installed browser.
- * Agents open it by id; clients never render it natively, since only the host has that browser.
- */
-export const BROWSER_USE_PROFILE_ID: BrowserProfileId = "browser-use";
-
 export const BUILT_IN_BROWSER_PROFILES: ReadonlyArray<BrowserProfile> = [
   { id: DEFAULT_BROWSER_PROFILE_ID, name: "Default", kind: "persistent" },
   { id: INCOGNITO_BROWSER_PROFILE_ID, name: "Incognito", kind: "incognito" },

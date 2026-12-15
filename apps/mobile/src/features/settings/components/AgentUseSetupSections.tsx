@@ -1,154 +1,207 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type BrowserUseProfileOption,
-  type BrowserUseProfileSelection,
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  type BrowserUseBrowserId,
   type ComputerUsePermission,
   type EnvironmentId,
-  sameBrowserUseProfile,
+  isBrowserUseError,
 } from "@t3tools/contracts";
-import { part, plural, useGT } from "gt-react-native";
-import { useState } from "react";
+import * as Clipboard from "expo-clipboard";
+import { useGT } from "gt-react-native";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 
 import { Button } from "../../../components/ui/Button";
-import { ListActionRow } from "../../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../../components/ui/ListChoiceRow";
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
+import { notifyClipboardWriteStart } from "../../../lib/clipboardWriteObserver";
 import { cn } from "../../../lib/cn";
 import { previewEnvironment } from "../../../state/preview";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { SettingsSection } from "./SettingsSection";
 
-const browserUseProfileLabel = (profile: BrowserUseProfileOption) =>
-  `${profile.name} (${profile.browserName})`;
-
-/** Profiles live on the machine that runs agents, so this sets up one environment. */
+/** The browser and its connection live on the machine that runs agents, so this sets up one. */
 export function BrowserUseSetupSection(props: {
   readonly environmentId: EnvironmentId;
   readonly machine: string;
-  /** The profile the server holds; a newly saved one checks again by itself. */
-  readonly saved: BrowserUseProfileSelection | null;
+  /** Null picks the first browser with remote debugging on. */
+  readonly saved: BrowserUseBrowserId | null;
   readonly disabled: boolean;
   readonly managed: string | undefined;
-  readonly browserAccess: boolean;
-  readonly browserAccessDisabled: boolean;
-  readonly onChange: (profile: BrowserUseProfileSelection | null) => void;
-  readonly onEnableBrowserAccess: () => void;
+  readonly onChange: (browser: BrowserUseBrowserId | null) => void;
 }) {
   const gt = useGT();
-  const listed = useEnvironmentQuery(
-    previewEnvironment.browserUseProfiles({ environmentId: props.environmentId, input: {} }),
+  const status = useEnvironmentQuery(
+    previewEnvironment.browserUseStatus({ environmentId: props.environmentId, input: {} }),
   );
-  const profiles = listed.data?.profiles ?? [];
-  const none = listed.data !== null && profiles.length === 0;
-  // The check starts the user's browser on the host, so it waits until they ask for it.
-  const [requested, setRequested] = useState(false);
-  const check = useEnvironmentQuery(
-    requested && listed.data !== null && !none
-      ? previewEnvironment.browserUseCheck({
-          environmentId: props.environmentId,
-          input: { profile: props.saved },
-        })
-      : null,
-  );
-  const savedOption = profiles.find((profile) => sameBrowserUseProfile(profile, props.saved));
-  const lastUsed =
-    savedOption === undefined
-      ? profiles.find((profile) => sameBrowserUseProfile(profile, listed.data?.active))
-      : undefined;
+  const openDebugging = useAtomCommand(previewEnvironment.browserUseOpenDebugging, {
+    reportFailure: false,
+  });
+  const runCheck = useAtomCommand(previewEnvironment.browserUseCheck, { reportFailure: false });
+  const [checking, setChecking] = useState(false);
+  const [worked, setWorked] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const describe = () => {
-    if (none)
-      return gt`No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on ${{ machine: props.machine }}. Install one and sign in there, then check again.`;
-    if (listed.error !== null) return listed.error;
-    if (!requested) return undefined;
-    if (check.error !== null) return check.error;
-    if (check.data === null) return gt`Starting your browser to check it works…`;
-    const { label, sites } = check.data;
-    if (sites === 0)
-      return gt`${{ profile: label }} started, but none of its sign-ins came through. Sign in to a site in that profile, or on Linux run T3 Code in your desktop session, then check again.`;
-    return gt`${plural(
-      { count: sites },
-      {
-        one: part`Browser Use is ready with ${{ profile: label }}. Sign-ins for ${{ count: sites }} site came through.`,
-        other: part`Browser Use is ready with ${{ profile: label }}. Sign-ins for ${{ count: sites }} sites came through.`,
-      },
-    )}`;
+  const browsers = status.data?.browsers ?? [];
+  const browser = browsers.find((candidate) => candidate.id === status.data?.active);
+  const name = browser?.name ?? gt`your browser`;
+  const connection = status.data?.connection ?? "idle";
+  const none = status.data !== null && browsers.length === 0;
+
+  const turnOn = async () => {
+    if (!browser) return;
+    setError(null);
+    const result = await openDebugging({
+      environmentId: props.environmentId,
+      input: { browser: browser.id },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      setError(gt`Could not open it. Copy the link and open it in ${{ browser: name }}.`);
+    }
   };
-  const status = describe();
+
+  const check = async () => {
+    setError(null);
+    setChecking(true);
+    const result = await runCheck({ environmentId: props.environmentId, input: {} });
+    setChecking(false);
+    setWorked(result._tag === "Success");
+    status.refresh();
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    const cause = squashAtomCommandFailure(result);
+    if (!isBrowserUseError(cause)) {
+      setError(gt`Could not reach ${{ machine: props.machine }}.`);
+    } else if (cause.reason === "waitingForAllow") {
+      setError(gt`Click Allow in ${{ browser: name }}, then check again.`);
+    } else if (!["declined", "notRunning", "debuggingOff", "noBrowser"].includes(cause.reason)) {
+      setError(cause.detail);
+    }
+  };
+
+  const note = none
+    ? gt`No Chrome, Edge, Brave, Vivaldi or Chromium was found on ${{ machine: props.machine }}. Install one, then check again.`
+    : (error ??
+      status.error ??
+      gt`Turn on opens the page in ${{ browser: name }} on ${{ machine: props.machine }}.`);
   const footer =
-    props.managed === undefined || status === undefined
-      ? (status ?? props.managed)
-      : gt`${{ subtitle: status }} ${{ reason: props.managed }}`;
-  const checked = none || listed.error !== null || check.data !== null || check.error !== null;
+    props.managed === undefined ? note : gt`${{ subtitle: note }} ${{ reason: props.managed }}`;
 
   return (
-    <SettingsSection title={gt`Browser Use profile`} footer={footer}>
-      {props.browserAccess ? null : (
-        <SetupRow
-          label={gt`Agent browser access`}
-          description={gt`Browser Use runs in the agent browser.`}
-          granted={false}
-          disabled={props.browserAccessDisabled}
-          onAllow={props.onEnableBrowserAccess}
-        />
-      )}
-      {profiles.length === 0 ? null : (
-        <ListChoiceRow
-          label={gt({ context: "browser profile choice" })`Last used`}
-          description={lastUsed === undefined ? undefined : browserUseProfileLabel(lastUsed)}
-          selected={savedOption === undefined}
-          separated={!props.browserAccess}
-          disabled={props.disabled}
-          onPress={() => {
-            setRequested(true);
-            props.onChange(null);
-          }}
-        />
-      )}
-      {profiles.map((profile) => (
-        <ListChoiceRow
-          key={`${profile.browser}:${profile.profile}`}
-          label={profile.email ?? profile.name}
-          description={profile.email ? browserUseProfileLabel(profile) : profile.browserName}
-          selected={profile === savedOption}
-          separated
-          disabled={props.disabled}
-          onPress={() => {
-            setRequested(true);
-            props.onChange({ browser: profile.browser, profile: profile.profile });
-          }}
-        />
-      ))}
-      {!requested && !none && listed.error === null ? (
-        <View
-          className={cn(
-            (!props.browserAccess || profiles.length > 0) && "border-t border-border-subtle",
-          )}
-        >
-          <ListActionRow
-            icon="checkmark.circle"
-            label={gt`Check it works`}
-            loading={listed.isPending}
-            onPress={() => setRequested(true)}
+    <SettingsSection title={gt`Browser Use setup`} footer={footer}>
+      <StepRow
+        label={gt`Open ${{ browser: name }}`}
+        done={browser?.running === true}
+        doneLabel={gt({ context: "browser state" })`Open`}
+      />
+      <StepRow
+        label={gt`Turn on remote debugging`}
+        description={
+          browser && !browser.debugging
+            ? gt`Open ${{ url: browser.debuggingUrl }}, then turn on Allow remote debugging.`
+            : undefined
+        }
+        done={browser?.debugging === true}
+        doneLabel={gt({ context: "remote debugging state" })`On`}
+        separated
+        accessory={
+          <View className="flex-row gap-2">
+            <Button
+              label={gt({ context: "verb" })`Copy`}
+              accessibilityLabel={gt`Copy link`}
+              size="compact"
+              tone="secondary"
+              disabled={!browser}
+              onPress={() => {
+                if (!browser) return;
+                notifyClipboardWriteStart();
+                void Clipboard.setStringAsync(browser.debuggingUrl);
+              }}
+            />
+            <Button
+              label={gt({ context: "verb, opens a settings page" })`Turn on`}
+              size="compact"
+              disabled={!browser?.running}
+              onPress={() => void turnOn()}
+            />
+          </View>
+        }
+      />
+      <StepRow
+        label={gt`Click Allow when ${{ browser: name }} asks`}
+        description={
+          connection === "waiting"
+            ? gt`${{ browser: name }} is asking now.`
+            : connection === "declined"
+              ? gt`It was cancelled. Check again and click Allow.`
+              : undefined
+        }
+        done={connection === "connected" || worked}
+        doneLabel={gt({ context: "permission status" })`Allowed`}
+        separated
+      />
+      <StepRow
+        label={gt`Check it works`}
+        description={gt`Opens a tab in the background, reads it and closes it.`}
+        done={worked}
+        doneLabel={gt({ context: "check result" })`Works`}
+        separated
+        accessory={
+          <Button
+            label={gt({ context: "verb, runs a test" })`Check`}
+            size="compact"
+            loading={checking}
+            disabled={checking || browser?.debugging !== true}
+            onPress={() => void check()}
           />
-        </View>
-      ) : checked ? (
-        <View
-          className={cn(
-            (!props.browserAccess || profiles.length > 0) && "border-t border-border-subtle",
-          )}
-        >
-          <ListActionRow
-            icon="arrow.clockwise"
-            label={gt`Check again`}
-            loading={listed.isPending || check.isPending}
-            onPress={none || listed.error !== null ? listed.refresh : check.refresh}
+        }
+      />
+      {browsers.length > 1 ? (
+        <>
+          <ListChoiceRow
+            label={gt({ context: "browser choice" })`Automatic`}
+            selected={props.saved === null}
+            separated
+            disabled={props.disabled}
+            onPress={() => props.onChange(null)}
           />
-        </View>
+          {browsers.map((candidate) => (
+            <ListChoiceRow
+              key={candidate.id}
+              label={candidate.name}
+              selected={props.saved === candidate.id}
+              separated
+              disabled={props.disabled}
+              onPress={() => props.onChange(candidate.id)}
+            />
+          ))}
+        </>
       ) : null}
     </SettingsSection>
+  );
+}
+
+/** One step of Browser Use setup: what it shows once done, else what to do next. */
+function StepRow(props: {
+  readonly label: string;
+  readonly description?: string | undefined;
+  readonly done: boolean;
+  readonly doneLabel: string;
+  readonly separated?: boolean;
+  readonly accessory?: ReactNode;
+}) {
+  return (
+    <View className={cn("bg-grouped-card", props.separated && "border-t border-border-subtle")}>
+      <ListRowLayout
+        label={props.label}
+        {...(props.description === undefined ? {} : { description: props.description })}
+        {...(props.done ? { detail: props.doneLabel } : {})}
+        accessory={props.done ? undefined : props.accessory}
+      />
+    </View>
   );
 }
 

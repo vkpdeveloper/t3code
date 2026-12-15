@@ -722,7 +722,7 @@ export function ServerSettingsScreen() {
               {toggle(
                 "enableBrowserUse",
                 m(msg("Browser Use")),
-                m(msg("When you ask, agents work in a copy of your signed-in browser.")),
+                m(msg("When you ask, agents use your own browser.")),
               )}
               {anyMac
                 ? toggle(
@@ -736,13 +736,10 @@ export function ServerSettingsScreen() {
               <BrowserUseSetupSection
                 environmentId={setup.environmentId}
                 machine={setup.label}
-                saved={setup.serverConfig.settings.browserUseProfile}
-                disabled={disabledFor("browserUseProfile")}
-                managed={managed("browserUseProfile")}
-                browserAccess={setup.serverConfig.settings.enableAgentBrowserAccess}
-                browserAccessDisabled={disabledFor("enableAgentBrowserAccess")}
-                onChange={(profile) => write({ browserUseProfile: profile })}
-                onEnableBrowserAccess={() => write({ enableAgentBrowserAccess: true })}
+                saved={setup.serverConfig.settings.browserUseBrowser}
+                disabled={disabledFor("browserUseBrowser")}
+                managed={managed("browserUseBrowser")}
+                onChange={(browser) => write({ browserUseBrowser: browser })}
               />
             ) : null}
             {setup?.serverConfig.settings.enableAgentComputerUse &&

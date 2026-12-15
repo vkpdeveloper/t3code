@@ -130,7 +130,7 @@ import * as BuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as CodexInstallation from "./provider/CodexInstallation.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
-import * as BrowserUse from "./preview/BrowserUse.ts";
+import * as BrowserUse from "./browserUse/BrowserUse.ts";
 import * as MachineAgents from "./machineAgent/MachineAgents.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import {

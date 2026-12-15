@@ -22,6 +22,7 @@ import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "eff
 import {
   AuthSessionId,
   DeviceToolError,
+  isBrowserUseError,
   managedCapabilityDenial,
   ComputerUseError,
   OrchestratorMcpFailure,
@@ -133,6 +134,13 @@ import {
   ComputerStandardToolkit,
 } from "./toolkits/computer/tools.ts";
 import * as ComputerUse from "../computer/ComputerUse.ts";
+import * as BrowserUseHandlers from "./toolkits/browserUse/handlers.ts";
+import {
+  BrowserUseSnapshotTool,
+  BrowserUseSnapshotToolkit,
+  BrowserUseStandardToolkit,
+} from "./toolkits/browserUse/tools.ts";
+import * as BrowserUse from "../browserUse/BrowserUse.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
@@ -1109,6 +1117,31 @@ const registerComputerSnapshot = Effect.fn("McpHttpServer.registerComputerSnapsh
   );
 });
 
+const registerBrowserUseSnapshot = Effect.fn("McpHttpServer.registerBrowserUseSnapshot")(
+  function* () {
+    const browserUse = yield* BrowserUse.BrowserUse;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const built = yield* decodeAsAdvertised(BrowserUseSnapshotToolkit);
+    yield* registerImageTool(
+      BrowserUseSnapshotTool,
+      (payload) =>
+        built
+          .handle("browser_use_snapshot", payload)
+          .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+      (effect) =>
+        effect.pipe(
+          Effect.provideService(BrowserUse.BrowserUse, browserUse),
+          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+        ),
+      "snapshot",
+      (error) =>
+        isBrowserUseError(error) || isOrchestratorMcpFailure(error)
+          ? error.message
+          : (parameterValidationMessage(error) ?? "Browser Use snapshot failed."),
+    );
+  },
+);
+
 const isComputerUseError = Schema.is(ComputerUseError);
 const isOrchestratorMcpFailure = Schema.is(OrchestratorMcpFailure);
 const isDeviceToolError = Schema.is(DeviceToolError);
@@ -1714,6 +1747,11 @@ const layerComputerToolkit = Layer.mergeAll(
   ),
 );
 
+const layerBrowserUseToolkit = Layer.mergeAll(
+  toolkitRegistration(BrowserUseStandardToolkit, BrowserUseHandlers.layerStandard),
+  imageToolRegistration(registerBrowserUseSnapshot(), BrowserUseHandlers.layerSnapshot),
+);
+
 /**
  * `McpServer` for in-process calls, which provide `McpInvocationContext`
  * around `callTool` as the auth middleware does for each /mcp request.
@@ -1760,6 +1798,7 @@ export const layerTools = Layer.mergeAll(
   layerIssuesToolkit,
   layerDeviceToolkit,
   layerComputerToolkit,
+  layerBrowserUseToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
   layerBotToolkit,

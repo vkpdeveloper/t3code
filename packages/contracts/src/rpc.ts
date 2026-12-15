@@ -379,11 +379,12 @@ import {
   PreviewSessionSnapshot,
 } from "./preview.ts";
 import {
-  BrowserUseCheckError,
   BrowserUseCheckInput,
   BrowserUseCheckResult,
-  BrowserUseProfilesInput,
-  BrowserUseProfilesResult,
+  BrowserUseError,
+  BrowserUseOpenDebuggingInput,
+  BrowserUseStatus,
+  BrowserUseStatusInput,
 } from "./browserUse.ts";
 import {
   ComputerUseOpenSettingsInput,
@@ -687,7 +688,8 @@ export const WS_METHODS = {
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
-  browserUseProfiles: "browserUse.profiles",
+  browserUseStatus: "browserUse.status",
+  browserUseOpenDebugging: "browserUse.openDebugging",
   browserUseCheck: "browserUse.check",
   computerUseStatus: "computerUse.status",
   computerUseOpenSettings: "computerUse.openSettings",
@@ -2345,16 +2347,21 @@ const WsPreviewClearProfileRpc = Rpc.make(WS_METHODS.previewClearProfile, {
   error: Schema.Union([PreviewClearProfileError, EnvironmentAuthorizationError]),
 });
 
-const WsBrowserUseProfilesRpc = Rpc.make(WS_METHODS.browserUseProfiles, {
-  payload: BrowserUseProfilesInput,
-  success: BrowserUseProfilesResult,
+const WsBrowserUseStatusRpc = Rpc.make(WS_METHODS.browserUseStatus, {
+  payload: BrowserUseStatusInput,
+  success: BrowserUseStatus,
   error: EnvironmentAuthorizationError,
+});
+
+const WsBrowserUseOpenDebuggingRpc = Rpc.make(WS_METHODS.browserUseOpenDebugging, {
+  payload: BrowserUseOpenDebuggingInput,
+  error: Schema.Union([BrowserUseError, EnvironmentAuthorizationError]),
 });
 
 const WsBrowserUseCheckRpc = Rpc.make(WS_METHODS.browserUseCheck, {
   payload: BrowserUseCheckInput,
   success: BrowserUseCheckResult,
-  error: Schema.Union([BrowserUseCheckError, EnvironmentAuthorizationError]),
+  error: Schema.Union([BrowserUseError, EnvironmentAuthorizationError]),
 });
 
 const WsComputerUseStatusRpc = Rpc.make(WS_METHODS.computerUseStatus, {
@@ -3327,7 +3334,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewCloseRpc,
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
-  WsBrowserUseProfilesRpc,
+  WsBrowserUseStatusRpc,
+  WsBrowserUseOpenDebuggingRpc,
   WsBrowserUseCheckRpc,
   WsComputerUseStatusRpc,
   WsComputerUseOpenSettingsRpc,

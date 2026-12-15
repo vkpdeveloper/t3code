@@ -14883,45 +14883,10 @@
   "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?",
   "fe07417ad744e88c": "Agentenzugriff",
   "ceb1427f019ed230": "Computer Use",
-  "cd6c90d018d80bce": "Browser-Use-Profil",
-  "d36a36649501698d": "Zuletzt verwendet",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Dein angemeldeter Browser",
   "bcdb2cf249156c5b": "Der integrierte Browser von T3 Code",
   "0976652523623ab1": "Apps auf diesem Computer",
-  "87ff5e13c1bc72d7": [
-    "Auf ",
-    ["machine"],
-    " wurde kein Profil von Chrome, Edge, Brave, Chromium oder Vivaldi gefunden. Installiere eines, melde dich dort an und prüfe dann erneut."
-  ],
-  "30bd405f72d6fb60": "Dein Browser wird gestartet, um zu prüfen, ob er funktioniert …",
-  "833cf3004af93bfc": [
-    ["profile"],
-    " wurde gestartet, aber keine seiner Anmeldungen kam an. Melde dich in diesem Profil bei einer Website an oder starte T3 Code unter Linux in deiner Desktop-Sitzung und prüfe dann erneut."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use ist mit ",
-          ["profile"],
-          " bereit. Anmeldungen für ",
-          ["count"],
-          " Website kamen an."
-        ],
-        "other": [
-          "Browser Use ist mit ",
-          ["profile"],
-          " bereit. Anmeldungen für ",
-          ["count"],
-          " Websites kamen an."
-        ]
-      }
-    ]
-  ],
-  "2fc1ea098114d189": "Browser Use läuft im Agenten-Browser.",
   "cb791792ff4a4596": "Prüfen, ob es funktioniert",
   "8ef4f163f8e19884": ["Systemeinstellungen auf ", ["machine"], " konnten nicht geöffnet werden."],
   "025e055a542159e0": "Computer Use ist bereit.",
@@ -14948,7 +14913,35 @@
   "6c5444f4f9b5551c": "Mac-Berechtigungen",
   "4edb9fc4345a7aaa": "Erlaubt",
   "cbdb3b82b3a894d0": "Erlauben",
-  "2c5c4f98c552a1bf": "Auf deine Bitte arbeiten Agenten mit einer Kopie deines angemeldeten Browsers.",
   "fdd85d435b416a2c": "Auf deine Bitte sehen und bedienen Agenten die Apps auf deinem Mac.",
-  "53e644011a3c3c4a": ["Erlauben: ", ["permission"]]
+  "53e644011a3c3c4a": ["Erlauben: ", ["permission"]],
+  "1eb63abf9cffe467": "Browser",
+  "b5961186f6cdd9b2": [
+    "Das hat nicht geklappt. Kopiere den Link und öffne ihn in ",
+    ["browser"],
+    "."
+  ],
+  "5753457f6651fdfa": [["machine"], " ist nicht erreichbar."],
+  "c0793dcbb3228ef5": ["Klicke in ", ["browser"], " auf Zulassen und prüfe dann erneut."],
+  "cf6c88f291c2ce17": [
+    "Auf ",
+    ["machine"],
+    " wurde weder Chrome, Edge, Brave, Vivaldi noch Chromium gefunden. Installiere einen davon und prüfe dann erneut."
+  ],
+  "5cc80b5a58ff6b7a": ["Einschalten öffnet die Seite in ", ["browser"], " auf ", ["machine"], "."],
+  "30c906d79805452d": "Browser Use einrichten",
+  "5dd7eaf8607a0a05": [["browser"], " öffnen"],
+  "83088443689a76d8": "Geöffnet",
+  "a835188b1daf3551": "Remote-Debugging einschalten",
+  "2717f8e8ae8f9be9": ["Öffne ", ["url"], " und schalte dann Remote-Debugging ein."],
+  "a2f62cffc8c54f40": "An",
+  "7a63f1fcf97315f7": "Einschalten",
+  "fd98895d6f62f073": ["Klicke auf Zulassen, wenn ", ["browser"], " fragt"],
+  "c780f43acf79a0fb": [["browser"], " fragt gerade."],
+  "bd84af222b139a2d": "Das wurde abgebrochen. Prüfe erneut und klicke auf Zulassen.",
+  "49966310269a84bc": "Öffnet einen Tab im Hintergrund, liest ihn und schließt ihn.",
+  "60ede1a76e565916": "Funktioniert",
+  "d92dbaee59ac63cb": "Prüfen",
+  "af03890314b4b052": "Automatisch",
+  "c46d06f07958b759": "Auf Wunsch nutzen Agenten deinen eigenen Browser."
 }

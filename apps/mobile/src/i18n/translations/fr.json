@@ -14890,45 +14890,10 @@
   "066169eeffc138bf": "Une nouvelle version a été téléchargée et s’installera automatiquement pendant que vous n’utilisez pas l’app. L’installer maintenant ?",
   "fe07417ad744e88c": "Accès des agents",
   "ceb1427f019ed230": "Computer Use",
-  "cd6c90d018d80bce": "Profil Browser Use",
-  "d36a36649501698d": "Dernier utilisé",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Votre navigateur connecté",
   "bcdb2cf249156c5b": "Le navigateur intégré de T3 Code",
   "0976652523623ab1": "Applications de cet ordinateur",
-  "87ff5e13c1bc72d7": [
-    "Aucun profil Chrome, Edge, Brave, Chromium ou Vivaldi n’a été trouvé sur ",
-    ["machine"],
-    ". Installez-en un, connectez-vous-y, puis vérifiez de nouveau."
-  ],
-  "30bd405f72d6fb60": "Démarrage de votre navigateur pour vérifier qu’il fonctionne…",
-  "833cf3004af93bfc": [
-    ["profile"],
-    " a démarré, mais aucune de ses connexions n’a été reprise. Connectez-vous à un site dans ce profil ou, sous Linux, lancez T3 Code dans votre session de bureau, puis vérifiez de nouveau."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use est prêt avec ",
-          ["profile"],
-          ". Les connexions de ",
-          ["count"],
-          " site ont été reprises."
-        ],
-        "other": [
-          "Browser Use est prêt avec ",
-          ["profile"],
-          ". Les connexions de ",
-          ["count"],
-          " sites ont été reprises."
-        ]
-      }
-    ]
-  ],
-  "2fc1ea098114d189": "Browser Use s’exécute dans le navigateur des agents.",
   "cb791792ff4a4596": "Vérifier que ça fonctionne",
   "8ef4f163f8e19884": ["Impossible d’ouvrir Réglages Système sur ", ["machine"], "."],
   "025e055a542159e0": "Computer Use est prêt.",
@@ -14955,7 +14920,35 @@
   "6c5444f4f9b5551c": "Autorisations Mac",
   "4edb9fc4345a7aaa": "Autorisé",
   "cbdb3b82b3a894d0": "Autoriser",
-  "2c5c4f98c552a1bf": "À votre demande, les agents travaillent dans une copie de votre navigateur connecté.",
   "fdd85d435b416a2c": "À votre demande, les agents voient et utilisent les applications de votre Mac.",
-  "53e644011a3c3c4a": ["Autoriser ", ["permission"]]
+  "53e644011a3c3c4a": ["Autoriser ", ["permission"]],
+  "1eb63abf9cffe467": "votre navigateur",
+  "b5961186f6cdd9b2": [
+    "Impossible de l’ouvrir. Copiez le lien et ouvrez-le dans ",
+    ["browser"],
+    "."
+  ],
+  "5753457f6651fdfa": ["Impossible de joindre ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Cliquez sur Autoriser dans ", ["browser"], ", puis vérifiez de nouveau."],
+  "cf6c88f291c2ce17": [
+    "Aucun navigateur Chrome, Edge, Brave, Vivaldi ou Chromium n’a été trouvé sur ",
+    ["machine"],
+    ". Installez-en un, puis vérifiez de nouveau."
+  ],
+  "5cc80b5a58ff6b7a": ["Activer ouvre la page dans ", ["browser"], " sur ", ["machine"], "."],
+  "30c906d79805452d": "Configuration de Browser Use",
+  "5dd7eaf8607a0a05": ["Ouvrez ", ["browser"]],
+  "83088443689a76d8": "Ouvert",
+  "a835188b1daf3551": "Activez le débogage à distance",
+  "2717f8e8ae8f9be9": ["Ouvrez ", ["url"], ", puis activez le débogage à distance."],
+  "a2f62cffc8c54f40": "Activé",
+  "7a63f1fcf97315f7": "Activer",
+  "fd98895d6f62f073": ["Cliquez sur Autoriser quand ", ["browser"], " le demande"],
+  "c780f43acf79a0fb": [["browser"], " le demande maintenant."],
+  "bd84af222b139a2d": "C’était annulé. Vérifiez de nouveau et cliquez sur Autoriser.",
+  "49966310269a84bc": "Ouvre un onglet en arrière-plan, le lit et le ferme.",
+  "60ede1a76e565916": "Fonctionne",
+  "d92dbaee59ac63cb": "Vérifier",
+  "af03890314b4b052": "Automatique",
+  "c46d06f07958b759": "À votre demande, les agents utilisent votre propre navigateur."
 }

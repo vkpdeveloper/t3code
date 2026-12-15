@@ -14,7 +14,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
-  BROWSER_USE_PROFILE_ID,
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
@@ -143,7 +142,6 @@ function previewProfileName(
   profileId: string,
   resolve: MessageResolver,
 ): string {
-  if (profileId === BROWSER_USE_PROFILE_ID) return resolve(msg("Browser Use"));
   return (
     profiles.find((profile) => profile.id === profileId)?.name ?? resolve(msg("Removed profile"))
   );

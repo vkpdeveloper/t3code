@@ -23874,10 +23874,6 @@
   "bcdb2cf249156c5b": "T3 Code's built-in browser",
   "ceb1427f019ed230": "Computer Use",
   "0976652523623ab1": "Apps on this computer",
-  "f5be9580e575145c": ["Last used: ", ["profile"]],
-  "d36a36649501698d": "Last used",
-  "cd6c90d018d80bce": "Browser Use profile",
-  "efa3f0f9de40c867": "browser use chrome edge brave signed in account cookies profile my browser agent",
   "4d7c186ccea8df8d": "Could not open System Settings. Open Privacy & Security there.",
   "8ef4f163f8e19884": ["Could not open System Settings on ", ["machine"], "."],
   "025e055a542159e0": "Computer Use is ready.",
@@ -23901,53 +23897,54 @@
     ["app"],
     " in both lists, or add it with +."
   ],
-  "edabc4ed44d7ef68": [
-    "No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on ",
-    ["machine"],
-    ". Install one and sign in there, then reopen this."
-  ],
-  "833cf3004af93bfc": [
-    ["profile"],
-    " started, but none of its sign-ins came through. Sign in to a site in that profile, or on Linux run T3 Code in your desktop session, then check again."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use is ready with ",
-          ["profile"],
-          ". Sign-ins for ",
-          ["count"],
-          " site came through."
-        ],
-        "other": [
-          "Browser Use is ready with ",
-          ["profile"],
-          ". Sign-ins for ",
-          ["count"],
-          " sites came through."
-        ]
-      }
-    ]
-  ],
-  "249a185e5e605a5e": [
-    "Agents work in a copy of this profile on ",
-    ["machine"],
-    ", so your own browser is never touched. Saved passwords, history and open tabs stay behind."
-  ],
-  "2fc1ea098114d189": "Browser Use runs in the agent browser.",
   "3e57c8ff2f8b1b07": "Set up Computer Use",
   "11abf926b7c35e41": "Later",
-  "300c937c9aa522e8": "Starting your browser to check it works…",
   "6149710bb59965c5": "Set up Browser Use",
-  "52d0aad8b2121b6d": "Profile",
-  "2b0fc6b18b980104": "The signed-in profile agents use.",
-  "2c5c4f98c552a1bf": "When you ask, agents work in a copy of your signed-in browser.",
   "2fc9a407d7c7fd6e": "Needs Mac permissions before agents can use it.",
   "fdd85d435b416a2c": "When you ask, agents see and use the apps on your Mac.",
   "47da3d47764feedb": "Set up",
   "b79a9cab0f956b6d": "Finish setup",
-  "ec09cdabe73f9334": "computer use mac desktop apps control mouse keyboard accessibility screen recording agent"
+  "ec09cdabe73f9334": "computer use mac desktop apps control mouse keyboard accessibility screen recording agent",
+  "1eb63abf9cffe467": "your browser",
+  "5753457f6651fdfa": ["Could not reach ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Click Allow in ", ["browser"], ", then check again."],
+  "b5961186f6cdd9b2": ["Could not open it. Copy the link and open it in ", ["browser"], "."],
+  "dd47e77f09105486": [
+    "Agents work in your own browser on ",
+    ["machine"],
+    ". They open their own tabs in the background and leave yours alone."
+  ],
+  "9ea42a22f31f0ab7": [
+    "No Chrome, Edge, Brave, Vivaldi or Chromium was found on ",
+    ["machine"],
+    ". Install one, then reopen this."
+  ],
+  "af03890314b4b052": "Automatic",
+  "5dd7eaf8607a0a05": ["Open ", ["browser"]],
+  "83088443689a76d8": "Open",
+  "a835188b1daf3551": "Turn on remote debugging",
+  "a2f62cffc8c54f40": "On",
+  "fd98895d6f62f073": ["Click Allow when ", ["browser"], " asks"],
+  "c780f43acf79a0fb": [["browser"], " is asking now."],
+  "bd84af222b139a2d": "It was cancelled. Check again and click Allow.",
+  "4edb9fc4345a7aaa": "Allowed",
+  "cb791792ff4a4596": "Check it works",
+  "49966310269a84bc": "Opens a tab in the background, reads it and closes it.",
+  "60ede1a76e565916": "Works",
+  "7f293b2001d3c37d": "Browser",
+  "96bfaa7febb645a9": [
+    "Open",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", then turn on Allow remote debugging."
+  ],
+  "60c8b304f2f8b2a5": "Copied",
+  "f990aa3ba59020c1": "Copy",
+  "3e1f7546401a7b65": "Turn on",
+  "b910422811f84837": "Check",
+  "c46d06f07958b759": "When you ask, agents use your own browser.",
+  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi signed in account my browser remote debugging agent"
 }

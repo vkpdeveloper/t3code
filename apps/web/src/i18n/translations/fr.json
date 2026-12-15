@@ -24298,10 +24298,6 @@
   "bcdb2cf249156c5b": "Le navigateur intégré de T3 Code",
   "ceb1427f019ed230": "Computer Use",
   "0976652523623ab1": "Applications de cet ordinateur",
-  "f5be9580e575145c": ["Dernier utilisé : ", ["profile"]],
-  "d36a36649501698d": "Dernier utilisé",
-  "cd6c90d018d80bce": "Profil Browser Use",
-  "efa3f0f9de40c867": "browser use chrome edge brave connecté compte cookies profil mon navigateur agent",
   "4d7c186ccea8df8d": "Impossible d’ouvrir Réglages Système. Ouvrez-y Confidentialité et sécurité.",
   "8ef4f163f8e19884": ["Impossible d’ouvrir Réglages Système sur ", ["machine"], "."],
   "025e055a542159e0": "Computer Use est prêt.",
@@ -24325,53 +24321,58 @@
     ["app"],
     " dans les deux listes ou ajoutez-le avec +."
   ],
-  "edabc4ed44d7ef68": [
-    "Aucun profil Chrome, Edge, Brave, Chromium ou Vivaldi n’a été trouvé sur ",
-    ["machine"],
-    ". Installez-en un, connectez-vous-y, puis rouvrez ceci."
-  ],
-  "833cf3004af93bfc": [
-    ["profile"],
-    " a démarré, mais aucune de ses connexions n’a été reprise. Connectez-vous à un site dans ce profil ou, sous Linux, lancez T3 Code dans votre session de bureau, puis vérifiez de nouveau."
-  ],
-  "e62d14e3576c9bae": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Browser Use est prêt avec ",
-          ["profile"],
-          ". Les connexions de ",
-          ["count"],
-          " site ont été reprises."
-        ],
-        "other": [
-          "Browser Use est prêt avec ",
-          ["profile"],
-          ". Les connexions de ",
-          ["count"],
-          " sites ont été reprises."
-        ]
-      }
-    ]
-  ],
-  "249a185e5e605a5e": [
-    "Les agents travaillent sur une copie de ce profil sur ",
-    ["machine"],
-    " : votre navigateur n’est jamais modifié. Les mots de passe enregistrés, l’historique et les onglets ouverts ne sont pas copiés."
-  ],
-  "2fc1ea098114d189": "Browser Use s’exécute dans le navigateur des agents.",
   "3e57c8ff2f8b1b07": "Configurer Computer Use",
   "11abf926b7c35e41": "Plus tard",
-  "300c937c9aa522e8": "Démarrage de votre navigateur pour vérifier qu’il fonctionne…",
   "6149710bb59965c5": "Configurer Browser Use",
-  "52d0aad8b2121b6d": "Profil",
-  "2b0fc6b18b980104": "Le profil connecté qu’utilisent les agents.",
-  "2c5c4f98c552a1bf": "À votre demande, les agents travaillent dans une copie de votre navigateur connecté.",
   "2fc9a407d7c7fd6e": "Nécessite des autorisations Mac avant que les agents puissent l’utiliser.",
   "fdd85d435b416a2c": "À votre demande, les agents voient et utilisent les applications de votre Mac.",
   "47da3d47764feedb": "Configurer",
   "b79a9cab0f956b6d": "Terminer la configuration",
-  "ec09cdabe73f9334": "computer use mac bureau applications contrôler souris clavier accessibilité enregistrement de l’écran agent"
+  "ec09cdabe73f9334": "computer use mac bureau applications contrôler souris clavier accessibilité enregistrement de l’écran agent",
+  "1eb63abf9cffe467": "votre navigateur",
+  "5753457f6651fdfa": ["Impossible de joindre ", ["machine"], "."],
+  "c0793dcbb3228ef5": ["Cliquez sur Autoriser dans ", ["browser"], ", puis vérifiez de nouveau."],
+  "b5961186f6cdd9b2": [
+    "Impossible de l’ouvrir. Copiez le lien et ouvrez-le dans ",
+    ["browser"],
+    "."
+  ],
+  "dd47e77f09105486": [
+    "Les agents travaillent dans votre propre navigateur sur ",
+    ["machine"],
+    ". Ils ouvrent leurs propres onglets en arrière-plan et ne touchent pas aux vôtres."
+  ],
+  "9ea42a22f31f0ab7": [
+    "Aucun navigateur Chrome, Edge, Brave, Vivaldi ou Chromium n’a été trouvé sur ",
+    ["machine"],
+    ". Installez-en un, puis rouvrez cette fenêtre."
+  ],
+  "af03890314b4b052": "Automatique",
+  "5dd7eaf8607a0a05": ["Ouvrez ", ["browser"]],
+  "83088443689a76d8": "Ouvert",
+  "a835188b1daf3551": "Activez le débogage à distance",
+  "a2f62cffc8c54f40": "Activé",
+  "fd98895d6f62f073": ["Cliquez sur Autoriser quand ", ["browser"], " le demande"],
+  "c780f43acf79a0fb": [["browser"], " le demande maintenant."],
+  "bd84af222b139a2d": "C’était annulé. Vérifiez de nouveau et cliquez sur Autoriser.",
+  "4edb9fc4345a7aaa": "Autorisé",
+  "cb791792ff4a4596": "Vérifiez que ça marche",
+  "49966310269a84bc": "Ouvre un onglet en arrière-plan, le lit et le ferme.",
+  "60ede1a76e565916": "Fonctionne",
+  "7f293b2001d3c37d": "Navigateur",
+  "96bfaa7febb645a9": [
+    "Ouvrez",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", puis activez le débogage à distance."
+  ],
+  "60c8b304f2f8b2a5": "Copié",
+  "f990aa3ba59020c1": "Copier",
+  "3e1f7546401a7b65": "Activer",
+  "b910422811f84837": "Vérifier",
+  "c46d06f07958b759": "À votre demande, les agents utilisent votre propre navigateur.",
+  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi connecté compte mon navigateur débogage à distance agent"
 }

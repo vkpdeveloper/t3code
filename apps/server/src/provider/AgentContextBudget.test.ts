@@ -17,6 +17,7 @@ import { AssetSigner } from "../assets/AssetSigner.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import { DeviceService } from "../device/DeviceService.ts";
+import { BrowserUse } from "../browserUse/BrowserUse.ts";
 import { ComputerUse } from "../computer/ComputerUse.ts";
 import { ComputerUseAccess } from "../computer/ComputerUseAccess.ts";
 import { ComputerUseActivity } from "../computer/ComputerUseActivity.ts";
@@ -75,6 +76,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(AnalyticsService)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(DeviceService)({}),
+  Layer.mock(BrowserUse)({}),
   Layer.mock(ComputerUse)({}),
   Layer.mock(ComputerUseAccess)({}),
   Layer.mock(ComputerUseActivity)({}),

@@ -261,7 +261,7 @@ import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
-import * as BrowserUse from "./preview/BrowserUse.ts";
+import * as BrowserUse from "./browserUse/BrowserUse.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as MachineAgents from "./machineAgent/MachineAgents.ts";
@@ -4517,8 +4517,9 @@ export const layerWsRpc = (
         [WS_METHODS.previewClose]: (input) => previewManager.close(input),
         [WS_METHODS.previewList]: (input) => previewManager.list(input),
         [WS_METHODS.previewClearProfile]: (input) => serverBrowser.clearProfile(input.profileId),
-        [WS_METHODS.browserUseProfiles]: (_input) => browserUse.profiles,
-        [WS_METHODS.browserUseCheck]: (input) => serverBrowser.checkBrowserUse(input),
+        [WS_METHODS.browserUseStatus]: (_input) => browserUse.status,
+        [WS_METHODS.browserUseOpenDebugging]: (input) => browserUse.openDebugging(input.browser),
+        [WS_METHODS.browserUseCheck]: (_input) => browserUse.check,
         [WS_METHODS.computerUseStatus]: (_input) => computerUse.status,
         [WS_METHODS.computerUseOpenSettings]: (input) => computerUse.openSettings(input.permission),
         [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),

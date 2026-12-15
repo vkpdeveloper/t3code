@@ -1,5 +1,4 @@
 import {
-  BROWSER_USE_PROFILE_ID,
   type PreviewCloseInput,
   type PreviewEvent,
   type PreviewError,
@@ -192,8 +191,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
 
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
-      // Only the server can run Browser Use: it opens the browser installed on this machine.
-      const runtime = input.profileId === BROWSER_USE_PROFILE_ID ? "server" : input.runtime;
+      const runtime = input.runtime;
       // Persisted client surfaces must not bind to a different tab after a server restart.
       const tabId = `${newPreviewTabId()}${runtime === "server" ? `_${serverEpoch}` : ""}`;
       const updatedAt = yield* currentIsoTimestamp;
