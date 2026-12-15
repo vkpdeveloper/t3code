@@ -2729,13 +2729,15 @@ function renderFeedEntry(
           ? leadingReply(presentation.text, message.context)
           : null;
       const bodyText = replyLead?.text ?? renderedText;
-      const intentBadge = props.userMessageGrouping.continuesSteer
-        ? null
-        : resolveUserMessageIntentBadge(
-            message.inputIntent,
-            message.projectedItem?.item.status === "pending",
-            props.m,
-          );
+      // A bot's chat is a messenger: a message sent while it works is just another message.
+      const intentBadge =
+        props.userMessageGrouping.continuesSteer || props.botChat !== undefined
+          ? null
+          : resolveUserMessageIntentBadge(
+              message.inputIntent,
+              message.projectedItem?.item.status === "pending",
+              props.m,
+            );
       const referenceIds = new Set(
         collectComposerContextReferences(message.text).map((reference) => reference.contextId),
       );
@@ -2878,10 +2880,7 @@ function renderFeedEntry(
       // A bot's chat marks time where the talk pauses, so a message only says what is still to come.
       const showMeta =
         bubbleBodyVisible &&
-        (props.botChat === undefined ||
-          showPending ||
-          intentBadge !== null ||
-          (foldRowId !== null && senderRef !== null));
+        (props.botChat === undefined || showPending || (foldRowId !== null && senderRef !== null));
       const { groupedWithPrevious, groupedWithNext } = props.userMessageGrouping;
       // A bot's reactions sit on the bubble's corner, or on the media or files sent without one.
       const botTapback =
@@ -3086,7 +3085,9 @@ function renderFeedEntry(
               ) : null}
               <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
                 {showPending
-                  ? m(msg({ context: "message not yet sent" })`Pending`)
+                  ? props.botChat === undefined
+                    ? m(msg({ context: "message not yet sent" })`Pending`)
+                    : m(msg("Sending…"))
                   : props.formatMessageTime(message.createdAt)}
               </Text>
               {props.onEditPendingMessage !== null &&
