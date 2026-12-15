@@ -1,4 +1,10 @@
+import { COMPOSER_TOOL_DESCRIPTIONS } from "@t3tools/client-runtime/composerThreadItems";
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
+import {
+  collectComposerToolMentions,
+  COMPOSER_TOOL_NAMES,
+  composerToolForMention,
+} from "@t3tools/shared/composerInlineTokens";
 import {
   markdownForNativeRendering,
   markdownWithFileEmbeds,
@@ -30,6 +36,7 @@ import { Menu } from "../components/ui/Menu";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
 import * as Dialog from "../components/ui/Dialog";
+import { m } from "../i18n/messages";
 import { attachComposerContextClipboard } from "../lib/composerContextClipboard";
 import { notifyClipboardWriteStart } from "../lib/clipboardWriteObserver";
 import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerContext";
@@ -341,9 +348,10 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         : urls,
     );
   };
+  const mentionsTool = collectComposerToolMentions(markdown).length > 0;
   const textLinkRegex = useMemo(
-    () => enrichedTextLinkRegex(props.skills, props.models),
-    [props.skills, props.models],
+    () => enrichedTextLinkRegex(props.skills, props.models, mentionsTool),
+    [props.skills, props.models, mentionsTool],
   );
   // Recognized text links are added as the text is drawn, so
   // onLinksChange never reports them. Joined so a streaming tick keeps the value.
@@ -368,6 +376,11 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     const model = enrichedModelReference(url, props.models);
     if (model) {
       Dialog.alert(model.label, enrichedModelDetails(model));
+      return;
+    }
+    const tool = composerToolForMention(url);
+    if (tool) {
+      Dialog.alert(COMPOSER_TOOL_NAMES[tool], m(COMPOSER_TOOL_DESCRIPTIONS[tool]));
       return;
     }
     (fileHrefs.has(url) ? (props.onImagePress ?? props.onLinkPress) : props.onLinkPress)?.(url);

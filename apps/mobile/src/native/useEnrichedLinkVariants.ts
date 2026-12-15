@@ -8,7 +8,11 @@ import { Image } from "react-native";
 import type { LinkPillContent, MarkdownStyle } from "react-native-enriched-markdown";
 import type { ComposerContextRecord } from "@t3tools/contracts";
 import type { MessageResolver } from "../i18n/messages";
-import { contextChipAccent, contextChipPresentation } from "../lib/composerChipPresentation";
+import {
+  contextChipAccent,
+  contextChipPresentation,
+  toolChipPresentation,
+} from "../lib/composerChipPresentation";
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { contextChipIconSource } from "../lib/contextChipIconSource";
@@ -27,6 +31,7 @@ import {
   enrichedSkillReference,
   enrichedThreadLinkPresentation,
 } from "../lib/enrichedLinkPresentation";
+import { COMPOSER_TOOL_NAMES, composerToolForMention } from "@t3tools/shared/composerInlineTokens";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 
 function chipCustomization(
@@ -98,6 +103,15 @@ function presentation(
         accent: icon.accent,
         tintsIcon: icon.tintsIcon,
       },
+    };
+  }
+  const tool = composerToolForMention(url);
+  if (tool) {
+    const chip = toolChipPresentation(tool);
+    return {
+      label: COMPOSER_TOOL_NAMES[tool],
+      icon: CONTEXT_CHIP_ICON_SOURCES[chip.icon],
+      chip: { accent: chip.accent, tintsIcon: true },
     };
   }
   const link = resolveMarkdownLinkPresentation(url);

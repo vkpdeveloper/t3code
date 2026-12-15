@@ -7,7 +7,9 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import { T, useGT, plural, part } from "gt-react-native";
 import { useEffect, useState } from "react";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { COMPOSER_TOOL_DESCRIPTIONS } from "@t3tools/client-runtime/composerThreadItems";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
+import { COMPOSER_TOOL_NAMES, composerToolForMention } from "@t3tools/shared/composerInlineTokens";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   collectAssistantCitations,
@@ -273,6 +275,11 @@ export function ComposerEditor({
           const model = enrichedModelReference(selection.source, models);
           if (model) {
             Dialog.alert(model.label, enrichedModelDetails(model));
+            return;
+          }
+          const tool = composerToolForMention(selection.source);
+          if (tool) {
+            Dialog.alert(COMPOSER_TOOL_NAMES[tool], m(COMPOSER_TOOL_DESCRIPTIONS[tool]));
             return;
           }
           const document = composerDocumentAttachment(selection.source, draft.context);

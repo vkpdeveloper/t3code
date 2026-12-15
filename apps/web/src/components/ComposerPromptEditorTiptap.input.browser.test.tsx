@@ -333,6 +333,36 @@ it.each(["Check why __init__ is called twice"])(
   },
 );
 
+it("shows tool mentions as chips that keep their text and delete as one", async () => {
+  const value = "Open @Agent Browser, then @computer use and @Browser Use ";
+  await using screen = await mountEditor(value);
+  const { editor } = screen;
+  const tools: unknown[] = [];
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === "composer-tool") tools.push(node.attrs.tool);
+  });
+  expect(tools).toEqual(["agent-browser", "computer-use", "browser-use"]);
+  await vi.waitFor(() =>
+    expect(
+      [...screen.container.querySelectorAll('[data-slot="context-chip-label"]')].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(["Agent Browser", "Computer Use", "Browser Use"]),
+  );
+  expect(serializeEditorDoc(editor.state.doc).value).toBe(value);
+
+  // Right after the first chip.
+  await act(async () => {
+    editor.commands.focus("Open ".length + 2);
+  });
+  await userEvent.keyboard("{Backspace}");
+  await vi.waitFor(() =>
+    expect(serializeEditorDoc(editor.state.doc).value).toBe(
+      "Open , then @computer use and @Browser Use ",
+    ),
+  );
+});
+
 it("keeps unknown dollar names editable when restoring and pasting a draft", async () => {
   const value = "echo $HOME $PATH $anything $notaskill $20 $20k $babysit ";
   await using screen = await mountEditor(value, true, [babysit]);

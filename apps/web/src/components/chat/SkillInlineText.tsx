@@ -1,5 +1,6 @@
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import type { EnvironmentId, ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
+import { collectComposerToolMentions } from "@t3tools/shared/composerInlineTokens";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { T, useGT } from "gt-react";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
@@ -11,6 +12,7 @@ import { ContextChipPopover } from "../contextChipParts";
 import { Button } from "../ui/button";
 import { PopoverClose } from "../ui/popover";
 import { ModelMentionChip } from "./ModelMentionChip";
+import { ToolMentionChip } from "./ToolMentionChip";
 
 function SkillInlineText(props: {
   text: string;
@@ -44,6 +46,19 @@ function SkillInlineText(props: {
           environmentId={props.environmentId}
           instanceId={mention.instanceId}
           model={mention.model}
+          source={mention.source}
+        />
+      ),
+    });
+  }
+  for (const mention of collectComposerToolMentions(props.text)) {
+    chips.push({
+      start: mention.start,
+      end: mention.end,
+      node: (
+        <ToolMentionChip
+          key={`${mention.start}:tool`}
+          tool={mention.value}
           source={mention.source}
         />
       ),

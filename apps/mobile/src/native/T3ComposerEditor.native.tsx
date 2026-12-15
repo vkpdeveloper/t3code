@@ -1,6 +1,9 @@
 import { PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES } from "@t3tools/client-runtime/text-paste";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
-import { collectComposerInlineTokens } from "@t3tools/shared/composerInlineTokens";
+import {
+  collectComposerInlineTokens,
+  COMPOSER_TOOL_NAMES,
+} from "@t3tools/shared/composerInlineTokens";
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { composerContextEditorTokens, composerSkillLabels } from "../lib/composerContext";
@@ -28,6 +31,7 @@ import {
   contextChipLabel,
   contextChipPresentation,
   contextRecordFileName,
+  toolChipPresentation,
 } from "../lib/composerChipPresentation";
 import { useFormattingLocale } from "../i18n/formattingLocale";
 import { contextChipIconUri, modelChipIcon, modelChipIconUri } from "../lib/contextChipIconSource";
@@ -200,18 +204,22 @@ export function ComposerEditor({
           token.type === "context"
             ? props.context?.records.find((record) => record.contextId === token.contextId)
             : undefined;
-        const presentation = contextChipPresentation(
-          token.type === "context" ? token.kind : token.type,
-          record,
-        );
+        const presentation =
+          token.type === "tool"
+            ? toolChipPresentation(token.value)
+            : contextChipPresentation(token.type === "context" ? token.kind : token.type, record);
         const icon = contextChipIcon(
           presentation,
           token.type === "mention" ? token.value : contextRecordFileName(record),
         );
         return {
-          // Android taps only known token types; a model chip opens like a skill chip.
+          // Android taps only known token types; model and tool chips open like a skill chip.
           type:
-            token.type === "model" ? "skill" : token.type === "citation" ? "context" : token.type,
+            token.type === "model" || token.type === "tool"
+              ? "skill"
+              : token.type === "citation"
+                ? "context"
+                : token.type,
           source: token.source,
           start: token.start,
           end: token.end,
@@ -229,7 +237,9 @@ export function ComposerEditor({
                   ? contextChipLabel(token.label, record !== undefined, messages)
                   : token.type === "citation"
                     ? token.value
-                    : fileDisplayName(token.value),
+                    : token.type === "tool"
+                      ? COMPOSER_TOOL_NAMES[token.value]
+                      : fileDisplayName(token.value),
           detail: token.type === "context" ? composerChipSizeSuffix(record, messages, locale) : "",
           iconUri: model ? modelChipIconUri(model) : contextChipIconUri(icon),
           tintsIcon: model ? modelChipIcon(model).tintsIcon : icon.kind === "chip",

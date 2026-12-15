@@ -8,6 +8,31 @@ export type FindMathRanges = (
   text: string,
 ) => ReadonlyArray<{ readonly start: number; readonly end: number }>;
 
+/**
+ * T3 features a prompt asks for by name. Agents are told to look for this text, so it stays in
+ * English in every language and is matched in any case.
+ */
+export const COMPOSER_TOOL_NAMES = {
+  "browser-use": "Browser Use",
+  "agent-browser": "Agent Browser",
+  "computer-use": "Computer Use",
+} as const;
+
+export type ComposerTool = keyof typeof COMPOSER_TOOL_NAMES;
+
+const COMPOSER_TOOLS = Object.keys(COMPOSER_TOOL_NAMES) as ReadonlyArray<ComposerTool>;
+
+const caseless = (name: string) =>
+  name.replace(/[a-z]/gi, (letter) => `[${letter.toUpperCase()}${letter.toLowerCase()}]`);
+
+/**
+ * `@Browser Use`, `@Agent Browser` or `@Computer Use` at the start of a word and not running on
+ * into a longer word or file name, as a flagless source that JavaScript, ICU and java.util.regex
+ * read alike, so native message views can recognize it. LRM and RLM can open a paragraph whose
+ * first word runs against the text direction.
+ */
+export const COMPOSER_TOOL_MENTION_SOURCE = String.raw`(?<![^\s\u200E\u200F])@(?:${COMPOSER_TOOLS.map((tool) => caseless(COMPOSER_TOOL_NAMES[tool])).join("|")})(?![\w/-]|\.\w)`;
+
 export type ComposerInlineToken =
   | {
       readonly type: "mention";
@@ -19,6 +44,13 @@ export type ComposerInlineToken =
   | {
       readonly type: "skill";
       readonly value: string;
+      readonly source: string;
+      readonly start: number;
+      readonly end: number;
+    }
+  | {
+      readonly type: "tool";
+      readonly value: ComposerTool;
       readonly source: string;
       readonly start: number;
       readonly end: number;
@@ -127,8 +159,37 @@ function* fileLinkMatches(text: string) {
   }
 }
 
-// `@Browser Use` and `@Computer Use` ask for T3's tools; they stay text, not file mentions.
-const TOOL_MENTION_REGEX = /^@(?:Browser|Computer) Use(?![\w./-])/i;
+const TOOL_MENTION_REGEX = new RegExp(COMPOSER_TOOL_MENTION_SOURCE, "gu");
+const TOOL_MENTION_AT_REGEX = new RegExp(COMPOSER_TOOL_MENTION_SOURCE, "uy");
+// Like a file mention, a typed tool waits for whitespace, so `@Computer Use` cannot chip on the
+// way to `@Computer User`.
+const TOOL_MENTION_CONFIRMED_REGEX = new RegExp(`[${MENTION_TRAILING_CHARS}]*\\s`, "uy");
+
+/** The tool a mention such as `@browser use` names. */
+export function composerToolForMention(source: string): ComposerTool | undefined {
+  const name = source.slice(1).toLowerCase();
+  return COMPOSER_TOOLS.find((tool) => COMPOSER_TOOL_NAMES[tool].toLowerCase() === name);
+}
+
+/** Every tool mention in `text`, including one that ends it, as a sent message shows them. */
+export function collectComposerToolMentions(
+  text: string,
+): Array<Extract<ComposerInlineToken, { type: "tool" }>> {
+  if (!text.includes("@")) return [];
+  return Array.from(text.matchAll(TOOL_MENTION_REGEX), (match) => ({
+    type: "tool" as const,
+    // The pattern matches only the tools' names.
+    value: composerToolForMention(match[0])!,
+    source: match[0],
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
+function startsWithToolMention(text: string, index: number): boolean {
+  TOOL_MENTION_AT_REGEX.lastIndex = index;
+  return TOOL_MENTION_AT_REGEX.test(text);
+}
 
 function collectMentionTokens(text: string): ComposerInlineToken[] {
   const matches: ComposerInlineToken[] = [];
@@ -182,7 +243,8 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
       continue;
     }
     const start = (match.index ?? 0) + prefix.length;
-    if (quotedPath === undefined && TOOL_MENTION_REGEX.test(text.slice(start))) continue;
+    // A tool mention asks for one of T3's features, not a file.
+    if (quotedPath === undefined && startsWithToolMention(text, start)) continue;
     const trimmed = quotedPath === undefined ? rawPath.length - path.length : 0;
     const end = start + fullMatch.length - prefix.length - trimmed;
     matches.push({
@@ -242,6 +304,11 @@ export function collectComposerInlineTokens(
   options: CollectComposerInlineTokensOptions = {},
 ): ReadonlyArray<ComposerInlineToken> {
   const matches = collectMentionTokens(text);
+
+  for (const mention of collectComposerToolMentions(text)) {
+    TOOL_MENTION_CONFIRMED_REGEX.lastIndex = mention.end;
+    if (TOOL_MENTION_CONFIRMED_REGEX.test(text)) matches.push(mention);
+  }
 
   for (const match of text.matchAll(SKILL_TOKEN_REGEX)) {
     const fullMatch = match[0];

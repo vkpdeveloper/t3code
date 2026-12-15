@@ -18,6 +18,7 @@ import {
   parseComposerContextHref,
 } from "@t3tools/shared/composerContextReferences";
 import { hasThreadLinks, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
+import { COMPOSER_TOOL_MENTION_SOURCE } from "@t3tools/shared/composerInlineTokens";
 import { INLINE_CODE_FILE_LINK_REGEX } from "@t3tools/shared/markdownLinks";
 
 export function enrichedContextLinkPresentation(
@@ -188,12 +189,18 @@ export function enrichedModelDetails(model: SelectableMarkdownModel) {
   return `${model.providerLabel}\n${model.source}`;
 }
 
+/** `tools` adds `@Browser Use` and the other T3 features, for text that names one. */
 export function enrichedTextLinkRegex(
   skills?: ReadonlyArray<SelectableMarkdownSkill>,
   models?: ReadonlyArray<SelectableMarkdownModel>,
+  tools = false,
 ) {
-  const patterns = [enrichedSkillLinkRegex(skills), enrichedModelLinkRegex(models)]
-    .filter((pattern) => pattern !== null)
-    .map((pattern) => `(?:${pattern.source})`);
+  const patterns = [
+    enrichedSkillLinkRegex(skills)?.source,
+    enrichedModelLinkRegex(models)?.source,
+    tools ? COMPOSER_TOOL_MENTION_SOURCE : undefined,
+  ]
+    .filter((pattern) => pattern !== undefined)
+    .map((pattern) => `(?:${pattern})`);
   return patterns.length ? new RegExp(patterns.join("|"), "u") : null;
 }

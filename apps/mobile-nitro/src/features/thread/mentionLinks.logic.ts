@@ -2,6 +2,12 @@ import {
   collectComposerModelMentions,
   formatComposerModelMention,
 } from "@t3tools/client-runtime/composer-model-mentions";
+import {
+  collectComposerToolMentions,
+  COMPOSER_TOOL_MENTION_SOURCE,
+  COMPOSER_TOOL_NAMES,
+  type ComposerTool,
+} from "@t3tools/shared/composerInlineTokens";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 
 import { type MarkdownLinkEntry, markdownLinkPill } from "../markdown/markdownDocument.ts";
@@ -11,6 +17,12 @@ export interface MentionSkill {
   readonly name: string;
   readonly displayName?: string | undefined;
   readonly path?: string | undefined;
+}
+
+/** A T3 feature a message names, as the message spells it (`@browser use`). */
+export interface MentionTool {
+  readonly tool: ComposerTool;
+  readonly source: string;
 }
 
 /** A model a message names as `model:<instance>/<slug>`. */
@@ -30,6 +42,13 @@ export const SKILL_CHIP_ACCENT = "#b261be";
 // `context-chip-icons` there; until then the renderer draws these chips without a glyph.
 const SKILL_CHIP_ICON = "context-chip-icons/skill.png";
 const MODEL_CHIP_ICON = "context-chip-icons/bot.png";
+// Tools wear thread colors, as on web.
+const TOOL_CHIP_ACCENT = "#009c96";
+const TOOL_CHIP_ICONS = {
+  "browser-use": "context-chip-icons/app-window.png",
+  "agent-browser": "context-chip-icons/globe.png",
+  "computer-use": "context-chip-icons/monitor.png",
+} as const satisfies Record<ComposerTool, string>;
 const PROVIDER_CHIPS: Readonly<Record<string, { readonly accent?: string }>> = {
   claudeAgent: { accent: "#D97757" },
   codex: {},
@@ -41,12 +60,26 @@ const PROVIDER_CHIPS: Readonly<Record<string, { readonly accent?: string }>> = {
   pi: {},
 };
 
-/** Whether `text` can hold a `$skill` or a model mention: the cheap test before any state is read. */
+/** Whether `text` can hold a `$skill`, a model or a tool mention: the cheap test before any state is read. */
 export function mentionCandidates(text: string): {
   readonly skills: boolean;
   readonly models: boolean;
+  readonly tools: boolean;
 } {
-  return { skills: SKILL_SIGN.test(text), models: text.includes("model:") };
+  return {
+    skills: SKILL_SIGN.test(text),
+    models: text.includes("model:"),
+    tools: collectComposerToolMentions(text).length > 0,
+  };
+}
+
+/** Each spelling of a tool mention in `text` once, so every spelling gets its pill. */
+export function mentionedTools(text: string): ReadonlyArray<MentionTool> {
+  const bySource = new Map<string, MentionTool>();
+  for (const mention of collectComposerToolMentions(text)) {
+    bySource.set(mention.source, { tool: mention.value, source: mention.source });
+  }
+  return [...bySource.values()];
 }
 
 /** The sorted sources of the model mentions in `text`. */
@@ -115,6 +148,7 @@ function alternatives(values: ReadonlyArray<string>): string {
 export function mentionLinkPattern(
   skills: ReadonlyArray<MentionSkill>,
   models: ReadonlyArray<MentionModel>,
+  tools: ReadonlyArray<MentionTool> = [],
 ): string | null {
   const patterns: string[] = [];
   if (skills.length > 0) {
@@ -128,11 +162,13 @@ export function mentionLinkPattern(
       `(?<![^\\s,(\\["'\\u200E\\u200F])(?:${alternatives(models.map((model) => model.source))})(?=$|[\\s,"']|[.;:!?\\)\\]]+(?=$|[\\s,"']))`,
     );
   }
+  if (tools.length > 0) patterns.push(COMPOSER_TOOL_MENTION_SOURCE);
   return patterns.length === 0 ? null : patterns.map((pattern) => `(?:${pattern})`).join("|");
 }
 
 export type MentionLinkTarget =
   | { readonly kind: "model"; readonly title: string; readonly details: string }
+  | { readonly kind: "tool"; readonly tool: ComposerTool; readonly title: string }
   | {
       readonly kind: "skill";
       readonly name: string;
@@ -146,7 +182,12 @@ export function mentionLinkTarget(
   url: string,
   skills: ReadonlyArray<MentionSkill>,
   models: ReadonlyArray<MentionModel>,
+  tools: ReadonlyArray<MentionTool> = [],
 ): MentionLinkTarget | null {
+  const tool = tools.find((candidate) => candidate.source === url);
+  if (tool !== undefined) {
+    return { kind: "tool", tool: tool.tool, title: COMPOSER_TOOL_NAMES[tool.tool] };
+  }
   const model = models.find((candidate) => candidate.source === url);
   if (model !== undefined) {
     return {
@@ -181,8 +222,9 @@ export function mentionLinksJson(
     readonly color: (accent: string | undefined) => string;
     readonly fontFamily: string;
   },
+  tools: ReadonlyArray<MentionTool> = [],
 ): string {
-  const pattern = mentionLinkPattern(skills, models);
+  const pattern = mentionLinkPattern(skills, models, tools);
   if (pattern === null) return "";
   const font = look.fontFamily === "" ? {} : { fontFamily: look.fontFamily };
   const entries: Array<MarkdownLinkEntry | { readonly textLinkPattern: string }> = [
@@ -213,6 +255,17 @@ export function mentionLinksJson(
       // A logo with its own accent keeps its colors.
       ...(chip?.accent === undefined ? { iconTint: color } : {}),
       pill: markdownLinkPill(model.label),
+    });
+  }
+  for (const { tool, source } of tools) {
+    const color = look.color(TOOL_CHIP_ACCENT);
+    entries.push({
+      url: source,
+      color,
+      ...font,
+      icon: TOOL_CHIP_ICONS[tool],
+      iconTint: color,
+      pill: markdownLinkPill(COMPOSER_TOOL_NAMES[tool]),
     });
   }
   return JSON.stringify(entries);

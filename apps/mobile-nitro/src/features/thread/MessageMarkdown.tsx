@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { COMPOSER_TOOL_DESCRIPTIONS } from "@t3tools/client-runtime/composerThreadItems";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { resolveLinkedThreadOpen } from "@t3tools/client-runtime/linked-thread";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
@@ -687,7 +688,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
   const m = useMessages();
   const workspaceRoot = useThreadWorkspaceRoot(threadRef);
   const openLink = useThreadLinkPress(threadRef, directory);
-  // apps/mobile: a model mention says what it is, a skill mention opens its instructions.
+  // apps/mobile: model and tool mentions say what they are, a skill mention opens its instructions.
   const onLinkPress = useCallback(
     (url: string) => {
       const mention = mentionTarget?.(url) ?? null;
@@ -695,12 +696,14 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
         openLink(url);
       } else if (mention.kind === "model") {
         void showAlert(mention.title, mention.details);
+      } else if (mention.kind === "tool") {
+        void showAlert(mention.title, m(COMPOSER_TOOL_DESCRIPTIONS[mention.tool]));
       } else if (mention.instructionsPath !== undefined) {
         const paths = threadFilePaths(mention.instructionsPath, threadWorkspaceRoot(threadRef));
         if (paths !== null) navigation.push("ThreadFile", { ...threadRef, path: paths.open });
       }
     },
-    [mentionTarget, openLink, navigation, threadRef],
+    [mentionTarget, openLink, navigation, threadRef, m],
   );
   const text = useMemo(() => renderCodexInlineDirectivesAsMarkdown(props.text), [props.text]);
   // A streaming message keeps the default menus until it settles, so a tick does not rescan it.

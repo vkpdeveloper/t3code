@@ -797,6 +797,37 @@ describe("ChatMarkdown model mentions", () => {
   });
 });
 
+describe("ChatMarkdown tool mentions", () => {
+  it("shows each feature a message names as a chip that copies back as its mention", async () => {
+    setup();
+    await using screen = await renderText(
+      "Check mail in @Browser Use, test in @agent browser, then @Computer Use.",
+      { extensions: USER_MESSAGE },
+    );
+
+    const chips = [...screen.container.querySelectorAll("[data-markdown-copy]")];
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      "Browser Use",
+      "Agent Browser",
+      "Computer Use",
+    ]);
+    expect(chips.map((chip) => chip.getAttribute("data-markdown-copy"))).toEqual([
+      "@Browser Use",
+      "@agent browser",
+      "@Computer Use",
+    ]);
+    expect(chips.every((chip) => chip.querySelector("svg") !== null)).toBe(true);
+
+    const range = document.createRange();
+    range.selectNodeContents(screen.container.querySelector("p")!);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    expect(chatMarkdownClipboardPayload(window.getSelection()!)?.text).toBe(
+      "Check mail in @Browser Use, test in @agent browser, then @Computer Use.",
+    );
+  });
+});
+
 describe("ChatMarkdown inline code selection", () => {
   it("selects the whole line on triple-click beside a favicon link or a file chip", async () => {
     setup();

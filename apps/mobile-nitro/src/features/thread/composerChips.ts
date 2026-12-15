@@ -8,6 +8,7 @@ import {
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
+  COMPOSER_TOOL_NAMES,
   composerMathRanges,
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
@@ -62,6 +63,10 @@ const PRESENTATIONS = {
   },
   skill: { accent: "#b261be", symbol: "cube", icon: "skill" },
   thread: { accent: "#009c96", symbol: "bubble.left.and.bubble.right", icon: "messages-square" },
+  // `@Browser Use`, `@Agent Browser` and `@Computer Use` wear thread colors, as on web.
+  "browser-use": { accent: "#009c96", symbol: "safari", icon: "app-window" },
+  "agent-browser": { accent: "#009c96", symbol: "globe", icon: "globe" },
+  "computer-use": { accent: "#009c96", symbol: "desktopcomputer", icon: "monitor" },
   environment: { accent: "#3f9a4f", symbol: "server.rack", icon: "server" },
   response: { accent: "#7f8793", symbol: "", icon: null },
 } as const satisfies Record<string, Look>;
@@ -155,7 +160,7 @@ export interface ComposerChipInputs {
 }
 
 /**
- * apps/mobile's composerContextEditorTokens as native chips: file mentions and `$skill`s, context
+ * apps/mobile's composerContextEditorTokens as native chips: file mentions, `$skill`s, tools, context
  * references to the draft's records, `model:` mentions and assistant quotes. Formulas stay text.
  */
 export function composerChips(input: ComposerChipInputs): {
@@ -221,11 +226,20 @@ export function composerChips(input: ComposerChipInputs): {
   const resolve = input.resolve ?? mNow;
   const locale = input.locale ?? currentFormattingLocale();
   const chips: ComposerChip[] = [
-    ...inline.map((token) =>
-      token.type === "skill"
-        ? chip(token, input.skillLabels.get(token.value) ?? token.value, PRESENTATIONS.skill)
-        : chip(token, fileDisplayName(token.value), PRESENTATIONS.mention, "", token.value),
-    ),
+    ...inline.map((token) => {
+      switch (token.type) {
+        case "skill":
+          return chip(
+            token,
+            input.skillLabels.get(token.value) ?? token.value,
+            PRESENTATIONS.skill,
+          );
+        case "tool":
+          return chip(token, COMPOSER_TOOL_NAMES[token.value], PRESENTATIONS[token.value]);
+        case "mention":
+          return chip(token, fileDisplayName(token.value), PRESENTATIONS.mention, "", token.value);
+      }
+    }),
     ...references.map((reference) => {
       const record = input.records.find((entry) => entry.contextId === reference.contextId);
       const known = knownRecord(record);

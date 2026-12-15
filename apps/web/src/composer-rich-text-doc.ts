@@ -829,6 +829,9 @@ function atomJsonForSegment(
       attrs: { path: segment.path, source: segment.source },
     };
   }
+  if (segment.type === "tool") {
+    return { type: "composer-tool", attrs: { tool: segment.tool, source: segment.source } };
+  }
   if (segment.type === "skill") {
     const meta = chips.skill(segment.name);
     if (!meta) return null;
@@ -1236,6 +1239,7 @@ function readAtomSource(node: ProseMirrorNode): string {
   const attrs = node.attrs as Record<string, unknown>;
   switch (node.type.name) {
     case "composer-mention":
+    case "composer-tool":
     case "composer-model":
     case "composer-citation":
     case "composer-context-reference":
