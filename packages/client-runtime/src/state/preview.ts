@@ -97,6 +97,28 @@ export function createPreviewEnvironmentAtoms<R, E>(
       // A settings read; the host lists its installed browsers again on each open.
       idleTtlMs: 0,
     }),
+    // Keyed by the profile setup shows, so a newly saved choice checks again by itself.
+    browserUseCheck: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:browser-use-check",
+      tag: WS_METHODS.browserUseCheck,
+      idleTtlMs: 0,
+    }),
+    computerUseStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:computer-use-status",
+      tag: WS_METHODS.computerUseStatus,
+      idleTtlMs: 0,
+    }),
+    // Setup polls while open, so a grant in System Settings shows without a click.
+    computerUseSetupStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:computer-use-setup-status",
+      tag: WS_METHODS.computerUseStatus,
+      idleTtlMs: 0,
+      refreshIntervalMs: 2_000,
+    }),
+    computerUseOpenSettings: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:computer-use-open-settings",
+      tag: WS_METHODS.computerUseOpenSettings,
+    }),
     clearProfile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:clear-profile",
       tag: WS_METHODS.previewClearProfile,

@@ -32,6 +32,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Stopping a server signals its processes, as closing a terminal does.
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,
+  // Opens System Settings on the Mac that runs T3 Code.
+  [WS_METHODS.computerUseOpenSettings]: AuthSettingsWriteScope,
   [WS_METHODS.machinesAdd]: AuthSettingsWriteScope,
   [WS_METHODS.machinesRemove]: AuthSettingsWriteScope,
   // Ends processes and removes worktrees, as Stop on a terminal does.

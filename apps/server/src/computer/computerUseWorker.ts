@@ -1,3 +1,4 @@
+import * as NodeModule from "node:module";
 import * as NodeReadline from "node:readline";
 
 import type * as Xa11y from "@crowecawcaw/xa11y";
@@ -10,6 +11,7 @@ import type {
   ComputerUseErrorReason,
   ComputerUseSnapshotInput,
   ComputerUseSnapshotResult,
+  ComputerUseStatus,
 } from "@t3tools/contracts";
 
 export type ComputerUseWorkerRequest = { readonly id: number } & (
@@ -19,6 +21,7 @@ export type ComputerUseWorkerRequest = { readonly id: number } & (
       readonly params: ComputerUseSnapshotInput & { readonly maxImageSide: number };
     }
   | { readonly method: "act"; readonly params: ComputerUseActInput }
+  | { readonly method: "permissions"; readonly params: Record<string, never> }
 );
 
 export type ComputerUseWorkerReply =
@@ -100,12 +103,46 @@ const describe = (element: Element) => {
 
 const permissionHint = (platform: NodeJS.Platform) =>
   platform === "darwin"
-    ? "Allow T3 Code in System Settings > Privacy & Security > Accessibility and > Screen & System Audio Recording, then quit and reopen T3 Code."
-    : platform === "linux"
-      ? "Computer Use needs a desktop session with accessibility (AT-SPI) on. Input needs X11; Wayland allows accessibility actions only."
-      : "Run T3 Code in the signed-in Windows session.";
+    ? "Ask the user to finish setup in Settings > Browser > Computer Use, which lists the Mac permissions it still needs."
+    : "Computer Use runs only when T3 Code runs on a Mac.";
 
-export function makeComputerUse(library: Library, platform: NodeJS.Platform) {
+type MacPermissions = () => Pick<ComputerUseStatus, "accessibility" | "screenRecording">;
+
+const NO_MAC_PERMISSIONS: MacPermissions = () => ({ accessibility: null, screenRecording: null });
+
+/** Reads this process's TCC grants, which macOS attributes to the app that started T3 Code. */
+function macPermissionReader(load: (name: string) => unknown): MacPermissions {
+  try {
+    const koffi = load("koffi") as typeof import("koffi");
+    const frameworks = "/System/Library/Frameworks";
+    const trusted = koffi
+      .load(`${frameworks}/ApplicationServices.framework/ApplicationServices`)
+      .func("bool AXIsProcessTrusted()");
+    const screen = koffi
+      .load(`${frameworks}/CoreGraphics.framework/CoreGraphics`)
+      .func("bool CGPreflightScreenCaptureAccess()");
+    return () => ({
+      accessibility: Boolean(trusted()),
+      screenRecording: Boolean(screen()),
+    });
+  } catch {
+    return NO_MAC_PERMISSIONS;
+  }
+}
+
+export function makeComputerUse(
+  library: Library,
+  platform: NodeJS.Platform,
+  macPermissions: MacPermissions = NO_MAC_PERMISSIONS,
+) {
+  // Without Accessibility, macOS shows apps' menu bars only, so every result would be wrong.
+  const requireAccessibility = () => {
+    if (macPermissions().accessibility === false)
+      throw refuse(
+        "permission",
+        `Computer Use needs Accessibility on this Mac. ${permissionHint(platform)}`,
+      );
+  };
   const states = new Map<string, AppState>();
   let input: Xa11y.InputSim | undefined;
 
@@ -295,7 +332,9 @@ export function makeComputerUse(library: Library, platform: NodeJS.Platform) {
     const { tree, refs, truncated } = await renderTree(window);
     let shot: Screenshot | undefined;
     let note: string | undefined;
-    if (params.includeImage !== false) {
+    if (params.includeImage !== false && macPermissions().screenRecording === false) {
+      note = `No screenshot: Computer Use needs Screen & System Audio Recording on this Mac. ${permissionHint(platform)}`;
+    } else if (params.includeImage !== false) {
       shot = await capture(window, params.maxImageSide).catch((cause: unknown) => {
         const refusal = refusalFor(cause);
         note = `No screenshot: ${refusal.message}${refusal.reason === "permission" ? "" : ` ${permissionHint(platform)}`}`;
@@ -516,6 +555,10 @@ export function makeComputerUse(library: Library, platform: NodeJS.Platform) {
 
   const handle = async (request: ComputerUseWorkerRequest): Promise<ComputerUseWorkerReply> => {
     try {
+      if (request.method === "permissions") {
+        return { id: request.id, ok: true, result: macPermissions() };
+      }
+      requireAccessibility();
       const result =
         request.method === "apps"
           ? await apps(request.params)
@@ -537,14 +580,23 @@ export function makeComputerUse(library: Library, platform: NodeJS.Platform) {
  * calls can crash or hang, so they run here; the server kills this process on a missed deadline.
  */
 export async function runComputerUseWorker(): Promise<void> {
+  const load = NodeModule.createRequire(import.meta.url);
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- this worker runs in its own process, outside any Effect runtime.
+  const platform = process.platform;
+  const macPermissions = platform === "darwin" ? macPermissionReader(load) : NO_MAC_PERMISSIONS;
   let handle: ReturnType<typeof makeComputerUse>["handle"];
   try {
-    const library = await import("@crowecawcaw/xa11y");
-    // oxlint-disable-next-line t3code/no-global-process-runtime -- this worker runs in its own process, outside any Effect runtime.
-    handle = makeComputerUse(library, process.platform).handle;
+    handle = makeComputerUse(
+      load("@crowecawcaw/xa11y") as Library,
+      platform,
+      macPermissions,
+    ).handle;
   } catch (cause) {
     const detail = `Computer Use could not load its accessibility library on this machine: ${cause instanceof Error ? cause.message : String(cause)}`;
-    handle = async (request) => ({ id: request.id, ok: false, reason: "unavailable", detail });
+    handle = async (request) =>
+      request.method === "permissions"
+        ? { id: request.id, ok: true, result: macPermissions() }
+        : { id: request.id, ok: false, reason: "unavailable", detail };
   }
   let queue = Promise.resolve();
   NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {

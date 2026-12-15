@@ -1,16 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthSettingsWriteScope,
   BranchNamingMode,
-  type BrowserUseProfileOption,
-  type BrowserUseProfileSelection,
   DEFAULT_SERVER_SETTINGS,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  sameBrowserUseProfile,
   type EnvironmentId,
   type ProjectScopedServerSettingKey,
   type ResponseStreamingMode,
@@ -20,7 +16,6 @@ import {
   type ThreadEnvMode,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
@@ -29,7 +24,6 @@ import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import type { ServerSettingsPage, SettingsRoutes } from "../../routes.ts";
-import { previewEnvironment } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -56,6 +50,7 @@ import {
   uniformMobileSetting,
 } from "./scopedServerSettings.ts";
 import { SourceControlSections } from "./SourceControlScreens.tsx";
+import { BrowserUseSetupSection, ComputerUseSetupSection } from "./AgentUseSetupSections.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
   threads: msg({ context: "settings page title" })`Threads`,
@@ -659,6 +654,10 @@ export function ServerSettingsScreen() {
     );
   };
 
+  const anyMac = displayTargets.some(
+    (target) => target.environment.serverConfig.environment.platform.os === "darwin",
+  );
+  const setup = !projectSelected && displayTargets.length === 1 ? reference.environment : null;
   const firstTarget = selectedTargets[0] ?? null;
   const afterDays = autoSettleRef?.settings.sidebarAutoSettleAfterDays ?? null;
 
@@ -721,23 +720,34 @@ export function ServerSettingsScreen() {
                 m(msg("Allow agents to use the in-app preview browser.")),
               )}
               {toggle(
-                "enableAgentComputerUse",
-                m(msg("Computer Use")),
-                m(
-                  msg(
-                    "Let agents see and use apps on this computer when you ask for Computer Use.",
-                  ),
-                ),
+                "enableBrowserUse",
+                m(msg("Browser Use")),
+                m(msg("When you ask, agents work in a copy of your signed-in browser.")),
               )}
+              {anyMac
+                ? toggle(
+                    "enableAgentComputerUse",
+                    m(msg("Computer Use")),
+                    m(msg("When you ask, agents see and use the apps on your Mac.")),
+                  )
+                : null}
             </GroupedSection>
-            {!projectSelected && displayTargets.length === 1 ? (
-              <BrowserUseProfileSection
-                environmentId={reference.environment.environmentId}
-                saved={reference.settings.browserUseProfile}
+            {setup?.serverConfig.settings.enableBrowserUse ? (
+              <BrowserUseSetupSection
+                environmentId={setup.environmentId}
+                machine={setup.label}
+                saved={setup.serverConfig.settings.browserUseProfile}
                 disabled={disabledFor("browserUseProfile")}
-                footer={managed("browserUseProfile")}
+                managed={managed("browserUseProfile")}
+                browserAccess={setup.serverConfig.settings.enableAgentBrowserAccess}
+                browserAccessDisabled={disabledFor("enableAgentBrowserAccess")}
                 onChange={(profile) => write({ browserUseProfile: profile })}
+                onEnableBrowserAccess={() => write({ enableAgentBrowserAccess: true })}
               />
+            ) : null}
+            {setup?.serverConfig.settings.enableAgentComputerUse &&
+            setup.serverConfig.environment.platform.os === "darwin" ? (
+              <ComputerUseSetupSection environmentId={setup.environmentId} machine={setup.label} />
             ) : null}
             {!projectSelected && autoSettleRef !== null ? (
               <GroupedSection title={m(msg("Usage limits"))}>
@@ -909,55 +919,6 @@ export function ServerSettingsScreen() {
 }
 
 const footerOf = (footer: string | undefined) => (footer === undefined ? {} : { footer });
-
-const browserUseProfileLabel = (profile: BrowserUseProfileOption) =>
-  `${profile.name} (${profile.browserName})`;
-
-/** Profiles are on the machine that runs agents, so this lists one environment's. */
-function BrowserUseProfileSection(props: {
-  readonly environmentId: EnvironmentId;
-  readonly saved: BrowserUseProfileSelection | null;
-  readonly disabled: boolean;
-  readonly footer: string | undefined;
-  readonly onChange: (profile: BrowserUseProfileSelection | null) => void;
-}) {
-  const m = useMessages();
-  const listed = AsyncResult.getOrElse(
-    useAtomValue(
-      previewEnvironment.browserUseProfiles({ environmentId: props.environmentId, input: {} }),
-    ),
-    () => null,
-  );
-  if (listed === null || listed.profiles.length === 0) return null;
-  const savedOption = listed.profiles.find((profile) =>
-    sameBrowserUseProfile(profile, props.saved),
-  );
-  const lastUsed =
-    savedOption === undefined
-      ? listed.profiles.find((profile) => sameBrowserUseProfile(profile, listed.active))
-      : undefined;
-  return (
-    <GroupedSection title={m(msg("Browser Use profile"))} {...footerOf(props.footer)}>
-      <ChoiceRow
-        title={m(msg({ context: "browser profile choice" })`Last used`)}
-        {...(lastUsed === undefined ? {} : { description: browserUseProfileLabel(lastUsed) })}
-        selected={savedOption === undefined}
-        disabled={props.disabled}
-        onPress={() => props.onChange(null)}
-      />
-      {listed.profiles.map((profile) => (
-        <ChoiceRow
-          key={`${profile.browser}:${profile.profile}`}
-          title={profile.email ?? profile.name}
-          description={profile.email ? browserUseProfileLabel(profile) : profile.browserName}
-          selected={profile === savedOption}
-          disabled={props.disabled}
-          onPress={() => props.onChange({ browser: profile.browser, profile: profile.profile })}
-        />
-      ))}
-    </GroupedSection>
-  );
-}
 
 function MaintenanceSections(props: {
   readonly projectSelected: boolean;

@@ -64,9 +64,9 @@ const installChrome = Effect.fn(function* (home: string) {
   return { data, executable };
 });
 
-const layer = (home: string) =>
+const layer = (home: string, enableBrowserUse = true) =>
   BrowserUse.layer.pipe(
-    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(ServerSettings.layerTest({ enableBrowserUse })),
     // A fixed base dir: a scoped one would delete the copy when each `prepare` returns.
     Layer.provide(ServerConfig.layerTest(home, `${home}/t3`)),
     Layer.provide(NodeServices.layer),
@@ -168,6 +168,24 @@ describe("BrowserUse", () => {
         yield* fileSystem.readFileString(path.join(copy, "Local Storage/leveldb/000003.log")),
       ).toBe("agent-sign-in");
       expect(yield* fileSystem.exists(path.join(copy, "Network/Cookies-journal"))).toBe(false);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("starts nothing while Browser Use is off", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-browser-use-home-" });
+      yield* installChrome(home);
+      const error = yield* onMac(
+        home,
+        BrowserUse.BrowserUse.pipe(
+          Effect.flatMap((browserUse) => browserUse.prepare),
+          Effect.provide(layer(home, false)),
+          Effect.flip,
+        ),
+      );
+      expect(error.message).toContain("Browser Use is off");
+      expect(yield* fileSystem.exists(`${home}/t3/userdata/browser-use`)).toBe(false);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

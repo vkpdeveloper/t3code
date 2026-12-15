@@ -548,10 +548,24 @@ export const openSystemSettings = DesktopIpc.makeIpcMethod({
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     if (environment.platform !== "darwin") return false;
     const owner = Electron.BrowserWindow.getFocusedWindow();
+    // Asking macOS first lists T3 Code in the pane, so the user flips a switch instead of
+    // dragging the app in; an earlier grant needs no pane at all.
+    if (pane === "accessibility" && Electron.systemPreferences.isTrustedAccessibilityClient(true))
+      return true;
+    if (pane === "screen-recording") {
+      if (Electron.systemPreferences.getMediaAccessStatus("screen") === "not-determined") {
+        yield* Effect.promise(() =>
+          Electron.desktopCapturer
+            .getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } })
+            .catch(() => []),
+        );
+      }
+      if (Electron.systemPreferences.getMediaAccessStatus("screen") === "granted") return true;
+    }
     const opened = yield* shell.openSystemSettings(pane);
     if (opened && environment.isPackaged) {
       const permissions = yield* MacPermissions.MacPermissions;
-      const isGranted = yield* safariPermissionCheck;
+      const isGranted = pane === "full-disk-access" ? yield* safariPermissionCheck : undefined;
       yield* permissions.showHelper(pane, owner, isGranted);
     }
     return opened;

@@ -262,6 +262,7 @@ import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtoco
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as BrowserUse from "./preview/BrowserUse.ts";
+import * as ComputerUse from "./computer/ComputerUse.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as MachineAgents from "./machineAgent/MachineAgents.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
@@ -2116,6 +2117,7 @@ export const layerWsRpc = (
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
+      const computerUse = yield* ComputerUse.ComputerUse;
       const machineAgents = yield* MachineAgents.MachineAgents;
       const deviceHostContext =
         yield* Effect.context<Effect.Services<ReturnType<typeof remoteSshDeviceHosts>>>();
@@ -4516,6 +4518,9 @@ export const layerWsRpc = (
         [WS_METHODS.previewList]: (input) => previewManager.list(input),
         [WS_METHODS.previewClearProfile]: (input) => serverBrowser.clearProfile(input.profileId),
         [WS_METHODS.browserUseProfiles]: (_input) => browserUse.profiles,
+        [WS_METHODS.browserUseCheck]: (input) => serverBrowser.checkBrowserUse(input),
+        [WS_METHODS.computerUseStatus]: (_input) => computerUse.status,
+        [WS_METHODS.computerUseOpenSettings]: (input) => computerUse.openSettings(input.permission),
         [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
         [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,

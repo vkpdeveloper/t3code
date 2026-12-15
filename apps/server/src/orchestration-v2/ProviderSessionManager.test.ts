@@ -1819,8 +1819,7 @@ it.effect(
         const resolved = yield* registry.resolve(token!);
         assert.deepEqual(
           resolved?.capabilities,
-          // Computer Use has its own switch, on by default.
-          new Set(["orchestration", "worktree", "pull-requests", "issues", "computer"]),
+          new Set(["orchestration", "worktree", "pull-requests", "issues"]),
         );
 
         yield* manager.close(providerSessionId);

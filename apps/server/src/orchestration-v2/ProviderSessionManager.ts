@@ -585,6 +585,8 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      // Computer Use runs only on a Mac; elsewhere its tools stay withheld.
+      const computerUseSupported = (yield* HostProcess.Platform) === "darwin";
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -627,7 +629,7 @@ export const layerWithOptions = (
                     settings.enableDeviceSupport &&
                     !deviceOverridden &&
                     settings.enableAgentDeviceAccess,
-                  computer: settings.enableAgentComputerUse,
+                  computer: computerUseSupported && settings.enableAgentComputerUse,
                   // Project tool settings are keyed by id, so they apply without the project.
                   tools: yield* withEnvironmentReferences(
                     threadId,
@@ -640,7 +642,7 @@ export const layerWithOptions = (
               mcpProject,
               browser: effective.enableAgentBrowserAccess,
               device: settings.enableDeviceSupport && effective.enableAgentDeviceAccess,
-              computer: settings.enableAgentComputerUse,
+              computer: computerUseSupported && settings.enableAgentComputerUse,
               tools: yield* withEnvironmentReferences(
                 threadId,
                 resolveAgentTools(settings, thread.projectId, thread.toolOverrides),

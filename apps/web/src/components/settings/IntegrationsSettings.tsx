@@ -33,9 +33,6 @@ import {
   isBuiltInBrowserProfileId,
   resolveBrowserProfiles,
   type BrowserImportSource,
-  type BrowserUseProfileOption,
-  type BrowserUseProfileSelection,
-  sameBrowserUseProfile,
   type PreviewAppearancePreference,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
@@ -121,6 +118,7 @@ import { useSearchableSetting } from "./settingsSearch";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { BrowserUseSetupDialog, ComputerUseSetupDialog } from "./AgentUseSetupDialogs";
 import { BrowserImportWizard, type WizardTarget } from "./BrowserImportWizard";
 import type { ImportOutcome } from "./browserImportWizard.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -1135,129 +1133,113 @@ function AgentBrowserAccessSetting() {
   );
 }
 
-const BROWSER_USE_LAST_USED = "last-used";
-const browserUseProfileKey = (profile: BrowserUseProfileSelection) =>
-  JSON.stringify([profile.browser, profile.profile]);
-
-/** Profiles are on the machine that runs agents, so this needs exactly one environment in scope. */
-function BrowserUseProfileSetting() {
+/** Browser Use runs on any machine; turning it on opens setup to pick the profile and check it. */
+function BrowserUseSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const { scope, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const environmentId =
-    connectedEnvironments.length === 1 ? connectedEnvironments[0]!.environmentId : null;
-  const listed = useEnvironmentQuery(
-    environmentId === null
-      ? null
-      : previewEnvironment.browserUseProfiles({ environmentId, input: {} }),
-  );
-  if (scope.kind === "project" || scope.kind === "checkout" || environmentId === null) return null;
-  const profiles = listed.data?.profiles ?? [];
-  const saved = settings.browserUseProfile;
-  const savedOption = profiles.find((profile) => sameBrowserUseProfile(profile, saved));
-  const active = profiles.find((profile) => sameBrowserUseProfile(profile, listed.data?.active));
-  const optionLabel = (profile: BrowserUseProfileOption) =>
-    `${profile.name} (${profile.browserName})`;
-  const lastUsedLabel = active
-    ? gt`Last used: ${{ profile: optionLabel(active) }}`
-    : gt({ context: "browser profile choice" })`Last used`;
-  const selected = savedOption ? browserUseProfileKey(savedOption) : BROWSER_USE_LAST_USED;
-  const none = listed.isSuccess && profiles.length === 0;
+  const [setupOpen, setSetupOpen] = useState(false);
+  if (scope.kind === "project" || scope.kind === "checkout") return null;
+  const environments = connectedEnvironments.map(({ environmentId, label }) => ({
+    environmentId,
+    label,
+  }));
 
   return (
-    <SettingsRow
-      serverScoped
-      settingKeys={["browserUseProfile"]}
-      {...searchableSetting("browser-use-profile")}
-      description={
-        none
-          ? gt`No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on this computer.`
-          : gt`The signed-in profile agents use when you ask for Browser Use. They work on a copy, so your own browser is never touched.`
-      }
-      resetAction={
-        saved !== null ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset Browser Use profile to default`}
-            onClick={() => updateSettings({ browserUseProfile: null })}
-          />
-        ) : null
-      }
-      control={
-        <Select
-          value={selected}
-          disabled={none || listed.data === null}
-          onValueChange={(value) => {
-            const chosen = profiles.find((profile) => browserUseProfileKey(profile) === value);
-            updateSettings({
-              browserUseProfile: chosen
-                ? { browser: chosen.browser, profile: chosen.profile }
-                : null,
-            });
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            className="w-full min-w-0 sm:w-64"
-            aria-label={gt`Browser Use profile`}
-          >
-            <SelectValue>{savedOption ? optionLabel(savedOption) : lastUsedLabel}</SelectValue>
-          </SelectTrigger>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            <SelectItem value={BROWSER_USE_LAST_USED}>{lastUsedLabel}</SelectItem>
-            {profiles.map((profile) => (
-              <SelectItem key={browserUseProfileKey(profile)} value={browserUseProfileKey(profile)}>
-                <span className="flex w-full min-w-0 items-center justify-between gap-5">
-                  <span className="truncate">{profile.email ?? profile.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {profile.email ? optionLabel(profile) : profile.browserName}
-                  </span>
-                </span>
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      }
-    />
+    <>
+      <SettingsRow
+        serverScoped
+        settingKeys={["enableBrowserUse"]}
+        {...searchableSetting("browser-use")}
+        description={gt`When you ask, agents work in a copy of your signed-in browser.`}
+        control={
+          <div className="flex items-center gap-2">
+            {settings.enableBrowserUse && environments.length > 0 ? (
+              <Button size="xs" variant="outline" onClick={() => setSetupOpen(true)}>
+                <T context="verb">Set up</T>
+              </Button>
+            ) : null}
+            <ScopedSwitch
+              settingKeys={["enableBrowserUse"]}
+              aria-label={gt`Browser Use`}
+              checked={settings.enableBrowserUse}
+              onCheckedChange={(enabled) => {
+                updateSettings({ enableBrowserUse: enabled });
+                if (enabled && environments.length > 0) setSetupOpen(true);
+              }}
+            />
+          </div>
+        }
+      />
+      {setupOpen ? (
+        <BrowserUseSetupDialog environments={environments} onClose={() => setSetupOpen(false)} />
+      ) : null}
+    </>
   );
 }
 
+/** Computer Use runs only on a Mac, so the row shows only when a Mac is in scope. */
 function ComputerUseSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const { scope } = useSettingsScope();
+  const { scope, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  if (scope.kind === "project" || scope.kind === "checkout") return null;
+  const [setupOpen, setSetupOpen] = useState(false);
+  const macs = connectedEnvironments
+    .filter((environment) => environment.serverConfig?.environment.platform.os === "darwin")
+    .map(({ environmentId, label }) => ({ environmentId, label }));
+  const firstMac = macs[0];
+  const status = useEnvironmentQuery(
+    settings.enableAgentComputerUse && firstMac
+      ? previewEnvironment.computerUseStatus({ environmentId: firstMac.environmentId, input: {} })
+      : null,
+  );
+  if (scope.kind === "project" || scope.kind === "checkout" || macs.length === 0) return null;
+  const needsPermissions =
+    settings.enableAgentComputerUse &&
+    (status.data?.accessibility === false || status.data?.screenRecording === false);
 
   return (
-    <SettingsRow
-      serverScoped
-      settingKeys={["enableAgentComputerUse"]}
-      {...searchableSetting("agent-computer-use")}
-      description={gt`Let agents see and use apps on this computer when you ask for Computer Use. Applies when the agent session next starts.`}
-      resetAction={
-        settings.enableAgentComputerUse !== DEFAULT_SERVER_SETTINGS.enableAgentComputerUse ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset Computer Use to default`}
-            onClick={() =>
-              updateSettings({
-                enableAgentComputerUse: DEFAULT_SERVER_SETTINGS.enableAgentComputerUse,
-              })
-            }
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["enableAgentComputerUse"]}
-          aria-label={gt`Computer Use`}
-          checked={settings.enableAgentComputerUse}
-          onCheckedChange={(enabled) => updateSettings({ enableAgentComputerUse: enabled })}
-        />
-      }
-    />
+    <>
+      <SettingsRow
+        serverScoped
+        settingKeys={["enableAgentComputerUse"]}
+        {...searchableSetting("agent-computer-use")}
+        description={
+          needsPermissions
+            ? gt`Needs Mac permissions before agents can use it.`
+            : gt`When you ask, agents see and use the apps on your Mac.`
+        }
+        control={
+          <div className="flex items-center gap-2">
+            {settings.enableAgentComputerUse ? (
+              <Button
+                size="xs"
+                variant={needsPermissions ? "default" : "outline"}
+                onClick={() => setSetupOpen(true)}
+              >
+                {needsPermissions ? <T>Finish setup</T> : <T context="verb">Set up</T>}
+              </Button>
+            ) : null}
+            <ScopedSwitch
+              settingKeys={["enableAgentComputerUse"]}
+              aria-label={gt`Computer Use`}
+              checked={settings.enableAgentComputerUse}
+              onCheckedChange={(enabled) => {
+                updateSettings({ enableAgentComputerUse: enabled });
+                if (enabled) setSetupOpen(true);
+              }}
+            />
+          </div>
+        }
+      />
+      {setupOpen ? (
+        <ComputerUseSetupDialog environments={macs} onClose={() => setSetupOpen(false)} />
+      ) : null}
+    </>
   );
 }
 
@@ -1812,7 +1794,7 @@ export function BrowserSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="browser-agent-access" title={gt`Agent access`}>
         <AgentBrowserAccessSetting />
-        <BrowserUseProfileSetting />
+        <BrowserUseSetting />
         <ComputerUseSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>

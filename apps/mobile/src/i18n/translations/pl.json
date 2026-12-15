@@ -15967,10 +15967,66 @@
   "066169eeffc138bf": "Nowa wersja została pobrana i zainstaluje się automatycznie, gdy nie będziesz korzystać z aplikacji. Zainstalować ją teraz?",
   "fe07417ad744e88c": "Dostęp agenta",
   "ceb1427f019ed230": "Computer Use",
-  "84df57d39f6fdf86": "Pozwól agentom widzieć i obsługiwać aplikacje na tym komputerze, gdy prosisz o Computer Use.",
   "cd6c90d018d80bce": "Profil Browser Use",
   "d36a36649501698d": "Ostatnio używany",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Twoja zalogowana przeglądarka",
-  "0976652523623ab1": "Aplikacje na tym komputerze"
+  "0976652523623ab1": "Aplikacje na tym komputerze",
+  "87ff5e13c1bc72d7": [
+    "Na ",
+    ["machine"],
+    " nie znaleziono profilu Chrome, Edge, Brave, Chromium ani Vivaldi. Zainstaluj jedną z nich, zaloguj się tam i sprawdź ponownie."
+  ],
+  "30bd405f72d6fb60": "Uruchamianie przeglądarki, aby sprawdzić, czy działa…",
+  "833cf3004af93bfc": [
+    ["profile"],
+    " uruchomił się, ale żadne logowanie nie zostało przeniesione. Zaloguj się do strony w tym profilu lub w Linuksie uruchom T3 Code w sesji pulpitu, a potem sprawdź ponownie."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use jest gotowe z profilem ",
+          ["profile"],
+          ". Przeniesiono logowania z ",
+          ["count"],
+          " strony."
+        ],
+        "other": [
+          "Browser Use jest gotowe z profilem ",
+          ["profile"],
+          ". Przeniesiono logowania z ",
+          ["count"],
+          " stron."
+        ]
+      }
+    ]
+  ],
+  "2fc1ea098114d189": "Browser Use działa w przeglądarce agentów.",
+  "cb791792ff4a4596": "Sprawdź, czy działa",
+  "8ef4f163f8e19884": ["Nie udało się otworzyć Ustawień systemowych na ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use jest gotowe.",
+  "8be51200f34b8354": [
+    "Nie udało się odczytać uprawnień na ",
+    ["machine"],
+    ". Zaktualizuj tam T3 Code i spróbuj ponownie."
+  ],
+  "1cfe5b8fb2022434": [
+    "Włączono nagrywanie ekranu? Uruchom ponownie T3 Code na ",
+    ["machine"],
+    ", aby dokończyć."
+  ],
+  "ba5896300e799540": ["Otwiera Ustawienia systemowe na ", ["machine"], "."],
+  "d41ca29da08b4323": "Dostępność",
+  "a4baaa54485c4ced": "Klikanie, pisanie i odczytywanie elementów sterujących w aplikacjach.",
+  "69a369f4b19909de": "Nagrywanie ekranu",
+  "7ce19411ac364178": "Widzenie okien aplikacji.",
+  "6c5444f4f9b5551c": "Uprawnienia na Macu",
+  "4edb9fc4345a7aaa": "Dozwolone",
+  "cbdb3b82b3a894d0": "Zezwól",
+  "2c5c4f98c552a1bf": "Na Twoją prośbę agenci pracują w kopii Twojej zalogowanej przeglądarki.",
+  "fdd85d435b416a2c": "Na Twoją prośbę agenci widzą i obsługują aplikacje na Twoim Macu.",
+  "53e644011a3c3c4a": ["Zezwól: ", ["permission"]]
 }

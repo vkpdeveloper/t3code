@@ -5,7 +5,11 @@ import {
   BrowserProfile,
   BrowserProfileId,
   BROWSER_USE_PROFILE_ID,
+  BrowserUseCheckError,
+  type BrowserUseCheckInput,
+  type BrowserUseCheckResult,
   BUILT_IN_BROWSER_PROFILES,
+  sameBrowserUseProfile,
   DEFAULT_BROWSER_PROFILE_ID,
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
   FILL_PREVIEW_VIEWPORT,
@@ -430,6 +434,10 @@ export class ServerBrowser extends Context.Service<
     }) => Effect.Effect<Option.Option<{ readonly path: string; readonly fileName: string }>>;
 
     readonly clearProfile: (profileId: string) => Effect.Effect<void, PreviewClearProfileError>;
+    /** Starts Browser Use and counts the sites whose cookies its profile copy can read. */
+    readonly checkBrowserUse: (
+      input: BrowserUseCheckInput,
+    ) => Effect.Effect<BrowserUseCheckResult, BrowserUseCheckError>;
 
     readonly profileReporter: Effect.Effect<ProfileReporter, never, Scope.Scope>;
   }
@@ -4295,8 +4303,41 @@ const make = Effect.gen(function* () {
       catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
     });
 
+  const checkBrowserUse = Effect.fn("ServerBrowser.checkBrowserUse")(function* (
+    input: BrowserUseCheckInput,
+  ) {
+    const saved = yield* browserUse.savedProfile;
+    const shown = input.profile;
+    const matches =
+      shown === undefined ||
+      (shown === null ? saved === null : sameBrowserUseProfile(shown, saved));
+    if (!matches) {
+      return yield* new BrowserUseCheckError({
+        detail: "The profile you picked is still saving. Check again in a moment.",
+      });
+    }
+    yield* Effect.promise(() => contexts.retireIdleBrowserUse());
+    const context = yield* Effect.tryPromise({
+      try: () => contexts.contextFor(BROWSER_USE_PROFILE_ID),
+      catch: (cause) =>
+        new BrowserUseCheckError({
+          detail:
+            cause instanceof Error
+              ? (cause.message.split("\n")[0] ?? cause.message)
+              : String(cause),
+        }),
+    });
+    const cookies = yield* Effect.promise(() => context.cookies().catch(() => []));
+    // Cookies stand in for sign-ins: a profile copy whose cookies cannot be decrypted has none.
+    const sites = new Set(
+      cookies.map((cookie) => cookie.domain.replace(/^\./, "").split(".").slice(-2).join(".")),
+    ).size;
+    return { label: contexts.browserUseLabel ?? "Browser Use", sites };
+  });
+
   return ServerBrowser.of({
     attachViewer,
+    checkBrowserUse,
     clearProfile,
     profileReporter,
     openDownload,

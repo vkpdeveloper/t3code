@@ -46,7 +46,10 @@ vi.mock("../../state/preferences", () => ({
 }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
 vi.mock("./components/IssueTrackerSection", () => ({ IssueTrackerSection: () => null }));
-vi.mock("./components/BrowserUseProfileSection", () => ({ BrowserUseProfileSection: () => null }));
+vi.mock("./components/AgentUseSetupSections", () => ({
+  BrowserUseSetupSection: () => null,
+  ComputerUseSetupSection: () => null,
+}));
 vi.mock("./components/SourceControlProvidersSection", () => ({
   SourceControlProvidersSection: () => null,
 }));
@@ -161,6 +164,7 @@ function environment(environmentId: string, label: string) {
       },
       environment: {
         capabilities: { projectSettingsOverrides: true, threadAutoSettlement: true },
+        platform: { os: "linux" },
       },
     },
   };

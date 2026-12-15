@@ -14606,10 +14606,66 @@
   "066169eeffc138bf": "A new version has been downloaded and installs automatically while you're away from the app. Install it now instead?",
   "fe07417ad744e88c": "Agent access",
   "ceb1427f019ed230": "Computer Use",
-  "84df57d39f6fdf86": "Let agents see and use apps on this computer when you ask for Computer Use.",
   "cd6c90d018d80bce": "Browser Use profile",
   "d36a36649501698d": "Last used",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Your signed-in browser",
-  "0976652523623ab1": "Apps on this computer"
+  "0976652523623ab1": "Apps on this computer",
+  "87ff5e13c1bc72d7": [
+    "No Chrome, Edge, Brave, Chromium or Vivaldi profile was found on ",
+    ["machine"],
+    ". Install one and sign in there, then check again."
+  ],
+  "30bd405f72d6fb60": "Starting your browser to check it works…",
+  "833cf3004af93bfc": [
+    ["profile"],
+    " started, but none of its sign-ins came through. Sign in to a site in that profile, or on Linux run T3 Code in your desktop session, then check again."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use is ready with ",
+          ["profile"],
+          ". Sign-ins for ",
+          ["count"],
+          " site came through."
+        ],
+        "other": [
+          "Browser Use is ready with ",
+          ["profile"],
+          ". Sign-ins for ",
+          ["count"],
+          " sites came through."
+        ]
+      }
+    ]
+  ],
+  "2fc1ea098114d189": "Browser Use runs in the agent browser.",
+  "cb791792ff4a4596": "Check it works",
+  "8ef4f163f8e19884": ["Could not open System Settings on ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use is ready.",
+  "8be51200f34b8354": [
+    "Could not read the permissions on ",
+    ["machine"],
+    ". Update T3 Code there and try again."
+  ],
+  "1cfe5b8fb2022434": [
+    "Turned on Screen Recording? Restart T3 Code on ",
+    ["machine"],
+    " to finish."
+  ],
+  "ba5896300e799540": ["Opens System Settings on ", ["machine"], "."],
+  "d41ca29da08b4323": "Accessibility",
+  "a4baaa54485c4ced": "Click, type and read controls in apps.",
+  "69a369f4b19909de": "Screen Recording",
+  "7ce19411ac364178": "See app windows.",
+  "6c5444f4f9b5551c": "Mac permissions",
+  "4edb9fc4345a7aaa": "Allowed",
+  "cbdb3b82b3a894d0": "Allow",
+  "2c5c4f98c552a1bf": "When you ask, agents work in a copy of your signed-in browser.",
+  "fdd85d435b416a2c": "When you ask, agents see and use the apps on your Mac.",
+  "53e644011a3c3c4a": ["Allow ", ["permission"]]
 }

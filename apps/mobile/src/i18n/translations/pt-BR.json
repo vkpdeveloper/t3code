@@ -14821,10 +14821,66 @@
   "066169eeffc138bf": "Uma nova versão foi baixada e será instalada automaticamente enquanto você estiver fora do app. Instalar agora?",
   "fe07417ad744e88c": "Acesso dos agentes",
   "ceb1427f019ed230": "Computer Use",
-  "84df57d39f6fdf86": "Permite que os agentes vejam e usem apps neste computador quando você pede Computer Use.",
   "cd6c90d018d80bce": "Perfil do Browser Use",
   "d36a36649501698d": "Usado por último",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Seu navegador com login",
-  "0976652523623ab1": "Apps neste computador"
+  "0976652523623ab1": "Apps neste computador",
+  "87ff5e13c1bc72d7": [
+    "Nenhum perfil do Chrome, Edge, Brave, Chromium ou Vivaldi foi encontrado em ",
+    ["machine"],
+    ". Instale um, entre na sua conta lá e verifique de novo."
+  ],
+  "30bd405f72d6fb60": "Iniciando seu navegador para verificar se funciona…",
+  "833cf3004af93bfc": [
+    ["profile"],
+    " foi iniciado, mas nenhum login foi trazido. Entre em um site com esse perfil ou, no Linux, execute o T3 Code na sua sessão de desktop e verifique de novo."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "O Browser Use está pronto com ",
+          ["profile"],
+          ". Os logins de ",
+          ["count"],
+          " site foram trazidos."
+        ],
+        "other": [
+          "O Browser Use está pronto com ",
+          ["profile"],
+          ". Os logins de ",
+          ["count"],
+          " sites foram trazidos."
+        ]
+      }
+    ]
+  ],
+  "2fc1ea098114d189": "O Browser Use roda no navegador dos agentes.",
+  "cb791792ff4a4596": "Verificar se funciona",
+  "8ef4f163f8e19884": ["Não foi possível abrir os Ajustes do Sistema em ", ["machine"], "."],
+  "025e055a542159e0": "O Computer Use está pronto.",
+  "8be51200f34b8354": [
+    "Não foi possível ler as permissões em ",
+    ["machine"],
+    ". Atualize o T3 Code lá e tente de novo."
+  ],
+  "1cfe5b8fb2022434": [
+    "Ativou a Gravação de Tela? Reinicie o T3 Code em ",
+    ["machine"],
+    " para concluir."
+  ],
+  "ba5896300e799540": ["Abre os Ajustes do Sistema em ", ["machine"], "."],
+  "d41ca29da08b4323": "Acessibilidade",
+  "a4baaa54485c4ced": "Clicar, digitar e ler controles nos apps.",
+  "69a369f4b19909de": "Gravação de Tela",
+  "7ce19411ac364178": "Ver as janelas dos apps.",
+  "6c5444f4f9b5551c": "Permissões do Mac",
+  "4edb9fc4345a7aaa": "Permitido",
+  "cbdb3b82b3a894d0": "Permitir",
+  "2c5c4f98c552a1bf": "Quando você pede, os agentes trabalham em uma cópia do seu navegador com login.",
+  "fdd85d435b416a2c": "Quando você pede, os agentes veem e usam os apps do seu Mac.",
+  "53e644011a3c3c4a": ["Permitir ", ["permission"]]
 }

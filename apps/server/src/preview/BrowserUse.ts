@@ -317,6 +317,8 @@ export class BrowserUse extends Context.Service<
   BrowserUse,
   {
     readonly profiles: Effect.Effect<BrowserUseProfilesResult>;
+    /** The profile saved in settings; null means the one used last. */
+    readonly savedProfile: Effect.Effect<BrowserUseProfileSelection | null>;
     /** Refreshes the copy of the chosen profile and says how to start the browser on it. */
     readonly prepare: Effect.Effect<BrowserUseLaunch, BrowserUseUnavailableError>;
   }
@@ -460,6 +462,16 @@ const make = Effect.gen(function* () {
   });
 
   const prepare: BrowserUse["Service"]["prepare"] = Effect.gen(function* () {
+    const enabled = yield* settings.getSettings.pipe(
+      Effect.map((current) => current.enableBrowserUse),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!enabled) {
+      return yield* new BrowserUseUnavailableError({
+        detail:
+          "Browser Use is off. Ask the user to turn it on in Settings > Browser > Browser Use, then try again.",
+      });
+    }
     const found = yield* discover;
     const chosen = chooseProfile(found, yield* savedSelection);
     if (chosen === undefined) {
@@ -505,7 +517,7 @@ const make = Effect.gen(function* () {
     };
   }).pipe(Effect.withSpan("BrowserUse.prepare"));
 
-  return BrowserUse.of({ profiles, prepare });
+  return BrowserUse.of({ profiles, prepare, savedProfile: savedSelection });
 });
 
 export const layer = Layer.effect(BrowserUse, make);

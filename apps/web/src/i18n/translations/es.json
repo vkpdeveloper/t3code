@@ -24188,12 +24188,77 @@
   "0976652523623ab1": "Apps de este equipo",
   "f5be9580e575145c": ["Usado por última vez: ", ["profile"]],
   "d36a36649501698d": "Usado por última vez",
-  "d8812cf18257a42b": "No se encontró ningún perfil de Chrome, Edge, Brave, Chromium o Vivaldi en este equipo.",
-  "f5ceb29f3bdaab6e": "El perfil con la sesión iniciada que usan los agentes cuando pides Browser Use. Trabajan sobre una copia, así que tu navegador nunca se toca.",
-  "cf5a030266f23b91": "Restablecer el perfil de Browser Use al valor predeterminado",
   "cd6c90d018d80bce": "Perfil de Browser Use",
-  "55d2ebbab1cd0138": "Permite que los agentes vean y usen las apps de este equipo cuando pidas Computer Use. Se aplica al iniciar la próxima sesión del agente.",
-  "11fd3b2c025e235f": "Restablecer Computer Use al valor predeterminado",
   "efa3f0f9de40c867": "browser use chrome edge brave sesión iniciada cuenta cookies perfil mi navegador agente",
-  "bbd6cfd89063681a": "computer use escritorio apps controlar ratón teclado accesibilidad pantalla agente"
+  "4d7c186ccea8df8d": "No se pudo abrir Configuración del Sistema. Abre allí Privacidad y seguridad.",
+  "8ef4f163f8e19884": ["No se pudo abrir Configuración del Sistema en ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use está listo.",
+  "8be51200f34b8354": [
+    "No se pudieron leer los permisos en ",
+    ["machine"],
+    ". Actualiza T3 Code allí e inténtalo de nuevo."
+  ],
+  "c520ca48921330f8": "¿Activaste la grabación de pantalla? Cierra y vuelve a abrir T3 Code para terminar.",
+  "1cfe5b8fb2022434": [
+    "¿Activaste la grabación de pantalla? Reinicia T3 Code en ",
+    ["machine"],
+    " para terminar."
+  ],
+  "b6c9f7439636444a": "Permite estos accesos para que los agentes vean y usen las apps de este Mac.",
+  "bbe70cc8c7962429": [
+    "Permite estos accesos en ",
+    ["machine"],
+    ". Permitir abre allí Configuración del Sistema."
+  ],
+  "a4baaa54485c4ced": "Hacer clic, escribir y leer controles en las apps.",
+  "7ce19411ac364178": "Ver las ventanas de las apps.",
+  "edabc4ed44d7ef68": [
+    "No se encontró ningún perfil de Chrome, Edge, Brave, Chromium o Vivaldi en ",
+    ["machine"],
+    ". Instala uno, inicia sesión allí y vuelve a abrir esto."
+  ],
+  "833cf3004af93bfc": [
+    ["profile"],
+    " se inició, pero no llegó ninguno de sus inicios de sesión. Inicia sesión en un sitio con ese perfil o, en Linux, ejecuta T3 Code en tu sesión de escritorio y vuelve a comprobar."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use está listo con ",
+          ["profile"],
+          ". Llegaron los inicios de sesión de ",
+          ["count"],
+          " sitio."
+        ],
+        "other": [
+          "Browser Use está listo con ",
+          ["profile"],
+          ". Llegaron los inicios de sesión de ",
+          ["count"],
+          " sitios."
+        ]
+      }
+    ]
+  ],
+  "249a185e5e605a5e": [
+    "Los agentes trabajan con una copia de este perfil en ",
+    ["machine"],
+    ", así que tu navegador nunca se toca. Las contraseñas guardadas, el historial y las pestañas abiertas no se copian."
+  ],
+  "2fc1ea098114d189": "Browser Use se ejecuta en el navegador de los agentes.",
+  "3e57c8ff2f8b1b07": "Configurar Computer Use",
+  "11abf926b7c35e41": "Más tarde",
+  "300c937c9aa522e8": "Iniciando tu navegador para comprobar que funciona…",
+  "6149710bb59965c5": "Configurar Browser Use",
+  "52d0aad8b2121b6d": "Perfil",
+  "2b0fc6b18b980104": "El perfil con sesión iniciada que usan los agentes.",
+  "2c5c4f98c552a1bf": "Cuando lo pides, los agentes trabajan con una copia de tu navegador con sesión iniciada.",
+  "2fc9a407d7c7fd6e": "Necesita permisos del Mac antes de que los agentes puedan usarlo.",
+  "fdd85d435b416a2c": "Cuando lo pides, los agentes ven y usan las apps de tu Mac.",
+  "47da3d47764feedb": "Configurar",
+  "b79a9cab0f956b6d": "Terminar la configuración",
+  "ec09cdabe73f9334": "computer use mac escritorio apps controlar ratón teclado accesibilidad grabación de pantalla agente"
 }

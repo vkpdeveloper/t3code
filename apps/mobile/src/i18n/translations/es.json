@@ -14842,10 +14842,66 @@
   "066169eeffc138bf": "Se ha descargado una versión nueva que se instala automáticamente mientras no estás en la app. ¿Instalarla ahora?",
   "fe07417ad744e88c": "Acceso de los agentes",
   "ceb1427f019ed230": "Computer Use",
-  "84df57d39f6fdf86": "Permite que los agentes vean y usen las apps de este equipo cuando pidas Computer Use.",
   "cd6c90d018d80bce": "Perfil de Browser Use",
   "d36a36649501698d": "Usado por última vez",
   "cb7f01aff760d898": "Browser Use",
   "b5e098a7aab2df99": "Tu navegador con la sesión iniciada",
-  "0976652523623ab1": "Apps de este equipo"
+  "0976652523623ab1": "Apps de este equipo",
+  "87ff5e13c1bc72d7": [
+    "No se encontró ningún perfil de Chrome, Edge, Brave, Chromium o Vivaldi en ",
+    ["machine"],
+    ". Instala uno, inicia sesión allí y vuelve a comprobar."
+  ],
+  "30bd405f72d6fb60": "Iniciando tu navegador para comprobar que funciona…",
+  "833cf3004af93bfc": [
+    ["profile"],
+    " se inició, pero no llegó ninguno de sus inicios de sesión. Inicia sesión en un sitio con ese perfil o, en Linux, ejecuta T3 Code en tu sesión de escritorio y vuelve a comprobar."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use está listo con ",
+          ["profile"],
+          ". Llegaron los inicios de sesión de ",
+          ["count"],
+          " sitio."
+        ],
+        "other": [
+          "Browser Use está listo con ",
+          ["profile"],
+          ". Llegaron los inicios de sesión de ",
+          ["count"],
+          " sitios."
+        ]
+      }
+    ]
+  ],
+  "2fc1ea098114d189": "Browser Use se ejecuta en el navegador de los agentes.",
+  "cb791792ff4a4596": "Comprobar que funciona",
+  "8ef4f163f8e19884": ["No se pudo abrir Configuración del Sistema en ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use está listo.",
+  "8be51200f34b8354": [
+    "No se pudieron leer los permisos en ",
+    ["machine"],
+    ". Actualiza T3 Code allí e inténtalo de nuevo."
+  ],
+  "1cfe5b8fb2022434": [
+    "¿Activaste la grabación de pantalla? Reinicia T3 Code en ",
+    ["machine"],
+    " para terminar."
+  ],
+  "ba5896300e799540": ["Abre Configuración del Sistema en ", ["machine"], "."],
+  "d41ca29da08b4323": "Accesibilidad",
+  "a4baaa54485c4ced": "Hacer clic, escribir y leer controles en las apps.",
+  "69a369f4b19909de": "Grabación de pantalla",
+  "7ce19411ac364178": "Ver las ventanas de las apps.",
+  "6c5444f4f9b5551c": "Permisos del Mac",
+  "4edb9fc4345a7aaa": "Permitido",
+  "cbdb3b82b3a894d0": "Permitir",
+  "2c5c4f98c552a1bf": "Cuando lo pides, los agentes trabajan con una copia de tu navegador con sesión iniciada.",
+  "fdd85d435b416a2c": "Cuando lo pides, los agentes ven y usan las apps de tu Mac.",
+  "53e644011a3c3c4a": ["Permitir ", ["permission"]]
 }

@@ -24017,12 +24017,73 @@
   "0976652523623ab1": "Appar på den här datorn",
   "f5be9580e575145c": ["Senast använd: ", ["profile"]],
   "d36a36649501698d": "Senast använd",
-  "d8812cf18257a42b": "Ingen profil från Chrome, Edge, Brave, Chromium eller Vivaldi hittades på den här datorn.",
-  "f5ceb29f3bdaab6e": "Den inloggade profil som agenter använder när du ber om Browser Use. De arbetar i en kopia, så din egen webbläsare rörs aldrig.",
-  "cf5a030266f23b91": "Återställ Browser Use-profilen till standard",
   "cd6c90d018d80bce": "Browser Use-profil",
-  "55d2ebbab1cd0138": "Låt agenter se och använda appar på den här datorn när du ber om Computer Use. Gäller från nästa agentsession.",
-  "11fd3b2c025e235f": "Återställ Computer Use till standard",
   "efa3f0f9de40c867": "browser use chrome edge brave inloggad konto cookies profil min webbläsare agent",
-  "bbd6cfd89063681a": "computer use skrivbord appar styra mus tangentbord hjälpmedel skärm agent"
+  "4d7c186ccea8df8d": "Det gick inte att öppna Systeminställningar. Öppna Integritet och säkerhet där.",
+  "8ef4f163f8e19884": ["Det gick inte att öppna Systeminställningar på ", ["machine"], "."],
+  "025e055a542159e0": "Computer Use är klart.",
+  "8be51200f34b8354": [
+    "Det gick inte att läsa behörigheterna på ",
+    ["machine"],
+    ". Uppdatera T3 Code där och försök igen."
+  ],
+  "c520ca48921330f8": "Har du slagit på skärminspelning? Avsluta och öppna T3 Code igen för att slutföra.",
+  "1cfe5b8fb2022434": [
+    "Har du slagit på skärminspelning? Starta om T3 Code på ",
+    ["machine"],
+    " för att slutföra."
+  ],
+  "b6c9f7439636444a": "Tillåt dessa så att agenter kan se och använda apparna på den här Macen.",
+  "bbe70cc8c7962429": ["Tillåt dessa på ", ["machine"], ". Tillåt öppnar Systeminställningar där."],
+  "a4baaa54485c4ced": "Klicka, skriva och läsa kontroller i appar.",
+  "7ce19411ac364178": "Se appfönster.",
+  "edabc4ed44d7ef68": [
+    "Ingen profil från Chrome, Edge, Brave, Chromium eller Vivaldi hittades på ",
+    ["machine"],
+    ". Installera en, logga in där och öppna detta igen."
+  ],
+  "833cf3004af93bfc": [
+    ["profile"],
+    " startade, men inga av dess inloggningar följde med. Logga in på en webbplats i den profilen, eller kör T3 Code i din skrivbordssession på Linux, och kontrollera sedan igen."
+  ],
+  "e62d14e3576c9bae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Browser Use är klart med ",
+          ["profile"],
+          ". Inloggningar för ",
+          ["count"],
+          " webbplats följde med."
+        ],
+        "other": [
+          "Browser Use är klart med ",
+          ["profile"],
+          ". Inloggningar för ",
+          ["count"],
+          " webbplatser följde med."
+        ]
+      }
+    ]
+  ],
+  "249a185e5e605a5e": [
+    "Agenter arbetar i en kopia av den här profilen på ",
+    ["machine"],
+    ", så din egen webbläsare rörs aldrig. Sparade lösenord, historik och öppna flikar följer inte med."
+  ],
+  "2fc1ea098114d189": "Browser Use körs i agenternas webbläsare.",
+  "3e57c8ff2f8b1b07": "Konfigurera Computer Use",
+  "11abf926b7c35e41": "Senare",
+  "300c937c9aa522e8": "Startar din webbläsare för att kontrollera att den fungerar…",
+  "6149710bb59965c5": "Konfigurera Browser Use",
+  "52d0aad8b2121b6d": "Profil",
+  "2b0fc6b18b980104": "Den inloggade profil som agenter använder.",
+  "2c5c4f98c552a1bf": "När du ber om det arbetar agenter i en kopia av din inloggade webbläsare.",
+  "2fc9a407d7c7fd6e": "Behöver Mac-behörigheter innan agenter kan använda det.",
+  "fdd85d435b416a2c": "När du ber om det ser och använder agenter apparna på din Mac.",
+  "47da3d47764feedb": "Konfigurera",
+  "b79a9cab0f956b6d": "Slutför konfigurationen",
+  "ec09cdabe73f9334": "computer use mac skrivbord appar styra mus tangentbord tillgänglighet skärminspelning agent"
 }
