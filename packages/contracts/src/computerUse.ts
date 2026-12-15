@@ -51,7 +51,7 @@ export const ComputerUseSnapshotInput = Schema.Struct({
 export type ComputerUseSnapshotInput = typeof ComputerUseSnapshotInput.Type;
 
 export const ComputerUseScreenshot = Schema.Struct({
-  mimeType: Schema.Literal("image/png"),
+  mimeType: Schema.Literal("image/jpeg"),
   data: Schema.String,
   width: Schema.Int,
   height: Schema.Int,
@@ -77,6 +77,7 @@ const COMPUTER_USE_ACTIONS = [
   "drag",
   "hover",
   "perform",
+  "wait",
   "activate",
 ] as const;
 
@@ -89,7 +90,11 @@ export const ComputerUseActInput = Schema.Struct({
   toRef: Schema.optional(Ref),
   toX: Schema.optional(Coordinate),
   toY: Schema.optional(Coordinate),
-  text: Schema.optional(Schema.String.check(Schema.isMaxLength(20_000))),
+  text: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(20_000)).annotate({
+      description: "type: the text to type. wait: text an element's name or value contains.",
+    }),
+  ),
   value: Schema.optional(Schema.String.check(Schema.isMaxLength(20_000))),
   key: Schema.optional(
     Schema.String.check(Schema.isMaxLength(32)).annotate({
@@ -111,10 +116,32 @@ export const ComputerUseActInput = Schema.Struct({
         "perform: an action the ref lists, such as 'show_menu', 'expand', 'toggle' or 'scroll_into_view'.",
     }),
   ),
+  role: Schema.optional(
+    Schema.String.check(Schema.isPattern(/^[a-z_]+$/)).annotate({
+      description:
+        "wait: only elements with this role from the tree, such as 'button' or 'dialog'.",
+    }),
+  ),
+  gone: Schema.optional(
+    Schema.Boolean.annotate({ description: "wait: until it disappears instead of appears." }),
+  ),
+  seconds: Schema.optional(
+    Schema.Number.check(Schema.isGreaterThan(0)).annotate({
+      description: "wait: how long, default 10, at most 20. Wait again to wait longer.",
+    }),
+  ),
 });
 export type ComputerUseActInput = typeof ComputerUseActInput.Type;
 
-export const ComputerUseActResult = Schema.Struct({ done: Schema.String });
+export const ComputerUseActResult = Schema.Struct({
+  done: Schema.String,
+  changes: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "How the window's tree changed since the last snapshot or act: + added, - removed, ~ changed, each with its ref.",
+    }),
+  ),
+});
 export type ComputerUseActResult = typeof ComputerUseActResult.Type;
 
 export const ComputerUseErrorReason = Schema.Literals([

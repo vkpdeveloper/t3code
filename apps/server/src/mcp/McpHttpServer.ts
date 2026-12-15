@@ -915,7 +915,7 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
 interface ImageToolResult {
   /** Absent when the capture failed; the result then carries only its text. */
   readonly screenshot?: {
-    readonly mimeType: "image/png";
+    readonly mimeType: "image/png" | "image/jpeg";
     readonly data: string;
     readonly width: number;
     readonly height: number;
