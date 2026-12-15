@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, RunId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,6 +12,7 @@ function message(
   role: "user" | "assistant",
   createdAt: string,
   text = id,
+  runId: RunId | null = null,
 ): TimelineEntry {
   return {
     id,
@@ -21,7 +22,7 @@ function message(
       id: MessageId.make(id),
       role,
       text,
-      runId: null,
+      runId,
       streaming: false,
       createdAt,
       updatedAt: createdAt,
@@ -89,5 +90,29 @@ describe("deriveBotChatRows status line", () => {
     expect(lineOf([ask, reply], true, { kind: "running" })).toEqual(["running"]);
     // Without a reply the list keeps the line's height, so it doesn't drop.
     expect(lineOf([ask], false, null)).toEqual(["kept place"]);
+  });
+
+  it("says a run the user's message started failed, until they send another", () => {
+    const runId = RunId.make("run-1");
+    const asked = message("ask", "user", "2026-12-12T10:00:00.000Z", "ask", runId);
+    const failedFor = (timelineEntries: TimelineEntry[], failedRunId = runId) =>
+      deriveBotChatRows({
+        environmentId,
+        timelineEntries,
+        isWorking: false,
+        activity: null,
+        latestRun: {
+          runId: failedRunId,
+          status: "failed",
+          startedAt: "2026-12-12T10:00:01.000Z",
+          completedAt: "2026-12-12T10:00:09.000Z",
+          turnEnded: true,
+        },
+      }).flatMap((row) => (row.kind === "bot-status" && row.failed ? [row.failed.message.id] : []));
+    expect(failedFor([asked])).toEqual([MessageId.make("ask")]);
+    // A run the user's message didn't start, such as a routine's, is not theirs to retry.
+    expect(failedFor([asked], RunId.make("routine"))).toEqual([]);
+    // Sending again clears it before the new run starts.
+    expect(failedFor([asked, message("again", "user", "2026-12-12T10:01:00.000Z")])).toEqual([]);
   });
 });

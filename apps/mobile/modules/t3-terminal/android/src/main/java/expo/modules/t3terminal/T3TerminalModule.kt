@@ -26,6 +26,10 @@ class T3TerminalModule : Module() {
         view.terminalKey = terminalKey
       }
 
+      Prop("terminalLabel") { view: T3TerminalView, terminalLabel: String ->
+        view.terminalLabel = terminalLabel
+      }
+
       Prop("initialBuffer") { view: T3TerminalView, initialBuffer: String ->
         view.initialBuffer = initialBuffer
       }

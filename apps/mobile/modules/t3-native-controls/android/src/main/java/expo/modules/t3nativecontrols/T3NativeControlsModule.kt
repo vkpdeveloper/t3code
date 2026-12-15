@@ -44,6 +44,11 @@ class T3NativeControlsModule : Module() {
 
     AsyncFunction("consumeLaunchIntent", ::consumeLaunchIntent).runOnQueue(Queues.MAIN)
 
+    AsyncFunction("consumeLaunchResume", ::consumeLaunchResume).runOnQueue(Queues.MAIN)
+
+    // An update's JS restart keeps this process and its activity, so the flag outlives JS.
+    Function("markResumeAfterReload") { resumeAfterReload = true }
+
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { privateKey: ByteArray, publicKey: ByteArray ->
@@ -143,9 +148,23 @@ class T3NativeControlsModule : Module() {
     }
     return consumable
   }
+
+  // Whether this launch brings back where the user was: Android recreating a task it stopped
+  // (marked by withAndroidFreshLaunchIntent) or an update restarting JS. Answers once.
+  private fun consumeLaunchResume(): Boolean {
+    val currentIntent = appContext.currentActivity?.intent
+    val restoredTask = currentIntent?.getBooleanExtra(EXTRA_RESTORED_TASK, false) == true
+    currentIntent?.removeExtra(EXTRA_RESTORED_TASK)
+    val resumes = restoredTask || resumeAfterReload
+    resumeAfterReload = false
+    return resumes
+  }
 }
 
 private const val EXTRA_LAUNCH_INTENT_CONSUMED = "com.t3tools.t3code.LAUNCH_INTENT_CONSUMED"
+private const val EXTRA_RESTORED_TASK = "com.t3tools.t3code.RESTORED_TASK"
+
+@Volatile private var resumeAfterReload = false
 
 internal fun isConsumableLaunchIntent(
   action: String?,

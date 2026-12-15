@@ -2,6 +2,7 @@ import { Pressable } from "react-native";
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
 import { Chip } from "../../../components/ui/Chip";
 import { Menu } from "../../../components/ui/Menu";
+import { useAndroidRipple } from "../../../components/ui/useAndroidRipple";
 import type { MenuProps } from "../../../components/ui/Menu.types";
 import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 
@@ -15,6 +16,7 @@ export function ListFilterMenu(props: {
   readonly onSelect: (id: string) => void;
 }) {
   const { themeAppearance } = useAppearancePreferences();
+  const ripple = useAndroidRipple();
   return (
     <Menu
       title={props.accessibilityLabel}
@@ -26,6 +28,8 @@ export function ListFilterMenu(props: {
         accessibilityLabel={props.accessibilityLabel}
         accessibilityState={{ selected: Boolean(props.active) }}
         hitSlop={6}
+        android_ripple={ripple}
+        className="android:overflow-hidden android:rounded-2xl"
       >
         <Chip
           label={props.label}

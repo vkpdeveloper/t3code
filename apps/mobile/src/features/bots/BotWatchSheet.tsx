@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { BOT_WATCH_GOAL_MAX_LENGTH, type Bot, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { ScreenContent } from "../../components/ui/ScreenContent";
@@ -56,6 +57,7 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
   const canWatch = useAtomValue(
     serverEnvironment.watchBotThread.permissionAtom(chosen?.environmentId ?? environmentId),
   );
+  const canCreate = useAtomValue(serverEnvironment.createBot.permissionAtom(environmentId));
   const close = () => navigation.goBack();
   const title = editing === undefined ? gt`Watch with a bot` : gt`Edit goal`;
 
@@ -104,7 +106,16 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
       {chosen === undefined ? (
-        <Text className="text-sm text-foreground-muted">{gt`No bots yet.`}</Text>
+        <View className="items-start gap-3">
+          <Text className="text-sm text-foreground-muted">{gt`No bots yet.`}</Text>
+          {canCreate ? (
+            <Button
+              label={gt`Make a bot`}
+              tone="primary"
+              onPress={() => navigation.dispatch(StackActions.replace("BotCreate"))}
+            />
+          ) : null}
+        </View>
       ) : (
         <>
           {editing === undefined ? (
@@ -126,7 +137,7 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
               value={goal}
               onChange={setGoal}
               maxLength={BOT_WATCH_GOAL_MAX_LENGTH}
-              placeholder={gt`Keep going until every source is at 99%`}
+              placeholder={gt`Keep going until the tests pass`}
               multiline
               disabled={saving}
             />

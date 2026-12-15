@@ -47,6 +47,9 @@ interface NativeNavigationProps extends ViewProps {
   readonly tabTitles: Readonly<Record<string, string>>;
   readonly expandedTabTitles: Readonly<Record<string, string>>;
   readonly newThreadTitle: string;
+  readonly expandRailLabel: string;
+  readonly collapseRailLabel: string;
+  readonly closeRailLabel: string;
   readonly selectedTab: AndroidWorkspaceNavigationTab;
   readonly dark: boolean;
   readonly textScale: number;
@@ -141,6 +144,9 @@ export function AndroidWorkspaceNavigation(props: {
         tabTitles={Object.fromEntries(tabs.map((tab) => [tab, m(TAB_TITLES[tab])]))}
         expandedTabTitles={{ pullRequests: gt`Pull requests` }}
         newThreadTitle={gt`New thread`}
+        expandRailLabel={gt`Expand navigation rail`}
+        collapseRailLabel={gt`Collapse navigation rail`}
+        closeRailLabel={gt`Close navigation rail`}
         selectedTab={selectedTab}
         dark={themeAppearance === "dark"}
         textScale={scale}

@@ -9,6 +9,7 @@ import {
   ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
+import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import {
   leadingReply,
@@ -20,10 +21,12 @@ import { useGT, useMessages } from "gt-react";
 import { createContext, memo, use, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { type BotSessionStart, useBotReaction } from "../../state/bots";
+import type { ChatMessage } from "../../types";
 import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
-import { formatChatSeparatorTimestamp } from "../../timestampFormat";
+import { formatChatSeparatorTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
+import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
-import { ReplyIcon } from "~/lib/icons";
+import { ReplyIcon, RotateCcwIcon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import ChatMarkdown from "../ChatMarkdown";
@@ -62,19 +65,19 @@ export interface BotChatTimelineOptions {
   readonly okCards: ReadonlyArray<BotOkCard>;
   /** Where the sessions it started or watches sit among its messages. */
   readonly sessions: ReadonlyArray<BotSessionStart>;
-  /** Sends a reply to a selected passage as its own message, settling on whether it went. */
+  /**
+   * Sends words as their own message, replying to a selected passage when given, settling on
+   * whether it went. False when it can't go.
+   */
   readonly onSendReply?:
     | ((input: {
-        readonly reply: ResponseContextRecord;
+        readonly reply?: ResponseContextRecord | undefined;
         readonly text: string;
       }) => false | Promise<boolean>)
     | undefined;
 }
 
-type BotChatContext = Omit<
-  BotChatTimelineOptions,
-  "activity" | "okCards" | "sessions" | "onSendReply"
->;
+type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards" | "sessions">;
 
 export const BotChatCtx = createContext<BotChatContext | null>(null);
 
@@ -263,7 +266,11 @@ export const BotChatRowContent = memo(function BotChatRowContent({
     >
       {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
       {row.kind === "bot-status" ? (
-        <BotChatStatus activity={row.activity} streamingReply={row.streamingReply} />
+        row.failed === undefined ? (
+          <BotChatStatus activity={row.activity} streamingReply={row.streamingReply} />
+        ) : (
+          <BotChatFailed message={row.failed.message} />
+        )
       ) : null}
       {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
       {row.kind === "bot-sessions" ? <BotSessionsRow refs={row.refs} /> : null}
@@ -422,6 +429,87 @@ function BotChatStatus({
           <BotChatWords text={label} />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The user's message as words to send again: its reply quote goes with it, any other reference
+ * reads as its label. None for a message that was not the user's own words, or carried files.
+ */
+function botChatRetryInput(
+  message: ChatMessage,
+): { readonly text: string; readonly reply?: ResponseContextRecord } | null {
+  const { text, attribution } = resolveUserMessagePresentation(message);
+  if (attribution !== null || (message.attachments?.length ?? 0) > 0) return null;
+  const replied = leadingReply(text, message.context);
+  const words = replaceComposerContextReferences(replied?.text ?? text, (ref) => ref.label).trim();
+  if (words === "") return null;
+  return replied === null ? { text: words } : { text: words, reply: replied.reply };
+}
+
+/**
+ * Where the status line was when the run failed: the pet, that the bot could not answer, why
+ * when the thread says, and the user's message sent again in one click.
+ */
+function BotChatFailed({ message }: { readonly message: ChatMessage }) {
+  const gt = useGT();
+  const m = useMessages();
+  const ctx = use(TimelineRowCtx);
+  const bot = use(BotChatCtx)!;
+  const pet = useBotPet(bot.environmentId, bot.petId);
+  const runtime = useQuietThreadShell(ctx.threadRef)?.runtime;
+  const limited = runtime?.lastErrorClass === "usage_limit";
+  const resetAt = limited ? (runtime.usageLimitResetAt ?? null) : null;
+  const resetPassed = useDeadlinePassed(resetAt === null ? null : Date.parse(resetAt));
+  const [retrying, setRetrying] = useState(false);
+  // Worded as the thread's timeline words the limit, in the viewer's zone.
+  const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const resetTime =
+    resetAt === null
+      ? null
+      : `${formatUpcomingTimestamp(resetAt, ctx.timestampFormat, undefined, timeZone, m)} (${timeZone})`;
+  const reason = !limited
+    ? null
+    : resetTime === null
+      ? gt`Usage limit reached.`
+      : gt`Usage limit reached. Retry after ${{ resetTime }}.`;
+  const retryInput = botChatRetryInput(message);
+  const send = bot.onSendReply;
+  // A limit that has not reset would fail the same way.
+  const canRetry =
+    ctx.canOperateThread &&
+    send !== undefined &&
+    retryInput !== null &&
+    !(limited && resetAt !== null && !resetPassed);
+  const retry = async () => {
+    if (send === undefined || retryInput === null) return;
+    setRetrying(true);
+    await send(retryInput);
+    setRetrying(false);
+  };
+  return (
+    <div className="flex flex-col items-start gap-2 pb-3">
+      <div
+        role="status"
+        className="t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm"
+      >
+        <BotPetAvatar pet={pet} state="oops" size={22} animate={false} />
+        <span>{gt`${{ name: bot.botName }} could not answer`}</span>
+      </div>
+      {reason === null ? null : <p className="px-1 text-muted-foreground text-xs">{reason}</p>}
+      {canRetry ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={retrying}
+          onClick={() => void retry()}
+        >
+          <RotateCcwIcon />
+          {gt`Try again`}
+        </Button>
+      ) : null}
     </div>
   );
 }

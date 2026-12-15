@@ -1,7 +1,13 @@
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { useGT, plural, part } from "gt-react-native";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { type LayoutChangeEvent, Pressable, useWindowDimensions, View } from "react-native";
+import {
+  type LayoutChangeEvent,
+  Platform,
+  Pressable,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -26,7 +32,8 @@ import { DevicePreviewButton } from "../devices/device-preview-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
-const CONTROL_HEIGHT = 44;
+// Android's scroll-to-end button is Material's 48dp tonal IconButton.
+const CONTROL_HEIGHT = Platform.OS === "android" ? 48 : 44;
 const CONTROL_GAP = 10;
 const COMPOSER_CAPSULE_INSET = 6;
 const GLASS_MERGE_SPACING = 12;
@@ -37,7 +44,12 @@ const CONTROL_TIMING = {
   easing: Easing.out(Easing.cubic),
   reduceMotion: ReduceMotion.System,
 } as const;
-const SCROLL_BUTTON_WIDTH = 44;
+const SCROLL_BUTTON_WIDTH = CONTROL_HEIGHT;
+// Any className opts ControlPill out of its Android IconButton.
+const SCROLL_TO_END_CLASS_NAME =
+  Platform.OS === "android"
+    ? undefined
+    : "h-11 w-11 border border-border bg-glass-fallback shadow-md shadow-black/10";
 const CONTROL_ROW_GAP = 16;
 const CONTROL_SEPARATION = (CONTROL_ROW_GAP + SCROLL_BUTTON_WIDTH) / 2;
 const LABEL_ENTERING = FadeIn.duration(160).delay(80).reduceMotion(ReduceMotion.System);
@@ -368,7 +380,7 @@ function VisibleFloatingWorkingControl(props: FloatingWorkingControlProps) {
           >
             <ControlPill
               accessibilityLabel={scrollToEndLabel}
-              className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+              className={SCROLL_TO_END_CLASS_NAME}
               disabled={!props.showScrollToEnd}
               icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
               onPress={props.onScrollToEnd}
@@ -395,7 +407,7 @@ function VisibleFloatingWorkingControl(props: FloatingWorkingControlProps) {
         <View>
           <ControlPill
             accessibilityLabel={scrollToEndLabel}
-            className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+            className={SCROLL_TO_END_CLASS_NAME}
             icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
             onPress={props.onScrollToEnd}
           />

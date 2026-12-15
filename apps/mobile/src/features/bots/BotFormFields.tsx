@@ -12,7 +12,7 @@ import {
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react-native";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -50,6 +50,8 @@ export function BotTextField(props: {
   readonly borderTop?: boolean;
   readonly autoFocus?: boolean;
 }) {
+  const gt = useGT();
+  const count = props.maxLength - props.value.length;
   return (
     <View className={cn("gap-1.5 px-4 py-3", props.borderTop && "border-t border-border-subtle")}>
       <Text className="text-sm text-foreground-muted">{props.label}</Text>
@@ -68,6 +70,11 @@ export function BotTextField(props: {
           props.multiline ? "min-h-24" : "min-h-8",
         )}
       />
+      {count > props.maxLength / 10 ? null : (
+        <Text className="text-xs text-foreground-muted">
+          {gt`${plural({ count }, { one: part`${{ count }} left`, other: part`${{ count }} left` })}`}
+        </Text>
+      )}
     </View>
   );
 }

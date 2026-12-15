@@ -1,7 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Updates from "expo-updates";
 // Metro namespace imports evaluate unrelated React Native getters, including unavailable native modules.
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { msg } from "gt-react-native";
 
 import {
@@ -40,7 +40,10 @@ export interface AppUpdateEnvironment {
   readonly flushPendingWrites: () => Promise<void>;
   /** Re-check background state after flushing; exclude app-initiated handoffs such as image pickers. */
   readonly isSafeToRestartInBackground: () => Promise<boolean>;
-  /** includeCurrent covers module-load backgrounding; omit after failure to prevent tight same-session retries. */
+  /**
+   * Applies once the app is away: on iOS its next background, on Android a stay of minutes.
+   * includeCurrent covers module-load backgrounding; omit after failure to prevent tight same-session retries.
+   */
   readonly onNextBackground: (apply: () => void, includeCurrent: boolean) => void;
   readonly onForegroundStay: (apply: () => void) => void;
 }
@@ -387,7 +390,7 @@ async function defaultConfirmInstallNow(): Promise<boolean> {
       m(msg("Update ready")),
       m(
         msg(
-          "A new version has been downloaded and installs automatically the next time you leave the app. Install it now instead?",
+          "A new version has been downloaded and installs automatically while you're away from the app. Install it now instead?",
         ),
       ),
       [
@@ -403,6 +406,9 @@ async function defaultFlushPendingWrites(): Promise<void> {
   const results = await Promise.allSettled([
     import("../../state/use-composer-drafts").then((drafts) => drafts.flushComposerDrafts()),
     import("../../state/thread-outbox").then((outbox) => outbox.flushThreadOutbox()),
+    import("../layout/workspace/workspace-selection-store").then((store) =>
+      store.keepWorkspaceForReload(),
+    ),
   ]);
   const failed = results.find(
     (result): result is PromiseRejectedResult => result.status === "rejected",
@@ -426,6 +432,41 @@ function defaultOnNextBackground(apply: () => void, includeCurrent: boolean): vo
     subscription.remove();
     apply();
   }
+}
+
+const ANDROID_INSTALL_AFTER_BACKGROUND_MS = 5 * 60 * 1000;
+const ANDROID_BACKGROUND_TICK_MS = 30 * 1000;
+
+/**
+ * Android has no "inactive": a permission dialog, a Custom Tab or a sign-in page all report
+ * "background", so the restart waits until the app has stayed away for minutes. Timers pause
+ * with the app unless Background connection keeps JS running, and a paused timer fires late as
+ * the app returns, so only on-time ticks count. Otherwise the next cold start installs it.
+ */
+export function onLongAndroidBackground(apply: () => void, includeCurrent: boolean): void {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const stop = () => {
+    clearInterval(timer);
+    timer = undefined;
+  };
+  const watch = () => {
+    let awaySince = Date.now();
+    let lastTick = awaySince;
+    timer = setInterval(() => {
+      const now = Date.now();
+      if (now - lastTick > 2 * ANDROID_BACKGROUND_TICK_MS) awaySince = now;
+      lastTick = now;
+      if (now - awaySince < ANDROID_INSTALL_AFTER_BACKGROUND_MS) return;
+      stop();
+      subscription.remove();
+      apply();
+    }, ANDROID_BACKGROUND_TICK_MS);
+  };
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state !== "background") stop();
+    else if (timer === undefined) watch();
+  });
+  if (includeCurrent && AppState.currentState === "background") watch();
 }
 
 const DEFERRED_INSTALL_PROMPT_AFTER_MS = 30 * 60 * 1000;
@@ -455,7 +496,7 @@ const defaultAppUpdateEnvironment: AppUpdateEnvironment = {
   confirmInstallNow: defaultConfirmInstallNow,
   flushPendingWrites: defaultFlushPendingWrites,
   isSafeToRestartInBackground: defaultIsSafeToRestartInBackground,
-  onNextBackground: defaultOnNextBackground,
+  onNextBackground: Platform.OS === "android" ? onLongAndroidBackground : defaultOnNextBackground,
   onForegroundStay: defaultOnForegroundStay,
 };
 

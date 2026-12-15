@@ -3,13 +3,14 @@ import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useEffect } from "react";
-import { Pressable, StatusBar, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { WelcomeIntro } from "../../components/ui/WelcomeIntro";
+import { useLightSystemBars } from "../../lib/lightSystemBars";
 import { resetRootStack } from "../../lib/root-stack-reset";
 import { environmentCatalog } from "../../connection/catalog";
 
@@ -25,6 +26,7 @@ export function WelcomeRouteScreen() {
     environmentCatalog.catalogValueAtom,
     (catalog) => catalog.entries.size > 0,
   );
+  useLightSystemBars(focused);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clerk and pairing finish outside this screen. Leave any link or subsequent setup sheet in control.
   useEffect(() => {
@@ -48,7 +50,6 @@ export function WelcomeRouteScreen() {
 
   return (
     <View className="flex-1 bg-black">
-      {focused ? <StatusBar barStyle="light-content" /> : null}
       <ScreenScrollView
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}

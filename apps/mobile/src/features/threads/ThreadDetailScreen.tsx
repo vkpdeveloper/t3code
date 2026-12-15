@@ -30,7 +30,7 @@ import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
-import { useAppActive } from "../../lib/appState";
+import { useAppActive, useAppForeground } from "../../lib/appState";
 import {
   effectiveSnoozed,
   threadWokeAt,
@@ -97,7 +97,7 @@ import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 import {
   useCallback,
   useEffect,
@@ -769,12 +769,14 @@ function ThreadDetailBody(
     useDeadlinePassed(statusRequest?.retryAt ?? null),
   );
   const [lifecycleNow, setLifecycleNow] = useState(() => new Date().toISOString());
+  const foreground = useAppForeground();
   useFocusEffect(
     useCallback(() => {
+      if (!foreground) return;
       setLifecycleNow(new Date().toISOString());
       const timer = setInterval(() => setLifecycleNow(new Date().toISOString()), 60_000);
       return () => clearInterval(timer);
-    }, []),
+    }, [foreground]),
   );
   const configLoaded = props.serverConfig !== null;
   const snoozed = configLoaded && effectiveSnoozed(props.selectedThread, { now: lifecycleNow });

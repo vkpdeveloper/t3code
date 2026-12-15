@@ -12137,10 +12137,8 @@
   "cc84de5aae856d4e": "Sin límite",
   "4c0d67106e19f867": "Recordar toda la conversación en sus propias ejecuciones",
   "70ff8c4c9016b1d4": "Vigilar todas las sesiones de esta máquina",
-  "904d05a0343bec4d": "Usa una hora como 08:00.",
   "fe153fb8ceadd2f9": "Resumen matutino",
   "9af30506fb3e6f7c": "Hora",
-  "ac7bead8f0e54b2c": "Hora del resumen matutino",
   "0e6095d334c385c9": "Eliminar también sus archivos y su memoria",
   "be8a7a499bfb7a29": ["¿Eliminar el skill \"", ["name"], "\"? Sus datos guardados se conservan."],
   "d9b0adcf16ec974b": "No se pudo eliminar el skill",
@@ -12148,7 +12146,14 @@
   "cd6d495319e6863b": "Pide al bot que cree uno o que instale uno de skills.sh.",
   "2ead2bacedeb8e36": "Desliza un skill a la izquierda para eliminarlo.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uso"],
+        "other": [["count"], " usos"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Vigilado por ", ["name"]],
   "0374ce62c693d43a": ["Iniciado por ", ["name"]],
@@ -12171,7 +12176,6 @@
   "8e6707552b27b2b7": "Guardar",
   "04ec3abe9a3aecbc": "Aún no hay bots.",
   "498919a0542a5d2b": "Objetivo",
-  "8b5a0d3dcb414dc1": "Sigue hasta que cada fuente esté al 99 %",
   "bf44cecf30d9154c": "Nuevo",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " nuevos"],
   "03027d58fe8e299a": "Bots",
@@ -14385,7 +14389,6 @@
   "ca910cc23088a216": "No se pudo descargar la actualización.",
   "2c04f3c4fc32a199": "No se pudo guardar el estado pendiente.",
   "e73066565ec617af": "Descargada, pero no se pudo reiniciar la app.",
-  "33ceaf55cd028504": "Se ha descargado una versión nueva que se instala automáticamente la próxima vez que salgas de la app. ¿Instalarla ahora?",
   "e821adbeb7085e2f": "Más tarde",
   "f6b7dae49b652100": "Instalar ahora",
   "6753deea17e91bf5": "Uso compartido de ChatGPT",
@@ -14770,5 +14773,48 @@
         "other": ["Desplazarse al final, ", ["count"], " mensajes nuevos"]
       }
     ]
-  ]
+  ],
+  "4896f6813eed9c6d": ["Hora del resumen matutino, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Queda ", ["count"]],
+        "other": ["Quedan ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Crear un bot",
+  "0881df7952315cc0": "Sigue hasta que pasen las pruebas",
+  "a87c630366f35c42": "Actividad de agentes en curso",
+  "6d6e9a4556b7aefc": "Todos terminados",
+  "e105f5de178e36b7": "Responder",
+  "2fdd5ce45936fe75": "Pregunta para ti",
+  "2959015f4cfacced": "Esperando una actualización",
+  "5b926e910e820366": ["Terminado, ", ["count"], " con error"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo"],
+        "other": [["count"], " hilos"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " activo"],
+        "other": [["count"], " activos"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Expandir barra de navegación",
+  "53881ecc3c47c4d4": "Contraer barra de navegación",
+  "cff1bcc53a82f07d": "Cerrar barra de navegación",
+  "066169eeffc138bf": "Se ha descargado una versión nueva que se instala automáticamente mientras no estás en la app. ¿Instalarla ahora?"
 }
