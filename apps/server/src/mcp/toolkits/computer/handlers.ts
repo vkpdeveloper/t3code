@@ -26,16 +26,18 @@ const handlers = {
     ),
   ),
   computer_snapshot: McpToolAccess.readsAsCaller((input) =>
-    requireComputerUse.pipe(
-      Effect.andThen(ComputerUse.ComputerUse),
-      Effect.flatMap((computer) => computer.snapshot(input)),
-    ),
+    Effect.gen(function* () {
+      const { thread } = yield* requireComputerUse;
+      const computer = yield* ComputerUse.ComputerUse;
+      return yield* computer.snapshot(input, thread.threadId);
+    }),
   ),
   computer_act: McpToolAccess.actsAsCaller((input) =>
-    requireComputerUse.pipe(
-      Effect.andThen(ComputerUse.ComputerUse),
-      Effect.flatMap((computer) => computer.act(input)),
-    ),
+    Effect.gen(function* () {
+      const { thread } = yield* requireComputerUse;
+      const computer = yield* ComputerUse.ComputerUse;
+      return yield* computer.act(input, thread.threadId);
+    }),
   ),
 } satisfies McpToolAccess.Handlers<typeof ComputerToolkit.tools>;
 
