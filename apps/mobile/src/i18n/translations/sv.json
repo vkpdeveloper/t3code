@@ -12033,10 +12033,8 @@
   "cc84de5aae856d4e": "Ingen gräns",
   "4c0d67106e19f867": "Kom ihåg hela samtalet vid egna körningar",
   "70ff8c4c9016b1d4": "Bevaka alla sessioner på den här datorn",
-  "904d05a0343bec4d": "Ange en tid som 08:00.",
   "fe153fb8ceadd2f9": "Morgonsammanfattning",
   "9af30506fb3e6f7c": "Tid",
-  "ac7bead8f0e54b2c": "Tid för morgonsammanfattningen",
   "0e6095d334c385c9": "Ta även bort dess filer och minne",
   "be8a7a499bfb7a29": ["Ta bort färdigheten \"", ["name"], "\"? Sparade data finns kvar."],
   "d9b0adcf16ec974b": "Det gick inte att ta bort färdigheten",
@@ -14606,5 +14604,6 @@
   "28d434506031a5f5": "Medel",
   "29fd16a9ca4ce7d3": "Hög",
   "01d1b525c2aa6c9a": "Extra hög",
-  "c9b7ce1556924e85": "Gräns för resonemang"
+  "c9b7ce1556924e85": "Gräns för resonemang",
+  "4896f6813eed9c6d": ["Tid för morgonsammanfattningen, ", ["time"]]
 }

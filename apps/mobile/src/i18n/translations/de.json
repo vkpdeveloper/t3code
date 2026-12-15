@@ -12178,10 +12178,8 @@
   "cc84de5aae856d4e": "Kein Limit",
   "4c0d67106e19f867": "Bei eigenen Läufen das ganze Gespräch behalten",
   "70ff8c4c9016b1d4": "Alle Sitzungen auf diesem Rechner beobachten",
-  "904d05a0343bec4d": "Gib eine Uhrzeit wie 08:00 ein.",
   "fe153fb8ceadd2f9": "Morgenbericht",
   "9af30506fb3e6f7c": "Uhrzeit",
-  "ac7bead8f0e54b2c": "Uhrzeit des Morgenberichts",
   "0e6095d334c385c9": "Auch seine Dateien und sein Gedächtnis löschen",
   "be8a7a499bfb7a29": ["Skill „", ["name"], "“ löschen? Die gespeicherten Daten bleiben erhalten."],
   "d9b0adcf16ec974b": "Der Skill konnte nicht gelöscht werden",
@@ -14798,5 +14796,6 @@
   "28d434506031a5f5": "Mittel",
   "29fd16a9ca4ce7d3": "Hoch",
   "01d1b525c2aa6c9a": "Sehr hoch",
-  "c9b7ce1556924e85": "Höchster Denkaufwand"
+  "c9b7ce1556924e85": "Höchster Denkaufwand",
+  "4896f6813eed9c6d": ["Uhrzeit des Morgenberichts, ", ["time"]]
 }

@@ -13210,10 +13210,8 @@
   "cc84de5aae856d4e": "Bez limitu",
   "4c0d67106e19f867": "Pamiętaj całą rozmowę przy własnych uruchomieniach",
   "70ff8c4c9016b1d4": "Obserwuj wszystkie sesje na tym komputerze",
-  "904d05a0343bec4d": "Wpisz godzinę, np. 08:00.",
   "fe153fb8ceadd2f9": "Poranne podsumowanie",
   "9af30506fb3e6f7c": "Godzina",
-  "ac7bead8f0e54b2c": "Godzina porannego podsumowania",
   "0e6095d334c385c9": "Usuń też jego pliki i pamięć",
   "be8a7a499bfb7a29": ["Usunąć umiejętność „", ["name"], "”? Zapisane dane zostaną zachowane."],
   "d9b0adcf16ec974b": "Nie udało się usunąć umiejętności",
@@ -15879,5 +15877,6 @@
   "28d434506031a5f5": "Średni",
   "29fd16a9ca4ce7d3": "Wysoki",
   "01d1b525c2aa6c9a": "Bardzo wysoki",
-  "c9b7ce1556924e85": "Limit rozumowania"
+  "c9b7ce1556924e85": "Limit rozumowania",
+  "4896f6813eed9c6d": ["Godzina porannego podsumowania, ", ["time"]]
 }

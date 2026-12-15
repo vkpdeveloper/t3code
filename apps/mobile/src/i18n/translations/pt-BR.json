@@ -12127,10 +12127,8 @@
   "cc84de5aae856d4e": "Sem limite",
   "4c0d67106e19f867": "Lembrar a conversa inteira nas próprias execuções",
   "70ff8c4c9016b1d4": "Acompanhar todas as sessões desta máquina",
-  "904d05a0343bec4d": "Use um horário como 08:00.",
   "fe153fb8ceadd2f9": "Resumo da manhã",
   "9af30506fb3e6f7c": "Horário",
-  "ac7bead8f0e54b2c": "Horário do resumo da manhã",
   "0e6095d334c385c9": "Excluir também os arquivos e a memória",
   "be8a7a499bfb7a29": ["Excluir a skill \"", ["name"], "\"? Os dados salvos são mantidos."],
   "d9b0adcf16ec974b": "Não foi possível excluir a skill",
@@ -14736,5 +14734,6 @@
   "28d434506031a5f5": "Médio",
   "29fd16a9ca4ce7d3": "Alto",
   "01d1b525c2aa6c9a": "Muito alto",
-  "c9b7ce1556924e85": "Limite de raciocínio"
+  "c9b7ce1556924e85": "Limite de raciocínio",
+  "4896f6813eed9c6d": ["Horário do resumo da manhã, ", ["time"]]
 }

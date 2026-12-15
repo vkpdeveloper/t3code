@@ -12191,10 +12191,8 @@
   "cc84de5aae856d4e": "Aucune limite",
   "4c0d67106e19f867": "Se souvenir de toute la conversation lors de ses propres exécutions",
   "70ff8c4c9016b1d4": "Surveiller toutes les sessions de cette machine",
-  "904d05a0343bec4d": "Indiquez une heure comme 08:00.",
   "fe153fb8ceadd2f9": "Point du matin",
   "9af30506fb3e6f7c": "Heure",
-  "ac7bead8f0e54b2c": "Heure du point du matin",
   "0e6095d334c385c9": "Supprimer aussi ses fichiers et sa mémoire",
   "be8a7a499bfb7a29": [
     "Supprimer le skill « ",
@@ -14809,5 +14807,6 @@
   "28d434506031a5f5": "Moyen",
   "29fd16a9ca4ce7d3": "Élevé",
   "01d1b525c2aa6c9a": "Très élevé",
-  "c9b7ce1556924e85": "Limite de raisonnement"
+  "c9b7ce1556924e85": "Limite de raisonnement",
+  "4896f6813eed9c6d": ["Heure du point du matin, ", ["time"]]
 }

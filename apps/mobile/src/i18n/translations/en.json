@@ -11936,10 +11936,8 @@
   "cc84de5aae856d4e": "No limit",
   "4c0d67106e19f867": "Remember the whole conversation on its own runs",
   "70ff8c4c9016b1d4": "Watch all sessions on this machine",
-  "904d05a0343bec4d": "Use a time like 08:00.",
   "fe153fb8ceadd2f9": "Morning brief",
   "9af30506fb3e6f7c": "Time",
-  "ac7bead8f0e54b2c": "Morning brief time",
   "0e6095d334c385c9": "Also delete its files and memory",
   "be8a7a499bfb7a29": ["Delete the skill \"", ["name"], "\"? Its saved data stays."],
   "d9b0adcf16ec974b": "Could not delete the skill",
@@ -14521,5 +14519,6 @@
   "28d434506031a5f5": "Medium",
   "29fd16a9ca4ce7d3": "High",
   "01d1b525c2aa6c9a": "Extra High",
-  "c9b7ce1556924e85": "Reasoning limit"
+  "c9b7ce1556924e85": "Reasoning limit",
+  "4896f6813eed9c6d": ["Morning brief time, ", ["time"]]
 }
