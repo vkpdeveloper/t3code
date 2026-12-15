@@ -4758,6 +4758,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ?.map((seam) => (
             <ThreadFeedGapControl
               key={seam}
+              botChat={props.botChat !== undefined}
               loading={historyLoading}
               onLoad={() => onLoadGap(seam)}
             />
@@ -5718,7 +5719,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                     <WorktreePreparingHeader />
                   ) : null}
                   {props.historyControls ? (
-                    <ThreadFeedLoadEarlierControl {...props.historyControls} />
+                    <ThreadFeedLoadEarlierControl
+                      {...props.historyControls}
+                      botChat={props.botChat !== undefined}
+                    />
                   ) : null}
                 </>
               }
@@ -5816,15 +5820,24 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
 });
 
-function ThreadFeedGapControl(props: { loading?: boolean; onLoad: () => Promise<unknown> }) {
+function ThreadFeedGapControl(props: {
+  botChat: boolean;
+  loading?: boolean;
+  onLoad: () => Promise<unknown>;
+}) {
   const gt = useGT();
   const loading = props.loading === true;
+  // A bot's chat holds only messages; its skipped stretch is earlier messages.
+  const label = props.botChat ? gt`Load earlier messages` : gt`Load skipped activity`;
+  const loadingLabel = props.botChat
+    ? gt`Loading earlier messages…`
+    : gt`Loading skipped activity…`;
   return (
     <View className="mb-3 items-center px-2">
       <Button
-        label={loading ? gt`Loading skipped activity…` : gt`Load skipped activity`}
+        label={loading ? loadingLabel : label}
         tone="secondary"
-        accessibilityLabel={gt`Load skipped activity`}
+        accessibilityLabel={label}
         disabled={loading}
         onPress={() => {
           void props.onLoad();
@@ -5836,21 +5849,27 @@ function ThreadFeedGapControl(props: { loading?: boolean; onLoad: () => Promise<
   );
 }
 
-function ThreadFeedLoadEarlierControl(props: ThreadFeedHistoryControls) {
+function ThreadFeedLoadEarlierControl(
+  props: ThreadFeedHistoryControls & { readonly botChat: boolean },
+) {
   const gt = useGT();
   const theme = useUniwindTheme();
   const mutedColor = theme["--color-icon-subtle"];
   if (!props.hasMoreHistory && props.error === null) {
     return null;
   }
+  const label = props.botChat ? gt`Load earlier messages` : gt`Load earlier activity`;
+  const loadingLabel = props.botChat
+    ? gt`Loading earlier messages…`
+    : gt`Loading earlier activity…`;
   return (
     <View className="mb-3 items-center gap-1.5 px-2">
       {props.hasMoreHistory ? (
         <View className="self-center">
           <Button
-            label={props.loading ? gt`Loading earlier activity…` : gt`Load earlier activity`}
+            label={props.loading ? loadingLabel : label}
             tone="secondary"
-            accessibilityLabel={gt`Load earlier activity`}
+            accessibilityLabel={label}
             disabled={props.loading}
             onPress={props.onLoadEarlier}
             icon="chevron.up"

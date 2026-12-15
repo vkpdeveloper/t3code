@@ -15880,5 +15880,7 @@
   "29fd16a9ca4ce7d3": "Wysoki",
   "01d1b525c2aa6c9a": "Bardzo wysoki",
   "c9b7ce1556924e85": "Limit rozumowania",
-  "c6f16f6beb47e84f": [["name"], ": nie udało się odpowiedzieć"]
+  "c6f16f6beb47e84f": [["name"], ": nie udało się odpowiedzieć"],
+  "7e74202c4b84a7a3": "Wczytaj wcześniejsze wiadomości",
+  "a5cc60147112048d": "Wczytywanie wcześniejszych wiadomości…"
 }
