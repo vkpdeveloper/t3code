@@ -26,7 +26,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
-import * as Haptics from "expo-haptics";
+import * as Haptics from "../../lib/haptics";
 import { useGT, useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
