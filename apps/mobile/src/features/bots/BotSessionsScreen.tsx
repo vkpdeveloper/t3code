@@ -166,7 +166,7 @@ function WatchMenu(props: {
   );
 }
 
-type WorkStatus = "needs-input" | "working" | "done" | "stopped";
+type WorkStatus = "needs-input" | "working" | "done" | "failed" | "stopped";
 
 function useWorkStatusLabel() {
   const gt = useGT();
@@ -177,9 +177,11 @@ function useWorkStatusLabel() {
         ? gt({ context: "status of a session a bot started" })`Working`
         : status === "done"
           ? gt({ context: "status of a session a bot started" })`Done`
-          : status === "stopped"
-            ? gt({ context: "status of a session a bot started" })`Stopped`
-            : null;
+          : status === "failed"
+            ? gt({ context: "status of a session a bot started" })`Failed`
+            : status === "stopped"
+              ? gt({ context: "status of a session a bot started" })`Stopped`
+              : null;
 }
 
 function SessionRow(props: {
@@ -209,7 +211,9 @@ function SessionRow(props: {
     (candidate) =>
       candidate.environmentId === entry.environmentId && candidate.id === session.projectId,
   );
-  const status = shell === null ? null : botSessionStatus(shell);
+  const baseStatus = shell === null ? null : botSessionStatus(shell);
+  const status: WorkStatus | null =
+    baseStatus === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : baseStatus;
   const helpers = shell?.runningSubagentCount ?? 0;
   const model = useModelLabel(
     entry.environmentId,
@@ -313,9 +317,11 @@ function SubagentRow(props: {
     ? "working"
     : subagent.status === "completed"
       ? "done"
-      : subagent.status === "idle"
-        ? null
-        : "stopped";
+      : subagent.status === "failed"
+        ? "failed"
+        : subagent.status === "idle"
+          ? null
+          : "stopped";
   // A provider's own subagent lives inside the bot's chat; a delegate has a thread of its own.
   const childThreadId = subagent.childThreadId;
   return (
@@ -398,7 +404,9 @@ function WorkRow(props: {
                   ? "text-warning-foreground"
                   : status === "working"
                     ? "text-primary"
-                    : "text-foreground-muted",
+                    : status === "failed"
+                      ? "text-danger-foreground"
+                      : "text-foreground-muted",
               )}
             >
               {statusLabel}
