@@ -125,7 +125,7 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
         </View>
       ))}
       {artifacts.data.truncated ? (
-        <Text className="px-1 text-xs text-foreground-muted">{gt`More files are in the folder.`}</Text>
+        <Text className="px-1 text-xs text-foreground-muted">{gt`Some files are not shown.`}</Text>
       ) : null}
     </>
   );
@@ -162,6 +162,8 @@ function ImageTile(props: {
     path: props.file.absolutePath,
   };
   const asset = useAssetUrlState(props.entry.environmentId, resource, props.file.modifiedAt);
+  // The icon holds the tile until the image draws, and stays if it never does.
+  const [loaded, setLoaded] = useState(false);
   return (
     <Menu
       actions={menu}
@@ -174,9 +176,17 @@ function ImageTile(props: {
         accessibilityRole="imagebutton"
         accessibilityLabel={fileName(props.file)}
         onPress={() => props.onAction("open", props.file)}
-        className="overflow-hidden rounded-xl bg-grouped-card"
+        className="items-center justify-center overflow-hidden rounded-xl bg-grouped-card"
         style={{ width: props.size, height: props.size }}
       >
+        {loaded ? null : (
+          <SymbolView
+            name="photo"
+            size={24}
+            tintColorClassName="accent-foreground-muted"
+            type="monochrome"
+          />
+        )}
         {asset._tag === "Success" ? (
           <Image
             source={assetImageSource(
@@ -187,7 +197,8 @@ function ImageTile(props: {
             )}
             recyclingKey={props.file.path}
             contentFit="cover"
-            style={{ width: props.size, height: props.size }}
+            onLoad={() => setLoaded(true)}
+            style={{ position: "absolute", top: 0, left: 0, width: props.size, height: props.size }}
           />
         ) : null}
       </Pressable>

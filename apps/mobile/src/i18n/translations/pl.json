@@ -13026,7 +13026,6 @@
   "7b64f4c117376f1e": ["Krok ", ["step"], " z ", ["count"]],
   "ddd8ef9bd5e7e862": "Jeszcze nie ma plików",
   "15c2adb928ef299b": "Tu pojawiają się pliki tworzone przez bota.",
-  "c94c7eaff925bc06": "W folderze jest więcej plików.",
   "6d55f7af5d5b5d2c": "Otwórz",
   "9fab720bf74fef2f": "Udostępnij",
   "a7add9885e0ef28a": "Zapisz",
@@ -15882,5 +15881,6 @@
   "c9b7ce1556924e85": "Limit rozumowania",
   "64ca46379425f626": "Notatka",
   "263d36da8e612d1e": "Przesuń rutynę w lewo, aby ją usunąć.",
-  "ba6a94ab85466c0c": "Otwiera czat bota."
+  "ba6a94ab85466c0c": "Otwiera czat bota.",
+  "917224e435fb85d0": "Niektóre pliki nie są wyświetlane."
 }
