@@ -31,7 +31,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
-import { useOpenBotThread, type BotRouteParams } from "./botRoutes";
+import { useDrillIntoBotThread, type BotRouteParams } from "./botRoutes";
 
 export function BotSessionsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -166,7 +166,7 @@ function WatchMenu(props: {
   );
 }
 
-type WorkStatus = "needs-input" | "working" | "done" | "stopped";
+type WorkStatus = "needs-input" | "working" | "done" | "failed" | "stopped";
 
 function useWorkStatusLabel() {
   const gt = useGT();
@@ -177,9 +177,11 @@ function useWorkStatusLabel() {
         ? gt({ context: "status of a session a bot started" })`Working`
         : status === "done"
           ? gt({ context: "status of a session a bot started" })`Done`
-          : status === "stopped"
-            ? gt({ context: "status of a session a bot started" })`Stopped`
-            : null;
+          : status === "failed"
+            ? gt({ context: "status of a session a bot started" })`Failed`
+            : status === "stopped"
+              ? gt({ context: "status of a session a bot started" })`Stopped`
+              : null;
 }
 
 function SessionRow(props: {
@@ -194,7 +196,7 @@ function SessionRow(props: {
   const ref = scopeThreadRef(sessionEnvironmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
   const projects = useProjects();
-  const openThread = useOpenBotThread();
+  const openThread = useDrillIntoBotThread();
   const m = useMessages();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot session stop");
   const stopWatching = useAtomCommand(serverEnvironment.stopBotWatching, "bot stop watching");
@@ -209,7 +211,9 @@ function SessionRow(props: {
     (candidate) =>
       candidate.environmentId === entry.environmentId && candidate.id === session.projectId,
   );
-  const status = shell === null ? null : botSessionStatus(shell);
+  const baseStatus = shell === null ? null : botSessionStatus(shell);
+  const status: WorkStatus | null =
+    baseStatus === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : baseStatus;
   const helpers = shell?.runningSubagentCount ?? 0;
   const model = useModelLabel(
     entry.environmentId,
@@ -300,7 +304,7 @@ function SubagentRow(props: {
 }) {
   const gt = useGT();
   const { entry, subagent } = props;
-  const openThread = useOpenBotThread();
+  const openThread = useDrillIntoBotThread();
   const m = useMessages();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot subagent stop");
   const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
@@ -313,10 +317,13 @@ function SubagentRow(props: {
     ? "working"
     : subagent.status === "completed"
       ? "done"
-      : subagent.status === "idle"
-        ? null
-        : "stopped";
-  // A provider's own subagent lives inside the bot's chat; a delegate has a thread of its own.
+      : subagent.status === "failed"
+        ? "failed"
+        : subagent.status === "idle"
+          ? null
+          : "stopped";
+  // A provider's own subagent lives inside the bot's chat, so its row does not open anything; a
+  // delegate has a thread of its own.
   const childThreadId = subagent.childThreadId;
   return (
     <WorkRow
@@ -328,11 +335,10 @@ function SubagentRow(props: {
       details={[model]}
       goalLine=""
       startedAt={subagent.startedAt === null ? null : DateTime.formatIso(subagent.startedAt)}
-      onOpen={() =>
-        openThread({
-          environmentId: entry.environmentId,
-          threadId: childThreadId ?? entry.bot.threadId,
-        })
+      onOpen={
+        childThreadId === null
+          ? null
+          : () => openThread({ environmentId: entry.environmentId, threadId: childThreadId })
       }
       onStop={
         active
@@ -358,7 +364,8 @@ function WorkRow(props: {
   /** A watch's goal and follow-ups; empty for none. */
   readonly goalLine: string;
   readonly startedAt: string | null;
-  readonly onOpen: () => void;
+  /** Null for work with no page of its own. */
+  readonly onOpen: (() => void) | null;
   readonly onStop: (() => void) | null;
   readonly watch: {
     readonly onStop: () => void;
@@ -381,10 +388,13 @@ function WorkRow(props: {
   return (
     <View className={cn("flex-row items-center", !props.first && "border-t border-border-subtle")}>
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={props.onOpen === null ? undefined : "button"}
         accessibilityLabel={[title, props.kind, statusLabel].filter(Boolean).join(", ")}
-        onPress={props.onOpen}
-        className="min-w-0 flex-1 gap-1 px-4 py-3 active:opacity-70"
+        onPress={props.onOpen ?? undefined}
+        className={cn(
+          "min-w-0 flex-1 gap-1 px-4 py-3",
+          props.onOpen !== null && "active:opacity-70",
+        )}
       >
         <View className="flex-row items-baseline gap-2">
           <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
@@ -398,7 +408,9 @@ function WorkRow(props: {
                   ? "text-warning-foreground"
                   : status === "working"
                     ? "text-primary"
-                    : "text-foreground-muted",
+                    : status === "failed"
+                      ? "text-danger-foreground"
+                      : "text-foreground-muted",
               )}
             >
               {statusLabel}
