@@ -50,7 +50,7 @@ import { alertBotFailure } from "./botFailureAlert";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
 import { SentReplyQuote } from "../threads/ReplyQuote";
 import { SwipeToReply } from "../threads/SwipeToReply";
-import { BotSentBubbleTarget, BotSentBubbleText } from "./BotSendFlight";
+import { BOT_SENT_MESSAGE_LANDS_MS, BotSentBubbleTarget, BotSentBubbleText } from "./BotSendFlight";
 import type { SendFlightCorners } from "./BotSendFlight.logic";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
@@ -458,30 +458,30 @@ const BOT_PILL_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
   100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
 })
-  .duration(220)
+  .duration(180)
   .reduceMotion(ReduceMotion.System);
-const BOT_WORDS_ENTERING = FadeIn.delay(120).duration(220).reduceMotion(ReduceMotion.System);
+const BOT_WORDS_ENTERING = FadeIn.delay(60).duration(140).reduceMotion(ReduceMotion.System);
 const BOT_WORDS_CHANGING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const BOT_REPLY_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 10 }, { scale: 0.96 }] },
-  // Opaque after 160 of its 260ms.
-  62: { opacity: 1, easing: Easing.out(Easing.cubic) },
+  // Opaque after 120 of its 200ms.
+  60: { opacity: 1, easing: Easing.out(Easing.cubic) },
   100: {
     opacity: 1,
     transform: [{ translateY: 0 }, { scale: 1 }],
     easing: Easing.out(Easing.cubic),
   },
 })
-  .duration(260)
+  .duration(200)
   .reduceMotion(ReduceMotion.System);
-const BOT_SEEN_ENTERING = FadeIn.delay(300).duration(200).reduceMotion(ReduceMotion.System);
+const BOT_SEEN_ENTERING = FadeIn.delay(150).duration(150).reduceMotion(ReduceMotion.System);
 // After its message's bubble has landed, from the composer or rising.
 const SENT_QUOTE_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 6 }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
 })
-  .delay(410)
-  .duration(180)
+  .delay(BOT_SENT_MESSAGE_LANDS_MS)
+  .duration(140)
   .reduceMotion(ReduceMotion.System);
 const LEFT_CENTER_ORIGIN = { transformOrigin: "left center" } as const;
 const LEFT_BOTTOM_ORIGIN = { transformOrigin: "left bottom" } as const;
