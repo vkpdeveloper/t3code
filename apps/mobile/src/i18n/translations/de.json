@@ -12031,9 +12031,7 @@
   "ddbe20c5de85f60c": "Lange drücken für Reaktionen und mehr",
   "677569c3e4c1000e": "Lange drücken für weitere Optionen",
   "ce39b9d5853f3e1f": "Öffnet Reaktionen. Lange drücken, um zu sehen, wer reagiert hat",
-  "e535b50af97d67e9": "Stumm",
   "fdacfa462e6fa207": "Stummschalten",
-  "8fd28247287bb378": "Stumm. Benachrichtigungen wieder einschalten",
   "b9d2f18d8979851f": "Benachrichtigungen stummschalten",
   "fe65165a0b9030ac": ["Für ", ["name"], " · wartet auf Antwort"],
   "5c7074c4794f65f2": ["Für ", ["name"]],
@@ -12177,10 +12175,8 @@
   "cc84de5aae856d4e": "Kein Limit",
   "4c0d67106e19f867": "Bei eigenen Läufen das ganze Gespräch behalten",
   "70ff8c4c9016b1d4": "Alle Sitzungen auf diesem Rechner beobachten",
-  "904d05a0343bec4d": "Gib eine Uhrzeit wie 08:00 ein.",
   "fe153fb8ceadd2f9": "Morgenbericht",
   "9af30506fb3e6f7c": "Uhrzeit",
-  "ac7bead8f0e54b2c": "Uhrzeit des Morgenberichts",
   "0e6095d334c385c9": "Auch seine Dateien und sein Gedächtnis löschen",
   "be8a7a499bfb7a29": ["Skill „", ["name"], "“ löschen? Die gespeicherten Daten bleiben erhalten."],
   "d9b0adcf16ec974b": "Der Skill konnte nicht gelöscht werden",
@@ -12188,7 +12184,14 @@
   "cd6d495319e6863b": "Bitte den Bot, einen zu bauen oder einen von skills.sh zu installieren.",
   "2ead2bacedeb8e36": "Wische einen Skill nach links, um ihn zu löschen.",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " Nutzung"], "other": [["count"], " Nutzungen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Nutzung"],
+        "other": [["count"], " Nutzungen"]
+      }
+    ]
   ],
   "b7d8c63c01a657f3": ["Beobachtet von ", ["name"]],
   "0374ce62c693d43a": ["Gestartet von ", ["name"]],
@@ -12211,7 +12214,6 @@
   "8e6707552b27b2b7": "Speichern",
   "04ec3abe9a3aecbc": "Noch keine Bots.",
   "498919a0542a5d2b": "Ziel",
-  "8b5a0d3dcb414dc1": "Weitermachen, bis jede Quelle bei 99 % ist",
   "bf44cecf30d9154c": "Neu",
   "67e9d2973dbf550e": ["Bots, ", ["count"], " neu"],
   "03027d58fe8e299a": "Bots",
@@ -14431,7 +14433,6 @@
   "ca910cc23088a216": "Das Update konnte nicht heruntergeladen werden.",
   "2c04f3c4fc32a199": "Ausstehender Zustand konnte nicht gespeichert werden.",
   "e73066565ec617af": "Heruntergeladen, aber die App konnte nicht neu gestartet werden.",
-  "33ceaf55cd028504": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, wenn du die App das nächste Mal verlässt. Stattdessen jetzt installieren?",
   "e821adbeb7085e2f": "Später",
   "f6b7dae49b652100": "Jetzt installieren",
   "6753deea17e91bf5": "Geteilte ChatGPT-Nutzung",
@@ -14803,5 +14804,82 @@
   "ba6a94ab85466c0c": "Öffnet den Chat des Bots.",
   "917224e435fb85d0": "Einige Dateien werden nicht angezeigt.",
   "1bd580e25bfbd45d": "Das Zeichnen konnte nicht neu gestartet werden",
-  "e1bb4c2751d86e73": "Das Zeichnen konnte nicht gestoppt werden"
+  "e1bb4c2751d86e73": "Das Zeichnen konnte nicht gestoppt werden",
+  "fa081cfca6657e83": "Ton an",
+  "83f4910b9deaae96": "Benachrichtigungen wieder einschalten",
+  "64be727cb9b7844e": "Die Stummschaltung des Bots konnte nicht aufgehoben werden",
+  "118311ecf09f3985": "Der Bot konnte nicht stummgeschaltet werden",
+  "bfbbf322af5b8557": "Der Bot konnte nicht fortgesetzt werden",
+  "1804ebbc01826f9e": "Der Bot konnte nicht pausiert werden",
+  "3c5247f9d8f26f6f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wartet auf dein OK"],
+        "other": [["count"], " warten auf dein OK"]
+      }
+    ]
+  ],
+  "0ce7cd7320ff0cb5": "Chat",
+  "c6f16f6beb47e84f": [["name"], " konnte nicht antworten"],
+  "7e74202c4b84a7a3": "Frühere Nachrichten laden",
+  "a5cc60147112048d": "Frühere Nachrichten werden geladen…",
+  "7fe84bcd7cd3083d": "Fehlgeschlagen",
+  "800b2c4ff37131b5": "Antwort an dich selbst",
+  "32906eedaf3f26c6": [["name"], " stoppen"],
+  "4a863d2170dfd9a8": ["Nachricht an ", ["name"]],
+  "c97cda6ab69b5200": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Zum Ende scrollen, ", ["count"], " neue Nachricht"],
+        "other": ["Zum Ende scrollen, ", ["count"], " neue Nachrichten"]
+      }
+    ]
+  ],
+  "4896f6813eed9c6d": ["Uhrzeit des Morgenberichts, ", ["time"]],
+  "769a737747b012cf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Noch ", ["count"]],
+        "other": ["Noch ", ["count"]]
+      }
+    ]
+  ],
+  "6c4d52ab1cd16698": "Bot erstellen",
+  "0881df7952315cc0": "Weitermachen, bis die Tests bestehen",
+  "a87c630366f35c42": "Laufende Agentenaktivität",
+  "6d6e9a4556b7aefc": "Alle fertig",
+  "e105f5de178e36b7": "Antworten",
+  "2fdd5ce45936fe75": "Frage an dich",
+  "2959015f4cfacced": "Wartet auf ein Update",
+  "5b926e910e820366": ["Fertig, ", ["count"], " fehlgeschlagen"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread"],
+        "other": [["count"], " Threads"]
+      }
+    ]
+  ],
+  "70aec09a1038e37b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktiv"],
+        "other": [["count"], " aktiv"]
+      }
+    ]
+  ],
+  "428b0ff02b1ed4be": "Navigationsleiste erweitern",
+  "53881ecc3c47c4d4": "Navigationsleiste einklappen",
+  "cff1bcc53a82f07d": "Navigationsleiste schließen",
+  "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?"
 }

@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { useResolveClassNames } from "uniwind";
 
 import { AppActivityIndicator } from "./AppActivityIndicator";
@@ -23,7 +22,7 @@ export function ListActionRow(
       disabled={disabled}
       onPress={props.onPress}
       android_ripple={{ color: rippleStyle.backgroundColor }}
-      unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+      interactionClassName="bg-foreground/5"
       className="bg-grouped-card"
     >
       <ListRowLayout

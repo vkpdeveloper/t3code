@@ -40,6 +40,10 @@ vi.mock("../../../persistence/imperative", () => ({
   }),
   savePreferencesPatch: async () => undefined,
 }));
+vi.mock("../../../native/androidLaunchIntent", () => ({
+  consumeAndroidLaunchResume: async () => false,
+  markAndroidResumeAfterReload: () => undefined,
+}));
 vi.mock("../../../native/native-layout-metrics", () => ({
   currentNativeLayoutMetrics: () => null,
   firstNativeLayoutMetrics: async () => null,

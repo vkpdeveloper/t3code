@@ -220,6 +220,7 @@ const ReadyTerminalSurface = memo(function ReadyTerminalSurface({
   ...props
 }: ReadyTerminalSurfaceProps) {
   const fontSize = props.fontSize ?? MOBILE_TYPOGRAPHY.label.fontSize;
+  const gt = useGT();
   const { themeAppearance, themeId, monoFontFamily } = useAppearancePreferences();
   const theme = props.theme ?? getMobileTerminalTheme(themeId, themeAppearance);
   const { onInput, onResize } = props;
@@ -293,6 +294,7 @@ const ReadyTerminalSurface = memo(function ReadyTerminalSurface({
           foregroundColor={theme.foreground}
           mutedForegroundColor={theme.mutedForeground}
           terminalKey={props.terminalKey}
+          terminalLabel={gt`Terminal`}
           initialBuffer={streaming ? "" : props.buffer}
           fontSize={fontSize}
           fontFamily={monoFontFamily}

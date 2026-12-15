@@ -18,5 +18,12 @@ export function RefreshControl(props: RefreshControlProps) {
       </View>
     );
   }
-  return <NativeRefreshControl {...props} />;
+  // Android draws a white disc with a black arrow unless told otherwise, even in dark themes.
+  return (
+    <NativeRefreshControl
+      colorsClassName="accent-primary"
+      progressBackgroundColorClassName="accent-card"
+      {...props}
+    />
+  );
 }

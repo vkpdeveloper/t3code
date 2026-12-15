@@ -115,6 +115,15 @@ export interface BotChatStatusFeedEntry {
   readonly runId: RunId;
 }
 
+/** A bot's chat: the run the user's last message started failed, until they send another. */
+export interface BotChatFailedFeedEntry {
+  readonly type: "bot-failed";
+  readonly id: string;
+  readonly createdAt: string;
+  /** That message as plain text to send again; null when it was not the user's own words. */
+  readonly retryText: string | null;
+}
+
 /** A bot's chat: the sessions it started or watches, under the reply that says so. */
 export interface BotSessionsFeedEntry {
   readonly type: "bot-sessions";
@@ -147,6 +156,7 @@ export type ThreadFeedRow =
   | BotChatTimeFeedEntry
   | BotChatSeenFeedEntry
   | BotChatStatusFeedEntry
+  | BotChatFailedFeedEntry
   | BotOkFeedEntry
   | BotSessionsFeedEntry
   | BotNoteFeedEntry;

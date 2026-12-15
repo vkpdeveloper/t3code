@@ -42,6 +42,7 @@ import {
 } from "./features/agent-awareness/notificationNavigation";
 import { installAndroidBackgroundConnection } from "./features/agent-awareness/androidBackgroundConnection";
 import { installAndroidBots, republishAndroidBots } from "./features/agent-awareness/androidBots";
+import { publishAndroidAgentActivityCopy } from "./features/agent-awareness/androidNotifications";
 import { BotNotificationHost } from "./features/bots/BotNotificationCard";
 import { botThreadDeepLinks, installBotInAppNotices } from "./features/bots/botInAppNotices";
 import {
@@ -86,6 +87,7 @@ import {
   disposeOnFoundationReplace,
   type FoundationHotModule,
 } from "./lib/foundation-fast-refresh";
+import { lightSystemBarHoldsAtom } from "./lib/lightSystemBars";
 import { useMobileNavigationTheme } from "./lib/useMobileNavigationTheme";
 import { installUiRuntimeMemoryWarningGc } from "./lib/useUiRuntimeMemoryWarningGc";
 import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordinator";
@@ -331,14 +333,15 @@ function SplashScreenCoordinator({
 
 function QuickActionsLanguage() {
   const locale = useLocale();
-  // Shortcuts and bot copy published before the catalog loaded are English.
+  // Shortcuts and notification copy published before the catalog loaded are English.
   const publishedLocale = useRef(DEFAULT_LOCALE);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the launcher keeps quick action titles, and bot notifications and the Bots widget their copy, from the last publish, so a language switch republishes them
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the launcher keeps quick action titles, and agent and bot notifications and the Bots widget their copy, from the last publish, so a language switch republishes them
   useEffect(() => {
     if (Platform.OS !== "android" || publishedLocale.current === locale) return;
     publishedLocale.current = locale;
     republishAppShortcuts();
     republishAndroidBots();
+    publishAndroidAgentActivityCopy();
   }, [locale]);
   return null;
 }
@@ -360,14 +363,17 @@ export default function App() {
 function AppContent() {
   const { themeAppearance } = useAppearancePreferences();
   const navigationTheme = useMobileNavigationTheme();
+  const lightSystemBarHolds = useAtomValue(lightSystemBarHoldsAtom);
+  // React Native's StatusBar also restyles open modal windows, so this reaches black modals too.
+  const lightBarIcons = themeAppearance === "dark" || lightSystemBarHolds > 0;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- matches the Android navigation bar to the app theme, as StatusBar does for the status bar
   useEffect(() => {
     if (Platform.OS !== "android") return;
     void requireNativeModule<{ setNavigationBarStyle(light: boolean): Promise<void> }>(
       "T3NativeControls",
-    ).setNavigationBarStyle(themeAppearance === "light");
-  }, [themeAppearance]);
+    ).setNavigationBarStyle(!lightBarIcons);
+  }, [lightBarIcons]);
 
   return (
     <>
@@ -383,7 +389,7 @@ function AppContent() {
       >
         <KeyboardProvider statusBarTranslucent>
           <SafeAreaProvider>
-            <StatusBar barStyle={themeAppearance === "dark" ? "light-content" : "dark-content"} />
+            <StatusBar barStyle={lightBarIcons ? "light-content" : "dark-content"} />
             {/* native-stack needs the theme's dark flag to select dark native headers. */}
             <GlobalVoiceInputControl>
               <NativeLayoutMetricsProvider>

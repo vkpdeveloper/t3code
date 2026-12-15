@@ -13,6 +13,10 @@ import {
   currentNativeLayoutMetrics,
   firstNativeLayoutMetrics,
 } from "../../../native/native-layout-metrics";
+import {
+  consumeAndroidLaunchResume,
+  markAndroidResumeAfterReload,
+} from "../../../native/androidLaunchIntent";
 import { loadPreferences, savePreferencesPatch } from "../../../persistence/imperative";
 import { rootStackState, type RootStackNavigation } from "../../../lib/root-stack-reset";
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
@@ -30,27 +34,34 @@ import {
   type WorkspaceSelectionCheck,
 } from "./workspace-tab-navigation";
 
-// Only iOS columns reopen a remembered page; Android always opens a tab on its list.
+// iOS columns reopen the page each tab last showed. Android opens a tab on its list and keeps
+// only the chat on screen, which it reopens when the launch brings back where the user was.
 const REMEMBERS = Platform.OS === "ios";
 
 // Read synchronously when a tab opens, so it lives in memory and is saved when the app leaves
 // the foreground rather than on every chat switch.
 let selections: WorkspaceSelections = {};
-let saved = selections;
+// Android's first save always writes, replacing a chat an earlier session left behind.
+let saved: WorkspaceSelections | undefined = REMEMBERS ? selections : undefined;
 let hydration: Promise<void> | null = null;
+// Whether navigation has reported this session's state; until then Android reads the saved chat.
+let recorded = false;
 // The chat a tab switch or a cold start reopened by itself, until the user opens something.
 let reopened: WorkspaceSelections["threads"];
 let reopenings = 0;
 
-function save() {
+async function save() {
   const writing = selections;
   if (saved === writing) return;
+  await savePreferencesPatch({ workspaceSelections: writing });
   // Marked saved only once written, so a failed write is retried on the next background.
-  void savePreferencesPatch({ workspaceSelections: writing })
-    .then(() => {
-      saved = writing;
-    })
-    .catch(() => undefined);
+  saved = writing;
+}
+
+function saveWhenLeaving() {
+  AppState.addEventListener("change", (status) => {
+    if (status !== "active") save().catch(() => undefined);
+  });
 }
 
 // Route keys only name routes of the session that wrote them; a saved one would make a tab rebuild
@@ -76,17 +87,28 @@ function withoutRouteKeys(saved: WorkspaceSelections | undefined): WorkspaceSele
 
 /** Loads the saved selections once; pages visited before it resolves win over saved ones. */
 export function hydrateWorkspaceSelections() {
-  if (!REMEMBERS) return Promise.resolve();
-  hydration ??= loadPreferences()
-    .then((preferences) => {
-      selections = { ...withoutRouteKeys(preferences.workspaceSelections), ...selections };
-      saved = selections;
-      AppState.addEventListener("change", (status) => {
-        if (status !== "active") save();
-      });
-    })
-    .catch(() => undefined);
+  hydration ??= REMEMBERS
+    ? loadPreferences()
+        .then((preferences) => {
+          selections = { ...withoutRouteKeys(preferences.workspaceSelections), ...selections };
+          saved = selections;
+          saveWhenLeaving();
+        })
+        .catch(() => undefined)
+    : // Android saves only what this session shows, so nothing needs loading first.
+      Promise.resolve().then(saveWhenLeaving);
   return hydration;
+}
+
+/** Saves the chat on screen and has Android reopen it once an update restarts the app. */
+export async function keepWorkspaceForReload() {
+  if (REMEMBERS) return;
+  // A failed save must not hold back the update; the app then opens on the list.
+  const kept = await save().then(
+    () => true,
+    () => false,
+  );
+  if (kept) markAndroidResumeAfterReload();
 }
 
 export function currentWorkspaceSelections() {
@@ -95,12 +117,16 @@ export function currentWorkspaceSelections() {
 
 /**
  * The navigation container's `onReady` and `onStateChange`: remembers the page each tab is
- * showing. The initial state, such as a cold start's reopened chat, reaches only `onReady`.
+ * showing, or on Android the chat on screen. The initial state, such as a cold start's reopened
+ * chat, reaches only `onReady`.
  */
 export function recordWorkspaceSelections(state: NavigationState | undefined) {
-  if (!REMEMBERS || !state) return;
+  if (!state) return;
   const routes = state.routes.slice(0, state.index + 1);
-  selections = workspaceSelectionsIn(routes, selections);
+  selections = REMEMBERS
+    ? workspaceSelectionsIn(routes, selections)
+    : chatOnScreen(routes, selections);
+  recorded = true;
   // Opening another chat, or anything from the reopened one, makes what is on screen the user's.
   if (
     reopened &&
@@ -108,6 +134,16 @@ export function recordWorkspaceSelections(state: NavigationState | undefined) {
   ) {
     reopened = undefined;
   }
+}
+
+function chatOnScreen(
+  routes: NavigationState["routes"],
+  previous: WorkspaceSelections,
+): WorkspaceSelections {
+  const { threads } = workspaceSelectionsIn(routes, {});
+  if (!threads) return previous.threads ? {} : previous;
+  if (previous.threads && sameThread(previous.threads, threads)) return previous;
+  return { threads: { environmentId: threads.environmentId, threadId: threads.threadId } };
 }
 
 function sameThread(
@@ -223,12 +259,12 @@ export function settingsLinkPage() {
 }
 
 /**
- * Where a cold start without a link opens. A window that starts with columns reopens the last
- * chat beside the list instead of an empty detail column; a compact window opens on the list.
- * It waits for the first layout metrics as long as the workspace itself does.
+ * Where a cold start without a link opens. On iOS a window that starts with columns reopens the
+ * last chat beside the list instead of an empty detail column; a compact window opens on the
+ * list. It waits for the first layout metrics as long as the workspace itself does.
  */
 export async function launchWorkspaceURL(): Promise<string | null> {
-  if (!REMEMBERS) return null;
+  if (!REMEMBERS) return resumedThreadURL();
   await hydrateWorkspaceSelections();
   const thread = selections.threads;
   if (!thread) return null;
@@ -240,6 +276,30 @@ export async function launchWorkspaceURL(): Promise<string | null> {
   await metrics;
   if (!workspaceHasColumns() || !workspaceSelectionCheck.thread(thread)) return null;
   markWorkspaceThreadReopened(thread);
+  return threadURL(thread);
+}
+
+/**
+ * Android opens on its list, unless the launch brings back a task Android stopped or follows an
+ * update restart: then the chat that was on screen reopens, with or without columns.
+ */
+async function resumedThreadURL() {
+  if (!(await consumeAndroidLaunchResume())) return null;
+  const thread = recorded ? selections.threads : await savedThread();
+  if (!thread || !workspaceSelectionCheck.thread(thread)) return null;
+  markWorkspaceThreadReopened(thread);
+  return threadURL(thread);
+}
+
+async function savedThread() {
+  try {
+    return (await loadPreferences()).workspaceSelections?.threads;
+  } catch {
+    return undefined;
+  }
+}
+
+function threadURL(thread: { readonly environmentId: string; readonly threadId: string }) {
   // createURL runs encodeURI over its path, which would encode each segment a second time.
   return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
 }

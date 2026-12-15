@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
-import type { AppBarAction } from "../../components/ui/AppBar.types";
+import type { AppBarAction, AppBarConfirm } from "../../components/ui/AppBar.types";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
@@ -22,6 +22,7 @@ export function BotPage(props: {
   readonly params: BotRouteParams;
   readonly title: (entry: EnvironmentBot) => string;
   readonly actions?: (entry: EnvironmentBot) => ReadonlyArray<AppBarAction>;
+  readonly confirm?: AppBarConfirm;
   /** Draws its own scrolling list instead of the page's scroll view. */
   readonly scrolls?: boolean;
   /** The query a pull on the page's scroll view reads again. */
@@ -42,6 +43,7 @@ export function BotPage(props: {
         {...(entry === null || props.actions === undefined
           ? {}
           : { actions: props.actions(entry) })}
+        {...(entry === null || props.confirm === undefined ? {} : { confirm: props.confirm })}
         onBack={() => {
           if (navigation.canGoBack()) navigation.goBack();
         }}
