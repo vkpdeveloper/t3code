@@ -85,6 +85,7 @@ import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.
 import * as ServerConfig from "../../config.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import {
+  T3_CODE_BROWSER_FEATURE_ROUTING,
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
@@ -765,7 +766,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
 
 describe("ClaudeAdapterV2 T3 tool instructions", () => {
   const NOT_INSTALLED_BROWSER_RULE =
-    "A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it. Load Computer Use with ToolSearch `select:mcp__t3-code__computer_apps,mcp__t3-code__computer_snapshot,mcp__t3-code__computer_act`.";
+    "A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.";
   const options = (input: {
     readonly mcp: boolean;
     readonly deviceToolsAvailable: boolean;
@@ -805,6 +806,8 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     const withoutAccess = append({ mcp: true, deviceToolsAvailable: false });
     assert.notInclude(withoutAccess, "## T3 Code devices");
     assert.notInclude(withoutAccess, "## T3 Code browser");
+    // An agent asked for Browser Use or Computer Use still learns what they are without browser access.
+    assert.include(withoutAccess, T3_CODE_BROWSER_FEATURE_ROUTING);
     const withoutMcp = append({
       mcp: false,
       deviceToolsAvailable: true,

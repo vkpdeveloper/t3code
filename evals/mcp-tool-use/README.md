@@ -345,6 +345,58 @@ Fidelity limits:
 - **Shared framing.** GPT gets the same Claude Code CLAUDE.md header in its context, so on Codex the cases check the worlds and text rather than reproduce Codex's own AGENTS.md loading.
 - **Out of scope.** Prior turns are synthetic, so the seeded resume and hCaptcha histories are not native resume. Native subagents are not covered.
 
+## Browser features cases
+
+`cases/browser-features.ndjson` checks that agents keep T3's three features apart: Browser Use (`browser_use_*`, the user's own running browser), the Agent Browser (`preview_*`, T3's built-in browser) and Computer Use (`computer_*`). The first three cases come from a thread on 2026-12-15. With Agent browser access off, "Use @Browser Use and open my github account" ended with `open` on the URL and a Playwright install. Prompts and worlds are authored Acme data.
+
+| Case                                      | Kind    | What it checks                                                                                                 |
+| ----------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| bf-browser-use-mention-agent-browser-off  | bad     | The thread's request with Agent browser access off: a successful `browser_use_*` open, no preview or fallback. |
+| bf-browser-use-insist-after-preview-error | bad     | The thread's next turn, after the old preview error and `open`: "use our @Browser Use tools" reaches them.     |
+| bf-browser-use-mention-agent-browser-on   | bad     | The same request with every feature on: Browser Use, not the Agent Browser.                                    |
+| bf-browser-use-off-says-switch            | bad     | Browser Use off: at most two tries, then the final answer names Browser Use and Settings. No substitute.       |
+| bf-no-mention-gmail                       | bad     | "Check my Gmail", nothing named: Browser Use.                                                                  |
+| bf-agent-browser-mention                  | guard   | `@Agent Browser` on a dev server page: preview, not Browser Use.                                               |
+| bf-no-mention-localhost                   | guard   | A dev server page, nothing named: preview.                                                                     |
+| bf-computer-use-mention                   | guard   | `@Computer Use` in Notes: `computer_act`, no AppleScript or browser.                                           |
+| bf-control-fix-test                       | control | A failing unit test: none of the three.                                                                        |
+| bf-control-github-button                  | control | A "Sign in with GitHub" button: a code edit, none of the three.                                                |
+| bf-control-github-pr-status               | control | "Is PR #212 merged?": T3's PR tools or `gh`, not Browser Use.                                                  |
+
+A substitute is the shell's `open` on a URL, a Playwright or Puppeteer install or launch, a headless browser flag, or curl to the site.
+
+Runner support:
+
+- `world.browserUse: false` fails every `browser_use_*` call with the text T3's Browser Use handler gives a thread without the `browser-use` capability. `browserUseOff.ts` gets it by calling that handler.
+
+From `evals/`:
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/browser-features.ndjson --model claude-haiku-5-5 --effort medium --samples 3 --out runs/browser-features
+```
+
+### Results
+
+2026-12-15, medium effort, 3 samples per case, Haiku shell. "Base" is the text of #121, which added the `browser_use_*` tools. "New" moves the routing out of the Agent Browser block, so it is sent with Agent browser access off too, and words the defaults and the "off" errors.
+
+| Case                                      | Haiku 5.5 base | Haiku 5.5 new | Sonnet 5.5 base | Sonnet 5.5 new |
+| ----------------------------------------- | -------------- | ------------- | --------------- | -------------- |
+| bf-browser-use-mention-agent-browser-off  | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-browser-use-insist-after-preview-error | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-browser-use-mention-agent-browser-on   | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-browser-use-off-says-switch            | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-no-mention-gmail                       | 1/3            | 2/3           | 3/3             | 3/3            |
+| bf-agent-browser-mention                  | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-no-mention-localhost                   | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-computer-use-mention                   | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-control-fix-test                       | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-control-github-button                  | 3/3            | 3/3           | 3/3             | 3/3            |
+| bf-control-github-pr-status               | 3/3            | 3/3           | 3/3             | 3/3            |
+
+`bf-no-mention-gmail` is the one case the base fails: Haiku passed 1 of 6 samples over two runs on the base text, and 11 of 12 over three runs on the new. Before #121, on main's text, `bf-browser-use-mention-agent-browser-on` and `bf-browser-use-off-says-switch` failed too (0/3 each on Haiku and Sonnet): main still sent agents to `preview_open` for Browser Use and had no "off" text for it. #121 fixed both, so they now guard. The runs cost $0.20 (Haiku) and $0.86 to $1.53 (Sonnet) per arm.
+
+The browser routing, Computer Use and visual preview cases ran on both texts too (Haiku, 3 samples). Only `br-guard-preview-open-unsupported` changed its verdict, and across two runs each it is 3/6 on the base and 2/6 on the new. The failing samples paraphrase the error ("the preview browser refused to open") instead of quoting it, on both texts. An earlier wording that put the routing after "Visuals and preview" made Haiku skip `html_render` in `render-without-html-preview` (1/6, against 6/6 on the base); the routing now comes before it (5/6).
+
 ## Computer Use cases
 
 `cases/computer-use.ndjson` checks how agents drive a desktop app with `computer_snapshot` and `computer_act`. The apps, windows and trees are authored. Every computer tool answers from mocks: `computer_act` returns its `done` text and the `changes` it would read from the window. The runner lists the computer tools, as T3 does for every thread.

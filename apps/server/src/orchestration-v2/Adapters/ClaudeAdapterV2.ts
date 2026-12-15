@@ -2805,7 +2805,7 @@ Text you write before a tool call may reach the user only as a one-line summary.
 
 // Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
 const CLAUDE_BROWSER_INSTRUCTIONS = `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}
-- A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it. Load Computer Use with ToolSearch \`select:mcp__t3-code__computer_apps,mcp__t3-code__computer_snapshot,mcp__t3-code__computer_act\`.`;
+- A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.`;
 
 // Native subagents start from their task, not this session's system prompt.
 const subagentInstructions =

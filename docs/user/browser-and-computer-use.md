@@ -12,6 +12,8 @@ Then type `@` in the composer and pick **Browser Use** or **Computer Use**, or j
 - **Computer Use** when you mention it or the task needs an app outside the browser.
 - The built-in [T3 browser](./browser.md) for everything else, such as your dev server.
 
+When you name one, the agent uses only that one. If it is off, the agent tells you which switch in **Settings → Browser** to turn on instead of trying something else.
+
 ## Browser Use
 
 Browser Use lets agents work in the Chrome, Edge, Brave, Vivaldi, or Chromium you already have open, so sites see you signed in. It works on macOS, Windows, and Linux, with no extension and no copy of your profile. It does not need **Agent browser access**, which is only for the built-in T3 browser.

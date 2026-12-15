@@ -6,6 +6,17 @@ import type { McpToolExposureMode } from "./mcpSession.ts";
 const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
 `;
 
+// Sent whether or not each feature is on, so an agent asked for one that is off can say how to
+// turn it on instead of reaching for a substitute.
+export const T3_CODE_BROWSER_FEATURE_ROUTING = `### Browser Use, Agent Browser and Computer Use
+
+Three separate T3 Code features. \`@Browser Use\`, \`@Agent Browser\` and \`@Computer Use\` in a message name them.
+- Browser Use (\`browser_use_*\`): the user's own running browser, signed in as them.
+- Agent Browser (\`preview_*\`): T3 Code's built-in browser, shared with the user.
+- Computer Use (\`computer_*\`): apps on the user's Mac.
+
+Use the one the user names or asks for, and only it: no other feature, shell \`open\`, Playwright, Puppeteer or curl in its place. If its tools are missing or say it is off, tell the user to turn on "Browser Use", "Agent browser access" or "Computer Use" in Settings > Browser, and stop. None named: Browser Use for a site the user is signed in to, such as their email or a dashboard, unless another tool of yours reaches it; Computer Use for an app outside the browser; the Agent Browser for other browser work, such as dev servers and previews. Never use browser or computer tools of your own.`;
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
   nativeSubagents = true,
@@ -32,6 +43,7 @@ Ordinary coding tasks need no T3 tools.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
 ${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once before you call it absent.`,
+  T3_CODE_BROWSER_FEATURE_ROUTING,
   `### Visuals and preview
 
 - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
@@ -47,11 +59,7 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## T3 Code browser
 
-When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
-
-- Browser Use is the user's own running browser, signed in: \`browser_use_open\`, then the other \`browser_use_*\` tools on that tab. Use it when the user says @Browser Use, asks for their browser or accounts, or a site needs their sign-in. Other browser work, such as a dev server, uses the default profile.
-- Computer Use drives desktop apps on this machine: \`computer_apps\`, \`computer_snapshot\`, \`computer_act\`. Use it when the user says @Computer Use or the task needs an app outside the browser. A website goes through Browser Use unless the user asked for Computer Use.
-- Use these instead of any browser or computer tools of your own.
+When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Unless the user named the Agent Browser, switch browsers only if \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];
