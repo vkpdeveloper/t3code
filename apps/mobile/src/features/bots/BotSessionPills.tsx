@@ -17,7 +17,7 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { environmentBots } from "../../state/bots";
 import { environmentThreadShells } from "../../state/threads";
-import { useOpenBotThread } from "./botRoutes";
+import { useDrillIntoBotThread } from "./botRoutes";
 
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
@@ -114,7 +114,7 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
   const resolve = useMessages();
   const phrase = usePhrase(state);
   const nowMs = useNowMinuteMs(state.status === "working");
-  const openThread = useOpenBotThread();
+  const openThread = useDrillIntoBotThread();
   const elapsedMs =
     state.status === "working" && state.runStartedAt !== null
       ? nowMs - Date.parse(state.runStartedAt)

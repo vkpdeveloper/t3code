@@ -31,7 +31,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
-import { useOpenBotThread, type BotRouteParams } from "./botRoutes";
+import { useDrillIntoBotThread, type BotRouteParams } from "./botRoutes";
 
 export function BotSessionsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -194,7 +194,7 @@ function SessionRow(props: {
   const ref = scopeThreadRef(sessionEnvironmentId, session.threadId);
   const shell = useQuietThreadShell(ref);
   const projects = useProjects();
-  const openThread = useOpenBotThread();
+  const openThread = useDrillIntoBotThread();
   const m = useMessages();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot session stop");
   const stopWatching = useAtomCommand(serverEnvironment.stopBotWatching, "bot stop watching");
@@ -300,7 +300,7 @@ function SubagentRow(props: {
 }) {
   const gt = useGT();
   const { entry, subagent } = props;
-  const openThread = useOpenBotThread();
+  const openThread = useDrillIntoBotThread();
   const m = useMessages();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot subagent stop");
   const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
