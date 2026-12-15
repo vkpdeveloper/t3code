@@ -9670,7 +9670,14 @@
   "be8a7a499bfb7a29": ["Skill „", ["name"], "“ löschen? Die gespeicherten Daten bleiben erhalten."],
   "d9b0adcf16ec974b": "Der Skill konnte nicht gelöscht werden",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " Nutzung"], "other": [["count"], " Nutzungen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Nutzung"],
+        "other": [["count"], " Nutzungen"]
+      }
+    ]
   ],
   "bdf51c8c4540792b": "Routine",
   "7d5f614ede1c840d": "Webhook",
@@ -24248,5 +24255,19 @@
   "b35f3e01cce70c76": "Zurücksetzen",
   "c69b98b43ca26ffb": "Rotieren",
   "8da2cb2319c96a81": "Verwerfen",
-  "c6f16f6beb47e84f": [["name"], " konnte nicht antworten"]
+  "c6f16f6beb47e84f": [["name"], " konnte nicht antworten"],
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Dein angemeldeter Browser",
+  "ceb1427f019ed230": "Computer Use",
+  "0976652523623ab1": "Apps auf diesem Computer",
+  "f5be9580e575145c": ["Zuletzt verwendet: ", ["profile"]],
+  "d36a36649501698d": "Zuletzt verwendet",
+  "d8812cf18257a42b": "Auf diesem Computer wurde kein Profil von Chrome, Edge, Brave, Chromium oder Vivaldi gefunden.",
+  "f5ceb29f3bdaab6e": "Das angemeldete Profil, das Agenten nutzen, wenn du Browser Use anforderst. Sie arbeiten mit einer Kopie, dein eigener Browser bleibt also unberührt.",
+  "cf5a030266f23b91": "Browser-Use-Profil auf Standard zurücksetzen",
+  "cd6c90d018d80bce": "Browser-Use-Profil",
+  "55d2ebbab1cd0138": "Agenten dürfen Apps auf diesem Computer sehen und bedienen, wenn du Computer Use anforderst. Gilt ab der nächsten Agentensitzung.",
+  "11fd3b2c025e235f": "Computer Use auf Standard zurücksetzen",
+  "efa3f0f9de40c867": "browser use chrome edge brave angemeldet konto cookies profil mein browser agent",
+  "bbd6cfd89063681a": "computer use desktop apps steuern maus tastatur bedienungshilfen bildschirm agent"
 }

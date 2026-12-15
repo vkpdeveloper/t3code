@@ -106,6 +106,8 @@ import * as NpmRelease from "../src/cloud/npmRelease.ts";
 import * as ServerSelfUpdate from "../src/cloud/selfUpdate.ts";
 import * as ServerConfigModule from "../src/config.ts";
 import * as DeviceService from "../src/device/DeviceService.ts";
+import * as ComputerUse from "../src/computer/ComputerUse.ts";
+import * as BrowserUse from "../src/preview/BrowserUse.ts";
 import * as MachineAgents from "../src/machineAgent/MachineAgents.ts";
 import * as ProcessDiagnostics from "../src/diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "../src/diagnostics/ProcessResourceMonitor.ts";
@@ -1340,6 +1342,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(NativeChildWorkQuery.NativeChildWorkQuery)({}),
         Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
         Layer.mock(DeviceService.DeviceService)({}),
+        Layer.mock(ComputerUse.ComputerUse)({}),
+        Layer.mock(BrowserUse.BrowserUse)({}),
         Layer.mock(MachineAgents.MachineAgents)({}),
         Layer.mock(EnvironmentTheme.EnvironmentThemeService)({ streamChanges: Stream.never }),
         Layer.mock(BotPets.BotPets)({}),

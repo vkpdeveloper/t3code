@@ -48,6 +48,10 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 ## T3 Code browser
 
 When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
+
+- Browser Use is the user's own browser profile, signed in, running in the background: \`preview_open\` with \`profileId: "browser-use"\`, then the same preview tools on that tab. Use it when the user says @Browser Use, asks for their browser or accounts, or a site needs their sign-in. Other browser work, such as a dev server, uses the default profile.
+- Computer Use drives desktop apps on this machine: \`computer_apps\`, \`computer_snapshot\`, \`computer_act\`. Use it when the user says @Computer Use or the task needs an app outside the browser. A website goes through Browser Use unless the user asked for Computer Use.
+- Use these instead of any browser or computer tools of your own.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];

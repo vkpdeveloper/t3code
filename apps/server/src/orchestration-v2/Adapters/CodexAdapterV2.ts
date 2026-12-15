@@ -1885,7 +1885,16 @@ function codexMcpServerNames(mcpServers: unknown): CodexMcpServerNames {
   };
 }
 
-function codexThreadRuntimeParams(input: {
+// Codex's own computer and browser use. T3's `computer_*` tools and Browser Use replace them for
+// every model, so a thread with T3's MCP server turns off the ones its Codex version has.
+const CODEX_BUILT_IN_USE_FEATURES = [
+  "computer_use",
+  "browser_use",
+  "browser_use_external",
+  "in_app_browser",
+] as const;
+
+type CodexThreadRuntimeInput = {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly mcpServerNames?: CodexMcpServerNames;
@@ -1893,7 +1902,11 @@ function codexThreadRuntimeParams(input: {
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly reasoningEffort?: string | undefined;
   readonly backgroundCompaction: boolean;
-}): {
+  /** Codex rejects an unknown feature key, so only names this Codex version knows. */
+  readonly builtInUseFeatures?: ReadonlyArray<string>;
+};
+
+function codexThreadRuntimeParams(input: CodexThreadRuntimeInput): {
   readonly cwd?: string;
   readonly model?: string;
   readonly config: Readonly<Record<string, Schema.Json>>;
@@ -1937,6 +1950,11 @@ function codexThreadRuntimeParams(input: {
     config: {
       ...CODEX_THREAD_CONFIG,
       ...(input.backgroundCompaction ? CODEX_BACKGROUND_COMPACTION_CONFIG : {}),
+      ...(t3Server === undefined
+        ? {}
+        : Object.fromEntries(
+            (input.builtInUseFeatures ?? []).map((feature) => [`features.${feature}`, false]),
+          )),
       ...(input.reasoningEffort === undefined
         ? {}
         : { model_reasoning_effort: input.reasoningEffort }),
@@ -2463,6 +2481,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // Codex 0.171 began keeping additionalContext in the compacted history; restoring it there duplicates it.
         let compactionKeepsAdditionalContext = false;
         let supportsRestartSteerReceipts = false;
+        let builtInUseFeatures: ReadonlyArray<string> = [];
+        const threadRuntimeParams = (params: CodexThreadRuntimeInput) =>
+          codexThreadRuntimeParams({ ...params, builtInUseFeatures });
         // Older Codex drops client developer messages during compaction but only resends additionalContext
         // when it changes. Restore after turn/completed: items injected mid-turn make the turn sample again.
         const restoreAdditionalContext = Effect.fn("CodexAdapterV2.restoreAdditionalContext")(
@@ -2556,6 +2577,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               compactionKeepsAdditionalContext =
                 parsedVersion.major > 0 || parsedVersion.minor >= 171;
               supportsRestartSteerReceipts = parsedVersion.major > 0 || parsedVersion.minor >= 166;
+              // Codex keeps retired feature names as accepted "removed" keys, so only older
+              // versions, which may not know these names yet, keep their own defaults.
+              builtInUseFeatures =
+                parsedVersion.major > 0 || parsedVersion.minor >= 175
+                  ? CODEX_BUILT_IN_USE_FEATURES
+                  : [];
             }
             const advisory =
               version && adapterOptions.compatibility
@@ -8851,7 +8878,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               loadedConfig.delete(threadId);
               yield* resumeNativeThread(threadId, mcpServerNames, {
                 excludeTurns: true,
-                ...codexThreadRuntimeParams({
+                ...threadRuntimeParams({
                   backgroundCompaction: asyncCompaction,
                   threadId: turnInput.threadId,
                   mcpSession,
@@ -9301,7 +9328,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 Effect.flatMap(([mcpSession, mcpServerNames, backgroundCompaction]) =>
                   resumeNativeThread(threadId, mcpServerNames, {
                     excludeTurns: true,
-                    ...codexThreadRuntimeParams({
+                    ...threadRuntimeParams({
                       backgroundCompaction,
                       threadId: providerThread.appThreadId,
                       mcpSession,
@@ -9486,7 +9513,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               Effect.flatMap(([mcpSession, mcpServerNames, models, backgroundCompaction]) =>
                 client
                   .request("thread/start", {
-                    ...codexThreadRuntimeParams({
+                    ...threadRuntimeParams({
                       backgroundCompaction,
                       threadId: threadInput.threadId,
                       mcpSession,
@@ -9543,7 +9570,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const asyncCompaction = yield* backgroundCompactionEnabled;
               const resume = resumeNativeThread(nativeThreadId, mcpServerNames, {
                 excludeTurns: true,
-                ...codexThreadRuntimeParams({
+                ...threadRuntimeParams({
                   backgroundCompaction: asyncCompaction,
                   threadId: appThreadId,
                   mcpSession: yield* readMcpSession(appThreadId),
@@ -10784,7 +10811,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 const asyncCompaction = yield* backgroundCompactionEnabled;
                 yield* resumeNativeThread(threadId, mcpServerNames, {
                   excludeTurns: true,
-                  ...codexThreadRuntimeParams({
+                  ...threadRuntimeParams({
                     backgroundCompaction: asyncCompaction,
                     threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
@@ -10839,7 +10866,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 threadId,
                 excludeTurns: true,
                 ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
-                ...codexThreadRuntimeParams({
+                ...threadRuntimeParams({
                   backgroundCompaction: forkBackgroundCompaction,
                   threadId: threadInput.targetThreadId,
                   mcpSession: yield* mcpSessions.read(threadInput.targetThreadId),

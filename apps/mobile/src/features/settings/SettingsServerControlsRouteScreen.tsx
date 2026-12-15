@@ -25,6 +25,7 @@ import {
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
+import { BrowserUseProfileSection } from "./components/BrowserUseProfileSection";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
@@ -394,7 +395,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   ))}
                 </SettingsSection>
-                <SettingsSection title={gt`Preview browser`}>
+                <SettingsSection title={gt`Agent access`}>
                   <SettingsSwitchRow
                     icon="globe"
                     label={gt`Agent browser access`}
@@ -406,7 +407,31 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     disabled={disabledFor("enableAgentBrowserAccess")}
                     onValueChange={(value) => write({ enableAgentBrowserAccess: value })}
                   />
+                  <View className="border-t border-border-subtle">
+                    <SettingsSwitchRow
+                      icon="desktopcomputer"
+                      label={gt`Computer Use`}
+                      subtitle={managedSubtitle(
+                        "enableAgentComputerUse",
+                        projectSelected
+                          ? gt`Environment-wide setting. Select All projects to change it.`
+                          : gt`Let agents see and use apps on this computer when you ask for Computer Use.`,
+                      )}
+                      value={uniform("enableAgentComputerUse")}
+                      disabled={disabledFor("enableAgentComputerUse")}
+                      onValueChange={(value) => write({ enableAgentComputerUse: value })}
+                    />
+                  </View>
                 </SettingsSection>
+                {!projectSelected && displayTargets.length === 1 ? (
+                  <BrowserUseProfileSection
+                    environmentId={reference.environment.environmentId}
+                    saved={reference.settings.browserUseProfile}
+                    disabled={disabledFor("browserUseProfile")}
+                    footer={managed("browserUseProfile")}
+                    onChange={(profile) => write({ browserUseProfile: profile })}
+                  />
+                ) : null}
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
               </>
             ) : null}

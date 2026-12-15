@@ -3265,7 +3265,6 @@
   "8a0d63098b57730b": "Standardarbetsyta",
   "87116d3aa4641da2": "Standardbehörigheter",
   "6e01051c277edcf0": "Strömning av svar",
-  "080216bcb7953282": "Förhandsvisningswebbläsare",
   "cc274ca68179cb42": "Agenters webbläsaråtkomst",
   "f10b70ce3d236ea6": "Låt agenter använda förhandsvisningswebbläsaren i appen.",
   "053874d81eaeaa89": "Användningsgränser",
@@ -14685,5 +14684,13 @@
   "428b0ff02b1ed4be": "Expandera navigeringsfältet",
   "53881ecc3c47c4d4": "Fäll ihop navigeringsfältet",
   "cff1bcc53a82f07d": "Stäng navigeringsfältet",
-  "066169eeffc138bf": "En ny version har laddats ned och installeras automatiskt medan du är borta från appen. Vill du installera den nu i stället?"
+  "066169eeffc138bf": "En ny version har laddats ned och installeras automatiskt medan du är borta från appen. Vill du installera den nu i stället?",
+  "fe07417ad744e88c": "Agentåtkomst",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Låt agenter se och använda appar på den här datorn när du ber om Computer Use.",
+  "cd6c90d018d80bce": "Browser Use-profil",
+  "d36a36649501698d": "Senast använd",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Din inloggade webbläsare",
+  "0976652523623ab1": "Appar på den här datorn"
 }

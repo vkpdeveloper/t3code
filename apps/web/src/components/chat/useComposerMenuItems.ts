@@ -7,6 +7,7 @@ import {
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
+  matchComposerToolItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import { useAtomValue } from "@effect/atom-react";
 import { matchBotMentions } from "@t3tools/client-runtime/bot-mentions";
@@ -225,6 +226,10 @@ export function useComposerMenuItems({
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
+        // An answer to an agent's question is not a request to drive a browser or the desktop.
+        ...(questionAttachmentTarget === null
+          ? matchComposerToolItems(composerTrigger.query, messages)
+          : []),
         ...matchBotMentions(botCandidates, composerTrigger.query).map(
           (candidate): ComposerCommandItem => ({
             id: `bot:${candidate.key}`,

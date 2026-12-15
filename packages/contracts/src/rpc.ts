@@ -378,6 +378,7 @@ import {
   PreviewAdjustInput,
   PreviewSessionSnapshot,
 } from "./preview.ts";
+import { BrowserUseProfilesInput, BrowserUseProfilesResult } from "./browserUse.ts";
 import { MachineHostConfig } from "./machineHosts.ts";
 import {
   MachineAgentError,
@@ -675,6 +676,7 @@ export const WS_METHODS = {
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
+  browserUseProfiles: "browserUse.profiles",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2329,6 +2331,12 @@ const WsPreviewClearProfileRpc = Rpc.make(WS_METHODS.previewClearProfile, {
   error: Schema.Union([PreviewClearProfileError, EnvironmentAuthorizationError]),
 });
 
+const WsBrowserUseProfilesRpc = Rpc.make(WS_METHODS.browserUseProfiles, {
+  payload: BrowserUseProfilesInput,
+  success: BrowserUseProfilesResult,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsPreviewReportProfilesRpc = Rpc.make(WS_METHODS.previewReportProfiles, {
   payload: PreviewReportProfilesInput,
   error: EnvironmentAuthorizationError,
@@ -3288,6 +3296,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewCloseRpc,
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
+  WsBrowserUseProfilesRpc,
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
   WsSubscribePreviewEventsRpc,

@@ -40,6 +40,9 @@ export async function runCliCommand() {
   } else if (command === "__shell-open") {
     const { runWindowsShellOpenWorker } = await import("./process/windowsShellOpenWorker.ts");
     runWindowsShellOpenWorker();
+  } else if (command === "__computer-use") {
+    const { runComputerUseWorker } = await import("./computer/computerUseWorker.ts");
+    await runComputerUseWorker();
   } else if (command === "__peer-name-lookup") {
     const { runPeerNameLookupWorker } = await import("./peer/peerNameLookupWorker.ts");
     runPeerNameLookupWorker();

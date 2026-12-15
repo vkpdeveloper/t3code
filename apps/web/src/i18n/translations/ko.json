@@ -8985,7 +8985,15 @@
     "\"을(를) 삭제할까요? 저장된 데이터는 그대로 남습니다."
   ],
   "d9b0adcf16ec974b": "스킬을 삭제할 수 없습니다",
-  "bdaa92b30056d9ba": [["count", "plural", { "other": [["count"], "회 사용"] }]],
+  "bdaa92b30056d9ba": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "회 사용"]
+      }
+    ]
+  ],
   "bdf51c8c4540792b": "루틴",
   "7d5f614ede1c840d": "웹훅",
   "1035d4648f145147": "봇 메시지",
@@ -22957,5 +22965,19 @@
   "b35f3e01cce70c76": "재설정",
   "c69b98b43ca26ffb": "교체",
   "8da2cb2319c96a81": "버리기",
-  "c6f16f6beb47e84f": [["name"], "의 답변을 받지 못했습니다"]
+  "c6f16f6beb47e84f": [["name"], "의 답변을 받지 못했습니다"],
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "로그인된 브라우저",
+  "ceb1427f019ed230": "Computer Use",
+  "0976652523623ab1": "이 컴퓨터의 앱",
+  "f5be9580e575145c": ["마지막 사용: ", ["profile"]],
+  "d36a36649501698d": "마지막 사용",
+  "d8812cf18257a42b": "이 컴퓨터에서 Chrome, Edge, Brave, Chromium 또는 Vivaldi 프로필을 찾지 못했습니다.",
+  "f5ceb29f3bdaab6e": "Browser Use를 요청하면 에이전트가 사용하는 로그인된 프로필입니다. 에이전트는 복사본에서 작업하므로 사용 중인 브라우저는 건드리지 않습니다.",
+  "cf5a030266f23b91": "Browser Use 프로필을 기본값으로 재설정",
+  "cd6c90d018d80bce": "Browser Use 프로필",
+  "55d2ebbab1cd0138": "Computer Use를 요청하면 에이전트가 이 컴퓨터의 앱을 보고 사용할 수 있습니다. 다음 에이전트 세션부터 적용됩니다.",
+  "11fd3b2c025e235f": "Computer Use를 기본값으로 재설정",
+  "efa3f0f9de40c867": "browser use chrome edge brave 로그인 계정 쿠키 프로필 내 브라우저 에이전트",
+  "bbd6cfd89063681a": "computer use 데스크톱 앱 제어 마우스 키보드 손쉬운 사용 화면 에이전트"
 }

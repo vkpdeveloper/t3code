@@ -9580,7 +9580,14 @@
   "be8a7a499bfb7a29": ["¿Eliminar el skill \"", ["name"], "\"? Sus datos guardados se conservan."],
   "d9b0adcf16ec974b": "No se pudo eliminar el skill",
   "bdaa92b30056d9ba": [
-    ["count", "plural", { "one": [["count"], " uso"], "other": [["count"], " usos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uso"],
+        "other": [["count"], " usos"]
+      }
+    ]
   ],
   "bdf51c8c4540792b": "Rutina",
   "7d5f614ede1c840d": "Webhook",
@@ -24174,5 +24181,19 @@
   "b35f3e01cce70c76": "Restablecer",
   "c69b98b43ca26ffb": "Rotar",
   "8da2cb2319c96a81": "Descartar",
-  "c6f16f6beb47e84f": [["name"], " no pudo responder"]
+  "c6f16f6beb47e84f": [["name"], " no pudo responder"],
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Tu navegador con la sesión iniciada",
+  "ceb1427f019ed230": "Computer Use",
+  "0976652523623ab1": "Apps de este equipo",
+  "f5be9580e575145c": ["Usado por última vez: ", ["profile"]],
+  "d36a36649501698d": "Usado por última vez",
+  "d8812cf18257a42b": "No se encontró ningún perfil de Chrome, Edge, Brave, Chromium o Vivaldi en este equipo.",
+  "f5ceb29f3bdaab6e": "El perfil con la sesión iniciada que usan los agentes cuando pides Browser Use. Trabajan sobre una copia, así que tu navegador nunca se toca.",
+  "cf5a030266f23b91": "Restablecer el perfil de Browser Use al valor predeterminado",
+  "cd6c90d018d80bce": "Perfil de Browser Use",
+  "55d2ebbab1cd0138": "Permite que los agentes vean y usen las apps de este equipo cuando pidas Computer Use. Se aplica al iniciar la próxima sesión del agente.",
+  "11fd3b2c025e235f": "Restablecer Computer Use al valor predeterminado",
+  "efa3f0f9de40c867": "browser use chrome edge brave sesión iniciada cuenta cookies perfil mi navegador agente",
+  "bbd6cfd89063681a": "computer use escritorio apps controlar ratón teclado accesibilidad pantalla agente"
 }

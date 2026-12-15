@@ -3253,7 +3253,6 @@
   "8a0d63098b57730b": "Default workspace",
   "87116d3aa4641da2": "Default permissions",
   "6e01051c277edcf0": "Response streaming",
-  "080216bcb7953282": "Preview browser",
   "cc274ca68179cb42": "Agent browser access",
   "f10b70ce3d236ea6": "Allow agents to use the in-app preview browser.",
   "053874d81eaeaa89": "Usage limits",
@@ -14604,5 +14603,13 @@
   "428b0ff02b1ed4be": "Expand navigation rail",
   "53881ecc3c47c4d4": "Collapse navigation rail",
   "cff1bcc53a82f07d": "Close navigation rail",
-  "066169eeffc138bf": "A new version has been downloaded and installs automatically while you're away from the app. Install it now instead?"
+  "066169eeffc138bf": "A new version has been downloaded and installs automatically while you're away from the app. Install it now instead?",
+  "fe07417ad744e88c": "Agent access",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Let agents see and use apps on this computer when you ask for Computer Use.",
+  "cd6c90d018d80bce": "Browser Use profile",
+  "d36a36649501698d": "Last used",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Your signed-in browser",
+  "0976652523623ab1": "Apps on this computer"
 }

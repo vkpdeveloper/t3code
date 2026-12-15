@@ -40,6 +40,7 @@ import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
+import * as BrowserUse from "./BrowserUse.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
@@ -563,6 +564,7 @@ const dependencies = Layer.mergeAll(
     turn: (threadId, active) => Effect.sync(() => desktopTurns.emit("turn", threadId, active)),
   }),
   PreviewAgentActivity.layer,
+  Layer.mock(BrowserUse.BrowserUse)({}),
 ).pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-server-browser-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -3757,13 +3759,14 @@ it.effect(
             { id: "default", name: "Default" },
             { id: "incognito", name: "Incognito", incognito: true },
             { id: "profile-work", name: "Work" },
+            { id: "browser-use", name: "Browser Use" },
           ],
         });
         const unknown = yield* openWith("Personal").pipe(Effect.flip);
         expect(unknown).toMatchObject({
           _tag: "PreviewAutomationExecutionError",
           reason:
-            'No browser profile is named "Personal". Use one of: Default (id default), Incognito (id incognito), Work (id profile-work).',
+            'No browser profile is named "Personal". Use one of: Default (id default), Incognito (id incognito), Work (id profile-work), Browser Use (id browser-use).',
         });
       }),
     ).pipe(Effect.provide(layer)),
@@ -3871,6 +3874,7 @@ it.effect(
           { id: "default", name: "Default" },
           { id: "incognito", name: "Incognito", incognito: true },
           ...[...fromA, ...fromB].map(({ id, name }) => ({ id, name })),
+          { id: "browser-use", name: "Browser Use" },
         ],
       });
     }).pipe(Effect.provide(dependencies)),

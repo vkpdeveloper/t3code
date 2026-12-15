@@ -3299,7 +3299,6 @@
   "8a0d63098b57730b": "Workspace padrão",
   "87116d3aa4641da2": "Permissões padrão",
   "6e01051c277edcf0": "Streaming de respostas",
-  "080216bcb7953282": "Navegador de pré-visualização",
   "cc274ca68179cb42": "Acesso dos agentes ao navegador",
   "f10b70ce3d236ea6": "Permite que os agentes usem o navegador de pré-visualização do app.",
   "053874d81eaeaa89": "Limites de uso",
@@ -14819,5 +14818,13 @@
   "428b0ff02b1ed4be": "Expandir barra de navegação",
   "53881ecc3c47c4d4": "Recolher barra de navegação",
   "cff1bcc53a82f07d": "Fechar barra de navegação",
-  "066169eeffc138bf": "Uma nova versão foi baixada e será instalada automaticamente enquanto você estiver fora do app. Instalar agora?"
+  "066169eeffc138bf": "Uma nova versão foi baixada e será instalada automaticamente enquanto você estiver fora do app. Instalar agora?",
+  "fe07417ad744e88c": "Acesso dos agentes",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Permite que os agentes vejam e usem apps neste computador quando você pede Computer Use.",
+  "cd6c90d018d80bce": "Perfil do Browser Use",
+  "d36a36649501698d": "Usado por último",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Seu navegador com login",
+  "0976652523623ab1": "Apps neste computador"
 }

@@ -13,6 +13,7 @@ import {
   matchComposerEnvironmentItems,
   matchComposerProjectItems,
   matchComposerThreadItems,
+  matchComposerToolItems,
 } from "@t3tools/client-runtime/composerThreadItems";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 
@@ -263,6 +264,8 @@ export function resolveComposerCommandSelection(input: {
     replacement = `/${item.command.name} `;
   } else if (item.type === "model") {
     replacement = `${formatComposerModelMention(item.option.selection.instanceId, item.option.selection.model)} `;
+  } else if (item.type === "tool") {
+    replacement = item.text;
   }
   return replaceTextRange(draftMessage, trigger.rangeStart, trigger.rangeEnd, replacement);
 }
@@ -592,6 +595,7 @@ export function useComposerCommandMenu({
               ),
       }));
       return [
+        ...matchComposerToolItems(trigger.query, messages),
         ...botItems,
         ...threadItems,
         ...environmentItems,

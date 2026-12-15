@@ -63,6 +63,8 @@ export * from "./review.ts";
 export * from "./mcpApps.ts";
 export * from "./browserImport.ts";
 export * from "./browserProfile.ts";
+export * from "./browserUse.ts";
+export * from "./computerUse.ts";
 export * from "./device.ts";
 export * from "./machineAgent.ts";
 export * from "./machineHosts.ts";

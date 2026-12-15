@@ -3272,7 +3272,6 @@
   "8a0d63098b57730b": "Standard-Arbeitsbereich",
   "87116d3aa4641da2": "Standardberechtigungen",
   "6e01051c277edcf0": "Antwort-Streaming",
-  "080216bcb7953282": "Vorschau-Browser",
   "cc274ca68179cb42": "Browserzugriff für Agenten",
   "f10b70ce3d236ea6": "Agenten den In-App-Vorschau-Browser nutzen lassen.",
   "053874d81eaeaa89": "Nutzungslimits",
@@ -14881,5 +14880,13 @@
   "428b0ff02b1ed4be": "Navigationsleiste erweitern",
   "53881ecc3c47c4d4": "Navigationsleiste einklappen",
   "cff1bcc53a82f07d": "Navigationsleiste schließen",
-  "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?"
+  "066169eeffc138bf": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, während du nicht in der App bist. Stattdessen jetzt installieren?",
+  "fe07417ad744e88c": "Agentenzugriff",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Agenten dürfen Apps auf diesem Computer sehen und bedienen, wenn du Computer Use anforderst.",
+  "cd6c90d018d80bce": "Browser-Use-Profil",
+  "d36a36649501698d": "Zuletzt verwendet",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Dein angemeldeter Browser",
+  "0976652523623ab1": "Apps auf diesem Computer"
 }

@@ -3456,7 +3456,6 @@
   "8a0d63098b57730b": "Domyślny obszar roboczy",
   "87116d3aa4641da2": "Domyślne uprawnienia",
   "6e01051c277edcf0": "Strumieniowanie odpowiedzi",
-  "080216bcb7953282": "Przeglądarka podglądu",
   "cc274ca68179cb42": "Dostęp agenta do przeglądarki",
   "f10b70ce3d236ea6": "Pozwalaj agentom używać przeglądarki podglądu w aplikacji.",
   "053874d81eaeaa89": "Limity użycia",
@@ -15965,5 +15964,13 @@
   "428b0ff02b1ed4be": "Rozwiń pasek nawigacji",
   "53881ecc3c47c4d4": "Zwiń pasek nawigacji",
   "cff1bcc53a82f07d": "Zamknij pasek nawigacji",
-  "066169eeffc138bf": "Nowa wersja została pobrana i zainstaluje się automatycznie, gdy nie będziesz korzystać z aplikacji. Zainstalować ją teraz?"
+  "066169eeffc138bf": "Nowa wersja została pobrana i zainstaluje się automatycznie, gdy nie będziesz korzystać z aplikacji. Zainstalować ją teraz?",
+  "fe07417ad744e88c": "Dostęp agenta",
+  "ceb1427f019ed230": "Computer Use",
+  "84df57d39f6fdf86": "Pozwól agentom widzieć i obsługiwać aplikacje na tym komputerze, gdy prosisz o Computer Use.",
+  "cd6c90d018d80bce": "Profil Browser Use",
+  "d36a36649501698d": "Ostatnio używany",
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Twoja zalogowana przeglądarka",
+  "0976652523623ab1": "Aplikacje na tym komputerze"
 }

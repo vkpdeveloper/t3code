@@ -44,6 +44,16 @@ describe("collectComposerInlineTokens", () => {
     ]);
   });
 
+  it("keeps @Browser Use and @Computer Use as text, not file mentions", () => {
+    expect(
+      collectComposerInlineTokens(
+        "@Browser Use check mail, then @Computer Use and @Browser.md too",
+      ),
+    ).toEqual([
+      { type: "mention", value: "Browser.md", source: "@Browser.md", start: 48, end: 59 },
+    ]);
+  });
+
   it("leaves digits-only dollar amounts and compact monetary expressions as text", () => {
     expect(collectComposerInlineTokens("I'll pay $20 tomorrow")).toEqual([]);
     expect(collectComposerInlineTokens("Budget is $1_000 total")).toEqual([]);

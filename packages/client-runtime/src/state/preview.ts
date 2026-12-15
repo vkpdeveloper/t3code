@@ -91,6 +91,12 @@ export function createPreviewEnvironmentAtoms<R, E>(
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
+    browserUseProfiles: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:browser-use-profiles",
+      tag: WS_METHODS.browserUseProfiles,
+      // A settings read; the host lists its installed browsers again on each open.
+      idleTtlMs: 0,
+    }),
     clearProfile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:clear-profile",
       tag: WS_METHODS.previewClearProfile,

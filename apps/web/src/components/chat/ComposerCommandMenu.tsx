@@ -1,6 +1,7 @@
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import type { BotMentionCandidate } from "@t3tools/client-runtime/bot-mentions";
+import type { ComposerToolItem } from "@t3tools/client-runtime/composerThreadItems";
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
@@ -19,6 +20,8 @@ import {
 import {
   BlocksIcon,
   FolderIcon,
+  GlobeIcon,
+  MonitorIcon,
   MessagesSquareIcon,
   PackageIcon,
   SettingsIcon,
@@ -103,6 +106,7 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     }
+  | ComposerToolItem
   | {
       id: string;
       type: "model";
@@ -358,6 +362,13 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       ) : null}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
+      {props.item.type === "tool" ? (
+        props.item.tool === "browser-use" ? (
+          <GlobeIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+        ) : (
+          <MonitorIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+        )
       ) : null}
       {props.item.type === "bot" ? (
         <BotGuestAvatar

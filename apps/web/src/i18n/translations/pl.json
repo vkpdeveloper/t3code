@@ -25839,5 +25839,19 @@
   "b35f3e01cce70c76": "Resetuj",
   "c69b98b43ca26ffb": "Zmień",
   "8da2cb2319c96a81": "Odrzuć",
-  "c6f16f6beb47e84f": [["name"], ": nie udało się odpowiedzieć"]
+  "c6f16f6beb47e84f": [["name"], ": nie udało się odpowiedzieć"],
+  "cb7f01aff760d898": "Browser Use",
+  "b5e098a7aab2df99": "Twoja zalogowana przeglądarka",
+  "ceb1427f019ed230": "Computer Use",
+  "0976652523623ab1": "Aplikacje na tym komputerze",
+  "f5be9580e575145c": ["Ostatnio używany: ", ["profile"]],
+  "d36a36649501698d": "Ostatnio używany",
+  "d8812cf18257a42b": "Na tym komputerze nie znaleziono profilu Chrome, Edge, Brave, Chromium ani Vivaldi.",
+  "f5ceb29f3bdaab6e": "Zalogowany profil, którego agenci używają, gdy prosisz o Browser Use. Pracują na kopii, więc Twoja przeglądarka pozostaje nietknięta.",
+  "cf5a030266f23b91": "Resetuj profil Browser Use do wartości domyślnej",
+  "cd6c90d018d80bce": "Profil Browser Use",
+  "55d2ebbab1cd0138": "Pozwól agentom widzieć i obsługiwać aplikacje na tym komputerze, gdy prosisz o Computer Use. Działa od następnej sesji agenta.",
+  "11fd3b2c025e235f": "Resetuj Computer Use do wartości domyślnej",
+  "efa3f0f9de40c867": "browser use chrome edge brave zalogowany konto cookies profil moja przeglądarka agent",
+  "bbd6cfd89063681a": "computer use pulpit aplikacje sterowanie mysz klawiatura dostępność ekran agent"
 }
