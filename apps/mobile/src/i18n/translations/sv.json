@@ -14692,33 +14692,9 @@
   "bcdb2cf249156c5b": "T3 Codes inbyggda webbläsare",
   "0976652523623ab1": "Appar på den här datorn",
   "cb791792ff4a4596": "Kontrollera att det fungerar",
-  "8ef4f163f8e19884": ["Det gick inte att öppna Systeminställningar på ", ["machine"], "."],
-  "025e055a542159e0": "Computer Use är klart.",
-  "8be51200f34b8354": [
-    "Det gick inte att läsa behörigheterna på ",
-    ["machine"],
-    ". Uppdatera T3 Code där och försök igen."
-  ],
-  "1cfe5b8fb2022434": [
-    "Har du slagit på skärminspelning? Starta om T3 Code på ",
-    ["machine"],
-    " för att slutföra."
-  ],
-  "ba5896300e799540": ["Öppnar Systeminställningar på ", ["machine"], "."],
-  "703637ec8fc3b659": [
-    "Slå på ",
-    ["app"],
-    " i båda listorna i Systeminställningar, eller lägg till den med +."
-  ],
-  "d41ca29da08b4323": "Tillgänglighet",
-  "a4baaa54485c4ced": "Klicka, skriva och läsa kontroller i appar.",
-  "69a369f4b19909de": "Skärminspelning",
-  "7ce19411ac364178": "Se appfönster.",
-  "6c5444f4f9b5551c": "Mac-behörigheter",
   "4edb9fc4345a7aaa": "Tillåtet",
   "cbdb3b82b3a894d0": "Tillåt",
   "fdd85d435b416a2c": "När du ber om det ser och använder agenter apparna på din Mac.",
-  "53e644011a3c3c4a": ["Tillåt ", ["permission"]],
   "1eb63abf9cffe467": "din webbläsare",
   "b5961186f6cdd9b2": [
     "Det gick inte att öppna. Kopiera länken och öppna den i ",
@@ -14747,5 +14723,24 @@
   "60ede1a76e565916": "Fungerar",
   "d92dbaee59ac63cb": "Kontrollera",
   "af03890314b4b052": "Automatiskt",
-  "c46d06f07958b759": "När du ber om det använder agenter din egen webbläsare."
+  "c46d06f07958b759": "När du ber om det använder agenter din egen webbläsare.",
+  "7461e9da97aaa34d": ["Uppdatera T3 Code på ", ["machine"], " för att konfigurera Computer Use."],
+  "6cc3fe377c185a55": [
+    "Agenter använder apparna på ",
+    ["machine"],
+    " via Cua Driver, en gratis app med öppen källkod. Den arbetar i bakgrunden, även med appar på andra Spaces."
+  ],
+  "0896624886008db8": "Konfigurera Computer Use",
+  "9b80f30f88b1769a": "Installera Cua Driver",
+  "9e7336e8892510d2": "Installerar. Det kan ta en minut.",
+  "aab969415a219f08": "Eller kopiera kommandot och kör det i Terminal.",
+  "3923185fe39cc0de": "Installera",
+  "e8ff15d5c2f1fbc2": "Tillåt Tillgänglighet och Skärminspelning",
+  "0cdf2b6620982416": [
+    "Öppnar en guide på ",
+    ["machine"],
+    " genom båda reglagen i Systeminställningar."
+  ],
+  "018728e4b9e48bf3": "Läser skärmen och skriver i ett testfönster i TextEdit i bakgrunden.",
+  "916402678a8b045a": "Kopiera installationskommandot"
 }

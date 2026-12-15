@@ -71,8 +71,9 @@ and permission claims match what the protocol can enforce.
   executable path (or use a self-updater that checks its own install); leave ambiguous, pinned, or
   read-only installs (such as Nix) manual-only.
 - **Browser and computer use are T3's, not the provider's.** Browser Use (the `browser_use_*`
-  tools, attached to the user's running browser over CDP) and the `computer_*` tools give every
-  model the same capability. Adapters turn off a provider's own equivalents in every
+  tools, attached to the user's running browser over CDP) and Computer Use (Cua Driver's own
+  `cua-driver` MCP server, added to the session's user servers on a Mac where it is installed)
+  give every model the same capability, wherever the provider takes T3's user MCP servers. Adapters turn off a provider's own equivalents in every
   thread and never turn them on themselves, so routing in the agent instructions stays
   unambiguous. Codex's come from OpenAI plugins its desktop app installs in the shared
   `CODEX_HOME` (Computer Use, Chrome, the in-app browser); its `computer_use` and `browser_use`

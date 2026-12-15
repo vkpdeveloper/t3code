@@ -61,6 +61,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
+import * as ComputerUse from "../computer/ComputerUse.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { layerRealGit } from "./ProviderTurnStartService.testkit.ts";
@@ -676,6 +677,7 @@ function layerTest(input: {
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
   readonly installationGateLayer?: Layer.Layer<ProviderInstallationGate.ProviderInstallationGate>;
   readonly portDiscoveryLayer?: Layer.Layer<PortScanner.PortDiscovery>;
+  readonly computerUseLayer?: Layer.Layer<ComputerUse.ComputerUse>;
   readonly toolCallSweepGate?: ToolCallSweepGate;
 }) {
   const layerConfiguredEventSink =
@@ -805,6 +807,7 @@ function layerTest(input: {
           ...(input.serverSettingsLayer === undefined ? [] : [input.serverSettingsLayer]),
           layerTestProjectService,
           ...(input.portDiscoveryLayer === undefined ? [] : [input.portDiscoveryLayer]),
+          ...(input.computerUseLayer === undefined ? [] : [input.computerUseLayer]),
           ...(input.toolCallSweepGate === undefined
             ? []
             : [layerGatedToolCallSweepProjectionStore(input.toolCallSweepGate)]),
@@ -1783,7 +1786,7 @@ it.effect(
 );
 
 it.effect(
-  "ProviderSessionManagerV2 withholds preview without agent browser access, and grants Browser Use on its own",
+  "ProviderSessionManagerV2 withholds preview without agent browser access, and grants Browser Use and Computer Use on their own",
   () =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
@@ -1821,6 +1824,8 @@ it.effect(
           resolved?.capabilities,
           new Set(["orchestration", "worktree", "pull-requests", "issues", "browser-use"]),
         );
+        // Computer Use is Cua Driver's own MCP server, beside the user's servers.
+        assert.deepEqual(captured?.tools?.servers, [ComputerUse.COMPUTER_USE_MCP_SERVER]);
 
         yield* manager.close(providerSessionId);
       });
@@ -1834,7 +1839,18 @@ it.effect(
             serverSettingsLayer: ServerSettings.layerTest({
               enableAgentBrowserAccess: false,
               enableBrowserUse: true,
+              enableAgentComputerUse: true,
             }).pipe(Layer.orDie),
+            computerUseLayer: Layer.succeed(
+              ComputerUse.ComputerUse,
+              ComputerUse.ComputerUse.of({
+                status: Effect.die("unused"),
+                install: Effect.die("unused"),
+                allow: Effect.die("unused"),
+                check: Effect.die("unused"),
+                mcpServer: Effect.succeed(ComputerUse.COMPUTER_USE_MCP_SERVER),
+              }),
+            ),
           }),
         ),
       );

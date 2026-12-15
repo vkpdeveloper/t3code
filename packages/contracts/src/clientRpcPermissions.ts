@@ -32,8 +32,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Stopping a server signals its processes, as closing a terminal does.
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,
-  // Opens System Settings on the Mac that runs T3 Code.
-  [WS_METHODS.computerUseOpenSettings]: AuthSettingsWriteScope,
+  // Installs Cua Driver on the Mac that runs T3 Code, as an update installs software.
+  [WS_METHODS.computerUseInstall]: AuthEnvironmentMaintainScope,
+  // Opens Cua Driver's permission guide on the Mac that runs T3 Code.
+  [WS_METHODS.computerUseAllow]: AuthSettingsWriteScope,
+  [WS_METHODS.computerUseCheck]: AuthPreviewOperateScope,
   // Opens a page in the browser on the machine that runs T3 Code.
   [WS_METHODS.browserUseOpenDebugging]: AuthSettingsWriteScope,
   [WS_METHODS.browserUseCheck]: AuthPreviewOperateScope,

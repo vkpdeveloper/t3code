@@ -1,273 +1,219 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- the worker process is an external runtime boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- `permissions grant` outlives the request: it waits for the person in System Settings.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeReadline from "node:readline";
-import * as NodeURL from "node:url";
 
 import {
-  ComputerUseActResult,
-  ComputerUseAppsResult,
+  CUA_DRIVER_INSTALL_COMMAND,
   ComputerUseError,
   type ComputerUseErrorReason,
-  ComputerUseSnapshotResult,
-  ComputerUseStatus,
-  type ComputerUsePermission,
-  type ComputerUseActInput,
-  type ComputerUseAppsInput,
-  type ComputerUseSnapshotInput,
+  type ComputerUseStatus,
+  type ResolvedMcpServer,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { ComputerUseWorkerReply, ComputerUseWorkerRequest } from "./computerUseWorker.ts";
-import { readResponsibleApp } from "./responsibleApp.ts";
+import * as ProcessRunner from "../processRunner.ts";
 
-/** A native call that has not answered by then is stuck; the worker is replaced. */
-const REQUEST_DEADLINE_MS = 30_000;
-const IDLE_SHUTDOWN_MS = 2 * 60_000;
-// Larger images cost the model more and gain little; coordinates map back through the worker.
-const MAX_IMAGE_SIDE = 1_440;
+/**
+ * On macOS `cua-driver mcp` proxies to this app, starting it through LaunchServices, so the
+ * Accessibility and Screen Recording grants belong to Cua Driver, not to whatever started T3 Code.
+ * It finds the app only at this path.
+ */
+const CUA_DRIVER = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver";
+/** Cua Driver's telemetry is on by default; the env turns it off for each process T3 starts. */
+const TELEMETRY_OFF = { CUA_DRIVER_RS_TELEMETRY_ENABLED: "0" };
 
-type WorkerParams = Omit<ComputerUseWorkerRequest, "id">;
+// Not `computer-use`: Claude Code reserves that name for its own computer use and reports a server
+// given it as disabled.
+export const COMPUTER_USE_MCP_SERVER: ResolvedMcpServer = {
+  name: "cua-driver",
+  transport: {
+    type: "stdio",
+    command: CUA_DRIVER,
+    args: ["mcp"],
+    env: Object.entries(TELEMETRY_OFF).map(([name, value]) => ({ name, value, sensitive: false })),
+  },
+};
 
-interface RunningWorker {
-  readonly process: NodeChildProcess.ChildProcess;
-  readonly waiting: Map<number, (reply: ComputerUseWorkerReply) => void>;
-  stderr: string;
-}
+/** `cua-driver permissions status --json`; without the booleans when it had no answer. */
+const decodePermissionStatus = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      accessibility: Schema.optional(Schema.Boolean),
+      screen_recording: Schema.optional(Schema.Boolean),
+    }),
+  ),
+);
+
+/** `cua-driver test --json`, which stops at the first step that fails. */
+const decodeTestReport = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ok: Schema.Boolean,
+      steps: Schema.Array(Schema.Struct({ status: Schema.String, message: Schema.String })),
+    }),
+  ),
+);
 
 export class ComputerUse extends Context.Service<
   ComputerUse,
   {
-    readonly apps: (
-      input: ComputerUseAppsInput,
-    ) => Effect.Effect<ComputerUseAppsResult, ComputerUseError>;
-    /** Refs from a thread's snapshot serve only that thread's acts. */
-    readonly snapshot: (
-      input: ComputerUseSnapshotInput,
-      threadId: string,
-    ) => Effect.Effect<ComputerUseSnapshotResult, ComputerUseError>;
-    readonly act: (
-      input: ComputerUseActInput,
-      threadId: string,
-    ) => Effect.Effect<ComputerUseActResult, ComputerUseError>;
-    /** The Mac permissions Computer Use needs, as this server's process holds them now. */
+    /** Cua Driver on the Mac that runs T3 Code. Never prompts. */
     readonly status: Effect.Effect<ComputerUseStatus>;
-    /** Opens the System Settings pane for a permission on the Mac that runs T3 Code. */
-    readonly openSettings: (permission: ComputerUsePermission) => Effect.Effect<void>;
+    /** Runs Cua Driver's installer, then turns its telemetry off. */
+    readonly install: Effect.Effect<void, ComputerUseError>;
+    /** Opens Cua Driver's guide through its two System Settings switches. */
+    readonly allow: Effect.Effect<void, ComputerUseError>;
+    /** Cua Driver's own end-to-end check. */
+    readonly check: Effect.Effect<void, ComputerUseError>;
+    /** The MCP server agents get for Computer Use, once Cua Driver is installed. */
+    readonly mcpServer: Effect.Effect<ResolvedMcpServer | undefined>;
   }
 >()("t3/computer/ComputerUse") {}
-
-const PERMISSION_SETTINGS_URLS: Record<ComputerUsePermission, string> = {
-  accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-  "screen-recording":
-    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-};
-
-const UNSUPPORTED: ComputerUseStatus = {
-  supported: false,
-  accessibility: null,
-  screenRecording: null,
-  responsibleApp: null,
-};
 
 const failure = (reason: ComputerUseErrorReason, detail: string) =>
   new ComputerUseError({ reason, detail });
 
-const makeWorkerClient = (host: {
-  readonly executable: string;
-  readonly isExecutable: boolean;
-  readonly environment: NodeJS.ProcessEnv;
-}) => {
-  // In a bundle import.meta.url is bin.mjs's chunk; development and tests use this source module.
-  const entry = NodeURL.fileURLToPath(
-    new URL(import.meta.url.endsWith(".ts") ? "../bin.ts" : "./bin.mjs", import.meta.url),
-  );
-  let worker: RunningWorker | undefined;
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  let nextId = 0;
+const lastLine = (text: string) =>
+  text
+    .trim()
+    .split("\n")
+    .map((line) => line.trim())
+    .findLast((line) => line.length > 0);
 
-  const stop = (running: RunningWorker) => {
-    if (worker === running) worker = undefined;
-    running.process.kill();
-  };
-
-  const start = (): RunningWorker => {
-    const child = NodeChildProcess.spawn(
-      host.executable,
-      [...(host.isExecutable ? [] : [entry]), "__computer-use"],
-      {
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-        env: { ...host.environment, ELECTRON_RUN_AS_NODE: "1" },
-      },
-    );
-    const running: RunningWorker = { process: child, waiting: new Map(), stderr: "" };
-    const ended = (why: string) => {
-      if (worker === running) worker = undefined;
-      const detail = `The Computer Use process ended (${why}).${running.stderr.trim() ? ` ${running.stderr.trim().slice(-400)}` : ""}`;
-      for (const [id, settle] of running.waiting)
-        settle({ id, ok: false, reason: "unavailable", detail });
-      running.waiting.clear();
-    };
-    child.on("error", (cause) => ended(cause.message));
-    child.on("exit", (code, signal) => ended(signal ?? `exit ${code}`));
-    child.stdin?.on("error", () => {});
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (chunk: string) => {
-      running.stderr = (running.stderr + chunk).slice(-2_000);
-    });
-    if (child.stdout !== null) {
-      NodeReadline.createInterface({ input: child.stdout }).on("line", (line) => {
-        let reply: ComputerUseWorkerReply;
-        try {
-          reply = JSON.parse(line) as ComputerUseWorkerReply;
-        } catch {
-          return;
-        }
-        const settle = running.waiting.get(reply.id);
-        running.waiting.delete(reply.id);
-        settle?.(reply);
-        if (worker === running && running.waiting.size === 0) {
-          clearTimeout(idleTimer);
-          idleTimer = setTimeout(() => {
-            if (worker === running && running.waiting.size === 0) stop(running);
-          }, IDLE_SHUTDOWN_MS);
-          idleTimer.unref();
-        }
-      });
-    }
-    return running;
-  };
-
-  const request = (params: WorkerParams): Promise<ComputerUseWorkerReply> =>
-    new Promise((resolve) => {
-      clearTimeout(idleTimer);
-      const running = (worker ??= start());
-      const id = nextId++;
-      const deadline = setTimeout(() => {
-        running.waiting.delete(id);
-        resolve({
-          id,
-          ok: false,
-          reason: "timeout",
-          detail:
-            "The app did not answer accessibility within 30 seconds. It may be busy or hung; try again, or use the screenshot with x and y.",
-        });
-        // The worker may be stuck inside a native call; later requests get a fresh one.
-        stop(running);
-      }, REQUEST_DEADLINE_MS);
-      running.waiting.set(id, (reply) => {
-        clearTimeout(deadline);
-        resolve(reply);
-      });
-      running.process.stdin?.write(`${JSON.stringify({ ...params, id })}\n`);
-    });
-
-  const close = () => {
-    clearTimeout(idleTimer);
-    if (worker) stop(worker);
-  };
-
-  return { request, close };
-};
-
-const make = Effect.gen(function* () {
-  const host = {
-    executable: yield* HostProcess.ExecutablePath,
-    isExecutable: yield* HostProcess.IsExecutable,
-    environment: yield* HostProcess.Environment,
-  };
+export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
-  const client = makeWorkerClient(host);
-  yield* Effect.addFinalizer(() => Effect.sync(client.close));
-  let lastStatus: ComputerUseStatus | undefined;
-  // macOS grants these to the app that started this server, which stays the same while it runs.
-  let responsibleApp: ReturnType<typeof readResponsibleApp> | undefined;
+  const fs = yield* FileSystem.FileSystem;
+  const runner = yield* ProcessRunner.ProcessRunner;
+  const environment = yield* HostProcess.Environment;
+  let telemetryOff = false;
 
-  const call = <A>(
-    params: WorkerParams,
-    decode: (result: unknown) => Effect.Effect<A, Schema.SchemaError>,
-  ) =>
-    Effect.promise(() => client.request(params)).pipe(
-      Effect.flatMap((reply) =>
-        reply.ok
-          ? decode(reply.result).pipe(
-              Effect.mapError(() =>
-                failure(
-                  "actionFailed",
-                  "The Computer Use process sent an answer T3 Code cannot read.",
-                ),
-              ),
-            )
-          : Effect.fail(failure(reply.reason, reply.detail)),
-      ),
+  const installed = fs.exists(CUA_DRIVER).pipe(Effect.orElseSucceed(() => false));
+
+  const run = (args: ReadonlyArray<string>, timeout: Duration.Input) =>
+    runner
+      .run({ command: CUA_DRIVER, args, env: TELEMETRY_OFF, timeout })
+      .pipe(
+        Effect.mapError((cause) =>
+          cause._tag === "ProcessTimeoutError"
+            ? failure("timeout", "Cua Driver did not answer in time. Try again.")
+            : failure("actionFailed", `Could not run Cua Driver: ${cause.message}`),
+        ),
+      );
+
+  // The daemon starts through LaunchServices without T3's env, so only its saved setting reaches it.
+  const turnOffTelemetry = run(["telemetry", "disable"], "5 seconds").pipe(
+    Effect.tap((output) =>
+      Effect.sync(() => {
+        if (output.code === 0) telemetryOff = true;
+      }),
+    ),
+    Effect.ignore,
+  );
+
+  const requireInstalled = Effect.gen(function* () {
+    if (platform !== "darwin")
+      return yield* failure("unsupported", "Computer Use runs only on a Mac.");
+    if (!(yield* installed))
+      return yield* failure("notInstalled", "Cua Driver is not installed. Install it first.");
+  });
+
+  const status = Effect.gen(function* () {
+    if (platform !== "darwin")
+      return { supported: false, installed: false, accessibility: null, screenRecording: null };
+    if (!(yield* installed))
+      return { supported: true, installed: false, accessibility: null, screenRecording: null };
+    // Cua Driver answers as itself, starting its app briefly when it is not running.
+    const answer = yield* run(["permissions", "status", "--json"], "20 seconds").pipe(
+      Effect.flatMap((output) => decodePermissionStatus(output.stdout)),
+      Effect.option,
+      Effect.map(Option.getOrUndefined),
     );
-
-  // macOS can keep a process's old answer after a grant, so each read asks a new process,
-  // and a change restarts the worker that acts so it gets the new grant too.
-  const status = Effect.promise(async (): Promise<ComputerUseStatus> => {
-    if (platform !== "darwin") return UNSUPPORTED;
-    const probe = makeWorkerClient(host);
-    responsibleApp ??= readResponsibleApp(process.pid, host.executable);
-    const [reply, app] = await Promise.all([
-      probe.request({ method: "permissions", params: {} }).finally(probe.close),
-      responsibleApp,
-    ]);
-    const permissions = reply.ok
-      ? (reply.result as Pick<ComputerUseStatus, "accessibility" | "screenRecording">)
-      : { accessibility: null, screenRecording: null };
-    const next = { supported: true, ...permissions, responsibleApp: app };
-    if (
-      lastStatus !== undefined &&
-      (lastStatus.accessibility !== next.accessibility ||
-        lastStatus.screenRecording !== next.screenRecording)
-    )
-      client.close();
-    lastStatus = next;
-    return next;
+    return {
+      supported: true,
+      installed: true,
+      accessibility: answer?.accessibility ?? null,
+      screenRecording: answer?.screen_recording ?? null,
+    };
   }).pipe(Effect.withSpan("ComputerUse.status"));
 
-  const openSettings = Effect.fn("ComputerUse.openSettings")(function* (
-    permission: ComputerUsePermission,
-  ) {
-    if (platform !== "darwin") return;
-    // macOS lists an app only after it asks, and a server started from Terminal never has.
-    const probe = makeWorkerClient(host);
-    yield* Effect.promise(() =>
-      probe.request({ method: "permissions", params: { ask: permission } }).finally(probe.close),
-    ).pipe(Effect.timeout("3 seconds"), Effect.ignore);
-    yield* Effect.callback<void>((resume) => {
-      NodeChildProcess.execFile("open", [PERMISSION_SETTINGS_URLS[permission]], () =>
-        resume(Effect.void),
+  const install = Effect.gen(function* () {
+    if (platform !== "darwin")
+      return yield* failure("unsupported", "Computer Use runs only on a Mac.");
+    const output = yield* runner
+      .run({
+        command: "/bin/bash",
+        args: ["-c", CUA_DRIVER_INSTALL_COMMAND],
+        env: { ...TELEMETRY_OFF, CUA_DRIVER_NO_CONNECT: "1", CUA_DRIVER_NO_TEST: "1" },
+        timeout: "10 minutes",
+        maxOutputBytes: 64_000,
+        outputMode: "truncate",
+      })
+      .pipe(
+        Effect.mapError((cause) =>
+          cause._tag === "ProcessTimeoutError"
+            ? failure("timeout", "The Cua Driver installer took over 10 minutes.")
+            : failure("actionFailed", `Could not run the Cua Driver installer: ${cause.message}`),
+        ),
       );
+    if (output.code !== 0 || !(yield* installed))
+      return yield* failure(
+        "actionFailed",
+        lastLine(output.stderr) ?? lastLine(output.stdout) ?? "The Cua Driver installer failed.",
+      );
+    yield* turnOffTelemetry;
+  }).pipe(Effect.withSpan("ComputerUse.install"));
+
+  const allow = Effect.gen(function* () {
+    yield* requireInstalled;
+    yield* turnOffTelemetry;
+    // It runs until both switches are on, up to three minutes; setup's status shows the result.
+    yield* Effect.callback<void, ComputerUseError>((resume) => {
+      const child = NodeChildProcess.spawn(CUA_DRIVER, ["permissions", "grant"], {
+        detached: true,
+        stdio: "ignore",
+        env: { ...environment, ...TELEMETRY_OFF },
+      });
+      child.once("error", (cause) =>
+        resume(Effect.fail(failure("actionFailed", `Could not open Cua Driver: ${cause.message}`))),
+      );
+      child.once("spawn", () => {
+        child.unref();
+        resume(Effect.void);
+      });
     });
+  }).pipe(Effect.withSpan("ComputerUse.allow"));
+
+  const check = Effect.gen(function* () {
+    yield* requireInstalled;
+    yield* turnOffTelemetry;
+    const output = yield* run(["test", "--json"], "2 minutes");
+    const report = yield* decodeTestReport(output.stdout).pipe(Effect.option);
+    if (Option.isSome(report) && report.value.ok) return;
+    const failed = Option.isSome(report)
+      ? report.value.steps.find((step) => step.status === "fail")
+      : undefined;
+    return yield* failure(
+      "actionFailed",
+      failed === undefined
+        ? (lastLine(output.stderr) ?? "Cua Driver's check failed.")
+        : `${failed.message}.`,
+    );
+  }).pipe(Effect.withSpan("ComputerUse.check"));
+
+  const mcpServer = Effect.gen(function* () {
+    if (platform !== "darwin" || !(yield* installed)) return undefined;
+    // Covers a Cua Driver installed before T3 Code set it up.
+    if (!telemetryOff) yield* turnOffTelemetry;
+    return COMPUTER_USE_MCP_SERVER;
   });
 
-  return ComputerUse.of({
-    status,
-    openSettings,
-    apps: Effect.fn("ComputerUse.apps")(function* (input) {
-      return yield* call(
-        { method: "apps", params: input },
-        Schema.decodeUnknownEffect(ComputerUseAppsResult),
-      );
-    }),
-    snapshot: Effect.fn("ComputerUse.snapshot")(function* (input, threadId) {
-      return yield* call(
-        { method: "snapshot", params: { ...input, threadId, maxImageSide: MAX_IMAGE_SIDE } },
-        Schema.decodeUnknownEffect(ComputerUseSnapshotResult),
-      );
-    }),
-    act: Effect.fn("ComputerUse.act")(function* (input, threadId) {
-      return yield* call(
-        { method: "act", params: { ...input, threadId } },
-        Schema.decodeUnknownEffect(ComputerUseActResult),
-      );
-    }),
-  });
+  return ComputerUse.of({ status, install, allow, check, mcpServer });
 });
 
-export const layer = Layer.effect(ComputerUse, make);
+export const layer = Layer.effect(ComputerUse, make).pipe(Layer.provide(ProcessRunner.layer));

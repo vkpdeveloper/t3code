@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 const TabKey = {
   threadId: TrimmedNonEmptyString,
@@ -25,18 +25,8 @@ export const DesktopBrowserEvent = Schema.Union([
   }),
   /** Its `<webview>` started or stopped being on screen in a desktop window. */
   Schema.Struct({ type: Schema.Literal("shown"), ...TabKey, shown: Schema.Boolean }),
-  /** The person chose Stop on the menu-bar item for this thread's Computer Use. */
-  Schema.Struct({ type: Schema.Literal("computerUseStop"), threadId: ThreadId }),
 ]);
 export type DesktopBrowserEvent = typeof DesktopBrowserEvent.Type;
-
-/** A thread whose agent is using an app on this Mac through Computer Use. */
-export const ComputerUseActivity = Schema.Struct({
-  threadId: ThreadId,
-  threadTitle: Schema.String,
-  app: Schema.String,
-});
-export type ComputerUseActivity = typeof ComputerUseActivity.Type;
 
 export const DesktopBrowserCommand = Schema.Union([
   Schema.Struct({ type: Schema.Literal("cdp"), ...TabKey, message: Schema.String }),
@@ -59,12 +49,6 @@ export const DesktopBrowserCommand = Schema.Union([
     type: Schema.Literal("turn"),
     threadId: TrimmedNonEmptyString,
     active: Schema.Boolean,
-  }),
-  /** Every thread using Computer Use now, sent whole on each change; empty when none is. */
-  Schema.Struct({
-    type: Schema.Literal("computerUse"),
-    environmentId: EnvironmentId,
-    activity: Schema.Array(ComputerUseActivity),
   }),
 ]);
 export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;

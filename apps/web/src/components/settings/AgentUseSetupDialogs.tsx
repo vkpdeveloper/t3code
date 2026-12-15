@@ -1,28 +1,25 @@
 import {
-  type ComputerUsePermission,
+  CUA_DRIVER_INSTALL_COMMAND,
   type EnvironmentId,
   isBrowserUseError,
+  isComputerUseError,
 } from "@t3tools/contracts";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, Var } from "gt-react";
 import { type ReactNode, useState } from "react";
 
-import { isElectron } from "~/env";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { AlertTriangleIcon, CircleCheckIcon } from "~/lib/icons";
-import { readLocalApi } from "~/localApi";
 import { useServerConfigs } from "~/state/entities";
-import { usePrimaryEnvironmentId } from "~/state/environments";
 import { previewEnvironment } from "~/state/preview";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { MacAccessibilityIcon, MacScreenRecordingIcon } from "../Icons";
-import { PermissionChecklist } from "../permissions/PermissionChecklist";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -87,52 +84,46 @@ export function ComputerUseSetupDialog({
   const [environmentId, setEnvironmentId] = useState(environments[0]!.environmentId);
   const environment =
     environments.find((candidate) => candidate.environmentId === environmentId) ?? environments[0]!;
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  // The desktop app's own server shares its Mac permissions, so the native helper can guide.
-  const local = isElectron && environmentId === primaryEnvironmentId;
   const status = useEnvironmentQuery(
     previewEnvironment.computerUseSetupStatus({ environmentId, input: {} }),
   );
-  const openSettings = useAtomCommand(previewEnvironment.computerUseOpenSettings, {
-    reportFailure: false,
-  });
-  const [asked, setAsked] = useState<ReadonlySet<ComputerUsePermission>>(new Set());
+  const canInstall = useAtomValue(
+    previewEnvironment.computerUseInstall.permissionAtom(environmentId),
+  );
+  const canAllow = useAtomValue(previewEnvironment.computerUseAllow.permissionAtom(environmentId));
+  const install = useAtomCommand(previewEnvironment.computerUseInstall, { reportFailure: false });
+  const allow = useAtomCommand(previewEnvironment.computerUseAllow, { reportFailure: false });
+  const runCheck = useAtomCommand(previewEnvironment.computerUseCheck, { reportFailure: false });
+  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  const [running, setRunning] = useState<"install" | "allow" | "check" | null>(null);
+  const [worked, setWorked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const accessibility = status.data?.accessibility === true;
-  const screenRecording = status.data?.screenRecording === true;
-  const ready = accessibility && screenRecording;
-  const unreadable =
-    status.data !== null &&
-    (status.data.accessibility === null || status.data.screenRecording === null);
-  // A server started from a terminal or by launchd gets these under that app, not T3 Code.
-  const otherApp =
-    status.data?.responsibleApp?.isT3Code === false ? status.data.responsibleApp : null;
+  const installed = status.data?.installed === true;
+  const allowed = status.data?.accessibility === true && status.data.screenRecording === true;
+  // Servers from before Cua Driver report no install state.
+  const outdated = status.data?.installed === null;
 
-  const allow = async (permission: ComputerUsePermission) => {
+  const run = async (
+    step: "install" | "allow" | "check",
+    send: () => Promise<AtomCommandResult<unknown, unknown>>,
+  ) => {
     setError(null);
-    setAsked((previous) => new Set(previous).add(permission));
-    const localApi = local ? readLocalApi() : undefined;
-    if (localApi) {
-      await localApi.shell
-        .openSystemSettings(permission)
-        .catch(() => setError(gt`Could not open System Settings. Open Privacy & Security there.`));
-      return;
+    setRunning(step);
+    const result = await send();
+    setRunning(null);
+    status.refresh();
+    if (result._tag === "Success") return true;
+    if (!isAtomCommandInterrupted(result)) {
+      const cause = squashAtomCommandFailure(result);
+      setError(
+        isComputerUseError(cause)
+          ? cause.detail
+          : gt`Could not reach ${{ machine: environment.label }}.`,
+      );
     }
-    const result = await openSettings({ environmentId, input: { permission } });
-    if (result._tag === "Failure")
-      setError(gt`Could not open System Settings on ${{ machine: environment.label }}.`);
+    return false;
   };
-
-  const notice = ready
-    ? gt`Computer Use is ready.`
-    : unreadable
-      ? gt`Could not read the permissions on ${{ machine: environment.label }}. Update T3 Code there and try again.`
-      : asked.has("screen-recording") && !screenRecording
-        ? local
-          ? gt`Turned on Screen Recording? Quit and reopen T3 Code to finish.`
-          : gt`Turned on Screen Recording? Restart T3 Code on ${{ machine: environment.label }} to finish.`
-        : null;
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -142,9 +133,7 @@ export function ComputerUseSetupDialog({
             <T>Set up Computer Use</T>
           </DialogTitle>
           <DialogDescription>
-            {local
-              ? gt`Allow these so agents can see and use the apps on this Mac.`
-              : gt`Allow these on ${{ machine: environment.label }}. Allow opens System Settings there.`}
+            {gt`Agents use the apps on ${{ machine: environment.label }} through Cua Driver, a free, open source app. It works in the background, even with apps on other Spaces.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -153,40 +142,96 @@ export function ComputerUseSetupDialog({
             value={environmentId}
             onChange={setEnvironmentId}
           />
-          <PermissionChecklist
-            permissions={[
-              {
-                id: "accessibility",
-                icon: <MacAccessibilityIcon className="size-8 shrink-0 drop-shadow-sm" />,
-                title: gt`Accessibility`,
-                description: gt`Click, type and read controls in apps.`,
-                granted: accessibility,
-                onAllow: () => void allow("accessibility"),
-              },
-              {
-                id: "screen-recording",
-                icon: <MacScreenRecordingIcon className="size-8 shrink-0 drop-shadow-sm" />,
-                title: gt`Screen Recording`,
-                description: gt`See app windows.`,
-                granted: screenRecording,
-                onAllow: () => void allow("screen-recording"),
-              },
-            ]}
-          />
-          {otherApp !== null && !ready && !unreadable ? (
-            <p className="mt-3 text-xs text-muted-foreground">
-              {gt`In System Settings, turn on ${{ app: otherApp.name }} in both lists, or add it with +.`}
+          {outdated ? (
+            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+              <AlertTriangleIcon
+                className="mt-0.5 size-3.5 shrink-0 text-warning"
+                aria-hidden="true"
+              />
+              {gt`Update T3 Code on ${{ machine: environment.label }} to set up Computer Use.`}
             </p>
-          ) : null}
-          {(error ?? notice) ? (
-            <p role="status" className="mt-3 text-xs text-muted-foreground">
-              {error ?? notice}
-            </p>
-          ) : null}
+          ) : (
+            <div className="space-y-2">
+              <SetupStep
+                title={gt`Install Cua Driver`}
+                detail={
+                  installed
+                    ? null
+                    : running === "install"
+                      ? gt`Installing. This can take a minute.`
+                      : gt`Or copy the command to run it in Terminal.`
+                }
+                done={installed}
+                doneLabel={gt({ context: "install state" })`Installed`}
+              >
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-label={gt`Copy install command`}
+                  onClick={() => copyToClipboard(CUA_DRIVER_INSTALL_COMMAND, undefined)}
+                >
+                  {isCopied ? <T context="clipboard state">Copied</T> : <T context="verb">Copy</T>}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!canInstall || running !== null || !status.isSuccess}
+                  onClick={() => void run("install", () => install({ environmentId, input: {} }))}
+                >
+                  {gt`Install`}
+                </Button>
+              </SetupStep>
+              <SetupStep
+                title={gt`Allow Accessibility and Screen Recording`}
+                detail={
+                  installed && !allowed
+                    ? gt`Opens a guide on ${{ machine: environment.label }} through both switches in System Settings.`
+                    : null
+                }
+                done={allowed}
+                doneLabel={gt({ context: "permission status" })`Allowed`}
+              >
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!canAllow || running !== null || !installed}
+                  onClick={() => void run("allow", () => allow({ environmentId, input: {} }))}
+                >
+                  <T context="verb, grant a permission">Allow</T>
+                </Button>
+              </SetupStep>
+              <SetupStep
+                title={gt`Check it works`}
+                detail={gt`Reads the screen and types in a test TextEdit window in the background.`}
+                done={worked}
+                doneLabel={gt({ context: "check result" })`Works`}
+              >
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={running !== null || !allowed}
+                  onClick={() =>
+                    void run("check", () => runCheck({ environmentId, input: {} })).then(setWorked)
+                  }
+                >
+                  <T context="verb, runs a test">Check</T>
+                </Button>
+              </SetupStep>
+              {error ? (
+                <p role="status" className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <AlertTriangleIcon
+                    className="mt-0.5 size-3.5 shrink-0 text-warning"
+                    aria-hidden="true"
+                  />
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          )}
         </DialogPanel>
         <DialogFooter>
-          <Button variant={ready ? "default" : "outline"} onClick={onClose}>
-            {ready ? <T>Done</T> : <T>Later</T>}
+          <Button onClick={onClose}>
+            <T>Done</T>
           </Button>
         </DialogFooter>
       </DialogPopup>
@@ -196,7 +241,7 @@ export function ComputerUseSetupDialog({
 
 const AUTOMATIC = "automatic";
 
-/** One step of Browser Use setup: done, or what the user does next. */
+/** One setup step: done, or what the user does next. */
 function SetupStep({
   title,
   detail,

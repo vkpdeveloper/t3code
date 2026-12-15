@@ -144,8 +144,6 @@ import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as BrowserUse from "./browserUse/BrowserUse.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
-import * as ComputerUseAccess from "./computer/ComputerUseAccess.ts";
-import * as ComputerUseActivity from "./computer/ComputerUseActivity.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
@@ -615,8 +613,6 @@ const layerDevice = DeviceService.layer.pipe(
   Layer.provide(NetService.layer),
 );
 
-const layerComputerUse = Layer.merge(ComputerUse.layer, ComputerUseAccess.layer);
-
 const layerMachineAgents = MachineAgents.layer.pipe(
   Layer.provide(MachineAgentInstaller.layer),
   Layer.provideMerge(MachineAgentBinary.layer),
@@ -903,7 +899,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(layerGit),
   Layer.provideMerge(layerVcs),
   Layer.provideMerge(
-    Layer.mergeAll(layerTerminal, layerPreview, layerDevice, layerComputerUse, layerMachineAgents),
+    Layer.mergeAll(layerTerminal, layerPreview, layerDevice, ComputerUse.layer, layerMachineAgents),
   ),
   Layer.provideMerge(layerPersistence),
   Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
@@ -1088,10 +1084,9 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(layerIssueService),
   // The same activity instance RunExecutionService reports to, by layer memoization.
   Layer.provide(
-    Layer.merge(
-      ServerBrowser.layer,
-      ComputerUseActivity.layerDesktopMenuBar.pipe(Layer.provideMerge(ComputerUseActivity.layer)),
-    ).pipe(Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer))),
+    ServerBrowser.layer.pipe(
+      Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
+    ),
   ),
   // One connection to the user's browser, shared by Browser Use setup and the agents' tools.
   Layer.provide(BrowserUse.layer),

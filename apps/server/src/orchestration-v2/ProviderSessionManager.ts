@@ -65,6 +65,7 @@ import {
   type McpProviderSessionTools,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as ComputerUse from "../computer/ComputerUse.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
 import { agentTools, resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 import {
@@ -585,8 +586,15 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
-      // Computer Use runs only on a Mac; elsewhere its tools stay withheld.
-      const computerUseSupported = (yield* HostProcess.Platform) === "darwin";
+      const computerUse = yield* Effect.serviceOption(ComputerUse.ComputerUse);
+      // Cua Driver's own MCP server, on a Mac where it is installed.
+      const computerUseServers = Effect.fn("ProviderSessionManagerV2.computerUseServers")(
+        function* (settings: ServerSettingsValue) {
+          if (!settings.enableAgentComputerUse || Option.isNone(computerUse)) return [];
+          const server = yield* computerUse.value.mcpServer;
+          return server === undefined ? [] : [server];
+        },
+      );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -594,7 +602,6 @@ export const layerWithOptions = (
               mcpProject: undefined,
               browser: true,
               device: false,
-              computer: false,
               browserUse: false,
               tools: EMPTY_MCP_PROVIDER_SESSION_TOOLS,
             };
@@ -630,12 +637,16 @@ export const layerWithOptions = (
                     settings.enableDeviceSupport &&
                     !deviceOverridden &&
                     settings.enableAgentDeviceAccess,
-                  computer: computerUseSupported && settings.enableAgentComputerUse,
                   browserUse: settings.enableBrowserUse,
                   // Project tool settings are keyed by id, so they apply without the project.
                   tools: yield* withEnvironmentReferences(
                     threadId,
-                    resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
+                    resolveAgentTools(
+                      settings,
+                      thread.projectId,
+                      thread.toolOverrides,
+                      yield* computerUseServers(settings),
+                    ),
                   ),
                 };
             }
@@ -644,12 +655,16 @@ export const layerWithOptions = (
               mcpProject,
               browser: effective.enableAgentBrowserAccess,
               device: settings.enableDeviceSupport && effective.enableAgentDeviceAccess,
-              computer: computerUseSupported && settings.enableAgentComputerUse,
               // Its own switch, never Agent browser access: it works in the user's browser.
               browserUse: settings.enableBrowserUse,
               tools: yield* withEnvironmentReferences(
                 threadId,
-                resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
+                resolveAgentTools(
+                  settings,
+                  thread.projectId,
+                  thread.toolOverrides,
+                  yield* computerUseServers(settings),
+                ),
               ),
             };
           }).pipe(
@@ -679,7 +694,6 @@ export const layerWithOptions = (
                 return {
                   browser: false,
                   device: false,
-                  computer: false,
                   browserUse: false,
                   mcpProject: undefined,
                   tools: agentTools([], [...lastKnown, ...threadOff], serversOff),
@@ -806,7 +820,6 @@ export const layerWithOptions = (
               mcpProject,
               browser: browserToolsAvailable,
               device: deviceToolsAvailable,
-              computer: computerToolsAvailable,
               browserUse: browserUseAvailable,
               tools,
             } = yield* agentAccessSettings(threadId);
@@ -818,7 +831,6 @@ export const layerWithOptions = (
             ]);
             if (browserToolsAvailable) capabilities.add("preview");
             if (deviceToolsAvailable) capabilities.add("device");
-            if (computerToolsAvailable) capabilities.add("computer");
             if (browserUseAvailable) capabilities.add("browser-use");
             const backgroundWait = yield* registry.get(providerInstanceId).pipe(
               Effect.flatMap((adapter) => adapter.getCapabilities()),
@@ -853,7 +865,6 @@ export const layerWithOptions = (
                 resolved.thread.providerInstanceId === providerInstanceId &&
                 resolved.capabilities.has("preview") === browserToolsAvailable &&
                 resolved.capabilities.has("device") === deviceToolsAvailable &&
-                resolved.capabilities.has("computer") === computerToolsAvailable &&
                 resolved.capabilities.has("browser-use") === browserUseAvailable &&
                 // A failed capability read cannot tell that the live credential is wrong.
                 (Option.isNone(backgroundWait) ||

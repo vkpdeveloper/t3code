@@ -1,14 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
   type BrowserUseBrowserId,
-  type ComputerUsePermission,
+  CUA_DRIVER_INSTALL_COMMAND,
   type EnvironmentId,
   isBrowserUseError,
+  isComputerUseError,
 } from "@t3tools/contracts";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
@@ -197,120 +199,148 @@ export function BrowserUseSetupSection(props: {
   );
 }
 
-/** Computer Use needs two Mac permissions; the rows follow System Settings while shown. */
+/** Computer Use runs on Cua Driver; the steps follow its install and grants while shown. */
 export function ComputerUseSetupSection(props: {
   readonly environmentId: EnvironmentId;
   readonly machine: string;
 }) {
   const m = useMessages();
-  const canOpenSettings = useAtomValue(
-    previewEnvironment.computerUseOpenSettings.permissionAtom(props.environmentId),
+  const canInstall = useAtomValue(
+    previewEnvironment.computerUseInstall.permissionAtom(props.environmentId),
+  );
+  const canAllow = useAtomValue(
+    previewEnvironment.computerUseAllow.permissionAtom(props.environmentId),
   );
   const status = useQuery(
     previewEnvironment.computerUseSetupStatus({ environmentId: props.environmentId, input: {} }),
   );
-  const [askedScreenRecording, setAskedScreenRecording] = useState(false);
+  const [running, setRunning] = useState<"install" | "allow" | "check" | null>(null);
+  const [worked, setWorked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const accessibility = status.data?.accessibility === true;
-  const screenRecording = status.data?.screenRecording === true;
-  const unreadable =
-    status.data !== null &&
-    (status.data.accessibility === null || status.data.screenRecording === null);
+  const installed = status.data?.installed === true;
+  const allowed = status.data?.accessibility === true && status.data.screenRecording === true;
+  // Servers from before Cua Driver report no install state.
+  const outdated = status.data?.installed === null;
 
-  const allow = async (permission: ComputerUsePermission) => {
+  const run = async (
+    step: "install" | "allow" | "check",
+    send: () => Promise<AtomCommandResult<unknown, unknown>>,
+  ) => {
     setError(null);
-    if (permission === "screen-recording") setAskedScreenRecording(true);
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      previewEnvironment.computerUseOpenSettings,
-      { environmentId: props.environmentId, input: { permission } },
-      { reportFailure: false },
-    );
-    if (result._tag === "Failure")
-      setError(m(msg`Could not open System Settings on ${{ machine: props.machine }}.`));
+    setRunning(step);
+    const result = await send();
+    setRunning(null);
+    status.refresh();
+    if (result._tag === "Success") return true;
+    if (!isAtomCommandInterrupted(result)) {
+      const cause = squashAtomCommandFailure(result);
+      setError(
+        isComputerUseError(cause)
+          ? cause.detail
+          : m(msg`Could not reach ${{ machine: props.machine }}.`),
+      );
+    }
+    return false;
   };
+  const input = { environmentId: props.environmentId, input: {} };
+  const step = (done: boolean, doneLabel: string) => (done ? { detail: doneLabel } : {});
 
-  const ready = accessibility && screenRecording;
-  const progress = ready
-    ? m(msg("Computer Use is ready."))
-    : unreadable
-      ? m(
-          msg`Could not read the permissions on ${{ machine: props.machine }}. Update T3 Code there and try again.`,
-        )
-      : askedScreenRecording && !screenRecording
-        ? m(
-            msg`Turned on Screen Recording? Restart T3 Code on ${{ machine: props.machine }} to finish.`,
-          )
-        : m(msg`Opens System Settings on ${{ machine: props.machine }}.`);
-  // A server started from a terminal or by launchd gets these under that app, not T3 Code.
-  const otherApp =
-    status.data?.responsibleApp?.isT3Code === false ? status.data.responsibleApp : null;
-  const appHint =
-    otherApp === null || ready || unreadable
-      ? undefined
-      : m(
-          msg`In System Settings, turn on ${{ app: otherApp.name }} in both lists, or add it with +.`,
-        );
   const footer =
     error ??
     status.error ??
-    (appHint === undefined ? progress : m(msg`${{ subtitle: progress }} ${{ reason: appHint }}`));
-  const permissions = [
-    {
-      id: "accessibility",
-      title: m(msg("Accessibility")),
-      subtitle: m(msg("Click, type and read controls in apps.")),
-      granted: accessibility,
-    },
-    {
-      id: "screen-recording",
-      title: m(msg("Screen Recording")),
-      subtitle: m(msg("See app windows.")),
-      granted: screenRecording,
-    },
-  ] as const;
+    (outdated
+      ? m(msg`Update T3 Code on ${{ machine: props.machine }} to set up Computer Use.`)
+      : m(
+          msg`Agents use the apps on ${{ machine: props.machine }} through Cua Driver, a free, open source app. It works in the background, even with apps on other Spaces.`,
+        ));
 
   return (
-    <GroupedSection title={m(msg("Mac permissions"))} footer={footer}>
-      {permissions.map((permission) => (
-        <SetupRow
-          key={permission.id}
-          title={permission.title}
-          subtitle={permission.subtitle}
-          granted={permission.granted}
-          disabled={!canOpenSettings || status.data === null}
-          onAllow={() => void allow(permission.id)}
-        />
-      ))}
+    <GroupedSection title={m(msg("Computer Use setup"))} footer={footer}>
+      <GroupedRow
+        title={m(msg("Install Cua Driver"))}
+        {...(installed
+          ? {}
+          : {
+              subtitle:
+                running === "install"
+                  ? m(msg("Installing. This can take a minute."))
+                  : m(msg("Or copy the command to run it in Terminal.")),
+            })}
+        {...step(installed, m(msg("Installed")))}
+        accessory={
+          installed ? undefined : (
+            <View layout={{ flexDirection: "row", gap: 8 }}>
+              <Button
+                label={m(msg({ context: "verb" })`Copy`)}
+                tone="secondary"
+                compact
+                onPress={() => copyText(CUA_DRIVER_INSTALL_COMMAND)}
+              />
+              <Button
+                label={m(msg({ context: "verb" })`Install`)}
+                compact
+                disabled={!canInstall || running !== null || outdated || status.data === null}
+                onPress={() =>
+                  void run("install", () =>
+                    runAtomCommand(appAtomRegistry, previewEnvironment.computerUseInstall, input, {
+                      reportFailure: false,
+                    }),
+                  )
+                }
+              />
+            </View>
+          )
+        }
+      />
+      <GroupedRow
+        title={m(msg("Allow Accessibility and Screen Recording"))}
+        {...(installed && !allowed
+          ? {
+              subtitle: m(
+                msg`Opens a guide on ${{ machine: props.machine }} through both switches in System Settings.`,
+              ),
+            }
+          : {})}
+        {...step(allowed, m(msg({ context: "permission status" })`Allowed`))}
+        accessory={
+          allowed ? undefined : (
+            <Button
+              label={m(msg({ context: "verb, grant a permission" })`Allow`)}
+              compact
+              disabled={!canAllow || running !== null || !installed}
+              onPress={() =>
+                void run("allow", () =>
+                  runAtomCommand(appAtomRegistry, previewEnvironment.computerUseAllow, input, {
+                    reportFailure: false,
+                  }),
+                )
+              }
+            />
+          )
+        }
+      />
+      <GroupedRow
+        title={m(msg("Check it works"))}
+        subtitle={m(msg("Reads the screen and types in a test TextEdit window in the background."))}
+        {...step(worked, m(msg({ context: "check result" })`Works`))}
+        accessory={
+          worked ? undefined : (
+            <Button
+              label={m(msg({ context: "verb, runs a test" })`Check`)}
+              compact
+              disabled={running !== null || !allowed}
+              onPress={() =>
+                void run("check", () =>
+                  runAtomCommand(appAtomRegistry, previewEnvironment.computerUseCheck, input, {
+                    reportFailure: false,
+                  }),
+                ).then(setWorked)
+              }
+            />
+          )
+        }
+      />
     </GroupedSection>
-  );
-}
-
-/** One thing setup needs: "Allowed" once it is in place, otherwise a button to get it. */
-function SetupRow(props: {
-  readonly title: string;
-  readonly subtitle: string;
-  readonly granted: boolean;
-  readonly disabled: boolean;
-  readonly onAllow: () => void;
-}) {
-  const m = useMessages();
-  return (
-    <GroupedRow
-      title={props.title}
-      subtitle={props.subtitle}
-      detail={props.granted ? m(msg({ context: "permission status" })`Allowed`) : undefined}
-      accessory={
-        props.granted ? undefined : (
-          <Button
-            label={m(msg({ context: "verb, grant a permission" })`Allow`)}
-            compact
-            disabled={props.disabled}
-            onPress={props.onAllow}
-          />
-        )
-      }
-    />
   );
 }

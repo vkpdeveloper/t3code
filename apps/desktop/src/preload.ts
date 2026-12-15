@@ -9,7 +9,6 @@ import type {
   DesktopPreviewRecordingInputEvent,
   DesktopPreviewTabState,
   DesktopSnapShotEvent,
-  ScopedThreadRef,
 } from "@t3tools/contracts";
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
@@ -333,19 +332,6 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.on(IpcChannels.MENU_ACTION_CHANNEL, wrappedListener);
     return () => {
       ipcRenderer.removeListener(IpcChannels.MENU_ACTION_CHANNEL, wrappedListener);
-    };
-  },
-  onOpenThread: (listener) => {
-    const wrappedListener = (_event: Electron.IpcRendererEvent, thread: unknown) => {
-      if (typeof thread !== "object" || thread === null) return;
-      const { environmentId, threadId } = thread as Partial<Record<keyof ScopedThreadRef, unknown>>;
-      if (typeof environmentId !== "string" || typeof threadId !== "string") return;
-      listener(thread as ScopedThreadRef);
-    };
-
-    ipcRenderer.on(IpcChannels.OPEN_THREAD_CHANNEL, wrappedListener);
-    return () => {
-      ipcRenderer.removeListener(IpcChannels.OPEN_THREAD_CHANNEL, wrappedListener);
     };
   },
   onSnapShotEvent: (listener) => {

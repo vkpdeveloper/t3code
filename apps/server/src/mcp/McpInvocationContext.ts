@@ -23,7 +23,6 @@ const ALL_MCP_CAPABILITIES = [
   "orchestration",
   "worktree",
   "device",
-  "computer",
   "browser-use",
   "pull-requests",
   "issues",
@@ -343,9 +342,7 @@ export const requireMcpCapability = <const C extends McpCapability>(
     Effect.withSpan("mcp.requireCapability"),
   );
 
-export const requireThreadMcpCapability = <
-  const C extends "preview" | "device" | "computer" | "browser-use",
->(
+export const requireThreadMcpCapability = <const C extends "preview" | "device" | "browser-use">(
   capability: C,
 ): Effect.Effect<McpThreadInvocationScope, McpCapabilityError<C>, McpInvocationContext> =>
   McpInvocationContext.pipe(

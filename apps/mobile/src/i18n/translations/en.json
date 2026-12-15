@@ -14611,33 +14611,9 @@
   "bcdb2cf249156c5b": "T3 Code's built-in browser",
   "0976652523623ab1": "Apps on this computer",
   "cb791792ff4a4596": "Check it works",
-  "8ef4f163f8e19884": ["Could not open System Settings on ", ["machine"], "."],
-  "025e055a542159e0": "Computer Use is ready.",
-  "8be51200f34b8354": [
-    "Could not read the permissions on ",
-    ["machine"],
-    ". Update T3 Code there and try again."
-  ],
-  "1cfe5b8fb2022434": [
-    "Turned on Screen Recording? Restart T3 Code on ",
-    ["machine"],
-    " to finish."
-  ],
-  "ba5896300e799540": ["Opens System Settings on ", ["machine"], "."],
-  "703637ec8fc3b659": [
-    "In System Settings, turn on ",
-    ["app"],
-    " in both lists, or add it with +."
-  ],
-  "d41ca29da08b4323": "Accessibility",
-  "a4baaa54485c4ced": "Click, type and read controls in apps.",
-  "69a369f4b19909de": "Screen Recording",
-  "7ce19411ac364178": "See app windows.",
-  "6c5444f4f9b5551c": "Mac permissions",
   "4edb9fc4345a7aaa": "Allowed",
   "cbdb3b82b3a894d0": "Allow",
   "fdd85d435b416a2c": "When you ask, agents see and use the apps on your Mac.",
-  "53e644011a3c3c4a": ["Allow ", ["permission"]],
   "1eb63abf9cffe467": "your browser",
   "b5961186f6cdd9b2": ["Could not open it. Copy the link and open it in ", ["browser"], "."],
   "5753457f6651fdfa": ["Could not reach ", ["machine"], "."],
@@ -14662,5 +14638,24 @@
   "60ede1a76e565916": "Works",
   "d92dbaee59ac63cb": "Check",
   "af03890314b4b052": "Automatic",
-  "c46d06f07958b759": "When you ask, agents use your own browser."
+  "c46d06f07958b759": "When you ask, agents use your own browser.",
+  "7461e9da97aaa34d": ["Update T3 Code on ", ["machine"], " to set up Computer Use."],
+  "6cc3fe377c185a55": [
+    "Agents use the apps on ",
+    ["machine"],
+    " through Cua Driver, a free, open source app. It works in the background, even with apps on other Spaces."
+  ],
+  "0896624886008db8": "Computer Use setup",
+  "9b80f30f88b1769a": "Install Cua Driver",
+  "9e7336e8892510d2": "Installing. This can take a minute.",
+  "aab969415a219f08": "Or copy the command to run it in Terminal.",
+  "3923185fe39cc0de": "Install",
+  "e8ff15d5c2f1fbc2": "Allow Accessibility and Screen Recording",
+  "0cdf2b6620982416": [
+    "Opens a guide on ",
+    ["machine"],
+    " through both switches in System Settings."
+  ],
+  "018728e4b9e48bf3": "Reads the screen and types in a test TextEdit window in the background.",
+  "916402678a8b045a": "Copy install command"
 }

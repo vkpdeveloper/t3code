@@ -24,7 +24,6 @@ import {
   DeviceToolError,
   isBrowserUseError,
   managedCapabilityDenial,
-  ComputerUseError,
   OrchestratorMcpFailure,
   PreviewAutomationError,
   ProviderInteractionMode,
@@ -127,13 +126,6 @@ import {
   DeviceScreenshotToolkit,
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
-import * as ComputerHandlers from "./toolkits/computer/handlers.ts";
-import {
-  ComputerSnapshotTool,
-  ComputerSnapshotToolkit,
-  ComputerStandardToolkit,
-} from "./toolkits/computer/tools.ts";
-import * as ComputerUse from "../computer/ComputerUse.ts";
 import * as BrowserUseHandlers from "./toolkits/browserUse/handlers.ts";
 import {
   BrowserUseSnapshotTool,
@@ -1094,29 +1086,6 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
   );
 });
 
-const registerComputerSnapshot = Effect.fn("McpHttpServer.registerComputerSnapshot")(function* () {
-  const computer = yield* ComputerUse.ComputerUse;
-  const threads = yield* ThreadManagementService.ThreadManagementService;
-  const built = yield* decodeAsAdvertised(ComputerSnapshotToolkit);
-  yield* registerImageTool(
-    ComputerSnapshotTool,
-    (payload) =>
-      built
-        .handle("computer_snapshot", payload)
-        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
-    (effect) =>
-      effect.pipe(
-        Effect.provideService(ComputerUse.ComputerUse, computer),
-        Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
-      ),
-    "snapshot",
-    (error) =>
-      isComputerUseError(error) || isOrchestratorMcpFailure(error)
-        ? error.message
-        : (parameterValidationMessage(error) ?? "Computer snapshot failed."),
-  );
-});
-
 const registerBrowserUseSnapshot = Effect.fn("McpHttpServer.registerBrowserUseSnapshot")(
   function* () {
     const browserUse = yield* BrowserUse.BrowserUse;
@@ -1142,7 +1111,6 @@ const registerBrowserUseSnapshot = Effect.fn("McpHttpServer.registerBrowserUseSn
   },
 );
 
-const isComputerUseError = Schema.is(ComputerUseError);
 const isOrchestratorMcpFailure = Schema.is(OrchestratorMcpFailure);
 const isDeviceToolError = Schema.is(DeviceToolError);
 
@@ -1738,15 +1706,6 @@ export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceScreenshotRegistration,
 );
 
-const layerComputerToolkit = Layer.mergeAll(
-  toolkitRegistration(ComputerStandardToolkit, ComputerHandlers.layerStandard),
-  // Its first use of each app asks the person, so it takes the client's reply like toolkits do.
-  imageToolRegistration(
-    withClientInput(registerComputerSnapshot()),
-    ComputerHandlers.layerSnapshot,
-  ),
-);
-
 const layerBrowserUseToolkit = Layer.mergeAll(
   toolkitRegistration(BrowserUseStandardToolkit, BrowserUseHandlers.layerStandard),
   imageToolRegistration(registerBrowserUseSnapshot(), BrowserUseHandlers.layerSnapshot),
@@ -1797,7 +1756,6 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,
-  layerComputerToolkit,
   layerBrowserUseToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,

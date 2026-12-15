@@ -387,7 +387,10 @@ import {
   BrowserUseStatusInput,
 } from "./browserUse.ts";
 import {
-  ComputerUseOpenSettingsInput,
+  ComputerUseAllowInput,
+  ComputerUseCheckInput,
+  ComputerUseError,
+  ComputerUseInstallInput,
   ComputerUseStatus,
   ComputerUseStatusInput,
 } from "./computerUse.ts";
@@ -692,7 +695,9 @@ export const WS_METHODS = {
   browserUseOpenDebugging: "browserUse.openDebugging",
   browserUseCheck: "browserUse.check",
   computerUseStatus: "computerUse.status",
-  computerUseOpenSettings: "computerUse.openSettings",
+  computerUseInstall: "computerUse.install",
+  computerUseAllow: "computerUse.allow",
+  computerUseCheck: "computerUse.check",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2370,9 +2375,19 @@ const WsComputerUseStatusRpc = Rpc.make(WS_METHODS.computerUseStatus, {
   error: EnvironmentAuthorizationError,
 });
 
-const WsComputerUseOpenSettingsRpc = Rpc.make(WS_METHODS.computerUseOpenSettings, {
-  payload: ComputerUseOpenSettingsInput,
-  error: EnvironmentAuthorizationError,
+const WsComputerUseInstallRpc = Rpc.make(WS_METHODS.computerUseInstall, {
+  payload: ComputerUseInstallInput,
+  error: Schema.Union([ComputerUseError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerUseAllowRpc = Rpc.make(WS_METHODS.computerUseAllow, {
+  payload: ComputerUseAllowInput,
+  error: Schema.Union([ComputerUseError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerUseCheckRpc = Rpc.make(WS_METHODS.computerUseCheck, {
+  payload: ComputerUseCheckInput,
+  error: Schema.Union([ComputerUseError, EnvironmentAuthorizationError]),
 });
 
 const WsPreviewReportProfilesRpc = Rpc.make(WS_METHODS.previewReportProfiles, {
@@ -3338,7 +3353,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsBrowserUseOpenDebuggingRpc,
   WsBrowserUseCheckRpc,
   WsComputerUseStatusRpc,
-  WsComputerUseOpenSettingsRpc,
+  WsComputerUseInstallRpc,
+  WsComputerUseAllowRpc,
+  WsComputerUseCheckRpc,
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
   WsSubscribePreviewEventsRpc,

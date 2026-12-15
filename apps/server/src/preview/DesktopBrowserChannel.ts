@@ -1,19 +1,12 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Bridges Playwright's WebSocket transport to the desktop's fds.
-/**
- * The desktop app's channel to the backend it started. Playwright needs a CDP WebSocket; the secret
- * loopback endpoint relays desktop debugger frames over bootstrap fds. Computer Use activity for the
- * desktop's menu-bar item, and its Stop, travel here too.
- */
+/** Playwright needs a CDP WebSocket; the secret loopback endpoint relays desktop debugger frames over bootstrap fds. */
 import * as NodeStream from "@effect/platform-node/NodeStream";
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import {
-  type ComputerUseActivity,
   DesktopBrowserCommand,
   DesktopBrowserEvent,
   type DesktopBrowserCommand as DesktopBrowserCommandType,
-  type EnvironmentId,
   type PreviewAutomationLoadError,
-  type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -69,13 +62,6 @@ export class DesktopBrowserChannel extends Context.Service<
     ) => Effect.Effect<void>;
     /** Never fails. A failed write means a broken channel; the next backend starts with no turns. */
     readonly turn: (threadId: string, active: boolean) => Effect.Effect<void>;
-    /** Every thread using Computer Use now, for the desktop's menu-bar item. Never fails. */
-    readonly computerUse: (
-      environmentId: EnvironmentId,
-      activity: ReadonlyArray<ComputerUseActivity>,
-    ) => Effect.Effect<void>;
-    /** Threads the person stopped from the desktop's menu-bar item. */
-    readonly computerUseStops: Stream.Stream<ThreadId>;
   }
 >()("t3/preview/DesktopBrowserChannel") {}
 
@@ -91,7 +77,6 @@ const make = Effect.gen(function* () {
   const loadFailures = new Map<string, PreviewAutomationLoadError>();
   const inbound = new Map<string, Queue.Queue<string>>();
   const writeLock = yield* Semaphore.make(1);
-  const computerUseStops = yield* PubSub.unbounded<ThreadId>();
 
   if (inputFd === undefined || controlFd === undefined) {
     return DesktopBrowserChannel.of({
@@ -110,10 +95,6 @@ const make = Effect.gen(function* () {
       turn: Effect.fn("DesktopBrowserChannel.turn")(function () {
         return Effect.void;
       }),
-      computerUse: Effect.fn("DesktopBrowserChannel.computerUse")(function () {
-        return Effect.void;
-      }),
-      computerUseStops: Stream.empty,
       pointer: Effect.fn("DesktopBrowserChannel.pointer")(function () {
         return Effect.void;
       }),
@@ -153,9 +134,6 @@ const make = Effect.gen(function* () {
     Stream.runForEach((decoded) => {
       if (Option.isNone(decoded)) return Effect.void;
       const event = decoded.value;
-      if (event.type === "computerUseStop") {
-        return PubSub.publish(computerUseStops, event.threadId).pipe(Effect.asVoid);
-      }
       const key = { threadId: event.threadId, tabId: event.tabId };
       const id = keyOf(key);
       switch (event.type) {
@@ -310,10 +288,6 @@ const make = Effect.gen(function* () {
     turn: Effect.fn("DesktopBrowserChannel.turn")(function (threadId, active) {
       return command({ type: "turn", threadId, active });
     }),
-    computerUse: Effect.fn("DesktopBrowserChannel.computerUse")(function (environmentId, activity) {
-      return command({ type: "computerUse", environmentId, activity });
-    }),
-    computerUseStops: Stream.fromPubSub(computerUseStops),
     pointer: Effect.fn("DesktopBrowserChannel.pointer")(function (key, pointer) {
       return command({ type: "pointer", ...key, ...pointer });
     }),

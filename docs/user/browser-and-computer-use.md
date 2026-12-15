@@ -1,6 +1,6 @@
 # Browser Use and Computer Use
 
-Any agent in T3 Code can work in your own signed-in browser (**Browser Use**) or in the apps on your Mac (**Computer Use**). Both work the same way with every provider and model.
+Any agent in T3 Code can work in your own signed-in browser (**Browser Use**) or in the apps on your Mac (**Computer Use**). Both work the same way with every provider and model, except that Pi and Muse Code don't support Computer Use yet.
 
 ## Turn them on
 
@@ -33,20 +33,17 @@ While an agent works, your browser shows that it is being controlled by automate
 
 ## Computer Use
 
-Computer Use lets agents see an app's window (its controls and a screenshot) and click, type, scroll, and drag in it. It works when T3 Code runs on a Mac, including with apps such as Slack, VS Code, Notion, and Discord. When it can, the agent presses buttons, fills fields, types, uses keyboard shortcuts, and scrolls in the background, without moving your mouse or bringing the window to the front. Dragging, hovering, and clicks on a screenshot position use the real mouse. Before using the real mouse, the agent waits for you to pause, and leaves it alone while you keep working.
+Computer Use lets agents see and use the apps on your Mac, such as Slack, Notion, Figma, or WhatsApp. It runs on [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver), a free, open source app from Cua that needs no Cua account. Agents work in the background: they don't move your mouse or bring windows to the front, and they reach windows on other Spaces too. Cua Driver shows its own pointer where the agent is working.
 
-Setup asks for two Mac permissions and updates as you grant them:
+Setup checks each step and updates as you go:
 
-- **Accessibility**: click, type, and read controls in apps.
-- **Screen Recording**: see app windows.
+1. **Install Cua Driver**: **Install** runs Cua's installer on the Mac that runs T3 Code. It needs no administrator password, puts **Cua Driver** in Applications, and leaves the settings of Claude Code, Codex, and Cursor alone. To install it yourself, **Copy** the command and run it in Terminal on that Mac.
+2. **Allow Accessibility and Screen Recording**: **Allow** opens Cua Driver's guide, which walks you through both switches in System Settings. macOS gives these permissions to Cua Driver, not to T3 Code or Terminal.
+3. **Check it works**: Cua Driver reads the screen and types in a test TextEdit window in the background, then closes it without saving.
 
-In the desktop app, **Allow** opens the right pane of System Settings with T3 Code ready to switch on. For a Mac you reach from another device, **Allow** opens System Settings on that Mac. If you started the T3 Code server from Terminal or another app, macOS gives these permissions to that app, or to the server's own program (such as `t3` or `node`) when it runs as a background service; setup names the one to turn on. If macOS asks, quit and reopen T3 Code after allowing Screen Recording.
+Agents can use any app, with no question per app; your thread's [permission mode](./permission-modes.md) still applies to each step. To stop an agent, stop its turn in the thread. T3 Code turns off Cua Driver's telemetry when it installs or uses it.
 
-While an agent uses an app, the desktop app shows it in the macOS menu bar, such as **Agent using Figma**, even with its window closed. Its menu has **Stop**, which stops that thread's turn, and **Open thread**. The item goes away about 15 seconds after the agent's last step in the app, or when its turn ends. A server that runs without the desktop app shows no menu-bar item; stop the agent from its thread instead.
-
-The first time an agent in a thread wants an app, T3 Code asks you, such as "Let the agent see and use Figma?", even in full access. Your answer counts for that app in that thread until T3 Code restarts. If you decline, the agent asks you what to do instead. An agent whose provider cannot show the question cannot use Computer Use; Claude and Codex threads show it.
-
-Computer Use never works in password managers and secret stores (Keychain Access, Passwords, 1Password, Bitwarden, Dashlane, LastPass, KeePassXC, and Enpass) or in T3 Code itself.
+Computer Use works with every agent that gets your MCP servers from T3 Code (see [Tools](./tools.md)).
 
 ## Providers' own browser and computer tools
 
