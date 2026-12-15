@@ -15972,33 +15972,9 @@
   "bcdb2cf249156c5b": "Wbudowana przeglądarka T3 Code",
   "0976652523623ab1": "Aplikacje na tym komputerze",
   "cb791792ff4a4596": "Sprawdź, czy działa",
-  "8ef4f163f8e19884": ["Nie udało się otworzyć Ustawień systemowych na ", ["machine"], "."],
-  "025e055a542159e0": "Computer Use jest gotowe.",
-  "8be51200f34b8354": [
-    "Nie udało się odczytać uprawnień na ",
-    ["machine"],
-    ". Zaktualizuj tam T3 Code i spróbuj ponownie."
-  ],
-  "1cfe5b8fb2022434": [
-    "Włączono nagrywanie ekranu? Uruchom ponownie T3 Code na ",
-    ["machine"],
-    ", aby dokończyć."
-  ],
-  "ba5896300e799540": ["Otwiera Ustawienia systemowe na ", ["machine"], "."],
-  "703637ec8fc3b659": [
-    "W Ustawieniach systemowych włącz ",
-    ["app"],
-    " na obu listach lub dodaj za pomocą +."
-  ],
-  "d41ca29da08b4323": "Dostępność",
-  "a4baaa54485c4ced": "Klikanie, pisanie i odczytywanie elementów sterujących w aplikacjach.",
-  "69a369f4b19909de": "Nagrywanie ekranu",
-  "7ce19411ac364178": "Widzenie okien aplikacji.",
-  "6c5444f4f9b5551c": "Uprawnienia na Macu",
   "4edb9fc4345a7aaa": "Dozwolone",
   "cbdb3b82b3a894d0": "Zezwól",
   "fdd85d435b416a2c": "Na Twoją prośbę agenci widzą i obsługują aplikacje na Twoim Macu.",
-  "53e644011a3c3c4a": ["Zezwól: ", ["permission"]],
   "1eb63abf9cffe467": "przeglądarka",
   "b5961186f6cdd9b2": ["Nie udało się otworzyć. Skopiuj link i otwórz go w ", ["browser"], "."],
   "5753457f6651fdfa": ["Nie udało się połączyć z ", ["machine"], "."],
@@ -16023,5 +15999,24 @@
   "60ede1a76e565916": "Działa",
   "d92dbaee59ac63cb": "Sprawdź",
   "af03890314b4b052": "Automatycznie",
-  "c46d06f07958b759": "Na Twoją prośbę agenci korzystają z Twojej własnej przeglądarki."
+  "c46d06f07958b759": "Na Twoją prośbę agenci korzystają z Twojej własnej przeglądarki.",
+  "7461e9da97aaa34d": ["Zaktualizuj T3 Code na ", ["machine"], ", aby skonfigurować Computer Use."],
+  "6cc3fe377c185a55": [
+    "Agenci korzystają z aplikacji na ",
+    ["machine"],
+    " przez Cua Driver, darmową aplikację open source. Działa w tle, także z aplikacjami w innych Spaces."
+  ],
+  "0896624886008db8": "Konfiguracja Computer Use",
+  "9b80f30f88b1769a": "Zainstaluj Cua Driver",
+  "9e7336e8892510d2": "Instalowanie. Może to potrwać minutę.",
+  "aab969415a219f08": "Albo skopiuj polecenie, aby uruchomić je w Terminalu.",
+  "3923185fe39cc0de": "Zainstaluj",
+  "e8ff15d5c2f1fbc2": "Zezwól na Dostępność i Nagrywanie ekranu",
+  "0cdf2b6620982416": [
+    "Otwiera na ",
+    ["machine"],
+    " przewodnik po obu przełącznikach w Ustawieniach systemowych."
+  ],
+  "018728e4b9e48bf3": "Odczytuje ekran i pisze w testowym oknie TextEdit w tle.",
+  "916402678a8b045a": "Kopiuj polecenie instalacji"
 }

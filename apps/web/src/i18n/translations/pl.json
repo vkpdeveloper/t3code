@@ -25845,37 +25845,8 @@
   "bcdb2cf249156c5b": "Wbudowana przeglądarka T3 Code",
   "ceb1427f019ed230": "Computer Use",
   "0976652523623ab1": "Aplikacje na tym komputerze",
-  "4d7c186ccea8df8d": "Nie udało się otworzyć Ustawień systemowych. Otwórz tam Prywatność i ochrona.",
-  "8ef4f163f8e19884": ["Nie udało się otworzyć Ustawień systemowych na ", ["machine"], "."],
-  "025e055a542159e0": "Computer Use jest gotowe.",
-  "8be51200f34b8354": [
-    "Nie udało się odczytać uprawnień na ",
-    ["machine"],
-    ". Zaktualizuj tam T3 Code i spróbuj ponownie."
-  ],
-  "c520ca48921330f8": "Włączono nagrywanie ekranu? Zamknij i ponownie otwórz T3 Code, aby dokończyć.",
-  "1cfe5b8fb2022434": [
-    "Włączono nagrywanie ekranu? Uruchom ponownie T3 Code na ",
-    ["machine"],
-    ", aby dokończyć."
-  ],
-  "b6c9f7439636444a": "Zezwól na nie, aby agenci mogli widzieć i obsługiwać aplikacje na tym Macu.",
-  "bbe70cc8c7962429": [
-    "Zezwól na nie na ",
-    ["machine"],
-    ". Przycisk Zezwól otwiera tam Ustawienia systemowe."
-  ],
-  "a4baaa54485c4ced": "Klikanie, pisanie i odczytywanie elementów sterujących w aplikacjach.",
-  "7ce19411ac364178": "Widzenie okien aplikacji.",
-  "703637ec8fc3b659": [
-    "W Ustawieniach systemowych włącz ",
-    ["app"],
-    " na obu listach lub dodaj za pomocą +."
-  ],
   "3e57c8ff2f8b1b07": "Skonfiguruj Computer Use",
-  "11abf926b7c35e41": "Później",
   "6149710bb59965c5": "Skonfiguruj Browser Use",
-  "2fc9a407d7c7fd6e": "Wymaga uprawnień na Macu, zanim agenci będą mogli z niego korzystać.",
   "fdd85d435b416a2c": "Na Twoją prośbę agenci widzą i obsługują aplikacje na Twoim Macu.",
   "47da3d47764feedb": "Skonfiguruj",
   "b79a9cab0f956b6d": "Dokończ konfigurację",
@@ -25921,5 +25892,24 @@
   "3e1f7546401a7b65": "Włącz",
   "b910422811f84837": "Sprawdź",
   "c46d06f07958b759": "Na Twoją prośbę agenci korzystają z Twojej własnej przeglądarki.",
-  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi zalogowany konto moja przeglądarka zdalne debugowanie agent"
+  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi zalogowany konto moja przeglądarka zdalne debugowanie agent",
+  "6cc3fe377c185a55": [
+    "Agenci korzystają z aplikacji na ",
+    ["machine"],
+    " przez Cua Driver, darmową aplikację open source. Działa w tle, także z aplikacjami w innych Spaces."
+  ],
+  "7461e9da97aaa34d": ["Zaktualizuj T3 Code na ", ["machine"], ", aby skonfigurować Computer Use."],
+  "9b80f30f88b1769a": "Zainstaluj Cua Driver",
+  "9e7336e8892510d2": "Instalowanie. Może to potrwać minutę.",
+  "aab969415a219f08": "Albo skopiuj polecenie, aby uruchomić je w Terminalu.",
+  "073ba24ed363cf1f": "Zainstalowano",
+  "916402678a8b045a": "Kopiuj polecenie instalacji",
+  "e8ff15d5c2f1fbc2": "Zezwól na Dostępność i Nagrywanie ekranu",
+  "0cdf2b6620982416": [
+    "Otwiera na ",
+    ["machine"],
+    " przewodnik po obu przełącznikach w Ustawieniach systemowych."
+  ],
+  "018728e4b9e48bf3": "Odczytuje ekran i pisze w testowym oknie TextEdit w tle.",
+  "a968db26e1458e74": "Dokończ konfigurację, zanim agenci będą mogli z tego korzystać."
 }

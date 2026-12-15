@@ -1198,9 +1198,11 @@ function ComputerUseSetting() {
       : null,
   );
   if (scope.kind === "project" || scope.kind === "checkout" || macs.length === 0) return null;
-  const needsPermissions =
+  const needsSetup =
     settings.enableAgentComputerUse &&
-    (status.data?.accessibility === false || status.data?.screenRecording === false);
+    (status.data?.installed === false ||
+      status.data?.accessibility === false ||
+      status.data?.screenRecording === false);
 
   return (
     <>
@@ -1209,8 +1211,8 @@ function ComputerUseSetting() {
         settingKeys={["enableAgentComputerUse"]}
         {...searchableSetting("agent-computer-use")}
         description={
-          needsPermissions
-            ? gt`Needs Mac permissions before agents can use it.`
+          needsSetup
+            ? gt`Finish setup before agents can use it.`
             : gt`When you ask, agents see and use the apps on your Mac.`
         }
         control={
@@ -1218,10 +1220,10 @@ function ComputerUseSetting() {
             {settings.enableAgentComputerUse ? (
               <Button
                 size="xs"
-                variant={needsPermissions ? "default" : "outline"}
+                variant={needsSetup ? "default" : "outline"}
                 onClick={() => setSetupOpen(true)}
               >
-                {needsPermissions ? <T>Finish setup</T> : <T context="verb">Set up</T>}
+                {needsSetup ? <T>Finish setup</T> : <T context="verb">Set up</T>}
               </Button>
             ) : null}
             <ScopedSwitch

@@ -111,16 +111,24 @@ export function createPreviewEnvironmentAtoms<R, E>(
       tag: WS_METHODS.computerUseStatus,
       idleTtlMs: 0,
     }),
-    // Setup polls while open, so a grant in System Settings shows without a click.
+    // Setup polls while open, so an install or a grant in System Settings shows without a click.
     computerUseSetupStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:computer-use-setup-status",
       tag: WS_METHODS.computerUseStatus,
       idleTtlMs: 0,
       refreshIntervalMs: 2_000,
     }),
-    computerUseOpenSettings: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:preview:computer-use-open-settings",
-      tag: WS_METHODS.computerUseOpenSettings,
+    computerUseInstall: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:computer-use-install",
+      tag: WS_METHODS.computerUseInstall,
+    }),
+    computerUseAllow: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:computer-use-allow",
+      tag: WS_METHODS.computerUseAllow,
+    }),
+    computerUseCheck: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:computer-use-check",
+      tag: WS_METHODS.computerUseCheck,
     }),
     clearProfile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:clear-profile",

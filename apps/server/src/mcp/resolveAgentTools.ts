@@ -20,23 +20,27 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
 
 /**
- * A thread's tools from secret-materialized settings: project overrides, then
- * the thread's own, disabled servers dropped. The fingerprint covers the full
- * config (a rotated secret counts) and is only compared, never sent.
+ * A thread's tools from secret-materialized settings: project overrides, then the thread's own,
+ * disabled servers dropped, plus `builtIn` (such as Computer Use) over a user's server of that name.
+ * The fingerprint covers the full config (a rotated secret counts) and is only compared, never sent.
  */
 export function resolveAgentTools(
   settings: ServerSettings,
   projectId: ProjectId | null,
   threadOverrides?: ThreadToolOverrides,
+  builtIn: ReadonlyArray<ResolvedMcpServer> = [],
 ): McpProviderSessionTools {
   const effective = applyThreadToolOverrides(
     resolveProjectSettings(settings, projectId).settings,
     threadOverrides,
   );
-  const servers: ResolvedMcpServer[] = Object.entries(effective.mcpServers)
-    .filter(([, server]) => server.enabled)
-    .map(([name, server]) => ({ name, transport: server.transport }))
-    .toSorted((left, right) => left.name.localeCompare(right.name));
+  const builtInNames = new Set(builtIn.map((server) => server.name));
+  const servers: ResolvedMcpServer[] = [
+    ...builtIn,
+    ...Object.entries(effective.mcpServers)
+      .filter(([name, server]) => server.enabled && !builtInNames.has(name))
+      .map(([name, server]) => ({ name, transport: server.transport })),
+  ].toSorted((left, right) => left.name.localeCompare(right.name));
   // A server T3 itself gives the agent has its own switch; the list only reaches the agent's own.
   const agentServersOff = settings.disabledAgentMcpServers.filter(
     (name) => !isT3McpServer(settings, name),

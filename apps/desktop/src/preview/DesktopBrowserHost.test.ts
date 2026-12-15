@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DesktopBrowserEvent, ThreadId } from "@t3tools/contracts";
+import { DesktopBrowserEvent } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -338,39 +338,6 @@ describe("DesktopBrowserHost", () => {
 
         expect(sizes).toEqual(["1200x900", "1000x700", null, "800x600", null, "700x500", null]);
       }),
-  );
-
-  it.effect("relays Computer Use activity and Stop, and clears it when the backend goes", () =>
-    Effect.gen(function* () {
-      const host = yield* DesktopBrowserHost.make;
-      const reports = yield* Queue.unbounded<ReadonlyArray<string>>();
-      yield* host.computerUse.pipe(
-        Stream.runForEach((entries) =>
-          Queue.offer(
-            reports,
-            entries.map((entry) => `${entry.environmentId} ${entry.threadId} ${entry.app}`),
-          ),
-        ),
-        Effect.forkScoped,
-      );
-      const backend = yield* takeEvents(host, 1).pipe(Effect.forkScoped);
-      yield* Effect.yieldNow;
-
-      yield* host.handleCommandLine(
-        encodeJson({
-          type: "computerUse",
-          environmentId: "environment-1",
-          activity: [{ threadId: "thread-1", threadTitle: "Fix the logo", app: "Figma" }],
-        }),
-      );
-      expect(yield* Queue.take(reports)).toEqual(["environment-1 thread-1 Figma"]);
-
-      host.stopComputerUse(ThreadId.make("thread-1"));
-      expect(yield* Fiber.join(backend)).toEqual([
-        { type: "computerUseStop", threadId: "thread-1" },
-      ]);
-      expect(yield* Queue.take(reports)).toEqual([]);
-    }),
   );
 
   it.effect("drops replies from a relay the server released", () =>

@@ -14888,33 +14888,9 @@
   "bcdb2cf249156c5b": "Der integrierte Browser von T3 Code",
   "0976652523623ab1": "Apps auf diesem Computer",
   "cb791792ff4a4596": "Prüfen, ob es funktioniert",
-  "8ef4f163f8e19884": ["Systemeinstellungen auf ", ["machine"], " konnten nicht geöffnet werden."],
-  "025e055a542159e0": "Computer Use ist bereit.",
-  "8be51200f34b8354": [
-    "Die Berechtigungen auf ",
-    ["machine"],
-    " konnten nicht gelesen werden. Aktualisiere T3 Code dort und versuche es erneut."
-  ],
-  "1cfe5b8fb2022434": [
-    "Bildschirmaufnahme eingeschaltet? Starte T3 Code auf ",
-    ["machine"],
-    " neu, um abzuschließen."
-  ],
-  "ba5896300e799540": ["Öffnet die Systemeinstellungen auf ", ["machine"], "."],
-  "703637ec8fc3b659": [
-    "Schalte in den Systemeinstellungen in beiden Listen ",
-    ["app"],
-    " ein oder füge es mit + hinzu."
-  ],
-  "d41ca29da08b4323": "Barrierefreiheit",
-  "a4baaa54485c4ced": "In Apps klicken, tippen und Bedienelemente lesen.",
-  "69a369f4b19909de": "Bildschirmaufnahme",
-  "7ce19411ac364178": "App-Fenster sehen.",
-  "6c5444f4f9b5551c": "Mac-Berechtigungen",
   "4edb9fc4345a7aaa": "Erlaubt",
   "cbdb3b82b3a894d0": "Erlauben",
   "fdd85d435b416a2c": "Auf deine Bitte sehen und bedienen Agenten die Apps auf deinem Mac.",
-  "53e644011a3c3c4a": ["Erlauben: ", ["permission"]],
   "1eb63abf9cffe467": "Browser",
   "b5961186f6cdd9b2": [
     "Das hat nicht geklappt. Kopiere den Link und öffne ihn in ",
@@ -14943,5 +14919,24 @@
   "60ede1a76e565916": "Funktioniert",
   "d92dbaee59ac63cb": "Prüfen",
   "af03890314b4b052": "Automatisch",
-  "c46d06f07958b759": "Auf Wunsch nutzen Agenten deinen eigenen Browser."
+  "c46d06f07958b759": "Auf Wunsch nutzen Agenten deinen eigenen Browser.",
+  "7461e9da97aaa34d": ["Aktualisiere T3 Code auf ", ["machine"], ", um Computer Use einzurichten."],
+  "6cc3fe377c185a55": [
+    "Agents nutzen die Apps auf ",
+    ["machine"],
+    " über Cua Driver, eine kostenlose Open-Source-App. Sie arbeitet im Hintergrund, auch mit Apps in anderen Spaces."
+  ],
+  "0896624886008db8": "Computer Use einrichten",
+  "9b80f30f88b1769a": "Cua Driver installieren",
+  "9e7336e8892510d2": "Wird installiert. Das kann eine Minute dauern.",
+  "aab969415a219f08": "Oder kopiere den Befehl, um ihn im Terminal auszuführen.",
+  "3923185fe39cc0de": "Installieren",
+  "e8ff15d5c2f1fbc2": "Barrierefreiheit und Bildschirmaufnahme erlauben",
+  "0cdf2b6620982416": [
+    "Öffnet auf ",
+    ["machine"],
+    " eine Anleitung durch beide Schalter in den Systemeinstellungen."
+  ],
+  "018728e4b9e48bf3": "Liest den Bildschirm und tippt im Hintergrund in ein TextEdit-Testfenster.",
+  "916402678a8b045a": "Installationsbefehl kopieren"
 }

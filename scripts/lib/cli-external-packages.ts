@@ -24,8 +24,6 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "commander",
   "wicked-good-xpath",
   "@napi-rs/keyring",
-  // The Computer Use worker loads its per-platform accessibility binary from disk.
-  "@crowecawcaw/",
   "@clerk/electron-passkeys",
   "node-gyp-build",
   "node-addon-api",

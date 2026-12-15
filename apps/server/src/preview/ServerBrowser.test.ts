@@ -561,8 +561,6 @@ const dependencies = Layer.mergeAll(
         desktopViewerSizeOffers.emit("offer");
       }),
     turn: (threadId, active) => Effect.sync(() => desktopTurns.emit("turn", threadId, active)),
-    computerUse: () => Effect.void,
-    computerUseStops: Stream.empty,
   }),
   PreviewAgentActivity.layer,
 ).pipe(
