@@ -101,6 +101,9 @@ export function ComputerUseSetupDialog({
   const unreadable =
     status.data !== null &&
     (status.data.accessibility === null || status.data.screenRecording === null);
+  // A server started from a terminal or by launchd gets these under that app, not T3 Code.
+  const otherApp =
+    status.data?.responsibleApp?.isT3Code === false ? status.data.responsibleApp : null;
 
   const allow = async (permission: ComputerUsePermission) => {
     setError(null);
@@ -166,6 +169,11 @@ export function ComputerUseSetupDialog({
               },
             ]}
           />
+          {otherApp !== null && !ready && !unreadable ? (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {gt`In System Settings, turn on ${{ app: otherApp.name }} in both lists, or add it with +.`}
+            </p>
+          ) : null}
           {(error ?? notice) ? (
             <p role="status" className="mt-3 text-xs text-muted-foreground">
               {error ?? notice}

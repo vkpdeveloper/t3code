@@ -14658,6 +14658,11 @@
     " to finish."
   ],
   "ba5896300e799540": ["Opens System Settings on ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "In System Settings, turn on ",
+    ["app"],
+    " in both lists, or add it with +."
+  ],
   "d41ca29da08b4323": "Accessibility",
   "a4baaa54485c4ced": "Click, type and read controls in apps.",
   "69a369f4b19909de": "Screen Recording",

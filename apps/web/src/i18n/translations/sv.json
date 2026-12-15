@@ -24037,6 +24037,11 @@
   "bbe70cc8c7962429": ["Tillåt dessa på ", ["machine"], ". Tillåt öppnar Systeminställningar där."],
   "a4baaa54485c4ced": "Klicka, skriva och läsa kontroller i appar.",
   "7ce19411ac364178": "Se appfönster.",
+  "703637ec8fc3b659": [
+    "Slå på ",
+    ["app"],
+    " i båda listorna i Systeminställningar, eller lägg till den med +."
+  ],
   "edabc4ed44d7ef68": [
     "Ingen profil från Chrome, Edge, Brave, Chromium eller Vivaldi hittades på ",
     ["machine"],

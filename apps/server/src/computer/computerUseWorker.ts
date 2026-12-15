@@ -9,10 +9,13 @@ import type {
   ComputerUseApp,
   ComputerUseAppsInput,
   ComputerUseErrorReason,
+  ComputerUseResponsibleApp,
   ComputerUseSnapshotInput,
   ComputerUseSnapshotResult,
   ComputerUseStatus,
 } from "@t3tools/contracts";
+
+import { readResponsibleAppSync } from "./responsibleApp.ts";
 
 /** Refs belong to the thread that took the snapshot, so threads on one app never share them. */
 type ThreadScoped = { readonly threadId: string };
@@ -106,11 +109,6 @@ const describe = (element: Element) => {
     : read(() => element.role, "element");
 };
 
-const permissionHint = (platform: NodeJS.Platform) =>
-  platform === "darwin"
-    ? "Ask the user to finish setup in Settings > Browser > Computer Use, which lists the Mac permissions it still needs."
-    : "Computer Use runs only when T3 Code runs on a Mac.";
-
 type MacPermissions = () => Pick<ComputerUseStatus, "accessibility" | "screenRecording">;
 
 const NO_MAC_PERMISSIONS: MacPermissions = () => ({ accessibility: null, screenRecording: null });
@@ -139,13 +137,23 @@ export function makeComputerUse(
   library: Library,
   platform: NodeJS.Platform,
   macPermissions: MacPermissions = NO_MAC_PERMISSIONS,
+  responsibleApp: () => ComputerUseResponsibleApp | null = () => null,
 ) {
+  const permissionHint = () => {
+    if (platform !== "darwin") return "Computer Use runs only when T3 Code runs on a Mac.";
+    const setup =
+      "Ask the user to finish setup in Settings > Browser > Computer Use, which lists the Mac permissions it still needs.";
+    const app = responsibleApp();
+    return app === null || app.isT3Code
+      ? setup
+      : `${setup} On this Mac, macOS grants them to ${app.name}, not to T3 Code.`;
+  };
   // Without Accessibility, macOS shows apps' menu bars only, so every result would be wrong.
   const requireAccessibility = () => {
     if (macPermissions().accessibility === false)
       throw refuse(
         "permission",
-        `Computer Use needs Accessibility on this Mac. ${permissionHint(platform)}`,
+        `Computer Use needs Accessibility on this Mac. ${permissionHint()}`,
       );
   };
   const states = new Map<string, AppState>();
@@ -170,7 +178,7 @@ export function makeComputerUse(
       cause instanceof library.PermissionDeniedError ||
       cause instanceof library.AccessibilityNotEnabledError
     )
-      return refuse("permission", `${message} ${permissionHint(platform)}`);
+      return refuse("permission", `${message} ${permissionHint()}`);
     if (cause instanceof library.SelectorNotMatchedError) return refuse("appNotFound", message);
     if (cause instanceof library.TimeoutError) return refuse("timeout", message);
     if (
@@ -179,7 +187,7 @@ export function makeComputerUse(
     )
       return refuse("invalidInput", message);
     if (cause instanceof library.PlatformError)
-      return refuse("unavailable", `${message} ${permissionHint(platform)}`);
+      return refuse("unavailable", `${message} ${permissionHint()}`);
     return refuse("actionFailed", message);
   };
 
@@ -347,11 +355,11 @@ export function makeComputerUse(
     let shot: Screenshot | undefined;
     let note: string | undefined;
     if (params.includeImage !== false && macPermissions().screenRecording === false) {
-      note = `No screenshot: Computer Use needs Screen & System Audio Recording on this Mac. ${permissionHint(platform)}`;
+      note = `No screenshot: Computer Use needs Screen & System Audio Recording on this Mac. ${permissionHint()}`;
     } else if (params.includeImage !== false) {
       shot = await capture(window, params.maxImageSide).catch((cause: unknown) => {
         const refusal = refusalFor(cause);
-        note = `No screenshot: ${refusal.message}${refusal.reason === "permission" ? "" : ` ${permissionHint(platform)}`}`;
+        note = `No screenshot: ${refusal.message}${refusal.reason === "permission" ? "" : ` ${permissionHint()}`}`;
         return undefined;
       });
     }
@@ -601,12 +609,19 @@ export async function runComputerUseWorker(): Promise<void> {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- this worker runs in its own process, outside any Effect runtime.
   const platform = process.platform;
   const macPermissions = platform === "darwin" ? macPermissionReader(load) : NO_MAC_PERMISSIONS;
+  // Read only when a hint needs it: the setup probe starts a worker every two seconds.
+  let app: ComputerUseResponsibleApp | null | undefined;
+  const responsibleApp = () => {
+    if (app === undefined) app = readResponsibleAppSync(process.pid, process.execPath);
+    return app;
+  };
   let handle: ReturnType<typeof makeComputerUse>["handle"];
   try {
     handle = makeComputerUse(
       load("@crowecawcaw/xa11y") as Library,
       platform,
       macPermissions,
+      responsibleApp,
     ).handle;
   } catch (cause) {
     const detail = `Computer Use could not load its accessibility library on this machine: ${cause instanceof Error ? cause.message : String(cause)}`;

@@ -14935,6 +14935,11 @@
     " neu, um abzuschließen."
   ],
   "ba5896300e799540": ["Öffnet die Systemeinstellungen auf ", ["machine"], "."],
+  "703637ec8fc3b659": [
+    "Schalte in den Systemeinstellungen in beiden Listen ",
+    ["app"],
+    " ein oder füge es mit + hinzu."
+  ],
   "d41ca29da08b4323": "Barrierefreiheit",
   "a4baaa54485c4ced": "In Apps klicken, tippen und Bedienelemente lesen.",
   "69a369f4b19909de": "Bildschirmaufnahme",

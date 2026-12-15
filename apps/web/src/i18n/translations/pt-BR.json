@@ -24216,6 +24216,11 @@
   ],
   "a4baaa54485c4ced": "Clicar, digitar e ler controles nos apps.",
   "7ce19411ac364178": "Ver as janelas dos apps.",
+  "703637ec8fc3b659": [
+    "Nos Ajustes do Sistema, ative ",
+    ["app"],
+    " nas duas listas ou adicione com +."
+  ],
   "edabc4ed44d7ef68": [
     "Nenhum perfil do Chrome, Edge, Brave, Chromium ou Vivaldi foi encontrado em ",
     ["machine"],

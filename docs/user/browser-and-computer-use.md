@@ -30,7 +30,7 @@ Setup asks for two Mac permissions and updates as you grant them:
 - **Accessibility**: click, type, and read controls in apps.
 - **Screen Recording**: see app windows.
 
-In the desktop app, **Allow** opens the right pane of System Settings with T3 Code ready to switch on. For a Mac you reach from another device, **Allow** opens System Settings on that Mac. If macOS asks, quit and reopen T3 Code after allowing Screen Recording.
+In the desktop app, **Allow** opens the right pane of System Settings with T3 Code ready to switch on. For a Mac you reach from another device, **Allow** opens System Settings on that Mac. If you started the T3 Code server from Terminal or another app, macOS gives these permissions to that app, or to the server's own program (such as `t3` or `node`) when it runs as a background service; setup names the one to turn on. If macOS asks, quit and reopen T3 Code after allowing Screen Recording.
 
 ## Providers' own browser and computer tools
 
