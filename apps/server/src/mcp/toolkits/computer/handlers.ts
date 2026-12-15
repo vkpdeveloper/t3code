@@ -16,7 +16,7 @@ const requireComputerUse = McpInvocationContext.requireThreadMcpCapability("comp
       new ComputerUseError({
         reason: "disabled",
         detail:
-          "Computer Use is off here. It runs only when T3 Code runs on a Mac; there, ask the user to turn it on in Settings > Browser > Computer Use and finish its setup. It applies when the agent session next starts, such as in a new thread.",
+          "Computer Use is off here. It runs only when T3 Code runs on a Mac; there, ask the user to turn it on in Settings > Browser > Computer Use and finish its setup. It applies when the agent session next starts, such as in a new thread. Do not drive the app another way instead.",
       }),
   ),
 );

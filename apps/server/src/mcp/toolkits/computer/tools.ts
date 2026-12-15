@@ -25,7 +25,7 @@ const ComputerToolFailure = Schema.Union([ComputerUseError, OrchestratorMcpFailu
 
 const ComputerAppsTool = Tool.make("computer_apps", {
   description:
-    "Computer Use: list desktop apps running on the machine that runs T3 Code, foreground first. Use it when the user asks for Computer Use or the task needs a desktop app. Websites go through Browser Use instead: the `browser_use_*` tools.",
+    "Computer Use: list desktop apps running on the machine that runs T3 Code, foreground first. Use it when the user asks for Computer Use or the task needs a desktop app. A website goes through Browser Use (`browser_use_*`) or the Agent Browser (`preview_*`) unless the user asked for Computer Use.",
   parameters: ComputerUseAppsInput,
   success: ComputerUseAppsResult,
   failure: ComputerToolFailure,
