@@ -23,7 +23,9 @@ If you're signed in to OpenRouter, Drift also checks each thing you say with a s
 
 ## On your screen
 
-Ask Drift to say, show or write something and it appears over every app: "say hi", "write hi this big", "show hello world in the biggest font possible". Ask where something is, such as "where's the compose button", and Drift circles it. Clicks go through to the app underneath. It goes away after a few seconds, or when you say "stop" or turn Drift off.
+Ask Drift to say, show or write something and it appears over every app: "say hi" or "write hello in the top left corner". Text starts small and goes where it covers the least of what you're working on, unless you say where. Say "bigger", "make it 20% larger" or "as big as possible" to grow it. Ask where something is, such as "where's the compose button", and Drift circles it. Clicks go through to the app underneath. It goes away after a few seconds, or when you say "stop" or turn Drift off.
+
+To place text around your windows, Drift takes a small picture of your screen when T3 Code is allowed to record it (System Settings → Privacy & Security → Screen & System Audio Recording). The picture stays on your Mac. Without that permission, Drift keeps text away from your pointer and the front window.
 
 ## Where its work goes
 
