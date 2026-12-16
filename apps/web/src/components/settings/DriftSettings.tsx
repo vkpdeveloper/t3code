@@ -11,11 +11,12 @@ import { T, useGT, useMessages } from "gt-react";
 import { type KeyboardEvent, useState } from "react";
 
 import { isElectron } from "~/env";
-import { MicIcon, MonitorIcon } from "~/lib/icons";
+import { MicIcon } from "~/lib/icons";
 import { useClientSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
 import { usePrimaryEnvironmentId, useEnvironment } from "../../state/environments";
+import { useDriftState } from "../../state/drift";
 import { previewEnvironment } from "../../state/preview";
 import { useEnvironmentQuery } from "../../state/query";
 import { useBotModelChoices } from "../bots/BotModelField";
@@ -64,6 +65,9 @@ export function DriftSettingsPage() {
         </SettingsUnavailableGroup>
       </SettingsSection>
       {isElectron && enabled ? <DriftPermissions /> : null}
+      {isElectron && enabled && environmentId !== null ? (
+        <DriftRecent environmentId={environmentId} />
+      ) : null}
     </SettingsPageContainer>
   );
 }
@@ -83,7 +87,7 @@ function DriftRows({ environmentId }: { readonly environmentId: EnvironmentId })
       devicePreference
       description={
         supported
-          ? gt`Press the shortcut and say what to do. Drift does it on your Mac with Computer Use, and you can watch it work in its thread.`
+          ? gt`Press the shortcut, then just talk. Drift listens and works on your Mac with Computer Use until you press it again.`
           : gt`Drift works through Computer Use, which runs only on a Mac.`
       }
       control={
@@ -163,7 +167,7 @@ function ShortcutRow() {
             <T>Another app uses this shortcut. Choose another.</T>
           </span>
         ) : (
-          <T>Press it to talk, and again to send.</T>
+          <T>Turns Drift on and off.</T>
         )
       }
       control={
@@ -330,50 +334,69 @@ function DriftModelPicker({
   );
 }
 
-const NO_PERMISSIONS = { supported: true, "screen-recording": false, microphone: false };
+const NO_PERMISSIONS = { supported: true, microphone: false };
 
-/** What T3 Code itself needs here: the microphone, and the screen for the picture Drift sends. */
+/** What T3 Code itself needs here: the microphone Drift listens with. */
 function DriftPermissions() {
   const gt = useGT();
   const bridge = window.desktopBridge;
   const permissions = usePermissionStatus(async () => {
     if (bridge?.getPetPermissions === undefined) return NO_PERMISSIONS;
     const current = await bridge.getPetPermissions();
-    return {
-      supported: current.screenSupported,
-      "screen-recording": current.screenRecording,
-      microphone: current.microphone,
-    };
+    return { supported: true, microphone: current.microphone };
   }, NO_PERMISSIONS);
   if (bridge?.getPetPermissions === undefined) return null;
-  const icon = "size-4 shrink-0 text-muted-foreground";
   const items: Array<PermissionItem> = [
     {
       id: "microphone",
-      icon: <MicIcon className={icon} aria-hidden />,
+      icon: <MicIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />,
       title: gt`Microphone`,
       description: gt`Lets Drift hear you.`,
       granted: permissions.status.microphone,
       onAllow: () => void bridge.requestPetPermission?.("microphone"),
     },
-    ...(permissions.status.supported
-      ? [
-          {
-            id: "screen-recording",
-            icon: <MonitorIcon className={icon} aria-hidden />,
-            title: gt`Screen recording`,
-            description: gt`Sends a picture of your screen with each request, so Drift starts sooner.`,
-            granted: permissions.status["screen-recording"],
-            onAllow: () => void bridge.requestPetPermission?.("screen-recording"),
-          },
-        ]
-      : []),
   ];
   return (
     <SettingsSection id="drift-permissions" title={gt`Permissions`}>
       <div className="px-4 py-2.5">
         <PermissionChecklist permissions={items} />
       </div>
+    </SettingsSection>
+  );
+}
+
+/** What Drift did lately: each thing the user said, and the agent's last words on it. */
+function DriftRecent({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const state = useDriftState(environmentId);
+  const recent = state?.recent ?? [];
+  if (recent.length === 0) return null;
+  const status = {
+    working: gt`Working`,
+    done: null,
+    stopped: gt`Stopped`,
+    failed: gt`Failed`,
+    ignored: gt`Not for Drift`,
+  } as const;
+  return (
+    <SettingsSection id="drift-recent" title={gt`Recent`}>
+      <ol className="divide-y divide-hairline">
+        {recent.toReversed().map((request) => (
+          <li key={request.id} className="grid gap-0.5 px-4 py-2.5">
+            <div className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 text-sm">{request.said}</span>
+              {status[request.status] === null ? null : (
+                <span className="shrink-0 text-muted-foreground text-xs">
+                  {status[request.status]}
+                </span>
+              )}
+            </div>
+            {request.reply === null ? null : (
+              <span className="text-muted-foreground text-xs">{request.reply}</span>
+            )}
+          </li>
+        ))}
+      </ol>
     </SettingsSection>
   );
 }

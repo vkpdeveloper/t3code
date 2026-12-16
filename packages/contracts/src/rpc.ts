@@ -394,6 +394,17 @@ import {
   ComputerUseStatus,
   ComputerUseStatusInput,
 } from "./computerUse.ts";
+import {
+  DriftEndInput,
+  DriftError,
+  DriftSayInput,
+  DriftStartInput,
+  DriftState,
+  DriftStopInput,
+  DriftSubscribeInput,
+  DriftTranscribeInput,
+  DriftTranscribeResult,
+} from "./drift.ts";
 import { MachineHostConfig } from "./machineHosts.ts";
 import {
   MachineAgentError,
@@ -698,6 +709,12 @@ export const WS_METHODS = {
   computerUseInstall: "computerUse.install",
   computerUseAllow: "computerUse.allow",
   computerUseCheck: "computerUse.check",
+  driftStart: "drift.start",
+  driftSay: "drift.say",
+  driftStop: "drift.stop",
+  driftEnd: "drift.end",
+  driftTranscribe: "drift.transcribe",
+  driftSubscribe: "drift.subscribe",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2375,6 +2392,39 @@ const WsComputerUseStatusRpc = Rpc.make(WS_METHODS.computerUseStatus, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsDriftStartRpc = Rpc.make(WS_METHODS.driftStart, {
+  payload: DriftStartInput,
+  error: Schema.Union([DriftError, EnvironmentAuthorizationError]),
+});
+
+const WsDriftSayRpc = Rpc.make(WS_METHODS.driftSay, {
+  payload: DriftSayInput,
+  error: Schema.Union([DriftError, EnvironmentAuthorizationError]),
+});
+
+const WsDriftStopRpc = Rpc.make(WS_METHODS.driftStop, {
+  payload: DriftStopInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsDriftEndRpc = Rpc.make(WS_METHODS.driftEnd, {
+  payload: DriftEndInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsDriftTranscribeRpc = Rpc.make(WS_METHODS.driftTranscribe, {
+  payload: DriftTranscribeInput,
+  success: DriftTranscribeResult,
+  error: Schema.Union([DriftError, EnvironmentAuthorizationError]),
+});
+
+const WsDriftSubscribeRpc = Rpc.make(WS_METHODS.driftSubscribe, {
+  payload: DriftSubscribeInput,
+  success: DriftState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsComputerUseInstallRpc = Rpc.make(WS_METHODS.computerUseInstall, {
   payload: ComputerUseInstallInput,
   error: Schema.Union([ComputerUseError, EnvironmentAuthorizationError]),
@@ -3356,6 +3406,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsComputerUseInstallRpc,
   WsComputerUseAllowRpc,
   WsComputerUseCheckRpc,
+  WsDriftStartRpc,
+  WsDriftSayRpc,
+  WsDriftStopRpc,
+  WsDriftEndRpc,
+  WsDriftTranscribeRpc,
+  WsDriftSubscribeRpc,
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
   WsSubscribePreviewEventsRpc,

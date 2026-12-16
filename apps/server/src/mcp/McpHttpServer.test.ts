@@ -66,6 +66,7 @@ import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import { FEEDBACK_CLI_CLIENT_LABEL } from "../feedback/FeedbackReport.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
+import * as DriftService from "../drift/DriftService.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
@@ -1437,6 +1438,116 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
       for (const token of ["agentToken", "cliToken"]) {
         expect(yield* listed(token)).toEqual(["t3_feedback"]);
       }
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("lists Drift's tools to Drift's session alone, and nothing else to it", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const scopeFor = (
+        token: string,
+        capabilities: ReadonlySet<McpInvocationContext.McpCapability>,
+      ): McpInvocationContext.McpThreadInvocationScope => ({
+        environmentId,
+        requestNamespace: token,
+        thread: {
+          threadId: ThreadId.make(`thread-${token}`),
+          providerSessionId: token,
+          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        },
+        client: undefined,
+        capabilities,
+        issuedAt: 1,
+      });
+      const scopes = new Map([
+        ["driftToken", scopeFor("driftToken", new Set(["drift"]))],
+        ["agentToken", scopeFor("agentToken", new Set(["orchestration"]))],
+      ]);
+      const shown: Array<DriftService.DriftShow | null> = [];
+      const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+      yield* Context.get(settingsContext, ServerSettings.ServerSettingsService).updateSettings({
+        agentFeedback: { mode: "on-request" },
+      });
+      const serverLayer = McpHttpServer.layerMcpTransport(
+        Layer.mergeAll(
+          McpHttpServer.toolkitRegistration(FeedbackToolkit, FeedbackHandlers.layer),
+          McpHttpServer.layerDriftToolkit,
+        ),
+      ).pipe(
+        Layer.provide(Layer.succeedContext(settingsContext)),
+        Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+        Layer.provide(Layer.mock(Feedback.FeedbackService)({})),
+        Layer.provide(
+          Layer.mock(DriftService.DriftService)({
+            show: (show) => Effect.sync(() => void shown.push(show)),
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+            resolve: (token) => Effect.succeed(scopes.get(token)),
+          }),
+        ),
+        Layer.provide(
+          Layer.succeed(McpHttpServer.McpClientAuthenticator)({
+            authenticate: () => Effect.undefined,
+          }),
+        ),
+      );
+      yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+      const httpClient = yield* HttpClient.HttpClient;
+      const rpc = (token: string, method: string, params: object) =>
+        Effect.gen(function* () {
+          const headers = {
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${token}`,
+          };
+          const initialize = yield* httpClient.post("/mcp", {
+            headers,
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+              "application/json",
+            ),
+          });
+          const response = yield* httpClient.post("/mcp", {
+            headers: {
+              ...headers,
+              "mcp-session-id": initialize.headers["mcp-session-id"]!,
+              "mcp-protocol-version": "2025-06-18",
+            },
+            body: HttpBody.text(
+              JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
+              "application/json",
+            ),
+          });
+          return JSON.parse(yield* response.text) as {
+            readonly result?: { readonly tools?: ReadonlyArray<{ readonly name: string }> };
+            readonly error?: unknown;
+          };
+        });
+      const listed = (token: string) =>
+        rpc(token, "tools/list", {}).pipe(
+          Effect.map((body) => body.result?.tools?.map((tool) => tool.name)),
+        );
+      const show = (token: string) =>
+        rpc(token, "tools/call", { name: "drift_show", arguments: { text: "hi", size: "max" } });
+
+      expect(yield* listed("driftToken")).toEqual(["drift_show"]);
+      expect(yield* listed("agentToken")).toEqual(["t3_feedback"]);
+      expect(
+        yield* rpc("driftToken", "tools/call", {
+          name: "t3_feedback",
+          arguments: { kind: "bug", subject: "", expected: "a", actual: "b", workaround: "" },
+        }),
+      ).toMatchObject({ error: { code: -32602 } });
+      expect(yield* show("agentToken")).toMatchObject({ error: { code: -32602 } });
+      expect(shown).toEqual([]);
+      expect(yield* show("driftToken")).toMatchObject({ result: { isError: false } });
+      expect(shown).toEqual([
+        { text: "hi", size: "max", position: "center", point: null, seconds: 6 },
+      ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

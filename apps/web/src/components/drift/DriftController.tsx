@@ -1,48 +1,34 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  DriftAction,
-  DriftOverlayState,
-  EnvironmentId,
-  RunId,
-  ScopedThreadRef,
-  UploadChatAttachment,
-} from "@t3tools/contracts";
+import type { DriftAction, DriftOverlayState, EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg, useGT } from "gt-react";
+import { msg } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { useScratchProject } from "~/hooks/useScratchProject";
 import { m } from "~/i18n/messages";
-import { newMessageId, newThreadId } from "~/lib/utils";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
-import { readThreadShell, useThreadShell } from "../../state/entities";
+import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
+import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
+import { bindAudioGrant } from "../../speech/voiceConsent";
+import { driftEnvironment, useDriftState } from "../../state/drift";
 import { usePrimaryEnvironmentId } from "../../state/environments";
-import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useBotModelChoices } from "../bots/BotModelField";
-import {
-  driftDay,
-  readDriftThreadPointer,
-  reusableDriftThread,
-  writeDriftThreadPointer,
-} from "./driftThread";
+import { startDriftListener } from "./driftListener";
 import { setDriftShortcutRegistered, useDriftShortcutState } from "./driftShortcutState";
+import { driftSpeechOptions, makeDriftTranscriber, usesOpenAIRealtime } from "./driftTranscription";
 
-const ERROR_SHOWN_MS = 3_000;
+const ERROR_SHOWN_MS = 4_000;
 
 /**
- * Drift in the desktop app: holds its global shortcut while it is on, listens with the app's own
- * voice input, and sends what the user said to today's Drift thread, where it runs on Computer
- * Use. Renders nothing; the desktop draws the pill.
+ * Drift in the desktop app: holds its global shortcut while it is on in Settings. The shortcut
+ * turns Drift on: it listens until turned off, and each thing the user says goes to Drift's agent
+ * session on the server at once. Renders nothing; the desktop draws the pill.
  */
 export function DriftController() {
   const bridge = window.desktopBridge;
@@ -60,13 +46,13 @@ function DriftShortcut() {
   const shortcut = useClientSettings((settings) => settings.driftShortcut);
   const { suspended } = useDriftShortcutState();
   const environmentId = usePrimaryEnvironmentId();
-  const on = enabled && environmentId !== null;
+  const available = enabled && environmentId !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the global shortcut with the desktop, which reports whether it got it
   useEffect(() => {
     let current = true;
-    void window.desktopBridge!.setDriftShortcut!(on && !suspended ? shortcut : null)
+    void window.desktopBridge!.setDriftShortcut!(available && !suspended ? shortcut : null)
       .then((registered) => {
-        if (current && !suspended) setDriftShortcutRegistered(on ? registered : null);
+        if (current && !suspended) setDriftShortcutRegistered(available ? registered : null);
       })
       .catch(() => {
         if (current) setDriftShortcutRegistered(false);
@@ -74,208 +60,177 @@ function DriftShortcut() {
     return () => {
       current = false;
     };
-  }, [on, suspended, shortcut]);
-  return on ? <DriftSession environmentId={environmentId} /> : null;
+  }, [available, suspended, shortcut]);
+  return available ? <DriftSession environmentId={environmentId} /> : null;
 }
 
+interface Listening {
+  readonly abort: AbortController;
+  close: () => void;
+}
+
+const failureText = (result: AtomCommandResult<unknown, unknown>, fallback: string) =>
+  result._tag === "Success" || isAtomCommandInterrupted(result)
+    ? null
+    : (thrownErrorMessage(squashAtomCommandFailure(result), m) ?? fallback);
+
 function DriftSession({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const gt = useGT();
   const navigate = useNavigate();
-  const modelSelection = useClientSettings((settings) => settings.driftModelSelection);
+  const settings = useClientSettings();
   const { defaultSelection } = useBotModelChoices(environmentId);
-  const { openScratchProject } = useScratchProject();
-  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
-  const interrupt = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
-  const draftRef = useRef("");
-  // The screen as the user started talking; it goes with what they say.
-  const screenRef = useRef<UploadChatAttachment | null>(null);
-  const [threadRef, setThreadRef] = useState<ScopedThreadRef | null>(null);
-  // A request is on its way until its run shows up in the thread.
-  const [pending, setPending] = useState<{ readonly runBefore: RunId | null } | null>(null);
+  const destination = useVoiceTranscriptionDestination();
+  const server = useDriftState(environmentId);
+  const start = useAtomCommand(driftEnvironment.start, { reportFailure: false });
+  const say = useAtomCommand(driftEnvironment.say, { reportFailure: false });
+  const end = useAtomCommand(driftEnvironment.end, { reportFailure: false });
+  const transcribe = useAtomCommand(driftEnvironment.transcribe, { reportFailure: false });
+  const [on, setOn] = useState(false);
+  const [hearing, setHearing] = useState(false);
+  const [partial, setPartial] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const shell = useThreadShell(threadRef);
-  const voice = useEnvironmentSpeechInput({
-    environmentId,
-    ownerKey: "drift",
-    offerSetup: false,
-    readsActivity: false,
-    label: gt`Drift`,
-    readDraft: () => ({
-      text: draftRef.current,
-      selection: { start: draftRef.current.length, end: draftRef.current.length },
-    }),
-    commitDraft: (text) => {
-      draftRef.current = text;
-    },
-  });
+  const listening = useRef<Listening | null>(null);
+  // Utterances wait for the session to open, then go in the order they were said.
+  const queue = useRef<Promise<boolean>>(Promise.resolve(false));
 
-  // A recording that fails, such as without microphone access, says why in the pill too.
-  const voiceError = voice.state.phase === "error" ? voice.state.error : null;
-  const shownError = error ?? voiceError;
-  const cancelVoice = voice.cancel;
-
-  if (pending !== null && shell?.latestRun != null && shell.latestRun.runId !== pending.runBefore)
-    setPending(null);
-  const working = pending !== null || (shell !== null && isThreadWorking(shell));
-  const phase: DriftOverlayState["phase"] =
-    shownError !== null
+  // A session that failed to start, or whose agent stopped, says why while Drift is on.
+  const serverError = on && server?.phase === "off" ? server.error : null;
+  const shownError = error ?? serverError;
+  const phase: DriftOverlayState["phase"] = !on
+    ? "hidden"
+    : shownError !== null
       ? "error"
-      : voice.blocksSubmission || voice.preparing
-        ? "listening"
-        : working
-          ? "working"
-          : "hidden";
+      : server?.phase === "working"
+        ? "working"
+        : server?.phase === "starting"
+          ? "starting"
+          : "listening";
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop draws the pill from this state
-  useEffect(() => {
-    void window.desktopBridge?.setDriftOverlay?.({ phase, error: shownError });
-  }, [phase, shownError]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pill goes away when Drift stops
-  useEffect(
-    () => () => void window.desktopBridge?.setDriftOverlay?.({ phase: "hidden", error: null }),
-    [],
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an error shows in the pill for a moment, then the pill goes and a failed recording is let go
-  useEffect(() => {
-    if (shownError === null) return;
-    const timer = window.setTimeout(() => {
-      setError(null);
-      cancelVoice();
-    }, ERROR_SHOWN_MS);
-    return () => window.clearTimeout(timer);
-  }, [shownError, cancelVoice]);
+  const screen = on ? (server?.screen ?? null) : null;
 
-  const send = async (spoken: string) => {
-    const text = spoken.trim();
-    const screen = screenRef.current;
-    screenRef.current = null;
-    if (text === "") {
-      setError(m(msg("Didn't catch that")));
-      return;
-    }
-    const selection = modelSelection ?? defaultSelection;
-    if (selection === null) {
-      setError(m(msg("Choose a model for Drift in Settings")));
-      return;
-    }
-    const now = new Date();
-    const pointer = readDriftThreadPointer();
-    const existing =
-      pointer === null
-        ? null
-        : reusableDriftThread(
-            pointer,
-            environmentId,
-            readThreadShell(scopeThreadRef(environmentId, pointer.threadId)),
-            now,
-          );
-    const threadId = existing ?? newThreadId();
-    const ref = scopeThreadRef(environmentId, threadId);
-    const current = readThreadShell(ref);
-    if (current === null || !isThreadWorking(current))
-      setPending({ runBefore: current?.latestRun?.runId ?? null });
-    setThreadRef(ref);
-    const project = existing === null ? await openScratchProject(environmentId) : null;
-    if (existing === null && project === null) {
-      setPending(null);
-      return;
-    }
-    const result = await startTurn({
-      environmentId,
-      input: {
-        threadId,
-        message: {
-          messageId: newMessageId(),
-          role: "user",
-          text,
-          attachments: screen === null ? [] : [screen],
-          context: { version: 1, records: [], source: "drift" },
-        },
-        modelSelection: selection,
-        // Nobody is there to approve each step, and every step is on Computer Use.
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        createdAt: now.toISOString(),
-        ...(project === null
-          ? {}
-          : {
-              bootstrap: {
-                createThread: {
-                  projectId: project.id,
-                  title: m(
-                    msg`Drift ${{ date: now.toLocaleDateString(undefined, { month: "short", day: "numeric" }) }}`,
-                  ),
-                  modelSelection: selection,
-                  runtimeMode: "full-access",
-                  interactionMode: "default",
-                  branch: null,
-                  worktreePath: null,
-                  createdAt: now.toISOString(),
-                  toolOverrides: { computerUseOnly: true },
-                },
-              },
-            }),
-      },
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop draws the pill and screen from this state
+  useEffect(() => {
+    void window.desktopBridge?.setDriftOverlay?.({
+      phase,
+      hearing,
+      partial,
+      error: shownError,
+      screen,
     });
-    if (result._tag === "Failure") {
-      setPending(null);
-      if (!isAtomCommandInterrupted(result))
-        setError(
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ??
-            m(msg("Could not send that to Drift")),
-        );
-      return;
-    }
-    if (existing === null) writeDriftThreadPointer({ environmentId, threadId, day: driftDay(now) });
-  };
+  }, [phase, hearing, partial, shownError, screen]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an error shows in the pill for a moment
+  useEffect(() => {
+    if (error === null) return;
+    const timer = window.setTimeout(() => setError(null), ERROR_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [error]);
 
-  const openVoiceSettings = useStableCallback(async () => {
-    voice.setup.setOpen(false);
+  const openVoiceSettings = async () => {
     setError(m(msg("Set up voice input first")));
     await navigate({ to: "/settings/voice" });
     void window.desktopBridge?.revealWindow();
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a first press that finds no speech model downloaded opens Voice settings, where the download is, since Drift draws no setup dialog
-  useEffect(() => {
-    if (voice.setup.open) void openVoiceSettings();
-  }, [voice.setup.open, openVoiceSettings]);
+  };
 
-  const act = useStableCallback(async (action: DriftAction) => {
-    if (action.kind === "screen") {
-      screenRef.current = {
-        type: "image",
-        name: "screen.jpg",
-        mimeType: action.mimeType,
-        sizeBytes: action.sizeBytes,
-        dataUrl: action.dataUrl,
-      };
+  const turnOff = useStableCallback(async () => {
+    const current = listening.current;
+    listening.current = null;
+    current?.abort.abort();
+    current?.close();
+    setOn(false);
+    setHearing(false);
+    setPartial(null);
+    queue.current = Promise.resolve(false);
+    await end({ environmentId, input: {} });
+  });
+
+  const turnOn = useStableCallback(async () => {
+    const modelSelection = settings.driftModelSelection ?? defaultSelection;
+    if (modelSelection === null) {
+      setError(m(msg("Choose a model for Drift in Settings")));
       return;
     }
-    if (action.kind === "stop") {
-      if (voice.blocksSubmission || voice.preparing) {
-        voice.cancel();
-        screenRef.current = null;
-        return;
-      }
-      setPending(null);
-      if (threadRef !== null && working)
-        await interrupt({ environmentId, input: { threadId: threadRef.threadId } });
-      return;
-    }
-    if (voice.blocksSubmission) {
-      voice.submitAfterDictation((text) => void send(text));
-      return;
-    }
-    if (!voice.available || voice.setup.open) {
+    const grantId = destination.grantId;
+    const options = driftSpeechOptions(settings);
+    const pieceToText =
+      grantId === null
+        ? null
+        : makeDriftTranscriber({
+            destination: {
+              environmentId: destination.environmentId,
+              prepared: destination.prepared,
+              ...(destination.onDevice === true ? { onDevice: true } : {}),
+              ...(destination.cloudProvider === undefined
+                ? {}
+                : { cloudProvider: destination.cloudProvider }),
+              ...(destination.cloudModel === undefined
+                ? {}
+                : { cloudModel: destination.cloudModel }),
+            },
+            driftEnvironmentId: environmentId,
+            options,
+            hasAudioConsent: bindAudioGrant(grantId),
+            transcribeRealtime: async (pcm16Base64) => {
+              const result = await transcribe({ environmentId, input: { pcm16Base64, options } });
+              if (result._tag === "Success") return result.value.text;
+              throw new Error(failureText(result, "") ?? "");
+            },
+          });
+    if (pieceToText === null) {
       await openVoiceSettings();
       return;
     }
     setError(null);
-    draftRef.current = "";
-    screenRef.current = null;
-    await voice.start();
+    setOn(true);
+    const realtime = usesOpenAIRealtime(destination, environmentId);
+    queue.current = start({
+      environmentId,
+      input: { modelSelection, openAIRealtime: realtime ? options : null },
+    }).then((result) => result._tag === "Success");
+    const abort = new AbortController();
+    const current: Listening = { abort, close: () => {} };
+    listening.current = current;
+    try {
+      current.close = await startDriftListener(
+        {
+          microphoneId: await chooseRecordingMicrophone(),
+          transcribe: pieceToText,
+          onLevel: (level) => window.desktopBridge?.setDriftLevel?.(level),
+          onHearing: setHearing,
+          onPartial: setPartial,
+          onError: setError,
+          onUtterance: (text) => {
+            queue.current = queue.current.then(async (ready) => {
+              if (!ready || listening.current !== current) return ready;
+              const result = await say({ environmentId, input: { text } });
+              const failed = failureText(result, m(msg("Could not send that to Drift")));
+              if (failed !== null) setError(failed);
+              return ready;
+            });
+          },
+        },
+        abort.signal,
+      );
+      if (listening.current !== current) current.close();
+    } catch (cause) {
+      if (listening.current !== current) return;
+      setError(
+        cause instanceof Error && cause.message !== ""
+          ? cause.message
+          : m(msg("Drift could not use the microphone")),
+      );
+      await turnOff();
+    }
+  });
+
+  const act = useStableCallback(async (action: DriftAction) => {
+    if (action.kind === "stop" || on) {
+      await turnOff();
+      return;
+    }
+    await turnOn();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the shortcut and the pill's stop button arrive over IPC
   useEffect(() => window.desktopBridge?.onDriftAction?.((action) => void act(action)), [act]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- turning Drift off in Settings lets go of the microphone and the session
+  useEffect(() => () => void turnOff(), [turnOff]);
   return null;
 }

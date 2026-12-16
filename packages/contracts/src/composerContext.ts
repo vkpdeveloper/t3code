@@ -359,7 +359,7 @@ export const OrchestrationMessageContext = Schema.Struct({
   guest: Schema.optional(GuestMessageAttribution),
   /**
    * `desktop-pet`: spoken to the bot's pet on the desktop; the reply is said out loud, so it stays
-   * short. `drift`: spoken to Drift, which does it on the computer and never answers in words.
+   * short. `drift`: sent by Drift's first version, which ran in threads; kept so they still read.
    */
   source: Schema.optional(Schema.Literals(["desktop-pet", "drift"])),
   records: Schema.Array(Schema.Unknown)

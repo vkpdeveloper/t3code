@@ -319,6 +319,10 @@ export class CloudSpeech extends Context.Service<
       options: SpeechTranscriptionOptions,
       model?: string | undefined,
     ) => Effect.Effect<string, CloudSpeechError | SpeechInvalidAudioError | ServerSettingsError>;
+    /** A provider's key, for a server feature that talks to the provider itself, such as Drift. */
+    readonly apiKey: (
+      provider: CloudSpeechProvider,
+    ) => Effect.Effect<Redacted.Redacted<string>, CloudSpeechError | ServerSettingsError>;
   }
 >()("t3/speech/CloudSpeech") {}
 
@@ -873,6 +877,23 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    return CloudSpeech.of({ configured, models, setKey, transcribe, synthesisModels, stream });
+    const apiKey = Effect.fn("CloudSpeech.apiKey")(function* (provider: CloudSpeechProvider) {
+      const source = (yield* credentials)[provider];
+      if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
+      const key = yield* resolveKey(
+        source,
+        (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
+      );
+      return Redacted.make(key);
+    });
+    return CloudSpeech.of({
+      configured,
+      models,
+      setKey,
+      transcribe,
+      synthesisModels,
+      stream,
+      apiKey,
+    });
   }),
 );

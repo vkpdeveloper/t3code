@@ -5,6 +5,7 @@ import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
 import { SnapShotSource } from "./chatAttachment.ts";
 import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
+import { DriftScreen } from "./drift.ts";
 import type {
   BrowserImportResult,
   BrowserImportSource,
@@ -1377,29 +1378,29 @@ export interface DesktopPetOverlayBridge {
 
 /** What Drift's pill shows. `hidden` takes it off the screen. */
 export const DriftOverlayStateSchema = Schema.Struct({
-  phase: Schema.Literals(["hidden", "listening", "working", "error"]),
-  /** Why the last request failed, shown in the pill for a moment. */
+  phase: Schema.Literals(["hidden", "starting", "listening", "working", "error"]),
+  /** The user is talking right now. */
+  hearing: Schema.Boolean,
+  /** What the user has said so far in the utterance they are on. */
+  partial: Schema.NullOr(Schema.String),
   error: Schema.NullOr(Schema.String),
+  /** What Drift shows across the screen, in its own click-through window. */
+  screen: Schema.NullOr(DriftScreen),
 });
 export type DriftOverlayState = typeof DriftOverlayStateSchema.Type;
 
 /** What the desktop asks the window that runs Drift to do. */
 export type DriftAction =
-  /** The shortcut: start listening, or finish and send what was said. */
+  /** The shortcut: turn Drift on, or off. */
   | { readonly kind: "toggle" }
-  /** The pill's stop button: stop listening, or stop the work under way. */
-  | { readonly kind: "stop" }
-  /** The screen as it was when the shortcut started listening, to send with the request. */
-  | {
-      readonly kind: "screen";
-      readonly dataUrl: string;
-      readonly mimeType: "image/jpeg";
-      readonly sizeBytes: number;
-    };
+  /** The pill's stop button: stop the work and turn Drift off. */
+  | { readonly kind: "stop" };
 
-/** `window.driftOverlay`, exposed only to Drift's pill. */
+/** `window.driftOverlay`, exposed only to Drift's pill and its screen window. */
 export interface DesktopDriftOverlayBridge {
   onState: (listener: (state: DriftOverlayState) => void) => () => void;
+  /** The microphone's level, 0 to 1, about 20 times a second while Drift listens. */
+  onLevel: (listener: (level: number) => void) => () => void;
   stop: () => void;
 }
 
@@ -1457,6 +1458,8 @@ export interface DesktopBridge {
    */
   setDriftShortcut?: (shortcut: KeybindingShortcut | null) => Promise<boolean>;
   setDriftOverlay?: (state: DriftOverlayState) => Promise<void>;
+  /** The microphone level for the pill; sent without waiting for an answer. */
+  setDriftLevel?: (level: number) => void;
   onDriftAction?: (listener: (action: DriftAction) => void) => () => void;
   /**
    * A thread pop-out is an empty window this page draws into. The main process refuses

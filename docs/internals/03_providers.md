@@ -117,3 +117,8 @@ Traps that have broken multiple adapters:
   available) rather than generic failures.
 - **Symlinked workspaces.** Test symlinked paths (such as macOS `/tmp`); providers that compare
   canonical paths break if cwd handling disagrees.
+- **Sessions without a thread.** Drift (`apps/server/src/drift/DriftService.ts`) opens an adapter
+  session and starts and steers turns itself, with no orchestration, projection or app thread. Its
+  thread id is synthetic, so adapter code must not look a session's thread up in projections. Its
+  MCP credential holds only the `drift` capability, and `McpHttpServer` lists it Drift's tools and
+  no others.

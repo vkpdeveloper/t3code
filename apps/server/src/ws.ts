@@ -263,6 +263,7 @@ import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as BrowserUse from "./browserUse/BrowserUse.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
+import * as DriftService from "./drift/DriftService.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as MachineAgents from "./machineAgent/MachineAgents.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
@@ -2118,6 +2119,7 @@ export const layerWsRpc = (
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
       const computerUse = yield* ComputerUse.ComputerUse;
+      const drift = yield* DriftService.DriftService;
       const machineAgents = yield* MachineAgents.MachineAgents;
       const deviceHostContext =
         yield* Effect.context<Effect.Services<ReturnType<typeof remoteSshDeviceHosts>>>();
@@ -3081,9 +3083,6 @@ export const layerWsRpc = (
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
                         ...(input.group === undefined ? {} : { group: input.group }),
-                        ...(input.toolOverrides === undefined
-                          ? {}
-                          : { toolOverrides: input.toolOverrides }),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {
@@ -4527,6 +4526,13 @@ export const layerWsRpc = (
         [WS_METHODS.computerUseInstall]: (_input) => computerUse.install,
         [WS_METHODS.computerUseAllow]: (_input) => computerUse.allow,
         [WS_METHODS.computerUseCheck]: (_input) => computerUse.check,
+        [WS_METHODS.driftStart]: (input) => drift.start(input),
+        [WS_METHODS.driftSay]: (input) => drift.say(input.text),
+        [WS_METHODS.driftStop]: (_input) => drift.stop,
+        [WS_METHODS.driftEnd]: (_input) => drift.end,
+        [WS_METHODS.driftTranscribe]: (input) =>
+          drift.transcribe(input).pipe(Effect.map((text) => ({ text }))),
+        [WS_METHODS.driftSubscribe]: (_input) => drift.state,
         [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
         [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
@@ -4915,6 +4921,7 @@ export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const browserUse = yield* BrowserUse.BrowserUse;
+    const drift = yield* DriftService.DriftService;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
     const npmRelease = yield* NpmRelease.NpmRelease;
@@ -5023,6 +5030,7 @@ export const layer = Layer.unwrap(
                 Layer.mergeAll(
                   Layer.succeed(SqlClient.SqlClient, sql),
                   Layer.succeed(BrowserUse.BrowserUse, browserUse),
+                  Layer.succeed(DriftService.DriftService, drift),
                 ),
               ),
               // Installs outlive the connection that started them and lock across clients.

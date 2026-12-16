@@ -86,6 +86,8 @@ import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
+import { DRIFT_TOOL_NAMES, DriftToolkit } from "./toolkits/drift/tools.ts";
+import * as DriftHandlers from "./toolkits/drift/handlers.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
@@ -1706,6 +1708,23 @@ export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceScreenshotRegistration,
 );
 
+/**
+ * Drift's agent session has no T3 thread, so it sees Drift's tools and nothing else, and no
+ * other session sees Drift's.
+ */
+export const layerDriftToolkit = Layer.mergeAll(
+  toolkitRegistration(DriftToolkit, DriftHandlers.layer),
+  McpServer.visibility(
+    Effect.fnUntraced(function* ({ method, target }: McpServer.MiddlewareOptions) {
+      const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
+      const drift = Option.getOrUndefined(scope)?.capabilities.has("drift") === true;
+      if (method !== "tools/list" && method !== "tools/call") return !drift;
+      return drift === DRIFT_TOOL_NAMES.has(target);
+    }),
+    { global: true },
+  ),
+);
+
 const layerBrowserUseToolkit = Layer.mergeAll(
   toolkitRegistration(BrowserUseStandardToolkit, BrowserUseHandlers.layerStandard),
   imageToolRegistration(registerBrowserUseSnapshot(), BrowserUseHandlers.layerSnapshot),
@@ -1757,6 +1776,7 @@ export const layerTools = Layer.mergeAll(
   layerIssuesToolkit,
   layerDeviceToolkit,
   layerBrowserUseToolkit,
+  layerDriftToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
   layerBotToolkit,
@@ -1941,6 +1961,8 @@ const layerDeferredListing = McpServer.visibility(
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
       if (method !== "tools/list") return true;
       const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
+      // Drift's few tools are all listed at once.
+      if (Option.getOrUndefined(scope)?.capabilities.has("drift") === true) return true;
       const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
       if (
         providerSessionId !== undefined &&

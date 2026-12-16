@@ -168,6 +168,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   setDriftShortcut: (shortcut) =>
     ipcRenderer.invoke(IpcChannels.SET_DRIFT_SHORTCUT_CHANNEL, shortcut),
   setDriftOverlay: (state) => ipcRenderer.invoke(IpcChannels.SET_DRIFT_OVERLAY_CHANNEL, state),
+  setDriftLevel: (level) => ipcRenderer.send(IpcChannels.SET_DRIFT_LEVEL_CHANNEL, level),
   onDriftAction: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, action: DriftAction) => listener(action);
     ipcRenderer.on(IpcChannels.DRIFT_ACTION_CHANNEL, handler);

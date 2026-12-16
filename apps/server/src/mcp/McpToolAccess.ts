@@ -194,6 +194,14 @@ export const actsAsCaller = <P, A, E, R>(handle: (params: P) => Effect.Effect<A,
     undefined,
   );
 
+/** Acts for Drift's agent session, which has no T3 thread: its credential's capability is the check. */
+export const drifts = <P, A, E, R>(handle: (params: P) => Effect.Effect<A, E, R>) =>
+  declare(
+    (params: P) =>
+      McpInvocationContext.requireMcpCapability("drift").pipe(Effect.flatMap(() => handle(params))),
+    undefined,
+  );
+
 /**
  * Changes something that belongs to no thread, such as a pending upload or a
  * scheduled task. Work a linked environment started may not: none of it
