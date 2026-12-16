@@ -587,10 +587,12 @@ export const layerWithOptions = (
             Effect.orElseSucceed(() => "off" as const),
           );
       const computerUse = yield* Effect.serviceOption(ComputerUse.ComputerUse);
-      // Cua Driver's own MCP server, on a Mac where it is installed.
+      // Cua Driver's own MCP server, on a Mac where it is installed. A Drift thread has it
+      // whatever Computer Use's switch says.
       const computerUseServers = Effect.fn("ProviderSessionManagerV2.computerUseServers")(
-        function* (settings: ServerSettingsValue) {
-          if (!settings.enableAgentComputerUse || Option.isNone(computerUse)) return [];
+        function* (settings: ServerSettingsValue, computerUseOnly: boolean) {
+          if (!(settings.enableAgentComputerUse || computerUseOnly) || Option.isNone(computerUse))
+            return [];
           const server = yield* computerUse.value.mcpServer;
           return server === undefined ? [] : [server];
         },
@@ -618,6 +620,9 @@ export const layerWithOptions = (
                 ).flatMap(([name, config]) => (config.transport ? [name] : [])),
               ),
             };
+            // Drift's threads reach the computer through Computer Use alone.
+            const computerUseOnly = thread.toolOverrides?.computerUseOnly === true;
+            const builtIn = yield* computerUseServers(settings, computerUseOnly);
             const entries = Object.values(settings.projectSettingsOverrides);
             const browserOverridden = entries.some(
               (entry) => entry.enableAgentBrowserAccess !== undefined,
@@ -632,39 +637,34 @@ export const layerWithOptions = (
               if (Option.isNone(project))
                 return {
                   mcpProject,
-                  browser: browserOverridden ? false : settings.enableAgentBrowserAccess,
+                  browser:
+                    !computerUseOnly && !browserOverridden && settings.enableAgentBrowserAccess,
                   device:
+                    !computerUseOnly &&
                     settings.enableDeviceSupport &&
                     !deviceOverridden &&
                     settings.enableAgentDeviceAccess,
-                  browserUse: settings.enableBrowserUse,
+                  browserUse: !computerUseOnly && settings.enableBrowserUse,
                   // Project tool settings are keyed by id, so they apply without the project.
                   tools: yield* withEnvironmentReferences(
                     threadId,
-                    resolveAgentTools(
-                      settings,
-                      thread.projectId,
-                      thread.toolOverrides,
-                      yield* computerUseServers(settings),
-                    ),
+                    resolveAgentTools(settings, thread.projectId, thread.toolOverrides, builtIn),
                   ),
                 };
             }
             const effective = resolveProjectSettings(settings, thread.projectId).settings;
             return {
               mcpProject,
-              browser: effective.enableAgentBrowserAccess,
-              device: settings.enableDeviceSupport && effective.enableAgentDeviceAccess,
+              browser: !computerUseOnly && effective.enableAgentBrowserAccess,
+              device:
+                !computerUseOnly &&
+                settings.enableDeviceSupport &&
+                effective.enableAgentDeviceAccess,
               // Its own switch, never Agent browser access: it works in the user's browser.
-              browserUse: settings.enableBrowserUse,
+              browserUse: !computerUseOnly && settings.enableBrowserUse,
               tools: yield* withEnvironmentReferences(
                 threadId,
-                resolveAgentTools(
-                  settings,
-                  thread.projectId,
-                  thread.toolOverrides,
-                  yield* computerUseServers(settings),
-                ),
+                resolveAgentTools(settings, thread.projectId, thread.toolOverrides, builtIn),
               ),
             };
           }).pipe(

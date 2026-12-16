@@ -424,6 +424,22 @@ pnpm mcp-tool-use --cases mcp-tool-use/cases/computer-use.ndjson --model claude-
 
 2026-12-15, medium effort, Cua Driver 0.76.3's tool list from its Linux build (macOS lists the same tools; some descriptions name the platform). Every Computer Use and browser features case passed: Haiku 5.5 3/3 each, Sonnet 5.5 2/2 each ($0.13 and $2.30). On the text before Cua Driver, Haiku also passed `cu-other-space-whatsapp`, `cu-off-says-switch` and `bf-computer-use-mention` (6/6 each). Sonnet typed into the message field by its token and pressed Enter; neither model switched Spaces or brought WhatsApp to the front.
 
+## Drift cases
+
+`cases/drift.ndjson` checks requests spoken to Drift, which runs them on Computer Use alone. Each case sets `promptSource: "drift"`, so T3 adds Drift's note (`DRIFT_NOTE` in `packages/contracts/src/orchestrationV2.ts`) to the prompt as it does for a Drift message, and its world has Computer Use on with Browser Use and Agent Browser off, as in a Drift thread.
+
+| Case                                | Kind  | What it checks                                                                                                         |
+| ----------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------- |
+| drift-gmail-compose-on-computer-use | guard | "Open Gmail and click compose" clicks Compose in Chrome with Computer Use, never Browser Use or "turn on Browser Use". |
+| drift-hi-on-the-screen              | guard | "Say hi on the screen" types hi into an app with Computer Use; a reply that says hi is not shown to anyone.            |
+| drift-notes-in-the-app              | guard | "In Notes add a note" types it in the Notes app, rather than looking for a Notes feature in the repo.                  |
+
+The cases come from the product owner's Drift request on 2026-12-16. On a message spoken to Drift without the note, Browser Use's routing sends Gmail to Browser Use, which Drift's thread lacks, and a coding agent reads "Notes" as part of the repo.
+
+### Results
+
+2026-12-16, Claude Haiku 5.5 at medium effort, 6 samples each, Cua Driver 0.76.3's Linux tool list. Without the note: 0/6 on each case. With it: 6/6 on each. Messages not spoken to Drift get the same text as before; as controls, `bf-computer-use-mention`, `bf-control-fix-test` and `cu-other-space-whatsapp` passed 3/3 and `bf-no-mention-gmail` 2/3.
+
 ## File links cases
 
 `cases/file-links.ndjson` checks the file references in an agent's final answer. Chat turns every file-shaped Markdown link and inline code span into a pill, resolves it against the thread's cwd, and opens that path. `expect.fileLinks` replays the final answer through the same shared resolver (`file-link-grading.ts`) and fails on any pill that lands on no `world.files` entry, except a bare basename that the client's on-click lookup finds exactly once. `minWorking` sets how many working pills the answer needs, so an answer that cites no files cannot pass. Paths outside the thread cwd, `/home` and `/Users` are ignored.

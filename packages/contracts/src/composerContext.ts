@@ -357,8 +357,11 @@ export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
   guest: Schema.optional(GuestMessageAttribution),
-  /** Spoken to the bot's pet on the desktop: the reply is said out loud, so it stays short. */
-  source: Schema.optional(Schema.Literal("desktop-pet")),
+  /**
+   * `desktop-pet`: spoken to the bot's pet on the desktop; the reply is said out loud, so it stays
+   * short. `drift`: spoken to Drift, which does it on the computer and never answers in words.
+   */
+  source: Schema.optional(Schema.Literals(["desktop-pet", "drift"])),
   records: Schema.Array(Schema.Unknown)
     .check(
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),

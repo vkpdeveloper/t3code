@@ -1375,6 +1375,34 @@ export interface DesktopPetOverlayBridge {
   onLookFailed: (listener: (reason: string) => void) => () => void;
 }
 
+/** What Drift's pill shows. `hidden` takes it off the screen. */
+export const DriftOverlayStateSchema = Schema.Struct({
+  phase: Schema.Literals(["hidden", "listening", "working", "error"]),
+  /** Why the last request failed, shown in the pill for a moment. */
+  error: Schema.NullOr(Schema.String),
+});
+export type DriftOverlayState = typeof DriftOverlayStateSchema.Type;
+
+/** What the desktop asks the window that runs Drift to do. */
+export type DriftAction =
+  /** The shortcut: start listening, or finish and send what was said. */
+  | { readonly kind: "toggle" }
+  /** The pill's stop button: stop listening, or stop the work under way. */
+  | { readonly kind: "stop" }
+  /** The screen as it was when the shortcut started listening, to send with the request. */
+  | {
+      readonly kind: "screen";
+      readonly dataUrl: string;
+      readonly mimeType: "image/jpeg";
+      readonly sizeBytes: number;
+    };
+
+/** `window.driftOverlay`, exposed only to Drift's pill. */
+export interface DesktopDriftOverlayBridge {
+  onState: (listener: (state: DriftOverlayState) => void) => () => void;
+  stop: () => void;
+}
+
 export const SystemSettingsPaneSchema = Schema.Literals([
   "full-disk-access",
   "accessibility",
@@ -1423,6 +1451,13 @@ export interface DesktopBridge {
   getPetPermissions?: () => Promise<DesktopPetPermissions>;
   /** Asks the system for one of the pet's permissions, or opens where the user grants it. */
   requestPetPermission?: (permission: DesktopPetPermission) => Promise<void>;
+  /**
+   * Registers Drift's global shortcut for this window, which then runs Drift; null releases it.
+   * Resolves false when the system or another app holds the shortcut. Absent from older builds.
+   */
+  setDriftShortcut?: (shortcut: KeybindingShortcut | null) => Promise<boolean>;
+  setDriftOverlay?: (state: DriftOverlayState) => Promise<void>;
+  onDriftAction?: (listener: (action: DriftAction) => void) => () => void;
   /**
    * A thread pop-out is an empty window this page draws into. The main process refuses
    * `window.open`, so this lets the next `window.open("about:blank", name)` through.

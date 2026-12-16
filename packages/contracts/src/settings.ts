@@ -287,6 +287,14 @@ export function snapShotModifierPairLabel(modifier: SnapShotModifier, apple: boo
 const DEFAULT_SNAP_SHOT_SHORTCUT: SnapShotShortcut = {
   kind: "both-shift-keys",
 };
+const DEFAULT_DRIFT_SHORTCUT: SnapShotKeyChord = {
+  key: " ",
+  metaKey: false,
+  ctrlKey: true,
+  shiftKey: false,
+  altKey: false,
+  modKey: false,
+};
 
 export const NotificationMode = Schema.Literals([
   "off",
@@ -666,6 +674,16 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   snapShotFlash: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // Drift, desktop only: a global shortcut starts listening, and what the user says runs on
+  // Computer Use in a Drift thread on the primary environment.
+  driftEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  driftShortcut: SnapShotKeyChord.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_DRIFT_SHORTCUT)),
+  ),
+  /** Null uses the environment's default model. */
+  driftModelSelection: Schema.NullOr(ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.

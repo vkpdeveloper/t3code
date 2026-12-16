@@ -24,6 +24,8 @@ export class DesktopState extends Context.Service<
     readonly databaseMigrationProgress: Ref.Ref<DatabaseMigrationProgress | null>;
     /** The desktop pet is out; closing the app window then only hides it, so the pet lives on. */
     readonly petOut: Ref.Ref<boolean>;
+    /** Drift's shortcut is registered; closing the app window then only hides it, so Drift keeps listening for it. */
+    readonly driftOn: Ref.Ref<boolean>;
   }
 >()("@t3tools/desktop/app/DesktopState") {}
 
@@ -34,6 +36,7 @@ const make = Effect.all({
   primaryBackendStartup: SubscriptionRef.make<PrimaryBackendStartup>({ _tag: "Starting" }),
   databaseMigrationProgress: Ref.make<DatabaseMigrationProgress | null>(null),
   petOut: Ref.make(false),
+  driftOn: Ref.make(false),
 });
 
 export const layer = Layer.effect(DesktopState, make);
