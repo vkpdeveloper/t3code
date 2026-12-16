@@ -20,16 +20,12 @@ export const BrowserUseBrowserStatus = Schema.Struct({
   id: BrowserUseBrowserId,
   name: Schema.String,
   running: Schema.Boolean,
-  /** The browser listens for remote debugging, turned on at `debuggingUrl`. */
-  debugging: Schema.Boolean,
-  /** Such as `chrome://inspect/#remote-debugging`. */
-  debuggingUrl: Schema.String,
+  /** The T3 Code extension in this browser is connected to T3 Code. */
+  extension: Schema.Boolean,
+  /** Such as `chrome://extensions`, where the user loads the extension. */
+  extensionsUrl: Schema.String,
 });
 export type BrowserUseBrowserStatus = typeof BrowserUseBrowserStatus.Type;
-
-/** `waiting`: the browser is asking the user to allow the connection. */
-export const BrowserUseConnection = Schema.Literals(["idle", "waiting", "connected", "declined"]);
-export type BrowserUseConnection = typeof BrowserUseConnection.Type;
 
 export const BrowserUseStatusInput = Schema.Struct({});
 export type BrowserUseStatusInput = typeof BrowserUseStatusInput.Type;
@@ -37,14 +33,15 @@ export type BrowserUseStatusInput = typeof BrowserUseStatusInput.Type;
 export const BrowserUseStatus = Schema.Struct({
   /** Installed browsers on the machine that runs T3 Code. */
   browsers: Schema.Array(BrowserUseBrowserStatus),
-  /** The one agents use: the saved choice, else the first with remote debugging on. */
+  /** The one agents use: the saved choice, else the first with the extension connected. */
   active: Schema.NullOr(BrowserUseBrowserId),
-  connection: BrowserUseConnection,
+  /** The folder to choose with "Load unpacked", on the machine that runs T3 Code. */
+  extensionFolder: Schema.String,
 });
 export type BrowserUseStatus = typeof BrowserUseStatus.Type;
 
-export const BrowserUseOpenDebuggingInput = Schema.Struct({ browser: BrowserUseBrowserId });
-export type BrowserUseOpenDebuggingInput = typeof BrowserUseOpenDebuggingInput.Type;
+export const BrowserUseOpenExtensionsInput = Schema.Struct({ browser: BrowserUseBrowserId });
+export type BrowserUseOpenExtensionsInput = typeof BrowserUseOpenExtensionsInput.Type;
 
 export const BrowserUseCheckInput = Schema.Struct({});
 export type BrowserUseCheckInput = typeof BrowserUseCheckInput.Type;
@@ -60,9 +57,8 @@ export const BrowserUseErrorReason = Schema.Literals([
   "disabled",
   "noBrowser",
   "notRunning",
-  "debuggingOff",
-  "waitingForAllow",
-  "declined",
+  "noExtension",
+  "stopped",
   "disconnected",
   "tabNotFound",
   "invalidInput",

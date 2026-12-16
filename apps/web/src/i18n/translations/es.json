@@ -24195,8 +24195,6 @@
   "ec09cdabe73f9334": "computer use mac escritorio apps controlar ratón teclado accesibilidad grabación de pantalla agente",
   "1eb63abf9cffe467": "tu navegador",
   "5753457f6651fdfa": ["No se pudo conectar con ", ["machine"], "."],
-  "c0793dcbb3228ef5": ["Haz clic en Permitir en ", ["browser"], " y vuelve a comprobarlo."],
-  "b5961186f6cdd9b2": ["No se pudo abrir. Copia el enlace y ábrelo en ", ["browser"], "."],
   "dd47e77f09105486": [
     "Los agentes trabajan en tu propio navegador en ",
     ["machine"],
@@ -24210,31 +24208,15 @@
   "af03890314b4b052": "Automático",
   "5dd7eaf8607a0a05": ["Abre ", ["browser"]],
   "83088443689a76d8": "Abierto",
-  "a835188b1daf3551": "Activa la depuración remota",
-  "a2f62cffc8c54f40": "Activada",
-  "fd98895d6f62f073": ["Haz clic en Permitir cuando ", ["browser"], " lo pida"],
-  "c780f43acf79a0fb": [["browser"], " lo está pidiendo ahora."],
-  "bd84af222b139a2d": "Se canceló. Vuelve a comprobarlo y haz clic en Permitir.",
   "4edb9fc4345a7aaa": "Permitido",
   "cb791792ff4a4596": "Comprueba que funciona",
   "49966310269a84bc": "Abre una pestaña en segundo plano, la lee y la cierra.",
   "60ede1a76e565916": "Funciona",
   "7f293b2001d3c37d": "Navegador",
-  "96bfaa7febb645a9": [
-    "Abre",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " y activa la depuración remota."
-  ],
   "60c8b304f2f8b2a5": "Copiado",
   "f990aa3ba59020c1": "Copiar",
-  "3e1f7546401a7b65": "Activar",
   "b910422811f84837": "Comprobar",
   "c46d06f07958b759": "Cuando lo pides, los agentes usan tu propio navegador.",
-  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi sesión iniciada cuenta mi navegador depuración remota agente",
   "6cc3fe377c185a55": [
     "Los agentes usan las apps de ",
     ["machine"],
@@ -24253,5 +24235,25 @@
     " una guía por los dos interruptores de Configuración del Sistema."
   ],
   "018728e4b9e48bf3": "Lee la pantalla y escribe en una ventana de prueba de TextEdit en segundo plano.",
-  "a968db26e1458e74": "Termina la configuración para que los agentes puedan usarlo."
+  "a968db26e1458e74": "Termina la configuración para que los agentes puedan usarlo.",
+  "ef612994e8c5b4b2": ["No se pudo abrir. Abre ", ["url"], " en ", ["browser"], "."],
+  "513fa02e680f8931": "Instalar la extensión de T3 Code",
+  "1074ba9edc5aeb90": "Instalada",
+  "cd490e367ba4e480": [
+    "En",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", activa el modo de desarrollador, haz clic en Cargar descomprimida y elige",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "."
+  ],
+  "5a3eac6eee048b0a": "Abrir",
+  "2dd7592a3ec1d8c5": "browser use chrome edge brave vivaldi sesión iniciada cuenta mi navegador extensión agente"
 }

@@ -80,6 +80,10 @@ if (
   const launcherOptions = launcher?.parseServiceLauncherArgs(process.argv.slice(3));
   if (launcher !== undefined && launcherOptions !== undefined) {
     await launcher.runServiceLauncherCli(launcherOptions);
+  } else if (process.argv[2] === "__browser-host") {
+    // Chrome starts this for the T3 Code extension; it needs none of the CLI.
+    const { runBrowserHost } = await import("./browserUse/nativeHost.ts");
+    runBrowserHost(process.argv[3] ?? "", process.argv[4] ?? "");
   } else if (process.argv[2] === "__process-launcher") {
     // Single executables host the launcher here; other builds run it with `node -e`.
     const { run } = await import("@effect/platform-node-shared/NodeChildProcessProxy");

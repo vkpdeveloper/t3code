@@ -164,3 +164,14 @@ also serves the files that page loads (styles, scripts, images, media, fonts and
 the page's own folder and the folders below it. It serves no hidden file, and no file that a link
 in that folder points to outside it. Because `filesystem:read` is checked only at mint time, an
 issued URL remains valid until it expires even if the session or grant is revoked.
+
+## Browser Use reaches the browser through native messaging
+
+The T3 Code extension never listens on a port. Chrome starts the host only for the extension id its
+host manifest names, and the host passes frames to a socket in the server's state folder
+([`nativeHost.ts`](../../apps/server/src/browserUse/nativeHost.ts)), so no website, no program that
+grabs a port, and no other OS user can drive the user's signed-in browser. The extension only runs
+the `chrome.*` calls the server sends; the server decides everything else. Each browser's host
+manifest names one server: the last one that installed it, at start with Browser Use on or when
+setup opens. A dev server with Browser Use on takes the user's extension from their installed T3
+Code until that one restarts.

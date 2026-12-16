@@ -307,7 +307,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.previewList]: "preview",
   [WS_METHODS.previewClearProfile]: "preview",
   [WS_METHODS.browserUseStatus]: "preview",
-  [WS_METHODS.browserUseOpenDebugging]: "preview",
+  [WS_METHODS.browserUseOpenExtensions]: "preview",
   [WS_METHODS.browserUseCheck]: "preview",
   [WS_METHODS.computerUseStatus]: "preview",
   [WS_METHODS.computerUseInstall]: "preview",

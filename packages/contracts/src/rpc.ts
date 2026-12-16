@@ -382,7 +382,7 @@ import {
   BrowserUseCheckInput,
   BrowserUseCheckResult,
   BrowserUseError,
-  BrowserUseOpenDebuggingInput,
+  BrowserUseOpenExtensionsInput,
   BrowserUseStatus,
   BrowserUseStatusInput,
 } from "./browserUse.ts";
@@ -692,7 +692,7 @@ export const WS_METHODS = {
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
   browserUseStatus: "browserUse.status",
-  browserUseOpenDebugging: "browserUse.openDebugging",
+  browserUseOpenExtensions: "browserUse.openExtensions",
   browserUseCheck: "browserUse.check",
   computerUseStatus: "computerUse.status",
   computerUseInstall: "computerUse.install",
@@ -2358,8 +2358,8 @@ const WsBrowserUseStatusRpc = Rpc.make(WS_METHODS.browserUseStatus, {
   error: EnvironmentAuthorizationError,
 });
 
-const WsBrowserUseOpenDebuggingRpc = Rpc.make(WS_METHODS.browserUseOpenDebugging, {
-  payload: BrowserUseOpenDebuggingInput,
+const WsBrowserUseOpenExtensionsRpc = Rpc.make(WS_METHODS.browserUseOpenExtensions, {
+  payload: BrowserUseOpenExtensionsInput,
   error: Schema.Union([BrowserUseError, EnvironmentAuthorizationError]),
 });
 
@@ -3350,7 +3350,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewListRpc,
   WsPreviewClearProfileRpc,
   WsBrowserUseStatusRpc,
-  WsBrowserUseOpenDebuggingRpc,
+  WsBrowserUseOpenExtensionsRpc,
   WsBrowserUseCheckRpc,
   WsComputerUseStatusRpc,
   WsComputerUseInstallRpc,

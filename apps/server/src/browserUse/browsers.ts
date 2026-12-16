@@ -1,7 +1,7 @@
 import type { BrowserUseBrowserId } from "@t3tools/contracts";
 import type * as Path from "effect/Path";
 
-/** Where a browser keeps its user data folder, which holds `DevToolsActivePort`. */
+/** Where a browser keeps its user data folder. */
 export interface HostPaths {
   readonly platform: NodeJS.Platform;
   readonly home: string;
@@ -12,9 +12,13 @@ export interface HostPaths {
 export interface BrowserDefinition {
   readonly id: BrowserUseBrowserId;
   readonly name: string;
-  /** The page with "Allow remote debugging for this browser instance". */
-  readonly debuggingUrl: string;
+  /** The page with "Load unpacked", where the user installs the T3 Code extension. */
+  readonly extensionsUrl: string;
   readonly dataDirectory: (host: HostPaths) => string | undefined;
+  /** Where the browser looks for native messaging hosts: a folder, or a registry key on Windows. */
+  readonly nativeMessaging: (
+    host: HostPaths,
+  ) => { readonly folder: string } | { readonly registryKey: string } | undefined;
   /** How to open a URL in the running browser: `open -a` on macOS, its executable elsewhere. */
   readonly opener: (host: HostPaths) => {
     readonly macApp?: string;
@@ -51,12 +55,11 @@ const browser = (input: {
   readonly windows?: {
     readonly data: ReadonlyArray<string>;
     readonly executable: ReadonlyArray<string>;
+    /** Under HKEY_CURRENT_USER. */
+    readonly nativeMessaging: string;
   };
-}): BrowserDefinition => ({
-  id: input.id,
-  name: input.name,
-  debuggingUrl: `${input.scheme}://inspect/#remote-debugging`,
-  dataDirectory: (host) => {
+}): BrowserDefinition => {
+  const dataDirectory = (host: HostPaths) => {
     if (host.platform === "darwin" && input.mac)
       return host.path.join(host.home, "Library", "Application Support", ...input.mac.data);
     if (host.platform === "linux" && input.linux)
@@ -64,21 +67,37 @@ const browser = (input: {
     if (host.platform === "win32" && input.windows)
       return host.path.join(windowsRoots(host).local, ...input.windows.data);
     return undefined;
-  },
-  opener: (host) => {
-    if (host.platform === "darwin" && input.mac) return { macApp: input.mac.app, executables: [] };
-    if (host.platform === "linux" && input.linux) return { executables: input.linux.executables };
-    if (host.platform === "win32" && input.windows) {
-      const segments = input.windows.executable;
-      return {
-        executables: windowsRoots(host).programs.map((root) => host.path.join(root, ...segments)),
-      };
-    }
-    return { executables: [] };
-  },
-});
+  };
+  return {
+    id: input.id,
+    name: input.name,
+    extensionsUrl: `${input.scheme}://extensions`,
+    dataDirectory,
+    nativeMessaging: (host) => {
+      if (host.platform === "win32") {
+        return input.windows ? { registryKey: input.windows.nativeMessaging } : undefined;
+      }
+      const data = dataDirectory(host);
+      return data === undefined
+        ? undefined
+        : { folder: host.path.join(data, "NativeMessagingHosts") };
+    },
+    opener: (host) => {
+      if (host.platform === "darwin" && input.mac)
+        return { macApp: input.mac.app, executables: [] };
+      if (host.platform === "linux" && input.linux) return { executables: input.linux.executables };
+      if (host.platform === "win32" && input.windows) {
+        const segments = input.windows.executable;
+        return {
+          executables: windowsRoots(host).programs.map((root) => host.path.join(root, ...segments)),
+        };
+      }
+      return { executables: [] };
+    },
+  };
+};
 
-/** In the order Browser Use prefers when several have remote debugging on. */
+/** In the order Browser Use prefers when several have the extension connected. */
 export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
   browser({
     id: "chrome",
@@ -96,6 +115,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Google", "Chrome", "User Data"],
       executable: ["Google", "Chrome", "Application", "chrome.exe"],
+      nativeMessaging: "Software\\Google\\Chrome\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -107,6 +127,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Microsoft", "Edge", "User Data"],
       executable: ["Microsoft", "Edge", "Application", "msedge.exe"],
+      nativeMessaging: "Software\\Microsoft\\Edge\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -121,6 +142,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["BraveSoftware", "Brave-Browser", "User Data"],
       executable: ["BraveSoftware", "Brave-Browser", "Application", "brave.exe"],
+      nativeMessaging: "Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -135,6 +157,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Chromium", "User Data"],
       executable: ["Chromium", "Application", "chrome.exe"],
+      nativeMessaging: "Software\\Chromium\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -146,6 +169,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Vivaldi", "User Data"],
       executable: ["Vivaldi", "Application", "vivaldi.exe"],
+      nativeMessaging: "Software\\Vivaldi\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -163,6 +187,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Google", "Chrome Beta", "User Data"],
       executable: ["Google", "Chrome Beta", "Application", "chrome.exe"],
+      nativeMessaging: "Software\\Google\\Chrome\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -177,6 +202,7 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Google", "Chrome Dev", "User Data"],
       executable: ["Google", "Chrome Dev", "Application", "chrome.exe"],
+      nativeMessaging: "Software\\Google\\Chrome\\NativeMessagingHosts",
     },
   }),
   browser({
@@ -187,23 +213,10 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     windows: {
       data: ["Google", "Chrome SxS", "User Data"],
       executable: ["Google", "Chrome SxS", "Application", "chrome.exe"],
+      nativeMessaging: "Software\\Google\\Chrome\\NativeMessagingHosts",
     },
   }),
 ];
-
-/** `DevToolsActivePort`: the port on its first line and the browser socket's path on its second. */
-export const parseDevToolsActivePort = (
-  text: string,
-): { readonly port: number; readonly path: string } | undefined => {
-  const [rawPort, rawPath] = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  const port = Number(rawPort);
-  if (!Number.isInteger(port) || port <= 0 || port > 65_535) return undefined;
-  if (rawPath === undefined || !/^\/devtools\/browser\/[\w-]+$/.test(rawPath)) return undefined;
-  return { port, path: rawPath };
-};
 
 /** `SingletonLock` links to `<host>-<pid>` while the browser runs (macOS and Linux). */
 export const singletonLockPid = (target: string): number | undefined => {

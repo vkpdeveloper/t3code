@@ -38,7 +38,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.computerUseAllow]: AuthSettingsWriteScope,
   [WS_METHODS.computerUseCheck]: AuthPreviewOperateScope,
   // Opens a page in the browser on the machine that runs T3 Code.
-  [WS_METHODS.browserUseOpenDebugging]: AuthSettingsWriteScope,
+  [WS_METHODS.browserUseOpenExtensions]: AuthSettingsWriteScope,
   [WS_METHODS.browserUseCheck]: AuthPreviewOperateScope,
   [WS_METHODS.machinesAdd]: AuthSettingsWriteScope,
   [WS_METHODS.machinesRemove]: AuthSettingsWriteScope,

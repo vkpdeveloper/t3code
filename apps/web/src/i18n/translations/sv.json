@@ -24024,12 +24024,6 @@
   "ec09cdabe73f9334": "computer use mac skrivbord appar styra mus tangentbord tillgänglighet skärminspelning agent",
   "1eb63abf9cffe467": "din webbläsare",
   "5753457f6651fdfa": ["Det gick inte att nå ", ["machine"], "."],
-  "c0793dcbb3228ef5": ["Klicka på Tillåt i ", ["browser"], " och kontrollera sedan igen."],
-  "b5961186f6cdd9b2": [
-    "Det gick inte att öppna. Kopiera länken och öppna den i ",
-    ["browser"],
-    "."
-  ],
   "dd47e77f09105486": [
     "Agenter arbetar i din egen webbläsare på ",
     ["machine"],
@@ -24043,31 +24037,15 @@
   "af03890314b4b052": "Automatiskt",
   "5dd7eaf8607a0a05": ["Öppna ", ["browser"]],
   "83088443689a76d8": "Öppen",
-  "a835188b1daf3551": "Slå på fjärrfelsökning",
-  "a2f62cffc8c54f40": "På",
-  "fd98895d6f62f073": ["Klicka på Tillåt när ", ["browser"], " frågar"],
-  "c780f43acf79a0fb": [["browser"], " frågar nu."],
-  "bd84af222b139a2d": "Det avbröts. Kontrollera igen och klicka på Tillåt.",
   "4edb9fc4345a7aaa": "Tillåtet",
   "cb791792ff4a4596": "Kontrollera att det fungerar",
   "49966310269a84bc": "Öppnar en flik i bakgrunden, läser den och stänger den.",
   "60ede1a76e565916": "Fungerar",
   "7f293b2001d3c37d": "Webbläsare",
-  "96bfaa7febb645a9": [
-    "Öppna",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " och slå sedan på fjärrfelsökning."
-  ],
   "60c8b304f2f8b2a5": "Kopierad",
   "f990aa3ba59020c1": "Kopiera",
-  "3e1f7546401a7b65": "Slå på",
   "b910422811f84837": "Kontrollera",
   "c46d06f07958b759": "När du ber om det använder agenter din egen webbläsare.",
-  "f6ce9bae4411e232": "browser use chrome edge brave vivaldi inloggad konto min webbläsare fjärrfelsökning agent",
   "6cc3fe377c185a55": [
     "Agenter använder apparna på ",
     ["machine"],
@@ -24086,5 +24064,25 @@
     " genom båda reglagen i Systeminställningar."
   ],
   "018728e4b9e48bf3": "Läser skärmen och skriver i ett testfönster i TextEdit i bakgrunden.",
-  "a968db26e1458e74": "Slutför konfigurationen innan agenter kan använda det."
+  "a968db26e1458e74": "Slutför konfigurationen innan agenter kan använda det.",
+  "ef612994e8c5b4b2": ["Det gick inte att öppna. Öppna ", ["url"], " i ", ["browser"], "."],
+  "513fa02e680f8931": "Installera T3 Code-tillägget",
+  "1074ba9edc5aeb90": "Installerat",
+  "cd490e367ba4e480": [
+    "Slå på utvecklarläge i",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", klicka på Läs in okomprimerat tillägg och välj",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "."
+  ],
+  "5a3eac6eee048b0a": "Öppna",
+  "2dd7592a3ec1d8c5": "browser use chrome edge brave vivaldi inloggad konto min webbläsare tillägg agent"
 }

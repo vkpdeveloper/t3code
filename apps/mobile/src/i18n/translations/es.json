@@ -14851,25 +14851,15 @@
   "cbdb3b82b3a894d0": "Permitir",
   "fdd85d435b416a2c": "Cuando lo pides, los agentes ven y usan las apps de tu Mac.",
   "1eb63abf9cffe467": "tu navegador",
-  "b5961186f6cdd9b2": ["No se pudo abrir. Copia el enlace y ábrelo en ", ["browser"], "."],
   "5753457f6651fdfa": ["No se pudo conectar con ", ["machine"], "."],
-  "c0793dcbb3228ef5": ["Haz clic en Permitir en ", ["browser"], " y vuelve a comprobarlo."],
   "cf6c88f291c2ce17": [
     "No se encontró Chrome, Edge, Brave, Vivaldi ni Chromium en ",
     ["machine"],
     ". Instala uno y vuelve a comprobarlo."
   ],
-  "5cc80b5a58ff6b7a": ["Activar abre la página en ", ["browser"], " en ", ["machine"], "."],
   "30c906d79805452d": "Configuración de Browser Use",
   "5dd7eaf8607a0a05": ["Abre ", ["browser"]],
   "83088443689a76d8": "Abierto",
-  "a835188b1daf3551": "Activa la depuración remota",
-  "2717f8e8ae8f9be9": ["Abre ", ["url"], " y activa la depuración remota."],
-  "a2f62cffc8c54f40": "Activada",
-  "7a63f1fcf97315f7": "Activar",
-  "fd98895d6f62f073": ["Haz clic en Permitir cuando ", ["browser"], " lo pida"],
-  "c780f43acf79a0fb": [["browser"], " lo está pidiendo ahora."],
-  "bd84af222b139a2d": "Se canceló. Vuelve a comprobarlo y haz clic en Permitir.",
   "49966310269a84bc": "Abre una pestaña en segundo plano, la lee y la cierra.",
   "60ede1a76e565916": "Funciona",
   "d92dbaee59ac63cb": "Comprobar",
@@ -14893,5 +14883,24 @@
     " una guía por los dos interruptores de Configuración del Sistema."
   ],
   "018728e4b9e48bf3": "Lee la pantalla y escribe en una ventana de prueba de TextEdit en segundo plano.",
-  "916402678a8b045a": "Copiar comando de instalación"
+  "916402678a8b045a": "Copiar comando de instalación",
+  "ef612994e8c5b4b2": ["No se pudo abrir. Abre ", ["url"], " en ", ["browser"], "."],
+  "ffc2855edf4ffa94": [
+    "Abrir muestra la página de extensiones en ",
+    ["browser"],
+    " en ",
+    ["machine"],
+    "."
+  ],
+  "513fa02e680f8931": "Instalar la extensión de T3 Code",
+  "19d4b784f7bc1235": [
+    "En ",
+    ["url"],
+    ", activa el modo de desarrollador, haz clic en Cargar descomprimida y elige ",
+    ["folder"],
+    "."
+  ],
+  "1074ba9edc5aeb90": "Instalada",
+  "0fa42fdc57e663a5": "Abrir",
+  "bffc0568e5a8a02f": "Copiar ruta de la carpeta"
 }

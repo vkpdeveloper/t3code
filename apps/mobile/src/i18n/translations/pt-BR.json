@@ -14830,25 +14830,15 @@
   "cbdb3b82b3a894d0": "Permitir",
   "fdd85d435b416a2c": "Quando você pede, os agentes veem e usam os apps do seu Mac.",
   "1eb63abf9cffe467": "seu navegador",
-  "b5961186f6cdd9b2": ["Não foi possível abrir. Copie o link e abra no ", ["browser"], "."],
   "5753457f6651fdfa": ["Não foi possível conectar a ", ["machine"], "."],
-  "c0793dcbb3228ef5": ["Clique em Permitir no ", ["browser"], " e verifique de novo."],
   "cf6c88f291c2ce17": [
     "Nenhum Chrome, Edge, Brave, Vivaldi ou Chromium foi encontrado em ",
     ["machine"],
     ". Instale um e verifique de novo."
   ],
-  "5cc80b5a58ff6b7a": ["Ativar abre a página no ", ["browser"], " em ", ["machine"], "."],
   "30c906d79805452d": "Configuração do Browser Use",
   "5dd7eaf8607a0a05": ["Abra o ", ["browser"]],
   "83088443689a76d8": "Aberto",
-  "a835188b1daf3551": "Ative a depuração remota",
-  "2717f8e8ae8f9be9": ["Abra ", ["url"], " e ative a depuração remota."],
-  "a2f62cffc8c54f40": "Ativada",
-  "7a63f1fcf97315f7": "Ativar",
-  "fd98895d6f62f073": ["Clique em Permitir quando o ", ["browser"], " pedir"],
-  "c780f43acf79a0fb": ["O ", ["browser"], " está pedindo agora."],
-  "bd84af222b139a2d": "Foi cancelado. Verifique de novo e clique em Permitir.",
   "49966310269a84bc": "Abre uma aba em segundo plano, lê e fecha.",
   "60ede1a76e565916": "Funciona",
   "d92dbaee59ac63cb": "Verificar",
@@ -14872,5 +14862,24 @@
     " um guia pelas duas chaves nos Ajustes do Sistema."
   ],
   "018728e4b9e48bf3": "Lê a tela e digita em uma janela de teste do TextEdit em segundo plano.",
-  "916402678a8b045a": "Copiar comando de instalação"
+  "916402678a8b045a": "Copiar comando de instalação",
+  "ef612994e8c5b4b2": ["Não foi possível abrir. Abra ", ["url"], " no ", ["browser"], "."],
+  "ffc2855edf4ffa94": [
+    "Abrir mostra a página de extensões no ",
+    ["browser"],
+    " em ",
+    ["machine"],
+    "."
+  ],
+  "513fa02e680f8931": "Instalar a extensão do T3 Code",
+  "19d4b784f7bc1235": [
+    "Em ",
+    ["url"],
+    ", ative o Modo do desenvolvedor, clique em Carregar sem compactação e escolha ",
+    ["folder"],
+    "."
+  ],
+  "1074ba9edc5aeb90": "Instalada",
+  "0fa42fdc57e663a5": "Abrir",
+  "bffc0568e5a8a02f": "Copiar caminho da pasta"
 }

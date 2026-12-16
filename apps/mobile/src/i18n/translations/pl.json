@@ -15976,25 +15976,15 @@
   "cbdb3b82b3a894d0": "Zezwól",
   "fdd85d435b416a2c": "Na Twoją prośbę agenci widzą i obsługują aplikacje na Twoim Macu.",
   "1eb63abf9cffe467": "przeglądarka",
-  "b5961186f6cdd9b2": ["Nie udało się otworzyć. Skopiuj link i otwórz go w ", ["browser"], "."],
   "5753457f6651fdfa": ["Nie udało się połączyć z ", ["machine"], "."],
-  "c0793dcbb3228ef5": ["Kliknij Zezwól w ", ["browser"], ", a potem sprawdź ponownie."],
   "cf6c88f291c2ce17": [
     "Na ",
     ["machine"],
     " nie znaleziono Chrome, Edge, Brave, Vivaldi ani Chromium. Zainstaluj jedną z nich i sprawdź ponownie."
   ],
-  "5cc80b5a58ff6b7a": ["Włącz otwiera stronę w ", ["browser"], " na ", ["machine"], "."],
   "30c906d79805452d": "Konfiguracja Browser Use",
   "5dd7eaf8607a0a05": ["Otwórz ", ["browser"]],
   "83088443689a76d8": "Otwarta",
-  "a835188b1daf3551": "Włącz zdalne debugowanie",
-  "2717f8e8ae8f9be9": ["Otwórz ", ["url"], ", a potem włącz zdalne debugowanie."],
-  "a2f62cffc8c54f40": "Włączone",
-  "7a63f1fcf97315f7": "Włącz",
-  "fd98895d6f62f073": ["Kliknij Zezwól, gdy ", ["browser"], " zapyta"],
-  "c780f43acf79a0fb": [["browser"], " właśnie pyta."],
-  "bd84af222b139a2d": "Anulowano. Sprawdź ponownie i kliknij Zezwól.",
   "49966310269a84bc": "Otwiera kartę w tle, odczytuje ją i zamyka.",
   "60ede1a76e565916": "Działa",
   "d92dbaee59ac63cb": "Sprawdź",
@@ -16018,5 +16008,24 @@
     " przewodnik po obu przełącznikach w Ustawieniach systemowych."
   ],
   "018728e4b9e48bf3": "Odczytuje ekran i pisze w testowym oknie TextEdit w tle.",
-  "916402678a8b045a": "Kopiuj polecenie instalacji"
+  "916402678a8b045a": "Kopiuj polecenie instalacji",
+  "ef612994e8c5b4b2": ["Nie udało się otworzyć. Otwórz ", ["url"], " w ", ["browser"], "."],
+  "ffc2855edf4ffa94": [
+    "Otwórz pokazuje stronę rozszerzeń w ",
+    ["browser"],
+    " na ",
+    ["machine"],
+    "."
+  ],
+  "513fa02e680f8931": "Zainstaluj rozszerzenie T3 Code",
+  "19d4b784f7bc1235": [
+    "W ",
+    ["url"],
+    " włącz tryb dewelopera, kliknij Załaduj rozpakowane i wybierz ",
+    ["folder"],
+    "."
+  ],
+  "1074ba9edc5aeb90": "Zainstalowane",
+  "0fa42fdc57e663a5": "Otwórz",
+  "bffc0568e5a8a02f": "Kopiuj ścieżkę folderu"
 }
