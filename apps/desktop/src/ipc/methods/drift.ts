@@ -252,8 +252,11 @@ export const installDrift = Effect.fn("desktop.ipc.installDrift")(function* () {
         adopt(event === undefined ? undefined : Electron.webContents.fromId(event.sender.id));
         state = next;
         throttleController();
-        if (next.phase !== "hidden") yield* ensurePill;
-        if (next.screen !== null) yield* ensureScreenWindow;
+        // Both windows load while Drift is on, so the first thing it shows appears at once.
+        if (next.phase !== "hidden") {
+          yield* ensurePill;
+          yield* ensureScreenWindow;
+        }
         show();
       }),
     }),

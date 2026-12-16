@@ -46,7 +46,7 @@ export function DriftOverlay({ bridge }: { readonly bridge: DesktopDriftOverlayB
   const voice = state.phase === "listening" || working ? level : 0;
   return (
     <div className="flex h-screen items-start justify-center pt-2 font-sans">
-      <div className="flex h-11 max-w-[404px] items-center gap-2.5 rounded-full border bg-popover py-1 ps-1.5 pe-1.5 text-popover-foreground shadow-lg">
+      <div className="flex h-11 max-w-[404px] items-center gap-2.5 rounded-full border border-border bg-popover py-1 ps-1.5 pe-1.5 text-popover-foreground shadow-lg">
         <div className="relative grid size-8 shrink-0 place-items-center">
           <span
             aria-hidden
