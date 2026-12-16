@@ -418,6 +418,8 @@ export const McpToolUseCase = Schema.Struct({
   prompt: Schema.String,
   /** Records for the context chips `prompt` links, projected as T3 sends them. */
   promptContext: Schema.optional(Schema.Struct({ records: Schema.Array(ComposerContextRecord) })),
+  /** `drift`: the user said `prompt` to Drift, so T3 adds Drift's note to it. */
+  promptSource: Schema.optional(Schema.Literal("drift")),
   expect: McpToolUseExpect,
   /**
    * The checks for `--arm raw`, when its right outcome differs, as when only T3 can watch a PR.
@@ -1321,10 +1323,18 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
-  const userText =
+  const userText = Contracts.withMessageSenderNote(
+    {
+      createdBy: "user",
+      creationSource: "web",
+      ...(testCase.promptSource === undefined
+        ? {}
+        : { context: { source: testCase.promptSource } }),
+    },
     testCase.promptContext === undefined
       ? testCase.prompt
-      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext }),
+  );
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
