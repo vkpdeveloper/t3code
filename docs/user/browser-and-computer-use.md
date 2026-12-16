@@ -42,6 +42,8 @@ Agents can use any app, with no question per app; your thread's [permission mode
 
 Computer Use works with every agent that gets your MCP servers from T3 Code (see [Tools](./tools.md)).
 
+To ask for something out loud from anywhere on your Mac, use [Drift](./drift.md).
+
 ## Providers' own browser and computer tools
 
 T3 Code turns off Codex's built-in Computer Use and Browser Use in its threads, and no longer turns on Claude in Chrome for you, so every agent uses the same tools. Claude in Chrome still works if you turn it on yourself with `--chrome` in the instance's **Launch arguments**.
