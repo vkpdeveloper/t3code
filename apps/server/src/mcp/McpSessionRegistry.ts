@@ -136,13 +136,16 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           subagent: request.subagent === true,
         },
         client: undefined,
-        capabilities: new Set<McpInvocationContext.McpCapability>([
-          "orchestration",
-          "worktree",
-          "pull-requests",
-          "issues",
-          ...(request.capabilities ?? (browserToolsAvailable ? (["preview"] as const) : [])),
-        ]),
+        // Drift's session is no thread, so it gets none of a thread's capabilities.
+        capabilities: request.capabilities?.has("drift")
+          ? new Set(request.capabilities)
+          : new Set<McpInvocationContext.McpCapability>([
+              "orchestration",
+              "worktree",
+              "pull-requests",
+              "issues",
+              ...(request.capabilities ?? (browserToolsAvailable ? (["preview"] as const) : [])),
+            ]),
         issuedAt: issuedAlive.wallMs,
       };
       yield* SynchronizedRef.update(state, ({ records }) => {

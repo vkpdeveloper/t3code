@@ -27,6 +27,8 @@ const ALL_MCP_CAPABILITIES = [
   "pull-requests",
   "issues",
   "background-wait",
+  // Drift's agent session, which has no T3 thread and sees only Drift's tools.
+  "drift",
 ] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 

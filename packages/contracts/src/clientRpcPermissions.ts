@@ -37,6 +37,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Opens Cua Driver's permission guide on the Mac that runs T3 Code.
   [WS_METHODS.computerUseAllow]: AuthSettingsWriteScope,
   [WS_METHODS.computerUseCheck]: AuthPreviewOperateScope,
+  // Drift runs an agent on this machine, as starting a turn does.
+  [WS_METHODS.driftStart]: AuthOrchestrationOperateScope,
+  [WS_METHODS.driftSay]: AuthOrchestrationOperateScope,
+  [WS_METHODS.driftStop]: AuthOrchestrationOperateScope,
+  [WS_METHODS.driftEnd]: AuthOrchestrationOperateScope,
+  [WS_METHODS.driftTranscribe]: AuthOrchestrationOperateScope,
   // Opens a page in the browser on the machine that runs T3 Code.
   [WS_METHODS.browserUseOpenExtensions]: AuthSettingsWriteScope,
   [WS_METHODS.browserUseCheck]: AuthPreviewOperateScope,

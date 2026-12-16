@@ -131,6 +131,7 @@ import * as CodexInstallation from "./provider/CodexInstallation.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as ComputerUse from "./computer/ComputerUse.ts";
 import * as BrowserUse from "./browserUse/BrowserUse.ts";
+import * as DriftService from "./drift/DriftService.ts";
 import * as MachineAgents from "./machineAgent/MachineAgents.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import {
@@ -1645,6 +1646,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(DeviceService.DeviceService)({}),
   Layer.mock(ComputerUse.ComputerUse)({}),
   Layer.mock(BrowserUse.BrowserUse)({}),
+  Layer.mock(DriftService.DriftService)({}),
   Layer.mock(MachineAgents.MachineAgents)({}),
   Layer.mock(EnvironmentTheme.EnvironmentThemeService)({}),
   Layer.mock(BotPets.BotPets)({}),

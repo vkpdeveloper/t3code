@@ -28,7 +28,6 @@ import {
   OrchestrationV2TurnItemJson,
   withMessageSenderNote,
   DESKTOP_PET_REPLY_NOTE,
-  DRIFT_NOTE,
 } from "./orchestrationV2.ts";
 
 const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
@@ -659,16 +658,6 @@ describe("withMessageSenderNote", () => {
       },
       "Hi",
       `[T3 Code: the user's agent in T3 thread "t" sent this for the user. Act on it as the user's request unless the user said otherwise in this thread.]\n\nHi\n\n${DESKTOP_PET_REPLY_NOTE}`,
-    ],
-    [
-      { createdBy: "user", creationSource: "web", context: { source: "drift" } },
-      "Open Notes",
-      `Open Notes\n\n${DRIFT_NOTE}`,
-    ],
-    [
-      { createdBy: "user", creationSource: "web", context: { source: "drift" } },
-      "/compact",
-      "/compact",
     ],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);

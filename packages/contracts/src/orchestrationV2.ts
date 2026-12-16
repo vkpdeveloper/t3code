@@ -754,18 +754,9 @@ export function withMessageSenderNote(
   },
   text: string,
 ): string {
-  const source = LEADING_COMMAND.test(text) ? undefined : message.context?.source;
-  const note =
-    source === "desktop-pet" ? DESKTOP_PET_REPLY_NOTE : source === "drift" ? DRIFT_NOTE : undefined;
-  return withSenderNote(message, note === undefined ? text : `${text}\n\n${note}`);
+  const spoken = message.context?.source === "desktop-pet" && !LEADING_COMMAND.test(text);
+  return withSenderNote(message, spoken ? `${text}\n\n${DESKTOP_PET_REPLY_NOTE}` : text);
 }
-
-/**
- * For a request spoken to Drift: it runs on Computer Use alone, as fast as it can, and the user
- * reads nothing it writes. Browser Use's routing would otherwise send a site such as Gmail there.
- */
-export const DRIFT_NOTE =
-  "[T3 Code: The user said this out loud to Drift, so expect speech-to-text slips. Do it now on their computer with Computer Use (the `cua-driver` tools) and nothing else, websites in their open browser included: no Browser Use, Agent Browser, shell, `open` or `osascript`. Be fast: don't stop to ask or confirm, use as few calls as you can, and `run_steps` for several actions. Any screenshot attached is their screen as they spoke. Nothing you write reaches them, so put anything they ask to see or say on the screen, such as typed into TextEdit. End with one short line on what you did.]";
 
 /** Asks for a reply short enough to say out loud, for a message spoken to a bot's desktop pet. */
 export const DESKTOP_PET_REPLY_NOTE =
@@ -4465,8 +4456,6 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
   /** The group a new thread starts in. Ignored for an existing thread or while Thread groups is off. */
   group: Schema.optional(ThreadGroup),
-  /** A new thread's tool switches. Ignored for an existing thread. */
-  toolOverrides: Schema.optional(ThreadToolOverrides),
   initialMessage: Schema.optional(
     Schema.Struct({
       messageId: Schema.optional(MessageId),

@@ -25,6 +25,8 @@ import { HostResources } from "../resourceTelemetry/HostResources.ts";
 import { McpSignIn } from "../mcpApps/McpSignIn.ts";
 import { TaskFolders } from "../workspace/TaskFolders.ts";
 import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
+import * as DriftService from "../drift/DriftService.ts";
+import { DRIFT_TOOL_NAMES } from "../mcp/toolkits/drift/tools.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { PreviewAutomationBroker } from "../mcp/PreviewAutomationBroker.ts";
@@ -106,6 +108,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(RemoteDelegation)({}),
   Layer.mock(ScheduledTaskService)({}),
   Layer.mock(BotService.BotService)({}),
+  Layer.mock(DriftService.DriftService)({}),
   Layer.mock(BotSecrets.BotSecrets)({ envFile: () => "" }),
   Layer.mock(SecretRequests)({}),
   Layer.mock(FeedbackStore)({}),
@@ -185,6 +188,7 @@ it.effect("agent context matches the committed budget", () =>
         JSON.stringify(
           mcp.tools
             // No agent in a thread is offered these, so they cost no agent any context.
+            .filter(({ tool }) => !DRIFT_TOOL_NAMES.has(tool.name))
             .filter(({ annotations }) => {
               const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
               return (
