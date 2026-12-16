@@ -34,7 +34,7 @@ export type DriftSegment =
   | { readonly kind: "piece"; readonly pcm: Float32Array }
   | { readonly kind: "end" };
 
-export function frameDb(frame: Float32Array): number {
+function frameDb(frame: Float32Array): number {
   let energy = 0;
   for (const sample of frame) energy += sample * sample;
   const rms = Math.sqrt(energy / Math.max(1, frame.length));

@@ -45,7 +45,7 @@ export const DriftState = Schema.Struct({
 });
 export type DriftState = typeof DriftState.Type;
 
-export const DRIFT_SAY_MAX_LENGTH = 4_000;
+const DRIFT_SAY_MAX_LENGTH = 4_000;
 
 export const DriftStartInput = Schema.Struct({
   modelSelection: ModelSelection,
@@ -64,7 +64,7 @@ export const DriftEndInput = Schema.Struct({});
 export const DriftSubscribeInput = Schema.Struct({});
 
 /** At most 20 s of 16 kHz 16-bit mono speech, base64. */
-export const DRIFT_TRANSCRIBE_MAX_BASE64 = 900_000;
+const DRIFT_TRANSCRIBE_MAX_BASE64 = 900_000;
 
 /** One piece of speech for OpenAI's Realtime transcription, which Drift keeps open while it is on. */
 export const DriftTranscribeInput = Schema.Struct({

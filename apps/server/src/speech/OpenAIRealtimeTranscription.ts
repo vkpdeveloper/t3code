@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
  * in about 0.6 s, against about 1 s for a batch request of any length. Realtime `gpt-transcribe`
  * once returned empty text, so it is not used here.
  */
-export const OPENAI_REALTIME_TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
+const OPENAI_REALTIME_TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
 const REALTIME_URL = "wss://api.openai.com/v1/realtime?intent=transcription";
 const REALTIME_RATE = 24_000;
 const CHUNK_SAMPLES = 4_800;
@@ -37,7 +37,7 @@ export interface RealtimeTranscriptionSettings {
 }
 
 /** 16 kHz 16-bit samples to the 24 kHz the Realtime API takes, by linear interpolation. */
-export function resampleTo24k(samples: Int16Array): Int16Array {
+function resampleTo24k(samples: Int16Array): Int16Array {
   const out = new Int16Array(Math.floor((samples.length * 3) / 2));
   for (let i = 0; i < out.length; i++) {
     const position = (i * 2) / 3;

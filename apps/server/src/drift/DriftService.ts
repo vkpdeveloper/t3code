@@ -109,7 +109,7 @@ interface Live {
 const failure = (reason: DriftError["reason"], detail: string) =>
   new DriftError({ reason, detail });
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const mcpRegistry = yield* McpSessionRegistry.McpSessionRegistry;

@@ -12,7 +12,7 @@ import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as DriftService from "../../../drift/DriftService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
-export const DRIFT_SHOW_TEXT_MAX_LENGTH = 400;
+const DRIFT_SHOW_TEXT_MAX_LENGTH = 400;
 
 const DriftShowTool = Tool.make("drift_show", {
   description:
