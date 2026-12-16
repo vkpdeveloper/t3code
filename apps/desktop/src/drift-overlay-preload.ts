@@ -1,8 +1,13 @@
-import type { DesktopDriftOverlayBridge, DriftOverlayState } from "@t3tools/contracts";
+import type {
+  DesktopDriftOverlayBridge,
+  DriftOverlayState,
+  DriftScreenRoom,
+} from "@t3tools/contracts";
 import { contextBridge, ipcRenderer } from "electron";
 
 import {
   DRIFT_OVERLAY_LEVEL_CHANNEL,
+  DRIFT_OVERLAY_ROOM_CHANNEL,
   DRIFT_OVERLAY_STATE_CHANNEL,
   DRIFT_OVERLAY_STOP_CHANNEL,
 } from "./ipc/channels.ts";
@@ -13,6 +18,12 @@ const listeners = new Set<(state: DriftOverlayState) => void>();
 ipcRenderer.on(DRIFT_OVERLAY_STATE_CHANNEL, (_event, state: DriftOverlayState) => {
   latest = state;
   for (const listener of listeners) listener(state);
+});
+let room: DriftScreenRoom | null = null;
+const roomListeners = new Set<(room: DriftScreenRoom) => void>();
+ipcRenderer.on(DRIFT_OVERLAY_ROOM_CHANNEL, (_event, next: DriftScreenRoom) => {
+  room = next;
+  for (const listener of roomListeners) listener(next);
 });
 const levelListeners = new Set<(level: number) => void>();
 ipcRenderer.on(DRIFT_OVERLAY_LEVEL_CHANNEL, (_event, level: number) => {
@@ -25,6 +36,13 @@ contextBridge.exposeInMainWorld("driftOverlay", {
     if (latest !== null) listener(latest);
     return () => {
       listeners.delete(listener);
+    };
+  },
+  onRoom: (listener) => {
+    roomListeners.add(listener);
+    if (room !== null) listener(room);
+    return () => {
+      roomListeners.delete(listener);
     };
   },
   onLevel: (listener) => {

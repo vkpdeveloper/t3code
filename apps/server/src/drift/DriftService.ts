@@ -58,10 +58,22 @@ const RECENT_LIMIT = 10;
 const IDLE_CLOSE = "10 minutes";
 const STOP_WORDS = /^(?:stop|stop it|cancel|never ?mind)[.!]?$/i;
 
-/** What `drift_show` puts on the screen, and for how long. */
-export interface DriftShow extends Omit<DriftScreen, "id"> {
+/**
+ * What `drift_show` asks for. A null `text` shows the last text again. `scale` multiplies the size
+ * of what is shown now, or was last; new text without it starts at the default size.
+ */
+export interface DriftShow {
+  readonly text: string | null;
+  readonly scale: number | null;
+  readonly fill: boolean;
+  readonly position: DriftScreen["position"] | null;
+  readonly point: DriftScreen["point"];
   readonly seconds: number;
 }
+
+const MIN_SCALE = 0.25;
+const MAX_SCALE = 20;
+const clampScale = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
 export class DriftService extends Context.Service<
   DriftService,
@@ -146,19 +158,40 @@ const make = Effect.gen(function* () {
   const opening = yield* Semaphore.make(1);
   let idleTimer: Effect.Effect<void> = Effect.void;
   let screenTimer: Effect.Effect<void> = Effect.void;
+  /** What was shown last, so "bigger" can grow it again after it went away. */
+  let lastShown: Omit<DriftScreen, "id"> | null = null;
   let requestCount = 0;
 
-  const setScreen = Effect.fn("DriftService.setScreen")(function* (show: DriftShow | null) {
+  const clearScreen = Effect.gen(function* () {
     yield* screenTimer;
     screenTimer = Effect.void;
-    if (show === null) {
-      yield* update((state) => ({ ...state, screen: null }));
-      return;
-    }
-    const { seconds, ...content } = show;
+    yield* update((state) => ({ ...state, screen: null }));
+  });
+
+  const setScreen = Effect.fn("DriftService.setScreen")(function* (show: DriftShow) {
+    const last = lastShown;
+    const again = show.text === null;
+    const text = show.text ?? last?.text ?? null;
+    const point = show.point ?? (again ? (last?.point ?? null) : null);
+    if (text === null && point === null)
+      return yield* failure("failed", "Nothing was shown yet, so give `text`.");
+    // Scaling and showing again start from the size on screen; new text starts at the default.
+    const from = (again || show.scale !== null) && last !== null ? last : { scale: 1, fill: false };
+    const size = show.fill
+      ? { fill: true, scale: clampScale(show.scale ?? 1) }
+      : { fill: from.fill, scale: clampScale(from.scale * (show.scale ?? 1)) };
+    const content = {
+      text,
+      ...size,
+      position: show.position ?? (again ? (last?.position ?? "auto") : "auto"),
+      point,
+    };
+    lastShown = content;
+    yield* screenTimer;
+    screenTimer = Effect.void;
     const id = yield* uuid;
     yield* update((state) => ({ ...state, screen: { id, ...content } }));
-    const fiber = yield* Effect.sleep(Duration.seconds(seconds)).pipe(
+    const fiber = yield* Effect.sleep(Duration.seconds(show.seconds)).pipe(
       Effect.andThen(
         update((state) => (state.screen?.id === id ? { ...state, screen: null } : state)),
       ),
@@ -172,7 +205,7 @@ const make = Effect.gen(function* () {
     live = null;
     yield* idleTimer;
     idleTimer = Effect.void;
-    yield* setScreen(null);
+    yield* clearScreen;
     if (current === null) return;
     if (current.realtime !== null) yield* current.realtime.close;
     yield* mcpRegistry.revokeThread(current.appThread.id);
@@ -427,7 +460,7 @@ const make = Effect.gen(function* () {
   });
 
   /** Stops the work and takes down what it showed. */
-  const halt = (current: Live) => interrupt(current).pipe(Effect.andThen(setScreen(null)));
+  const halt = (current: Live) => interrupt(current).pipe(Effect.andThen(clearScreen));
 
   const stop: DriftService["Service"]["stop"] = Effect.suspend(() =>
     live === null ? Effect.void : halt(live),
@@ -572,6 +605,7 @@ const make = Effect.gen(function* () {
 
   const end: DriftService["Service"]["end"] = Effect.gen(function* () {
     resumeWith = null;
+    lastShown = null;
     if (live !== null) yield* interrupt(live);
     yield* close();
     yield* update((state) => ({ ...state, phase: "off", error: null }));
@@ -601,7 +635,11 @@ const make = Effect.gen(function* () {
   );
 
   const show: DriftService["Service"]["show"] = (content) =>
-    live === null ? Effect.fail(failure("off", "Drift is off.")) : setScreen(content);
+    live === null
+      ? Effect.fail(failure("off", "Drift is off."))
+      : content === null
+        ? clearScreen
+        : setScreen(content);
 
   yield* Effect.addFinalizer(() => close());
 

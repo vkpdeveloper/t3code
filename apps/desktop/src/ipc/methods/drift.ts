@@ -13,17 +13,23 @@ import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopState from "../../app/DesktopState.ts";
 import { getDesktopUrl } from "../../electron/ElectronProtocol.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
-import { toElectronAccelerator } from "../../snapShot/snapShot.ts";
+import { activeWindow } from "../../snapShot/ActiveWindow.ts";
+import { isWaylandSession, toElectronAccelerator } from "../../snapShot/snapShot.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
   DRIFT_ACTION_CHANNEL,
   DRIFT_OVERLAY_LEVEL_CHANNEL,
+  DRIFT_OVERLAY_ROOM_CHANNEL,
   DRIFT_OVERLAY_STATE_CHANNEL,
   DRIFT_OVERLAY_STOP_CHANNEL,
   SET_DRIFT_LEVEL_CHANNEL,
   SET_DRIFT_OVERLAY_CHANNEL,
   SET_DRIFT_SHORTCUT_CHANNEL,
 } from "../channels.ts";
+import { ROOM_COLS, ROOM_ROWS, ROOM_SAMPLES_PER_CELL, screenRoom } from "./driftRoom.ts";
+
+// Each look at the screen gets this long before text shows without it.
+const ROOM_LOOK_TIMEOUT = "600 millis";
 
 const HIDDEN: DriftOverlayState = {
   phase: "hidden",
@@ -33,7 +39,7 @@ const HIDDEN: DriftOverlayState = {
   screen: null,
 };
 // Room for the pill and what the user is saying; the page centers the pill in it.
-const PILL_SIZE = { width: 420, height: 64 };
+const PILL_SIZE = { width: 420, height: 48 };
 // A held shortcut repeats on X11, which would start and stop listening many times a second.
 const KEY_REPEAT_MS = 400;
 
@@ -170,19 +176,97 @@ export const installDrift = Effect.fn("desktop.ipc.installDrift")(function* () {
   };
 
   /** Covers the work area of the screen the user is on with what Drift shows, or takes it away. */
+  /** Whether T3 Code may picture the screen here without the system asking the user. */
+  const canSeeScreen = () =>
+    platform === "darwin"
+      ? Electron.systemPreferences.getMediaAccessStatus("screen") === "granted"
+      : platform === "win32" || !isWaylandSession(platform, process.env);
+
+  const pictureScreen = async (display: Electron.Display) => {
+    if (!canSeeScreen()) return null;
+    const sources = await Electron.desktopCapturer.getSources({
+      types: ["screen"],
+      thumbnailSize: {
+        width: ROOM_COLS * ROOM_SAMPLES_PER_CELL,
+        height: ROOM_ROWS * ROOM_SAMPLES_PER_CELL,
+      },
+    });
+    const source = sources.find((each) => each.display_id === String(display.id)) ?? sources[0];
+    if (source === undefined || source.thumbnail.isEmpty()) return null;
+    return { data: source.thumbnail.toBitmap(), ...source.thumbnail.getSize() };
+  };
+
+  /**
+   * A quick look at what the screen holds, for the page to put text where it covers the least:
+   * a small picture of the screen where T3 Code may take one, the front window, the pointer and
+   * the pill. Nothing it sees leaves this process.
+   */
+  const measureRoom = Effect.fn("desktop.drift.measureRoom")(function* (display: Electron.Display) {
+    const pointer = Electron.screen.getCursorScreenPoint();
+    const pillBounds =
+      pill !== null && !pill.isDestroyed() && pill.isVisible() ? pill.getBounds() : null;
+    const [bitmap, frontWindow] = yield* Effect.all(
+      [
+        // A look that fails or takes too long is left out; the others still place the text.
+        Effect.promise(() => pictureScreen(display).catch(() => null)).pipe(
+          Effect.timeout(ROOM_LOOK_TIMEOUT),
+          Effect.orElseSucceed(() => null),
+        ),
+        Effect.promise(() =>
+          activeWindow(platform).then(
+            (front) => front?.bounds ?? null,
+            () => null,
+          ),
+        ).pipe(
+          Effect.timeout(ROOM_LOOK_TIMEOUT),
+          Effect.orElseSucceed(() => null),
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    return screenRoom({
+      area: display.workArea,
+      display: display.bounds,
+      bitmap,
+      frontWindow,
+      pointer,
+      pill: pillBounds,
+    });
+  });
+
+  /** The screen window looks at the screen once each time it comes up, before it shows. */
+  let room: "none" | "measuring" | "ready" = "none";
+
   const showScreen = () => {
     const window = screenWindow;
     if (window === null || window.isDestroyed() || window.webContents.isLoadingMainFrame()) return;
     const screen = state.screen;
     if (screen === null) {
+      room = "none";
       window.webContents.send(DRIFT_OVERLAY_STATE_CHANNEL, state);
       window.hide();
       return;
     }
-    if (!window.isVisible()) {
-      window.setBounds(
-        Electron.screen.getDisplayNearestPoint(Electron.screen.getCursorScreenPoint()).workArea,
+    if (room === "measuring") return;
+    if (room === "none") {
+      room = "measuring";
+      const display = Electron.screen.getDisplayNearestPoint(
+        Electron.screen.getCursorScreenPoint(),
       );
+      window.setBounds(display.workArea);
+      runFork(
+        measureRoom(display).pipe(
+          Effect.tap((measured) =>
+            Effect.sync(() => {
+              room = "ready";
+              if (!window.isDestroyed())
+                window.webContents.send(DRIFT_OVERLAY_ROOM_CHANNEL, measured);
+              showScreen();
+            }),
+          ),
+        ),
+      );
+      return;
     }
     // The agent points in screen coordinates; the page draws in the window's own.
     const bounds = window.getBounds();

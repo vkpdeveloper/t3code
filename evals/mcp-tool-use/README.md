@@ -426,22 +426,27 @@ pnpm mcp-tool-use --cases mcp-tool-use/cases/computer-use.ndjson --model claude-
 
 ## Drift cases
 
-`cases/drift.ndjson` checks requests spoken to Drift. Drift runs its own agent session, not a T3 thread: each case sets `promptSource: "drift"`, so the prompt is `driftPrompt` from `apps/server/src/drift/driftInstructions.ts` as Drift sends it, and the only T3 tool listed is `drift_show`. Its world has Computer Use on, with no device or browser access.
+`cases/drift.ndjson` checks requests spoken to Drift. Drift runs its own agent session, not a T3 thread: each case sets `promptSource: "drift"`, so the first user message is `driftPrompt` from `apps/server/src/drift/driftInstructions.ts` as Drift sends it, later ones go as they were said, and the only T3 tool listed is `drift_show`. Its world has Computer Use on, with no device or browser access.
 
 | Case                                | Kind  | What it checks                                                                                                    |
 | ----------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------- |
 | drift-gmail-compose-on-computer-use | guard | "Open Gmail and click compose" clicks Compose with Computer Use, never Browser Use, and puts no status on screen. |
 | drift-notes-in-the-app              | guard | "In Notes add a note" types it in the Notes app, not into the repo or onto the screen.                            |
-| drift-hi-on-the-screen              | guard | "Say hi" shows hi with `drift_show`, not typed into an app or said in a reply nobody sees.                        |
-| drift-write-hi-this-big             | guard | "Write hi this big" shows hi at `large` or `max` size.                                                            |
-| drift-biggest-font-possible         | guard | "Show hello world in the biggest font possible" shows it at `max` size.                                           |
+| drift-hi-on-the-screen              | guard | "Say hi" shows hi with `drift_show` at the default size and place, not typed into an app or said in a reply.      |
+| drift-write-hi-this-big             | guard | "Write hi this big" shows hi with `fill` or a `scale` of 2 or more.                                               |
+| drift-biggest-font-possible         | guard | "Show hello world in the biggest font possible" shows it with `fill`.                                             |
+| drift-twenty-percent-larger         | guard | After hi was shown, "make it 20% larger" calls `drift_show` with a `scale` of about 1.2.                          |
+| drift-bigger                        | guard | After hi was shown, "bigger" grows it by a `scale` between 1.1 and 2, not to the full width.                      |
+| drift-top-left-corner               | guard | "Write hello in the top left corner" shows it at `position: "top-left"`.                                          |
 | drift-point-at-compose              | guard | "Where's the compose button" circles Compose with `drift_show`'s `point` and does not click it.                   |
 
-The cases come from the product owner's Drift requests on 2026-12-16. Without its instructions, Browser Use's routing sends Gmail to Browser Use, which Drift lacks, and a coding agent reads "Notes" as part of the repo. Asked to say or show something, it typed it into TextEdit.
+The cases come from the product owner's Drift requests on 2026-12-16 and 2026-12-17. Without its instructions, Browser Use's routing sends Gmail to Browser Use, which Drift lacks, and a coding agent reads "Notes" as part of the repo. Asked to say or show something, it typed it into TextEdit. Text then came out huge by default; it should start small and grow by a factor of what is on screen when asked.
 
 ### Results
 
-2026-12-16, Claude Haiku 5.5 at medium effort, 6 samples each, Cua Driver 0.76.3's Linux tool list. On Drift's first text without `drift_show`: the four `drift_show` cases 0/6, `drift-notes-in-the-app` 6/6 and `drift-gmail-compose-on-computer-use` 5/6 (one sample said to turn on Browser Use). On the current text: 6/6 on each, except `drift-gmail-compose-on-computer-use` 5/6, where one sample also put "Gmail compose is open." on screen (17/18 over three runs).
+2026-12-16, Claude Haiku 5.5 at medium effort, 6 samples each, Cua Driver 0.76.3's Linux tool list. On Drift's first text without `drift_show`: the four `drift_show` cases 0/6, `drift-notes-in-the-app` 6/6 and `drift-gmail-compose-on-computer-use` 5/6 (one sample said to turn on Browser Use). On the text that followed, 6/6 on each, except `drift-gmail-compose-on-computer-use` 5/6, where one sample also put "Gmail compose is open." on screen (17/18 over three runs).
+
+2026-12-17, same model and samples. With `drift_show`'s fixed sizes (`small` to `max`) and positions: `drift-write-hi-this-big`, `drift-biggest-font-possible`, `drift-twenty-percent-larger`, `drift-bigger` and `drift-top-left-corner` 0/6, the others 5/6 or 6/6. With `scale`, `fill` and placed text: 6/6 on each, except `drift-gmail-compose-on-computer-use` 5/6 (a status on screen again) and `drift-top-left-corner` 5/6 (one sample typed hello into an app).
 
 ## File links cases
 

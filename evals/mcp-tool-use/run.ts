@@ -1297,6 +1297,8 @@ export const buildMessages = (sample: Sample) => {
   push("user", ...reminders, ...notes.flatMap((note) => (note ? [reminder(note)] : [])));
   const toolSearch = findTool(base, "ToolSearch")?.name ?? "ToolSearch";
   let nextId = 0;
+  // Drift's first message carries its instructions; the ones after go as they were said.
+  let driftInstructed = false;
   for (const turn of priorTurns) {
     const calls = (turn.toolCalls ?? []).map((call) => {
       const tool = findTool(base, call.tool);
@@ -1333,11 +1335,16 @@ export const buildMessages = (sample: Sample) => {
       const failed = sample.priorErrors.has(prior) || FAILED_OUTPUT.test(valueText(replayed));
       push("user", failed ? { ...answer, is_error: true } : answer);
     }
-    if (turn.text) push(turn.role, text(turn.text));
+    if (turn.text) {
+      const instructs =
+        testCase.promptSource === "drift" && turn.role === "user" && !driftInstructed;
+      if (instructs) driftInstructed = true;
+      push(turn.role, text(instructs ? driftPrompt(turn.text, true) : turn.text));
+    }
   }
   const userText =
     testCase.promptSource === "drift"
-      ? driftPrompt(testCase.prompt, true)
+      ? driftPrompt(testCase.prompt, !driftInstructed)
       : Contracts.withMessageSenderNote(
           { createdBy: "user", creationSource: "web" },
           testCase.promptContext === undefined

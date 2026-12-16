@@ -22,8 +22,19 @@ export const DriftRequest = Schema.Struct({
 });
 export type DriftRequest = typeof DriftRequest.Type;
 
-export const DriftScreenSize = Schema.Literals(["small", "medium", "large", "max"]);
-export const DriftScreenPosition = Schema.Literals(["top", "center", "bottom"]);
+/** `auto` finds the emptiest part of the screen, away from the pointer and the pill. */
+export const DriftScreenPosition = Schema.Literals([
+  "auto",
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "center",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+]);
 /** Screen points from the main display's top-left, the frame Computer Use reports. */
 export const DriftScreenPoint = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
 
@@ -31,7 +42,9 @@ export const DriftScreenPoint = Schema.Struct({ x: Schema.Finite, y: Schema.Fini
 export const DriftScreen = Schema.Struct({
   id: Schema.String,
   text: Schema.NullOr(Schema.String),
-  size: DriftScreenSize,
+  /** Times the default size, or with `fill` times the size that fills the screen's width. */
+  scale: Schema.Finite,
+  fill: Schema.Boolean,
   position: DriftScreenPosition,
   point: Schema.NullOr(DriftScreenPoint),
 });
