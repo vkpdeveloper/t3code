@@ -290,7 +290,7 @@ export function BrowserUseSetupDialog({
   const status = useEnvironmentQuery(
     previewEnvironment.browserUseStatus({ environmentId, input: {} }),
   );
-  const openDebugging = useAtomCommand(previewEnvironment.browserUseOpenDebugging, {
+  const openExtensions = useAtomCommand(previewEnvironment.browserUseOpenExtensions, {
     reportFailure: false,
   });
   const runCheck = useAtomCommand(previewEnvironment.browserUseCheck, { reportFailure: false });
@@ -302,8 +302,7 @@ export function BrowserUseSetupDialog({
   const browsers = status.data?.browsers ?? [];
   const browser = browsers.find((candidate) => candidate.id === status.data?.active);
   const name = browser?.name ?? gt`your browser`;
-  const connection = status.data?.connection ?? "idle";
-  const allowed = connection === "connected" || worked;
+  const folder = status.data?.extensionFolder;
   const none = status.isSuccess && browsers.length === 0;
 
   /** Null when a step above already shows what went wrong. */
@@ -312,11 +311,8 @@ export function BrowserUseSetupDialog({
     const cause = squashAtomCommandFailure(result);
     if (!isBrowserUseError(cause)) return gt`Could not reach ${{ machine: environment.label }}.`;
     switch (cause.reason) {
-      case "waitingForAllow":
-        return gt`Click Allow in ${{ browser: name }}, then check again.`;
-      case "declined":
       case "notRunning":
-      case "debuggingOff":
+      case "noExtension":
       case "noBrowser":
         return null;
       default:
@@ -324,12 +320,14 @@ export function BrowserUseSetupDialog({
     }
   };
 
-  const turnOn = async () => {
+  const openPage = async () => {
     if (!browser) return;
     setError(null);
-    const result = await openDebugging({ environmentId, input: { browser: browser.id } });
+    const result = await openExtensions({ environmentId, input: { browser: browser.id } });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      setError(gt`Could not open it. Copy the link and open it in ${{ browser: name }}.`);
+      setError(
+        gt`Could not open it. Open ${{ url: browser.extensionsUrl }} in ${{ browser: name }}.`,
+      );
     }
   };
 
@@ -412,27 +410,31 @@ export function BrowserUseSetupDialog({
                 doneLabel={gt({ context: "browser state" })`Open`}
               />
               <SetupStep
-                title={gt`Turn on remote debugging`}
+                title={gt`Install the T3 Code extension`}
                 detail={
-                  browser && !browser.debugging ? (
+                  browser && !browser.extension && folder ? (
                     <T>
-                      Open{" "}
+                      In{" "}
                       <Var>
-                        <code>{browser.debuggingUrl}</code>
+                        <code>{browser.extensionsUrl}</code>
                       </Var>
-                      , then turn on Allow remote debugging.
+                      , turn on Developer mode, click Load unpacked and choose{" "}
+                      <Var>
+                        <code className="break-all">{folder}</code>
+                      </Var>
+                      .
                     </T>
                   ) : null
                 }
-                done={browser?.debugging === true}
-                doneLabel={gt({ context: "remote debugging state" })`On`}
+                done={browser?.extension === true}
+                doneLabel={gt({ context: "extension state" })`Installed`}
               >
                 <Button
                   size="xs"
                   variant="outline"
-                  aria-label={gt`Copy link`}
-                  disabled={!browser}
-                  onClick={() => browser && copyToClipboard(browser.debuggingUrl, undefined)}
+                  aria-label={gt`Copy folder path`}
+                  disabled={!folder}
+                  onClick={() => folder && copyToClipboard(folder, undefined)}
                 >
                   {isCopied ? <T context="clipboard state">Copied</T> : <T context="verb">Copy</T>}
                 </Button>
@@ -440,23 +442,11 @@ export function BrowserUseSetupDialog({
                   size="xs"
                   variant="outline"
                   disabled={!browser?.running}
-                  onClick={() => void turnOn()}
+                  onClick={() => void openPage()}
                 >
-                  <T context="verb, opens a settings page">Turn on</T>
+                  <T context="verb, opens a settings page">Open</T>
                 </Button>
               </SetupStep>
-              <SetupStep
-                title={gt`Click Allow when ${{ browser: name }} asks`}
-                detail={
-                  connection === "waiting"
-                    ? gt`${{ browser: name }} is asking now.`
-                    : connection === "declined"
-                      ? gt`It was cancelled. Check again and click Allow.`
-                      : null
-                }
-                done={allowed}
-                doneLabel={gt({ context: "permission status" })`Allowed`}
-              />
               <SetupStep
                 title={gt`Check it works`}
                 detail={gt`Opens a tab in the background, reads it and closes it.`}
@@ -466,7 +456,7 @@ export function BrowserUseSetupDialog({
                 <Button
                   size="xs"
                   variant="outline"
-                  disabled={checking || browser?.debugging !== true}
+                  disabled={checking || browser?.extension !== true}
                   onClick={() => void check()}
                 >
                   <T context="verb, runs a test">Check</T>

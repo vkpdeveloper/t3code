@@ -45,7 +45,7 @@ function useQuery<A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>> | null) {
 export function BrowserUseSetupSection(props: {
   readonly environmentId: EnvironmentId;
   readonly machine: string;
-  /** Null picks the first browser with remote debugging on. */
+  /** Null picks the first browser with the extension connected. */
   readonly saved: BrowserUseBrowserId | null;
   readonly disabled: boolean;
   readonly managed: string | undefined;
@@ -62,20 +62,22 @@ export function BrowserUseSetupSection(props: {
   const browsers = status.data?.browsers ?? [];
   const browser = browsers.find((candidate) => candidate.id === status.data?.active);
   const name = browser?.name ?? m(msg("your browser"));
-  const connection = status.data?.connection ?? "idle";
+  const folder = status.data?.extensionFolder;
   const none = status.data !== null && browsers.length === 0;
 
-  const turnOn = async () => {
+  const openPage = async () => {
     if (!browser) return;
     setError(null);
     const result = await runAtomCommand(
       appAtomRegistry,
-      previewEnvironment.browserUseOpenDebugging,
+      previewEnvironment.browserUseOpenExtensions,
       { environmentId: props.environmentId, input: { browser: browser.id } },
       { reportFailure: false },
     );
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      setError(m(msg`Could not open it. Copy the link and open it in ${{ browser: name }}.`));
+      setError(
+        m(msg`Could not open it. Open ${{ url: browser.extensionsUrl }} in ${{ browser: name }}.`),
+      );
     }
   };
 
@@ -95,9 +97,7 @@ export function BrowserUseSetupSection(props: {
     const cause = squashAtomCommandFailure(result);
     if (!isBrowserUseError(cause)) {
       setError(m(msg`Could not reach ${{ machine: props.machine }}.`));
-    } else if (cause.reason === "waitingForAllow") {
-      setError(m(msg`Click Allow in ${{ browser: name }}, then check again.`));
-    } else if (!["declined", "notRunning", "debuggingOff", "noBrowser"].includes(cause.reason)) {
+    } else if (!["notRunning", "noExtension", "noBrowser"].includes(cause.reason)) {
       setError(cause.detail);
     }
   };
@@ -108,7 +108,9 @@ export function BrowserUseSetupSection(props: {
       )
     : (error ??
       status.error ??
-      m(msg`Turn on opens the page in ${{ browser: name }} on ${{ machine: props.machine }}.`));
+      m(
+        msg`Open shows the extensions page in ${{ browser: name }} on ${{ machine: props.machine }}.`,
+      ));
   const footer =
     props.managed === undefined ? note : m(msg`${{ subtitle: note }} ${{ reason: props.managed }}`);
   const step = (done: boolean, doneLabel: string) => (done ? { detail: doneLabel } : {});
@@ -120,46 +122,34 @@ export function BrowserUseSetupSection(props: {
         {...step(browser?.running === true, m(msg({ context: "browser state" })`Open`))}
       />
       <GroupedRow
-        title={m(msg("Turn on remote debugging"))}
-        {...(browser && !browser.debugging
+        title={m(msg("Install the T3 Code extension"))}
+        {...(browser && !browser.extension && folder
           ? {
               subtitle: m(
-                msg`Open ${{ url: browser.debuggingUrl }}, then turn on Allow remote debugging.`,
+                msg`In ${{ url: browser.extensionsUrl }}, turn on Developer mode, click Load unpacked and choose ${{ folder }}.`,
               ),
             }
           : {})}
-        {...step(browser?.debugging === true, m(msg({ context: "remote debugging state" })`On`))}
+        {...step(browser?.extension === true, m(msg({ context: "extension state" })`Installed`))}
         accessory={
-          browser?.debugging === true ? undefined : (
+          browser?.extension === true ? undefined : (
             <View layout={{ flexDirection: "row", gap: 8 }}>
               <Button
                 label={m(msg({ context: "verb" })`Copy`)}
                 tone="secondary"
                 compact
-                disabled={!browser}
-                onPress={() => browser && copyText(browser.debuggingUrl)}
+                disabled={!folder}
+                onPress={() => folder && copyText(folder)}
               />
               <Button
-                label={m(msg({ context: "verb, opens a settings page" })`Turn on`)}
+                label={m(msg({ context: "verb, opens a settings page" })`Open`)}
                 compact
                 disabled={!browser?.running}
-                onPress={() => void turnOn()}
+                onPress={() => void openPage()}
               />
             </View>
           )
         }
-      />
-      <GroupedRow
-        title={m(msg`Click Allow when ${{ browser: name }} asks`)}
-        {...(connection === "waiting"
-          ? { subtitle: m(msg`${{ browser: name }} is asking now.`) }
-          : connection === "declined"
-            ? { subtitle: m(msg("It was cancelled. Check again and click Allow.")) }
-            : {})}
-        {...step(
-          connection === "connected" || worked,
-          m(msg({ context: "permission status" })`Allowed`),
-        )}
       />
       <GroupedRow
         title={m(msg("Check it works"))}
@@ -170,7 +160,7 @@ export function BrowserUseSetupSection(props: {
             <Button
               label={m(msg({ context: "verb, runs a test" })`Check`)}
               compact
-              disabled={checking || browser?.debugging !== true}
+              disabled={checking || browser?.extension !== true}
               onPress={() => void check()}
             />
           )

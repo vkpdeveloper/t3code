@@ -262,7 +262,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.previewList]: AuthOrchestrationReadScope,
   [WS_METHODS.previewClearProfile]: AuthPreviewOperateScope,
   [WS_METHODS.browserUseStatus]: AuthPreviewOperateScope,
-  [WS_METHODS.browserUseOpenDebugging]: AuthSettingsWriteScope,
+  [WS_METHODS.browserUseOpenExtensions]: AuthSettingsWriteScope,
   [WS_METHODS.browserUseCheck]: AuthPreviewOperateScope,
   [WS_METHODS.computerUseStatus]: AuthPreviewOperateScope,
   [WS_METHODS.computerUseInstall]: AuthEnvironmentMaintainScope,

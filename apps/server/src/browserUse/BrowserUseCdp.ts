@@ -1,6 +1,5 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Owns a CDP socket and Playwright objects outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Owns Playwright objects outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeHttp from "node:http";
 import * as NodeModule from "node:module";
 import type {
   Browser,
@@ -10,29 +9,15 @@ import type {
   Page,
 } from "playwright-core";
 
-import { TAB_GROUP_EXTENSION_ICON } from "./tabGroupExtensionIcon.ts";
+import type { ExtensionLink } from "./extension.ts";
+
+/** What the transport uses of the extension's link. */
+export type ExtensionCalls = Pick<ExtensionLink, "info" | "closed" | "call" | "subscribe">;
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
 const loadPlaywright = () =>
   requirePlaywright("playwright-core") as typeof import("playwright-core");
-
-/**
- * Whether a browser answers on `port`. In the approval mode the `chrome://inspect` toggle starts,
- * `/json/version` is a 404; with `--remote-debugging-port` it is the version. Either is Chrome.
- */
-export const probeDebugging = (port: number, timeoutMs = 1_500) =>
-  new Promise<boolean>((resolve) => {
-    const request = NodeHttp.get(
-      { host: "127.0.0.1", port, path: "/json/version", timeout: timeoutMs },
-      (response) => {
-        response.resume();
-        resolve(response.statusCode === 404 || response.statusCode === 200);
-      },
-    );
-    request.on("timeout", () => request.destroy());
-    request.on("error", () => resolve(false));
-  });
 
 /** Starts `file` on its own, as a click in the user's desktop would; resolves once it started. */
 export const launchDetached = (file: string, args: ReadonlyArray<string>) =>
@@ -55,64 +40,44 @@ export const processAlive = (pid: number) => {
   }
 };
 
-export interface CdpSocket {
-  send(text: string): void;
-  close(): void;
-  onmessage: ((text: string) => void) | undefined;
-  onclose: (() => void) | undefined;
+/** `chrome.debugger.getTargets()`: every tab, iframe and worker in the browser. */
+interface DebuggerTarget {
+  readonly id: string;
+  readonly tabId?: number;
+  readonly type: string;
+  readonly url: string;
+  readonly title: string;
 }
 
-/**
- * Opens the browser's CDP socket. In approval mode the browser holds the upgrade until the user
- * answers its "Allow remote debugging?" dialog, and refuses it with a 403 on Cancel.
- */
-export const openCdpSocket = (url: string) => {
-  const webSocket = new WebSocket(url);
-  let opened = false;
-  const socket: CdpSocket = {
-    send: (text) => webSocket.send(text),
-    close: () => webSocket.close(),
-    onmessage: undefined,
-    onclose: undefined,
-  };
-  const ready = new Promise<CdpSocket>((resolve, reject) => {
-    webSocket.addEventListener("open", () => {
-      opened = true;
-      resolve(socket);
-    });
-    webSocket.addEventListener("error", () => {
-      if (!opened) reject(new Error("The browser refused the connection."));
-    });
-    webSocket.addEventListener("close", () => {
-      if (!opened) reject(new Error("The browser closed the connection."));
-      else socket.onclose?.();
-    });
-  });
-  webSocket.addEventListener("message", (event) => socket.onmessage?.(String(event.data)));
-  return { ready, cancel: () => webSocket.close() };
-};
+interface Debuggee {
+  readonly tabId: number;
+  readonly sessionId?: string;
+}
 
 interface TargetInfo {
   readonly targetId: string;
   readonly type: string;
   readonly url: string;
   readonly title: string;
-  readonly openerId?: string;
-  /** For an iframe or worker, the target it runs in. */
-  readonly parentId?: string;
 }
 
-interface CdpMessage {
-  readonly id?: number;
-  readonly method?: string;
+interface Request {
+  readonly id: number;
+  readonly method: string;
   readonly sessionId?: string;
   readonly params?: {
     readonly targetId?: string;
-    readonly targetInfo?: TargetInfo;
-    readonly url?: string;
+    readonly sessionId?: string;
   };
-  readonly result?: { readonly sessionId?: string };
-  readonly error?: { readonly message: string };
+}
+
+/** A session Playwright knows, on a tab Browser Use attached to. */
+interface Session {
+  readonly tabId: number;
+  /** Chrome's session for an iframe or worker in the tab; unset for the tab itself. */
+  readonly child?: string;
+  /** The browser session that opened this extra session on a tab or iframe. */
+  readonly openedBy?: string;
 }
 
 // Answered here and never sent: each would change the user's browser beyond Browser Use's tabs.
@@ -127,235 +92,32 @@ const ANSWERED_HERE = new Set([
   "Browser.setPermission",
 ]);
 
-// Answered here only for the browser, where they would reach every tab the user has. A tab's
-// own auto-attach must reach Chrome: it attaches the tab's cross-origin iframes, which Playwright
-// otherwise keeps as empty frames that fail every snapshot.
-const ANSWERED_FOR_BROWSER = new Set(["Target.setAutoAttach", "Target.setDiscoverTargets"]);
+// A screencast's frames reach only the session that started it, as they would with a session
+// of its own. Playwright's page session would otherwise take them as its own video's frames.
+const SCREENCAST_EVENTS = new Set(["Page.screencastFrame", "Page.screencastVisibilityChanged"]);
 
-/**
- * Playwright's view of the user's browser: only the tabs Browser Use opened. Its usual root
- * auto-attach would attach to every tab the user has and pause each new one, so it never reaches
- * the browser, and Playwright may attach to or close only Browser Use's own targets.
- */
-export class OwnTargetsTransport implements ConnectOverCDPTransport {
-  onmessage?: (message: object) => void;
-  onclose?: (reason?: string) => void;
-  /** A tab Browser Use opened opened another; it is Browser Use's too. */
-  onOpened: ((targetId: string, openerId: string) => void) | undefined;
-  onDestroyed: ((targetId: string) => void) | undefined;
-  readonly own = new Set<string>();
-  /** Cross-origin iframes and workers inside `own` tabs, which Playwright may attach to. */
-  private readonly frames = new Set<string>();
-  /** Attached on this connection; Playwright fails on a second attach to one target. */
-  readonly attached = new Set<string>();
-  private readonly socket: CdpSocket;
-  private readonly newTarget: (url: string) => object;
-  private readonly calls = new Map<
-    number,
-    { readonly resolve: (result: unknown) => void; readonly reject: (error: Error) => void }
-  >();
-  // Above any id Playwright reaches in a session.
-  private nextCallId = 1_000_000_000;
-  private readonly rootRequests = new Map<number, string>();
-  private readonly browserSessions = new Set<string>();
-
-  constructor(socket: CdpSocket, newTarget: (url: string) => object) {
-    this.socket = socket;
-    this.newTarget = newTarget;
-    socket.onmessage = (text) => this.receive(JSON.parse(text) as CdpMessage);
-    socket.onclose = () => {
-      for (const call of this.calls.values()) call.reject(new Error("The browser disconnected."));
-      this.calls.clear();
-      this.onclose?.();
-    };
-  }
-
-  call<A>(method: string, params: object = {}, sessionId?: string): Promise<A> {
-    const id = this.nextCallId++;
-    return new Promise<A>((resolve, reject) => {
-      this.calls.set(id, { resolve: (result) => resolve(result as A), reject });
-      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  }
-
-  /** Opens a tab with `newTarget`'s placement and hands it to Playwright. */
-  async openTarget(url: string) {
-    const { targetId } = await this.call<{ targetId: string }>(
-      "Target.createTarget",
-      this.newTarget(url),
-    );
-    await this.attach(targetId);
-    return targetId;
-  }
-
-  /** Chrome reports the attach before answering it, so Playwright has the page by the reply. */
-  async attach(targetId: string) {
-    this.own.add(targetId);
-    if (this.attached.has(targetId)) return;
-    this.attached.add(targetId);
-    await this.call("Target.attachToTarget", { targetId, flatten: true }).catch(
-      (cause: unknown) => {
-        this.attached.delete(targetId);
-        throw cause;
-      },
-    );
-  }
-
-  async pageTargets() {
-    const { targetInfos } = await this.call<{ targetInfos: ReadonlyArray<TargetInfo> }>(
-      "Target.getTargets",
-    );
-    return targetInfos.filter((target) => target.type === "page");
-  }
-
-  close() {
-    this.socket.close();
-  }
-
-  send(message: object) {
-    const { id, method, params, sessionId } = message as CdpMessage & { readonly id: number };
-    const reply = (body: { readonly result: object } | { readonly error: object }) =>
-      // Playwright's connection does not expect a reply inside its own send.
-      queueMicrotask(() => this.onmessage?.({ id, ...(sessionId ? { sessionId } : {}), ...body }));
-    const browserLevel = sessionId === undefined || this.browserSessions.has(sessionId);
-    if (
-      method !== undefined &&
-      (ANSWERED_HERE.has(method) || (browserLevel && ANSWERED_FOR_BROWSER.has(method)))
-    ) {
-      return reply({ result: {} });
-    }
-    if (browserLevel && method === "Target.createTarget") {
-      this.openTarget(params?.url ?? "about:blank").then(
-        (targetId) => reply({ result: { targetId } }),
-        (cause: unknown) => reply({ error: { code: -32000, message: String(cause) } }),
-      );
-      return;
-    }
-    const targetId = params?.targetId ?? "";
-    const refuse = () =>
-      reply({ error: { code: -32000, message: "Browser Use only uses tabs it opened." } });
-    if (browserLevel && method === "Target.closeTarget" && !this.own.has(targetId)) return refuse();
-    if (
-      browserLevel &&
-      method === "Target.attachToTarget" &&
-      !this.own.has(targetId) &&
-      !this.frames.has(targetId)
-    ) {
-      // Playwright attaches to a cross-origin iframe's own target to read it.
-      this.insideOwnTab(targetId).then((inside) => {
-        if (!inside) return refuse();
-        this.frames.add(targetId);
-        this.forward(message, id, method, sessionId);
-      }, refuse);
-      return;
-    }
-    this.forward(message, id, method, sessionId);
-  }
-
-  private forward(message: object, id: number, method?: string, sessionId?: string) {
-    if (sessionId === undefined && method !== undefined) this.rootRequests.set(id, method);
-    this.socket.send(JSON.stringify(message));
-  }
-
-  /** Whether `targetId` is an iframe or worker running inside one of Browser Use's tabs. */
-  private async insideOwnTab(targetId: string) {
-    let current: string | undefined = targetId;
-    // Each nested cross-origin iframe is a level; real pages stay well under this.
-    for (let depth = 0; current !== undefined && depth < 10; depth += 1) {
-      if (this.own.has(current)) return true;
-      const { targetInfo }: { targetInfo: TargetInfo } = await this.call("Target.getTargetInfo", {
-        targetId: current,
-      });
-      current = targetInfo.parentId;
-    }
-    return false;
-  }
-
-  private receive(message: CdpMessage) {
-    if (message.id !== undefined) {
-      const call = this.calls.get(message.id);
-      if (call) {
-        this.calls.delete(message.id);
-        if (message.error) call.reject(new Error(message.error.message));
-        else call.resolve(message.result);
-        return;
-      }
-      if (message.sessionId === undefined) {
-        const method = this.rootRequests.get(message.id);
-        this.rootRequests.delete(message.id);
-        const browserSession = message.result?.sessionId;
-        if (method === "Target.attachToBrowserTarget" && browserSession) {
-          this.browserSessions.add(browserSession);
-        }
-      }
-      this.onmessage?.(message);
-      return;
-    }
-    if (message.sessionId === undefined) {
-      const target = message.params?.targetInfo;
-      switch (message.method) {
-        case "Target.attachedToTarget":
-          if (
-            target &&
-            !this.own.has(target.targetId) &&
-            !this.frames.has(target.targetId) &&
-            target.type !== "browser"
-          )
-            return;
-          break;
-        case "Target.targetCreated":
-          if (
-            target?.type === "page" &&
-            target.openerId !== undefined &&
-            this.own.has(target.openerId) &&
-            !this.own.has(target.targetId)
-          ) {
-            const openerId = target.openerId;
-            this.attach(target.targetId).then(
-              () => this.onOpened?.(target.targetId, openerId),
-              () => this.own.delete(target.targetId),
-            );
-          }
-          return;
-        case "Target.targetInfoChanged":
-          return;
-        case "Target.targetDestroyed": {
-          const targetId = message.params?.targetId;
-          if (targetId === undefined) return;
-          this.attached.delete(targetId);
-          this.frames.delete(targetId);
-          if (this.own.delete(targetId)) this.onDestroyed?.(targetId);
-          return;
-        }
-      }
-    }
-    this.onmessage?.(message);
-  }
-}
-
-/**
- * The extension Browser Use loads into the user's browser for tab groups, which CDP has no
- * command for. Loaded over CDP, Chrome needs no developer mode for it and drops it on restart.
- * Its worker only has to exist: Browser Use runs the `chrome.tabGroups` calls in it.
- */
-export const TAB_GROUP_EXTENSION: Readonly<Record<string, string | Uint8Array>> = {
-  "manifest.json": JSON.stringify(
-    {
-      manifest_version: 3,
-      name: "T3 Code Browser Use",
-      description: "Keeps each T3 Code thread's tabs in its own tab group.",
-      version: "1.0",
-      icons: { "32": "icon.png" },
-      action: { default_icon: { "32": "icon.png" }, default_title: "T3 Code Browser Use" },
-      permissions: ["tabs", "tabGroups", "debugger"],
-      background: { service_worker: "worker.js" },
-    },
-    null,
-    2,
-  ),
-  "worker.js": "// T3 Code runs chrome.tabGroups calls here over the DevTools protocol.\n",
-  "icon.png": TAB_GROUP_EXTENSION_ICON,
+const BROWSER_TARGET = {
+  targetId: "browser",
+  type: "browser",
+  url: "",
+  title: "",
+  attached: true,
+  canAccessOpener: false,
 };
+
+/** chrome.debugger reports a protocol error as its JSON; Playwright reads the message. */
+const protocolError = (cause: unknown) => {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  try {
+    const parsed = JSON.parse(message) as { readonly code?: number; readonly message?: unknown };
+    if (typeof parsed.message === "string") {
+      return { code: parsed.code ?? -32000, message: parsed.message };
+    }
+  } catch {}
+  return { code: -32000, message };
+};
+
+const debuggeeKey = (debuggee: Debuggee) => `${debuggee.tabId}/${debuggee.sessionId ?? ""}`;
 
 export const TAB_GROUP_COLORS = [
   "blue",
@@ -368,91 +130,377 @@ export const TAB_GROUP_COLORS = [
   "orange",
 ] as const;
 
-// Puts a tab in a group, made in the tab's window when the group is gone, as when the user
-// closed or ungrouped it. `title` renames an existing group.
-const GROUP_TAB = `async ({ targetId, groupId, title, rename, color }) => {
-  const target = (await chrome.debugger.getTargets()).find((each) => each.id === targetId);
-  if (target?.tabId === undefined) throw new Error("The tab is gone.");
-  const existing = groupId === null ? null : await chrome.tabGroups.get(groupId).catch(() => null);
-  if (existing) {
-    await chrome.tabs.group({ groupId: existing.id, tabIds: [target.tabId] });
-    if (rename && existing.title !== title) await chrome.tabGroups.update(existing.id, { title });
-    return existing.id;
+/**
+ * Playwright's view of the user's browser through the T3 Code extension: only Browser Use's tabs.
+ * chrome.debugger has no browser target, so this answers browser-wide commands itself, and Chrome
+ * allows one session per tab, so Playwright's extra sessions on a tab or iframe share it.
+ */
+export class ExtensionTransport implements ConnectOverCDPTransport {
+  onmessage?: (message: object) => void;
+  onclose?: (reason?: string) => void;
+  /** A tab Browser Use opened opened another; it is Browser Use's too. */
+  onOpened: ((targetId: string, openerId: string) => void) | undefined;
+  /** One of Browser Use's tabs closed. */
+  onDestroyed: ((targetId: string) => void) | undefined;
+  /** The user clicked Cancel on the browser's "started debugging" bar. */
+  onCanceled: (() => void) | undefined;
+  readonly own = new Set<string>();
+  /** Attached tabs, with the session Playwright knows each by. */
+  private readonly tabs = new Map<
+    number,
+    { readonly targetId: string; readonly sessionId: string }
+  >();
+  private readonly attaching = new Map<string, Promise<void>>();
+  private readonly sessions = new Map<string, Session>();
+  /** Iframes and workers in attached tabs, by target, with Chrome's session for each. */
+  private readonly children = new Map<string, Debuggee>();
+  private readonly browserSessions = new Set<string>();
+  private readonly screencasts = new Map<string, string>();
+  private readonly link: ExtensionCalls;
+  private readonly unsubscribe: () => void;
+  private nextSession = 1;
+  private closed = false;
+
+  constructor(link: ExtensionCalls) {
+    this.link = link;
+    this.unsubscribe = link.subscribe((event, args) => this.receive(event, args));
+    void link.closed.then(() => this.shutDown());
   }
-  const { windowId } = await chrome.tabs.get(target.tabId);
-  const id = await chrome.tabs.group({ tabIds: [target.tabId], createProperties: { windowId } });
-  await chrome.tabGroups.update(id, { title, color });
-  return id;
-}`;
 
-/** Runs `chrome.tabGroups` in the tab group extension's worker. */
-export class TabGroups {
-  private worker: Promise<string> | undefined;
-  private readonly transport: OwnTargetsTransport;
-  private readonly extensionPath: string;
-
-  constructor(transport: OwnTargetsTransport, extensionPath: string) {
-    this.transport = transport;
-    this.extensionPath = extensionPath;
+  send(message: object) {
+    const request = message as Request;
+    const { id, method, sessionId } = request;
+    const answer = (result: Promise<unknown>) =>
+      result.then(
+        (value) => this.emit({ id, ...(sessionId ? { sessionId } : {}), result: value ?? {} }),
+        (cause: unknown) =>
+          this.emit({ id, ...(sessionId ? { sessionId } : {}), error: protocolError(cause) }),
+      );
+    // Playwright's connection does not expect a reply inside its own send.
+    if (ANSWERED_HERE.has(method)) return void answer(Promise.resolve({}));
+    if (sessionId === undefined || this.browserSessions.has(sessionId)) {
+      return void answer(this.browserCommand(request));
+    }
+    const session = this.sessions.get(sessionId);
+    if (session === undefined) {
+      return void answer(Promise.reject(new Error(`Session ${sessionId} is closed.`)));
+    }
+    const debuggee: Debuggee = session.child
+      ? { tabId: session.tabId, sessionId: session.child }
+      : { tabId: session.tabId };
+    if (method === "Page.startScreencast") this.screencasts.set(debuggeeKey(debuggee), sessionId);
+    void answer(this.link.call("debugger.sendCommand", debuggee, method, request.params ?? {}));
   }
 
-  /** Puts the tab in group `groupId`, or a new one, and returns the group's id. */
-  group(input: {
+  close() {
+    if (this.closed) return;
+    // Letting go of the tabs hides the browser's "started debugging" bar.
+    for (const tabId of this.tabs.keys()) {
+      this.link.call("debugger.detach", { tabId }).catch(() => undefined);
+    }
+    this.shutDown();
+  }
+
+  /** Every tab in the browser, the user's included. */
+  async pageTargets() {
+    const targets = await this.targets();
+    return targets
+      .filter((target) => target.type === "page")
+      .map((target) => ({ targetId: target.id, url: target.url, title: target.title }));
+  }
+
+  /**
+   * Opens a background tab and hands it to Playwright. A tab for a group opens in the group's
+   * window: moved there from another window, it would stop painting.
+   */
+  async openTarget(groupId: number | null = null) {
+    const tab = await this.createTab(groupId);
+    const targetId = await this.targetIdOf(tab.id);
+    await this.attach(targetId);
+    return targetId;
+  }
+
+  /** Attaches to one of Browser Use's tabs; Playwright has its page once this resolves. */
+  attach(targetId: string, openerId?: string) {
+    this.own.add(targetId);
+    if ([...this.tabs.values()].some((tab) => tab.targetId === targetId)) return Promise.resolve();
+    const pending = this.attaching.get(targetId) ?? this.attachTab(targetId, openerId);
+    this.attaching.set(targetId, pending);
+    return pending.finally(() => this.attaching.delete(targetId));
+  }
+
+  /**
+   * Puts the tab in group `groupId`, or a new one made in the tab's window when the group is
+   * gone, as when the user closed or ungrouped it. `title` renames an existing group. A tab in a
+   * popup window stays there, ungrouped: moved, it stops painting.
+   */
+  async group(input: {
     readonly targetId: string;
     readonly groupId: number | null;
     readonly title: string;
     readonly rename: boolean;
     readonly color: (typeof TAB_GROUP_COLORS)[number];
   }) {
-    return this.run<number>(`(${GROUP_TAB})(${JSON.stringify(input)})`);
-  }
-
-  private async run<A>(expression: string): Promise<A> {
-    // An idle extension worker stops; loading the extension again starts it.
-    for (let attempt = 0; ; attempt += 1) {
-      this.worker ??= this.startWorker();
-      try {
-        const reply = await this.transport.call<{
-          readonly result: { readonly value: A };
-          readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
-        }>(
-          "Runtime.evaluate",
-          { expression, awaitPromise: true, returnByValue: true },
-          await this.worker,
-        );
-        if (reply.exceptionDetails) {
-          throw new Error(reply.exceptionDetails.exception?.description ?? "Tab grouping failed.");
-        }
-        return reply.result.value;
-      } catch (cause) {
-        this.worker = undefined;
-        if (attempt > 0) throw cause;
+    const tabId = await this.tabIdOf(input.targetId);
+    const { windowId } = await this.link.call<{ readonly windowId: number }>("tabs.get", tabId);
+    const window = await this.link.call<{ readonly type: string }>("windows.get", windowId);
+    if (window.type !== "normal") return null;
+    const existing =
+      input.groupId === null
+        ? null
+        : await this.link
+            .call<{ readonly id: number; readonly title?: string }>("tabGroups.get", input.groupId)
+            .catch(() => null);
+    if (existing) {
+      await this.link.call("tabs.group", { groupId: existing.id, tabIds: [tabId] });
+      if (input.rename && existing.title !== input.title) {
+        await this.link.call("tabGroups.update", existing.id, { title: input.title });
       }
+      return existing.id;
     }
-  }
-
-  private async startWorker() {
-    const { id } = await this.transport.call<{ readonly id: string }>("Extensions.loadUnpacked", {
-      path: this.extensionPath,
+    const id = await this.link.call<number>("tabs.group", {
+      tabIds: [tabId],
+      createProperties: { windowId },
     });
-    const url = `chrome-extension://${id}/`;
-    for (let wait = 0; wait < 20; wait += 1) {
-      const { targetInfos } = await this.transport.call<{
-        readonly targetInfos: ReadonlyArray<TargetInfo>;
-      }>("Target.getTargets");
-      const worker = targetInfos.find(
-        (target) => target.type === "service_worker" && target.url.startsWith(url),
-      );
-      if (worker !== undefined) {
-        const { sessionId } = await this.transport.call<{ readonly sessionId: string }>(
-          "Target.attachToTarget",
-          { targetId: worker.targetId, flatten: true },
-        );
-        return sessionId;
+    await this.link.call("tabGroups.update", id, { title: input.title, color: input.color });
+    return id;
+  }
+
+  private async browserCommand(request: Request): Promise<unknown> {
+    const targetId = request.params?.targetId;
+    switch (request.method) {
+      case "Browser.getVersion": {
+        const userAgent = this.link.info?.userAgent ?? "";
+        const version = /Chrome\/(\S+)/.exec(userAgent)?.[1] ?? "0.0.0.0";
+        return { protocolVersion: "1.3", product: `Chrome/${version}`, revision: "", userAgent };
       }
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Browser-wide, they would reach every tab the user has.
+      case "Target.setAutoAttach":
+      case "Target.setDiscoverTargets":
+        return {};
+      case "Target.getTargetInfo": {
+        if (targetId === undefined) return { targetInfo: BROWSER_TARGET };
+        const target = (await this.targets()).find((each) => each.id === targetId);
+        if (target === undefined) throw new Error(`No target ${targetId}.`);
+        return { targetInfo: { ...target, targetId: target.id } };
+      }
+      case "Target.getTargets":
+        return {
+          targetInfos: (await this.targets()).map((target) => ({ ...target, targetId: target.id })),
+        };
+      case "Target.attachToBrowserTarget": {
+        const sessionId = `browser-${this.nextSession++}`;
+        this.browserSessions.add(sessionId);
+        return { sessionId };
+      }
+      case "Target.createTarget":
+        return { targetId: await this.openTarget() };
+      case "Target.attachToTarget":
+        return { sessionId: await this.openSession(targetId ?? "", request.sessionId) };
+      case "Target.detachFromTarget": {
+        const sessionId = request.params?.sessionId;
+        if (sessionId !== undefined && this.sessions.get(sessionId)?.openedBy !== undefined) {
+          this.sessions.delete(sessionId);
+        }
+        return {};
+      }
+      case "Target.closeTarget": {
+        if (targetId === undefined || !this.own.has(targetId)) throw this.refusal();
+        await this.link.call("tabs.remove", await this.tabIdOf(targetId));
+        return { success: true };
+      }
+      default:
+        throw new Error(`Browser Use does not support ${request.method}.`);
     }
-    throw new Error("The tab group extension did not start.");
+  }
+
+  /** Playwright's `newCDPSession`, for one of Browser Use's tabs or an iframe in one. */
+  private async openSession(targetId: string, openedBy: string | undefined) {
+    if (this.own.has(targetId)) await this.attach(targetId);
+    const tab = [...this.tabs].find(([, each]) => each.targetId === targetId);
+    if (openedBy === undefined) {
+      if (tab === undefined) throw this.refusal();
+      return tab[1].sessionId;
+    }
+    const child = this.children.get(targetId);
+    const shared: Session | undefined =
+      tab !== undefined
+        ? { tabId: tab[0], openedBy }
+        : child?.sessionId !== undefined
+          ? { tabId: child.tabId, child: child.sessionId, openedBy }
+          : undefined;
+    if (shared === undefined) throw this.refusal();
+    const sessionId = `shared-${this.nextSession++}`;
+    this.sessions.set(sessionId, shared);
+    return sessionId;
+  }
+
+  private refusal() {
+    return new Error("Browser Use only uses tabs it opened.");
+  }
+
+  private async attachTab(targetId: string, openerId: string | undefined) {
+    const tabId = await this.tabIdOf(targetId);
+    await this.link.call("debugger.attach", { tabId }, "1.3");
+    const { targetInfo } = await this.link.call<{ readonly targetInfo: TargetInfo }>(
+      "debugger.sendCommand",
+      { tabId },
+      "Target.getTargetInfo",
+      {},
+    );
+    const sessionId = `tab-${this.nextSession++}`;
+    this.tabs.set(tabId, { targetId, sessionId });
+    this.sessions.set(sessionId, { tabId });
+    this.emit({
+      method: "Target.attachedToTarget",
+      params: {
+        sessionId,
+        targetInfo: { ...targetInfo, attached: true, ...(openerId ? { openerId } : {}) },
+        waitingForDebugger: false,
+      },
+    });
+  }
+
+  private async createTab(groupId: number | null) {
+    const group =
+      groupId === null
+        ? null
+        : await this.link
+            .call<{ readonly windowId: number }>("tabGroups.get", groupId)
+            .catch(() => null);
+    try {
+      return await this.link.call<{ readonly id: number }>("tabs.create", {
+        url: "about:blank",
+        active: false,
+        ...(group ? { windowId: group.windowId } : {}),
+      });
+    } catch {
+      // With no window open, as macOS allows, the tab needs a window of its own.
+      const window = await this.link.call<{ readonly tabs?: ReadonlyArray<{ id: number }> }>(
+        "windows.create",
+        { url: "about:blank", focused: false },
+      );
+      const tab = window.tabs?.[0];
+      if (tab === undefined) throw new Error("The browser did not open a window.");
+      return tab;
+    }
+  }
+
+  private targets() {
+    return this.link.call<ReadonlyArray<DebuggerTarget>>("debugger.getTargets");
+  }
+
+  private async tabIdOf(targetId: string) {
+    const attached = [...this.tabs].find(([, tab]) => tab.targetId === targetId)?.[0];
+    if (attached !== undefined) return attached;
+    const tabId = (await this.targets()).find((target) => target.id === targetId)?.tabId;
+    if (tabId === undefined) throw new Error("The tab is gone.");
+    return tabId;
+  }
+
+  private async targetIdOf(tabId: number) {
+    // Chrome lists a new tab's target a moment after it makes the tab.
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const target = (await this.targets()).find((each) => each.tabId === tabId);
+      if (target !== undefined) return target.id;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("The new tab did not answer.");
+  }
+
+  private receive(event: string, args: ReadonlyArray<unknown>) {
+    switch (event) {
+      case "debugger.onEvent": {
+        const [source, method, params] = args as [Debuggee, string, Record<string, unknown>];
+        return this.debuggerEvent(source, method, params);
+      }
+      case "debugger.onDetach": {
+        const [source, reason] = args as [Debuggee, string];
+        return this.detached(source.tabId, reason);
+      }
+      case "webNavigation.onCreatedNavigationTarget": {
+        const [tab] = args as [{ readonly tabId: number; readonly sourceTabId: number }];
+        const opener = this.tabs.get(tab.sourceTabId);
+        if (opener === undefined || !this.own.has(opener.targetId)) return;
+        void this.targetIdOf(tab.tabId)
+          .then(async (targetId) => {
+            if (this.own.has(targetId)) return;
+            await this.attach(targetId, opener.targetId);
+            this.onOpened?.(targetId, opener.targetId);
+          })
+          .catch(() => undefined);
+      }
+    }
+  }
+
+  private debuggerEvent(source: Debuggee, method: string, params: Record<string, unknown>) {
+    const tab = this.tabs.get(source.tabId);
+    if (tab === undefined) return;
+    if (method === "Target.attachedToTarget") {
+      const child = params as { sessionId: string; targetInfo: TargetInfo };
+      this.sessions.set(child.sessionId, { tabId: source.tabId, child: child.sessionId });
+      this.children.set(child.targetInfo.targetId, {
+        tabId: source.tabId,
+        sessionId: child.sessionId,
+      });
+    } else if (method === "Target.detachedFromTarget") {
+      const child = params as { sessionId: string; targetId?: string };
+      this.closeSessions((session) => session.child === child.sessionId);
+      if (child.targetId !== undefined) this.children.delete(child.targetId);
+    }
+    const sessionId = SCREENCAST_EVENTS.has(method)
+      ? (this.screencasts.get(debuggeeKey(source)) ?? source.sessionId ?? tab.sessionId)
+      : (source.sessionId ?? tab.sessionId);
+    this.emit({ method, params, sessionId });
+  }
+
+  private detached(tabId: number, reason: string) {
+    const tab = this.tabs.get(tabId);
+    if (tab === undefined) return;
+    this.tabs.delete(tabId);
+    this.closeSessions((session) => session.tabId === tabId);
+    for (const [targetId, child] of this.children) {
+      if (child.tabId === tabId) this.children.delete(targetId);
+    }
+    for (const key of this.screencasts.keys()) {
+      if (key.startsWith(`${tabId}/`)) this.screencasts.delete(key);
+    }
+    this.emit({
+      method: "Target.detachedFromTarget",
+      params: { sessionId: tab.sessionId, targetId: tab.targetId },
+    });
+    if (reason === "target_closed" && this.own.delete(tab.targetId)) {
+      this.onDestroyed?.(tab.targetId);
+    }
+    if (reason === "canceled_by_user") this.onCanceled?.();
+  }
+
+  /** Drops sessions; Playwright closes each extra one when its browser session reports it. */
+  private closeSessions(matches: (session: Session) => boolean) {
+    for (const [sessionId, session] of this.sessions) {
+      if (!matches(session)) continue;
+      this.sessions.delete(sessionId);
+      if (session.openedBy !== undefined) {
+        this.emit({
+          method: "Target.detachedFromTarget",
+          sessionId: session.openedBy,
+          params: { sessionId },
+        });
+      }
+    }
+  }
+
+  private emit(message: object) {
+    if (!this.closed) this.onmessage?.(message);
+  }
+
+  private shutDown() {
+    if (this.closed) return;
+    this.closed = true;
+    this.unsubscribe();
+    this.tabs.clear();
+    this.sessions.clear();
+    this.onclose?.();
   }
 }
 
@@ -463,6 +511,8 @@ const SAME_TAB_LINKS = `document.addEventListener("click", (event) => {
   if (link && link.target !== "_self" && link.target !== "_top") link.target = "_self";
 }, true);`;
 
+const CURRENT_DOCUMENT_MS = 5_000;
+
 export interface OwnPage {
   readonly targetId: string;
   readonly page: Page;
@@ -470,35 +520,22 @@ export interface OwnPage {
   readonly cdp: CDPSession;
 }
 
-/** Playwright attached to the user's browser through `OwnTargetsTransport`. */
+/** Playwright attached to the user's browser through `ExtensionTransport`. */
 export class BrowserUseCdpSession {
   readonly browser: Browser;
   readonly context: BrowserContext;
-  readonly transport: OwnTargetsTransport;
-  readonly tabGroups: TabGroups;
+  readonly transport: ExtensionTransport;
   private readonly pages = new Map<string, Promise<OwnPage>>();
   private readonly targetIds = new WeakMap<Page, string>();
 
-  private constructor(
-    browser: Browser,
-    context: BrowserContext,
-    transport: OwnTargetsTransport,
-    tabGroups: TabGroups,
-  ) {
+  private constructor(browser: Browser, context: BrowserContext, transport: ExtensionTransport) {
     this.browser = browser;
     this.context = context;
     this.transport = transport;
-    this.tabGroups = tabGroups;
   }
 
-  static async connect(
-    socket: CdpSocket,
-    newTarget: (url: string) => object,
-    tabGroupExtension: string,
-  ) {
-    const transport = new OwnTargetsTransport(socket, newTarget);
-    // Lets the transport see tabs that Browser Use's tabs open; Playwright never sees the rest.
-    await transport.call("Target.setDiscoverTargets", { discover: true });
+  static async connect(link: ExtensionLink) {
+    const transport = new ExtensionTransport(link);
     const { chromium } = loadPlaywright();
     // noDefaults leaves the user's downloads, focus and media settings as they are.
     const browser = await chromium.connectOverCDP(transport, { noDefaults: true, isLocal: true });
@@ -507,24 +544,12 @@ export class BrowserUseCdpSession {
       transport.close();
       throw new Error("The browser has no default profile to open tabs in.");
     }
-    return new BrowserUseCdpSession(
-      browser,
-      context,
-      transport,
-      new TabGroups(transport, tabGroupExtension),
-    );
+    return new BrowserUseCdpSession(browser, context, transport);
   }
 
-  get product() {
-    return this.browser.version();
-  }
-
-  async open(url: string): Promise<OwnPage> {
-    const page = await this.context.newPage();
-    const own = await this.describe(page);
-    this.pages.set(own.targetId, Promise.resolve(own));
-    if (url !== "about:blank") await page.goto(url, { waitUntil: "domcontentloaded" });
-    return own;
+  /** A new background tab, in tab group `groupId`'s window when it has one. */
+  async open(groupId: number | null): Promise<OwnPage> {
+    return this.page(await this.transport.openTarget(groupId));
   }
 
   /** The page of a tab Browser Use opened, attaching again after a reconnect. */
@@ -598,7 +623,11 @@ export class BrowserUseCdpSession {
     // runs animation frames, which Playwright's actionability checks wait on.
     await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await page.addInitScript(SAME_TAB_LINKS);
-    await page.evaluate(SAME_TAB_LINKS).catch(() => undefined);
+    // The init script covers the next document; a page stuck loading must not hold the call.
+    await Promise.race([
+      page.evaluate(SAME_TAB_LINKS).catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, CURRENT_DOCUMENT_MS)),
+    ]);
     page.once("close", () => this.pages.delete(targetInfo.targetId));
     return { targetId: targetInfo.targetId, page, cdp };
   }

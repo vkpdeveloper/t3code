@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/node-builtin-import -- a raw server answers the browser socket upgrade with the 403 Chrome sends on Cancel.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { ThreadId } from "@t3tools/contracts";
@@ -7,37 +6,18 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as NodeHttp from "node:http";
+import * as NodeNet from "node:net";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as BrowserUse from "./BrowserUse.ts";
+import { EXTENSION_ID, EXTENSION_VERSION, extensionSocketPath, NATIVE_HOST } from "./extension.ts";
+import { decodeFrame, encodeFrame, FrameReader } from "./nativeHost.ts";
 
 const thread = ThreadId.make("thread-browser-use");
 
-/**
- * A browser endpoint in the approval mode `chrome://inspect` starts: `/json` is a 404 and the
- * socket upgrade is refused with a 403, as when the user clicks Cancel.
- */
-const declinedEndpoint = Effect.acquireRelease(
-  Effect.callback<NodeHttp.Server>((resume) => {
-    const server = NodeHttp.createServer((_request, response) => {
-      response.statusCode = 404;
-      response.end();
-    });
-    server.on("upgrade", (_request, socket) => {
-      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
-    });
-    server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
-  }),
-  (server) => Effect.callback<void>((resume) => void server.close(() => resume(Effect.void))),
-).pipe(Effect.map((server) => (server.address() as { readonly port: number }).port));
-
 /** Chromium's user data folder under a fake XDG config home, running as this process. */
-const installChromium = Effect.fn(function* (options: {
-  readonly running: boolean;
-  readonly port?: number;
-}) {
+const installChromium = Effect.fn(function* (options: { readonly running: boolean }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-browser-use-" });
@@ -46,27 +26,25 @@ const installChromium = Effect.fn(function* (options: {
   if (options.running) {
     yield* fileSystem.symlink(`host-${process.pid}`, path.join(data, "SingletonLock"));
   }
-  if (options.port !== undefined) {
-    yield* fileSystem.writeFileString(
-      path.join(data, "DevToolsActivePort"),
-      `${options.port}\n/devtools/browser/0b2c1e1f-5a4e-4b8f-9d0a-7c3a1b2c3d4e`,
-    );
-  }
   return config;
 });
 
 const withBrowserUse = <A, E>(
   config: string,
-  use: (browserUse: BrowserUse.BrowserUse["Service"]) => Effect.Effect<A, E>,
+  use: (
+    browserUse: BrowserUse.BrowserUse["Service"],
+    stateDir: string,
+  ) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
 ) =>
   Effect.gen(function* () {
-    return yield* use(yield* BrowserUse.BrowserUse);
+    const { stateDir } = yield* ServerConfig.ServerConfig;
+    return yield* use(yield* BrowserUse.BrowserUse, stateDir);
   }).pipe(
     Effect.provide(
       BrowserUse.layer.pipe(
-        Layer.provide(ServerSettings.layerTest({ enableBrowserUse: true })),
-        Layer.provide(ServerConfig.layerTest(config, { prefix: "t3-browser-use-state-" })),
-        Layer.provide(NodeServices.layer),
+        Layer.provideMerge(ServerSettings.layerTest({ enableBrowserUse: true })),
+        Layer.provideMerge(ServerConfig.layerTest(config, { prefix: "t3-browser-use-state-" })),
+        Layer.provideMerge(NodeServices.layer),
       ),
     ),
     Effect.provideService(HostProcess.Platform, "linux"),
@@ -74,51 +52,110 @@ const withBrowserUse = <A, E>(
     Effect.provideService(HostProcess.Environment, { XDG_CONFIG_HOME: config }),
   );
 
-describe("BrowserUse", () => {
-  it.live("names what the user must do before agents can use their browser", () =>
-    Effect.gen(function* () {
-      const port = yield* declinedEndpoint;
-      const declined = yield* installChromium({ running: true, port });
-      const status = yield* withBrowserUse(declined, (browserUse) => browserUse.status);
-      expect(status).toEqual({
-        browsers: [
-          {
-            id: "chromium",
-            name: "Chromium",
-            running: true,
-            debugging: true,
-            debuggingUrl: "chrome://inspect/#remote-debugging",
-          },
-        ],
-        active: "chromium",
-        connection: "idle",
+/** The host Chrome starts for the extension, with an extension that answers as `version`. */
+const connectHost = (socketPath: string, version: string) =>
+  Effect.acquireRelease(
+    Effect.callback<{
+      readonly socket: NodeNet.Socket;
+      readonly calls: Array<string>;
+      readonly reloaded: Promise<void>;
+    }>((resume) => {
+      const calls: Array<string> = [];
+      const reader = new FrameReader();
+      let reload = () => undefined as void;
+      const reloaded = new Promise<void>((resolve) => {
+        reload = resolve;
       });
-      const [refused, after] = yield* withBrowserUse(declined, (browserUse) =>
-        Effect.all([browserUse.tabs(thread).pipe(Effect.flip), browserUse.status]),
-      );
-      expect(refused.reason).toBe("declined");
-      expect(after.connection).toBe("declined");
+      const socket = NodeNet.connect(socketPath, () => {
+        socket.write(encodeFrame({ browser: "chromium" }));
+        resume(Effect.succeed({ socket, calls, reloaded }));
+      });
+      socket.on("data", (chunk: Buffer) => {
+        for (const frame of reader.push(chunk)) {
+          const { id, api } = decodeFrame(frame) as { readonly id: number; readonly api: string };
+          calls.push(api);
+          const result = api === "info" ? { version, userAgent: "Chrome/156.0.0.0" } : null;
+          socket.write(encodeFrame({ id, result }));
+          if (api === "runtime.reload") reload();
+        }
+      });
+    }),
+    ({ socket }) => Effect.sync(() => socket.destroy()),
+  );
 
-      // A port nothing listens on is left from an earlier session: remote debugging is off.
-      const stale = yield* installChromium({ running: true, port: 9 });
-      const off = yield* withBrowserUse(stale, (browserUse) =>
-        browserUse.tabs(thread).pipe(Effect.flip),
+describe("BrowserUse", () => {
+  it.live("installs the extension and names what the user must do next", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const running = yield* installChromium({ running: true });
+      const [status, manifest, hostManifest, launcher] = yield* withBrowserUse(
+        running,
+        (browserUse) =>
+          Effect.gen(function* () {
+            const status = yield* browserUse.status;
+            const host = yield* fileSystem.readFileString(
+              path.join(running, "chromium", "NativeMessagingHosts", `${NATIVE_HOST}.json`),
+            );
+            return [
+              status,
+              yield* fileSystem.readFileString(path.join(status.extensionFolder, "manifest.json")),
+              host,
+              yield* fileSystem.readFileString(
+                (JSON.parse(host) as { readonly path: string }).path,
+              ),
+            ] as const;
+          }),
       );
-      expect(off.reason).toBe("debuggingOff");
-      expect(off.detail).toContain("chrome://inspect/#remote-debugging");
+      expect(status.browsers).toEqual([
+        {
+          id: "chromium",
+          name: "Chromium",
+          running: true,
+          extension: false,
+          extensionsUrl: "chrome://extensions",
+        },
+      ]);
+      expect(status.active).toBe("chromium");
+      expect(JSON.parse(manifest)).toMatchObject({ version: EXTENSION_VERSION });
+      expect(JSON.parse(hostManifest)).toMatchObject({
+        allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
+      });
+      // The launcher starts this T3 Code as the host, for this server's socket.
+      expect(launcher).toContain("__browser-host");
 
-      const closed = yield* installChromium({ running: false, port });
+      const closed = yield* installChromium({ running: false });
       const notRunning = yield* withBrowserUse(closed, (browserUse) =>
         browserUse.open(thread, { url: "example.com" }).pipe(Effect.flip),
       );
       expect(notRunning.reason).toBe("notRunning");
 
-      const fileSystem = yield* FileSystem.FileSystem;
       const empty = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-browser-use-none-" });
       const none = yield* withBrowserUse(empty, (browserUse) =>
         browserUse.tabs(thread).pipe(Effect.flip),
       );
       expect(none.reason).toBe("noBrowser");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("reloads an extension from an earlier T3 Code and works through a current one", () =>
+    Effect.gen(function* () {
+      const config = yield* installChromium({ running: true });
+      yield* withBrowserUse(config, (browserUse, stateDir) =>
+        Effect.gen(function* () {
+          const socketPath = extensionSocketPath(stateDir, "linux");
+          const older = yield* connectHost(socketPath, "0.1");
+          yield* Effect.promise(() => older.reloaded);
+          expect(older.calls).toEqual(["info", "runtime.reload"]);
+          expect((yield* browserUse.status).browsers[0]?.extension).toBe(false);
+
+          // This extension opens no tabs, so the agent's tab fails after Browser Use asks for it.
+          const current = yield* connectHost(socketPath, EXTENSION_VERSION);
+          yield* browserUse.open(thread, { url: "example.com" }).pipe(Effect.flip);
+          expect(current.calls.slice(0, 2)).toEqual(["info", "tabs.create"]);
+          expect((yield* browserUse.status).browsers[0]?.extension).toBe(true);
+        }).pipe(Effect.scoped),
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

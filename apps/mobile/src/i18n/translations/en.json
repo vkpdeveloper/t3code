@@ -14615,25 +14615,15 @@
   "cbdb3b82b3a894d0": "Allow",
   "fdd85d435b416a2c": "When you ask, agents see and use the apps on your Mac.",
   "1eb63abf9cffe467": "your browser",
-  "b5961186f6cdd9b2": ["Could not open it. Copy the link and open it in ", ["browser"], "."],
   "5753457f6651fdfa": ["Could not reach ", ["machine"], "."],
-  "c0793dcbb3228ef5": ["Click Allow in ", ["browser"], ", then check again."],
   "cf6c88f291c2ce17": [
     "No Chrome, Edge, Brave, Vivaldi or Chromium was found on ",
     ["machine"],
     ". Install one, then check again."
   ],
-  "5cc80b5a58ff6b7a": ["Turn on opens the page in ", ["browser"], " on ", ["machine"], "."],
   "30c906d79805452d": "Browser Use setup",
   "5dd7eaf8607a0a05": ["Open ", ["browser"]],
   "83088443689a76d8": "Open",
-  "a835188b1daf3551": "Turn on remote debugging",
-  "2717f8e8ae8f9be9": ["Open ", ["url"], ", then turn on Allow remote debugging."],
-  "a2f62cffc8c54f40": "On",
-  "7a63f1fcf97315f7": "Turn on",
-  "fd98895d6f62f073": ["Click Allow when ", ["browser"], " asks"],
-  "c780f43acf79a0fb": [["browser"], " is asking now."],
-  "bd84af222b139a2d": "It was cancelled. Check again and click Allow.",
   "49966310269a84bc": "Opens a tab in the background, reads it and closes it.",
   "60ede1a76e565916": "Works",
   "d92dbaee59ac63cb": "Check",
@@ -14657,5 +14647,18 @@
     " through both switches in System Settings."
   ],
   "018728e4b9e48bf3": "Reads the screen and types in a test TextEdit window in the background.",
-  "916402678a8b045a": "Copy install command"
+  "916402678a8b045a": "Copy install command",
+  "ef612994e8c5b4b2": ["Could not open it. Open ", ["url"], " in ", ["browser"], "."],
+  "ffc2855edf4ffa94": ["Open shows the extensions page in ", ["browser"], " on ", ["machine"], "."],
+  "513fa02e680f8931": "Install the T3 Code extension",
+  "19d4b784f7bc1235": [
+    "In ",
+    ["url"],
+    ", turn on Developer mode, click Load unpacked and choose ",
+    ["folder"],
+    "."
+  ],
+  "1074ba9edc5aeb90": "Installed",
+  "0fa42fdc57e663a5": "Open",
+  "bffc0568e5a8a02f": "Copy folder path"
 }

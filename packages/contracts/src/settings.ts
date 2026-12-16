@@ -1510,7 +1510,7 @@ export const ServerSettings = Schema.Struct({
   /** Grants agents the `browser_use_*` tools, which work in the user's own running browser. */
   enableBrowserUse: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**
-   * Null uses the first installed browser with remote debugging on. Replaces `browserUseProfile`,
+   * Null uses the first installed browser with the T3 Code extension connected. Replaces `browserUseProfile`,
    * which named a profile to copy; that key is ignored, since attaching needs no profile.
    */
   browserUseBrowser: Schema.NullOr(BrowserUseBrowserId).pipe(

@@ -4,7 +4,6 @@ import {
   type BrowserUseCheckResult,
   type BrowserUseCloseInput,
   type BrowserUseCloseResult,
-  type BrowserUseConnection,
   BrowserUseError,
   type BrowserUseErrorReason,
   type BrowserUseEvaluateResult,
@@ -15,7 +14,6 @@ import {
   type BrowserUseStatus,
   type BrowserUseTab,
   type BrowserUseTabsResult,
-  isBrowserUseError,
   type PreviewAutomationActInputs,
   type PreviewAutomationEvaluateInput,
   type PreviewAutomationSnapshotMetadata,
@@ -36,24 +34,28 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerBrowserPage from "../preview/ServerBrowserPage.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  BROWSERS,
-  type BrowserDefinition,
-  type HostPaths,
-  parseDevToolsActivePort,
-  singletonLockPid,
-} from "./browsers.ts";
+import { BROWSERS, type BrowserDefinition, type HostPaths, singletonLockPid } from "./browsers.ts";
 import {
   BrowserUseCdpSession,
   launchDetached,
   type OwnPage,
-  openCdpSocket,
-  probeDebugging,
   processAlive,
   TAB_GROUP_COLORS,
-  TAB_GROUP_EXTENSION,
 } from "./BrowserUseCdp.ts";
+import {
+  closeServer,
+  EXTENSION_FILES,
+  EXTENSION_VERSION,
+  type ExtensionInfo,
+  type ExtensionLink,
+  extensionSocketPath,
+  hostLauncher,
+  hostManifest,
+  listenForExtension,
+  NATIVE_HOST,
+} from "./extension.ts";
 
 /** Each action Browser Use runs in a page, with its input as `browser_use_act` decodes it. */
 export type BrowserUseAction = {
@@ -66,10 +68,10 @@ export type BrowserUseAction = {
 export class BrowserUse extends Context.Service<
   BrowserUse,
   {
-    /** What setup shows: each installed browser, whether remote debugging is on, the connection. */
+    /** What setup shows: each installed browser and whether its T3 Code extension is connected. */
     readonly status: Effect.Effect<BrowserUseStatus>;
-    /** Opens the browser's remote debugging page on the machine that runs T3 Code. */
-    readonly openDebugging: (browser: BrowserUseBrowserId) => Effect.Effect<void, BrowserUseError>;
+    /** Opens the browser's extensions page on the machine that runs T3 Code. */
+    readonly openExtensions: (browser: BrowserUseBrowserId) => Effect.Effect<void, BrowserUseError>;
     /** Connects, opens a background tab, reads its title and closes it. */
     readonly check: Effect.Effect<BrowserUseCheckResult, BrowserUseError>;
     readonly tabs: (threadId: ThreadId) => Effect.Effect<BrowserUseTabsResult, BrowserUseError>;
@@ -105,21 +107,18 @@ export class BrowserUse extends Context.Service<
   }
 >()("t3/browserUse/BrowserUse") {}
 
-// Long enough for a slow model's pause between calls, short enough that the browser's
-// "controlled by automated software" banner goes away soon after the agent stops.
+// Long enough for a slow model's pause between calls, short enough that the browser's "started
+// debugging this browser" bar goes away soon after the agent stops. Taking the tabs back is silent.
 const IDLE_DISCONNECT = "2 minutes";
-// Under the 60-second tool timeout some providers apply; the attempt keeps waiting after it.
-const ALLOW_WAIT = "45 seconds";
+// The extension connects a moment after its browser starts.
+const LINK_WAIT_ATTEMPTS = 20;
+const LINK_WAIT = "250 millis";
 const NAVIGATION_TIMEOUT_MS = 30_000;
 const SNAPSHOT_ATTEMPTS = 3;
 const SNAPSHOT_RETRY = "400 millis";
 const EVALUATE_TIMEOUT_MS = 15_000;
-const CHECK_PAGE = "data:text/html,<title>T3 Code</title>";
-
-// A background tab leaves the user's tab active, focused and visible. A new window, even an
-// inactive one, covers theirs, and Chrome ignores a minimized state for it on some systems.
-// Focus emulation (BrowserUseCdp) keeps the background tab rendering.
-const NEW_TAB = (url: string) => ({ url, background: true });
+// Written into a blank tab: Chrome refuses an extension's navigation to a data: URL.
+const CHECK_PAGE = "<title>T3 Code</title>";
 
 const NO_SUBSTITUTE = "Do not use another browser or tool instead.";
 
@@ -146,26 +145,18 @@ const notRunning = (browser: BrowserDefinition) =>
     "notRunning",
     `${browser.name} is not open on the machine that runs T3 Code. Ask the user to open ${browser.name}, then try again. ${NO_SUBSTITUTE}`,
   );
-const debuggingOff = (browser: BrowserDefinition) =>
+const noExtension = (browser: BrowserDefinition) =>
   failure(
-    "debuggingOff",
-    `Remote debugging is off in ${browser.name}. Ask the user to open ${browser.debuggingUrl} in ${browser.name} and turn on "Allow remote debugging for this browser instance", or to finish Browser Use setup in T3 Code's settings. Then try again. ${NO_SUBSTITUTE}`,
+    "noExtension",
+    `The T3 Code extension is not connected in ${browser.name}. Ask the user to finish Browser Use setup in T3 Code's settings, which installs it, then try again. ${NO_SUBSTITUTE}`,
   );
-const waitingForAllow = (browser: BrowserDefinition) =>
+const stopped = (browser: BrowserDefinition | undefined) =>
   failure(
-    "waitingForAllow",
-    `${browser.name} is asking the user to allow remote debugging. Ask them to click Allow in ${browser.name}, then try again. ${NO_SUBSTITUTE}`,
-  );
-const declined = (browser: BrowserDefinition) =>
-  failure(
-    "declined",
-    `The user clicked Cancel when ${browser.name} asked to allow remote debugging. Ask them to try again and click Allow. ${NO_SUBSTITUTE}`,
+    "stopped",
+    `The user clicked Cancel on ${browser?.name ?? "the browser"}'s "T3 Code started debugging this browser" bar, which stops Browser Use. Ask them whether to continue; if they say yes, try again. ${NO_SUBSTITUTE}`,
   );
 const disconnected = (browser: BrowserDefinition | undefined) =>
-  failure(
-    "disconnected",
-    `${browser?.name ?? "The browser"} closed the connection. Try again; it may ask the user to allow it again.`,
-  );
+  failure("disconnected", `${browser?.name ?? "The browser"} closed the connection. Try again.`);
 const tabNotFound = (tabId: string | undefined) =>
   failure(
     "tabNotFound",
@@ -190,8 +181,6 @@ const actionFailure = (cause: unknown) => {
 interface FoundBrowser {
   readonly definition: BrowserDefinition;
   readonly running: boolean;
-  /** Set while the browser listens for remote debugging. */
-  readonly endpoint: { readonly port: number; readonly path: string } | undefined;
 }
 
 interface AgentTab {
@@ -205,26 +194,31 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const settings = yield* ServerSettings.ServerSettingsService;
   const serverConfig = yield* ServerConfig.ServerConfig;
-  const tabGroupExtension = path.join(serverConfig.stateDir, "browser-use-extension");
+  const runner = yield* ProcessRunner.ProcessRunner;
+  const platform = yield* HostProcess.Platform;
   const host: HostPaths = {
-    platform: yield* HostProcess.Platform,
+    platform,
     home: yield* HostProcess.HomeDirectory,
     environment: yield* HostProcess.Environment,
     path,
   };
+  /** T3 Code's own executable starts the host: Node with its entry script, or a single executable. */
+  const hostCommand = [
+    yield* HostProcess.ExecutablePath,
+    ...((yield* HostProcess.IsExecutable) ? [] : [(yield* HostProcess.Arguments)[1] ?? ""]),
+    "__browser-host",
+  ];
+  const extensionFolder = path.join(serverConfig.stateDir, "browser-extension");
+  const hostFolder = path.join(serverConfig.stateDir, "browser-extension-host");
+  const socketPath = extensionSocketPath(serverConfig.stateDir, platform);
   const idleDisconnect = yield* FiberHandle.make();
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
 
   let session: BrowserUseCdpSession | undefined;
   let sessionBrowser: BrowserDefinition | undefined;
-  let attempt:
-    | {
-        readonly key: string;
-        readonly connected: Promise<BrowserUseCdpSession>;
-        readonly cancel: () => void;
-      }
-    | undefined;
-  let connection: BrowserUseConnection = "idle";
+  const connecting = Semaphore.makeUnsafe(1);
+  /** Cancel on the browser's bar stops the agent's next step, which asks the user first. */
+  let canceled = false;
   let busy = 0;
   let nextTab = 1;
   const tabs = new Map<string, AgentTab>();
@@ -232,7 +226,13 @@ const make = Effect.gen(function* () {
   /** Each thread's tab group in the browser, and the name its agent gave it. */
   const groups = new Map<ThreadId, { id: number | null; title: string }>();
   const grouping = Semaphore.makeUnsafe(1);
-  let extensionWritten = false;
+  /** Each browser's connected extension. */
+  const links = new Map<BrowserUseBrowserId, ExtensionLink>();
+  const openLinks = new Set<ExtensionLink>();
+  const reloaded = new Set<BrowserUseBrowserId>();
+  // One install at a time: Chrome disables an extension it reloads from a half-written folder.
+  const installing = Semaphore.makeUnsafe(1);
+  let installed = false;
 
   const exists = (target: string) =>
     fileSystem.exists(target).pipe(Effect.orElseSucceed(() => false));
@@ -252,18 +252,8 @@ const make = Effect.gen(function* () {
   ) {
     const dataDirectory = definition.dataDirectory(host);
     if (dataDirectory === undefined || !(yield* exists(dataDirectory))) return [];
-    const running = yield* isRunning(dataDirectory);
-    if (!running) return [{ definition, running, endpoint: undefined }];
-    const endpoint = yield* fileSystem
-      .readFileString(path.join(dataDirectory, "DevToolsActivePort"))
-      .pipe(
-        Effect.map(parseDevToolsActivePort),
-        Effect.orElseSucceed(() => undefined),
-      );
-    // A file left from an earlier session names a port nothing listens on.
-    const listening =
-      endpoint !== undefined && (yield* Effect.promise(() => probeDebugging(endpoint.port)));
-    return [{ definition, running, endpoint: listening ? endpoint : undefined }];
+    const running = links.has(definition.id) || (yield* isRunning(dataDirectory));
+    return [{ definition, running }];
   });
 
   const discover = Effect.forEach(BROWSERS, discoverBrowser, { concurrency: "unbounded" }).pipe(
@@ -278,22 +268,144 @@ const make = Effect.gen(function* () {
 
   const choose = (found: ReadonlyArray<FoundBrowser>, saved: BrowserUseBrowserId | null) =>
     found.find((browser) => browser.definition.id === saved) ??
-    found.find((browser) => browser.endpoint !== undefined) ??
+    found.find((browser) => links.has(browser.definition.id)) ??
     found.find((browser) => browser.running) ??
     found[0];
 
+  /** Tells one installed browser where the host is. */
+  const registerHost = Effect.fn("BrowserUse.registerHost")(function* (
+    definition: BrowserDefinition,
+    registryKeys: Set<string>,
+  ) {
+    const dataDirectory = definition.dataDirectory(host);
+    const location = definition.nativeMessaging(host);
+    if (location === undefined || dataDirectory === undefined) return;
+    if (!(yield* exists(dataDirectory))) return;
+    const windows = host.platform === "win32";
+    const launcher = path.join(hostFolder, windows ? `${definition.id}.bat` : definition.id);
+    yield* fileSystem.writeFileString(
+      launcher,
+      hostLauncher(windows, [...hostCommand, socketPath, definition.id]),
+    );
+    if (!windows) yield* fileSystem.chmod(launcher, 0o755);
+    if ("folder" in location) {
+      yield* fileSystem.makeDirectory(location.folder, { recursive: true });
+      yield* fileSystem.writeFileString(
+        path.join(location.folder, `${NATIVE_HOST}.json`),
+        hostManifest(launcher),
+      );
+      return;
+    }
+    // Chrome's channels share one key on Windows; the first one installed names the browser.
+    if (registryKeys.has(location.registryKey)) return;
+    registryKeys.add(location.registryKey);
+    const manifest = path.join(hostFolder, `${definition.id}.json`);
+    yield* fileSystem.writeFileString(manifest, hostManifest(launcher));
+    const key = `HKCU\\${location.registryKey}\\${NATIVE_HOST}`;
+    yield* runner.run({
+      command: "reg",
+      args: ["add", key, "/ve", "/t", "REG_SZ", "/d", manifest, "/f"],
+      timeout: "10 seconds",
+    });
+  });
+
+  /**
+   * Writes the extension's folder, for the user to load, and registers its host with each
+   * installed browser. Once per run: it is the same until T3 Code updates.
+   */
+  const install = Effect.gen(function* () {
+    if (installed) return;
+    yield* fileSystem.makeDirectory(extensionFolder, { recursive: true });
+    for (const [name, content] of Object.entries(EXTENSION_FILES)) {
+      const file = path.join(extensionFolder, name);
+      yield* typeof content === "string"
+        ? fileSystem.writeFileString(file, content)
+        : fileSystem.writeFile(file, content);
+    }
+    yield* fileSystem.makeDirectory(hostFolder, { recursive: true });
+    const registryKeys = new Set<string>();
+    for (const definition of BROWSERS) yield* registerHost(definition, registryKeys);
+    installed = true;
+  }).pipe(
+    installing.withPermits(1),
+    Effect.catch((cause) =>
+      Effect.logWarning("Browser Use could not install its browser extension.", { cause }),
+    ),
+    Effect.withSpan("BrowserUse.install"),
+  );
+
+  /** A host connected: learn which browser and extension version it serves. */
+  const welcome = Effect.fn("BrowserUse.welcome")(
+    function* (link: ExtensionLink) {
+      const browser = BROWSERS.find((definition) => definition.id === link.browser);
+      if (browser === undefined) return link.close();
+      const ask = <A>(api: string) =>
+        Effect.tryPromise({
+          try: () => link.call<A>(api),
+          catch: (cause) => failure("disconnected", String(cause)),
+        });
+      link.info = yield* ask<ExtensionInfo>("info");
+      // An extension from an earlier T3 Code reloads from its folder, rewritten for this one.
+      if (link.info.version !== EXTENSION_VERSION && !reloaded.has(browser.id)) {
+        reloaded.add(browser.id);
+        yield* install;
+        yield* ask("runtime.reload").pipe(Effect.ignore);
+        return;
+      }
+      if (link.isOpen) links.set(browser.id, link);
+    },
+    (effect, link) => effect.pipe(Effect.catch(() => Effect.sync(() => link.close()))),
+  );
+
+  const onLink = (link: ExtensionLink) => {
+    openLinks.add(link);
+    link.onHello = () => runFork(welcome(link));
+    void link.closed.then(() => {
+      openLinks.delete(link);
+      for (const [browser, current] of links) if (current === link) links.delete(browser);
+    });
+  };
+
+  // A socket left by a T3 Code that stopped without removing it refuses the new listener.
+  if (host.platform !== "win32") yield* fileSystem.remove(socketPath).pipe(Effect.ignore);
+  yield* Effect.acquireRelease(
+    Effect.tryPromise({
+      try: () => listenForExtension(socketPath, onLink),
+      catch: (cause) => failure("actionFailed", String(cause)),
+    }),
+    (server) =>
+      Effect.promise(() => {
+        // The hosts stay connected; closing waits for every connection to end.
+        for (const link of openLinks) link.close();
+        return closeServer(server);
+      }),
+  ).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Browser Use could not listen for its browser extension.", { cause }),
+    ),
+  );
+
+  const enabled = yield* settings.getSettings.pipe(
+    Effect.map((current) => current.enableBrowserUse),
+    Effect.orElseSucceed(() => false),
+  );
+  // Rewrites an updated T3 Code's extension and host, so the installed extension follows it.
+  if (enabled) runFork(install);
+
   const status: BrowserUse["Service"]["status"] = Effect.gen(function* () {
+    // Setup is open: the extension's folder must be there to load.
+    yield* install;
     const found = yield* discover;
     return {
-      browsers: found.map(({ definition, running, endpoint }) => ({
+      browsers: found.map(({ definition, running }) => ({
         id: definition.id,
         name: definition.name,
         running,
-        debugging: endpoint !== undefined,
-        debuggingUrl: definition.debuggingUrl,
+        extension: links.has(definition.id),
+        extensionsUrl: definition.extensionsUrl,
       })),
       active: choose(found, yield* savedBrowser)?.definition.id ?? null,
-      connection,
+      extensionFolder,
     };
   }).pipe(Effect.withSpan("BrowserUse.status"));
 
@@ -331,7 +443,7 @@ const make = Effect.gen(function* () {
           const title = name ?? current?.title ?? DEFAULT_GROUP_TITLE;
           const id = yield* Effect.tryPromise({
             try: () =>
-              connected.tabGroups.group({
+              connected.transport.group({
                 targetId,
                 groupId: current?.id ?? null,
                 title,
@@ -340,7 +452,7 @@ const make = Effect.gen(function* () {
               }),
             catch: (cause) => failure("actionFailed", String(cause)),
           });
-          groups.set(threadId, { id, title });
+          if (id !== null) groups.set(threadId, { id, title });
         }),
       )
       .pipe(
@@ -349,26 +461,12 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  const writeTabGroupExtension = Effect.gen(function* () {
-    if (extensionWritten) return;
-    yield* fileSystem.makeDirectory(tabGroupExtension, { recursive: true });
-    for (const [name, content] of Object.entries(TAB_GROUP_EXTENSION)) {
-      const file = path.join(tabGroupExtension, name);
-      yield* typeof content === "string"
-        ? fileSystem.writeFileString(file, content)
-        : fileSystem.writeFile(file, content);
-    }
-    extensionWritten = true;
-  }).pipe(
-    Effect.catch((cause) =>
-      Effect.logWarning("Browser Use could not write its tab group extension.", { cause }),
-    ),
-  );
-
   const adoptSession = (next: BrowserUseCdpSession, browser: BrowserDefinition) => {
     session = next;
     sessionBrowser = browser;
-    connection = "connected";
+    next.transport.onCanceled = () => {
+      canceled = true;
+    };
     // The user closed one of the agent's tabs.
     next.transport.onDestroyed = (targetId) => {
       const tabId = tabIdOf(targetId);
@@ -383,12 +481,8 @@ const make = Effect.gen(function* () {
       runFork(groupTab(threadId, targetId, undefined));
     };
     next.browser.on("disconnected", () => {
-      if (session !== next) return;
-      session = undefined;
-      connection = "idle";
+      if (session === next) session = undefined;
     });
-    // A connection the user allowed after the waiting call gave up still closes when idle.
-    if (busy === 0) runFork(FiberHandle.run(idleDisconnect, disconnectWhenIdle));
   };
 
   const disconnectWhenIdle = Effect.sleep(IDLE_DISCONNECT).pipe(
@@ -397,7 +491,6 @@ const make = Effect.gen(function* () {
         if (busy > 0) return;
         session?.close();
         session = undefined;
-        connection = "idle";
       }),
     ),
   );
@@ -419,58 +512,44 @@ const make = Effect.gen(function* () {
         }),
     );
 
-  const connect = Effect.fn("BrowserUse.connect")(function* () {
-    if (session !== undefined) return session;
-    const found = yield* discover;
-    const target = choose(found, yield* savedBrowser);
-    if (target === undefined) return yield* noBrowser();
-    if (!target.running) return yield* notRunning(target.definition);
-    const endpoint = target.endpoint;
-    if (endpoint === undefined) return yield* debuggingOff(target.definition);
-    const browser = target.definition;
-    yield* writeTabGroupExtension;
-    const key = `${browser.id}:${endpoint.port}${endpoint.path}`;
-    if (attempt === undefined || attempt.key !== key) {
-      // The browser or its port changed since the last attempt, which nobody will answer now.
-      attempt?.cancel();
-      const socket = openCdpSocket(`ws://127.0.0.1:${endpoint.port}${endpoint.path}`);
-      const connected = socket.ready.then(
-        (open) => BrowserUseCdpSession.connect(open, NEW_TAB, tabGroupExtension),
-        async () => {
-          // Cancel answers the upgrade with a 403; a browser that stopped listening refuses it.
-          throw (await probeDebugging(endpoint.port)) ? declined(browser) : debuggingOff(browser);
-        },
-      );
-      const current = { key, connected, cancel: socket.cancel };
-      attempt = current;
-      connection = "waiting";
-      connected.then(
-        (next) => {
-          if (attempt !== current) return next.close();
-          attempt = undefined;
-          adoptSession(next, browser);
-        },
-        (cause: unknown) => {
-          if (attempt !== current) return;
-          attempt = undefined;
-          connection =
-            isBrowserUseError(cause) && cause.reason === "declined" ? "declined" : "idle";
-        },
-      );
+  const waitForLink = Effect.fn("BrowserUse.waitForLink")(function* (browser: BrowserUseBrowserId) {
+    for (let attempt = 0; attempt < LINK_WAIT_ATTEMPTS; attempt += 1) {
+      const link = links.get(browser);
+      if (link !== undefined) return link;
+      yield* Effect.sleep(LINK_WAIT);
     }
-    const pending = attempt;
-    const connected = yield* Effect.tryPromise({
-      try: () => pending.connected,
-      catch: (cause) =>
-        isBrowserUseError(cause)
-          ? cause
-          : failure(
+    return links.get(browser);
+  });
+
+  const connect = Effect.fn("BrowserUse.connect")(function* () {
+    if (canceled) {
+      canceled = false;
+      return yield* stopped(sessionBrowser);
+    }
+    if (session !== undefined) return session;
+    return yield* connecting.withPermits(1)(
+      Effect.gen(function* () {
+        if (session !== undefined) return session;
+        yield* install;
+        const target = choose(yield* discover, yield* savedBrowser);
+        if (target === undefined) return yield* noBrowser();
+        const browser = target.definition;
+        const link = target.running ? yield* waitForLink(browser.id) : undefined;
+        if (link === undefined) {
+          return yield* target.running ? noExtension(browser) : notRunning(browser);
+        }
+        const next = yield* Effect.tryPromise({
+          try: () => BrowserUseCdpSession.connect(link),
+          catch: (cause) =>
+            failure(
               "actionFailed",
               `Could not attach to ${browser.name}: ${String(cause).split("\n")[0]}`,
             ),
-    }).pipe(Effect.timeoutOption(ALLOW_WAIT));
-    if (Option.isNone(connected)) return yield* waitingForAllow(browser);
-    return connected.value;
+        });
+        adoptSession(next, browser);
+        return next;
+      }),
+    );
   });
 
   const promise = <A>(run: () => Promise<A>) =>
@@ -530,7 +609,8 @@ const make = Effect.gen(function* () {
       return yield* inUse(
         Effect.gen(function* () {
           const connected = yield* connect();
-          const own = yield* promise(() => connected.open("about:blank"));
+          const group = groups.get(threadId)?.id ?? null;
+          const own = yield* promise(() => connected.open(group));
           const tabId = addTab(threadId, own.targetId);
           yield* groupTab(threadId, own.targetId, input.group);
           yield* goto(own, url);
@@ -542,8 +622,11 @@ const make = Effect.gen(function* () {
 
   const check: BrowserUse["Service"]["check"] = inUse(
     Effect.gen(function* () {
+      // The user asked for this, so a Cancel before it no longer stands.
+      canceled = false;
       const connected = yield* connect();
-      const own = yield* promise(() => connected.open(CHECK_PAGE));
+      const own = yield* promise(() => connected.open(null));
+      yield* promise(() => own.page.setContent(CHECK_PAGE));
       const title = yield* promise(() => own.page.title());
       yield* promise(() => own.page.close());
       return { browserName: sessionBrowser?.name ?? "Browser", title };
@@ -649,19 +732,19 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const openDebugging: BrowserUse["Service"]["openDebugging"] = Effect.fn(
-    "BrowserUse.openDebugging",
+  const openExtensions: BrowserUse["Service"]["openExtensions"] = Effect.fn(
+    "BrowserUse.openExtensions",
   )(function* (browserId) {
     const browser = BROWSERS.find((candidate) => candidate.id === browserId);
     if (browser === undefined) return yield* noBrowser();
     const opener = browser.opener(host);
     let command: { readonly file: string; readonly args: ReadonlyArray<string> } | undefined;
     if (opener.macApp !== undefined) {
-      command = { file: "open", args: ["-a", opener.macApp, browser.debuggingUrl] };
+      command = { file: "open", args: ["-a", opener.macApp, browser.extensionsUrl] };
     } else {
       for (const executable of opener.executables) {
         if (yield* exists(executable)) {
-          command = { file: executable, args: [browser.debuggingUrl] };
+          command = { file: executable, args: [browser.extensionsUrl] };
           break;
         }
       }
@@ -669,20 +752,20 @@ const make = Effect.gen(function* () {
     if (command === undefined) {
       return yield* failure(
         "noBrowser",
-        `T3 Code could not find ${browser.name} to open ${browser.debuggingUrl}.`,
+        `T3 Code could not find ${browser.name} to open ${browser.extensionsUrl}.`,
       );
     }
     const { file, args } = command;
     // The browser hands the URL to its running window and exits.
     yield* Effect.tryPromise({
       try: () => launchDetached(file, args),
-      catch: () => failure("actionFailed", `T3 Code could not open ${browser.debuggingUrl}.`),
+      catch: () => failure("actionFailed", `T3 Code could not open ${browser.extensionsUrl}.`),
     });
   });
 
   return BrowserUse.of({
     status,
-    openDebugging,
+    openExtensions,
     check,
     tabs: tabsOf,
     open,
@@ -756,4 +839,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(BrowserUse, make);
+export const layer = Layer.effect(BrowserUse, make).pipe(Layer.provide(ProcessRunner.layer));

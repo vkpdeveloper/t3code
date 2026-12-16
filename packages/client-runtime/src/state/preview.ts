@@ -91,16 +91,16 @@ export function createPreviewEnvironmentAtoms<R, E>(
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
-    // Setup polls while open, so turning on remote debugging or allowing it shows by itself.
+    // Setup polls while open, so a newly loaded extension shows by itself.
     browserUseStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:preview:browser-use-status",
       tag: WS_METHODS.browserUseStatus,
       idleTtlMs: 0,
       refreshIntervalMs: 2_000,
     }),
-    browserUseOpenDebugging: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:preview:browser-use-open-debugging",
-      tag: WS_METHODS.browserUseOpenDebugging,
+    browserUseOpenExtensions: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:browser-use-open-extensions",
+      tag: WS_METHODS.browserUseOpenExtensions,
     }),
     browserUseCheck: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:browser-use-check",
