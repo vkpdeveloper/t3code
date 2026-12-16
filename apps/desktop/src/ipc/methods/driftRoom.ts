@@ -35,8 +35,11 @@ const overlaps = (cell: Rect, rect: Rect) =>
   cell.y < rect.y + rect.height &&
   rect.y < cell.y + cell.height;
 
-/** Mean brightness change in each cell of `area`, 0 for flat and 1 for busy. */
-function detail(bitmap: ScreenBitmap, display: Rect, area: Rect): Array<number> {
+/**
+ * For each cell of `area`: its mean brightness change, 0 for flat and 1 for busy, and its
+ * brightness, 0 dark and 1 light.
+ */
+function look(bitmap: ScreenBitmap, display: Rect, area: Rect) {
   const { data, width, height } = bitmap;
   const luma = new Float32Array(width * height);
   for (let i = 0; i < luma.length; i++) {
@@ -45,7 +48,8 @@ function detail(bitmap: ScreenBitmap, display: Rect, area: Rect): Array<number> 
   }
   const sx = width / display.width;
   const sy = height / display.height;
-  const cells: Array<number> = [];
+  const busy: Array<number> = [];
+  const light: Array<number> = [];
   for (let row = 0; row < ROOM_ROWS; row++) {
     for (let col = 0; col < ROOM_COLS; col++) {
       const x0 = Math.floor((area.x - display.x + (col * area.width) / ROOM_COLS) * sx);
@@ -53,18 +57,21 @@ function detail(bitmap: ScreenBitmap, display: Rect, area: Rect): Array<number> 
       const y0 = Math.floor((area.y - display.y + (row * area.height) / ROOM_ROWS) * sy);
       const y1 = Math.floor((area.y - display.y + ((row + 1) * area.height) / ROOM_ROWS) * sy);
       let change = 0;
-      let pairs = 0;
+      let brightness = 0;
+      let pixels = 0;
       for (let y = Math.max(0, y0); y < Math.min(height - 1, y1); y++) {
         for (let x = Math.max(0, x0); x < Math.min(width - 1, x1); x++) {
           const at = y * width + x;
           change += Math.abs(luma[at + 1]! - luma[at]!) + Math.abs(luma[at + width]! - luma[at]!);
-          pairs += 2;
+          brightness += luma[at]!;
+          pixels += 1;
         }
       }
-      cells.push(pairs === 0 ? 0 : Math.min(1, change / pairs / BUSY_CHANGE));
+      busy.push(pixels === 0 ? 0 : Math.min(1, change / (2 * pixels) / BUSY_CHANGE));
+      light.push(pixels === 0 ? 0 : brightness / pixels / 255);
     }
   }
-  return cells;
+  return { busy, light };
 }
 
 /**
@@ -81,7 +88,8 @@ export function screenRoom(input: {
   readonly pill: Rect | null;
 }): DriftScreenRoom {
   const { area } = input;
-  const busy = input.bitmap === null ? null : detail(input.bitmap, input.display, area);
+  const seen = input.bitmap === null ? null : look(input.bitmap, input.display, area);
+  const busy = seen?.busy ?? null;
   const pill =
     input.pill === null
       ? null
@@ -110,5 +118,5 @@ export function screenRoom(input: {
       cost.push(value);
     }
   }
-  return { cols: ROOM_COLS, rows: ROOM_ROWS, cost };
+  return { cols: ROOM_COLS, rows: ROOM_ROWS, cost, light: seen?.light ?? null };
 }

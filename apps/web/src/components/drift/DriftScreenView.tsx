@@ -1,15 +1,28 @@
 import type { DesktopDriftOverlayBridge, DriftScreen, DriftScreenRoom } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 
-import { placeText } from "./driftPlacement";
+import { brightnessUnder, placeText } from "./driftPlacement";
 
 /** Small but readable; `drift_show`'s `scale` grows it from here. */
 const BASE_PX = 28;
 const LINE_HEIGHT = 1.2;
 const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, system-ui, sans-serif";
 const FONT_WEIGHT = 500;
-/** No box behind the text: a soft shadow keeps it readable on light and busy screens. */
-const TEXT_SHADOW = "0 1px 2px rgb(0 0 0 / 0.5), 0 0 0.3em rgb(0 0 0 / 0.35)";
+/**
+ * No box behind the text: white with a soft dark shadow, or near black with a soft light one
+ * where the screen under it is light.
+ */
+const ON_DARK = {
+  color: "#fff",
+  textShadow: "0 1px 2px rgb(0 0 0 / 0.5), 0 0 0.3em rgb(0 0 0 / 0.35)",
+};
+const ON_LIGHT = {
+  color: "#1d1d1f",
+  textShadow: "0 1px 2px rgb(255 255 255 / 0.6), 0 0 0.3em rgb(255 255 255 / 0.5)",
+};
+const LIGHT_SCREEN = 0.6;
+const inkFor = (brightness: number | null) =>
+  brightness !== null && brightness > LIGHT_SCREEN ? ON_LIGHT : ON_DARK;
 /** Lines wrap at this many font sizes wide, unless the text fills the screen. */
 const LINE_EMS = 24;
 const CALLOUT_MAX_PX = 96;
@@ -70,16 +83,21 @@ export function DriftScreenView({ bridge }: { readonly bridge: DesktopDriftOverl
   useEffect(() => bridge.onRoom(setRoom), [bridge]);
   if (screen === null) return null;
   const { point, text } = screen;
-  const textStyle = {
-    lineHeight: LINE_HEIGHT,
-    fontFamily: FONT_FAMILY,
-    fontWeight: FONT_WEIGHT,
-    textShadow: TEXT_SHADOW,
-  };
+  const view = { width: window.innerWidth, height: window.innerHeight };
+  const textStyle = { lineHeight: LINE_HEIGHT, fontFamily: FONT_FAMILY, fontWeight: FONT_WEIGHT };
   if (point !== null) {
     // Beside the ring, on the side with room.
-    const left = point.x < window.innerWidth * 0.6;
+    const left = point.x < view.width * 0.6;
     const fontSize = Math.min(BASE_PX * screen.scale, CALLOUT_MAX_PX);
+    const labelWidth = view.width * 0.25;
+    const ink = inkFor(
+      brightnessUnder(room, view, {
+        x: left ? point.x + RING_PX / 2 : point.x - RING_PX / 2 - labelWidth,
+        y: point.y - fontSize,
+        width: labelWidth,
+        height: fontSize * 2,
+      }),
+    );
     return (
       <div key={screen.id} className="relative h-screen w-screen">
         <span
@@ -94,14 +112,15 @@ export function DriftScreenView({ bridge }: { readonly bridge: DesktopDriftOverl
         />
         {text === null ? null : (
           <div
-            className="absolute max-w-[40vw] whitespace-pre-line text-white"
+            className="absolute max-w-[40vw] whitespace-pre-line"
             style={{
               ...textStyle,
+              ...ink,
               fontSize,
               top: Math.max(8, point.y - (fontSize * LINE_HEIGHT) / 2),
               ...(left
                 ? { left: point.x + RING_PX / 2 + 12 }
-                : { right: window.innerWidth - point.x + RING_PX / 2 + 12 }),
+                : { right: view.width - point.x + RING_PX / 2 + 12 }),
             }}
           >
             {text}
@@ -111,7 +130,6 @@ export function DriftScreenView({ bridge }: { readonly bridge: DesktopDriftOverl
     );
   }
   if (text === null) return null;
-  const view = { width: window.innerWidth, height: window.innerHeight };
   const margin = Math.round(Math.min(view.width, view.height) * 0.04);
   const fitted = fittedSize(text, view.width - 2 * margin, view.height - 2 * margin);
   const fontSize = Math.min(fitted, (screen.fill ? fitted : BASE_PX) * screen.scale);
@@ -124,12 +142,14 @@ export function DriftScreenView({ bridge }: { readonly bridge: DesktopDriftOverl
     height: (rows?.rows ?? 1) * fontSize * LINE_HEIGHT,
   };
   const spot = placeText({ position: screen.position, room, view, box, margin });
+  const ink = inkFor(brightnessUnder(room, view, { ...spot, ...box }));
   return (
     <div
       key={screen.id}
-      className="absolute text-center whitespace-pre-line text-white transition-opacity duration-150 starting:opacity-0"
+      className="absolute text-center whitespace-pre-line transition-opacity duration-150 starting:opacity-0"
       style={{
         ...textStyle,
+        ...ink,
         fontSize,
         width: lineWidth,
         // Centered on the chosen box, so lines wrap where they were measured.

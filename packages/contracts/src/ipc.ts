@@ -1404,6 +1404,8 @@ export interface DriftScreenRoom {
   readonly cols: number;
   readonly rows: number;
   readonly cost: ReadonlyArray<number>;
+  /** Each cell's brightness, 0 dark to 1 light, when the screen could be seen. */
+  readonly light: ReadonlyArray<number> | null;
 }
 
 /** `window.driftOverlay`, exposed only to Drift's pill and its screen window. */

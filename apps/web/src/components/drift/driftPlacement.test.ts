@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { placeText } from "./driftPlacement";
 
@@ -15,7 +15,7 @@ function roomWithEmptyBlock(c0: number, c1: number, r0: number, r1: number) {
     const row = Math.floor(index / cols);
     return col >= c0 && col <= c1 && row >= r0 && row <= r1 ? 0 : 1;
   });
-  return { cols, rows, cost };
+  return { cols, rows, cost, light: null };
 }
 
 describe("placeText", () => {
