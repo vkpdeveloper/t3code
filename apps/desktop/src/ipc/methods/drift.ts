@@ -39,7 +39,7 @@ const HIDDEN: DriftOverlayState = {
   screen: null,
 };
 // Room for the pill and what the user is saying; the page centers the pill in it.
-const PILL_SIZE = { width: 420, height: 64 };
+const PILL_SIZE = { width: 420, height: 48 };
 // A held shortcut repeats on X11, which would start and stop listening many times a second.
 const KEY_REPEAT_MS = 400;
 

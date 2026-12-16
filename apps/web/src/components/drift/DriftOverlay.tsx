@@ -46,8 +46,8 @@ export function DriftOverlay({ bridge }: { readonly bridge: DesktopDriftOverlayB
   const voice = state.phase === "listening" || working ? level : 0;
   return (
     <div className="flex h-screen items-start justify-center pt-2 font-sans">
-      <div className="flex h-11 max-w-[404px] items-center gap-2.5 rounded-full border border-border bg-popover py-1 ps-1.5 pe-1.5 text-popover-foreground shadow-lg">
-        <div className="relative grid size-8 shrink-0 place-items-center">
+      <div className="flex h-7.5 max-w-[404px] items-center gap-2 rounded-full border border-border bg-popover ps-1 pe-1 text-popover-foreground shadow-md">
+        <div className="relative grid size-6 shrink-0 place-items-center">
           <span
             aria-hidden
             className="absolute inset-0 rounded-full bg-primary/50 transition-[transform,opacity] duration-75 ease-linear"
@@ -64,7 +64,7 @@ export function DriftOverlay({ bridge }: { readonly bridge: DesktopDriftOverlayB
               }}
             />
           ) : null}
-          <T3AppIcon className="relative size-7 rounded-full" />
+          <T3AppIcon className="relative size-5 rounded-full" />
         </div>
         <span
           className={
@@ -81,10 +81,10 @@ export function DriftOverlay({ bridge }: { readonly bridge: DesktopDriftOverlayB
           <button
             type="button"
             aria-label={gt`Stop`}
-            className="grid size-7 shrink-0 cursor-default place-items-center rounded-full bg-foreground/10 text-foreground outline-none hover:bg-foreground/15 focus-visible:ring-2 focus-visible:ring-foreground/40 focus-visible:ring-inset"
+            className="grid size-6 shrink-0 cursor-default place-items-center rounded-full bg-foreground/10 text-foreground outline-none hover:bg-foreground/15 focus-visible:ring-2 focus-visible:ring-foreground/40 focus-visible:ring-inset"
             onClick={() => bridge.stop()}
           >
-            <span className="size-2.5 rounded-xs bg-current" />
+            <span className="size-2 rounded-xs bg-current" />
           </button>
         )}
       </div>
