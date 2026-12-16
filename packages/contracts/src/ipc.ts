@@ -1396,9 +1396,21 @@ export type DriftAction =
   /** The pill's stop button: stop the work and turn Drift off. */
   | { readonly kind: "stop" };
 
+/**
+ * How busy each part of Drift's screen window is, cell by cell and row by row, so its text goes
+ * where it covers the least: about 0 for empty, about 1 for busy, far more where it must not go.
+ */
+export interface DriftScreenRoom {
+  readonly cols: number;
+  readonly rows: number;
+  readonly cost: ReadonlyArray<number>;
+}
+
 /** `window.driftOverlay`, exposed only to Drift's pill and its screen window. */
 export interface DesktopDriftOverlayBridge {
   onState: (listener: (state: DriftOverlayState) => void) => () => void;
+  /** The screen window's room, measured each time it comes up. */
+  onRoom: (listener: (room: DriftScreenRoom) => void) => () => void;
   /** The microphone's level, 0 to 1, about 20 times a second while Drift listens. */
   onLevel: (listener: (level: number) => void) => () => void;
   stop: () => void;

@@ -1532,7 +1532,7 @@ it.effect("lists Drift's tools to Drift's session alone, and nothing else to it"
           Effect.map((body) => body.result?.tools?.map((tool) => tool.name)),
         );
       const show = (token: string) =>
-        rpc(token, "tools/call", { name: "drift_show", arguments: { text: "hi", size: "max" } });
+        rpc(token, "tools/call", { name: "drift_show", arguments: { text: "hi", fill: true } });
 
       expect(yield* listed("driftToken")).toEqual(["drift_show"]);
       expect(yield* listed("agentToken")).toEqual(["t3_feedback"]);
@@ -1546,7 +1546,7 @@ it.effect("lists Drift's tools to Drift's session alone, and nothing else to it"
       expect(shown).toEqual([]);
       expect(yield* show("driftToken")).toMatchObject({ result: { isError: false } });
       expect(shown).toEqual([
-        { text: "hi", size: "max", position: "center", point: null, seconds: 6 },
+        { text: "hi", scale: null, fill: true, position: null, point: null, seconds: 6 },
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

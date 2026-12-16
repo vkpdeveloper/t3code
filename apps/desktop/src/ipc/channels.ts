@@ -30,6 +30,7 @@ export const DRIFT_OVERLAY_STATE_CHANNEL = "drift-overlay:state";
 export const DRIFT_OVERLAY_STOP_CHANNEL = "drift-overlay:stop";
 export const SET_DRIFT_LEVEL_CHANNEL = "desktop:set-drift-level";
 export const DRIFT_OVERLAY_LEVEL_CHANNEL = "drift-overlay:level";
+export const DRIFT_OVERLAY_ROOM_CHANNEL = "drift-overlay:room";
 export const PICK_PROJECT_FAVICON_CHANNEL = "desktop:pick-project-favicon";
 export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
 export const SET_THEME_CHANNEL = "desktop:set-theme";

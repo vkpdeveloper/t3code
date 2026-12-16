@@ -2,7 +2,6 @@ import {
   DriftError,
   DriftScreenPoint,
   DriftScreenPosition,
-  DriftScreenSize,
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
@@ -16,20 +15,23 @@ const DRIFT_SHOW_TEXT_MAX_LENGTH = 400;
 
 const DriftShowTool = Tool.make("drift_show", {
   description:
-    "Show text on the user's screen, above every app, or point at a spot on it. Use it whenever they ask you to say, show, write or display something, and to point out what they ask about, but not to report what you did. It shows for `seconds` (default 6), and a new show replaces the last.",
+    'Show text on the user\'s screen, above every app, or point at a spot on it. Use it whenever they ask you to say, show, write or display something, and to point out what they ask about, but not to report what you did. Text starts small, goes where it covers the least, and shows for `seconds` (default 6); a new show replaces the last. To resize what is shown now, or was last, call it with only `scale`: "20% larger" is 1.2, "bigger" about 1.3, "smaller" about 0.75. `fill` makes it as large as fits the screen\'s width, for "biggest possible".',
   parameters: Schema.Struct({
     text: Schema.optionalKey(
       Schema.String.check(Schema.isMaxLength(DRIFT_SHOW_TEXT_MAX_LENGTH)).annotate({
-        description: "What to show. Line breaks are kept.",
+        description: "What to show. Leave it out to resize what was shown. Line breaks are kept.",
       }),
     ),
-    size: Schema.optionalKey(
-      DriftScreenSize.annotate({
-        description: '"max" fills the screen with the text. Default "large".',
+    scale: Schema.optionalKey(
+      Schema.Finite.check(Schema.isBetween({ minimum: 0.25, maximum: 20 })).annotate({
+        description: "Multiplies the size of the text on screen now, or shown last.",
       }),
     ),
+    fill: Schema.optionalKey(Schema.Boolean),
     position: Schema.optionalKey(
-      DriftScreenPosition.annotate({ description: 'Default "center".' }),
+      DriftScreenPosition.annotate({
+        description: 'Only where the user asks for one. Default "auto".',
+      }),
     ),
     point: Schema.optionalKey(
       DriftScreenPoint.annotate({
