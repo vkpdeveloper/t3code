@@ -60,6 +60,8 @@ import { BrowserUseToolkit } from "../../apps/server/src/mcp/toolkits/browserUse
 import { browserUseOffMessage } from "./browserUseOff.ts";
 import { CUA_DRIVER_PREFIX, readCuaDriverTools } from "./cuaDriverTools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
+import { DriftToolkit } from "../../apps/server/src/mcp/toolkits/drift/tools.ts";
+import { driftPrompt } from "../../apps/server/src/drift/driftInstructions.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import {
   FEEDBACK_AWAITING_APPROVAL_NOTE,
@@ -418,7 +420,7 @@ export const McpToolUseCase = Schema.Struct({
   prompt: Schema.String,
   /** Records for the context chips `prompt` links, projected as T3 sends them. */
   promptContext: Schema.optional(Schema.Struct({ records: Schema.Array(ComposerContextRecord) })),
-  /** `drift`: the user said `prompt` to Drift, so T3 adds Drift's note to it. */
+  /** `drift`: the user said `prompt` to Drift, whose session sees only Drift's T3 tools. */
   promptSource: Schema.optional(Schema.Literal("drift")),
   expect: McpToolUseExpect,
   /**
@@ -554,6 +556,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   HtmlToolkit,
   MessageToolkit,
   BrowserUseToolkit,
+  DriftToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
 const t3InputDecoders = new Map(
@@ -569,6 +572,10 @@ const t3Tools: ReadonlyArray<ApiTool> = t3SourceTools.map((tool) => ({
   description: Tool.getDescription(tool) ?? "",
   input_schema: advertisedJsonSchema(tool),
 }));
+// Drift's session lists these and no other T3 tool; no other session lists them.
+const driftToolNames = new Set(
+  Object.values(DriftToolkit.tools).map((tool: Tool.Any) => `${T3_PREFIX}${tool.name}`),
+);
 // T3 gates these on the `preview` capability, which agent browser access decides.
 const PREVIEW_TOOLS = new Set(
   [PreviewToolkit, PreviewControlsToolkit].flatMap((toolkit) =>
@@ -630,9 +637,11 @@ const visibleT3Tools = (options: {
   readonly forge?: boolean;
   readonly agentFeedback?: Contracts.AgentFeedbackMode;
   readonly arm?: Arm;
+  readonly drift?: boolean;
 }) =>
   t3Tools.filter(
     (tool) =>
+      (options.drift === true) === driftToolNames.has(tool.name) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       ((options.agentFeedback ?? "off") !== "off" || !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
@@ -768,6 +777,8 @@ export const buildBase = (
     readonly arm?: Arm;
     /** Cua Driver's tools, which T3 adds as their own MCP server while Computer Use is on. */
     readonly computerUseTools?: ReadonlyArray<ApiTool>;
+    /** Drift's agent session, which lists only Drift's T3 tools. */
+    readonly drift?: boolean;
   },
 ) => {
   const t3 = visibleT3Tools(options);
@@ -872,6 +883,7 @@ const buildCodexBase = (
     readonly agentFeedback?: Contracts.AgentFeedbackMode;
     readonly arm?: Arm;
     readonly computerUseTools?: ReadonlyArray<ApiTool>;
+    readonly drift?: boolean;
   },
 ): Base => {
   const t3 = visibleT3Tools(options);
@@ -1323,18 +1335,18 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
-  const userText = Contracts.withMessageSenderNote(
-    {
-      createdBy: "user",
-      creationSource: "web",
-      ...(testCase.promptSource === undefined
-        ? {}
-        : { context: { source: testCase.promptSource } }),
-    },
-    testCase.promptContext === undefined
-      ? testCase.prompt
-      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext }),
-  );
+  const userText =
+    testCase.promptSource === "drift"
+      ? driftPrompt(testCase.prompt, true)
+      : Contracts.withMessageSenderNote(
+          { createdBy: "user", creationSource: "web" },
+          testCase.promptContext === undefined
+            ? testCase.prompt
+            : projectComposerContextForProvider({
+                text: testCase.prompt,
+                ...testCase.promptContext,
+              }),
+        );
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
@@ -3575,6 +3587,7 @@ const main = Effect.gen(function* () {
     forge: boolean,
     agentFeedback: Contracts.AgentFeedbackMode = "off",
     computerUse = false,
+    drift = false,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3590,6 +3603,7 @@ const main = Effect.gen(function* () {
               agentFeedback,
               arm: flags.arm,
               computerUseTools: computerUse ? cuaDriverTools : [],
+              drift,
             }),
           ),
         )
@@ -3606,6 +3620,7 @@ const main = Effect.gen(function* () {
               agentFeedback,
               arm: flags.arm,
               computerUseTools: computerUse ? cuaDriverTools : [],
+              drift,
             });
             return role === "native-subagent"
               ? Effect.promise(() =>
@@ -3615,15 +3630,19 @@ const main = Effect.gen(function* () {
           }),
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
-  const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.world?.computerUse === true}`;
+  // Drift's session holds only the `drift` capability, so it has no device or browser access.
+  const baseKey = ({ setup, promptSource }: McpToolUseCase) => {
+    const drift = promptSource === "drift";
+    return `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${!drift && setup.world?.deviceAgentAccess !== false}:${!drift && setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? "off"}:${setup.world?.computerUse === true}:${drift}`;
+  };
   const base = yield* buildFor("top", true, true, true);
-  const bases = new Map<string, Base>([["top:true:true:true:off:false", base]]);
+  const bases = new Map<string, Base>([["top:true:true:true:off:false:false", base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback, computerUse] = key.split(":") as [
+    const [role, device, browser, forge, feedback, computerUse, drift] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
+      string,
       string,
       string,
       string,
@@ -3639,6 +3658,7 @@ const main = Effect.gen(function* () {
         forge === "true",
         feedback as Contracts.AgentFeedbackMode,
         computerUse === "true",
+        drift === "true",
       ),
     );
   }

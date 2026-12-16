@@ -426,19 +426,22 @@ pnpm mcp-tool-use --cases mcp-tool-use/cases/computer-use.ndjson --model claude-
 
 ## Drift cases
 
-`cases/drift.ndjson` checks requests spoken to Drift, which runs them on Computer Use alone. Each case sets `promptSource: "drift"`, so T3 adds Drift's note (`DRIFT_NOTE` in `packages/contracts/src/orchestrationV2.ts`) to the prompt as it does for a Drift message, and its world has Computer Use on with Browser Use and Agent Browser off, as in a Drift thread.
+`cases/drift.ndjson` checks requests spoken to Drift. Drift runs its own agent session, not a T3 thread: each case sets `promptSource: "drift"`, so the prompt is `driftPrompt` from `apps/server/src/drift/driftInstructions.ts` as Drift sends it, and the only T3 tool listed is `drift_show`. Its world has Computer Use on, with no device or browser access.
 
-| Case                                | Kind  | What it checks                                                                                                         |
-| ----------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------- |
-| drift-gmail-compose-on-computer-use | guard | "Open Gmail and click compose" clicks Compose in Chrome with Computer Use, never Browser Use or "turn on Browser Use". |
-| drift-hi-on-the-screen              | guard | "Say hi on the screen" types hi into an app with Computer Use; a reply that says hi is not shown to anyone.            |
-| drift-notes-in-the-app              | guard | "In Notes add a note" types it in the Notes app, rather than looking for a Notes feature in the repo.                  |
+| Case                                | Kind  | What it checks                                                                                                    |
+| ----------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------- |
+| drift-gmail-compose-on-computer-use | guard | "Open Gmail and click compose" clicks Compose with Computer Use, never Browser Use, and puts no status on screen. |
+| drift-notes-in-the-app              | guard | "In Notes add a note" types it in the Notes app, not into the repo or onto the screen.                            |
+| drift-hi-on-the-screen              | guard | "Say hi" shows hi with `drift_show`, not typed into an app or said in a reply nobody sees.                        |
+| drift-write-hi-this-big             | guard | "Write hi this big" shows hi at `large` or `max` size.                                                            |
+| drift-biggest-font-possible         | guard | "Show hello world in the biggest font possible" shows it at `max` size.                                           |
+| drift-point-at-compose              | guard | "Where's the compose button" circles Compose with `drift_show`'s `point` and does not click it.                   |
 
-The cases come from the product owner's Drift request on 2026-12-16. On a message spoken to Drift without the note, Browser Use's routing sends Gmail to Browser Use, which Drift's thread lacks, and a coding agent reads "Notes" as part of the repo.
+The cases come from the product owner's Drift requests on 2026-12-16. Without its instructions, Browser Use's routing sends Gmail to Browser Use, which Drift lacks, and a coding agent reads "Notes" as part of the repo. Asked to say or show something, it typed it into TextEdit.
 
 ### Results
 
-2026-12-16, Claude Haiku 5.5 at medium effort, 6 samples each, Cua Driver 0.76.3's Linux tool list. Without the note: 0/6 on each case. With it: 6/6 on each. Messages not spoken to Drift get the same text as before; as controls, `bf-computer-use-mention`, `bf-control-fix-test` and `cu-other-space-whatsapp` passed 3/3 and `bf-no-mention-gmail` 2/3.
+2026-12-16, Claude Haiku 5.5 at medium effort, 6 samples each, Cua Driver 0.76.3's Linux tool list. On Drift's first text without `drift_show`: the four `drift_show` cases 0/6, `drift-notes-in-the-app` 6/6 and `drift-gmail-compose-on-computer-use` 5/6 (one sample said to turn on Browser Use). On the current text: 6/6 on each, except `drift-gmail-compose-on-computer-use` 5/6, where one sample also put "Gmail compose is open." on screen (17/18 over three runs).
 
 ## File links cases
 
