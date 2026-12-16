@@ -54,7 +54,9 @@ export function threadToolOverridesEqual(
   right: ThreadToolOverrides | undefined,
 ): boolean {
   return (
-    switchesEqual(left?.mcpServers, right?.mcpServers) && switchesEqual(left?.skills, right?.skills)
+    switchesEqual(left?.mcpServers, right?.mcpServers) &&
+    switchesEqual(left?.skills, right?.skills) &&
+    (left?.computerUseOnly === true) === (right?.computerUseOnly === true)
   );
 }
 

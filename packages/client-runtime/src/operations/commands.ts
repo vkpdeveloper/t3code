@@ -195,6 +195,7 @@ interface StartThreadBootstrap {
     readonly createdAt: string;
     /** The group the new thread starts in. */
     readonly group?: ThreadGroup;
+    readonly toolOverrides?: ThreadToolOverrides;
   };
   /**
    * Avoids a round trip to fetch thread metadata when preparing a worktree for a loaded thread.
@@ -930,6 +931,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       interactionMode: input.interactionMode,
       workspaceStrategy,
       ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),
+      ...(bootstrap?.toolOverrides === undefined ? {} : { toolOverrides: bootstrap.toolOverrides }),
       initialMessage: {
         messageId: input.message.messageId,
         text: input.message.text,

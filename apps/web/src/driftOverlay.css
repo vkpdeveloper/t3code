@@ -1,0 +1,42 @@
+/* Drift's pill draws only the T3 Code icon and one line, so it skips the app's stylesheet and theme
+   code: Tailwind and the few colors it uses, in the system's light or dark appearance. */
+@layer theme, base, components, utilities;
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+}
+
+:root {
+  color-scheme: light dark;
+  --foreground: oklch(0.21 0.006 285.885);
+  --popover: #fff;
+  --popover-foreground: oklch(0.21 0.006 285.885);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --border: oklch(0.92 0.004 286.32);
+
+  @media (prefers-color-scheme: dark) {
+    --foreground: oklch(0.97 0 0);
+    --popover: oklch(0.21 0 0);
+    --popover-foreground: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --border: rgb(255 255 255 / 12%);
+  }
+}
+
+@layer base {
+  /* Nothing but the pill shows: the window itself is clear. */
+  html,
+  body {
+    background: transparent;
+  }
+}

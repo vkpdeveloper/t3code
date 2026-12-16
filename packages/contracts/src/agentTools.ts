@@ -153,6 +153,11 @@ export type DisabledSkillsProjectOverride = typeof DisabledSkillsProjectOverride
 export const ThreadToolOverrides = Schema.Struct({
   mcpServers: Schema.optionalKey(Schema.Record(TrimmedNonEmptyString, Schema.Boolean)),
   skills: Schema.optionalKey(Schema.Record(TrimmedNonEmptyString, Schema.Boolean)),
+  /**
+   * Drift's threads: Computer Use is on whatever its switch in Settings says, and Browser Use,
+   * Agent Browser and device tools are off, so the agent acts on the computer only through it.
+   */
+  computerUseOnly: Schema.optionalKey(Schema.Boolean),
 });
 export type ThreadToolOverrides = typeof ThreadToolOverrides.Type;
 

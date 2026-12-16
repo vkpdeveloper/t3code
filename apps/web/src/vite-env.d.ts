@@ -1,6 +1,11 @@
 /// <reference types="vite-plus/client" />
 
-import type { DesktopBridge, DesktopPetOverlayBridge, ThreadId } from "@t3tools/contracts";
+import type {
+  DesktopBridge,
+  DesktopDriftOverlayBridge,
+  DesktopPetOverlayBridge,
+  ThreadId,
+} from "@t3tools/contracts";
 
 interface ImportMetaEnv {
   readonly VITE_HTTP_URL: string;
@@ -28,6 +33,8 @@ declare global {
     desktopBridge?: DesktopBridge;
     /** Only in the desktop pet overlay window. */
     petOverlay?: DesktopPetOverlayBridge;
+    /** Only in Drift's pill window. */
+    driftOverlay?: DesktopDriftOverlayBridge;
     /** Dev builds only, from DevReplayHost. Agents call these from the browser console. */
     t3dev?: {
       readonly replayScenarios: () => ReadonlyArray<string>;

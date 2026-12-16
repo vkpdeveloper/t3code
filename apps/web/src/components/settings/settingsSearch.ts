@@ -28,6 +28,7 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/pet"
+  | "/settings/drift"
   | "/settings/providers"
   | "/settings/tools"
   | "/settings/threads"
@@ -111,6 +112,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/pet": msg("Desktop pet"),
+  "/settings/drift": msg("Drift"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
@@ -156,6 +158,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/voice",
       "/settings/snap-shot",
       "/settings/pet",
+      "/settings/drift",
     ],
   },
   {
@@ -615,6 +618,45 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/pet",
     targetId: "desktop-pet",
     searchTerms: [msg("bot pet desktop morning brief read aloud voice speech")],
+    desktopOnly: true,
+  },
+  {
+    id: "drift",
+    title: msg("Drift"),
+    to: "/settings/drift",
+    searchTerms: [msg("computer use voice talk listen shortcut control your mac speak")],
+    desktopOnly: true,
+  },
+  {
+    id: "drift-shortcut",
+    title: msg("Shortcut"),
+    to: "/settings/drift",
+    targetId: "drift",
+    searchTerms: [msg("drift keyboard shortcut hotkey control space global")],
+    desktopOnly: true,
+  },
+  {
+    id: "drift-computer-use",
+    title: msg("Computer Use"),
+    to: "/settings/drift",
+    targetId: "drift",
+    searchTerms: [msg("drift cua driver set up accessibility screen recording")],
+    desktopOnly: true,
+  },
+  {
+    id: "drift-voice",
+    title: msg("Voice"),
+    to: "/settings/drift",
+    targetId: "drift",
+    searchTerms: [msg("drift voice transcription speech model microphone")],
+    desktopOnly: true,
+  },
+  {
+    id: "drift-model",
+    title: msg("Model"),
+    to: "/settings/drift",
+    targetId: "drift",
+    searchTerms: [msg("drift model effort reasoning speed fast provider")],
     desktopOnly: true,
   },
   {
@@ -1781,6 +1823,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/diffs": null,
   "/settings/snap-shot": null,
   "/settings/pet": null,
+  "/settings/drift": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,

@@ -1017,15 +1017,16 @@ export const make = Effect.gen(function* () {
     window.on("unmaximize", scheduleBoundsPersist);
     window.on("close", (event) => {
       runFork(flushBoundsPersist);
-      // The pet's bot state and voice run in this window, so with the pet out closing only hides it.
-      const keepForPet = Effect.runSyncWith(context)(
-        Effect.zipWith(
+      // The pet's bot state and voice, and Drift, run in this window, so with either on closing
+      // only hides it.
+      const keepAlive = Effect.runSyncWith(context)(
+        Effect.all([
           Ref.get(desktopState.petOut),
+          Ref.get(desktopState.driftOn),
           Ref.get(desktopState.quitting),
-          (petOut, quitting) => petOut && !quitting,
-        ),
+        ]).pipe(Effect.map(([petOut, driftOn, quitting]) => (petOut || driftOn) && !quitting)),
       );
-      if (!keepForPet) return;
+      if (!keepAlive) return;
       event.preventDefault();
       // Hidden, the renderer's timers would slow to a crawl and the pet would lag.
       window.webContents.setBackgroundThrottling(false);

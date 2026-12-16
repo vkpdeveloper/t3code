@@ -2,6 +2,7 @@ import type {
   DesktopBridge,
   DesktopNotificationAction,
   DesktopPetOverlayAction,
+  DriftAction,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -164,6 +165,14 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   getPetPermissions: () => ipcRenderer.invoke(IpcChannels.GET_PET_PERMISSIONS_CHANNEL),
   requestPetPermission: (permission) =>
     ipcRenderer.invoke(IpcChannels.REQUEST_PET_PERMISSION_CHANNEL, permission),
+  setDriftShortcut: (shortcut) =>
+    ipcRenderer.invoke(IpcChannels.SET_DRIFT_SHORTCUT_CHANNEL, shortcut),
+  setDriftOverlay: (state) => ipcRenderer.invoke(IpcChannels.SET_DRIFT_OVERLAY_CHANNEL, state),
+  onDriftAction: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: DriftAction) => listener(action);
+    ipcRenderer.on(IpcChannels.DRIFT_ACTION_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.DRIFT_ACTION_CHANNEL, handler);
+  },
   onPetOverlayAction: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, action: DesktopPetOverlayAction) =>
       listener(action);

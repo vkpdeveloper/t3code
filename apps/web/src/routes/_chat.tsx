@@ -3,6 +3,7 @@ import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { DesktopPetsPublisher } from "../components/bots/desktopPets/DesktopPetsPublisher";
+import { DriftController } from "../components/drift/DriftController";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { SidebarInset } from "../components/ui/sidebar";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -28,6 +29,7 @@ function ChatRouteLayout() {
       {modalOpen ? <Outlet /> : null}
       <GlobalVoiceInputIndicator hidden={modalOpen} />
       <DesktopPetsPublisher />
+      <DriftController />
     </>
   );
 }

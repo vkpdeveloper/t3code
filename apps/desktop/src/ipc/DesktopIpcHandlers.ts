@@ -10,6 +10,7 @@ import {
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installDesktopNotifications } from "./methods/desktopNotifications.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
+import { installDrift } from "./methods/drift.ts";
 import { installPetOverlay } from "./methods/petOverlay.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
@@ -108,6 +109,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* installNotificationBadge();
   yield* installDesktopNotifications();
   yield* installPetOverlay();
+  yield* installDrift();
   yield* PreviewIpc.installPreviewEventForwarding();
 
   yield* ipc.handle(AppActivationIpc.setReady);
