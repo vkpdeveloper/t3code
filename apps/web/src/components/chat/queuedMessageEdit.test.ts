@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  environmentContextRecord,
   responseContextRecord,
   threadContextRecord,
 } from "@t3tools/shared/composerContextReferences";
@@ -18,7 +19,6 @@ import {
   type ComposerImageAttachment,
 } from "../../composerDraftStore";
 import { readAttachmentUpload, useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
-import { environmentContextRecord } from "../../lib/composerContextRecords";
 import { prepareQueuedEditAttachments, recoverQueuedMessageEdit } from "./queuedMessageEdit";
 
 const environmentId = EnvironmentId.make("remote-environment");

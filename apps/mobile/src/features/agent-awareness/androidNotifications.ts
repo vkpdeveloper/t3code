@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
+import { getMessages } from "gt-react-native";
 import { Linking, Platform } from "react-native";
 
 import { agentActivityCopy } from "./androidAgentActivityCopy";
@@ -47,9 +48,9 @@ function appScheme(): string {
 let publishedActivityCopy: string | null = null;
 
 /** Hands native code the words agent notifications show, in the language on screen. */
-export function publishAndroidAgentActivityCopy(): void {
+export async function publishAndroidAgentActivityCopy(): Promise<void> {
   if (!native?.publishActivityCopy) return;
-  const json = JSON.stringify(agentActivityCopy());
+  const json = JSON.stringify(agentActivityCopy(await getMessages()));
   if (json === publishedActivityCopy) return;
   native.publishActivityCopy(json);
   publishedActivityCopy = json;
@@ -60,7 +61,7 @@ export function configureAndroidAgentNotifications(
   userId: string,
   ongoingEnabled: boolean,
 ): void {
-  publishAndroidAgentActivityCopy();
+  void publishAndroidAgentActivityCopy();
   native?.configure?.(deviceId, userId, appScheme(), ongoingEnabled);
 }
 
@@ -97,7 +98,7 @@ export function supportsAndroidBackgroundConnection(): boolean {
 }
 
 export function configureAndroidLocalAgentNotifications(ongoingEnabled: boolean): void {
-  publishAndroidAgentActivityCopy();
+  void publishAndroidAgentActivityCopy();
   native?.configureLocal?.(appScheme(), ongoingEnabled);
 }
 

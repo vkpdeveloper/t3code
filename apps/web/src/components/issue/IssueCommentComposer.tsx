@@ -12,12 +12,11 @@ import type {
   IssueCommentAudience,
   IssueRef,
 } from "@t3tools/contracts";
-import { msg, useGT } from "gt-react";
+import { useMessages, msg, useGT } from "gt-react";
 import { ArrowUpIcon, ChevronDownIcon, XIcon } from "~/lib/icons";
 import { useContext, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { m } from "~/i18n/messages";
 import {
   TextFieldDictationCover,
   TextFieldSpeechControls,
@@ -63,6 +62,7 @@ export function IssueCommentComposer({
   replyTo: IssueComment | null;
   onCancelReply: () => void;
 }) {
+  const m = useMessages();
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const draftAtom = issueCommentDraftAtom(environmentId, issueUrl);

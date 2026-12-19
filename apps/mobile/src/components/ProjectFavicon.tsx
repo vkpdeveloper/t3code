@@ -139,7 +139,7 @@ function FallbackProjectFavicon(props: {
   );
 }
 
-function ProjectIconGlyphView(props: {
+export function ProjectIconGlyphView(props: {
   readonly glyph: ProjectIconGlyph;
   readonly size: number;
   readonly style?: StyleProp<ViewStyle>;

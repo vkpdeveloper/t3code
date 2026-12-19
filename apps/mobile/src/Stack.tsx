@@ -11,6 +11,7 @@ import { createNativeStackScreen } from "@react-navigation/native-stack";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
+import { initialWindowMetrics } from "react-native-safe-area-context";
 import { useResolveClassNames } from "uniwind";
 
 import { AppText as Text } from "./components/ui/AppText";
@@ -51,6 +52,7 @@ import {
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
 import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
+import { AccountRouteScreen, AccountSheetHost } from "./features/layout/account-presentation";
 import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
@@ -131,14 +133,18 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   ConnectionsNew: msg("Add Environment"),
 };
 
-// Thread settings keep the Duo's vertical bar so cancel, search, filter and confirm sit in the
-// rail. The picker stack spans the sheet so its header reaches the rail, and insets its content.
-const THREAD_SETTINGS_ROUTE = sheetRoute({
-  detent: "full",
-  header: "none",
-  android: "card",
-  spansRail: true,
-});
+// Native stack takes a fraction of the safe height. Nitro keeps at least 620pt for the list and options.
+function modelPickerDetent() {
+  if (Platform.OS !== "ios" || Platform.isPad || !initialWindowMetrics) return 0.8;
+  const { frame, insets } = initialWindowMetrics;
+  const height = frame.height - insets.top - insets.bottom;
+  return height <= 620 ? "full" : Math.max(0.8, 620 / height);
+}
+
+const THREAD_SETTINGS_ROUTE = {
+  ...sheetRoute({ detent: modelPickerDetent(), header: "none", android: "card", spansRail: true }),
+  sheetExpandsWhenScrolledToEdge: false,
+};
 
 // Search sheets push on Android like the branch picker; a formSheet there leaves the list's
 // header peeking above it once the keyboard opens.
@@ -506,20 +512,12 @@ const SETTINGS_SCREENS = {
     options: settingsPage(),
   }),
   SettingsAuth: createNativeStackScreen({
-    get screen() {
-      return (
-        require("./features/settings/SettingsAuthRouteScreen") as typeof import("./features/settings/SettingsAuthRouteScreen")
-      ).SettingsAuthRouteScreen;
-    },
+    screen: AccountRouteScreen,
     linking: "settings/auth",
     options: { headerShown: false, presentation: "modal" },
   }),
   SettingsWaitlist: createNativeStackScreen({
-    get screen() {
-      return (
-        require("./features/settings/SettingsAuthRouteScreen") as typeof import("./features/settings/SettingsAuthRouteScreen")
-      ).SettingsAuthRouteScreen;
-    },
+    screen: AccountRouteScreen,
     linking: "settings/waitlist",
     options: { headerShown: false, presentation: "modal" },
   }),
@@ -1169,7 +1167,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
           require("./features/threads/ThreadBackgroundWorkSheet") as typeof import("./features/threads/ThreadBackgroundWorkSheet")
         ).ThreadBackgroundWorkSheet;
       },
-      options: sheetRoute({ detent: 0.5, androidMaxDetent: 0.9 }),
+      options: sheetRoute({ detent: 0.82, androidMaxDetent: 0.95 }),
+    }),
+    ThreadGroupEdit: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/threads/ThreadGroupEditSheet") as typeof import("./features/threads/ThreadGroupEditSheet")
+        ).ThreadGroupEditSheet;
+      },
+      options: sheetRoute({ detent: 0.82, itemStyle: "editor" }),
     }),
     ThreadAgents: createNativeStackScreen({
       get screen() {
@@ -1298,9 +1304,8 @@ const RootStackConfig = createWorkspaceStackNavigator({
         ).WelcomeRouteScreen;
       },
       options: {
-        ...immersiveRoute({ fullWidth: true }),
+        ...immersiveRoute({ spansRail: true }),
         animation: "none",
-        statusBarStyle: "light",
       },
     }),
     ConnectOnboarding: createNativeStackScreen({
@@ -1356,6 +1361,7 @@ function GuardedScreenLayout(props: {
       )}
     >
       {props.children}
+      {FULL_SCREEN_MODAL_ROUTES.has(props.route.name) ? <AccountSheetHost /> : null}
     </RenderErrorBoundary>
   );
 }
@@ -1383,6 +1389,14 @@ registerPresentedRoutes(
   Object.entries(RootStackConfig.config.screens ?? {}).flatMap(([name, screen]) => {
     const options = (screen as { readonly options?: unknown }).options;
     return options && typeof options === "object" && isPresentedRoute(options) ? [name] : [];
+  }),
+);
+
+// A full-screen modal takes the root's views out of the window, so it hosts the account sheet.
+const FULL_SCREEN_MODAL_ROUTES = new Set(
+  Object.entries(RootStackConfig.config.screens ?? {}).flatMap(([name, screen]) => {
+    const options = (screen as { readonly options?: { readonly presentation?: string } }).options;
+    return options?.presentation === "fullScreenModal" ? [name] : [];
   }),
 );
 

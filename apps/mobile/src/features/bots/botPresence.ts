@@ -29,7 +29,7 @@ import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { useProjects, useQuietThreadShell } from "../../state/entities";
 import { savedEnvironmentLabelsAtom } from "../../state/use-remote-environment-registry";
-import { useQuietThreadVisibleTurnItems } from "../../state/use-thread-detail";
+import { useQuietVisibleTurnItems } from "../../state/use-thread-detail";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { botStatusText } from "./botCopy";
 import { botPetMoments } from "./petMoments";
@@ -193,7 +193,7 @@ export function useOpenGreeting(entry: EnvironmentBot): boolean {
 export function useBotLiveActivity(entry: EnvironmentBot): BotLiveActivity | null {
   const ref = botThreadRef(entry);
   const shell = useQuietThreadShell(ref);
-  const items = useQuietThreadVisibleTurnItems(ref);
+  const items = useQuietVisibleTurnItems(ref);
   return botLiveActivity(items, shell?.runtime?.activeRunId ?? null);
 }
 

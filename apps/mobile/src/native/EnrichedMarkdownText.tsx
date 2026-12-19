@@ -13,7 +13,7 @@ import {
   markdownWithTableBreaks,
   markdownWithTextDirection,
 } from "../lib/markdownDocument";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, Share, StyleSheet, useWindowDimensions } from "react-native";
 import {
@@ -33,17 +33,16 @@ import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { Menu } from "../components/ui/Menu";
+import { inlineCodeFileLinkRegexFor } from "@t3tools/shared/markdownLinks";
 import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
 import * as Dialog from "../components/ui/Dialog";
-import { m } from "../i18n/messages";
 import { attachComposerContextClipboard } from "../lib/composerContextClipboard";
 import { notifyClipboardWriteStart } from "../lib/clipboardWriteObserver";
 import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerContext";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import type { HighlightScheme } from "../lib/highlights";
 import {
-  ENRICHED_INLINE_FILE_LINK_REGEX,
   enrichedTextLinkRegex,
   enrichedModelDetails,
   enrichedModelReference,
@@ -51,28 +50,39 @@ import {
 } from "../lib/enrichedLinkPresentation";
 
 // Messages remount when a thread reopens or scrolls back into view, and these transforms parse the
-// whole message each time (up to ~90 ms for a long thread). Each is a function of the text alone.
-function cachedByText(transform: (markdown: string) => string) {
+// whole message each time (up to ~90 ms for a long thread). Each is a function of the text and flags.
+function cachedByText<Flags extends readonly (boolean | undefined)[]>(
+  transform: (markdown: string, ...flags: Flags) => string,
+) {
   const results = new Map<string, string>();
-  return (markdown: string) => {
-    let result = results.get(markdown);
+  return (markdown: string, ...flags: Flags) => {
+    const key = `${flags.join()}:${markdown}`;
+    let result = results.get(key);
     if (result === undefined) {
-      result = transform(markdown);
+      result = transform(markdown, ...flags);
       // Streaming messages pass through many texts; drop the oldest.
       if (results.size >= 100) results.delete(results.keys().next().value!);
-      results.set(markdown, result);
+      results.set(key, result);
     }
     return result;
   };
 }
-const renderedMarkdown = cachedByText((markdown) =>
-  markdownWithTextDirection(markdownForNativeRendering(markdown, ENRICHED_INLINE_FILE_LINK_REGEX)),
+const renderedMarkdown = cachedByText(
+  (markdown: string, windowsDrivePaths: boolean | undefined, math: boolean) =>
+    markdownWithTextDirection(
+      markdownForNativeRendering(markdown, inlineCodeFileLinkRegexFor(windowsDrivePaths)),
+      math,
+    ),
 );
-const inlineLinkedMarkdown = cachedByText((markdown) =>
-  markdownWithInlineFileLinks(markdownForNativeParsing(markdown), ENRICHED_INLINE_FILE_LINK_REGEX),
+const inlineLinkedMarkdown = cachedByText(
+  (markdown: string, windowsDrivePaths: boolean | undefined) =>
+    markdownWithInlineFileLinks(
+      markdownForNativeParsing(markdown),
+      inlineCodeFileLinkRegexFor(windowsDrivePaths),
+    ),
 );
-const tableBrokenMarkdown = cachedByText((markdown) =>
-  markdownWithTextDirection(markdownWithTableBreaks(markdown)),
+const tableBrokenMarkdown = cachedByText((markdown: string, math: boolean) =>
+  markdownWithTextDirection(markdownWithTableBreaks(markdown), math),
 );
 
 function enrichedStyle(
@@ -133,7 +143,7 @@ function enrichedStyle(
       fontFamily: style.boldFontFamily,
       fontWeight: boldFontWeight,
     },
-    link: { color: style.linkColor, underline: false },
+    link: { color: style.linkColor, underline: true },
     code: {
       fontFamily: monospace,
       color: style.inlineCodeColor,
@@ -295,6 +305,7 @@ function codeBlockElement(
 }
 
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
+  const m = useMessages();
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
@@ -332,13 +343,20 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     }),
     [gt],
   );
+  const { windowsDrivePaths } = props;
   const { markdown, fileHrefs } = useMemo(() => {
     if (!fileEmbedLabel) {
-      return { markdown: renderedMarkdown(props.markdown), fileHrefs: new Set<string>() };
+      return {
+        markdown: renderedMarkdown(props.markdown, windowsDrivePaths, mathEnabled),
+        fileHrefs: new Set<string>(),
+      };
     }
-    const files = markdownWithFileEmbeds(inlineLinkedMarkdown(props.markdown), fileEmbedLabel);
-    return { ...files, markdown: tableBrokenMarkdown(files.markdown) };
-  }, [props.markdown, fileEmbedLabel]);
+    const files = markdownWithFileEmbeds(
+      inlineLinkedMarkdown(props.markdown, windowsDrivePaths),
+      fileEmbedLabel,
+    );
+    return { ...files, markdown: tableBrokenMarkdown(files.markdown, mathEnabled) };
+  }, [props.markdown, fileEmbedLabel, mathEnabled, windowsDrivePaths]);
   const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {
     const urls = [...new Set(links.map((link) => link.url))];
@@ -520,8 +538,11 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         flavor="github"
         selectable={props.selectable ?? true}
         contextMenuItems={
-          props.onCiteText || props.onReadFromSelection
+          props.onCopyThought || props.onCiteText || props.onReadFromSelection
             ? [
+                ...(props.onCopyThought
+                  ? [{ text: gt`Copy thought`, icon: "doc.on.doc", onPress: props.onCopyThought }]
+                  : []),
                 ...(props.onCiteText
                   ? [
                       {

@@ -16,11 +16,10 @@ import {
   type UploadChatAttachment,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { m } from "~/i18n/messages";
 import { newMessageId } from "~/lib/utils";
 import { updateClientSettings, useClientSettings } from "../../../hooks/useSettings";
 import { readAloudController } from "../../../speech/readAloud";
@@ -139,6 +138,7 @@ const CLOSED: DesktopPetOverlaySnapshot = {
 
 function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const chosenKey = useClientSettings((settings) => settings.desktopPetKey);
   const scale = useClientSettings((settings) => settings.desktopPetScale);

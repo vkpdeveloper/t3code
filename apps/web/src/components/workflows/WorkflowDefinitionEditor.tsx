@@ -2,14 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { normalizeLineBreaks, type FileContents } from "@pierre/diffs";
 import { Editor, type EditorFactory, type EditorOptions, type Marker } from "@pierre/diffs/edit";
 import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { type EnvironmentId, type WorkflowDefinitionProblem } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
-  squashAtomCommandFailure,
+  atomCommandFailureMessage,
 } from "@t3tools/client-runtime/state/runtime";
 import { useBlocker } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { getMessages, T, useGT, Var } from "gt-react";
 import { FileCode2Icon, PlusIcon } from "~/lib/icons";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -122,7 +121,6 @@ function Surface({
   const { resolvedTheme } = useTheme();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
-  const m = useMessages();
   const canSave = useAtomValue(
     serverEnvironment.saveWorkflowDefinition.permissionAtom(environmentId),
   );
@@ -200,9 +198,7 @@ function Surface({
     setSavingText(null);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
-        setFailure(
-          errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
-        );
+        setFailure(atomCommandFailureMessage(result, await getMessages()));
       }
       return;
     }
@@ -396,7 +392,6 @@ export default function WorkflowDefinitionEditor({
     label: "workflow definition delete",
   });
   const gt = useGT();
-  const m = useMessages();
   const [naming, setNaming] = useState<string | null>(null);
   // What the last delete said, on the page it belongs to: the file, or the list once it is gone.
   const [refusal, setRefusal] = useState<{
@@ -447,12 +442,7 @@ export default function WorkflowDefinitionEditor({
       if (!isAtomCommandInterrupted(result)) {
         setRefusal({
           at: target,
-          problems: [
-            {
-              message:
-                errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
-            },
-          ],
+          problems: [{ message: atomCommandFailureMessage(result, await getMessages()) }],
           deleted: false,
         });
       }

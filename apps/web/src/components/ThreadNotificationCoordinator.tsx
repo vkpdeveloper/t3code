@@ -1,5 +1,5 @@
-import { msg } from "gt-react";
-import { m } from "../i18n/messages";
+import { getMessages, msg, mSource } from "gt-react";
+import type { MessageResolver } from "../i18n/messages";
 import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
@@ -278,6 +278,7 @@ export function startThreadNotifications(
       { label: "bot notification reply", reportFailure: false, reportDefect: false },
     );
     if (result._tag === "Failure") {
+      const m = await getMessages();
       toastManager.add({ type: "error", title: m(msg("Couldn't send your reply")) });
     }
   };
@@ -286,6 +287,7 @@ export function startThreadNotifications(
     environmentId: EnvironmentId,
     state: NotificationState,
     kind: ThreadNotificationKind,
+    m: MessageResolver,
     message?: BotMessage,
   ) => {
     const { thread, status } = state;
@@ -477,6 +479,7 @@ export function startThreadNotifications(
     bot: Bot,
     target: NotificationState,
     kind: ThreadNotificationKind,
+    m: MessageResolver,
     text: {
       readonly notice: string | null;
       readonly fallback: string;
@@ -489,7 +492,7 @@ export function startThreadNotifications(
     const requestedAt = own.raw.latestRunRequestedAt;
     const sinceMs = requestedAt == null ? 0 : DateTime.toEpochMillis(requestedAt);
     const icon = await botNotificationIcon(bot.pet);
-    present(environmentId, target, kind, {
+    present(environmentId, target, kind, m, {
       title: bot.name,
       body: text.notice ?? latestReply(bot, sinceMs) ?? text.fallback,
       icon,
@@ -521,12 +524,14 @@ export function startThreadNotifications(
     if (!needsYou && isSnoozedForNotification(own.thread, own.completedAt, Date.now())) return;
     // The waiting session opens, and its tag replaces the session's own alert for the request.
     const target = needsYou ? (states?.get(notification.threadId) ?? own) : own;
-    void presentBot(environmentId, bot, target, needsYou ? "input" : "completion", {
-      notice: botNotificationText(notification, m),
-      fallback: own.thread.title,
-      tone: needsYou ? "warning" : notification.kind === "stopped" ? "error" : "success",
-      notification,
-    });
+    void getMessages().then((m) =>
+      presentBot(environmentId, bot, target, needsYou ? "input" : "completion", m, {
+        notice: botNotificationText(notification, m),
+        fallback: own.thread.title,
+        tone: needsYou ? "warning" : notification.kind === "stopped" ? "error" : "success",
+        notification,
+      }),
+    );
   };
 
   // Each bot's unattended runs as last seen, by `environmentId:botId`.
@@ -586,6 +591,7 @@ export function startThreadNotifications(
       const needsAttention =
         (status === "failed" && !unattended) ||
         status === "input" ||
+        status === "action" ||
         status === "request" ||
         status === "approval" ||
         status === "limited";
@@ -626,6 +632,7 @@ export function startThreadNotifications(
         archived: state.thread.archivedAt !== null,
         quiet:
           state.raw.latestRunStopRequested === true ||
+          state.raw.latestRunQuiet === true ||
           !inProjectScope(environmentId, state.thread) ||
           (bot !== undefined && (bot.muted || isUnattendedBotRun(bot, state.raw.latestRunId))),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
@@ -641,24 +648,29 @@ export function startThreadNotifications(
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
         if (!state) return;
-        const bot = botFor(environmentId, threadId);
-        // A bot's own thread speaks under its name: a request in its chat, or its reply to the user.
-        const notice =
-          bot === undefined || kind === "completion"
-            ? null
-            : state.status === "approval"
-              ? botWaitingText("approval", m)
-              : state.status === "input"
-                ? botWaitingText("question", m)
-                : undefined;
-        if (bot === undefined || notice === undefined) {
-          present(environmentId, state, kind);
-          return;
-        }
-        void presentBot(environmentId, bot, state, kind, {
-          notice,
-          fallback: state.thread.title,
-          tone: kind === "completion" ? "success" : "warning",
+        void getMessages().then((m) => {
+          if (watched.get(environmentId) !== entry) return;
+          const current = entry.previous.get(threadId);
+          if (!current || visitedAtMs(current.thread) > visitedAtMs(state.thread)) return;
+          const bot = botFor(environmentId, threadId);
+          // A bot's own thread speaks under its name: a request in its chat, or its reply to the user.
+          const notice =
+            bot === undefined || kind === "completion"
+              ? null
+              : state.status === "approval"
+                ? botWaitingText("approval", m)
+                : state.status === "input"
+                  ? botWaitingText("question", m)
+                  : undefined;
+          if (bot === undefined || notice === undefined) {
+            present(environmentId, state, kind, m);
+            return;
+          }
+          void presentBot(environmentId, bot, state, kind, m, {
+            notice,
+            fallback: state.thread.title,
+            tone: kind === "completion" ? "success" : "warning",
+          });
         });
       }),
     };
@@ -666,14 +678,20 @@ export function startThreadNotifications(
     const unsubscribeShell = registry.subscribe(
       environmentShell.stateValueAtom(environmentId),
       (shell) => {
-        threads =
+        const nextThreads =
           shell.status === "live" && Option.isSome(shell.snapshot)
             ? shell.snapshot.value.threads
             : null;
-        if (threads !== null) {
+        if (nextThreads !== null) {
+          // Cursor and project events keep the thread snapshot. Requests and delegated
+          // visibility are subscribed separately, so changes there still get observed.
+          if (threads === nextThreads) return;
+          threads = nextThreads;
           observeThreads(environmentId, entry, threads);
           return;
         }
+        // Clear the comparison on disconnect so a reconnect observes even the same rows.
+        threads = null;
         entry.reconnecting = true;
         entry.gate.pause();
       },
@@ -763,13 +781,16 @@ export function startThreadNotifications(
 
   const syncProjectScope = () => {
     const settings = selectProjectGroupingSettings(getClientSettings());
-    const groups = buildSidebarProjectSnapshots({
-      projects: registry.get(environmentProjects.projectsAtom),
-      settings,
-      groupScratchProjects: true,
-      primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
-      resolveEnvironmentLabel: () => null,
-    });
+    const groups = buildSidebarProjectSnapshots(
+      {
+        projects: registry.get(environmentProjects.projectsAtom),
+        settings,
+        groupScratchProjects: true,
+        primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
+        resolveEnvironmentLabel: () => null,
+      },
+      mSource,
+    );
     const scope = resolveSidebarProjectScope({
       groups,
       keys: useUiStateStore.getState().sidebarProjectScopeKeys,

@@ -22,7 +22,7 @@ import { useAppActive } from "../../lib/appState";
 import { cn } from "../../lib/cn";
 import { useBot, useBotKeys, type EnvironmentBot } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
-import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
+import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import { BotPetAvatar } from "./BotPetAvatar";
 import {
   botsUnreadTotalAtom,
@@ -80,7 +80,7 @@ export function BotsStrip(props: {
   const keys = useBotKeys();
   const environments = useBotEnvironments();
   const { loaded, collapsedProjectFolderKeys, toggleProjectFolder } =
-    useThreadListV2ShelfPreferences();
+    useThreadListShelfPreferences();
   const navigation = useNavigation();
   const makerEnvironment = environments[0];
   const canCreate = useAtomValue(

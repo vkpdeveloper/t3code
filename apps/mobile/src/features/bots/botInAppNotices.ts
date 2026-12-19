@@ -1,7 +1,7 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
+import { getMessages } from "gt-react-native";
 
-import { m } from "../../i18n/messages";
 import { isAppActive } from "../../lib/appState";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentBotKey, environmentBots } from "../../state/bots";
@@ -91,6 +91,7 @@ const showBotInAppNotice = (notice: BotInAppNotice) => {
 /** App-lifetime: raises a bot's in-app card when it speaks up away from its chat. */
 export function installBotInAppNotices(): () => void {
   const memories = new Map<string, BotNoticeMemory>();
+  let stopped = false;
   // Opening the chat or session another way answers the card too.
   const stopOnScreen = subscribeThreadDeepLinkOnScreen((onScreen) => {
     if (
@@ -106,40 +107,43 @@ export function installBotInAppNotices(): () => void {
   });
   const stopBots = appAtomRegistry.subscribe(
     botNoticeInputsAtom,
-    (inputs) => {
-      const seen = new Set<string>();
-      for (const { entry, shell } of inputs) {
-        const { environmentId, bot } = entry;
-        const key = environmentBotKey(environmentId, bot.id);
-        seen.add(key);
-        const { memory, announcement } = observeBotForNotice(
-          memories.get(key),
-          bot,
-          shell,
-          Date.now(),
-          m,
-        );
-        memories.set(key, memory);
-        if (announcement === null || !isAppActive()) continue;
-        if (isOnScreen(threadDeepLinkOnScreenNow(), environmentId, announcement.threadIds)) {
-          continue;
+    (inputs) =>
+      void getMessages().then((m) => {
+        if (stopped) return;
+        const seen = new Set<string>();
+        for (const { entry, shell } of inputs) {
+          const { environmentId, bot } = entry;
+          const key = environmentBotKey(environmentId, bot.id);
+          seen.add(key);
+          const { memory, announcement } = observeBotForNotice(
+            memories.get(key),
+            bot,
+            shell,
+            Date.now(),
+            m,
+          );
+          memories.set(key, memory);
+          if (announcement === null || !isAppActive()) continue;
+          if (isOnScreen(threadDeepLinkOnScreenNow(), environmentId, announcement.threadIds)) {
+            continue;
+          }
+          const requestedAt = Date.parse(shell?.latestRun?.requestedAt ?? "");
+          showBotInAppNotice({
+            ...announcement,
+            id: `${key}:${(noticeSequence += 1)}`,
+            environmentId,
+            botThreadId: bot.threadId,
+            name: bot.name,
+            petId: bot.pet,
+            sinceMs: Number.isNaN(requestedAt) ? 0 : requestedAt,
+          });
         }
-        const requestedAt = Date.parse(shell?.latestRun?.requestedAt ?? "");
-        showBotInAppNotice({
-          ...announcement,
-          id: `${key}:${(noticeSequence += 1)}`,
-          environmentId,
-          botThreadId: bot.threadId,
-          name: bot.name,
-          petId: bot.pet,
-          sinceMs: Number.isNaN(requestedAt) ? 0 : requestedAt,
-        });
-      }
-      for (const key of memories.keys()) if (!seen.has(key)) memories.delete(key);
-    },
+        for (const key of memories.keys()) if (!seen.has(key)) memories.delete(key);
+      }),
     { immediate: true },
   );
   return () => {
+    stopped = true;
     stopOnScreen();
     stopBots();
     waitingNotice = null;

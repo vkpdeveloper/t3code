@@ -1,9 +1,8 @@
 import * as Notifications from "expo-notifications";
 import { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-react-native";
+import { getMessages, msg } from "gt-react-native";
 import { AppRegistry } from "react-native";
 
-import { m } from "../../i18n/messages";
 import { isAppActive, subscribeAppActive } from "../../lib/appState";
 import type { Preferences } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -58,7 +57,10 @@ export function installAndroidBackgroundConnection(): () => void {
       stop();
       return;
     }
-    const permission = await Notifications.getPermissionsAsync().catch(() => null);
+    const [permission, m] = await Promise.all([
+      Notifications.getPermissionsAsync().catch(() => null),
+      getMessages(),
+    ]);
     if (run !== generation) return;
     if (!permission?.granted) {
       stop();

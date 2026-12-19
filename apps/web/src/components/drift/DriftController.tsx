@@ -6,11 +6,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { DriftAction, DriftOverlayState, EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg } from "gt-react";
+import { type M, msg, useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { m } from "~/i18n/messages";
 import { useClientSettings } from "../../hooks/useSettings";
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
 import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
@@ -69,13 +68,14 @@ interface Listening {
   close: () => void;
 }
 
-const failureText = (result: AtomCommandResult<unknown, unknown>, fallback: string) =>
+const failureText = (result: AtomCommandResult<unknown, unknown>, fallback: string, m: M) =>
   result._tag === "Success" || isAtomCommandInterrupted(result)
     ? null
     : (thrownErrorMessage(squashAtomCommandFailure(result), m) ?? fallback);
 
 function DriftSession({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const navigate = useNavigate();
+  const m = useMessages();
   const settings = useClientSettings();
   const { defaultSelection } = useBotModelChoices(environmentId);
   const destination = useVoiceTranscriptionDestination();
@@ -171,7 +171,7 @@ function DriftSession({ environmentId }: { readonly environmentId: EnvironmentId
             transcribeRealtime: async (pcm16Base64) => {
               const result = await transcribe({ environmentId, input: { pcm16Base64, options } });
               if (result._tag === "Success") return result.value.text;
-              throw new Error(failureText(result, "") ?? "");
+              throw new Error(failureText(result, "", m) ?? "");
             },
           });
     if (pieceToText === null) {
@@ -201,7 +201,7 @@ function DriftSession({ environmentId }: { readonly environmentId: EnvironmentId
             queue.current = queue.current.then(async (ready) => {
               if (!ready || listening.current !== current) return ready;
               const result = await say({ environmentId, input: { text } });
-              const failed = failureText(result, m(msg("Could not send that to Drift")));
+              const failed = failureText(result, m(msg("Could not send that to Drift")), m);
               if (failed !== null) setError(failed);
               return ready;
             });

@@ -1,4 +1,8 @@
-import { ActiveNewTaskContext, type ActiveNewTask } from "../../state/active-new-task";
+import {
+  ActiveNewTaskContext,
+  ActiveNewTaskEnvironmentContext,
+  type ActiveNewTask,
+} from "../../state/active-new-task";
 import {
   createPublishedValue,
   PublishValue,
@@ -7,12 +11,12 @@ import {
 } from "../../lib/publishedValue";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { msg, useLocale, useMessages } from "gt-react-native";
+import { mSource, msg, useLocale, useMessages } from "gt-react-native";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import { trimMessageText } from "@t3tools/shared/model";
+import { normalizeSelectionOptions, trimMessageText } from "@t3tools/shared/model";
 import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import * as Dialog from "../../components/ui/Dialog";
 import React, { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { RegistryContext } from "@effect/atom-react";
@@ -141,7 +145,7 @@ export function branchBadgeLabel(
     readonly branch: VcsRef;
     readonly project: EnvironmentProject | null;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   if (input.branch.current) {
     return resolve(msg({ context: "branch badge, the checked-out branch" })`current`);
@@ -592,9 +596,11 @@ function NewTaskFlowState(
     if (!option) {
       return;
     }
-    const selection = options
-      ? { ...option.selection, options }
-      : withRememberedModelOptions(option.selection);
+    const selection = normalizeSelectionOptions(
+      options ? { ...option.selection, options } : withRememberedModelOptions(option.selection),
+      option.providerDriver,
+      option.capabilities,
+    );
     rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
@@ -765,11 +771,11 @@ function NewTaskFlowState(
     if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       Dialog.alert(
-        m(msg("Could not switch machine")),
-        errorDisplayMessage(error, m) ??
+        messages(msg("Could not switch machine")),
+        errorDisplayMessage(error, messages) ??
           (triage?._tag === "Failure"
-            ? m(msg("The server could not prepare triage."))
-            : m(msg("The folder for threads without a project could not be created."))),
+            ? messages(msg("The server could not prepare triage."))
+            : messages(msg("The folder for threads without a project could not be created."))),
       );
     }
     return false;
@@ -1120,11 +1126,15 @@ function NewTaskFlowState(
 
   return (
     <ActiveNewTaskContext value={activeNewTaskStore}>
-      <NewTaskFlowContext value={flowStore}>
-        <PublishValue published={activeNewTaskStore} value={activeNewTask} />
-        <PublishValue published={flowStore} value={value} />
-        <RegistryContext value={props.parentRegistry}>{flowChildren}</RegistryContext>
-      </NewTaskFlowContext>
+      <ActiveNewTaskEnvironmentContext
+        value={activeNewTask === null ? null : (selectedProject?.environmentId ?? null)}
+      >
+        <NewTaskFlowContext value={flowStore}>
+          <PublishValue published={activeNewTaskStore} value={activeNewTask} />
+          <PublishValue published={flowStore} value={value} />
+          <RegistryContext value={props.parentRegistry}>{flowChildren}</RegistryContext>
+        </NewTaskFlowContext>
+      </ActiveNewTaskEnvironmentContext>
     </ActiveNewTaskContext>
   );
 }

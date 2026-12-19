@@ -82,6 +82,14 @@ function botChatRow(entry: TimelineEntry): MessagesTimelineRow | null {
         createdAt: entry.createdAt,
         htmlRender: entry.htmlRender,
       };
+    case "home-widget":
+      return {
+        kind: "home-widget",
+        id: entry.id,
+        historyEndOrdinal: entry.historyOrdinal,
+        createdAt: entry.createdAt,
+        widgetId: entry.widgetId,
+      };
     case "mcp-app":
       return {
         kind: "mcp-app",

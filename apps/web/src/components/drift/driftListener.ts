@@ -1,6 +1,5 @@
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
-import { m } from "../../i18n/messages";
 import { requestMicrophone } from "../../speech/requestMicrophone";
 import workletUrl from "../../speech/pcmWorklet.ts?worker&url";
 import { createDriftSegmenter, isEmptyUtterance } from "./driftSegmenter";
@@ -85,6 +84,7 @@ export async function startDriftListener(
 
   try {
     await context.audioWorklet.addModule(workletUrl);
+    const m = await getMessages();
     signal.throwIfAborted();
     const node = new AudioWorkletNode(context, "t3-pcm-capture", { channelCount: 1 });
     node.port.onmessage = ({ data }: MessageEvent<Float32Array | number | "stopped">) => {

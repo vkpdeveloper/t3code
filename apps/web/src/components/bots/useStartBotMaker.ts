@@ -3,9 +3,7 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_SERVER_SETTINGS, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg } from "gt-react";
-
-import { m } from "~/i18n/messages";
+import { msg, useMessages } from "gt-react";
 
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -18,6 +16,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 /** "Create with chat": a thread on `environmentId` whose agent asks a few questions and makes the bot. */
 export function useStartBotMaker() {
   const navigate = useNavigate();
+  const m = useMessages();
   const startMaker = useAtomCommand(serverEnvironment.startBotMaker);
   return async (environmentId: EnvironmentId) => {
     const settings =

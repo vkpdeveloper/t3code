@@ -2,7 +2,7 @@ import { T, useGT } from "gt-react-native";
 
 import { Button } from "./Button";
 import * as Dialog from "./Dialog";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Modal, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -167,17 +167,12 @@ type ImagePreviewProps = Pick<FilePreviewViewerProps, "onAttachFile"> & {
 };
 
 // Keyed by page so swiping away clears the busy state and aborts pending share preparation.
-function ImagePreviewHeader(
-  props: ImagePreviewProps & {
-    readonly imageIndex: number;
-    readonly getSaveImageSignal: () => AbortSignal;
-  },
-) {
+function ImagePreviewHeader(props: ImagePreviewProps & { readonly imageIndex: number }) {
   const source = props.source.images[props.imageIndex];
   const gt = useGT();
   const insets = useSafeAreaInsets();
   const mediaActions = useMediaActions(source?.actionsSource, props.onRequestClose, {
-    getSaveImageSignal: props.getSaveImageSignal,
+    keepSavingAfterClose: true,
     onAttachFile: props.onAttachFile,
   });
   return (
@@ -193,33 +188,13 @@ function ImagePreviewHeader(
 }
 
 function ImagePreview(props: ImagePreviewProps) {
-  const saveController = useRef<AbortController | null>(null);
-  const getSaveImageSignal = () => {
-    if (saveController.current === null) {
-      saveController.current = new AbortController();
-    }
-    return saveController.current.signal;
-  };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves survive a page change but stop when the gallery unmounts
-  useEffect(
-    () => () => {
-      saveController.current?.abort();
-      saveController.current = null;
-    },
-    [],
-  );
   return (
     <ImageViewer
       images={props.source.images}
       initialIndex={props.source.selectedIndex}
       onRequestClose={props.onRequestClose}
       renderHeader={(imageIndex) => (
-        <ImagePreviewHeader
-          key={imageIndex}
-          {...props}
-          imageIndex={imageIndex}
-          getSaveImageSignal={getSaveImageSignal}
-        />
+        <ImagePreviewHeader key={imageIndex} {...props} imageIndex={imageIndex} />
       )}
     />
   );

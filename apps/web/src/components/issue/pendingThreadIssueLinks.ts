@@ -1,9 +1,8 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { type DraftIssueLink, type DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { threadEnvironment } from "~/state/threads";
 import { toastManager } from "../ui/toast";
@@ -33,8 +32,9 @@ export function linkStartedThreadIssue(
     threadEnvironment.linkIssue,
     { environmentId, input: { ...link, threadId, source: "manual" } },
     { reportFailure: false },
-  ).then((result) => {
+  ).then(async (result) => {
     if (result._tag === "Failure") {
+      const m = await getMessages();
       toastManager.add({
         type: "error",
         title: m(msg("Could not link the issue to its new thread")),

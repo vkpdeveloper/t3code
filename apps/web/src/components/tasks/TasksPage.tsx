@@ -25,7 +25,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { msg, T, useGT, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   CalendarIcon,
   CheckIcon,
@@ -87,7 +87,6 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { SidebarInset } from "~/components/ui/sidebar";
 import { toastManager } from "~/components/ui/toast";
 import { isElectron } from "~/env";
-import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
@@ -127,6 +126,7 @@ function boardColumns(
 
 export function TasksPage() {
   const gt = useGT();
+  const m = useMessages();
   const search = useSearch({ from: "/_chat/tasks" });
   const navigate = useNavigate();
   const updateSearch = (patch: Partial<Record<keyof TasksSearch, string | undefined>>) =>
@@ -553,6 +553,7 @@ function LinkedProjectsMenu({
   scope: string;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState(false);

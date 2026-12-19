@@ -8,6 +8,7 @@ import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
+  type ThreadSyncError,
 } from "@t3tools/client-runtime/state/threads";
 import type {
   EnvironmentId,
@@ -15,9 +16,8 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
-import { useMemo } from "react";
+import { Atom } from "effect/reactivity";
 
 import { environmentThreadDetails } from "./threads";
 import { useThreadSelection } from "./use-thread-selection";
@@ -31,7 +31,15 @@ const EMPTY_THREAD_STRUCTURE_ATOM = Atom.make<EnvironmentThreadStructure | null>
 const EMPTY_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
   OrchestrationV2ThreadProjection["visibleTurnItems"]
 >(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-visible-turn-items:empty"));
-
+const EMPTY_QUIET_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
+  ReadonlyArray<ThreadStructureVisibleTurnItem>
+>(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-quiet-visible-turn-items:empty"));
+const EMPTY_THREAD_STATUS_ATOM = Atom.make<EnvironmentThreadState["status"]>(
+  EMPTY_ENVIRONMENT_THREAD_STATE.status,
+).pipe(Atom.withLabel("mobile-thread-status:empty"));
+const EMPTY_THREAD_ERROR_ATOM = Atom.make<Option.Option<ThreadSyncError>>(Option.none()).pipe(
+  Atom.withLabel("mobile-thread-error:empty"),
+);
 export interface ThreadDetailTarget {
   readonly environmentId: EnvironmentId | null;
   readonly threadId: ThreadId | null;
@@ -43,16 +51,6 @@ type HistoryControls = Pick<HistoryMeta, "hasMoreHistory" | "loading" | "error" 
 function historyControls({ hasMoreHistory, loading, error, gaps }: HistoryMeta): HistoryControls {
   return { hasMoreHistory, loading, error, gaps };
 }
-
-const NO_THREAD_ATOMS = {
-  loaded: Atom.make(false),
-  status: Atom.make(EMPTY_ENVIRONMENT_THREAD_STATE.status),
-  error: Atom.make(Option.getOrNull(EMPTY_ENVIRONMENT_THREAD_STATE.error)),
-  history: Atom.make(historyControls(EMPTY_ENVIRONMENT_THREAD_STATE.history)),
-};
-const threadLoadedAtom = Atom.family((state: Atom.Atom<EnvironmentThreadState>) =>
-  Atom.make((get) => get(state) !== EMPTY_ENVIRONMENT_THREAD_STATE).pipe(Atom.setIdleTTL(0)),
-);
 
 // The history meta also moves its turn watermark on most streamed items; readers only need these.
 const threadHistoryControlsAtom = Atom.family((history: Atom.Atom<HistoryMeta>) => {
@@ -71,32 +69,35 @@ const threadHistoryControlsAtom = Atom.family((history: Atom.Atom<HistoryMeta>) 
     return previous;
   }).pipe(Atom.setIdleTTL(0));
 });
+const EMPTY_THREAD_HISTORY_ATOM = Atom.make(
+  historyControls(EMPTY_ENVIRONMENT_THREAD_STATE.history),
+).pipe(Atom.withLabel("mobile-thread-history:empty"));
 
-/**
- * The open thread's load state without its detail, which every streamed update replaces. `loaded`
- * is false until a cached or live copy arrives.
- */
-export function useSelectedThreadDetailStatus() {
-  const { selectedThreadDetailRef: ref } = useThreadSelection();
-  const loaded = useAtomValue(
-    ref === null
-      ? NO_THREAD_ATOMS.loaded
-      : threadLoadedAtom(environmentThreadDetails.stateAtom(ref)),
+export function useSelectedThreadDetailStatus(): EnvironmentThreadState["status"] {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_STATUS_ATOM
+      : environmentThreadDetails.statusAtom(selectedThreadDetailRef),
   );
-  const status = useAtomValue(
-    ref === null ? NO_THREAD_ATOMS.status : environmentThreadDetails.statusAtom(ref),
+}
+
+export function useSelectedThreadDetailError(): Option.Option<ThreadSyncError> {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_ERROR_ATOM
+      : environmentThreadDetails.errorOptionAtom(selectedThreadDetailRef),
   );
-  const errorValue = useAtomValue(
-    ref === null ? NO_THREAD_ATOMS.error : environmentThreadDetails.errorAtom(ref),
+}
+
+export function useSelectedThreadDetailHistory(): HistoryControls {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_HISTORY_ATOM
+      : threadHistoryControlsAtom(environmentThreadDetails.historyAtom(selectedThreadDetailRef)),
   );
-  const history = useAtomValue(
-    ref === null
-      ? NO_THREAD_ATOMS.history
-      : threadHistoryControlsAtom(environmentThreadDetails.historyAtom(ref)),
-  );
-  // Callers compare errors by identity to tell a new failure from one they already saw.
-  const error = useMemo(() => Option.fromNullishOr(errorValue), [errorValue]);
-  return { loaded, status, error, history };
 }
 
 function useThreadProjection(target: ThreadDetailTarget): EnvironmentThread | null {
@@ -119,19 +120,9 @@ export function useQuietThreadStructure(
   );
 }
 
-const EMPTY_QUIET_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
-  ReadonlyArray<ThreadStructureVisibleTurnItem>
->(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-quiet-visible-turn-items:empty"));
-
-/** The visible rows without streamed text, holding through streaming like the quiet structure. */
-export function useQuietThreadVisibleTurnItems(
-  ref: ScopedThreadRef | null,
-): ReadonlyArray<ThreadStructureVisibleTurnItem> {
-  return useAtomValue(
-    ref === null
-      ? EMPTY_QUIET_VISIBLE_TURN_ITEMS_ATOM
-      : environmentThreadDetails.quietVisibleTurnItemsAtom(ref),
-  );
+export function useSelectedQuietThreadStructure(): EnvironmentThreadStructure | null {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useQuietThreadStructure(selectedThreadDetailRef);
 }
 
 export function useSelectedThreadProjection(): EnvironmentThread | null {
@@ -172,6 +163,36 @@ export function useAssistantMessageText(
     ref === null || itemId === undefined
       ? EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM
       : environmentThreadDetails.assistantMessageTextAtom(ref, itemId),
+  );
+}
+
+/** Keeps its value through streamed assistant text and reasoning deltas. */
+export function useQuietVisibleTurnItems(
+  ref: ScopedThreadRef | null,
+): ReadonlyArray<ThreadStructureVisibleTurnItem> {
+  return useAtomValue(
+    ref === null
+      ? EMPTY_QUIET_VISIBLE_TURN_ITEMS_ATOM
+      : environmentThreadDetails.quietVisibleTurnItemsAtom(ref),
+  );
+}
+
+export function useSelectedQuietVisibleTurnItems(): ReadonlyArray<ThreadStructureVisibleTurnItem> {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useQuietVisibleTurnItems(selectedThreadDetailRef);
+}
+
+/**
+ * Keeps its value through streamed assistant and reasoning text; each streaming row reads
+ * `assistantMessageTextAtom` or `reasoningTextAtom` directly.
+ */
+export function useTimelineVisibleTurnItems(
+  ref: ScopedThreadRef | null,
+): OrchestrationV2ThreadProjection["visibleTurnItems"] {
+  return useAtomValue(
+    ref === null
+      ? EMPTY_VISIBLE_TURN_ITEMS_ATOM
+      : environmentThreadDetails.isolatedTimelineVisibleTurnItemsAtom(ref),
   );
 }
 

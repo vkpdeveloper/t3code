@@ -24,7 +24,7 @@ import { mobilePreferencesAtom } from "./preferences";
 import { environmentThreadDetails } from "./threads";
 import {
   useQuietThreadStructure,
-  useQuietThreadVisibleTurnItems,
+  useQuietVisibleTurnItems,
   useSelectedThreadFeedTurnItems,
 } from "./use-thread-detail";
 import { useThreadOutboxMessages } from "./use-thread-outbox";
@@ -122,7 +122,7 @@ export function useSelectedThreadSentUserMessages(): ReadonlyArray<{
   readonly createdAt: string;
 }> {
   const { selectedThread, selectedThreadCreation, selectedThreadDetailRef } = useThreadSelection();
-  const rows = useQuietThreadVisibleTurnItems(selectedThreadDetailRef);
+  const rows = useQuietVisibleTurnItems(selectedThreadDetailRef);
   const acknowledgedMessages = useAtomValue(acknowledgedThreadMessagesAtom);
   const threadKey = selectedThread
     ? scopedThreadKey(selectedThread.environmentId, selectedThread.id)

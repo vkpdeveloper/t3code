@@ -89,7 +89,7 @@ const statusRevalidation = createVcsStatusRevalidationAtomFamily({
  */
 export function useThreadGit(threadRef: ScopedThreadRef, repository?: GitRepositoryTarget) {
   const m = useMessages();
-  const shell = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
+  const shell = useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef));
   const detailWorktreePath = useAtomValue(environmentThreadDetails.worktreePathAtom(threadRef));
   const project = useAtomValue(projectAtomOrNone(threadRef.environmentId, shell?.projectId));
   const threadWorktreePath = detailWorktreePath ?? shell?.worktreePath ?? null;

@@ -8,7 +8,7 @@ import {
   type BotPetJob,
   type CustomBotPet,
 } from "@t3tools/contracts";
-import { mFallback, msg, part, plural, type M, type Msg } from "gt-i18n";
+import { mSource, msg, part, plural, type M, type Msg } from "gt-i18n";
 
 /** How long Codex usually takes on one pet image, for setting expectations, not a promise. */
 const USUAL_IMAGE_MINUTES = { min: 1, max: 3 } as const;
@@ -42,7 +42,7 @@ export interface BotPetJobMotion {
  */
 export function botPetJobMotions(
   job: BotPetJob,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ReadonlyArray<BotPetJobMotion> | null {
   if (job.kind !== "create-pet") return null;
   const order: ReadonlyArray<string> = job.states ?? BOT_PET_BASE_STATES;
@@ -70,7 +70,7 @@ export function botPetJobMotions(
 export function botPetTileProgress(
   pet: Pick<CustomBotPet, "id" | "missing">,
   jobs: ReadonlyArray<BotPetJob>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | null {
   const total = BOT_PET_BASE_STATES.length;
   const job = jobs.find(
@@ -119,7 +119,7 @@ export function botPetJobLines(
   job: BotPetJob,
   jobs: ReadonlyArray<BotPetJob>,
   nowMs: number,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ReadonlyArray<string> {
   switch (job.status) {
     case "queued": {
@@ -189,7 +189,7 @@ const DRAW_FAILURE_MESSAGES: Readonly<Record<BotPetDrawFailure, string | Msg>> =
 };
 
 /** Why Codex could not draw, when the server read it from the run. Null otherwise. */
-export function botPetDrawFailureMessage(job: BotPetJob, resolve: M = mFallback): string | null {
+export function botPetDrawFailureMessage(job: BotPetJob, resolve: M = mSource): string | null {
   return job.drawFailure === undefined ? null : resolve(DRAW_FAILURE_MESSAGES[job.drawFailure]);
 }
 
@@ -202,7 +202,7 @@ const EFFORT_LABELS: Readonly<Partial<Record<string, string | Msg>>> = {
 };
 
 /** What draws a job, such as "Codex · GPT-5 · low effort". */
-export function botPetDrawnWithLabel(drawnWith: BotPetDrawnWith, resolve: M = mFallback): string {
+export function botPetDrawnWithLabel(drawnWith: BotPetDrawnWith, resolve: M = mSource): string {
   const effort = drawnWith.reasoningEffort;
   const effortLabel = effort === undefined ? undefined : EFFORT_LABELS[effort];
   return [

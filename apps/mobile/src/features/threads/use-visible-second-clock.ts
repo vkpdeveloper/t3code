@@ -1,5 +1,5 @@
-import { secondTick } from "@t3tools/client-runtime/clock";
-import { use, useSyncExternalStore } from "react";
+import { durationClock, secondTick } from "@t3tools/client-runtime/clock";
+import { use, useMemo, useSyncExternalStore } from "react";
 
 import { useAppActive } from "../../lib/appState";
 import { useIsFocusedWhile } from "../../lib/useIsFocusedWhile";
@@ -21,6 +21,22 @@ export function useVisibleSecondClock(enabled: boolean): number {
  * renders once a minute.
  */
 export function useVisibleSecondClockValue<A>(enabled: boolean, read: (nowMs: number) => A): A {
+  return useVisibleClock(secondTick, enabled, read);
+}
+
+export function useVisibleElapsedClock(startedAtMs: number | null): number {
+  const clock = useMemo(
+    () => (startedAtMs === null ? secondTick : durationClock(startedAtMs)),
+    [startedAtMs],
+  );
+  return useVisibleClock(clock, startedAtMs !== null, readNow);
+}
+
+function useVisibleClock<A>(
+  clock: typeof secondTick,
+  enabled: boolean,
+  read: (nowMs: number) => A,
+): A {
   // The sidebar's route stays unfocused under the page beside it.
   const inSidebar = usePaneRole() === "sidebar";
   const appActive = useAppActive();
@@ -29,11 +45,7 @@ export function useVisibleSecondClockValue<A>(enabled: boolean, read: (nowMs: nu
   const focused = useIsFocusedWhile(enabled && !inSidebar && appActive && tabActive);
   const ticking = enabled && (focused || inSidebar) && appActive && tabActive;
   // While paused the snapshot still reads the shared tick, so resuming shows
-  // the current second rather than the one the clock stopped on.
-  const getSnapshot = () => read(secondTick.getSnapshot());
-  return useSyncExternalStore(
-    ticking ? secondTick.subscribe : subscribeNever,
-    getSnapshot,
-    getSnapshot,
-  );
+  // the current time rather than the one the clock stopped on.
+  const getSnapshot = () => read(clock.getSnapshot());
+  return useSyncExternalStore(ticking ? clock.subscribe : subscribeNever, getSnapshot, getSnapshot);
 }

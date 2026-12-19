@@ -107,11 +107,11 @@ interface Turn {
 
 interface Live {
   readonly scope: Scope.Closeable;
-  readonly runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly runtime: ProviderAdapter.ProviderAdapterSessionRuntime;
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly appThread: OrchestrationV2AppThread;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
   readonly realtime: OpenAIRealtimeTranscriber | null;
   instructed: boolean;
   runOrdinal: number;
@@ -310,7 +310,7 @@ const make = Effect.gen(function* () {
     // Only the adapter and MCP plumbing see this id; no T3 thread exists for Drift.
     const threadId = ThreadId.make(`drift:${sessionKey}`);
     const providerSessionId = ProviderSessionId.make(`provider-session:drift:${sessionKey}`);
-    const runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy = {
+    const runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = {
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd,

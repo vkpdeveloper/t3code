@@ -11,7 +11,7 @@ import type {
   IssueComment,
   IssueCommentAudience,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useMessages, useGT } from "gt-react-native";
 import { useContext, useRef, useState, type RefObject } from "react";
 import { Platform, Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -76,6 +76,7 @@ export function IssueCommentComposer(props: {
   readonly onHeightChange: (height: number) => void;
   readonly onFocusChange: (focused: boolean) => void;
 }) {
+  const m = useMessages();
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const draftAtom = issueCommentDraftAtom(props.environmentId, props.issueUrl);
@@ -116,7 +117,7 @@ export function IssueCommentComposer(props: {
     onChangeDraftMessage: changeDraft,
     onChangeSelection: setSelection,
   });
-  const voicePresentation = resolveVoiceComposerPresentation(voiceInput.state);
+  const voicePresentation = resolveVoiceComposerPresentation(voiceInput.state, m);
   // The bars cover the draft from the start of recording until the transcript lands.
   const dictationCoversDraft =
     !voiceInput.draftHadText &&

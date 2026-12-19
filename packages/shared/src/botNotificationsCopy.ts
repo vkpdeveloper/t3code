@@ -1,11 +1,11 @@
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 import type { BotNotification } from "./botNotifications.ts";
 
 /** A notification's text in the app's language; null when what the bot said is the text. */
 export function botNotificationText(
   notification: BotNotification,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | null {
   switch (notification.kind) {
     case "spoke":
@@ -33,7 +33,7 @@ export function botNotificationText(
 }
 
 /** The bot's own thread waits on the user: a request in its own chat. */
-export function botWaitingText(request: "approval" | "question", resolve: M = mFallback): string {
+export function botWaitingText(request: "approval" | "question", resolve: M = mSource): string {
   return request === "approval"
     ? resolve(msg("Needs you: waiting for approval"))
     : resolve(msg("Needs you: has a question"));

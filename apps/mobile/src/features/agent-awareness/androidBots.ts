@@ -15,10 +15,9 @@ import {
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { Asset } from "expo-asset";
-import { msg } from "gt-react-native";
+import { type M, getMessages, msg } from "gt-react-native";
 import { AppRegistry } from "react-native";
 
-import { m } from "../../i18n/messages";
 import { coalescedRun } from "../../lib/coalescedRun";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { refreshAssetUrl } from "../../state/assets";
@@ -156,7 +155,7 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
 ).pipe(Atom.withLabel("android-bots"));
 
 // Native code shows this copy while JS is not running, so it follows the language of the last publish.
-const botCopy = () => ({
+const botCopy = (m: M) => ({
   channelName: m(msg("Bot updates")),
   needsYouChannelName: m(msg("Bot needs you")),
   open: m(msg({ context: "verb, opens a thread" })`Open`),
@@ -212,7 +211,7 @@ async function publish(current: ReadonlyArray<AndroidBotRow>): Promise<void> {
       const still = pet === null ? undefined : shownStill(pet);
       return still === undefined ? bot : { ...bot, petKey: still.key };
     }),
-    copy: botCopy(),
+    copy: botCopy(await getMessages()),
   };
   const json = JSON.stringify(published);
   if (json === publishedJson) return;

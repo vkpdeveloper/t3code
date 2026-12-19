@@ -3,7 +3,6 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
 import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
-import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import { botModelDraftAtom } from "./BotFormFields";
@@ -24,27 +23,17 @@ export function BotModelPickerScreen({ route }: StaticScreenProps<BotModelParams
   const selected = draft?.value ?? null;
   const config = useEnvironmentServerConfig(environmentId);
   const models = buildModelOptions(config, selected, undefined, projectId);
-  const selectedOption = models.find(
-    (option) =>
-      option.selection.instanceId === selected?.instanceId &&
-      option.selection.model === selected.model,
-  );
   return (
     <ThreadSettingsPickerScreen
       environmentId={environmentId}
       projectId={projectId}
       cwd={null}
-      {...(selected === null ? {} : { providerInstanceId: selected.instanceId })}
       providerGroups={groupByProvider(models)}
       selectedModel={selected}
       // A bot has no prompt here, so no option is controlled by one.
       prompt=""
       onPromptChange={() => {}}
       onSelectModel={(option) => setDraft({ value: option.selection })}
-      optionDescriptors={resolveProviderOptionDescriptors({
-        capabilities: selectedOption?.capabilities,
-        selections: selected?.options,
-      })}
       onUpdateOptionSelections={(options) => {
         if (selected !== null) setDraft({ value: { ...selected, options } });
       }}

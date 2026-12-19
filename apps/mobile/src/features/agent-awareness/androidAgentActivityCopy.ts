@@ -1,7 +1,5 @@
 import type { RelayAgentAwarenessPhase } from "@t3tools/contracts/relay";
-import { getLocale, msg, part, plural } from "gt-react-native";
-
-import { m } from "../../i18n/messages";
+import { type M, getLocale, msg, part, plural } from "gt-react-native";
 
 /**
  * Native code picks a plural form with ICU, so a count message goes over once per plural category
@@ -18,7 +16,7 @@ function countForms(locale: string, format: (count: number) => string) {
 }
 
 /** What agent notifications say; native code shows it while JS is not running. */
-export function agentActivityCopy() {
+export function agentActivityCopy(m: M) {
   const locale = getLocale();
   return {
     locale,
