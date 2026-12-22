@@ -16,10 +16,11 @@ import {
 } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
-import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
+import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { useIsSplitExpanded } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentBotKey } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -74,6 +75,9 @@ const INSTRUCTION_EXAMPLES = [
 export function BotCreateScreen() {
   const m = useMessages();
   const theme = useTheme();
+  const navigation = useNavigation();
+  const route = useRoute();
+  const splitExpanded = useIsSplitExpanded();
   const environments = useBotEnvironments();
   const [step, setStep] = useState<Step>("pet");
   const [environmentId, setEnvironmentId] = useState<EnvironmentId | null>(null);
@@ -85,9 +89,21 @@ export function BotCreateScreen() {
     setStep(previous);
     return true;
   });
+  // Beside the sidebar, route 0, the first page has no back button of its own to step back with.
+  const firstInPane = splitExpanded && navigation.getState()?.routes[1]?.key === route.key;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
-      <NavigationBar title={{ text: m(msg("New bot")) }} />
+      <NavigationBar
+        title={{ text: m(msg("New bot")) }}
+        {...(previous === null || !firstInPane
+          ? {}
+          : {
+              actions: {
+                items: [{ id: "back", title: m(msg("Back")), systemImage: "chevron.left" }],
+                onSelect: () => setStep(previous),
+              },
+            })}
+      />
       {environment === undefined ? (
         <ListMessage
           icon="robot"
