@@ -68,7 +68,8 @@ export function EnterView(
           ? view.animate(entering.duration, AnimationCurve.EaseOut, () => rest(view))
           : view.animateSpring(entering.duration, entering.damping, () => rest(view));
       animator.startAnimation(entering.delay ?? 0);
-      stop = () => animator.stopAnimation();
+      // `true`, or iOS aborts the app when the stopped animator is garbage collected.
+      stop = () => animator.stopAnimation(true);
     });
     return () => {
       cancelAnimationFrame(frame);

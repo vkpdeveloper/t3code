@@ -47,7 +47,8 @@ function ConfettiPiece(props: {
       turning.setRotation(piece.turn);
     });
     animator.startAnimation();
-    return () => animator.stopAnimation();
+    // `true`, or iOS aborts the app when the stopped animator is garbage collected.
+    return () => animator.stopAnimation(true);
   }, [piece, size]);
   const width = Math.max(2, Math.round(size / 9));
   return (

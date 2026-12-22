@@ -192,7 +192,8 @@ function MessageFlash(props: { readonly flash: number }) {
         view.opacity = 0;
       });
       animator.startAnimation(0.15);
-      stop = () => animator.stopAnimation();
+      // `true`, or iOS aborts the app when the stopped animator is garbage collected.
+      stop = () => animator.stopAnimation(true);
     });
     return () => {
       cancelAnimationFrame(frame);
