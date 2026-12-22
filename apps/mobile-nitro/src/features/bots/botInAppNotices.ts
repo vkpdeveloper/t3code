@@ -4,6 +4,7 @@ import { Atom } from "effect/reactivity";
 import { m } from "../../i18n/messages.ts";
 import { activeNavigationRouteAtom } from "../../navigation/rootNavigation.ts";
 import { currentAppState } from "../../platform/deviceSignals.ts";
+import { t3Platform } from "../../platform/native.ts";
 import { environmentBotKey, environmentBots } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
@@ -42,6 +43,13 @@ const botNoticeInputsAtom = Atom.make((get) =>
   })),
 ).pipe(Atom.withLabel("nitro:bot-notice-inputs"));
 
+// Joined, so a bot list that changed in any other way does not reach native code again.
+const botThreadsAtom = Atom.make((get) =>
+  get(environmentBots.environmentBotsAtom)
+    .map(({ environmentId, bot }) => `${environmentId}/${bot.threadId}`)
+    .join("\n"),
+).pipe(Atom.withLabel("nitro:bot-threads"));
+
 let noticeSequence = 0;
 
 // A card the user is writing a reply in stays up; the newest notice meanwhile waits for it.
@@ -78,6 +86,12 @@ const showBotInAppNotice = (notice: BotInAppNotice) => {
 /** App-lifetime: raises a bot's in-app card when it speaks up away from its chat. */
 export function installBotInAppNotices(): () => void {
   const memories = new Map<string, BotNoticeMemory>();
+  // The card replaces the system's banner while the app is open.
+  const stopThreads = appAtomRegistry.subscribe(
+    botThreadsAtom,
+    (threads) => t3Platform().setForegroundBotThreads(threads === "" ? [] : threads.split("\n")),
+    { immediate: true },
+  );
   // Opening the chat or session another way answers the card too.
   const stopOnScreen = appAtomRegistry.subscribe(activeNavigationRouteAtom, () => {
     if (
@@ -125,6 +139,8 @@ export function installBotInAppNotices(): () => void {
     { immediate: true },
   );
   return () => {
+    stopThreads();
+    t3Platform().setForegroundBotThreads([]);
     stopOnScreen();
     stopBots();
     waitingNotice = null;

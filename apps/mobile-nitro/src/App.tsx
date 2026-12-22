@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import {
   createBottomTabNavigator,
@@ -37,11 +37,12 @@ import { installIncomingShareRuntime } from "./features/sharing/incomingShareRun
 import { installAgentThreadRowLayout } from "./features/home/agentThreadRowLayout.ts";
 import { installAppShortcuts } from "./features/shortcuts/appShortcutsRuntime.ts";
 import { installAppIntents } from "./features/intents/intentsRuntime.ts";
+import { installAndroidBots, republishAndroidBots } from "./features/notifications/androidBots.ts";
 import { GlobalVoiceInputControl } from "./features/voice/GlobalVoiceInputControl.tsx";
 import { UsageAccountScreen } from "./features/usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "./features/usage/UsageScreen.tsx";
 import { WidgetSyncCoordinator } from "./widgets/WidgetSyncCoordinator.tsx";
-import { useMessages } from "./i18n/messages.ts";
+import { useLocale, useMessages } from "./i18n/messages.ts";
 import { createSheetSplitNavigator } from "./navigation/createSheetSplitNavigator.tsx";
 import { PresentedOverlayContext } from "./navigation/createSheetStackNavigator.tsx";
 import { detailScreens, taskEditorScreens } from "./navigation/detailScreens.tsx";
@@ -217,11 +218,13 @@ export function App() {
     const stopPermissionNotice = installPermissionUpdateNotice();
     const stopAgentRowLayout = installAgentThreadRowLayout();
     const stopBotNotices = installBotInAppNotices();
+    const stopAndroidBots = installAndroidBots();
     return () => {
       stopPermissionNotice();
       stopDraftFlush();
       stopAgentRowLayout();
       stopBotNotices();
+      stopAndroidBots();
       stopShortcuts();
       stopIntents();
       stopShares();
@@ -233,6 +236,7 @@ export function App() {
     <RegistryContext.Provider value={appAtomRegistry}>
       <ConnectDeviceApprovalCoordinator />
       <WidgetSyncCoordinator />
+      {Platform.OS === "android" ? <AndroidBotsLanguage /> : null}
       <PresentedOverlayContext.Provider value={BOT_NOTICE_HOST}>
         <NavigationContainer
           ref={attachRootNavigation}
@@ -255,6 +259,18 @@ export function App() {
       <HardwareKeyboardCommandProvider />
     </RegistryContext.Provider>
   );
+}
+
+/** Android shows the bots' words from the last publish, so a language switch republishes them. */
+function AndroidBotsLanguage() {
+  const locale = useLocale();
+  const published = useRef(locale);
+  useEffect(() => {
+    if (published.current === locale) return;
+    published.current = locale;
+    republishAndroidBots();
+  }, [locale]);
+  return null;
 }
 
 function NativeChromeSync() {

@@ -30,6 +30,10 @@ class T3FirebaseMessagingService : FirebaseMessagingService() {
     if (HybridT3Platform.isDeepLinkForegroundSuppressed(deepLink)) {
       return
     }
+    // With the app open, its own card announces a bot's news.
+    if (T3AgentNotifications.inForeground() && T3Bots.forPath(this, deepLink) != null) {
+      return
+    }
 
     val title = message.notification?.title
       ?: message.data["title"]

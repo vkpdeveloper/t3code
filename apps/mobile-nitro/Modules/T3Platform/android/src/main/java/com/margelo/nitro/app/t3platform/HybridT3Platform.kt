@@ -419,6 +419,8 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     T3AgentNotifications.setThreadOnScreen(deepLink)
   }
 
+  override fun setForegroundBotThreads(threads: Array<String>) = Unit
+
   private fun currentNotificationPermission(): String {
     val context = AndroidHost.context
     val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -554,6 +556,33 @@ class HybridT3Platform : HybridT3PlatformSpec() {
 
   override fun openAndroidLiveUpdateSettings(): Boolean =
     T3AgentNotifications.openLiveUpdateSettings(AndroidHost.context)
+
+  override fun publishAndroidBots(json: String): Promise<Unit> {
+    val context = AndroidHost.context.applicationContext
+    return Promise.parallel { T3Bots.publish(context, json) }
+  }
+
+  override fun hasAndroidBotStill(key: String): Boolean = T3Bots.hasStill(AndroidHost.context, key)
+
+  override fun cacheAndroidBotStill(key: String, png: ArrayBuffer): Promise<Unit> {
+    val context = AndroidHost.context.applicationContext
+    val bytes = png.toByteArray()
+    return Promise.parallel { T3Bots.cacheStill(context, key, bytes) }
+  }
+
+  override fun getAndroidBotActions(): String = T3Bots.actionsJson(AndroidHost.context)
+
+  override fun finishAndroidBotReply(id: String, sent: Boolean) {
+    T3Bots.finishReply(AndroidHost.context.applicationContext, id, sent)
+  }
+
+  override fun finishAndroidBotMute(id: String) {
+    T3Bots.finishMute(AndroidHost.context.applicationContext, id)
+  }
+
+  override fun setAndroidBotActionListener(listener: Callback<() -> Unit>?) {
+    T3Bots.setActionListener(listener)
+  }
 
   override fun getIncomingSharePayloads(): Array<IncomingSharePayload> =
     T3AndroidIncomingShareStore.getPayloads(AndroidHost.context)

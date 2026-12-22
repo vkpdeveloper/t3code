@@ -92,6 +92,18 @@
     </receiver>
 
     <receiver
+      android:name=".BotsWidgetProvider"
+      android:exported="false"
+      android:label="@string/widget_bots_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/bots_widget_info" />
+    </receiver>
+
+    <receiver
       android:name=".HomeWidgetProvider"
       android:exported="true"
       android:label="@string/widget_home_label">
@@ -143,6 +155,14 @@
 
     <receiver
       android:name="com.margelo.nitro.app.t3platform.T3AgentActivityExpiryReceiver"
+      android:exported="false" />
+
+    <receiver
+      android:name="com.margelo.nitro.app.t3platform.T3BotReplyReceiver"
+      android:exported="false" />
+
+    <receiver
+      android:name="com.margelo.nitro.app.t3platform.T3BotMuteReceiver"
       android:exported="false" />
   </application>
 </manifest>

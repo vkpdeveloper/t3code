@@ -113,6 +113,7 @@ internal object T3AndroidWidgetStore {
       "SubscriptionUsage" -> "${context.packageName}.SubscriptionUsageWidgetProvider"
       "AgentActivity" -> "${context.packageName}.AgentActivityWidgetProvider"
       "HomeWidget" -> "${context.packageName}.HomeWidgetProvider"
+      T3Bots.WIDGET_KIND -> "${context.packageName}.BotsWidgetProvider"
       else -> return null
     }
     return ComponentName(context.packageName, className)

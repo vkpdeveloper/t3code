@@ -302,6 +302,10 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     T3AppEvents.shared.setForegroundSuppressedDeepLink(deepLink)
   }
 
+  func setForegroundBotThreads(threads: [String]) throws {
+    T3AppEvents.shared.setForegroundBotThreads(Set(threads))
+  }
+
   func setAccelerometerListener(
     listener: (any Callback<(Double, Double, Double, Double), Void>)?
   ) throws {
@@ -404,6 +408,23 @@ final class HybridT3Platform: HybridT3PlatformSpec {
   func clearAndroidAgentNotifications() throws {}
 
   func openAndroidLiveUpdateSettings() throws -> Bool { false }
+
+  // iOS shows bot pushes as the relay sends them, so nothing is kept for them here.
+  func publishAndroidBots(json: String) throws -> any Promise<Void> { .resolved() }
+
+  func hasAndroidBotStill(key: String) throws -> Bool { false }
+
+  func cacheAndroidBotStill(key: String, png: ArrayBuffer) throws -> any Promise<Void> {
+    .resolved()
+  }
+
+  func getAndroidBotActions() throws -> String { "{\"replies\":[],\"mutes\":[]}" }
+
+  func finishAndroidBotReply(id: String, sent: Bool) throws {}
+
+  func finishAndroidBotMute(id: String) throws {}
+
+  func setAndroidBotActionListener(listener: (any Callback<(), Void>)?) throws {}
 
   func getIncomingSharePayloads() throws -> [IncomingSharePayload] {
     T3AppGroupStore.getIncomingSharePayloads()

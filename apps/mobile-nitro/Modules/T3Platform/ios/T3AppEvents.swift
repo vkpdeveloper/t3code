@@ -20,6 +20,7 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
   private var incomingShareListener: (any Callback<(), Void>)?
   private var tokenWaiters: [CheckedContinuation<String, Error>] = []
   private var suppressedDeepLink: String?
+  private var botThreads: Set<String> = []
   private var pendingIntents: [(id: String, envelope: String)] = []
   private var intentListener: (any Callback<(String), Void>)?
   private var intentReplies: [String: CheckedContinuation<String, Error>] = [:]
@@ -102,6 +103,10 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
 
   func setForegroundSuppressedDeepLink(_ deepLink: String?) {
     lock.withLock { suppressedDeepLink = deepLink }
+  }
+
+  func setForegroundBotThreads(_ threads: Set<String>) {
+    lock.withLock { botThreads = threads }
   }
 
   func setAppShortcutListener(_ listener: (any Callback<(String), Void>)?) {
@@ -206,9 +211,10 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     let deepLink = (notification.request.content.userInfo["body"] as? [String: Any])?["deepLink"]
-    let suppressed = lock.withLock { suppressedDeepLink }
-    // The thread on screen already shows what the notification says.
-    if let deepLink = deepLink as? String, deepLink == suppressed {
+    let source = notification.request.content.threadIdentifier
+    let (suppressed, fromBot) = lock.withLock { (suppressedDeepLink, botThreads.contains(source)) }
+    // The thread on screen, or the app's own card for a bot, already shows what it says.
+    if fromBot || (deepLink as? String).map({ $0 == suppressed }) == true {
       completionHandler([])
     } else {
       completionHandler([.banner, .list, .sound])

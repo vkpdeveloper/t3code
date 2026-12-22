@@ -191,6 +191,13 @@ export declare class T3Platform extends HybridObject {
   setForegroundSuppressedDeepLink(deepLink: string | undefined): void;
 
   /**
+   * iOS: notifications from these threads, each `<environmentId>/<threadId>` as the relay's
+   * `thread-id`, are not shown while the app is in front, whose own card announces them.
+   * Android: no-op, since it knows the bots from {@linkcode publishAndroidBots}.
+   */
+  setForegroundBotThreads(threads: string[]): void;
+
+  /**
    * Streams accelerometer samples in g (gravity included) at ~20 Hz while set; stops the sensor
    * immediately when cleared (`undefined`). Used for shake detection in DevicePreview.
    */
@@ -269,6 +276,33 @@ export declare class T3Platform extends HybridObject {
 
   /** Opens Android 16+ Live Update / promoted notification settings; returns false when unsupported. */
   openAndroidLiveUpdateSettings(): boolean;
+
+  /**
+   * Android: the bots as JSON `{ bots, copy }`, which native code keeps for pushes, replies and
+   * the Bots widget while JavaScript is not running. iOS: no-op.
+   */
+  publishAndroidBots(json: string): Promise<void>;
+
+  /** Whether the still frame saved under `key` exists; `key` names one pose of one pet revision. */
+  hasAndroidBotStill(key: string): boolean;
+
+  /** Saves a pet's still frame, an encoded PNG, under `key`, unless it already has one. */
+  cacheAndroidBotStill(key: string, png: ArrayBuffer): Promise<void>;
+
+  /**
+   * What the user did on bot notifications that has not reached a server, oldest first, as JSON
+   * `{ replies: [{ id, commandId, environmentId, threadId, text }], mutes: [{ id, environmentId, threadId }] }`.
+   */
+  getAndroidBotActions(): string;
+
+  /** Drops a reply that was sent, or that the server refused, and says which on its notification. */
+  finishAndroidBotReply(id: string, sent: boolean): void;
+
+  /** Drops a mute the server now has. */
+  finishAndroidBotMute(id: string): void;
+
+  /** Calls `listener` when a reply or a mute joins {@linkcode getAndroidBotActions}. */
+  setAndroidBotActionListener(listener: (() => void) | undefined): void;
 
   /** Returns pending payloads handed off by the iOS Share Extension or Android Share Intent. */
   getIncomingSharePayloads(): IncomingSharePayload[];
