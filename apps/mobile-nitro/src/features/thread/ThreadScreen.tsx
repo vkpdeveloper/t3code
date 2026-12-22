@@ -2339,9 +2339,12 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     },
     [lastSentId, rows],
   );
+  // Rows change in an effect, so the chat's rows draw once more after the chat is left.
+  const [lastChatBot, setLastChatBot] = useState(chatBot);
+  if (chatBot !== null && chatBot !== lastChatBot) setLastChatBot(chatBot);
   const botChat = useMemo<BotChat | null>(
-    () => (chatBot === null ? null : { entry: chatBot, onReply, onRetry, onJump: jumpTo }),
-    [chatBot, jumpTo, onReply, onRetry],
+    () => (lastChatBot === null ? null : { entry: lastChatBot, onReply, onRetry, onJump: jumpTo }),
+    [jumpTo, lastChatBot, onReply, onRetry],
   );
 
   const workRowCopyRef = useRef<WorkRowCopyCoordinator | null>(null);
