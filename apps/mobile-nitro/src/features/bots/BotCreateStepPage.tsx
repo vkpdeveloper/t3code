@@ -64,7 +64,6 @@ export function BotCreateStepPage(props: {
     );
   });
   const sides = { paddingLeft: insets.left + rem(1), paddingRight: insets.right + rem(1) };
-  const footerRest = insets.bottom + 8;
   return (
     <KeyboardInset layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <View layout={{ flex: 1, paddingTop: insets.top + rem(0.5) }}>
@@ -92,7 +91,7 @@ export function BotCreateStepPage(props: {
             top: rem(1.25),
             bottom: 4,
           }}
-          layout={{ flex: 1, marginBottom: footerRest }}
+          layout={{ flex: 1, marginBottom: insets.bottom }}
         />
       </View>
       <View
@@ -100,9 +99,10 @@ export function BotCreateStepPage(props: {
           position: "absolute",
           left: 0,
           right: 0,
-          bottom: footerRest,
+          bottom: insets.bottom,
           alignItems: "center",
           paddingTop: rem(0.75),
+          paddingBottom: 8,
           ...sides,
         }}
         style={{ background: theme.screen }}
