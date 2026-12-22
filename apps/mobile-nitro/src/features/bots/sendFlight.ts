@@ -33,3 +33,19 @@ export function markRowEntering(rowId: string): void {
 export function takeRowEntrance(rowId: string): boolean {
   return entering.delete(rowId);
 }
+
+let flashes = 0;
+let pendingFlash = 0;
+
+/** One flash to play on the message a quote jumps to; its number names it to that row. */
+export function markFlash(): number {
+  flashes += 1;
+  pendingFlash = flashes;
+  return flashes;
+}
+
+export function takeFlash(flash: number): boolean {
+  if (flash === 0 || flash !== pendingFlash) return false;
+  pendingFlash = 0;
+  return true;
+}

@@ -227,7 +227,7 @@ import { useBotSessionStarts } from "../bots/BotSessionPills.tsx";
 import { useBotShowWork } from "../bots/botShowWork.ts";
 import { BotChatGreeting, BotThreadBar, useFollowClearedBotChat } from "../bots/BotThreadBar.tsx";
 import { useBotWatchMenu } from "../bots/botWatchMenu.ts";
-import { markRowEntering } from "../bots/sendFlight.ts";
+import { markFlash, markRowEntering } from "../bots/sendFlight.ts";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard.tsx";
 import {
   syncWorktreeSetupDetails,
@@ -447,7 +447,7 @@ function botChatItems(
   input: {
     readonly toRow: (entry: ThreadFeedEntry) => ListItem<Rows>;
     readonly expandedRows: ReadonlySet<string>;
-    readonly jump: { readonly key: string; readonly count: number } | null;
+    readonly jump: { readonly key: string; readonly flash: number } | null;
   },
 ): Array<ListItem<Rows>> {
   return chatRows.map((row, index): ListItem<Rows> => {
@@ -455,7 +455,7 @@ function botChatItems(
     const next = chatRows[index + 1];
     const shared = {
       expanded: input.expandedRows.has(row.id),
-      flash: input.jump?.key === row.id ? input.jump.count : 0,
+      flash: input.jump?.key === row.id ? input.jump.flash : 0,
     };
     switch (row.type) {
       case "message":
@@ -1812,10 +1812,12 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     chatBot?.bot.id ?? null,
   );
   const botNotes = useBotThreadNotes(threadRef).notes;
-  const [jump, setJump] = useState<{
+  const [chosenJump, setJump] = useState<{
     readonly type: "botReply" | "botUser";
     readonly key: string;
-    readonly count: number;
+    readonly flash: number;
+    /** The user's newest message then; sending another goes back to the end. */
+    readonly lastSentId: MessageId | undefined;
   } | null>(null);
   const windowsHost =
     useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment.platform.os ===
@@ -1910,6 +1912,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       ),
     [items],
   );
+  const lastSentId = userMessages.at(-1)?.id;
+  const jump = chosenJump?.lastSentId === lastSentId ? chosenJump : null;
   // The outbox retires its stand-in once the thread list counts the message, which lands before
   // this thread's own detail does; keep showing it until the detail lists a message too.
   const listsMessage = userMessages.length > 0;
@@ -2327,11 +2331,11 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         const id = entry.type === "message" ? entry.message.id : entry.itemId;
         if (String(id) !== String(messageId)) continue;
         const { type, key } = item;
-        setJump((current) => ({ type, key, count: (current?.count ?? 0) + 1 }));
+        setJump({ type, key, flash: markFlash(), lastSentId });
         return;
       }
     },
-    [rows],
+    [lastSentId, rows],
   );
   const botChat = useMemo<BotChat | null>(
     () => (chatBot === null ? null : { entry: chatBot, onReply, onRetry, onJump: jumpTo }),
@@ -2406,7 +2410,14 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         renderers={renderers}
         estimatedItemSize={140}
         {...(jump !== null
-          ? { anchorItem: { type: jump.type, key: jump.key, alignment: 0.4 } }
+          ? // The list ignores an anchor it already has, so a second jump to a row nudges it.
+            {
+              anchorItem: {
+                type: jump.type,
+                key: jump.key,
+                alignment: 0.4 + (jump.flash % 2) * 0.001,
+              },
+            }
           : openAnchorKey
             ? { anchorItem: { type: "user-message", key: openAnchorKey } }
             : {})}

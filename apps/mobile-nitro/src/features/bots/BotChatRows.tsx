@@ -100,7 +100,7 @@ import { useOpenBotPage } from "./botRoutes.ts";
 import { BotSessionPills } from "./BotSessionPills.tsx";
 import { messageReplyRecord } from "./messageReply.ts";
 import { useBotPet } from "./petSprites.ts";
-import { takeRowEntrance, takeSendFlight } from "./sendFlight.ts";
+import { takeFlash, takeRowEntrance, takeSendFlight } from "./sendFlight.ts";
 import { SwipeToReply } from "./SwipeToReply.tsx";
 
 /** What a bot's chat needs beside its rows; null in any other thread. */
@@ -128,7 +128,7 @@ export interface BotMessageRow {
   readonly groupedWithNext: boolean;
   /** An agent's message, folded to one line until opened. */
   readonly expanded: boolean;
-  /** Counts up each time a quote jumps to this message. */
+  /** The flash a quote's jump gave this message, or 0. */
   readonly flash: number;
 }
 
@@ -183,7 +183,7 @@ function MessageFlash(props: { readonly flash: number }) {
   const viewRef = useRef<ViewRef | null>(null);
   useLayoutEffect(() => {
     const view = viewRef.current;
-    if (view === null || props.flash === 0) return;
+    if (view === null || !takeFlash(props.flash)) return;
     view.opacity = 1;
     const animator = view.animate(0.6, AnimationCurve.EaseOut, () => {
       view.opacity = 0;
