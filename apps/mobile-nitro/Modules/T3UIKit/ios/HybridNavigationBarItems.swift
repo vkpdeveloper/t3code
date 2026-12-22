@@ -672,6 +672,8 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
                 self?.onActionSelected?.callAndForget(action.id)
               })
           }
+          // The bar draws only the image; its own overflow menu, once the buttons don't fit, needs this.
+          button.title = action.title
           button.accessibilityLabel = action.title
           if #available(iOS 26.0, *), Self.isStandaloneAction(action.id) {
             button.sharesBackground = false
