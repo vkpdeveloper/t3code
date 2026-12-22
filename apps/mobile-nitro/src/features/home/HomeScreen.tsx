@@ -94,6 +94,7 @@ import {
 } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { BotsStrip, useHasBotsStrip } from "../bots/BotsStrip.tsx";
 import { useIsFocused } from "../../lib/screenState.ts";
 import {
   useAtomValueWhileVisible,
@@ -206,6 +207,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 type Rows = {
   shelfGap: null;
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
+  bots: { readonly sidebarPane: boolean };
   group: {
     readonly heading: ThreadListGroupHeading;
     readonly sharedWakeLabelText: string | undefined;
@@ -264,6 +266,7 @@ const SHELF_PREFERENCE = {
 const chatRenderers: ListRenderers<Rows> = {
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
+  bots: ({ item }) => <BotsStrip sidebarPane={item.data.sidebarPane} />,
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
   threadGroup: ({ item }) => <ThreadListRow {...item.data} />,
@@ -349,6 +352,7 @@ function measureChatRows(
   const renderers: ListRenderers<Rows> = {
     ...chatRenderers,
     chips: measured("chips"),
+    bots: measured("bots"),
     group: measured("group"),
     thread: measured("thread"),
     threadGroup: measured("threadGroup"),
@@ -384,6 +388,7 @@ function threadRowCellType(
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   shelfGap: () => true,
   chips: (left, right) => left.key === right.key,
+  bots: (left, right) => left.data.sidebarPane === right.data.sidebarPane,
   group: (left, right) =>
     threadGroupHeadingsEqual(left.data.heading, right.data.heading) &&
     left.data.sharedWakeLabelText === right.data.sharedWakeLabelText &&
@@ -1388,6 +1393,11 @@ function ChatsContent() {
     return thread ? { environmentId: thread.environmentId, projectId: thread.projectId } : null;
   }, [selectedThreadKey, threads]);
 
+  const showsBots = useHasBotsStrip() && !searching && !selectionMode;
+  const emptyState = deriveHomeEmptyState(workspaceState, projects.length, m);
+  // With no threads, the strip still shows over the list's empty card once the first rows arrive.
+  const showsList = hasAnyThreads || (showsBots && !emptyState.loading);
+
   const { title: emptyTitle, detail: emptyDetail } = listEmpty;
   const hiddenSettledCount = layout.hiddenSettledCount;
 
@@ -1395,7 +1405,7 @@ function ChatsContent() {
   // hands rows known at mount to the list in the commit that mounts it; the list applies them in
   // a microtask, so they draw in the same frame instead of a scheduler turn later.
   useLayoutEffect(() => {
-    if (!focused || !hasAnyThreads) return;
+    if (!focused || !showsList) return;
     // Android keeps Environment/Project filters in the header's funnel menu like apps/mobile.
     const shownChips = Platform.OS === "android" ? [] : rowChips;
     const chips =
@@ -1523,7 +1533,10 @@ function ChatsContent() {
         },
       });
     }
-    const next: ListItem<Rows>[] = [...chips, ...listRows];
+    const bots = showsBots
+      ? [{ type: "bots" as const, key: "bots", data: { sidebarPane: inSidebar } }]
+      : [];
+    const next: ListItem<Rows>[] = [...chips, ...bots, ...listRows];
     if (gap > 0) {
       const firstShelf = next.findIndex((row) => row.type === "shelf");
       if (firstShelf >= 0) {
@@ -1553,7 +1566,8 @@ function ChatsContent() {
     if (includesThread) markFirstThreadRowsSubmitted();
   }, [
     focused,
-    hasAnyThreads,
+    showsList,
+    showsBots,
     environmentCount,
     rowChipsKey,
     rowChips,
@@ -1596,7 +1610,6 @@ function ChatsContent() {
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>
     openAppLink({ kind: "settings", screen: { name: "AddEnvironment" } });
-  const emptyState = deriveHomeEmptyState(workspaceState, projects.length, m);
 
   useHardwareKeyboardCommand(THREAD_JUMP_KEYBINDING_COMMANDS, (command) => {
     if (deletingSelection) return false;
@@ -1763,7 +1776,7 @@ function ChatsContent() {
           : {})}
         railCompose
       />
-      {hasAnyThreads ? (
+      {showsList ? (
         chatsList
       ) : (
         <HomeEmptyState

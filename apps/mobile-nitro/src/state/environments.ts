@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { environmentCatalog } from "./environmentCatalog.ts";
@@ -19,6 +20,24 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
+
+let previousLabels: ReadonlyMap<EnvironmentId, string> = new Map();
+/** Each saved environment's name, connected or not; the same map until a name changes. */
+export const savedEnvironmentLabelsAtom = Atom.make((get) => {
+  const next = new Map(
+    [...get(environmentCatalog.catalogValueAtom).entries].map(
+      ([environmentId, entry]) => [environmentId, entry.target.label] as const,
+    ),
+  );
+  if (
+    next.size === previousLabels.size &&
+    [...next].every(([environmentId, label]) => previousLabels.get(environmentId) === label)
+  ) {
+    return previousLabels;
+  }
+  previousLabels = next;
+  return next;
+}).pipe(Atom.withLabel("nitro:saved-environment-labels"));
 
 export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntime);
 export const environmentSnapshotAtom = createEnvironmentSnapshotAtom(environmentShell.stateAtom);

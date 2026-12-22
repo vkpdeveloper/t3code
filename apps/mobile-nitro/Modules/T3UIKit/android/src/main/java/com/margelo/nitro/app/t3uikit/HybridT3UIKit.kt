@@ -1,6 +1,7 @@
 package com.margelo.nitro.app.t3uikit
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
@@ -1265,6 +1266,9 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
     }
   }
+
+  // Animators run at scale 0 when the user removes animations.
+  override fun isReduceMotionEnabled(): Boolean = !ValueAnimator.areAnimatorsEnabled()
 
   override fun isHitchRecording(): Boolean = AndroidHitchMonitor.isEnabled(AndroidHost.context)
 

@@ -1,6 +1,19 @@
 import { msg } from "gt-i18n";
 import { createStackNavigator } from "nitro-ui-navigation";
 
+import { BotActivityScreen } from "../features/bots/BotActivityScreen.tsx";
+import { BotCreateScreen } from "../features/bots/BotCreateScreen.tsx";
+import { BotFilesScreen } from "../features/bots/BotFilesScreen.tsx";
+import { BotMemoryScreen } from "../features/bots/BotMemoryScreen.tsx";
+import { BotPeekScreen } from "../features/bots/BotPeekScreen.tsx";
+import { BotAddPetScreen, BotTeachMotionScreen } from "../features/bots/BotPetStudioScreens.tsx";
+import { BotProfileScreen } from "../features/bots/BotProfileScreen.tsx";
+import { BotRoutinesScreen } from "../features/bots/BotRoutinesScreen.tsx";
+import { BotSecretsScreen } from "../features/bots/BotSecretsScreen.tsx";
+import { BotSessionsScreen } from "../features/bots/BotSessionsScreen.tsx";
+import { BotSettingsScreen } from "../features/bots/BotSettingsScreen.tsx";
+import { BotSkillsScreen } from "../features/bots/BotSkillsScreen.tsx";
+import { BotWatchScreen } from "../features/bots/BotWatchScreen.tsx";
 import { BrowserPreviewScreen } from "../features/browser/BrowserPreviewScreen.tsx";
 import { LocalPreviewScreen } from "../features/browser/LocalPreviewScreen.tsx";
 import { DevicePreviewScreen } from "../features/devices/DevicePreviewScreen.tsx";
@@ -57,7 +70,7 @@ import { WorkflowsScreen } from "../features/workflows/WorkflowsScreen.tsx";
 import { WorkflowRunScreen } from "../features/workflows/WorkflowRunScreen.tsx";
 import { WorkflowStepScreen } from "../features/workflows/WorkflowStepScreen.tsx";
 import type { MessageResolver } from "../i18n/messages.ts";
-import type { DetailRoutes } from "../routes.ts";
+import type { BotRouteParams, DetailRoutes } from "../routes.ts";
 import { sideSafe } from "../ui/sideSafe.tsx";
 
 const SideSafePullRequestDiff = sideSafe(PullRequestDiffScreen);
@@ -66,6 +79,97 @@ function StandaloneWorkflowsScreen() {
   return <WorkflowsScreen standalone />;
 }
 const DetailStack = createStackNavigator<DetailRoutes>();
+
+const botPageId = ({ params }: { readonly params: BotRouteParams }) =>
+  `${params.environmentId}:${params.botId}`;
+
+/** apps/mobile's bot pages; a bot's chat is its `Thread`. */
+function botScreens(m: MessageResolver) {
+  return (
+    <>
+      <DetailStack.Screen
+        name="BotPeek"
+        component={BotPeekScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Bot")) }}
+      />
+      <DetailStack.Screen
+        name="BotProfile"
+        component={BotProfileScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Bot")) }}
+      />
+      <DetailStack.Screen
+        name="BotMemory"
+        component={BotMemoryScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Memory")) }}
+      />
+      <DetailStack.Screen
+        name="BotFiles"
+        component={BotFilesScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Files")) }}
+      />
+      <DetailStack.Screen
+        name="BotSkills"
+        component={BotSkillsScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Skills")) }}
+      />
+      <DetailStack.Screen
+        name="BotActivity"
+        component={BotActivityScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Activity")) }}
+      />
+      <DetailStack.Screen
+        name="BotSessions"
+        component={BotSessionsScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Sessions")) }}
+      />
+      <DetailStack.Screen
+        name="BotRoutines"
+        component={BotRoutinesScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Routines")) }}
+      />
+      <DetailStack.Screen
+        name="BotSecrets"
+        component={BotSecretsScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Secrets")) }}
+      />
+      <DetailStack.Screen
+        name="BotSettings"
+        component={BotSettingsScreen}
+        getId={botPageId}
+        options={{ title: m(msg("Settings")) }}
+      />
+      <DetailStack.Screen
+        name="BotCreate"
+        component={BotCreateScreen}
+        options={{ title: m(msg("New bot")) }}
+      />
+      <DetailStack.Screen
+        name="BotAddPet"
+        component={BotAddPetScreen}
+        options={{ title: m(msg("Add your own pet")) }}
+      />
+      <DetailStack.Screen
+        name="BotTeachMotion"
+        component={BotTeachMotionScreen}
+        options={{ title: m(msg("Teach a motion")) }}
+      />
+      <DetailStack.Screen
+        name="BotWatch"
+        component={BotWatchScreen}
+        options={{ title: m(msg("Watch with a bot")) }}
+      />
+    </>
+  );
+}
 
 /** Shared detail screens pushed onto any tab stack (Chats, PRs, Issues, and Settings overflow). */
 export function detailScreens(m: MessageResolver) {
@@ -98,6 +202,7 @@ export function detailScreens(m: MessageResolver) {
         options={{ title: m(msg("Environment")) }}
       />
       {addProjectScreens(m)}
+      {botScreens(m)}
       <DetailStack.Screen
         name="Thread"
         component={ThreadScreen}

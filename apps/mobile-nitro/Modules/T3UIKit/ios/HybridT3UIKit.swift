@@ -462,6 +462,10 @@ final class HybridT3UIKit: HybridT3UIKitSpec {
     }
   }
 
+  func isReduceMotionEnabled() throws -> Bool {
+    MainActor.assumeIsolated { UIAccessibility.isReduceMotionEnabled }
+  }
+
   func preloadSymbols(symbols: [SymbolPreload]) throws {
     MainActor.assumeIsolated { HybridSymbolIconView.preload(symbols) }
   }

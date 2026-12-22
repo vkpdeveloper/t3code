@@ -49,6 +49,19 @@ describe("parseAppLink", () => {
       screen: { name: "Environment", environmentId: "env" },
     });
     expect(parseAppLink("t3nitro://workflows")).toEqual({ kind: "workflows" });
+    expect(parseAppLink("t3nitro://bots/new")).toEqual({ kind: "bot-new" });
+    expect(parseAppLink("t3code://bots/env%201/bot-1")).toEqual({
+      kind: "bot",
+      environmentId: "env 1",
+      botId: "bot-1",
+    });
+    expect(parseAppLink("/bots/env-1/bot-1/memory")).toEqual({
+      kind: "bot",
+      environmentId: "env-1",
+      botId: "bot-1",
+      page: "BotMemory",
+    });
+    expect(parseAppLink("/bots/env-1/bot-1/constructor")).toBeNull();
     expect(parseAppLink("t3nitro://workflows/env/run")).toEqual({
       kind: "workflow-run",
       environmentId: "env",

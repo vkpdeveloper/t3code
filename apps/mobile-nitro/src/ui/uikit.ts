@@ -293,6 +293,12 @@ export function impactHaptic(): void {
   native.impactHaptic();
 }
 
+/** See T3UIKit.isReduceMotionEnabled: one-shot motion is skipped and pets hold still. */
+export function isReduceMotionEnabled(): boolean {
+  native ??= new T3UIKit();
+  return native.isReduceMotionEnabled();
+}
+
 /** See T3UIKit.setFocusedTextSelection: places the focused input's caret after a `setText`. */
 export function setFocusedTextSelection(start: number, end: number = start): void {
   native ??= new T3UIKit();
