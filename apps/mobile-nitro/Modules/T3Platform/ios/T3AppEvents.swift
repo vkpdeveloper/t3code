@@ -205,19 +205,22 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
     return String(data: data, encoding: .utf8)
   }
 
+  // With C++ interop the SDK's method takes the options as an `Int`. Spelled any other way this
+  // is not the delegate's method, and iOS shows no notification while the app is open.
   public func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     willPresent notification: UNNotification,
-    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    withCompletionHandler completionHandler: @escaping (Int) -> Void
   ) {
     let deepLink = (notification.request.content.userInfo["body"] as? [String: Any])?["deepLink"]
     let source = notification.request.content.threadIdentifier
     let (suppressed, fromBot) = lock.withLock { (suppressedDeepLink, botThreads.contains(source)) }
     // The thread on screen, or the app's own card for a bot, already shows what it says.
     if fromBot || (deepLink as? String).map({ $0 == suppressed }) == true {
-      completionHandler([])
+      completionHandler(0)
     } else {
-      completionHandler([.banner, .list, .sound])
+      let shown: UNNotificationPresentationOptions = [.banner, .list, .sound]
+      completionHandler(Int(shown.rawValue))
     }
   }
 
