@@ -59,6 +59,10 @@ private constructor(
     host.onEndButtonShown = listener?.let { callback -> { shown: Boolean -> callback.callAndForget(shown) } }
   }
 
+  override fun scrollToEnd() {
+    host.scrollToEnd()
+  }
+
   init {
     nativeState.bind(this)
   }
@@ -146,9 +150,7 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
 
   init {
     addView(scrollToEndButton)
-    scrollToEndButton.setOnClickListener {
-      boundList?.scrollToEnd(animated = true)
-    }
+    scrollToEndButton.setOnClickListener { scrollToEnd() }
 
     ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
       updateIme(insets)
@@ -192,6 +194,10 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
         setImageDrawable(drawable)
       }
     }
+  }
+
+  fun scrollToEnd() {
+    boundList?.scrollToEnd(animated = true)
   }
 
   // Drawn over the button itself, so it fades and moves with it.

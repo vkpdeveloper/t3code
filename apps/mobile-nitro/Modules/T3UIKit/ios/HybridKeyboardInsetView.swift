@@ -27,6 +27,10 @@ final class HybridKeyboardInsetView: HybridKeyboardInsetViewSpec {
   func setOnEndButtonShown(listener: (any Callback<(Bool), Void>)?) throws {
     MainActor.assumeIsolated { view.onEndButtonShown = listener }
   }
+
+  func scrollToEnd() throws {
+    MainActor.assumeIsolated { view.scrollToNewest() }
+  }
 }
 
 /// Follows `keyboardLayoutGuide` through a hidden tracker view. UIKit lays the tracker out inside the
@@ -369,7 +373,7 @@ final class KeyboardInsetHostView: UIView {
     scrollToEnd.bringSubviewToFront(endBadge)
   }
 
-  private func scrollToNewest() {
+  func scrollToNewest() {
     (insetScrollView as? EndAnchoredList)?.scrollToEnd(animated: true)
   }
 

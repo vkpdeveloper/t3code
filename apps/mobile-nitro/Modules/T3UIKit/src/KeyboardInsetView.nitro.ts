@@ -29,4 +29,6 @@ export declare class KeyboardInsetView extends View {
   setEndBadge(text: string, background: string, foreground: string): void;
   /** Called when the scroll-to-latest button appears or goes, as the reader leaves or reaches the end. */
   setOnEndButtonShown(listener: ((shown: boolean) => void) | undefined): void;
+  /** Goes back to the end, as the scroll-to-latest button does, and follows new content again. */
+  scrollToEnd(): void;
 }

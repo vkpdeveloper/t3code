@@ -643,6 +643,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   useFollowClearedBotChat(threadRef);
   const [replyTo, setReplyTo] = useState<ResponseContextRecord | null>(null);
   const clearReply = useCallback(() => setReplyTo(null), []);
+  const showEnd = useCallback(() => insetRef.current?.scrollToEnd(), []);
   const replyToMessage = useCallback(
     (record: ResponseContextRecord) => {
       setReplyTo(record);
@@ -1720,6 +1721,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             workspaceMissing={missingWorkspace !== null}
             run={composerRun}
             {...(composerBotChat === undefined ? {} : { botChat: composerBotChat })}
+            onBotChatSend={showEnd}
             accessory={composerAccessory}
           />
         )}

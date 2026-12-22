@@ -630,6 +630,8 @@ export const Composer = memo(function Composer(props: {
     readonly reply: ResponseContextRecord | null;
     readonly onClearReply: () => void;
   };
+  /** A message went out from a bot's chat. */
+  readonly onBotChatSend?: () => void;
   /** An existing thread's run: Stop, Resume, the send-mode menu and approvals a send declines. */
   readonly run?: {
     readonly controls: ThreadRunControls;
@@ -1284,8 +1286,13 @@ export const Composer = memo(function Composer(props: {
     if (props.botChat !== undefined) captureSendFlight(surfaceRef.current);
     if (readComposerDraft(draftKey).text === typed) clearDraft();
     // A bot's chat is a messenger: the keyboard stays up for the next message.
-    if (props.botChat === undefined) editor.current?.blur();
-    else if (replyTo !== null) props.botChat.onClearReply();
+    if (props.botChat === undefined) {
+      editor.current?.blur();
+    } else {
+      if (replyTo !== null) props.botChat.onClearReply();
+      // From further up, sending brings the chat back to its end.
+      props.onBotChatSend?.();
+    }
     if (sideChat) {
       const reviewComments = takeReviewComments(
         props.threadRef,
