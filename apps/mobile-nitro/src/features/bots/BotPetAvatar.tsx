@@ -35,13 +35,16 @@ function ConfettiPiece(props: {
 }) {
   const { piece, size } = props;
   const viewRef = useRef<ViewRef | null>(null);
+  // Turns inside the view that moves: iOS starts a move and a turn on one view from the wrong place.
+  const turningRef = useRef<ViewRef | null>(null);
   useLayoutEffect(() => {
     const view = viewRef.current;
-    if (view === null) return;
+    const turning = turningRef.current;
+    if (view === null || turning === null) return;
     const animator = view.animate(0.9, AnimationCurve.EaseOut, () => {
       view.opacity = 0;
       view.setTranslation(piece.x * size, piece.y * size, 0);
-      view.setRotation(piece.turn);
+      turning.setRotation(piece.turn);
     });
     animator.startAnimation();
     return () => animator.stopAnimation();
@@ -57,8 +60,13 @@ function ConfettiPiece(props: {
         width,
         height: width * 1.6,
       }}
-      style={{ background: props.color, cornerRadius: 1 }}
-    />
+    >
+      <View
+        ref={turningRef}
+        layout={{ flex: 1 }}
+        style={{ background: props.color, cornerRadius: 1 }}
+      />
+    </View>
   );
 }
 
