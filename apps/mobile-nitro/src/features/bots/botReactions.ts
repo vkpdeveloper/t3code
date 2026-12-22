@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/bot-message-reactions";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { msg } from "gt-i18n";
+import { Platform } from "nitro-ui-core";
 
 import type { MessageResolver } from "../../i18n/messages.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
@@ -71,6 +72,9 @@ export function reactionMenuEntries(
 ): ReadonlyArray<MenuEntry> {
   if (!appAtomRegistry.get(canReactAtom(target))) return [];
   const pills = appAtomRegistry.get(reactionAtoms.messageReactionsAtom(target));
+  const more = { id: MORE_REACTIONS, title: m(msg("More reactions")), systemImage: "face.smiling" };
+  // iOS fits six in a row and scrolls the rest out of sight, so there the picker gets its own line.
+  const moreInRow = Platform.OS !== "ios";
   return [
     {
       id: "reactions",
@@ -82,9 +86,10 @@ export function reactionMenuEntries(
           title: emoji,
           on: pills.some((pill) => pill.emoji === emoji && pill.byUser),
         })),
-        { id: MORE_REACTIONS, title: m(msg("More reactions")), systemImage: "face.smiling" },
+        ...(moreInRow ? [more] : []),
       ],
     },
+    ...(moreInRow ? [] : [more]),
   ];
 }
 
