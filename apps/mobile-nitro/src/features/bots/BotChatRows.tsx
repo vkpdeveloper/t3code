@@ -184,12 +184,20 @@ function MessageFlash(props: { readonly flash: number }) {
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (view === null || !takeFlash(props.flash)) return;
-    view.opacity = 1;
-    const animator = view.animate(0.6, AnimationCurve.EaseOut, () => {
-      view.opacity = 0;
+    let stop: (() => void) | undefined;
+    // An animation started before the view's first layout does not show.
+    const frame = requestAnimationFrame(() => {
+      view.opacity = 1;
+      const animator = view.animate(0.6, AnimationCurve.EaseOut, () => {
+        view.opacity = 0;
+      });
+      animator.startAnimation(0.15);
+      stop = () => animator.stopAnimation();
     });
-    animator.startAnimation(0.15);
-    return () => animator.stopAnimation();
+    return () => {
+      cancelAnimationFrame(frame);
+      stop?.();
+    };
   }, [props.flash]);
   if (props.flash === 0) return null;
   return (
