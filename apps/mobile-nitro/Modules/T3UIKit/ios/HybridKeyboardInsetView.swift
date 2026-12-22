@@ -274,6 +274,8 @@ final class KeyboardInsetHostView: UIView {
         scrollView.panGestureRecognizer.addTarget(self, action: #selector(listPanned(_:)))
         appliedInset = 0
         appliedIndicatorInset = 0
+        // UIKit insets only a page that scrolls, which left a short sheet's first rows under its bar.
+        if scrollView.superview === self { scrollView.alwaysBounceVertical = true }
         applyAnchoring()
       }
     }
