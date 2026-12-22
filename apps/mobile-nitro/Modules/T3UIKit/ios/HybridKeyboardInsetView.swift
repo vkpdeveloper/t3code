@@ -17,6 +17,16 @@ final class HybridKeyboardInsetView: HybridKeyboardInsetViewSpec {
   var contentRise: Double = 0 {
     didSet { view.contentRise = CGFloat(contentRise) }
   }
+
+  func setEndBadge(text: String, background: String, foreground: String) throws {
+    MainActor.assumeIsolated {
+      view.setEndBadge(text, background: background, foreground: foreground)
+    }
+  }
+
+  func setOnEndButtonShown(listener: (any Callback<(Bool), Void>)?) throws {
+    MainActor.assumeIsolated { view.onEndButtonShown = listener }
+  }
 }
 
 /// Follows `keyboardLayoutGuide` through a hidden tracker view. UIKit lays the tracker out inside the
@@ -35,6 +45,10 @@ final class KeyboardInsetHostView: UIView {
   private let scrollToEnd = KeyboardInsetHostView.makeScrollToEndButton()
   private var offsetObservation: NSKeyValueObservation?
   private var scrollToEndShown = false
+  private let endBadge = UILabel()
+  var onEndButtonShown: (any Callback<(Bool), Void>)? {
+    didSet { if scrollToEndShown { onEndButtonShown?.callAndForget(true) } }
+  }
   /// The list painted with an ancestor's color so a theme change can repaint it.
   private weak var edgeFilledScrollView: UIScrollView?
 
@@ -65,6 +79,12 @@ final class KeyboardInsetHostView: UIView {
     scrollToEnd.addAction(
       UIAction { [weak self] _ in self?.scrollToNewest() }, for: .primaryActionTriggered)
     addSubview(scrollToEnd)
+    endBadge.isHidden = true
+    endBadge.font = .systemFont(ofSize: 11, weight: .medium)
+    endBadge.textAlignment = .center
+    endBadge.clipsToBounds = true
+    endBadge.layer.cornerRadius = 9
+    scrollToEnd.addSubview(endBadge)
     keyboardLayoutGuide.usesBottomSafeArea = false
     NSLayoutConstraint.activate([
       tracker.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -327,12 +347,26 @@ final class KeyboardInsetHostView: UIView {
     let show = end - scrollView.contentOffset.y > KeyboardInsetHostView.scrollToEndThreshold
     guard show != scrollToEndShown else { return }
     scrollToEndShown = show
+    onEndButtonShown?.callAndForget(show)
     if show { scrollToEnd.isHidden = false }
     UIView.animate(withDuration: show ? 0.18 : 0.12) {
       self.scrollToEnd.alpha = show ? 1 : 0
     } completion: { _ in
       if !self.scrollToEndShown { self.scrollToEnd.isHidden = true }
     }
+  }
+
+  func setEndBadge(_ text: String, background: String, foreground: String) {
+    endBadge.isHidden = text.isEmpty
+    guard !text.isEmpty else { return }
+    endBadge.text = text
+    endBadge.backgroundColor = cssColor(background) ?? .tintColor
+    endBadge.textColor = cssColor(foreground) ?? .white
+    let width = max(18, ceil(endBadge.intrinsicContentSize.width) + 10)
+    // Over the button's top corner, the way an app icon's badge sits.
+    endBadge.frame = CGRect(
+      x: KeyboardInsetHostView.scrollToEndSize - width / 2 - 6, y: -5, width: width, height: 18)
+    scrollToEnd.bringSubviewToFront(endBadge)
   }
 
   private func scrollToNewest() {

@@ -84,6 +84,18 @@ export type BotRoutes = {
     /** The bot already watching it, when its goal is being edited. */
     readonly botId?: BotId;
   };
+  /** Every emoji the user can leave on a message of a bot's chat. */
+  BotReactions: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly messageId: MessageId;
+  };
+  /** One message of a bot's chat, to select part of it. */
+  BotMessageText: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly text: string;
+  };
 };
 
 /** Screens a tab pushes onto its own stack, so the tab bar stays (in the iPhone Duo's rail). */
@@ -364,7 +376,14 @@ export type DetailRoutes = AddProjectRoutes &
 
 export type ServerSettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
-export type SettingsRoutes = {
+/** The scheduled task editor and its pickers: in Settings, and over a bot's Routines. */
+export type TaskEditorRoutes = {
+  ScheduledTask: { readonly environmentId: EnvironmentId; readonly taskId: string | null };
+  ScheduledTaskBranch: undefined;
+  ScheduledTaskThread: undefined;
+};
+
+export type SettingsRoutes = TaskEditorRoutes & {
   Settings: undefined;
   Environments: undefined;
   Environment: { readonly environmentId: EnvironmentId };
@@ -395,9 +414,6 @@ export type SettingsRoutes = {
   };
   ScheduledTasks: undefined;
   HomeWidgets: undefined;
-  ScheduledTask: { readonly environmentId: EnvironmentId; readonly taskId: string | null };
-  ScheduledTaskBranch: undefined;
-  ScheduledTaskThread: undefined;
   Projects: undefined;
   Project: { readonly groupKey: string };
   About: undefined;
@@ -438,7 +454,8 @@ export type TabStackRoutes = {
   Chats: undefined;
   PullRequestList: undefined;
   IssueList: undefined;
-} & DetailRoutes;
+} & DetailRoutes &
+  TaskEditorRoutes;
 
 export type TabRoutes = {
   Chats: undefined;

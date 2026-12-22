@@ -18,6 +18,8 @@ export interface MenuItem {
   readonly on: boolean;
   /** Toggles in place and leaves the menu open, so several choices can be made at once. */
   readonly keepsMenuOpen?: boolean;
+  /** Draws this item's children side by side in the menu itself, by icon or by an emoji title. */
+  readonly palette?: boolean;
 }
 
 /**

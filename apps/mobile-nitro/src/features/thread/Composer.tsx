@@ -25,6 +25,8 @@ import {
   wouldTextPasteExceedLimit,
   PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES,
 } from "@t3tools/client-runtime/text-paste";
+import { botTagPlan } from "@t3tools/client-runtime/bot-mentions";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   type AssistantCitation,
   AuthOrchestrationOperateScope,
@@ -33,6 +35,7 @@ import {
   type OrchestrationMessageContext,
   type OrchestrationV2PromptSuggestion,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type ResponseContextRecord,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
@@ -42,6 +45,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import {
   collectComposerContextReferences,
+  formatComposerContextReference,
   isInsideMarkdownCode,
   restoreAttachmentOnlyBootstrapPrompt,
 } from "@t3tools/shared/composerContextReferences";
@@ -82,7 +86,7 @@ import {
 import { Platform } from "nitro-ui-core";
 import { LiquidGlassView } from "nitro-ui-glass";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
-import { Text, View } from "nitro-ui-renderer";
+import { Text, View, type ViewRef } from "nitro-ui-renderer";
 
 import { useIsSplitExpanded } from "../../navigation/splitView.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
@@ -132,6 +136,7 @@ import {
 } from "../../state/composerDrafts.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { projectEnvironment } from "../../state/projects.ts";
+import { botTagRequests } from "../../state/botTags.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { getNativeVoice } from "../../state/voice.ts";
@@ -182,6 +187,9 @@ import {
   startSideChat,
   useComposerLocalCommands,
 } from "./composerLocalCommands.ts";
+import { ComposerReplyCard } from "../bots/ComposerReplyCard.tsx";
+import { alertBotFailure } from "../bots/botFailureAlert.ts";
+import { captureSendFlight } from "../bots/sendFlight.ts";
 import { ComposerFeedback } from "./ComposerFeedback.tsx";
 import { ComposerUsageLimits } from "./ComposerUsageLimits.tsx";
 import { useDictation } from "./dictation.ts";
@@ -345,10 +353,15 @@ function SendButton(props: {
 }
 
 /** apps/mobile's surface: untinted glass on iOS; elevated card surface + border on Android. */
-function ComposerSurface(props: { readonly radius: number; readonly children: React.ReactNode }) {
+function ComposerSurface(props: {
+  readonly radius: number;
+  readonly surfaceRef?: RefObject<ViewRef | null>;
+  readonly children: React.ReactNode;
+}) {
   const theme = useTheme();
   return (
     <View
+      {...(props.surfaceRef === undefined ? {} : { ref: props.surfaceRef })}
       style={{
         cornerRadius: props.radius,
         ...(Platform.OS === "android"
@@ -586,6 +599,11 @@ export function insertComposerCitation(ref: ScopedThreadRef, citation: Assistant
   if (assistantCitationDraftWithinLimit(next)) setComposerDraftText(key, next);
 }
 
+/** Focuses the thread's composer, if it is on screen. */
+export function focusComposer(ref: ScopedThreadRef): void {
+  draftLoaders.get(draftKeyOf(ref))?.editor.current?.focus();
+}
+
 /** The thread's glass composer: a growing multi-line draft, dictation and send. */
 export const Composer = memo(function Composer(props: {
   readonly threadRef: ScopedThreadRef;
@@ -606,6 +624,12 @@ export const Composer = memo(function Composer(props: {
   /** Shown above the draft, like apps/mobile's new-task context controls. */
   readonly accessory?: React.ReactNode;
   readonly onFocusChange?: (focused: boolean) => void;
+  /** A bot's chat: the message being answered, and a keyboard that stays up for the next one. */
+  readonly botChat?: {
+    readonly name: string;
+    readonly reply: ResponseContextRecord | null;
+    readonly onClearReply: () => void;
+  };
   /** An existing thread's run: Stop, Resume, the send-mode menu and approvals a send declines. */
   readonly run?: {
     readonly controls: ThreadRunControls;
@@ -651,6 +675,7 @@ export const Composer = memo(function Composer(props: {
         : props.bottomInset + 8;
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const editor = useRef<ComposerEditorHandle | null>(null);
+  const surfaceRef = useRef<ViewRef | null>(null);
   const composerKey = draftKeyOf(props.threadRef);
   const queuedEdit = useQueuedRunEdit(props.run ? props.threadRef : null);
   // A queued message is edited in a draft of its own, so the thread's unsent one comes back after.
@@ -1080,8 +1105,17 @@ export const Composer = memo(function Composer(props: {
     setError(null);
     const sending = attachments;
     const typed = draftRef.current;
-    const text = trimMessageText(typed);
-    const records = composerDraftContext(draftKey, text);
+    const written = trimMessageText(typed);
+    // A reply leads the message with its reference, as on web, so the agent reads it first.
+    const replyTo = queuedEdit === null ? (props.botChat?.reply ?? null) : null;
+    const text =
+      replyTo === null
+        ? written
+        : `${formatComposerContextReference(replyTo)} ${written}`.trimEnd();
+    const records = [
+      ...composerDraftContext(draftKey, written),
+      ...(replyTo === null ? [] : [replyTo]),
+    ];
     const sendingReviewCommentIds = new Set(
       appAtomRegistry
         .get(pendingReviewCommentsAtom(props.threadRef))
@@ -1174,6 +1208,24 @@ export const Composer = memo(function Composer(props: {
       });
       return;
     }
+    // A bot tag goes to the bot's machine or the thread's; a message that starts with the bot is the
+    // bot's alone, unless it carries more than text, which the agent needs to see.
+    const tagPlan = threadCommand ? botTagPlan(text, records) : null;
+    if (tagPlan !== null) {
+      for (const request of botTagRequests(tagPlan, props.threadRef)) {
+        void runAtomCommand(appAtomRegistry, serverEnvironment.tagBot, request).then((result) =>
+          alertBotFailure(m(msg("Could not reach your bot")), result, m),
+        );
+      }
+      const onlyText =
+        sending.length === 0 &&
+        sendingReviewCommentIds.size === 0 &&
+        records.every((record) => record.kind === "bot" || record.kind === "environment");
+      if (tagPlan.botsOnly && onlyText) {
+        clearDraft();
+        return;
+      }
+    }
     let references: ReadonlyArray<ChatAttachment> = [];
     if (sending.length > 0 && props.onSend === undefined) {
       setUploading(true);
@@ -1229,8 +1281,11 @@ export const Composer = memo(function Composer(props: {
       return;
     }
     // A composer reopened during the upload, or text shared to this thread, may have saved a newer draft.
+    if (props.botChat !== undefined) captureSendFlight(surfaceRef.current);
     if (readComposerDraft(draftKey).text === typed) clearDraft();
-    editor.current?.blur();
+    // A bot's chat is a messenger: the keyboard stays up for the next message.
+    if (props.botChat === undefined) editor.current?.blur();
+    else if (replyTo !== null) props.botChat.onClearReply();
     if (sideChat) {
       const reviewComments = takeReviewComments(
         props.threadRef,
@@ -1346,7 +1401,15 @@ export const Composer = memo(function Composer(props: {
     ? props.run?.approvals[0]?.supportsFeedback
       ? m(msg("Send feedback to decline this request"))
       : m(msg("Send a message to decline and redirect the agent"))
-    : (props.placeholder ?? m(msg("Ask anything")));
+    : props.botChat !== undefined
+      ? props.botChat.reply !== null
+        ? m(msg("Reply to this message"))
+        : m(
+            msg({
+              context: "verb, writing to a bot by its name",
+            })`Message ${{ name: props.botChat.name }}`,
+          )
+      : (props.placeholder ?? m(msg("Ask anything")));
   const message = error ?? attachmentBlock;
   const compatibility = local.provider?.compatibilityAdvisory;
   const advisory =
@@ -1759,7 +1822,14 @@ export const Composer = memo(function Composer(props: {
           {message}
         </Text>
       )}
-      <ComposerSurface radius={pillRadius}>
+      {props.botChat === undefined || props.botChat.reply === null || queuedEdit !== null ? null : (
+        <ComposerReplyCard
+          reply={props.botChat.reply}
+          botName={props.botChat.name}
+          onCancel={props.botChat.onClearReply}
+        />
+      )}
+      <ComposerSurface radius={pillRadius} surfaceRef={surfaceRef}>
         {showAttachmentStrip ? (
           <View layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 2 }}>
             <AttachmentStrip

@@ -195,9 +195,18 @@ final class HybridT3UIKit: HybridT3UIKitSpec {
   }
 
   func shareURL(url: String) throws {
+    guard let target = URL(string: url) else { return }
+    presentShareSheet(target)
+  }
+
+  func shareText(text: String) throws {
+    presentShareSheet(text)
+  }
+
+  private func presentShareSheet(_ item: any Sendable) {
     DispatchQueue.main.async {
-      guard let target = URL(string: url), let presenter = topViewController() else { return }
-      let share = UIActivityViewController(activityItems: [target], applicationActivities: nil)
+      guard let presenter = topViewController() else { return }
+      let share = UIActivityViewController(activityItems: [item], applicationActivities: nil)
       // iPad and the iPhone Duo's wide layout present it as a popover.
       share.popoverPresentationController?.sourceView = presenter.view
       share.popoverPresentationController?.sourceRect = CGRect(

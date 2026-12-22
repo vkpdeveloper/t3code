@@ -29,7 +29,7 @@ import { useAssetUrlState } from "../../state/assets.ts";
 import { botPetEnvironment } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 
-const BUILT_IN_SHEETS: Readonly<Record<BuiltInBotPetId, ImageLoader>> = {
+export const BUILT_IN_SHEETS: Readonly<Record<BuiltInBotPetId, ImageLoader>> = {
   cat: catSheet,
   dog: dogSheet,
   "guinea-pig": guineaPigSheet,
@@ -79,7 +79,7 @@ export interface BotPetSprite {
 const sheetLoaders = new Map<string, { url: string; readonly loader: ImageLoader }>();
 const MAX_SHEET_LOADERS = 40;
 
-function petSheetLoader(key: string, url: string): ImageLoader {
+export function petSheetLoader(key: string, url: string): ImageLoader {
   const known = sheetLoaders.get(key);
   if (known !== undefined) {
     known.url = url;

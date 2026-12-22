@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { createStackNavigator } from "nitro-ui-navigation";
 
+import { BotMessageTextScreen, BotReactionsScreen } from "../features/bots/BotMessageSheets.tsx";
 import { BotActivityScreen } from "../features/bots/BotActivityScreen.tsx";
 import { BotCreateScreen } from "../features/bots/BotCreateScreen.tsx";
 import { BotFilesScreen } from "../features/bots/BotFilesScreen.tsx";
@@ -48,6 +49,11 @@ import { PullRequestReviewScreen } from "../features/pull-requests/PullRequestRe
 import { PullRequestScreen } from "../features/pull-requests/PullRequestScreen.tsx";
 import { ReviewCommentScreen } from "../features/review/ReviewCommentScreen.tsx";
 import { ThreadReviewScreen } from "../features/review/ThreadReviewScreen.tsx";
+import {
+  ScheduledTaskBranchScreen,
+  ScheduledTaskThreadScreen,
+} from "../features/settings/ScheduledTaskPickers.tsx";
+import { ScheduledTaskScreen } from "../features/settings/ScheduledTasksScreen.tsx";
 import { TerminalOutputScreen } from "../features/terminal/TerminalOutputScreen.tsx";
 import { ThreadTerminalScreen } from "../features/terminal/ThreadTerminalScreen.tsx";
 import { GitBranchesScreen } from "../features/thread/git/GitBranchesScreen.tsx";
@@ -70,7 +76,7 @@ import { WorkflowsScreen } from "../features/workflows/WorkflowsScreen.tsx";
 import { WorkflowRunScreen } from "../features/workflows/WorkflowRunScreen.tsx";
 import { WorkflowStepScreen } from "../features/workflows/WorkflowStepScreen.tsx";
 import type { MessageResolver } from "../i18n/messages.ts";
-import type { BotRouteParams, DetailRoutes } from "../routes.ts";
+import type { BotRouteParams, DetailRoutes, TaskEditorRoutes } from "../routes.ts";
 import { sideSafe } from "../ui/sideSafe.tsx";
 
 const SideSafePullRequestDiff = sideSafe(PullRequestDiffScreen);
@@ -166,6 +172,44 @@ function botScreens(m: MessageResolver) {
         name="BotWatch"
         component={BotWatchScreen}
         options={{ title: m(msg("Watch with a bot")) }}
+      />
+      <DetailStack.Screen
+        name="BotReactions"
+        component={BotReactionsScreen}
+        options={{ title: m(msg("Reactions")) }}
+      />
+      <DetailStack.Screen
+        name="BotMessageText"
+        component={BotMessageTextScreen}
+        options={{ title: m(msg("Select text")) }}
+      />
+    </>
+  );
+}
+
+const TaskEditorStack = createStackNavigator<TaskEditorRoutes>();
+
+/** The scheduled task editor for tabs other than Settings, which has its own. */
+export function taskEditorScreens(m: MessageResolver) {
+  return (
+    <>
+      <TaskEditorStack.Screen
+        name="ScheduledTask"
+        component={ScheduledTaskScreen}
+        options={({ route }) => ({
+          title:
+            route.params.taskId === null ? m(msg("New scheduled task")) : m(msg("Scheduled task")),
+        })}
+      />
+      <TaskEditorStack.Screen
+        name="ScheduledTaskBranch"
+        component={ScheduledTaskBranchScreen}
+        options={{ title: m(msg("Base branch")) }}
+      />
+      <TaskEditorStack.Screen
+        name="ScheduledTaskThread"
+        component={ScheduledTaskThreadScreen}
+        options={{ title: m(msg("Destination")) }}
       />
     </>
   );

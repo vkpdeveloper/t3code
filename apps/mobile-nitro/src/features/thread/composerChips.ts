@@ -72,6 +72,8 @@ const PRESENTATIONS = {
   "computer-use": { accent: "#009c96", symbol: "desktopcomputer", icon: "monitor" },
   environment: { accent: "#3f9a4f", symbol: "server.rack", icon: "server" },
   response: { accent: "#7f8793", symbol: "", icon: null },
+  // One of the user's bots, tagged into the thread; the chip shows its name.
+  bot: { accent: "#0096af", symbol: "", icon: null },
 } as const satisfies Record<string, Look>;
 
 const PULL_REQUEST_PRESENTATIONS = {

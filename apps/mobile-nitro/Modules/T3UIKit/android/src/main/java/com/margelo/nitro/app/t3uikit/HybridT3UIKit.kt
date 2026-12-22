@@ -543,12 +543,14 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       }
     }
 
-  override fun shareURL(url: String) {
+  override fun shareURL(url: String) = shareText(url)
+
+  override fun shareText(text: String) {
     mainHandler.post {
       val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
       val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, url)
+        putExtra(Intent.EXTRA_TEXT, text)
       }
       activity.startActivity(Intent.createChooser(intent, null))
     }

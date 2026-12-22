@@ -17,6 +17,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) BOOL preserveSoftBreaks;
 /** `$…$` stays as typed instead of being typeset (the parser's `latexMath`, off). */
 @property (nonatomic, assign) BOOL literalMath;
+/** Whether a long press selects text; YES by default. Links stay tappable either way. */
+@property (nonatomic, assign) BOOL textSelectable;
 
 /**
  * Flat StyleConfig keys (`paragraphFontSize`, `codeBlockBackgroundColor`, ...); colors as `#RRGGBB[AA]`.

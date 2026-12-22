@@ -61,7 +61,13 @@ export const openBotChat = (target: BotThreadTarget) =>
 /** The pages that take only the bot they are about. */
 export type BotPageName = Exclude<
   keyof BotRoutes,
-  "BotPeek" | "BotCreate" | "BotAddPet" | "BotTeachMotion" | "BotWatch"
+  | "BotPeek"
+  | "BotCreate"
+  | "BotAddPet"
+  | "BotTeachMotion"
+  | "BotWatch"
+  | "BotReactions"
+  | "BotMessageText"
 >;
 
 export function useOpenBotPage() {

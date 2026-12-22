@@ -127,6 +127,13 @@ private constructor(
       dirty = true
     }
 
+  override var selectable: Boolean = true
+    set(value) {
+      if (field == value) return
+      field = value
+      container.selectable = value
+    }
+
   override var blockSlotsJson: String = ""
 
   override fun setOnLayoutInvalidated(listener: Callback<() -> Unit>?) {

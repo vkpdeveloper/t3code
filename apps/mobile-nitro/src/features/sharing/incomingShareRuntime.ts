@@ -1,20 +1,26 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
+import { Platform } from "nitro-ui-core";
 
 import { m } from "../../i18n/messages.ts";
+import { visibleNavigationTabs } from "../../navigation/navigationTabs.ts";
 import {
   activeNavigationRouteAtom,
   openNewChatWithDraft,
+  openTabDetail,
 } from "../../navigation/rootNavigation.ts";
 import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import { t3Platform } from "../../platform/native.ts";
+import { environmentBots, type EnvironmentBot } from "../../state/bots.ts";
 import { addSharedAttachmentFiles } from "../../state/composerAttachments.ts";
 import { readComposerDraft, waitForComposerDraftsLoaded } from "../../state/composerDrafts.ts";
 import { environmentCatalog } from "../../state/environments.ts";
 import { beginNewChat, newChatDraftAtom, newChatSent, updateNewChat } from "../../state/newChat.ts";
+import { readPreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentProjects } from "../../state/threads.ts";
-import { chooseOption, showAlert } from "../../ui/uikit.ts";
+import { alert, chooseOption, showAlert } from "../../ui/uikit.ts";
+import { botChatTarget, openBotChat } from "../bots/botRoutes.ts";
 import { queueComposerDraft } from "../thread/Composer.tsx";
 import { globalVoiceSession } from "../voice/voiceSession.ts";
 import {
@@ -23,8 +29,10 @@ import {
   parseIncomingSharePayloads,
   type ParsedIncomingShare,
 } from "./incomingShareModel.ts";
+import { waitForShareDestination } from "./ShareBotDestinations.tsx";
 
 const INITIAL_SHARE_CHECK_DELAY_MS = 350;
+const NEW_CHAT_OPEN_TIMEOUT_MS = 3_000;
 
 let installed = false;
 let running = false;
@@ -69,6 +77,54 @@ async function cleanupShareFiles(uris: ReadonlyArray<string>): Promise<void> {
   await Promise.all(uris.map((uri) => platform.removeFileAtUri(uri).catch(() => undefined)));
 }
 
+/** Resolves once the new chat is on screen; false when it has not opened in time. */
+function newChatOnScreen(): Promise<boolean> {
+  const isOpen = () => appAtomRegistry.get(activeNavigationRouteAtom).name === "NewChat";
+  if (isOpen()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (opened: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(opened);
+    };
+    const timer = setTimeout(() => finish(false), NEW_CHAT_OPEN_TIMEOUT_MS);
+    const stop = appAtomRegistry.subscribe(activeNavigationRouteAtom, () => {
+      if (isOpen()) finish(true);
+    });
+  });
+}
+
+/**
+ * Android: opens the project picker over the new chat to ask whether a bot takes the share, as
+ * apps/mobile's picker does. Null leaves it to the new chat.
+ */
+async function chooseShareBot(): Promise<EnvironmentBot | null> {
+  if (Platform.OS !== "android") return null;
+  if (appAtomRegistry.get(environmentBots.environmentBotsAtom).length === 0) return null;
+  // A tab opened by a cold start takes the picker only once its stack has mounted.
+  if (!(await newChatOnScreen())) return null;
+  const { navigationTabOrder, hiddenNavigationTabs } = readPreferences();
+  const showsChats = visibleNavigationTabs(navigationTabOrder, hiddenNavigationTabs).includes(
+    "threads",
+  );
+  const destination = waitForShareDestination();
+  openTabDetail(showsChats ? "Chats" : "SettingsTab", "NewChatProject");
+  return destination;
+}
+
+async function shareToBot(share: ParsedIncomingShare, entry: EnvironmentBot): Promise<void> {
+  const target = botChatTarget(entry);
+  openBotChat(target);
+  try {
+    await applyShareToTarget(share, target);
+  } catch {
+    alert(
+      m(msg("Could not import shared content")),
+      m(msg("The shared content could not be saved.")),
+    );
+  }
+}
+
 async function presentShare(share: ParsedIncomingShare): Promise<boolean> {
   const activeRoute = appAtomRegistry.get(activeNavigationRouteAtom);
   // If an existing thread is currently open on screen, let the user pick current thread vs new chat.
@@ -88,7 +144,9 @@ async function presentShare(share: ParsedIncomingShare): Promise<boolean> {
   // A share that arrives mid-send goes to the next draft, not the thread being sent.
   if (sending !== null) await newChatSent(sending.threadId);
   let draft = appAtomRegistry.get(newChatDraftAtom);
-  if (appAtomRegistry.get(activeNavigationRouteAtom).name !== "NewChat" || draft === null) {
+  const startsNewChat =
+    appAtomRegistry.get(activeNavigationRouteAtom).name !== "NewChat" || draft === null;
+  if (startsNewChat) {
     beginNewChat();
     // Keep the environment the sent draft was on, which the share would have used before.
     if (sending?.environmentId && appAtomRegistry.get(newChatDraftAtom)?.environmentId === null) {
@@ -103,7 +161,19 @@ async function presentShare(share: ParsedIncomingShare): Promise<boolean> {
   }
 
   openNewChatWithDraft();
-  await applyShareToTarget(share, { environmentId, threadId: draft.threadId });
+  // A share that arrives over an open new chat goes into it, as in apps/mobile.
+  const bot = startsNewChat ? await chooseShareBot() : null;
+  if (bot !== null) {
+    await shareToBot(share, bot);
+    return true;
+  }
+  // The picker may have moved the draft to another environment, whose composer then shows it.
+  const chosen = appAtomRegistry.get(newChatDraftAtom);
+  await applyShareToTarget(share, {
+    environmentId:
+      (chosen?.threadId === draft.threadId ? chosen.environmentId : null) ?? environmentId,
+    threadId: draft.threadId,
+  });
   return true;
 }
 

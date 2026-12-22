@@ -2,7 +2,13 @@ package com.margelo.nitro.app.t3uikit
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -12,6 +18,8 @@ import android.widget.ImageView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
+import com.margelo.nitro.core.Callback
+import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.EndAnchoredList
 import com.margelo.nitro.renderer.HybridListView
@@ -39,6 +47,18 @@ private constructor(
       host.contentRise = value.toFloat()
     }
 
+  override fun setEndBadge(text: String, background: String, foreground: String) {
+    host.setEndBadge(
+      text,
+      HybridComposerEditorView.parseColor(background),
+      HybridComposerEditorView.parseColor(foreground),
+    )
+  }
+
+  override fun setOnEndButtonShown(listener: Callback<(shown: Boolean) -> Unit>?) {
+    host.onEndButtonShown = listener?.let { callback -> { shown: Boolean -> callback.callAndForget(shown) } }
+  }
+
   init {
     nativeState.bind(this)
   }
@@ -51,6 +71,44 @@ private constructor(
   }
 }
 
+/** The count on the scroll-to-latest button's top corner. */
+private class EndBadgeDrawable(
+  private val text: String,
+  private val density: Float,
+  background: Int,
+  foreground: Int,
+) : Drawable() {
+  private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = background }
+  private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = foreground
+    textSize = 10.5f * density
+    textAlign = Paint.Align.CENTER
+    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  }
+
+  override fun draw(canvas: Canvas) {
+    val height = 16f * density
+    val width = max(height, label.measureText(text) + 8f * density)
+    val right = bounds.right.toFloat()
+    val top = bounds.top.toFloat()
+    canvas.drawRoundRect(right - width, top, right, top + height, height / 2, height / 2, fill)
+    val baseline = top + height / 2 - (label.ascent() + label.descent()) / 2
+    canvas.drawText(text, right - width / 2, baseline, label)
+  }
+
+  override fun setAlpha(alpha: Int) {
+    fill.alpha = alpha
+    label.alpha = alpha
+  }
+
+  override fun setColorFilter(colorFilter: ColorFilter?) {
+    fill.colorFilter = colorFilter
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) {
   private val density = context.resources.displayMetrics.density
   private val scrollToEndSizePx = (40 * density).roundToInt()
@@ -58,6 +116,11 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
   private val scrollToEndMarginPx = (16 * density).roundToInt()
   private val scrollToEndButton = makeScrollToEndButton(context)
   private var scrollToEndShown = false
+  var onEndButtonShown: ((Boolean) -> Unit)? = null
+    set(value) {
+      field = value
+      if (scrollToEndShown) value?.invoke(true)
+    }
 
   private var imeWindowPx = 0
   private var navWindowPx = 0
@@ -131,9 +194,16 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     }
   }
 
+  // Drawn over the button itself, so it fades and moves with it.
+  fun setEndBadge(text: String, background: Int?, foreground: Int?) {
+    scrollToEndButton.foreground =
+      if (text.isEmpty()) null else EndBadgeDrawable(text, density, background ?: Color.BLUE, foreground ?: Color.WHITE)
+  }
+
   private fun setScrollToEndVisible(show: Boolean) {
     if (scrollToEndShown == show) return
     scrollToEndShown = show
+    onEndButtonShown?.invoke(show)
     scrollToEndButton.animate().cancel()
     if (show) {
       scrollToEndButton.visibility = View.VISIBLE
