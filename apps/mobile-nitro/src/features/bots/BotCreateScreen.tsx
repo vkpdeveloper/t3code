@@ -22,7 +22,6 @@ import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { useIsSplitExpanded } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { environmentBotKey } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -46,7 +45,7 @@ import {
   useBotPetIds,
 } from "./BotFormFields.tsx";
 import { BotPetAvatar } from "./BotPetAvatar.tsx";
-import { type BotEnvironment, justCreatedBotKeyAtom, useBotEnvironments } from "./botPresence.ts";
+import { type BotEnvironment, useBotEnvironments } from "./botPresence.ts";
 import { BotVoiceField } from "./BotVoiceField.tsx";
 import { useBotPet, usePickStartedPet } from "./petSprites.ts";
 
@@ -163,18 +162,8 @@ function BotCreateFlow(props: {
     failure: Extract<AtomCommandResult<unknown, unknown>, { readonly _tag: "Failure" }>,
   ) => alert(title, errorDisplayMessage(squashAtomCommandFailure(failure), m) ?? "");
   // The chat takes this screen's place, so Back from it returns to where the bot was started.
-  const finish = (threadId: ThreadId, title: string, botKey: string | null) => {
-    if (botKey !== null) {
-      appAtomRegistry.set(justCreatedBotKeyAtom, botKey);
-      // Long enough for the chat to open and the pet to wave once.
-      setTimeout(() => {
-        if (appAtomRegistry.get(justCreatedBotKeyAtom) === botKey) {
-          appAtomRegistry.set(justCreatedBotKeyAtom, null);
-        }
-      }, 4_000);
-    }
+  const finish = (threadId: ThreadId, title: string) =>
     navigation.replace("Thread", { environmentId, threadId, title, subtitle: "" });
-  };
   const create = async () => {
     if (chosenPet === null || model === null || trimmedName === "" || saving) return;
     setSaving(true);
@@ -195,7 +184,7 @@ function BotCreateFlow(props: {
       return;
     }
     const { bot } = result.value;
-    finish(bot.threadId, bot.name, environmentBotKey(environmentId, bot.id));
+    finish(bot.threadId, bot.name);
   };
   const createWithChat = async () => {
     if (model === null) {
@@ -208,7 +197,7 @@ function BotCreateFlow(props: {
       input: { modelSelection: model },
     });
     setSaving(false);
-    if (result._tag === "Success") finish(result.value.threadId, "", null);
+    if (result._tag === "Success") finish(result.value.threadId, "");
     else alertFailure(m(msg("Could not start the bot maker")), result);
   };
   const stepProps = { index: STEPS.indexOf(props.step), count: STEPS.length };

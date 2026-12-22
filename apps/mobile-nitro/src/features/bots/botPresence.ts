@@ -290,9 +290,3 @@ export function useBotStatusText(entry: EnvironmentBot, line: BotStatusLine): st
       )?.title ?? null,
   );
 }
-
-/** A bot just made on this phone, whose pet says hello when its chat first opens. */
-export const justCreatedBotKeyAtom = Atom.make<string | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("nitro:just-created-bot"),
-);

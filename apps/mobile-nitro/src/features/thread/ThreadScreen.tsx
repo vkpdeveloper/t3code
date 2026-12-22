@@ -636,11 +636,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   );
   const [threadRef] = useState<ScopedThreadRef>(() => ({ environmentId, threadId }));
   useAtomMount(threadStreamHaptics(threadRef));
-  const bot = useBotForThread(threadRef);
+  const clearedBot = useFollowClearedBotChat(threadRef);
+  const bot = useBotForThread(threadRef) ?? clearedBot;
   const showsBotWork = useBotShowWork(bot);
   // A bot's thread reads as a chat unless the user asked to see its work.
   const showsBotChat = bot !== null && !showsBotWork;
-  useFollowClearedBotChat(threadRef);
   const [replyTo, setReplyTo] = useState<ResponseContextRecord | null>(null);
   const clearReply = useCallback(() => setReplyTo(null), []);
   const showEnd = useCallback(() => insetRef.current?.scrollToEnd(), []);

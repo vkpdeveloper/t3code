@@ -162,8 +162,11 @@ export function BotChatGreeting(props: {
   );
 }
 
-/** A bot's chat was cleared onto a new thread and this one is going away: open the new one. */
-export function useFollowClearedBotChat(threadRef: ScopedThreadRef): void {
+/**
+ * A bot's chat was cleared onto a new thread and this one is going away: open the new one. Returns
+ * the bot meanwhile, whose chat this page keeps looking like while the new one slides in.
+ */
+export function useFollowClearedBotChat(threadRef: ScopedThreadRef): EnvironmentBot | null {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const focused = useIsFocused();
   const cleared = useBotForFormerThread(threadRef);
@@ -174,4 +177,5 @@ export function useFollowClearedBotChat(threadRef: ScopedThreadRef): void {
     if (next === null || !focused) return;
     navigation.replace("Thread", { environmentId, threadId: next, title, subtitle: "" });
   }, [environmentId, focused, navigation, next, title]);
+  return cleared;
 }
