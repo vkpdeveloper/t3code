@@ -252,6 +252,8 @@ function SheetSplitNavigator({
       const routes = navigation.getState().routes;
       const kept = popped.some((route) => routes.some((other) => other.key === route.key));
       if (kept) {
+        // The screen stays, so nothing popped to the page below it.
+        setPopTargetKey(null);
         split.restoreScreens();
       }
     });

@@ -32,6 +32,8 @@ export type MenuEntry = {
   readonly destructive?: boolean;
   readonly disabled?: boolean;
   readonly on?: boolean;
+  /** Draws `children` side by side in the menu itself, by icon or by an emoji title. */
+  readonly palette?: boolean;
   readonly children?: ReadonlyArray<MenuEntry>;
 };
 
@@ -46,6 +48,7 @@ function flattenUnder(entries: ReadonlyArray<MenuEntry>, parent: string, items: 
       destructive: entry.destructive ?? false,
       disabled: entry.disabled ?? false,
       on: entry.on ?? false,
+      ...(entry.palette === true ? { palette: true } : {}),
     });
     if (entry.children !== undefined) flattenUnder(entry.children, entry.id, items);
   }

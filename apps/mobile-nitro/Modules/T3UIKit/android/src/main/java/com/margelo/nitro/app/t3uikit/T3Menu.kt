@@ -42,6 +42,8 @@ internal data class T3MenuItem(
   val checked: Boolean = false,
   /** Toggles its check in place and leaves the menu open. */
   val keepsOpen: Boolean = false,
+  /** Draws [children] side by side in this row, by icon or by an emoji title. */
+  val palette: Boolean = false,
   val children: List<T3MenuSection> = emptyList(),
 )
 
@@ -99,7 +101,7 @@ internal class T3Menu private constructor(
     fun collect(level: View, entries: List<T3MenuSection>) {
       all += level
       for (item in entries.flatMap { it.items }) {
-        if (item.children.isNotEmpty()) collect(buildLevel(item.children, item.title, submenu = true), item.children)
+        if (item.children.isNotEmpty() && !item.palette) collect(buildLevel(item.children, item.title, submenu = true), item.children)
       }
     }
     collect(first, sections)
@@ -246,7 +248,7 @@ internal class T3Menu private constructor(
       setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
     }
     // Icons only when every row has one: a few Android drawables among unmapped symbols read as noise.
-    val rows = sections.flatMap { it.items }
+    val rows = sections.flatMap { it.items }.filterNot { it.palette }
     val showIcons = rows.isNotEmpty() && rows.all { menuIcon(it.systemImage) != null }
     if (submenu) {
       list.addView(backRow(header ?: ""))
@@ -258,7 +260,14 @@ internal class T3Menu private constructor(
       if (section.items.isEmpty()) return@forEachIndexed
       if (index > 0 && list.childCount > 0) list.addView(divider())
       section.title?.takeIf { it.isNotEmpty() }?.let { list.addView(heading(it)) }
-      for (item in section.items) list.addView(row(item, showIcons))
+      for (item in section.items) {
+        if (item.palette) {
+          list.addView(palette(item.children.flatMap { it.items }))
+          list.addView(divider())
+        } else {
+          list.addView(row(item, showIcons))
+        }
+      }
     }
     return ScrollView(context).apply {
       // Opaque, so the level a submenu slides over doesn't show through it.
@@ -267,6 +276,30 @@ internal class T3Menu private constructor(
       overScrollMode = View.OVER_SCROLL_NEVER
       addView(list)
     }
+  }
+
+  private fun palette(choices: List<T3MenuItem>): View {
+    val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    for (choice in choices) {
+      val icon = menuIcon(choice.systemImage)?.let(::drawable)
+      val view =
+        if (icon != null) {
+          ImageView(context).apply {
+            setImageDrawable(icon)
+            imageTintList = ColorStateList.valueOf(style.muted)
+            setPadding(dp(7f), dp(9f), dp(7f), dp(9f))
+          }
+        } else {
+          text(choice.title, 22f, style.foreground, medium = false).apply { gravity = Gravity.CENTER }
+        }
+      view.background = rowBackground(choice.checked)
+      view.isSelected = choice.checked
+      view.contentDescription = choice.title
+      view.setOnClickListener { if (!dismissing) select(choice) }
+      // Seven fit the widest card at a comfortable touch size.
+      row.addView(view, LinearLayout.LayoutParams(dp(40f), dp(44f)))
+    }
+    return row
   }
 
   private fun row(item: T3MenuItem, showIcon: Boolean): View {
@@ -585,6 +618,7 @@ internal fun contextMenuSections(entries: List<MenuItem>): List<T3MenuSection> =
       disabled = entry.disabled,
       checked = entry.on,
       keepsOpen = entry.keepsMenuOpen == true,
+      palette = entry.palette == true,
       children = children,
     )
   }

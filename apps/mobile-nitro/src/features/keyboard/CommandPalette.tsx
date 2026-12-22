@@ -60,6 +60,7 @@ import {
   openNewChatWithDraft,
   openTabDetail,
 } from "../../navigation/rootNavigation.ts";
+import { useCanWatchWithBot } from "../../state/bots.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { beginNewChat, newChatDraftAtom, selectNewChatProject } from "../../state/newChat.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
@@ -124,6 +125,7 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
   review: "doc.plaintext",
   copyThreadReference: "link",
   shareWithGuest: "person.badge.plus",
+  watchWithBot: "eye",
   moveWorkspace: "folder",
   toggleSidebar: "sidebar.left",
   toggleInspector: "sidebar.right",
@@ -375,6 +377,7 @@ function OpenCommandPaletteContent() {
     serverEnvironment.configValueAtom(activeThreadRef?.environmentId ?? null),
     (config) => canShareWithGuest(guestSharePermitted, config ?? undefined),
   );
+  const canWatchWithBot = useCanWatchWithBot(activeThreadRef);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
 
   const contentMatchByKey = useMemo(
@@ -566,6 +569,15 @@ function OpenCommandPaletteContent() {
           run: () => openTabDetail("Chats", "ThreadGuestShare", activeThreadRef),
         });
       }
+      if (canWatchWithBot) {
+        actions.push({
+          key: "watchWithBot",
+          kind: "action",
+          title: m(msg("Watch with a bot")),
+          searchTerms: ["bot", "watch", "goal", "overnight", "follow up"],
+          run: () => openTabDetail("Chats", "BotWatch", activeThreadRef),
+        });
+      }
       if (
         canMoveWorkspace &&
         activeThread != null &&
@@ -649,6 +661,7 @@ function OpenCommandPaletteContent() {
     canMoveWorkspace,
     shareWithGuestAllowed,
     canTriage,
+    canWatchWithBot,
     labelByEnvironmentId,
     m,
     presentations.length,

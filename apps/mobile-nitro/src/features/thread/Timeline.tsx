@@ -164,7 +164,7 @@ export interface TimelineActions {
 
 export const TimelineContext = createContext<TimelineActions | null>(null);
 
-function useActions(): TimelineActions {
+export function useTimelineActions(): TimelineActions {
   const actions = useContext(TimelineContext);
   if (actions === null) throw new Error("Timeline rows render inside TimelineContext");
   return actions;
@@ -191,7 +191,7 @@ export interface TimelineRow {
 
 // toLocaleString builds a new ICU formatter per call, which is slow on Hermes.
 let shortDateTime: Intl.DateTimeFormat | undefined;
-function shortDateTimeFormat(): Intl.DateTimeFormat {
+export function shortDateTimeFormat(): Intl.DateTimeFormat {
   shortDateTime ??= new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
@@ -471,7 +471,7 @@ export const CopyButton = memo(function CopyButton(props: {
 });
 
 /** Attachments the message's text references as inline chips, which apps/mobile leaves out of its bubble. */
-function inlineReferencedAttachmentIds(message: {
+export function inlineReferencedAttachmentIds(message: {
   readonly text: string;
   readonly context?: OrchestrationMessageContext | undefined;
 }): ReadonlySet<string> {
@@ -502,7 +502,7 @@ export function isAutomationMessage(
   );
 }
 
-function UserMessageBubbleContent(props: {
+export function UserMessageBubbleContent(props: {
   readonly threadRef: ScopedThreadRef;
   readonly citations: ReturnType<typeof collectAssistantCitations>;
   readonly bubbleAttachments: ReadonlyArray<ChatAttachment>;
@@ -516,8 +516,10 @@ function UserMessageBubbleContent(props: {
     readonly record: ReviewCommentContextRecord;
     readonly start: number;
   }>;
+  /** Its long press opens the bubble's menu, as in a bot's chat, instead of selecting text. */
+  readonly hasMenu?: boolean;
 }) {
-  const { workspaceRoot } = useActions();
+  const { workspaceRoot } = useTimelineActions();
   const theme = useTheme();
   const bubbleImages = props.bubbleAttachments.filter(isImageAttachment);
   return (
@@ -590,6 +592,7 @@ function UserMessageBubbleContent(props: {
           workspaceRoot={workspaceRoot}
           text={props.markdown}
           variant="userBubble"
+          inBubble={props.hasMenu}
         />
       ) : props.text.length > 0 ? (
         <Text fontSize={16} lineHeight={22} color={theme.userBubbleForeground}>
@@ -611,7 +614,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { threadRef, toggleRow } = useActions();
+  const { threadRef, toggleRow } = useTimelineActions();
   const { message } = props.entry;
   const mediaWidth = Math.max(0, useTimelineEmbedWidth() - 40);
   const bubbleViews = useState(() => new Map<string, NativeView>())[0];
@@ -727,7 +730,7 @@ const UserMessage = memo(function UserMessage(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   const { message } = props.entry;
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   // The column right of USER_OUTER_LAYOUT's 56 pt inset.
@@ -902,14 +905,14 @@ const UserMessage = memo(function UserMessage(props: {
   );
 });
 
-const noStreamingText = Atom.make<string | null>(null);
+export const noStreamingText = Atom.make<string | null>(null);
 
 const AssistantMessage = memo(function AssistantMessage(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
   readonly showMeta: boolean;
 }) {
   const theme = useTheme();
-  const { threadRef, canQuote, onQuote, onUseArtifactTemplate } = useActions();
+  const { threadRef, canQuote, onQuote, onUseArtifactTemplate } = useTimelineActions();
   const { message } = props.entry;
   const embedWidth = useTimelineEmbedWidth();
   const views = useState(() => new Map<string, NativeView>())[0];
@@ -1001,14 +1004,15 @@ const ARTIFACT_TEMPLATE_SYMBOL: Record<CodexArtifactTemplateKind, string> = {
 };
 
 /** apps/mobile's AssistantMarkdownBlocks: a Codex artifact template reads as a card, not text. */
-function AssistantMarkdown(props: {
+export function AssistantMarkdown(props: {
   readonly text: string;
+  readonly inBubble?: boolean;
   readonly streaming: boolean;
   readonly mediaSizes: MessageMarkdownProps["mediaSizes"];
   readonly reply: MessageMarkdownProps["reply"];
   readonly onUseTemplate: ((template: CodexArtifactTemplate) => void) | null;
 }) {
-  const { threadRef, workspaceRoot } = useActions();
+  const { threadRef, workspaceRoot } = useTimelineActions();
   const segments = useMemo(() => splitCodexArtifactTemplateMarkdown(props.text), [props.text]);
   const [only] = segments;
   if (segments.length === 1 && only?.kind === "markdown") {
@@ -1018,6 +1022,7 @@ function AssistantMarkdown(props: {
         workspaceRoot={workspaceRoot}
         text={props.text}
         streaming={props.streaming}
+        inBubble={props.inBubble}
         mediaSizes={props.mediaSizes}
         reply={props.reply}
       />
@@ -1036,6 +1041,7 @@ function AssistantMarkdown(props: {
         threadRef={threadRef}
         workspaceRoot={workspaceRoot}
         text={segment.markdown}
+        inBubble={props.inBubble}
         streaming={props.streaming}
         mediaSizes={props.mediaSizes}
         reply={props.reply}
@@ -1100,7 +1106,7 @@ function ArtifactTemplateCard(props: {
   );
 }
 
-function Chevron(props: {
+export function Chevron(props: {
   readonly expanded: boolean;
   readonly collapsed: "right" | "down";
   readonly size: number;
@@ -1129,7 +1135,7 @@ const RunFold = memo(function RunFold(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { toggleFold, openAgents } = useActions();
+  const { toggleFold, openAgents } = useTimelineActions();
   const { entry } = props;
   const active = !entry.expanded && entry.agents?.active;
   const count = !entry.expanded && (active || entry.agents?.total);
@@ -1292,7 +1298,7 @@ const ThinkingRow = memo(function ThinkingRow(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "thinking" }>;
 }) {
   const m = useMessages();
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   const { streamingSource } = props.entry;
   const liveText = useAtomValue(
     streamingSource !== undefined
@@ -1324,7 +1330,7 @@ const WorkToggle = memo(function WorkToggle(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "work-toggle" }>;
 }) {
   const theme = useTheme();
-  const { threadRef, toggleGroup } = useActions();
+  const { threadRef, toggleGroup } = useTimelineActions();
   const { entry } = props;
   const liveReasoningText = useAtomValue(
     entry.streamingThoughtItemId !== undefined
@@ -1407,7 +1413,7 @@ type DetailResult = ReturnType<typeof detailTarget> extends Atom.Atom<infer R> ?
 
 /** Reads the row's settled detail from the server while it is open. */
 function FetchedWorkRowDetail(props: { readonly row: ThreadFeedActivity }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   const fetched = useAtomValue(detailTarget(threadRef.environmentId, props.row.projectedItem));
   return <WorkRowDetail row={props.row} fetched={fetched} />;
 }
@@ -1420,7 +1426,7 @@ function WorkRowDetail(props: {
 }) {
   const { row } = props;
   const m = useMessages();
-  const { threadRef, workspaceRoot } = useActions();
+  const { threadRef, workspaceRoot } = useTimelineActions();
   const theme = useTheme();
   const answer = row.workEntry.questionAnswer;
   if (answer) {
@@ -1543,7 +1549,7 @@ function WorkRowDetail(props: {
 function ErrorRow(props: { readonly row: ThreadFeedActivity }) {
   const theme = useTheme();
   const m = useMessages();
-  const { copyWorkRow } = useActions();
+  const { copyWorkRow } = useTimelineActions();
   const item = props.row.projectedItem.item;
   if (item.type !== "error") return null;
   const warning = item.failure.class === "usage_limit";
@@ -1622,7 +1628,7 @@ function useOpenAgentThread() {
 /** apps/mobile's ThreadReadWorkLogLink: the arrow on a thread-read row that opens the thread read. */
 function ThreadReadLink(props: { readonly target: ScopedThreadRef }) {
   const theme = useTheme();
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   const openLink = useThreadLinkPress(threadRef);
   return (
     <Pressable
@@ -1640,7 +1646,7 @@ const WorkRow = memo(function WorkRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { copyWorkRow, toggleRow, threadRef } = useActions();
+  const { copyWorkRow, toggleRow, threadRef } = useTimelineActions();
   const { row, expanded } = props;
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1850,7 +1856,7 @@ const WorkRow = memo(function WorkRow(props: {
 function ProposedPlan(props: { readonly planId: string; readonly markdown: string }) {
   const theme = useTheme();
   const m = useMessages();
-  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote } = useTimelineActions();
   const canWrite = useAtomValue(
     projectEnvironment.writeFile.permissionAtom(threadRef.environmentId),
   );
@@ -1947,7 +1953,7 @@ function ProposedPlan(props: { readonly planId: string; readonly markdown: strin
 function AgentMark(props: {
   item: Extract<OrchestrationV2ProjectedTurnItem["item"], { type: "subagent" }>;
 }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   return (
     <SubagentProviderMark
       provider={useSubagentProvider(threadRef.environmentId, props.item)}
@@ -1963,7 +1969,7 @@ function Subagents({
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { threadRef, toggleGroup } = useActions();
+  const { threadRef, toggleGroup } = useTimelineActions();
   const openAgentThread = useOpenAgentThread();
   const toggle = entry.agentToggle;
   const agents = entry.activities.flatMap(({ projectedItem }) =>
@@ -2063,7 +2069,7 @@ const ActivityGroup = memo(function ActivityGroup(props: {
 }) {
   const { entry } = props;
   const m = useMessages();
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   const first = entry.activities[0];
   if (first === undefined) return null;
   const expanded = new Set(props.row.expandedRowIds);
@@ -2173,7 +2179,7 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
 
 function SentMessageEntry(props: { readonly itemId: string; readonly text: string }) {
   const theme = useTheme();
-  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote } = useTimelineActions();
   const hasText = props.text.trim().length > 0;
   return (
     <View layout={SENT_MESSAGE_OUTER}>
@@ -2206,14 +2212,14 @@ function SentMessageEntry(props: { readonly itemId: string; readonly text: strin
 function ViewedImagesEntry(props: {
   readonly images: Extract<ThreadFeedEntry, { type: "viewed-images" }>["images"];
 }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   return <ViewedImages threadRef={threadRef} images={props.images} />;
 }
 
 function HtmlRenderEntry(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "html-render" }>;
 }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   return (
     <TimelineHtmlRender
       key={props.entry.render.attachmentId}
@@ -2225,12 +2231,12 @@ function HtmlRenderEntry(props: {
 }
 
 function HomeWidgetEntry(props: { readonly widgetId: string }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   return <HomeWidgetCard environmentId={threadRef.environmentId} widgetId={props.widgetId} />;
 }
 
 function McpAppEntry(props: { readonly entry: Extract<ThreadFeedEntry, { type: "mcp-app" }> }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   const { entry } = props;
   return (
     <TimelineMcpApp
@@ -2250,7 +2256,7 @@ export function PendingGuestMessageRow(props: {
   readonly guestName: string;
   readonly message: ThreadGuestMessage;
 }) {
-  const { threadRef } = useActions();
+  const { threadRef } = useTimelineActions();
   // Inside the pending bubble's 14 pt padding and 1 pt border.
   const mediaWidth = Math.max(0, useTimelineEmbedWidth() - 40 - 30);
   return (
@@ -2288,17 +2294,25 @@ export function LoadEarlier(props: {
   readonly loading: boolean;
   readonly error: string | null;
   readonly hasMore: boolean;
+  /** A bot's chat holds only messages. */
+  readonly messagesOnly?: boolean;
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { loadEarlier } = useActions();
+  const { loadEarlier } = useTimelineActions();
   return (
     <View layout={{ alignItems: "center", gap: 6, paddingTop: 8, paddingBottom: 12 }}>
       {props.hasMore ? (
         <View>
           <Button
             label={
-              props.loading ? m(msg("Loading earlier activity…")) : m(msg("Load earlier activity"))
+              props.messagesOnly === true
+                ? props.loading
+                  ? m(msg("Loading earlier messages…"))
+                  : m(msg("Load earlier messages"))
+                : props.loading
+                  ? m(msg("Loading earlier activity…"))
+                  : m(msg("Load earlier activity"))
             }
             icon="chevron.up"
             disabled={props.loading}

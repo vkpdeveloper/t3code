@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  BotId,
   EnvironmentId,
   ProjectId,
   type ScheduledTaskId,
@@ -428,6 +429,31 @@ export function openAppLink(link: AppLink): void {
       else showDetailInTab("SettingsTab", { name: "Machine", params }, [], isOpen);
       return;
     }
+    case "bot": {
+      const params = {
+        environmentId: EnvironmentId.make(link.environmentId),
+        botId: BotId.make(link.botId),
+      };
+      const screen = link.page ?? "BotProfile";
+      showDetailInTab(
+        hasTab("Chats") ? "Chats" : "SettingsTab",
+        { name: "BotProfile", params },
+        link.page === undefined ? [] : [{ name: link.page, params }],
+        (route) =>
+          route.name === screen &&
+          routeParams(route).environmentId === params.environmentId &&
+          routeParams(route).botId === params.botId,
+      );
+      return;
+    }
+    case "bot-new":
+      showDetailInTab(
+        hasTab("Chats") ? "Chats" : "SettingsTab",
+        { name: "BotCreate" },
+        [],
+        (route) => route.name === "BotCreate",
+      );
+      return;
     case "workflows":
       selectForgeList("workflows");
       container.navigate("Tabs", {

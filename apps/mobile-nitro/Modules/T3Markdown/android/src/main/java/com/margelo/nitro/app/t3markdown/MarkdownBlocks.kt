@@ -778,8 +778,20 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
   private var selectionView: TextView? = null
   private var selectionHost: MarkdownTextView? = null
 
+  /** Off, a press on plain text is left to the views around this one, such as a bubble's menu. */
+  var selectable = true
+    set(value) {
+      field = value
+      if (!value) endSelection()
+      bindSelection()
+    }
+
   init {
-    callbacks.onTextLongClick = { view, segment, style, x, y -> beginSelection(view, segment, style, x, y) }
+    bindSelection()
+  }
+
+  private fun bindSelection() {
+    callbacks.onTextLongClick = if (selectable) ::beginSelection else null
   }
 
   /**

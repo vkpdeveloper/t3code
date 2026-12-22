@@ -1,6 +1,7 @@
 package com.margelo.nitro.app.t3uikit
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
@@ -542,12 +543,14 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       }
     }
 
-  override fun shareURL(url: String) {
+  override fun shareURL(url: String) = shareText(url)
+
+  override fun shareText(text: String) {
     mainHandler.post {
       val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
       val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, url)
+        putExtra(Intent.EXTRA_TEXT, text)
       }
       activity.startActivity(Intent.createChooser(intent, null))
     }
@@ -1265,6 +1268,9 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
     }
   }
+
+  // Animators run at scale 0 when the user removes animations.
+  override fun isReduceMotionEnabled(): Boolean = !ValueAnimator.areAnimatorsEnabled()
 
   override fun isHitchRecording(): Boolean = AndroidHitchMonitor.isEnabled(AndroidHost.context)
 

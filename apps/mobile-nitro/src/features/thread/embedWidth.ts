@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { Platform } from "nitro-ui-core";
 import { useRootContext } from "nitro-ui-renderer";
 
@@ -56,11 +56,15 @@ export function useThreadContentInsets(): {
   });
 }
 
+/** Set by a row narrower than the timeline, such as a chat bubble, for the embeds inside it. */
+export const EmbedWidthContext = createContext<number | null>(null);
+
 /**
  * The width a full-width timeline embed draws at. Web pages size themselves from it, so it is
  * known before layout rather than measured.
  */
 export function useTimelineEmbedWidth(): number {
   const { contentWidth } = useThreadContentInsets();
-  return Math.max(0, Math.floor(contentWidth - 2 * TIMELINE_GUTTER));
+  const inside = useContext(EmbedWidthContext);
+  return inside ?? Math.max(0, Math.floor(contentWidth - 2 * TIMELINE_GUTTER));
 }

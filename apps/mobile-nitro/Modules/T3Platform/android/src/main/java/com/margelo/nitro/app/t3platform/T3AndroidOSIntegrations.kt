@@ -28,6 +28,8 @@ internal object T3AndroidWidgetStore {
   const val ACTION_EXPIRE_PREFIX = "com.t3tools.nitrotrial.WIDGET_EXPIRE."
   const val EXTRA_KIND = "com.t3tools.nitrotrial.WIDGET_KIND"
   const val EXTRA_DEADLINES = "com.t3tools.nitrotrial.WIDGET_DEADLINES"
+  // Where the app's classes live, whatever application id a build installs under.
+  private const val CLASS_PACKAGE = "com.t3tools.nitrotrial"
 
   private val ioExecutor = Executors.newSingleThreadExecutor { r ->
     Thread(r, "t3-widget-sync").apply { isDaemon = true }
@@ -91,7 +93,7 @@ internal object T3AndroidWidgetStore {
     }
     stored.apply()
 
-    val receiver = ComponentName(context.packageName, "${context.packageName}.T3WidgetExpiryReceiver")
+    val receiver = ComponentName(context.packageName, "$CLASS_PACKAGE.T3WidgetExpiryReceiver")
     val intent = Intent("$ACTION_EXPIRE_PREFIX$kind")
       .setComponent(receiver)
       .putExtra(EXTRA_KIND, kind)
@@ -110,9 +112,10 @@ internal object T3AndroidWidgetStore {
 
   private fun providerComponent(context: Context, kind: String): ComponentName? {
     val className = when (kind) {
-      "SubscriptionUsage" -> "${context.packageName}.SubscriptionUsageWidgetProvider"
-      "AgentActivity" -> "${context.packageName}.AgentActivityWidgetProvider"
-      "HomeWidget" -> "${context.packageName}.HomeWidgetProvider"
+      "SubscriptionUsage" -> "$CLASS_PACKAGE.SubscriptionUsageWidgetProvider"
+      "AgentActivity" -> "$CLASS_PACKAGE.AgentActivityWidgetProvider"
+      "HomeWidget" -> "$CLASS_PACKAGE.HomeWidgetProvider"
+      T3Bots.WIDGET_KIND -> "$CLASS_PACKAGE.BotsWidgetProvider"
       else -> return null
     }
     return ComponentName(context.packageName, className)

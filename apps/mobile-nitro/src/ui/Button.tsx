@@ -1,5 +1,6 @@
 import { Text } from "nitro-ui-renderer";
 
+import { ActivityIndicator } from "./ActivityIndicator.tsx";
 import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { type Theme, useTheme } from "./theme.ts";
@@ -21,6 +22,8 @@ function toneColors(theme: Theme, tone: ButtonTone) {
   }
 }
 
+const BUTTON_SPINNER_LAYOUT = { width: 18, height: 18 } as const;
+
 /** apps/mobile's Button: a 44 pt capsule in one of its tones, muted while disabled. */
 export function Button(props: {
   readonly label: string;
@@ -30,6 +33,8 @@ export function Button(props: {
   readonly disabled?: boolean;
   readonly fullWidth?: boolean;
   readonly compact?: boolean;
+  /** Shows a spinner in the icon's place and ignores taps while the action runs. */
+  readonly loading?: boolean;
 }) {
   const theme = useTheme();
   const disabled = props.disabled === true;
@@ -39,7 +44,7 @@ export function Button(props: {
   return (
     <Pressable
       onPress={props.onPress}
-      disabled={disabled}
+      disabled={disabled || props.loading === true}
       layout={{
         flexDirection: "row",
         alignItems: "center",
@@ -55,7 +60,11 @@ export function Button(props: {
         ...(disabled ? { opacity: 0.5 } : {}),
       }}
     >
-      {props.icon ? <Icon name={props.icon} size={18} color={foreground} /> : null}
+      {props.loading === true ? (
+        <ActivityIndicator layout={BUTTON_SPINNER_LAYOUT} />
+      ) : props.icon ? (
+        <Icon name={props.icon} size={18} color={foreground} />
+      ) : null}
       <Text
         fontSize={16}
         fontWeight="medium"

@@ -22,4 +22,13 @@ export declare class KeyboardInsetView extends View {
    * content placed part-way down the full height keeps that place in the space left. 0 leaves them.
    */
   contentRise: number;
+  /**
+   * A small count on the scroll-to-latest button, such as a chat's new replies; an empty `text`
+   * removes it. Colors as `#RRGGBB[AA]`.
+   */
+  setEndBadge(text: string, background: string, foreground: string): void;
+  /** Called when the scroll-to-latest button appears or goes, as the reader leaves or reaches the end. */
+  setOnEndButtonShown(listener: ((shown: boolean) => void) | undefined): void;
+  /** Goes back to the end, as the scroll-to-latest button does, and follows new content again. */
+  scrollToEnd(): void;
 }

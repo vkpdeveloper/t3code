@@ -5,6 +5,7 @@ import {
   createAssetEnvironmentAtoms,
   createProjectFaviconUrlAtomFamily,
   isAssetUrlRefused,
+  makeRevisionedAssetUrlFamily,
   retainShownAssetUrl,
   type ShownAssetUrl,
 } from "@t3tools/client-runtime/state/assets";
@@ -29,16 +30,24 @@ const NONE_CONNECTION_ATOM = Atom.make(Option.none<{ readonly httpBaseUrl: strin
 /** Signed URLs for a host's files and message attachments, as apps/mobile mints them. */
 export const assetEnvironment = createAssetEnvironmentAtoms(connectionAtomRuntime);
 
+const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
+
 /** A project's favicon URL, shared by every row that shows the project. */
 export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
   runtime: connectionAtomRuntime,
 });
 
-function useAssetUrlQuery(environmentId: EnvironmentId | null, resource: AssetResource | null) {
+function useAssetUrlQuery(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+  revision?: string | null,
+) {
   const result = useAtomValue(
-    environmentId !== null && resource !== null
-      ? assetEnvironment.createUrl({ environmentId, input: { resource } })
-      : IDLE_RESULT_ATOM,
+    environmentId === null || resource === null
+      ? IDLE_RESULT_ATOM
+      : revision === undefined
+        ? assetEnvironment.createUrl({ environmentId, input: { resource } })
+        : revisionedAssetUrl({ environmentId, input: { resource }, revision }),
   );
   const connection = useAtomValue(
     environmentId !== null
@@ -54,12 +63,16 @@ function useAssetUrlQuery(environmentId: EnvironmentId | null, resource: AssetRe
   };
 }
 
-/** A signed URL for `resource` on the environment, with what the server knows of the file. */
+/**
+ * A signed URL for `resource` on the environment, with what the server knows of the file. A new
+ * `revision` mints it again, for a file that is rewritten in place.
+ */
 export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  revision?: string | null,
 ): AssetUrlState {
-  return useAssetUrlQuery(environmentId, resource).state;
+  return useAssetUrlQuery(environmentId, resource, revision).state;
 }
 
 /**

@@ -171,6 +171,9 @@ export declare class T3UIKit extends HybridObject {
   /** The system share sheet for a link. */
   shareURL(url: string): void;
 
+  /** The system share sheet for plain text, such as a chat message. */
+  shareText(text: string): void;
+
   /**
    * The system share sheet for base64 `data` as a file named `fileName`; resolves whether it was
    * shared. Base64, since an ArrayBuffer parameter here clashes with the renderer's Swift header.
@@ -288,6 +291,9 @@ export declare class T3UIKit extends HybridObject {
 
   /** A light impact haptic, like apps/mobile's on list actions. */
   impactHaptic(): void;
+
+  /** Whether the system asks apps for less motion (iOS Reduce Motion, Android Remove animations). */
+  isReduceMotionEnabled(): boolean;
 
   /** Whether frame hitch recording is on; it persists across launches. */
   isHitchRecording(): boolean;

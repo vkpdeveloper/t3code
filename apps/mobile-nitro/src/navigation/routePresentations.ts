@@ -43,6 +43,10 @@ const presentations: Partial<Record<keyof TabStackRoutes | keyof SettingsRoutes,
   GitBranches: sheet(0.55),
   // apps/mobile caps this sheet at 0.7 instead of full height.
   GitConfirm: { presentation: "formSheet", sheetDetents: [0.55, 0.7] },
+  BotPeek: sheet(0.6),
+  BotWatch: sheet(0.62),
+  BotReactions: sheet(0.5),
+  BotMessageText: sheet(0.6),
   ConnectOnboarding: sheet(0.6),
   McpApp: modal,
   // apps/mobile's immersive full-width routes: the browser and device viewers draw their own bar.

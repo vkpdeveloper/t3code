@@ -3,6 +3,7 @@ import type { GitRepositoryRouteParams } from "@t3tools/client-runtime/state/thr
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type {
   AssetResource,
+  BotId,
   EnvironmentId,
   MessageId,
   ProjectId,
@@ -56,284 +57,333 @@ export type AddProjectRoutes = {
   AddProjectNew: { readonly environmentId?: EnvironmentId } | undefined;
 };
 
-/** Screens a tab pushes onto its own stack, so the tab bar stays (in the iPhone Duo's rail). */
-export type DetailRoutes = AddProjectRoutes & {
-  /** A new-thread draft (`state/newChat.ts`); its first message creates the thread. */
-  NewChat: undefined;
-  /** The draft's pickers: branch, the worktree's repository checklist, project and environment. */
-  NewChatBranch: undefined;
-  NewChatRepositories: undefined;
-  NewChatProject: undefined;
-  NewChatEnvironment: undefined;
-  Thread: {
+/** The bot a page is about. */
+export type BotRouteParams = { readonly environmentId: EnvironmentId; readonly botId: BotId };
+
+/** apps/mobile's bot pages, each about one bot; its chat is the bot's `Thread`. */
+export type BotRoutes = {
+  /** A quick look from a long press on the Bots strip. */
+  BotPeek: BotRouteParams;
+  BotProfile: BotRouteParams;
+  BotMemory: BotRouteParams;
+  BotFiles: BotRouteParams;
+  BotSkills: BotRouteParams;
+  BotActivity: BotRouteParams;
+  BotSessions: BotRouteParams;
+  BotRoutines: BotRouteParams;
+  BotSecrets: BotRouteParams;
+  BotSettings: BotRouteParams;
+  BotCreate: undefined;
+  /** Draws a new pet for the machine that keeps it. */
+  BotAddPet: { readonly environmentId: EnvironmentId };
+  BotTeachMotion: { readonly environmentId: EnvironmentId; readonly petId: string };
+  /** Hands a coding thread to one of the bots. */
+  BotWatch: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
-    readonly title: string;
-    readonly subtitle: string;
+    /** The bot already watching it, when its goal is being edited. */
+    readonly botId?: BotId;
   };
-  PullRequest: {
-    readonly environmentId: EnvironmentId;
-    readonly projectId: ProjectId;
-    readonly fromLinkedList?: true;
-    readonly host?: string;
-    readonly repository: string;
-    readonly number: number;
-    readonly title: string;
-    readonly initialSummary?: PullRequestListEntry | PullRequestSummary;
-  };
-  /** A pull request's changed files; `PullRequestDiff` shows them, opened at `path`. */
-  PullRequestFiles: DetailRoutes["PullRequest"];
-  PullRequestDiff: DetailRoutes["PullRequest"] & {
-    readonly path?: string;
-    /** A draft line comment written on an older head; the next line pressed moves it there. */
-    readonly replacingDraftId?: string;
-    /** Lines of `path` drawn selected, as a review guide excerpt opens them. */
-    readonly focus?: {
-      readonly side: "old" | "new";
-      readonly start: number;
-      readonly end: number;
-    };
-  };
-  /** One stop of the pull request's review guide, from the guide it was opened in. */
-  PullRequestGuideStop: DetailRoutes["PullRequest"] & {
-    readonly position: number;
-    readonly guideHeadSha: string;
-    readonly guideGeneratedAt: string;
-  };
-  /** A draft line comment of the pending review: new on `position`, or `draftId` edited. */
-  PullRequestInlineComment: DetailRoutes["PullRequest"] & {
-    readonly draftId?: string;
-    readonly path: string;
-    readonly oldPath?: string;
-    readonly position: PullRequestReviewPosition;
-    readonly headSha: string;
-    readonly code: string;
-  };
-  /** apps/mobile's review sheet: a verdict and summary, or one conversation comment. */
-  PullRequestReview: DetailRoutes["PullRequest"] & {
-    readonly mode: "review" | "comment";
-    /** The head the opening screen showed; this screen's own read can run ahead of it. */
-    readonly reviewedHeadSha?: string;
-  };
-  /** One review thread: its comments, a reply box, and resolve. */
-  PullRequestDiscussion: DetailRoutes["PullRequest"] & { readonly discussionId: string };
-  PullRequestEdit: DetailRoutes["PullRequest"] &
-    (
-      | { readonly field: "title" | "body" }
-      | {
-          readonly field: "comment";
-          readonly comment: {
-            readonly id: string;
-            readonly body: string;
-            readonly kind: "issue-comment" | "review-comment";
-            readonly author: PullRequestActor | null;
-            readonly canEdit?: boolean;
-          };
-        }
-    );
-  PullRequestLabels: DetailRoutes["PullRequest"];
-  PullRequestReviewers: DetailRoutes["PullRequest"];
-  /** A shell of the thread's workspace; without `terminalId`, its running one or the default. */
-  ThreadTerminal: {
+  /** Every emoji the user can leave on a message of a bot's chat. */
+  BotReactions: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
-    readonly terminalId?: string;
+    readonly messageId: MessageId;
   };
-  /** apps/mobile's TerminalContextSheet: picks lines of captured output to attach to the draft. */
-  ThreadTerminalOutput: {
+  /** One message of a bot's chat, to select part of it. */
+  BotMessageText: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
-    readonly terminalId: string;
-    readonly terminalLabel: string;
     readonly text: string;
-  };
-  /** The thread's working tree and branch changes, like apps/mobile's ReviewSheet. */
-  ThreadReview: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-  };
-  /** An agent's HTML render full screen. */
-  HtmlRender: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly attachmentId: string;
-    readonly title: string;
-  };
-  /** An MCP app full screen; the app itself is read from the stored tool call. */
-  McpApp: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly conversationThreadId?: ThreadId;
-    readonly itemId: TurnItemId;
-    readonly revision?: string;
-    /** The app's server, for the title before the call loads. */
-    readonly title: string;
-  };
-  /** The thread's server browser tabs, streamed; `tabId` picks one, else the latest. */
-  ThreadBrowserPreview: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly tabId?: string;
-  };
-  /** The thread's interactive iOS Simulator / Android Emulator streams. */
-  ThreadDevicePreview: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly deviceKey?: string;
-  };
-  /** An environment's localhost page in this device's webview, through its preview tunnel. */
-  ThreadLocalPreview: { readonly environmentId: EnvironmentId; readonly url: string };
-  /** apps/mobile's review comment sheet for the line selection the review screen holds. */
-  ThreadReviewComment: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  /** A folder of the thread's workspace; `directory` is relative to it, the root when absent. */
-  ThreadFiles: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly directory?: string;
-  };
-  /** A file of the thread's workspace, relative to it or absolute. */
-  ThreadFile: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly path: string;
-    /** A 1-based line the source opens at, selected, as a markdown file link names it. */
-    readonly line?: number;
-  };
-  /** A file attached to one of the thread's messages. */
-  ThreadAttachment: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly attachment: {
-      readonly name: string;
-      readonly mimeType: string;
-      readonly sizeBytes: number;
-    } & (
-      | { readonly id: string }
-      | { readonly messageId: MessageId; readonly recordingIndex: number }
-    );
-  };
-  VideoPreview: { readonly url: string; readonly name: string; readonly mimeType: string };
-  /** One image or a multi-image swipe gallery full screen, like apps/mobile's image preview. */
-  ImagePreview: {
-    readonly environmentId: EnvironmentId;
-    readonly title: string;
-  } & (
-    | { readonly resource: AssetResource }
-    /** A web image, such as one a message embeds. */
-    | { readonly url: string }
-    /** A multi-image swipeable pinch-to-zoom gallery. */
-    | {
-        readonly items: ReadonlyArray<
-          { readonly title: string } & (
-            | { readonly url: string }
-            | { readonly resource: AssetResource }
-          )
-        >;
-        readonly initialIndex?: number;
-      }
-  );
-  /** apps/mobile's git overview sheet for the thread's checkout, or a tracked repository's. */
-  GitOverview: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-  } & GitRepositoryRouteParams;
-  GitCommit: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-  } & GitRepositoryRouteParams;
-  GitBranches: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  /** apps/mobile's GitConfirmSheet: `confirmAction` was asked for on the default branch. */
-  GitConfirm: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly confirmAction: DefaultBranchConfirmableAction;
-  } & GitRepositoryRouteParams;
-  /** apps/mobile's thread sheets, pushed: this turn's agents, background work, linked PRs, guest link. */
-  ThreadAgents: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  ThreadBackgroundWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  /** apps/mobile's ThreadGoalSheet: the provider goal's objective, usage, resume and clear. */
-  ThreadGoal: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  ThreadPullRequests: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  ThreadGuestShare: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  ThreadHandoff: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  ThreadWorkspace: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly mode: "project" | "scratch";
-  };
-  ThreadWorkspaceFolder: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly mode: "directory" | "project-directory";
-  };
-  NativeChildWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
-  ThreadGroupEdit: ThreadGroup;
-  ThreadArrangement: undefined;
-  /** apps/mobile's composer `/usage`: the limits behind the thread's current provider. */
-  /** A linked environment's thread, read-only through `viaEnvironmentId`'s link. */
-  LinkedThread: {
-    readonly viaEnvironmentId: EnvironmentId;
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly label: string;
-    readonly title?: string;
-  };
-  Issue: {
-    readonly environmentId: EnvironmentId;
-    readonly projectId: ProjectId;
-    readonly tracker: string;
-    readonly host?: string;
-    readonly scope: string;
-    readonly issueKey: string;
-    readonly title: string;
-    /** The issue on its host, for Open and Share when the detail fails to load. */
-    readonly url?: string;
-  };
-  IssueEdit: Omit<DetailRoutes["Issue"], "title"> &
-    (
-      | { readonly field: "title" | "body" }
-      | {
-          readonly field: "comment";
-          /** Carried along because a comment loaded page by page is not in the cached detail. */
-          readonly comment: { readonly id: string; readonly body: string };
-        }
-    );
-  IssueLabels: Omit<DetailRoutes["Issue"], "title">;
-  IssueAssignees: Omit<DetailRoutes["Issue"], "title">;
-  /** Searches the listed scopes' labels or people for the issue list's filter. */
-  IssueFilterSearch: {
-    readonly kind: "labels" | "assignee";
-    readonly scopes: ReadonlyArray<IssueCandidatesTarget>;
-  };
-  /** Standalone Workflows runs list across connected environments. */
-  Workflows: undefined;
-  /** apps/mobile's WorkflowRun: one workflow run; `title` names it until the run loads. */
-  WorkflowRun: {
-    readonly environmentId: EnvironmentId;
-    readonly runId: string;
-    readonly title: string;
-  };
-  /** apps/mobile's WorkflowStep sheet: one step of a run, named by `title`. */
-  WorkflowStep: {
-    readonly environmentId: EnvironmentId;
-    readonly runId: string;
-    readonly step: string;
-    readonly title: string;
-  };
-  /** Picks a label or author for the PR list by searching the hosts its environments reach. */
-  PullRequestFilterSearch: {
-    readonly kind: "labels" | "authors";
-    /** The list controls' scope: the environment the list is narrowed to, or every one. */
-    readonly environmentId: string | null;
-    readonly environmentIds: readonly string[];
-    readonly suggestions: readonly string[];
-    readonly labelColors: Readonly<Record<string, string>>;
   };
 };
 
+/** Screens a tab pushes onto its own stack, so the tab bar stays (in the iPhone Duo's rail). */
+export type DetailRoutes = AddProjectRoutes &
+  BotRoutes & {
+    /** A new-thread draft (`state/newChat.ts`); its first message creates the thread. */
+    NewChat: undefined;
+    /** The draft's pickers: branch, the worktree's repository checklist, project and environment. */
+    NewChatBranch: undefined;
+    NewChatRepositories: undefined;
+    NewChatProject: undefined;
+    NewChatEnvironment: undefined;
+    Thread: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly title: string;
+      readonly subtitle: string;
+    };
+    PullRequest: {
+      readonly environmentId: EnvironmentId;
+      readonly projectId: ProjectId;
+      readonly fromLinkedList?: true;
+      readonly host?: string;
+      readonly repository: string;
+      readonly number: number;
+      readonly title: string;
+      readonly initialSummary?: PullRequestListEntry | PullRequestSummary;
+    };
+    /** A pull request's changed files; `PullRequestDiff` shows them, opened at `path`. */
+    PullRequestFiles: DetailRoutes["PullRequest"];
+    PullRequestDiff: DetailRoutes["PullRequest"] & {
+      readonly path?: string;
+      /** A draft line comment written on an older head; the next line pressed moves it there. */
+      readonly replacingDraftId?: string;
+      /** Lines of `path` drawn selected, as a review guide excerpt opens them. */
+      readonly focus?: {
+        readonly side: "old" | "new";
+        readonly start: number;
+        readonly end: number;
+      };
+    };
+    /** One stop of the pull request's review guide, from the guide it was opened in. */
+    PullRequestGuideStop: DetailRoutes["PullRequest"] & {
+      readonly position: number;
+      readonly guideHeadSha: string;
+      readonly guideGeneratedAt: string;
+    };
+    /** A draft line comment of the pending review: new on `position`, or `draftId` edited. */
+    PullRequestInlineComment: DetailRoutes["PullRequest"] & {
+      readonly draftId?: string;
+      readonly path: string;
+      readonly oldPath?: string;
+      readonly position: PullRequestReviewPosition;
+      readonly headSha: string;
+      readonly code: string;
+    };
+    /** apps/mobile's review sheet: a verdict and summary, or one conversation comment. */
+    PullRequestReview: DetailRoutes["PullRequest"] & {
+      readonly mode: "review" | "comment";
+      /** The head the opening screen showed; this screen's own read can run ahead of it. */
+      readonly reviewedHeadSha?: string;
+    };
+    /** One review thread: its comments, a reply box, and resolve. */
+    PullRequestDiscussion: DetailRoutes["PullRequest"] & { readonly discussionId: string };
+    PullRequestEdit: DetailRoutes["PullRequest"] &
+      (
+        | { readonly field: "title" | "body" }
+        | {
+            readonly field: "comment";
+            readonly comment: {
+              readonly id: string;
+              readonly body: string;
+              readonly kind: "issue-comment" | "review-comment";
+              readonly author: PullRequestActor | null;
+              readonly canEdit?: boolean;
+            };
+          }
+      );
+    PullRequestLabels: DetailRoutes["PullRequest"];
+    PullRequestReviewers: DetailRoutes["PullRequest"];
+    /** A shell of the thread's workspace; without `terminalId`, its running one or the default. */
+    ThreadTerminal: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly terminalId?: string;
+    };
+    /** apps/mobile's TerminalContextSheet: picks lines of captured output to attach to the draft. */
+    ThreadTerminalOutput: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly terminalId: string;
+      readonly terminalLabel: string;
+      readonly text: string;
+    };
+    /** The thread's working tree and branch changes, like apps/mobile's ReviewSheet. */
+    ThreadReview: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+    };
+    /** An agent's HTML render full screen. */
+    HtmlRender: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly attachmentId: string;
+      readonly title: string;
+    };
+    /** An MCP app full screen; the app itself is read from the stored tool call. */
+    McpApp: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly conversationThreadId?: ThreadId;
+      readonly itemId: TurnItemId;
+      readonly revision?: string;
+      /** The app's server, for the title before the call loads. */
+      readonly title: string;
+    };
+    /** The thread's server browser tabs, streamed; `tabId` picks one, else the latest. */
+    ThreadBrowserPreview: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly tabId?: string;
+    };
+    /** The thread's interactive iOS Simulator / Android Emulator streams. */
+    ThreadDevicePreview: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly deviceKey?: string;
+    };
+    /** An environment's localhost page in this device's webview, through its preview tunnel. */
+    ThreadLocalPreview: { readonly environmentId: EnvironmentId; readonly url: string };
+    /** apps/mobile's review comment sheet for the line selection the review screen holds. */
+    ThreadReviewComment: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    /** A folder of the thread's workspace; `directory` is relative to it, the root when absent. */
+    ThreadFiles: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly directory?: string;
+    };
+    /** A file of the thread's workspace, relative to it or absolute. */
+    ThreadFile: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly path: string;
+      /** A 1-based line the source opens at, selected, as a markdown file link names it. */
+      readonly line?: number;
+    };
+    /** A file attached to one of the thread's messages. */
+    ThreadAttachment: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly attachment: {
+        readonly name: string;
+        readonly mimeType: string;
+        readonly sizeBytes: number;
+      } & (
+        | { readonly id: string }
+        | { readonly messageId: MessageId; readonly recordingIndex: number }
+      );
+    };
+    VideoPreview: { readonly url: string; readonly name: string; readonly mimeType: string };
+    /** One image or a multi-image swipe gallery full screen, like apps/mobile's image preview. */
+    ImagePreview: {
+      readonly environmentId: EnvironmentId;
+      readonly title: string;
+    } & (
+      | { readonly resource: AssetResource }
+      /** A web image, such as one a message embeds. */
+      | { readonly url: string }
+      /** A multi-image swipeable pinch-to-zoom gallery. */
+      | {
+          readonly items: ReadonlyArray<
+            { readonly title: string } & (
+              | { readonly url: string }
+              | { readonly resource: AssetResource }
+            )
+          >;
+          readonly initialIndex?: number;
+        }
+    );
+    /** apps/mobile's git overview sheet for the thread's checkout, or a tracked repository's. */
+    GitOverview: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+    } & GitRepositoryRouteParams;
+    GitCommit: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+    } & GitRepositoryRouteParams;
+    GitBranches: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    /** apps/mobile's GitConfirmSheet: `confirmAction` was asked for on the default branch. */
+    GitConfirm: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly confirmAction: DefaultBranchConfirmableAction;
+    } & GitRepositoryRouteParams;
+    /** apps/mobile's thread sheets, pushed: this turn's agents, background work, linked PRs, guest link. */
+    ThreadAgents: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    ThreadBackgroundWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    /** apps/mobile's ThreadGoalSheet: the provider goal's objective, usage, resume and clear. */
+    ThreadGoal: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    ThreadPullRequests: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    ThreadGuestShare: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    ThreadHandoff: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    ThreadWorkspace: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly mode: "project" | "scratch";
+    };
+    ThreadWorkspaceFolder: {
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly mode: "directory" | "project-directory";
+    };
+    NativeChildWork: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    ThreadGroupEdit: ThreadGroup;
+    ThreadArrangement: undefined;
+    /** apps/mobile's composer `/usage`: the limits behind the thread's current provider. */
+    /** A linked environment's thread, read-only through `viaEnvironmentId`'s link. */
+    LinkedThread: {
+      readonly viaEnvironmentId: EnvironmentId;
+      readonly environmentId: EnvironmentId;
+      readonly threadId: ThreadId;
+      readonly label: string;
+      readonly title?: string;
+    };
+    Issue: {
+      readonly environmentId: EnvironmentId;
+      readonly projectId: ProjectId;
+      readonly tracker: string;
+      readonly host?: string;
+      readonly scope: string;
+      readonly issueKey: string;
+      readonly title: string;
+      /** The issue on its host, for Open and Share when the detail fails to load. */
+      readonly url?: string;
+    };
+    IssueEdit: Omit<DetailRoutes["Issue"], "title"> &
+      (
+        | { readonly field: "title" | "body" }
+        | {
+            readonly field: "comment";
+            /** Carried along because a comment loaded page by page is not in the cached detail. */
+            readonly comment: { readonly id: string; readonly body: string };
+          }
+      );
+    IssueLabels: Omit<DetailRoutes["Issue"], "title">;
+    IssueAssignees: Omit<DetailRoutes["Issue"], "title">;
+    /** Searches the listed scopes' labels or people for the issue list's filter. */
+    IssueFilterSearch: {
+      readonly kind: "labels" | "assignee";
+      readonly scopes: ReadonlyArray<IssueCandidatesTarget>;
+    };
+    /** Standalone Workflows runs list across connected environments. */
+    Workflows: undefined;
+    /** apps/mobile's WorkflowRun: one workflow run; `title` names it until the run loads. */
+    WorkflowRun: {
+      readonly environmentId: EnvironmentId;
+      readonly runId: string;
+      readonly title: string;
+    };
+    /** apps/mobile's WorkflowStep sheet: one step of a run, named by `title`. */
+    WorkflowStep: {
+      readonly environmentId: EnvironmentId;
+      readonly runId: string;
+      readonly step: string;
+      readonly title: string;
+    };
+    /** Picks a label or author for the PR list by searching the hosts its environments reach. */
+    PullRequestFilterSearch: {
+      readonly kind: "labels" | "authors";
+      /** The list controls' scope: the environment the list is narrowed to, or every one. */
+      readonly environmentId: string | null;
+      readonly environmentIds: readonly string[];
+      readonly suggestions: readonly string[];
+      readonly labelColors: Readonly<Record<string, string>>;
+    };
+  };
+
 export type ServerSettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
-export type SettingsRoutes = {
+/** The scheduled task editor and its pickers: in Settings, and over a bot's Routines. */
+export type TaskEditorRoutes = {
+  ScheduledTask: { readonly environmentId: EnvironmentId; readonly taskId: string | null };
+  ScheduledTaskBranch: undefined;
+  ScheduledTaskThread: undefined;
+};
+
+export type SettingsRoutes = TaskEditorRoutes & {
   Settings: undefined;
   Environments: undefined;
   Environment: { readonly environmentId: EnvironmentId };
@@ -364,9 +414,6 @@ export type SettingsRoutes = {
   };
   ScheduledTasks: undefined;
   HomeWidgets: undefined;
-  ScheduledTask: { readonly environmentId: EnvironmentId; readonly taskId: string | null };
-  ScheduledTaskBranch: undefined;
-  ScheduledTaskThread: undefined;
   Projects: undefined;
   Project: { readonly groupKey: string };
   About: undefined;
@@ -407,7 +454,8 @@ export type TabStackRoutes = {
   Chats: undefined;
   PullRequestList: undefined;
   IssueList: undefined;
-} & DetailRoutes;
+} & DetailRoutes &
+  TaskEditorRoutes;
 
 export type TabRoutes = {
   Chats: undefined;

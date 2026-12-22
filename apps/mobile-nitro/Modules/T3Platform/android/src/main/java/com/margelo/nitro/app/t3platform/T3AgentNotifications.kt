@@ -79,6 +79,7 @@ object T3AgentNotifications {
     manager.activeNotifications.filter {
       it.tag == ACTIVITY_TAG || it.tag == ALERT_TAG ||
         it.tag?.startsWith(ALERT_THREAD_TAG) == true ||
+        it.tag?.startsWith(T3Bots.TAG) == true ||
         it.tag?.startsWith("$ALERT_TAG-summary:") == true
     }.forEach { manager.cancel(it.tag, it.id) }
   }
@@ -88,6 +89,10 @@ object T3AgentNotifications {
   fun setThreadOnScreen(path: String?) {
     threadOnScreen = path
   }
+
+  internal fun inForeground() = runCatching {
+    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+  }.getOrDefault(false)
 
   @Synchronized
   fun dismiss(context: Context) {
@@ -157,34 +162,42 @@ object T3AgentNotifications {
     val seen = prefs.getString("seenAlertsOrdered", null)?.split('\n')
       ?: prefs.getStringSet("seenAlerts", emptySet()).orEmpty().toList()
     if (alertId != null && alertId !in seen) {
-      val resumed = runCatching {
-        ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-      }.getOrDefault(false)
+      val resumed = inForeground()
       val visibleThread = threadOnScreen
       val onScreen = resumed && visibleThread != null && data["alert_path"] == visibleThread
+      // With the app open, its own card announces a bot's news; a system alert would repeat it.
+      val botCardShown = resumed && T3Bots.forAlert(context, data) != null
       val current = advanceThreadAlert(prefs, data)
-      if (!onScreen && current) {
-        postAlert(context, scheme, data, alertId)
-      }
+      val channel =
+        if (!onScreen && !botCardShown && current) postAlert(context, scheme, data, alertId) else null
       prefs.edit().remove("seenAlerts").putString(
         "seenAlertsOrdered",
         (seen.takeLast(63) + alertId).joinToString("\n"),
       ).apply()
-      return !onScreen && current && (
+      // Android drops posts to a blocked channel, so that alert shows nothing.
+      return channel != null && (
         Build.VERSION.SDK_INT < 26 ||
-          manager(context).getNotificationChannel(ALERT_CHANNEL)?.importance !=
+          manager(context).getNotificationChannel(channel)?.importance !=
           NotificationManager.IMPORTANCE_NONE
         )
     }
     return false
   }
 
+  /** The channel the alert went to, or null when a muted bot's message stays off the phone. */
   private fun postAlert(
     context: Context,
     scheme: String,
     data: Map<String, String>,
     alertId: String,
-  ) {
+  ): String? {
+    // A bot's thread is its conversation, posted under its name and pet on its own channels.
+    val bot = T3Bots.forAlert(context, data)
+    if (bot != null) {
+      val at = data["updated_at"]?.toLongOrNull() ?: System.currentTimeMillis()
+      val path = data["alert_path"]?.takeIf { it.startsWith("/threads/") } ?: bot.path
+      return T3Bots.postAlert(context, bot, data["alert_body"].orEmpty().take(608), at, path)
+    }
     val title = data["alert_title"].orEmpty().take(120)
     val body = data["alert_body"].orEmpty().take(608)
     val threadGroup = data["alert_group"]?.takeIf { it.isNotBlank() }
@@ -203,6 +216,7 @@ object T3AgentNotifications {
       .build()
     manager(context).notify(tag, id, notification)
     postGroupSummary(context, scheme, group, data)
+    return ALERT_CHANNEL
   }
 
   private fun advanceThreadAlert(prefs: SharedPreferences, data: Map<String, String>): Boolean {
@@ -378,7 +392,7 @@ object T3AgentNotifications {
     }
   }
 
-  private fun smallIconRes(context: Context): Int {
+  internal fun smallIconRes(context: Context): Int {
     val mark = context.resources.getIdentifier("agent_activity_mark", "drawable", context.packageName)
     return if (mark != 0) mark else context.applicationInfo.icon
   }

@@ -19,6 +19,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ProjectFavicon, type ProjectFaviconSource } from "../../ui/ProjectFavicon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
+import { BotMarkedTitle, type BotThreadMark } from "../bots/BotStartedByMark.tsx";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
 
 const TITLE_LINE_HEIGHT = 23;
@@ -174,6 +175,8 @@ export interface ThreadRowItemContent {
   /** The row's text colors on its surface; the screen's when absent. */
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
+  /** The bot watching or that started the thread, whose pet stands before the title. */
+  readonly botMark?: BotThreadMark | null | undefined;
   readonly title: string;
   readonly titleColor?: string;
   readonly titleDimmed?: boolean;
@@ -256,28 +259,31 @@ export function renderThreadRowToken(
   switch (token.id) {
     case "title": {
       const parts = searchTitleParts(content.title, content.searchQuery);
-      if (parts !== null) {
-        return (
-          <HighlightedTitle
-            parts={parts}
-            color={foreground}
-            style={content.titleDimmed || fade ? FADE_STYLE : undefined}
-          />
+      const titleDimmed = content.titleDimmed === true || fade;
+      const titleStyle = titleDimmed ? FADE_STYLE : undefined;
+      const title =
+        parts !== null ? (
+          <HighlightedTitle parts={parts} color={foreground} style={titleStyle} />
+        ) : (
+          <Text
+            fontSize={16}
+            lineHeight={TITLE_LINE_HEIGHT}
+            fontWeight={content.recede === true ? "regular" : "medium"}
+            color={content.titleColor ?? foreground}
+            numberOfLines={token.form === "truncate" ? 1 : 2}
+            ellipsizeMode="tail"
+            {...(TITLE_TEXT_LAYOUT === undefined ? {} : { layout: TITLE_TEXT_LAYOUT })}
+            style={titleStyle}
+          >
+            {content.title}
+          </Text>
         );
-      }
-      return (
-        <Text
-          fontSize={16}
-          lineHeight={TITLE_LINE_HEIGHT}
-          fontWeight={content.recede === true ? "regular" : "medium"}
-          color={content.titleColor ?? foreground}
-          numberOfLines={token.form === "truncate" ? 1 : 2}
-          ellipsizeMode="tail"
-          {...(TITLE_TEXT_LAYOUT === undefined ? {} : { layout: TITLE_TEXT_LAYOUT })}
-          style={content.titleDimmed || fade ? FADE_STYLE : undefined}
-        >
-          {content.title}
-        </Text>
+      return content.botMark == null ? (
+        title
+      ) : (
+        <BotMarkedTitle mark={content.botMark} opacity={titleDimmed ? FADE_OPACITY : 1}>
+          {title}
+        </BotMarkedTitle>
       );
     }
     case "projectIcon":

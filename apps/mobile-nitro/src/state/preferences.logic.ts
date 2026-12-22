@@ -311,6 +311,8 @@ const Preferences = Schema.Struct({
   openThreadsAtLastUserMessage: Schema.Boolean,
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
+  /** Bot threads, by scoped thread key, showing their full timeline instead of their chat. */
+  botShowWorkThreads: Schema.Array(Schema.String),
 });
 export type Preferences = typeof Preferences.Type;
 
@@ -367,6 +369,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
+  botShowWorkThreads: [],
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -616,6 +619,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
     usageLimitsShowUsed: boolOr(
       record.usageLimitsShowUsed,
       DEFAULT_PREFERENCES.usageLimitsShowUsed,
+    ),
+    botShowWorkThreads: decodeUniqueKeys(
+      record.botShowWorkThreads,
+      DEFAULT_PREFERENCES.botShowWorkThreads,
     ),
   };
 }

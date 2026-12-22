@@ -293,6 +293,12 @@ export function impactHaptic(): void {
   native.impactHaptic();
 }
 
+/** See T3UIKit.isReduceMotionEnabled: one-shot motion is skipped and pets hold still. */
+export function isReduceMotionEnabled(): boolean {
+  native ??= new T3UIKit();
+  return native.isReduceMotionEnabled();
+}
+
 /** See T3UIKit.setFocusedTextSelection: places the focused input's caret after a `setText`. */
 export function setFocusedTextSelection(start: number, end: number = start): void {
   native ??= new T3UIKit();
@@ -352,6 +358,12 @@ export function copyText(text: string): void {
 export function shareUrl(url: string): void {
   native ??= new T3UIKit();
   native.shareURL(url);
+}
+
+/** The system share sheet for plain text. */
+export function shareText(text: string): void {
+  native ??= new T3UIKit();
+  native.shareText(text);
 }
 
 /** The system share sheet for bytes as a file; resolves whether the user shared or saved it. */

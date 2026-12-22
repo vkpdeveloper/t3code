@@ -685,6 +685,7 @@ static void T3UpdateNestedViewports(UIView *view, ENRMVisibleArea *area, BOOL fo
       [weakSelf linkMenuItem:itemText pressedForURL:url pattern:pattern];
     };
     _visibleArea = [[ENRMVisibleArea alloc] initWithView:self onChange:^{ [weakSelf updateDrawnSegmentsFromScroll]; }];
+    _textSelectable = YES;
     _segmentViews = [NSMutableArray array];
     _segmentSignatures = [NSMutableArray array];
     _layoutDirection = UIApplication.sharedApplication.userInterfaceLayoutDirection ==
@@ -803,6 +804,8 @@ static void T3UpdateNestedViewports(UIView *view, ENRMVisibleArea *area, BOOL fo
     }
     text.visibleArea = _visibleArea;
     text.textView.delegate = self;
+    // A warm view was laid out for no document in particular.
+    text.textView.selectable = _textSelectable;
     T3BindTextTapRecognizer(text, self, @selector(textTapped:));
     [self configureStreamingEffectsOfTextSegment:text];
   } else if ([view isKindOfClass:[TableContainerView class]]) {
@@ -1160,7 +1163,7 @@ static void T3UpdateNestedViewports(UIView *view, ENRMVisibleArea *area, BOOL fo
   view.allowTrailingMargin = NO;
   view.lastElementMarginBottom = result.lastElementMarginBottom;
   view.accessibilityInfo = result.accessibilityInfo;
-  view.textView.selectable = YES;
+  view.textView.selectable = _textSelectable;
   [view applyAttributedText:result.attributedText context:result.context];
   view.renderedRevision = result.revision;
 }
@@ -1472,6 +1475,19 @@ static void T3UpdateNestedViewports(UIView *view, ENRMVisibleArea *area, BOOL fo
     self.onContentSizeInvalidated();
   }
 #endif
+}
+
+- (void)setTextSelectable:(BOOL)textSelectable
+{
+  if (_textSelectable == textSelectable) {
+    return;
+  }
+  _textSelectable = textSelectable;
+  for (UIView *view in _segmentViews) {
+    if ([view isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      ((EnrichedMarkdownInternalText *)view).textView.selectable = textSelectable;
+    }
+  }
 }
 
 - (void)setStreaming:(BOOL)streaming

@@ -82,6 +82,13 @@ import { type SwipeActionSpec, SwipeActions } from "../../ui/SwipeActions.tsx";
 import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { alert, chooseOption, copyText } from "../../ui/uikit.ts";
+import {
+  BotMarkedTitle,
+  BotStartedByMark,
+  type BotThreadMark,
+  useBotThreadMark,
+} from "../bots/BotStartedByMark.tsx";
+import { readCanWatchWithBot } from "../bots/botWatchMenu.ts";
 import { ProviderIcon, ProviderInstanceIcon } from "../modelPicker/ProviderIcon.tsx";
 import {
   ThreadHostPressureIcon,
@@ -212,6 +219,8 @@ const TOP_ROW_LAYOUT = { flexDirection: "row" as const, alignItems: "flex-start"
 const PROJECT_ICON_WRAP_LAYOUT = { height: TITLE_LINE_HEIGHT, justifyContent: "center" as const };
 const FLEX_ONE_LAYOUT = { flex: 1 } as const;
 const CARD_TITLE_LAYOUT = { ...FLEX_ONE_LAYOUT, ...TITLE_TEXT_LAYOUT };
+// The card's 8 pt gap, less the 4 a bot's mark keeps from the title after it.
+const CARD_BOT_MARK_LAYOUT = { marginRight: -4 } as const;
 const STATUS_CLUSTER_LAYOUT = {
   flexDirection: "row" as const,
   alignItems: "center" as const,
@@ -753,6 +762,8 @@ interface ThreadCardProps {
   readonly live?: ThreadCardLive;
   /** Replaces the project icon in place (multi-select checkbox without shifting titles). */
   readonly projectIconReplacement?: ReactNode;
+  /** The bot watching or that started the thread, if any; the Thread rows preview has none. */
+  readonly botMark?: BotThreadMark | null;
 }
 
 function threadCardProvider(thread: EnvironmentThreadShell, context: CardContext) {
@@ -847,6 +858,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
       content={{
         tone,
         environmentId: thread.environmentId,
+        botMark: props.botMark,
         title: thread.title,
         titleColor: card.muteTitle ? tone.muted : tone.foreground,
         titleDimmed: thread.titleRegeneration != null,
@@ -1031,6 +1043,7 @@ function defaultThreadCard(
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
   const fadeStyle = card.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
   const project = context.project;
+  const titleDimmed = card.fade || thread.titleRegeneration != null;
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const error = threadCardError(thread, card.status, theme, tone);
   return (
@@ -1054,6 +1067,11 @@ function defaultThreadCard(
             )}
           </View>
         )}
+        {props.botMark == null ? null : (
+          <View layout={CARD_BOT_MARK_LAYOUT}>
+            <BotStartedByMark mark={props.botMark} opacity={titleDimmed ? FADE_OPACITY : 1} />
+          </View>
+        )}
         {cardTitleParts === null ? (
           <Text
             fontSize={16}
@@ -1062,9 +1080,7 @@ function defaultThreadCard(
             color={card.muteTitle ? tone.muted : tone.foreground}
             numberOfLines={2}
             layout={CARD_TITLE_LAYOUT}
-            style={
-              card.fade || thread.titleRegeneration != null ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE
-            }
+            style={titleDimmed ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
           >
             {thread.title}
           </Text>
@@ -1073,11 +1089,7 @@ function defaultThreadCard(
             <HighlightedTitle
               parts={cardTitleParts}
               color={card.muteTitle ? tone.muted : tone.foreground}
-              style={
-                card.fade || thread.titleRegeneration != null
-                  ? OPACITY_DIM_STYLE
-                  : OPACITY_FULL_STYLE
-              }
+              style={titleDimmed ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
             />
           </View>
         )}
@@ -1275,6 +1287,7 @@ function ThreadListRowView(props: ThreadRowData) {
   // Until the host answers, only settle, snooze and their undo are offered: they can queue.
   const triageOnly = !denied && !canOperate;
 
+  const botMark = useBotThreadMark({ environmentId: thread.environmentId, threadId: thread.id });
   const regenerating = thread.titleRegeneration != null;
   const folderTitleParts = searchTitleParts(thread.title, context.titleQuery);
 
@@ -1376,6 +1389,12 @@ function ThreadListRowView(props: ThreadRowData) {
         return;
       case "share-guest":
         navigation.push("ThreadGuestShare", {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
+        return;
+      case "watch-with-bot":
+        navigation.push("BotWatch", {
           environmentId: thread.environmentId,
           threadId: thread.id,
         });
@@ -1490,6 +1509,10 @@ function ThreadListRowView(props: ThreadRowData) {
       canMoveUp: item.canMoveUp,
       canMoveDown: item.canMoveDown,
       canShareWithGuest: canShareWithGuest(sharePermitted, config),
+      canWatchWithBot: readCanWatchWithBot({
+        environmentId: thread.environmentId,
+        threadId: thread.id,
+      }),
       canMoveWorkspace,
       canContinueElsewhere,
       canTurnIntoProject:
@@ -1666,6 +1689,26 @@ function ThreadListRowView(props: ThreadRowData) {
         ? SIDEBAR_CARD_CONTAINER_LAYOUT
         : CARD_CONTAINER_LAYOUT
       : null;
+  const slimTitleDimmed = regenerating || folderCard?.fade === true;
+  const slimTitleStyle = slimTitleDimmed ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE;
+  const slimTitleColor =
+    tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted);
+  const slimTitle =
+    cardLayout !== null ? null : folderTitleParts === null ? (
+      <Text
+        fontSize={16}
+        lineHeight={TITLE_LINE_HEIGHT}
+        fontWeight={inFolder && !folderCard?.recede ? "medium" : "regular"}
+        color={slimTitleColor}
+        numberOfLines={1}
+        iosRenderer="core-text"
+        style={slimTitleStyle}
+      >
+        {thread.title}
+      </Text>
+    ) : (
+      <HighlightedTitle parts={folderTitleParts} color={slimTitleColor} style={slimTitleStyle} />
+    );
   const body =
     cardLayout !== null ? (
       grouped ? (
@@ -1681,6 +1724,7 @@ function ThreadListRowView(props: ThreadRowData) {
               tone,
               live,
               outline,
+              botMark,
             },
             theme,
             m,
@@ -1702,6 +1746,7 @@ function ThreadListRowView(props: ThreadRowData) {
             context,
             tone,
             live,
+            botMark,
             ...(replacesProjectIcon ? { projectIconReplacement: selectionCheckbox } : {}),
           },
           theme,
@@ -1743,28 +1788,12 @@ function ThreadListRowView(props: ThreadRowData) {
           </>
         )}
         <View layout={FLEX_ONE_LAYOUT}>
-          {folderTitleParts === null ? (
-            <Text
-              fontSize={16}
-              lineHeight={TITLE_LINE_HEIGHT}
-              fontWeight={inFolder && !folderCard?.recede ? "medium" : "regular"}
-              color={
-                tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
-              }
-              numberOfLines={1}
-              iosRenderer="core-text"
-              style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
-            >
-              {thread.title}
-            </Text>
+          {botMark === null ? (
+            slimTitle
           ) : (
-            <HighlightedTitle
-              parts={folderTitleParts}
-              color={
-                tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
-              }
-              style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
-            />
+            <BotMarkedTitle mark={botMark} opacity={slimTitleDimmed ? FADE_OPACITY : 1}>
+              {slimTitle}
+            </BotMarkedTitle>
           )}
           {context.searchMatch === undefined ? null : (
             <SearchMatchExcerpt
@@ -1970,6 +1999,7 @@ function threadRowMenu(input: {
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly canShareWithGuest: boolean;
+  readonly canWatchWithBot: boolean;
   readonly canMoveWorkspace: boolean;
   readonly canContinueElsewhere: boolean;
   readonly canTurnIntoProject: boolean;
@@ -2151,6 +2181,9 @@ function threadRowMenu(input: {
       : []),
     ...(input.canShareWithGuest
       ? [{ id: "share-guest", title: m(msg("Share with guest")), image: "person.badge.plus" }]
+      : []),
+    ...(input.canWatchWithBot
+      ? [{ id: "watch-with-bot", title: m(msg("Watch with a bot")), image: "eye" }]
       : []),
   ];
   const copy: RowMenuAction[] = [

@@ -1,4 +1,5 @@
-<resources>
+<!-- Only the Bots widget has translations here; the other widgets take theirs from the app. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
   <string name="app_name">T3 Code</string>
   <string name="widget_subscription_usage_label">Subscription Usage</string>
   <string name="widget_subscription_usage_description">Track remaining Codex and Claude subscription limits.</string>
@@ -8,4 +9,8 @@
   <string name="widget_home_description">Show a widget an agent made for you in T3 Code.</string>
   <string name="widget_home_choose">Choose a widget</string>
   <string name="widget_home_empty">Ask an agent in T3 Code to make a widget, then open the app.</string>
+  <string name="widget_bots_label">Bots</string>
+  <string name="widget_bots_description">Your bots and their new messages</string>
+  <string name="widget_bots_empty">No bots yet</string>
+  <string name="widget_bots_create">Create a bot</string>
 </resources>

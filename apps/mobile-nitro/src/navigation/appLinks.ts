@@ -83,7 +83,27 @@ export type AppLink =
       readonly issueKey: string;
       readonly host?: string;
     }
+  /** A bot's profile, with one of its pages on top. */
+  | {
+      readonly kind: "bot";
+      readonly environmentId: string;
+      readonly botId: string;
+      readonly page?: BotLinkPage;
+    }
+  | { readonly kind: "bot-new" }
   | { readonly kind: "settings"; readonly screen: SettingsLinkScreen };
+
+const BOT_PAGES = {
+  memory: "BotMemory",
+  files: "BotFiles",
+  skills: "BotSkills",
+  activity: "BotActivity",
+  sessions: "BotSessions",
+  routines: "BotRoutines",
+  secrets: "BotSecrets",
+  settings: "BotSettings",
+} as const;
+export type BotLinkPage = (typeof BOT_PAGES)[keyof typeof BOT_PAGES];
 
 export type SettingsLinkScreen =
   | { readonly name: "Settings" }
@@ -318,6 +338,17 @@ export function parseAppLink(href: string): AppLink | null {
         { kind: "issue" as const, environmentId, projectId, tracker, scope, issueKey },
         host,
       );
+    }
+    case "bots": {
+      if (segments[1] === "new" && segments.length === 2) return { kind: "bot-new" };
+      const environmentId = decode(segments[1]);
+      const botId = decode(segments[2]);
+      if (!environmentId || !botId || segments.length > 4) return null;
+      const page = segments[3];
+      if (page === undefined) return { kind: "bot", environmentId, botId };
+      return Object.hasOwn(BOT_PAGES, page)
+        ? { kind: "bot", environmentId, botId, page: BOT_PAGES[page as keyof typeof BOT_PAGES] }
+        : null;
     }
     case "connect-onboarding":
       return segments.length === 1

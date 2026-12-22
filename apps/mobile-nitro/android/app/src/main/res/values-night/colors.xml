@@ -1,0 +1,7 @@
+<resources>
+  <color name="widget_bots_surface">#1C1C1E</color>
+  <color name="widget_bots_text">#FFFFFF</color>
+  <color name="widget_bots_muted">#2C2C2E</color>
+  <color name="widget_bots_accent">#346BF1</color>
+  <color name="widget_bots_on_accent">#FFFFFF</color>
+</resources>

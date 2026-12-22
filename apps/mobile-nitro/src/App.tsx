@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import {
   createBottomTabNavigator,
@@ -24,6 +24,8 @@ import { pierreSymbolIcons } from "./ui/icons/pierreSymbols.ts";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice.ts";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
+import { installBotInAppNotices } from "./features/bots/botInAppNotices.ts";
+import { BotNotificationHost } from "./features/bots/BotNotificationHost.tsx";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
 import { IssuesScreen } from "./features/issues/IssuesScreen.tsx";
 import { HardwareKeyboardCommandProvider } from "./features/keyboard/HardwareKeyboardCommandProvider.tsx";
@@ -35,13 +37,15 @@ import { installIncomingShareRuntime } from "./features/sharing/incomingShareRun
 import { installAgentThreadRowLayout } from "./features/home/agentThreadRowLayout.ts";
 import { installAppShortcuts } from "./features/shortcuts/appShortcutsRuntime.ts";
 import { installAppIntents } from "./features/intents/intentsRuntime.ts";
+import { installAndroidBots, republishAndroidBots } from "./features/notifications/androidBots.ts";
 import { GlobalVoiceInputControl } from "./features/voice/GlobalVoiceInputControl.tsx";
 import { UsageAccountScreen } from "./features/usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "./features/usage/UsageScreen.tsx";
 import { WidgetSyncCoordinator } from "./widgets/WidgetSyncCoordinator.tsx";
-import { useMessages } from "./i18n/messages.ts";
+import { useLocale, useMessages } from "./i18n/messages.ts";
 import { createSheetSplitNavigator } from "./navigation/createSheetSplitNavigator.tsx";
-import { detailScreens } from "./navigation/detailScreens.tsx";
+import { PresentedOverlayContext } from "./navigation/createSheetStackNavigator.tsx";
+import { detailScreens, taskEditorScreens } from "./navigation/detailScreens.tsx";
 import {
   NAVIGATION_TAB_LABELS,
   type NavigationTab,
@@ -103,6 +107,7 @@ function ChatsTab() {
         options={{ title: m(msg({ context: "navigation tab, list of chat threads" })`Chats`) }}
       />
       {detailScreens(m)}
+      {taskEditorScreens(m)}
     </TabStack.Navigator>
   );
 }
@@ -122,6 +127,7 @@ function PullRequestsTab() {
         options={{ title: m(msg("Pull requests")) }}
       />
       {detailScreens(m)}
+      {taskEditorScreens(m)}
     </TabStack.Navigator>
   );
 }
@@ -141,6 +147,7 @@ function IssuesTab() {
         options={{ title: m(msg({ context: "screen title, list of issues" })`Issues`) }}
       />
       {detailScreens(m)}
+      {taskEditorScreens(m)}
     </TabStack.Navigator>
   );
 }
@@ -183,6 +190,9 @@ function MachinesTab() {
   );
 }
 
+// One element, so the sheets that draw it over themselves never re-render for it.
+const BOT_NOTICE_HOST = <BotNotificationHost />;
+
 const ROUTE_FOR_TAB: Readonly<Record<NavigationTab, keyof TabRoutes>> = {
   threads: "Chats",
   pullRequests: "PullRequests",
@@ -207,10 +217,14 @@ export function App() {
     const stopSplitSync = subscribeTabSplitLayout(syncComposeTabVisibility);
     const stopPermissionNotice = installPermissionUpdateNotice();
     const stopAgentRowLayout = installAgentThreadRowLayout();
+    const stopBotNotices = installBotInAppNotices();
+    const stopAndroidBots = installAndroidBots();
     return () => {
       stopPermissionNotice();
       stopDraftFlush();
       stopAgentRowLayout();
+      stopBotNotices();
+      stopAndroidBots();
       stopShortcuts();
       stopIntents();
       stopShares();
@@ -222,25 +236,41 @@ export function App() {
     <RegistryContext.Provider value={appAtomRegistry}>
       <ConnectDeviceApprovalCoordinator />
       <WidgetSyncCoordinator />
-      <NavigationContainer
-        ref={attachRootNavigation}
-        onReady={flushRootNavigation}
-        // Compact stacks hide the tab bar over pushed screens; expanded split views keep it beside
-        // the sidebar (hiding on iOS only when the user collapses the sidebar into detail-only).
-        onStateChange={() => {
-          syncComposeTabVisibility();
-          recordRootNavigationState();
-        }}
-      >
-        <RootStack.Navigator initialRouteName="Tabs">
-          <RootStack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
-        </RootStack.Navigator>
-      </NavigationContainer>
-      <WelcomeCoordinator />
+      {Platform.OS === "android" ? <AndroidBotsLanguage /> : null}
+      <PresentedOverlayContext.Provider value={BOT_NOTICE_HOST}>
+        <NavigationContainer
+          ref={attachRootNavigation}
+          onReady={flushRootNavigation}
+          // Compact stacks hide the tab bar over pushed screens; expanded split views keep it beside
+          // the sidebar (hiding on iOS only when the user collapses the sidebar into detail-only).
+          onStateChange={() => {
+            syncComposeTabVisibility();
+            recordRootNavigationState();
+          }}
+        >
+          <RootStack.Navigator initialRouteName="Tabs">
+            <RootStack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
+          </RootStack.Navigator>
+        </NavigationContainer>
+        <WelcomeCoordinator />
+      </PresentedOverlayContext.Provider>
+      {BOT_NOTICE_HOST}
       <GlobalVoiceInputControl />
       <HardwareKeyboardCommandProvider />
     </RegistryContext.Provider>
   );
+}
+
+/** Android shows the bots' words from the last publish, so a language switch republishes them. */
+function AndroidBotsLanguage() {
+  const locale = useLocale();
+  const published = useRef(locale);
+  useEffect(() => {
+    if (published.current === locale) return;
+    published.current = locale;
+    republishAndroidBots();
+  }, [locale]);
+  return null;
 }
 
 function NativeChromeSync() {

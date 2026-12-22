@@ -1,7 +1,9 @@
 import { ModalScreen } from "app-t3uikit";
 import {
+  createContext,
   type ReactNode,
   useCallback,
+  useContext,
   useLayoutEffect,
   useMemo,
   useState,
@@ -200,6 +202,9 @@ export function GroupStack(props: {
   );
 }
 
+/** Drawn over every presented group, which covers the app's own overlays. */
+export const PresentedOverlayContext = createContext<ReactNode>(null);
+
 export function PresentedGroup(props: {
   readonly presentation: Presentation | "inspectorSheet";
   readonly detents: readonly number[];
@@ -208,6 +213,7 @@ export function PresentedGroup(props: {
 }) {
   const [modal] = useState(() => new ModalScreen());
   const size = useViewControllerSize(modal.viewController);
+  const overlay = useContext(PresentedOverlayContext);
   // React detaches this ref before it tears down the content, so the snapshot still has it.
   const dismissOnUnmount = useCallback(() => () => modal.dismiss(), [modal]);
   return (
@@ -221,6 +227,7 @@ export function PresentedGroup(props: {
     >
       <ViewControllerContext.Provider value={modal.viewController}>
         {props.children}
+        {overlay}
       </ViewControllerContext.Provider>
     </ModalHost>
   );

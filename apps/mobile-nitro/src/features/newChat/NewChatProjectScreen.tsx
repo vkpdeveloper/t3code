@@ -42,6 +42,11 @@ import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
+import {
+  chooseShareDestination,
+  ShareBotDestinations,
+  useShareBots,
+} from "../sharing/ShareBotDestinations.tsx";
 import { useNewChatContext } from "./newChatContext.ts";
 
 /**
@@ -152,6 +157,10 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
       cancel();
     };
   }, [navigation]);
+
+  // Leaving without a bot, by picking a project or going back, puts a waiting share in the new chat.
+  useEffect(() => () => chooseShareDestination(null), []);
+  const shareBots = useShareBots();
 
   const scopes = useMemo(
     () =>
@@ -265,6 +274,16 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
             })}
       />
       <ScrollPage gap={12} paddingTop={8} paddingBottom={36} paddingHorizontal={20}>
+        {shareBots.length > 0 ? (
+          <ShareBotDestinations
+            key="bots"
+            bots={shareBots}
+            onChoose={(entry) => {
+              dismissKeyboard();
+              chooseShareDestination(entry);
+            }}
+          />
+        ) : null}
         {context.scratchOffered && listed.length > 0 ? (
           <GroupedSection key="scratch">
             <PickerRow

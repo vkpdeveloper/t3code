@@ -86,6 +86,17 @@ final class ContextMenuHostView: UIView, UIContextMenuInteractionDelegate {
   }
 }
 
+/// A palette shows images only, so an item without a symbol draws its title, an emoji.
+private func paletteImage(_ item: MenuItem) -> UIImage? {
+  if !item.systemImage.isEmpty { return UIImage(systemName: item.systemImage) }
+  let text = item.title as NSString
+  let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 24)]
+  let size = text.size(withAttributes: attributes)
+  return UIGraphicsImageRenderer(size: size).image { _ in
+    text.draw(at: .zero, withAttributes: attributes)
+  }.withRenderingMode(.alwaysOriginal)
+}
+
 /// UIKit menu elements for `items`: an item that others name as `parent` becomes a submenu.
 func menuElements(
   _ items: [MenuItem], parent: String = "", select: @escaping (String) -> Void
@@ -94,6 +105,15 @@ func menuElements(
   return items.filter { $0.parent == parent && $0.id != parent }.map { item in
     let image = item.systemImage.isEmpty ? nil : UIImage(systemName: item.systemImage)
     let subtitle = item.subtitle.isEmpty ? nil : item.subtitle
+    if item.palette == true {
+      return UIMenu(
+        title: "", options: [.displayInline, .displayAsPalette],
+        children: items.filter { $0.parent == item.id && $0.id != item.id }.map { choice in
+          UIAction(
+            title: choice.title, image: paletteImage(choice), state: choice.on ? .on : .off
+          ) { _ in select(choice.id) }
+        })
+    }
     if !item.id.isEmpty, parents.contains(item.id) {
       return UIMenu(
         title: item.title, subtitle: subtitle, image: image,

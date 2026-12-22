@@ -8,6 +8,11 @@ import {
   matchComposerThreadItems,
   matchComposerToolItems,
 } from "@t3tools/client-runtime/composerThreadItems";
+import {
+  type BotMentionCandidate,
+  botMentionContextRecord,
+  matchBotMentions,
+} from "@t3tools/client-runtime/bot-mentions";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { pullRequestComposerContext } from "@t3tools/client-runtime/pull-request-agent-tasks";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
@@ -98,6 +103,8 @@ import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
+import { useBotMentionCandidates } from "../../state/botTags.ts";
+import { BotGuestAvatar } from "../bots/BotGuestAvatar.tsx";
 import { useComposerLocalCommands } from "./composerLocalCommands.ts";
 
 // apps/mobile's useComposerPathSearch.
@@ -162,6 +169,14 @@ type CommandItem =
       readonly type: "environment";
       readonly environmentId: EnvironmentId;
       readonly machine: EnvironmentMachineKind;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
+      /** One of the user's bots, to tag into the thread. */
+      readonly type: "bot";
+      readonly candidate: BotMentionCandidate;
       readonly label: string;
       readonly description: string;
     }
@@ -466,6 +481,7 @@ function replacementFor(item: CommandItem): string {
       return item.command === "side" || item.command === "btw" ? `/${item.command} ` : "";
     case "thread":
     case "environment":
+    case "bot":
     case "pull-request":
       return "";
     case "path":
@@ -621,6 +637,15 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
   if (item.type === "thread") return <Icon name="text.bubble" size={14} color={theme.iconSubtle} />;
   if (item.type === "tool") {
     return <Icon name={TOOL_SYMBOLS[item.tool]} size={14} color={theme.iconSubtle} />;
+  }
+  if (item.type === "bot") {
+    return (
+      <BotGuestAvatar
+        environmentId={item.candidate.environmentId}
+        pet={item.candidate.pet}
+        size={18}
+      />
+    );
   }
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;
@@ -781,6 +806,11 @@ function MenuPopover(props: {
       ? environmentPresentations.presentationsAtom
       : NO_PRESENTATIONS,
   );
+  // Linked machines' bots are asked for only while a mention is typed, as that calls each machine.
+  const botCandidates = useBotMentionCandidates(
+    props.hasThread && trigger.kind === "path" ? props.threadRef : null,
+    trigger.kind === "path",
+  );
   const environments: ComposerEnvironmentCandidate[] = [...presentations].map(
     ([candidateId, presentation]) => ({
       environmentId: candidateId,
@@ -834,6 +864,20 @@ function MenuPopover(props: {
             }))
           : [
               ...matchComposerToolItems(trigger.query, m),
+              ...matchBotMentions(botCandidates, trigger.query).map((candidate): CommandItem => ({
+                id: `bot:${candidate.key}`,
+                type: "bot",
+                candidate,
+                label: candidate.name,
+                description:
+                  candidate.machine === undefined
+                    ? m(msg({ context: "noun, search result type" })`Bot`)
+                    : m(
+                        msg({
+                          context: "a bot and the machine it is on",
+                        })`Bot on ${{ machine: candidate.machine }}`,
+                      ),
+              })),
               ...matchComposerThreadItems(
                 {
                   shells,
@@ -913,6 +957,9 @@ function MenuPopover(props: {
           label: sanitizeComposerContextLabel(item.label, "environment"),
           environmentId: item.environmentId,
         });
+        return;
+      case "bot":
+        attach(botMentionContextRecord(item.candidate));
         return;
       case "pull-request":
         attach(pullRequestComposerContext(item.pullRequest, randomUUID()));

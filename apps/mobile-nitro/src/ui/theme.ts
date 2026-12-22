@@ -231,6 +231,10 @@ function buildTheme(themeId: ThemeId, appearance: MobileThemeAppearance) {
     userBubble: v["--color-user-bubble"],
     userBubbleForeground: v["--color-user-bubble-foreground"],
     userBubbleForegroundMuted: v["--color-user-bubble-foreground-muted"],
+    /** A bot's chat: the user's bubbles in the accent's quiet tint, the bot's in a neutral one. */
+    botChatUserBubble: v["--color-bot-chat-user-bubble"],
+    botBubble: v["--color-bot-bubble"],
+    update: v["--color-update"],
     codeBackground: v["--color-md-code-bg"],
     placeholder: v["--color-placeholder"],
     icon: v["--color-icon"],
