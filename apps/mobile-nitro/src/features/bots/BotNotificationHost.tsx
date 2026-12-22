@@ -226,6 +226,8 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
               layout={{
                 flex: 1,
                 minWidth: 0,
+                // Unset, or a multiline input is 120 tall.
+                height: undefined,
                 minHeight: 40,
                 maxHeight: 92,
                 paddingLeft: 14,
