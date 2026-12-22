@@ -13,6 +13,7 @@ export const BrowserUseBrowserId = Schema.Literals([
   "brave",
   "vivaldi",
   "helium",
+  "ardia",
 ]);
 export type BrowserUseBrowserId = typeof BrowserUseBrowserId.Type;
 
