@@ -78,7 +78,12 @@ export type BotRoutes = {
   BotAddPet: { readonly environmentId: EnvironmentId };
   BotTeachMotion: { readonly environmentId: EnvironmentId; readonly petId: string };
   /** Hands a coding thread to one of the bots. */
-  BotWatch: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  BotWatch: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    /** The bot already watching it, when its goal is being edited. */
+    readonly botId?: BotId;
+  };
 };
 
 /** Screens a tab pushes onto its own stack, so the tab bar stays (in the iPhone Duo's rail). */
