@@ -16,14 +16,14 @@ When you name one, the agent uses only that one. If it is off, the agent tells y
 
 ## Browser Use
 
-Browser Use lets agents work in the Chrome, Edge, Brave, Vivaldi, or Chromium you already have open, so sites see you signed in. It works on macOS, Windows, and Linux through the T3 Code extension, with no copy of your profile. It does not need **Agent browser access**, which is only for the built-in T3 browser.
+Browser Use lets agents work in the Chrome, Edge, Brave, Vivaldi, Ardia, or Chromium you already have open, so sites see you signed in. It works on macOS, Windows, and Linux through the T3 Code extension, with no copy of your profile. It does not need **Agent browser access**, which is only for the built-in T3 browser.
 
 The agent opens its own tabs in the background of your browser, in a tab group for its thread that it names after the task, such as **College search**. Each thread gets its own group, so you can collapse a group or drag it to another window, and the agent keeps working in it. Your tab stays in front and keeps focus, and the agent never reads or changes the tabs you opened. A link the agent clicks opens in the same tab. A page that opens a new tab by itself, such as some sign-in popups, comes to the front as it always does in your browser, until the agent closes it. A browser without tab groups still works, with the tabs left ungrouped.
 
 Setup checks each step and updates as you go:
 
 1. **Open your browser** on the machine that runs T3 Code. On a remote server, Browser Use uses a browser open there.
-2. **Install the T3 Code extension**: open `chrome://extensions` (`edge://`, `brave://` or `vivaldi://` in those browsers), turn on **Developer mode**, click **Load unpacked**, and choose the folder setup shows. **Copy** copies the folder's path and **Open** opens the extensions page in your browser. You do this once: the extension updates itself when T3 Code updates. Keep **Developer mode** on, since your browser turns off extensions you loaded yourself when it is off.
+2. **Install the T3 Code extension**: open `chrome://extensions` (`edge://`, `brave://`, `vivaldi://` or `ardia://` in those browsers), turn on **Developer mode**, click **Load unpacked**, and choose the folder setup shows. **Copy** copies the folder's path and **Open** opens the extensions page in your browser. You do this once: the extension updates itself when T3 Code updates. Keep **Developer mode** on, since your browser turns off extensions you loaded yourself when it is off.
 3. **Check it works**: T3 Code opens a tab in the background, reads it, and closes it.
 
 Browser Use never asks you to allow anything. While an agent works, your browser shows that **T3 Code** started debugging it. T3 Code lets go of the agent's tabs a couple of minutes after its last step, and the bar goes away. Clicking **Cancel** on the bar stops Browser Use: the agent asks you before it continues. If you have more than one of these browsers, setup lets you pick one; **Automatic** uses the first one with the extension connected. To remove Browser Use, turn it off in **Settings → Browser** and remove the extension from your browser.

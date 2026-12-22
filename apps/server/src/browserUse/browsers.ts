@@ -179,6 +179,14 @@ export const BROWSERS: ReadonlyArray<BrowserDefinition> = [
     mac: { data: ["net.imput.helium"], app: "Helium" },
   }),
   browser({
+    id: "ardia",
+    name: "Ardia",
+    scheme: "ardia",
+    // Chrome's data folder sits inside Ardia's. On Linux Ardia copies Chromium's native messaging
+    // hosts into its own, so the Chromium entry already reaches it there.
+    mac: { data: ["com.ardia.browser", "Chromium"], app: "Ardia" },
+  }),
+  browser({
     id: "chrome-beta",
     name: "Chrome Beta",
     scheme: "chrome",
