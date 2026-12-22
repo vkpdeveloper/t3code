@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { BOT_WATCH_GOAL_MAX_LENGTH, type BotId } from "@t3tools/contracts";
-import { msg, part, plural } from "gt-i18n";
+import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
-import { Text, TextInput, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
@@ -24,6 +24,7 @@ import { rem, useTextRoles } from "../../ui/typography.ts";
 import { dismissKeyboard } from "../../ui/uikit.ts";
 import { BotGuestAvatar } from "./BotGuestAvatar.tsx";
 import { alertBotFailure } from "./botFailureAlert.ts";
+import { BotTextField } from "./BotFormFields.tsx";
 
 /**
  * Hands a thread to a bot, with an optional goal it follows the thread up toward. A bot on
@@ -82,7 +83,6 @@ export function BotWatchScreen() {
     );
   };
 
-  const goalLeft = BOT_WATCH_GOAL_MAX_LENGTH - goal.length;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -129,36 +129,15 @@ export function BotWatchScreen() {
               </GroupedSection>
             ) : null}
             <GroupedSection key="goal">
-              <View
-                layout={{
-                  gap: 6,
-                  paddingLeft: rem(1),
-                  paddingRight: rem(1),
-                  paddingTop: rem(0.75),
-                  paddingBottom: rem(0.75),
-                }}
-              >
-                <Text fontSize={size("footnote")} color={theme.muted}>
-                  {m(msg("Goal"))}
-                </Text>
-                <TextInput
-                  multiline
-                  defaultValue={goal}
-                  placeholder={m(msg("Keep going until the tests pass"))}
-                  onTextChanged={(change) => setGoal(change.text)}
-                  onBeforeTextChange={(edit) =>
-                    saving ? edit.text : edit.proposedText.slice(0, BOT_WATCH_GOAL_MAX_LENGTH)
-                  }
-                  layout={{ minHeight: 96 }}
-                />
-                {goalLeft > BOT_WATCH_GOAL_MAX_LENGTH / 10 ? null : (
-                  <Text fontSize={size("caption")} color={theme.muted}>
-                    {m(
-                      msg`${plural({ count: goalLeft }, { one: part`${{ count: goalLeft }} left`, other: part`${{ count: goalLeft }} left` })}`,
-                    )}
-                  </Text>
-                )}
-              </View>
+              <BotTextField
+                label={m(msg("Goal"))}
+                value={goal}
+                onChange={setGoal}
+                maxLength={BOT_WATCH_GOAL_MAX_LENGTH}
+                placeholder={m(msg("Keep going until the tests pass"))}
+                multiline
+                disabled={saving}
+              />
             </GroupedSection>
             <Button
               key="confirm"
