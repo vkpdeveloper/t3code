@@ -1,16 +1,15 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_SERVER_SETTINGS, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, useMessages } from "gt-react";
 
-import { providerInstanceEntriesFor } from "../../providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
 /** "Create with chat": a thread on `environmentId` whose agent asks a few questions and makes the bot. */
@@ -25,11 +24,10 @@ export function useStartBotMaker() {
     const providers =
       appAtomRegistry.get(serverEnvironment.providersValueAtom(environmentId)) ??
       EMPTY_SERVER_PROVIDERS;
-    const modelSelection = scheduledTaskDefaultModel(
-      settings,
-      null,
-      providerInstanceEntriesFor(providers, settings, null),
-    );
+    const managedPolicy = appAtomRegistry.get(
+      serverEnvironment.configValueAtom(environmentId),
+    )?.managedPolicy;
+    const modelSelection = scheduledTaskDefaultModel({ settings, providers, managedPolicy }, null);
     if (modelSelection === null) {
       toastManager.add(
         stackedThreadToast({ type: "error", title: m(msg("No model is ready on this machine.")) }),

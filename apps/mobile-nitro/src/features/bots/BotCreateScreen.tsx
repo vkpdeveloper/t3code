@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import {
   type AtomCommandResult,
   runAtomCommand,
@@ -31,7 +32,6 @@ import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { alert } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
-import { scheduledTaskDefaultModel } from "../settings/scheduledTaskDraft.ts";
 import { BotCreateStepPage } from "./BotCreateStepPage.tsx";
 import { useBotFormBack } from "./botFormBack.ts";
 import { BotFormChip, CHIP_ROW_LAYOUT } from "./BotFormChip.tsx";

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { relativeTime } from "@t3tools/client-runtime/state/thread-list";
 import type { BotSecretSummary } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
@@ -226,7 +226,7 @@ function SecretRow(props: {
             {secretName}
           </Text>
           <Text fontSize={size("caption")} color={theme.muted}>
-            {relativeTime(secret.updatedAt, nowMs, m)}
+            {formatCompactRelativeTime(secret.updatedAt, m, nowMs)}
           </Text>
         </View>
         {props.canOperate ? (

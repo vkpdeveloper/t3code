@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Platform } from "nitro-ui-core";
 import { View } from "nitro-ui-renderer";
 
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem } from "../../ui/typography.ts";
@@ -18,14 +18,14 @@ export function BotProfilePageList(props: {
   readonly children: ReactNode;
 }) {
   const theme = useTheme();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const refreshControl = useQueryRefresh(props.query);
   return (
     <ScrollPage
       lazy
       gap={props.gap}
       paddingTop={rem(0.75)}
-      paddingBottom={insets.bottom + 32}
+      paddingBottom={bottomInset + 32}
       paddingHorizontal={rem(1)}
       background={theme.screen}
       {...(refreshControl === undefined ? {} : { refreshControl })}

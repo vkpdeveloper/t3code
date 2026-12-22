@@ -11,6 +11,7 @@ export const CONTEXT_CHIP_ICON_SOURCES = {
   "git-pull-request-draft": require("../../assets/context-chip-icons/git-pull-request-draft.png"),
   globe: require("../../assets/context-chip-icons/globe.png"),
   image: require("../../assets/context-chip-icons/image.png"),
+  lock: require("../../assets/context-chip-icons/lock.png"),
   "message-circle": require("../../assets/context-chip-icons/message-circle.png"),
   "messages-square": require("../../assets/context-chip-icons/messages-square.png"),
   monitor: require("../../assets/context-chip-icons/monitor.png"),

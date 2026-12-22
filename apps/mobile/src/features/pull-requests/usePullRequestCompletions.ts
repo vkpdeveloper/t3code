@@ -34,10 +34,16 @@ export function usePullRequestCompletions(input: {
   const [selection, setSelection] = useState<Selection | null>(null);
   // Set only right after an insertion, so the native input keeps its own caret otherwise.
   const [placed, setPlaced] = useState<Selection | null>(null);
-  const trigger =
+  // A mention completed before `)` leaves the caret where it still triggers; the list stays
+  // closed there until the text changes.
+  const [closed, setClosed] = useState<{ value: string; rangeStart: number } | null>(null);
+  if (closed !== null && closed.value !== input.value) setClosed(null);
+  const detected =
     input.support === null || selection === null || selection.start !== selection.end
       ? null
       : detectPullRequestComposerTrigger(input.value, selection.start, input.support);
+  const trigger =
+    closed?.value === input.value && closed.rangeStart === detected?.rangeStart ? null : detected;
   const key = pullRequestCompletionKey(trigger);
   const sentKey = useDebouncedValue(key, 250);
   const sent =
@@ -100,6 +106,7 @@ export function usePullRequestCompletions(input: {
       const next = insertPullRequestCompletion(input.value, trigger, completion.token);
       const caret = { start: next.cursor, end: next.cursor };
       input.onChangeValue(next.text);
+      setClosed(next.stillTriggers ? { value: next.text, rangeStart: trigger.rangeStart } : null);
       setSelection(caret);
       setPlaced(caret);
       return caret;

@@ -6,8 +6,8 @@ import {
   botPetJobMotions,
 } from "@t3tools/client-runtime/botPetJobs";
 import { toServerClock } from "@t3tools/client-runtime/clock";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { relativeTime } from "@t3tools/client-runtime/state/thread-list";
 import {
   BOT_PET_FINISHED_JOB_LISTED_MS,
   type BotPetJob,
@@ -86,7 +86,9 @@ export function PetJobMachine(props: {
   return (
     <Text fontSize={size("caption")} color={theme.muted} numberOfLines={1}>
       {drawing && job.startedAt !== undefined
-        ? m(msg`${{ machine }} · drawing for ${{ time: relativeTime(job.startedAt, nowMs, m) }}`)
+        ? m(
+            msg`${{ machine }} · drawing for ${{ time: formatCompactRelativeTime(job.startedAt, m, nowMs) }}`,
+          )
         : machine}
     </Text>
   );

@@ -212,7 +212,11 @@ export function ComposerEditor({
         );
         return {
           type:
-            token.type === "citation" ? "context" : token.type === "tool" ? "skill" : token.type,
+            token.type === "citation" || token.type === "secret"
+              ? "context"
+              : token.type === "tool"
+                ? "skill"
+                : token.type,
           source: token.source,
           start: token.start,
           end: token.end,
@@ -228,7 +232,7 @@ export function ComposerEditor({
                 ? model.label
                 : token.type === "context"
                   ? contextChipLabel(token.label, record !== undefined, messages)
-                  : token.type === "citation"
+                  : token.type === "citation" || token.type === "secret"
                     ? token.value
                     : token.type === "tool"
                       ? COMPOSER_TOOL_NAMES[token.value]

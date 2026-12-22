@@ -75,14 +75,13 @@ import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
 import {
   AssistantMarkdown,
   Chevron,
-  inlineReferencedAttachmentIds,
   noStreamingText,
   shortDateTimeFormat,
   UserMessageBubbleContent,
   useTimelineActions,
 } from "../thread/Timeline.tsx";
 import { useThreadLinkPress } from "../thread/MessageMarkdown.tsx";
-import { userMessageMarkdown } from "../thread/userMessageText.ts";
+import { inlineReferencedAttachmentIds, userMessageMarkdown } from "../thread/userMessageText.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import type { BotChatExtraRow } from "./botChatFeed.ts";
 import { alertBotFailure } from "./botFailureAlert.ts";
@@ -597,6 +596,7 @@ export const BotUserRow = memo(function BotUserRow(props: {
                   shown={shown}
                   quotes={body.quotes}
                   hasMenu
+                  reply={message.projectedItem}
                 />
               </MessageBubble>
             </EnterView>

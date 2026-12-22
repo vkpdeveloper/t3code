@@ -8,7 +8,7 @@ import {
   percentOf,
   uptimeLabel,
 } from "@t3tools/client-runtime/machine-presentation";
-import { relativeTime } from "@t3tools/client-runtime/state/thread-list";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import type {
   HostPressureLevel,
   MachineCache,
@@ -28,7 +28,7 @@ import type { MachinesRoutes } from "../../routes.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { StatusDot } from "../settings/EnvironmentRows.tsx";
@@ -84,7 +84,7 @@ export function MachineScreen() {
 
 function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
   const m = useMessages();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const snapshot = machineSnapshot(entry);
   const card = entry.card;
   // Compared with the agent's own clock, never this device's.
@@ -95,7 +95,7 @@ function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
       gap={24}
       paddingHorizontal={20}
       paddingTop={16}
-      paddingBottom={Math.max(insets.bottom, 18) + 18}
+      paddingBottom={Math.max(bottomInset, 18) + 18}
     >
       <Section key="facts">
         <MachineFacts entry={entry} snapshot={snapshot} />
@@ -566,7 +566,11 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
                   <Text fontSize={13} color={theme.muted} numberOfLines={1}>
                     {m(
                       msg`Changed ${{
-                        time: relativeTime(new Date(worktree.modifiedAt).toISOString(), nowMs, m),
+                        time: formatCompactRelativeTime(
+                          new Date(worktree.modifiedAt).toISOString(),
+                          m,
+                          nowMs,
+                        ),
                       }}`,
                     )}
                   </Text>

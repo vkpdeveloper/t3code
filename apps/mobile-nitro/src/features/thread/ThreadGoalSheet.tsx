@@ -21,7 +21,7 @@ import { useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { copyText, randomUUID } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -42,6 +42,7 @@ const goalKey = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`
 /** The thread's provider goal as apps/mobile presents it, with the controls its provider takes. */
 function useThreadGoal(threadRef: ScopedThreadRef) {
   const m = useMessages();
+  const locale = useFormattingLocale();
   const shell = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
   const providers = useAtomValue(serverEnvironment.providersValueAtom(threadRef.environmentId));
   const { busy } = useThreadRunControls(threadRef);
@@ -56,7 +57,7 @@ function useThreadGoal(threadRef: ScopedThreadRef) {
     busy,
   });
   return {
-    presentation: presentProviderGoal(goal, busy, m),
+    presentation: presentProviderGoal(goal, busy, m, locale),
     canClear: controls.canClear,
     canResume: controls.canResume,
     actionsDisabled: !canOperate || pending,

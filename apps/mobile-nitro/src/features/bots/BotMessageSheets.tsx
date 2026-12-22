@@ -9,7 +9,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import type { BotRoutes } from "../../routes.ts";
 import { type EnvironmentBot, useBotForThread } from "../../state/bots.ts";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
@@ -18,13 +18,13 @@ import { pickBotReaction, useBotReactions } from "./botReactions.ts";
 /** Every emoji the user can leave on a message, in a grid. */
 export function BotReactionsScreen() {
   const theme = useTheme();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const params = useRoute().params as BotRoutes["BotReactions"];
   const entry = useBotForThread(params);
   return (
     <ScrollPage
       paddingTop={8}
-      paddingBottom={insets.bottom + 24}
+      paddingBottom={bottomInset + 24}
       paddingHorizontal={16}
       background={theme.sheetSolid}
     >
@@ -66,12 +66,12 @@ function ReactionGrid(props: {
 /** The whole message, to select part of it: its bubble's long press opens the menu instead. */
 export function BotMessageTextScreen() {
   const theme = useTheme();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const params = useRoute().params as BotRoutes["BotMessageText"];
   return (
     <ScrollPage
       paddingTop={8}
-      paddingBottom={insets.bottom + 24}
+      paddingBottom={bottomInset + 24}
       paddingHorizontal={20}
       background={theme.sheetSolid}
     >

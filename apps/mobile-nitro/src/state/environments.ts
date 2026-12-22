@@ -5,6 +5,7 @@ import {
   createEnvironmentShellAtoms,
   createEnvironmentSnapshotAtom,
 } from "@t3tools/client-runtime/state/shell";
+import { createMcpFailuresAtom } from "@t3tools/client-runtime/tools-settings";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
@@ -38,6 +39,8 @@ export const savedEnvironmentLabelsAtom = Atom.make((get) => {
   previousLabels = next;
   return next;
 }).pipe(Atom.withLabel("nitro:saved-environment-labels"));
+
+export const mcpFailuresByEnvironmentAtom = createMcpFailuresAtom(environmentPresentations);
 
 export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntime);
 export const environmentSnapshotAtom = createEnvironmentSnapshotAtom(environmentShell.stateAtom);

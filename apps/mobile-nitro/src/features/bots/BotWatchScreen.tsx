@@ -17,7 +17,7 @@ import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
@@ -34,7 +34,7 @@ export function BotWatchScreen() {
   const m = useMessages();
   const theme = useTheme();
   const size = useTextRoles();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const navigation = useNavigation();
   const { environmentId, threadId, botId } = useRoute().params as DetailRoutes["BotWatch"];
   const local = useEnvironmentBots().filter((entry) => entry.bot.threadId !== threadId);
@@ -94,7 +94,7 @@ export function BotWatchScreen() {
         lazy
         gap={20}
         paddingTop={8}
-        paddingBottom={insets.bottom + 24}
+        paddingBottom={bottomInset + 24}
         paddingHorizontal={20}
         background={theme.screen}
       >

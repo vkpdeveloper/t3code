@@ -701,7 +701,7 @@ const make = Effect.gen(function* () {
                 await ServerBrowserPage.press(own.page, action.input);
                 return undefined;
               case "scroll":
-                await ServerBrowserPage.scroll(own.page, action.input);
+                await ServerBrowserPage.scroll(own.page, action.input, EVALUATE_TIMEOUT_MS);
                 return undefined;
             }
           });

@@ -10,7 +10,6 @@ import {
 import type { EnvironmentMachineKind } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { memo, useSyncExternalStore } from "react";
-import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
@@ -21,7 +20,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { MACHINE_SYMBOLS, StatusDot } from "../settings/EnvironmentRows.tsx";
 import { useMachines } from "./machines.ts";
@@ -47,7 +46,7 @@ function useIsFocused(): boolean {
 export function MachinesScreen() {
   const theme = useTheme();
   const m = useMessages();
-  const insets = useSafeArea("bottom");
+  const listBottomPadding = useListBottomPadding(18);
   // Servers stop their SSH work once the tab hides or a machine page covers it.
   const { ready, entries } = useMachines(useIsFocused());
   return (
@@ -58,11 +57,7 @@ export function MachinesScreen() {
         }}
         railCompose
       />
-      <ScrollPage
-        paddingHorizontal={20}
-        paddingTop={16}
-        paddingBottom={Platform.OS === "android" ? insets.bottom + 88 : 18}
-      >
+      <ScrollPage paddingHorizontal={20} paddingTop={16} paddingBottom={listBottomPadding}>
         {entries.length === 0 ? (
           ready ? (
             <Text

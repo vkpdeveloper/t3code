@@ -6,13 +6,10 @@ import {
   composerToolForMention,
 } from "@t3tools/shared/composerInlineTokens";
 import {
-  markdownForNativeRendering,
-  markdownWithFileEmbeds,
-  markdownForNativeParsing,
-  markdownWithInlineFileLinks,
-  markdownWithTableBreaks,
-  markdownWithTextDirection,
-} from "../lib/markdownDocument";
+  nativeMarkdown,
+  type NativeMarkdown,
+  type NativeMarkdownOptions,
+} from "../lib/nativeMarkdownStream";
 import { useGT, useMessages } from "gt-react-native";
 import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, Share, StyleSheet, useWindowDimensions } from "react-native";
@@ -49,41 +46,32 @@ import {
   enrichedLinkVariantPattern,
 } from "../lib/enrichedLinkPresentation";
 
-// Messages remount when a thread reopens or scrolls back into view, and these transforms parse the
-// whole message each time (up to ~90 ms for a long thread). Each is a function of the text and flags.
-function cachedByText<Flags extends readonly (boolean | undefined)[]>(
-  transform: (markdown: string, ...flags: Flags) => string,
-) {
-  const results = new Map<string, string>();
-  return (markdown: string, ...flags: Flags) => {
-    const key = `${flags.join()}:${markdown}`;
-    let result = results.get(key);
-    if (result === undefined) {
-      result = transform(markdown, ...flags);
-      // Streaming messages pass through many texts; drop the oldest.
-      if (results.size >= 100) results.delete(results.keys().next().value!);
-      results.set(key, result);
-    }
-    return result;
-  };
+// Messages remount as they scroll back into view, and preparing one parses the whole message (up
+// to ~90 ms for a long thread). Embed labels belong to one thread's files, so each labeler keeps
+// its own results.
+const NO_EMBED_LABELS: object = {};
+const preparedByEmbedLabel = new WeakMap<object, Map<string, NativeMarkdown>>();
+function preparedMarkdown(
+  markdown: string,
+  windowsDrivePaths: boolean | undefined,
+  options: NativeMarkdownOptions,
+): NativeMarkdown {
+  const labeler = options.fileEmbedLabel ?? NO_EMBED_LABELS;
+  let results = preparedByEmbedLabel.get(labeler);
+  if (results === undefined) {
+    results = new Map();
+    preparedByEmbedLabel.set(labeler, results);
+  }
+  const key = `${windowsDrivePaths}:${options.math}:${markdown}`;
+  let result = results.get(key);
+  if (result === undefined) {
+    result = nativeMarkdown(markdown, options);
+    // Streaming messages pass through many texts; drop the oldest.
+    if (results.size >= 100) results.delete(results.keys().next().value!);
+    results.set(key, result);
+  }
+  return result;
 }
-const renderedMarkdown = cachedByText(
-  (markdown: string, windowsDrivePaths: boolean | undefined, math: boolean) =>
-    markdownWithTextDirection(
-      markdownForNativeRendering(markdown, inlineCodeFileLinkRegexFor(windowsDrivePaths)),
-      math,
-    ),
-);
-const inlineLinkedMarkdown = cachedByText(
-  (markdown: string, windowsDrivePaths: boolean | undefined) =>
-    markdownWithInlineFileLinks(
-      markdownForNativeParsing(markdown),
-      inlineCodeFileLinkRegexFor(windowsDrivePaths),
-    ),
-);
-const tableBrokenMarkdown = cachedByText((markdown: string, math: boolean) =>
-  markdownWithTextDirection(markdownWithTableBreaks(markdown), math),
-);
 
 function enrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
@@ -344,19 +332,15 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [gt],
   );
   const { windowsDrivePaths } = props;
-  const { markdown, fileHrefs } = useMemo(() => {
-    if (!fileEmbedLabel) {
-      return {
-        markdown: renderedMarkdown(props.markdown, windowsDrivePaths, mathEnabled),
-        fileHrefs: new Set<string>(),
-      };
-    }
-    const files = markdownWithFileEmbeds(
-      inlineLinkedMarkdown(props.markdown, windowsDrivePaths),
-      fileEmbedLabel,
-    );
-    return { ...files, markdown: tableBrokenMarkdown(files.markdown, mathEnabled) };
-  }, [props.markdown, fileEmbedLabel, mathEnabled, windowsDrivePaths]);
+  const { markdown, fileHrefs } = useMemo(
+    () =>
+      preparedMarkdown(props.markdown, windowsDrivePaths, {
+        fileLink: inlineCodeFileLinkRegexFor(windowsDrivePaths),
+        math: mathEnabled,
+        fileEmbedLabel,
+      }),
+    [props.markdown, fileEmbedLabel, mathEnabled, windowsDrivePaths],
+  );
   const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {
     const urls = [...new Set(links.map((link) => link.url))];

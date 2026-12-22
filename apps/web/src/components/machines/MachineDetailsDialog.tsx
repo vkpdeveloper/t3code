@@ -6,16 +6,16 @@ import {
   type MachineCard,
   type MachineProcessGroup,
 } from "@t3tools/contracts";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
-import { T, useGT } from "gt-react";
+import { type M, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
 import { machinesEnvironment } from "../../state/machines";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -40,7 +40,7 @@ interface Confirmation {
 /** `project/worktree` for paths under a worktree root, the folder name otherwise. */
 const shortPath = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
 
-const relativeLabel = (ms: number) => formatRelativeTimeLabel(new Date(ms).toISOString());
+const relativeLabel = (ms: number, m: M) => formatRelativeTimeLabel(new Date(ms).toISOString(), m);
 
 /** Every process the card lists, once each, busiest first. */
 function processGroups(card: MachineCard): ReadonlyArray<MachineProcessGroup> {
@@ -110,6 +110,7 @@ function MachineDetails({
   readonly card: MachineCard;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const canAct = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const refresh = useAtomCommand(machinesEnvironment.refresh, { reportFailure: false });
   const act = useAtomCommand(machinesEnvironment.action, { reportFailure: false });
@@ -207,7 +208,7 @@ function MachineDetails({
                   ? gt`Measuring…`
                   : scannedAt === null
                     ? null
-                    : gt`Measured ${{ time: relativeLabel(scannedAt) }}`}
+                    : gt`Measured ${{ time: relativeLabel(scannedAt, m) }}`}
               </span>
               <Button
                 size="icon-xs"
@@ -231,7 +232,7 @@ function MachineDetails({
                 key={worktree.path}
                 name={shortPath(worktree.path)}
                 tooltip={worktree.path}
-                detail={gt`Changed ${{ time: relativeLabel(worktree.modifiedAt) }}`}
+                detail={gt`Changed ${{ time: relativeLabel(worktree.modifiedAt, m) }}`}
                 value={
                   worktree.uniqueBytes === worktree.totalBytes
                     ? formatBytes(worktree.totalBytes)

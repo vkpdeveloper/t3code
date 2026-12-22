@@ -76,7 +76,6 @@ vi.mock("../../state/presentation", () => ({
 vi.mock("../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("../../state/threads", () => ({ olderSettledThreads: {}, threadFamilies: {} }));
 vi.mock("../../state/pull-requests", () => ({ composerPullRequests: {} }));
-vi.mock("../../state/olderSettledShelf", () => ({ useOlderSettledCount: () => 0 }));
 vi.mock("../../state/project-grouping", () => ({
   useMobileProjectGroupingSettings: () => ({ sidebarProjectGroupingMode: "none" }),
 }));
@@ -354,7 +353,7 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
   });
 });
 
-it("does not send a saved draft to another project after its project is removed", async () => {
+it.each(["new", "saved"])("blocks a %s draft after its project is removed", async (source) => {
   using screen = setup();
   mocks.serverConfig.mockReturnValue({
     settings: DEFAULT_SERVER_SETTINGS,
@@ -372,16 +371,23 @@ it("does not send a saved draft to another project after its project is removed"
   });
   const originalProject = screen.projects[0]!;
   const project = screen.projects[1]!;
-  const draftId = mocks.createDraft({
-    environmentId: originalProject.environmentId,
-    projectId: originalProject.id,
-  });
-  mocks.writeSettings(draftId, {
-    text: "Update the billing logic in this repository",
-    modelSelection: { instanceId: "codex", model: "test-model" },
-    workspaceSelection: { mode: "local", branch: "main", worktreePath: null },
-  });
-  await screen.render(true, undefined, draftId);
+  const routeDraftId =
+    source === "saved"
+      ? mocks.createDraft({
+          environmentId: originalProject.environmentId,
+          projectId: originalProject.id,
+        })
+      : undefined;
+  await screen.render(true, source === "new" ? originalProject : undefined, routeDraftId);
+  const draftId = screen.current.draftKey!;
+  const text = "Update the billing logic in this repository";
+  act(() =>
+    mocks.writeSettings(draftId, {
+      text,
+      modelSelection: { instanceId: "codex", model: "test-model" },
+      workspaceSelection: { mode: "local", branch: "main", worktreePath: null },
+    }),
+  );
   expect(screen.current.selectedProject).toEqual(originalProject);
   act(() => screen.current.setProject(project));
   expect(screen.current.selectedProject).toEqual(project);
@@ -401,6 +407,23 @@ it("does not send a saved draft to another project after its project is removed"
     projectId: project.id,
   });
   expect(screen.current.buildPendingTaskMessage(metadata)).toBeNull();
+  expect(screen.current.selectedProject).toBeNull();
+  expect(screen.current.unopenableRouteDraft).toEqual({
+    flowKey: "test-flow",
+    kind: "pickProject",
+    draftId,
+  });
+  expect(screen.current.prompt).toBe(text);
+
+  await act(async () => screen.current.switchEnvironment(EnvironmentId.make("two")));
+  expect(screen.current.selectedProject).toBeNull();
+  act(() => screen.current.setProject(originalProject));
+  expect(screen.current.draftKey).toBe(draftId);
+  expect(screen.current.unopenableRouteDraft).toBeNull();
+  expect(screen.current.buildPendingTaskMessage(metadata)).toMatchObject({
+    text,
+    creation: { projectId: originalProject.id },
+  });
 });
 
 it("keeps the first line's indentation in a multiline first message", async () => {

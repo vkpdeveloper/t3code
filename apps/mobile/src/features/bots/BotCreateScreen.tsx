@@ -32,7 +32,7 @@ import { environmentBotKey } from "../../state/bots";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { scheduledTaskDefaultModel } from "../settings/scheduledTaskDraft";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotVoiceField } from "./BotVoiceField";
 import {

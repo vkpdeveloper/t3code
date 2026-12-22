@@ -227,7 +227,12 @@ export function ReviewCommentScreen() {
           label={m(msg("Add image"))}
           icon="plus"
           onPress={() =>
-            void pickDraftAttachments({ key: draftKey, environmentId, source: "media" })
+            void pickDraftAttachments({
+              key: draftKey,
+              environmentId,
+              source: "media",
+              readExistingCount: () => 0,
+            })
           }
         />
         <View key="actions" layout={{ flexDirection: "row", gap: 8 }}>

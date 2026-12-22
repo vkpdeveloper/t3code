@@ -1,3 +1,4 @@
+import type { ScheduledTaskTemplate } from "@t3tools/client-runtime/scheduled-task-templates";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import type { GitRepositoryRouteParams } from "@t3tools/client-runtime/state/thread-git-target";
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
@@ -194,6 +195,9 @@ export type DetailRoutes = AddProjectRoutes &
     ThreadReview: {
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
+      /** A turn's diff to open on, at its changed file `path`, from a chat file link's Open diff. */
+      readonly turnCount?: number;
+      readonly path?: string;
     };
     /** An agent's HTML render full screen. */
     HtmlRender: {
@@ -378,7 +382,12 @@ export type ServerSettingsPage = "threads" | "source-control" | "worktrees" | "m
 
 /** The scheduled task editor and its pickers: in Settings, and over a bot's Routines. */
 export type TaskEditorRoutes = {
-  ScheduledTask: { readonly environmentId: EnvironmentId; readonly taskId: string | null };
+  ScheduledTask: {
+    readonly environmentId: EnvironmentId;
+    readonly taskId: string | null;
+    /** A new task prefilled from this example. */
+    readonly templateId?: ScheduledTaskTemplate["id"];
+  };
   ScheduledTaskBranch: undefined;
   ScheduledTaskThread: undefined;
 };
@@ -413,6 +422,10 @@ export type SettingsRoutes = TaskEditorRoutes & {
     readonly accountId?: string;
   };
   ScheduledTasks: undefined;
+  Tools: undefined;
+  /** The MCP server form, on the draft `startMcpServerEditor` made. */
+  McpServer: undefined;
+  McpServerVariable: { readonly variableId: number };
   HomeWidgets: undefined;
   Projects: undefined;
   Project: { readonly groupKey: string };

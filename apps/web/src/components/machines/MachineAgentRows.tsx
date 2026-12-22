@@ -1,3 +1,4 @@
+import { percentOf } from "@t3tools/client-runtime/host-storage";
 import type {
   HostResourcesSnapshot,
   MachineBattery,
@@ -12,7 +13,6 @@ import { Fragment, type ReactNode } from "react";
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
 import { MachineLoadRows } from "../chat/ThreadDetailsMachineLoad";
-import { percentOf } from "../chat/ThreadDetailsMachineLoad.logic";
 import { UsageRow } from "../chat/ThreadDetailsUsage";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 

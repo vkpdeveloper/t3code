@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode, useEffect, useState } from "r
 import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { rem } from "../../ui/typography.ts";
@@ -32,7 +33,8 @@ export function BotCreateStepPage(props: {
   readonly footer: ReactNode;
 }) {
   const theme = useTheme();
-  const insets = useSafeArea("top", "bottom", "left", "right");
+  const insets = useSafeArea("top", "left", "right");
+  const bottomInset = useBottomInset();
   const [rows] = useState(
     () =>
       new ListDataSource<StepRows>({
@@ -91,7 +93,7 @@ export function BotCreateStepPage(props: {
             top: rem(1.25),
             bottom: 4,
           }}
-          layout={{ flex: 1, marginBottom: insets.bottom }}
+          layout={{ flex: 1, marginBottom: bottomInset }}
         />
       </View>
       <View
@@ -99,7 +101,7 @@ export function BotCreateStepPage(props: {
           position: "absolute",
           left: 0,
           right: 0,
-          bottom: insets.bottom,
+          bottom: bottomInset,
           alignItems: "center",
           paddingTop: rem(0.75),
           paddingBottom: 8,

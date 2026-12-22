@@ -1,3 +1,4 @@
+import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   gitRepositoryRouteParams,
@@ -112,7 +113,7 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
           ((taskFolder === null ? null : git.shell?.branch) ??
           project?.title ??
           m(msg("Repositories")))
-        : (status?.refName ?? git.shell?.branch ?? m(msg("Detached HEAD")));
+        : (resolveCheckoutBranch(status, git.shell?.branch ?? null) ?? m(msg("Detached HEAD")));
   const summary =
     repository !== undefined
       ? status?.isRepo

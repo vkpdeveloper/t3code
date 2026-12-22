@@ -8,7 +8,7 @@ import type { BotRouteParams } from "../../routes.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
 import { Button } from "../../ui/Button.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
@@ -24,7 +24,7 @@ export function BotPeekScreen() {
   const m = useMessages();
   const theme = useTheme();
   const size = useTextRoles();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const entry = useRouteBot(useRoute().params as BotRouteParams);
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.sheetSolid }}>
@@ -32,7 +32,7 @@ export function BotPeekScreen() {
       <ScrollPage
         gap={16}
         paddingTop={8}
-        paddingBottom={insets.bottom + 16}
+        paddingBottom={bottomInset + 16}
         paddingHorizontal={rem(1.25)}
         background={theme.sheetSolid}
       >

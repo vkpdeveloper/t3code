@@ -10,12 +10,7 @@ import {
   type EnvironmentThreadState,
   type ThreadSyncError,
 } from "@t3tools/client-runtime/state/threads";
-import type {
-  EnvironmentId,
-  OrchestrationV2ThreadProjection,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection, ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
@@ -40,11 +35,6 @@ const EMPTY_THREAD_STATUS_ATOM = Atom.make<EnvironmentThreadState["status"]>(
 const EMPTY_THREAD_ERROR_ATOM = Atom.make<Option.Option<ThreadSyncError>>(Option.none()).pipe(
   Atom.withLabel("mobile-thread-error:empty"),
 );
-export interface ThreadDetailTarget {
-  readonly environmentId: EnvironmentId | null;
-  readonly threadId: ThreadId | null;
-}
-
 type HistoryMeta = EnvironmentThreadState["history"];
 type HistoryControls = Pick<HistoryMeta, "hasMoreHistory" | "loading" | "error" | "gaps">;
 
@@ -100,17 +90,6 @@ export function useSelectedThreadDetailHistory(): HistoryControls {
   );
 }
 
-function useThreadProjection(target: ThreadDetailTarget): EnvironmentThread | null {
-  return useAtomValue(
-    target.environmentId === null || target.threadId === null
-      ? EMPTY_THREAD_PROJECTION_ATOM
-      : environmentThreadDetails.threadAtom({
-          environmentId: target.environmentId,
-          threadId: target.threadId,
-        }),
-  );
-}
-
 /** Keeps its value through streamed text; runs, sessions, and item status still update. */
 export function useQuietThreadStructure(
   ref: ScopedThreadRef | null,
@@ -127,10 +106,11 @@ export function useSelectedQuietThreadStructure(): EnvironmentThreadStructure | 
 
 export function useSelectedThreadProjection(): EnvironmentThread | null {
   const { selectedThreadDetailRef } = useThreadSelection();
-  return useThreadProjection({
-    environmentId: selectedThreadDetailRef?.environmentId ?? null,
-    threadId: selectedThreadDetailRef?.threadId ?? null,
-  });
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_PROJECTION_ATOM
+      : environmentThreadDetails.threadAtom(selectedThreadDetailRef),
+  );
 }
 
 const EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM = Atom.make<string | null>(null).pipe(

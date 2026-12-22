@@ -13,6 +13,7 @@ import { type EnvironmentBot, useBotForFormerThread } from "../../state/bots.ts"
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads.ts";
 import { type NavigationAction, NavigationBar } from "../../ui/NavigationBar.tsx";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { BotPetAvatar } from "./BotPetAvatar.tsx";
@@ -132,7 +133,8 @@ export function BotChatGreeting(props: {
   const { bot, environmentId } = props.entry;
   const theme = useTheme();
   const m = useMessages();
-  const vertical = useSafeArea("top", "bottom");
+  const vertical = useSafeArea("top");
+  const bottomInset = useBottomInset();
   const pet = useBotPet(environmentId, bot.pet);
   return (
     <View
@@ -142,7 +144,7 @@ export function BotChatGreeting(props: {
         top: vertical.top,
         left: props.left + 24,
         right: props.right + 24,
-        bottom: vertical.bottom + 84,
+        bottom: bottomInset + 84,
         justifyContent: "center",
         alignItems: "center",
         gap: 12,

@@ -1,13 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import type { EnvironmentId, ModelSelection } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
-import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 
 /** The environment's providers and the model a new bot starts with. */
@@ -15,12 +16,13 @@ export function useBotModelChoices(environmentId: EnvironmentId) {
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  const managedPolicy = useManagedPolicy(environmentId);
   const instanceEntries = providerInstanceEntriesFor(providers, settings, null);
   return {
     settings,
     providers,
     instanceEntries,
-    defaultSelection: scheduledTaskDefaultModel(settings, null, instanceEntries),
+    defaultSelection: scheduledTaskDefaultModel({ settings, providers, managedPolicy }, null),
   };
 }
 

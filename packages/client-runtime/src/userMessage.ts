@@ -7,6 +7,7 @@ import {
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2IdleCompaction,
+  type OrchestrationV2TurnItem,
   type OrchestrationV2UserMessageInputIntent,
   type ReviewCommentContextRecord,
   ScheduledTaskId,
@@ -210,6 +211,28 @@ type GroupableUserMessage = Parameters<typeof resolveUserMessagePresentation>[0]
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
 };
 
+function isSteerIntent(intent: OrchestrationV2UserMessageInputIntent | undefined) {
+  return intent === "steer" || intent === "promoted_queued_to_steer";
+}
+
+/** What the label on a user message says about its delivery, or null for no label. */
+export function resolveUserMessageDelivery(input: {
+  readonly intent: OrchestrationV2UserMessageInputIntent | undefined;
+  readonly status: OrchestrationV2TurnItem["status"] | undefined;
+  readonly continuesSteer: boolean;
+}): {
+  readonly isSteer: boolean;
+  readonly state: "unread" | "cancelled" | "failed" | "delivered";
+} | null {
+  const isSteer = isSteerIntent(input.intent);
+  // A queued message whose turn could not start is failed.
+  if (input.status === "failed") return { isSteer, state: "failed" };
+  if (!isSteer) return null;
+  if (input.status === "cancelled") return { isSteer, state: "cancelled" };
+  if (input.continuesSteer) return null;
+  return { isSteer, state: input.status === "pending" ? "unread" : "delivered" };
+}
+
 export function resolveUserMessageGrouping(
   message: GroupableUserMessage | undefined,
   previous: GroupableUserMessage | undefined,
@@ -217,8 +240,7 @@ export function resolveUserMessageGrouping(
 ) {
   const isOwnMessage = (value: GroupableUserMessage | undefined) =>
     value?.role === "user" && resolveUserMessagePresentation(value).attribution === null;
-  const isSteer = (value: GroupableUserMessage | undefined) =>
-    value?.inputIntent === "steer" || value?.inputIntent === "promoted_queued_to_steer";
+  const isSteer = (value: GroupableUserMessage | undefined) => isSteerIntent(value?.inputIntent);
   const groupedWithPrevious = isOwnMessage(message) && isOwnMessage(previous);
   return {
     groupedWithPrevious,
@@ -228,39 +250,48 @@ export function resolveUserMessageGrouping(
 }
 
 export interface UserMessageIntentBadgePresentation {
-  readonly label: string;
+  readonly label: string | null;
+  readonly problemLabel?: string;
   readonly accessibilityLabel: string;
 }
 
 export function resolveUserMessageIntentBadge(
   intent: OrchestrationV2UserMessageInputIntent | undefined,
-  unread = false,
+  delivery: ReturnType<typeof resolveUserMessageDelivery>,
   resolve: M = mSource,
 ): UserMessageIntentBadgePresentation | null {
-  if (unread && (intent === "steer" || intent === "promoted_queued_to_steer")) {
-    return {
-      label: resolve(msg("Steer · waiting to be read")),
-      accessibilityLabel: resolve(
-        msg("Steer waiting for the agent to read it after the running command finishes"),
-      ),
-    };
-  }
-  switch (intent) {
-    case "steer":
+  if (delivery === null) return null;
+  const label = delivery.isSteer
+    ? resolve(msg({ context: "badge, message sent into the running turn" })`Steer`)
+    : null;
+  switch (delivery.state) {
+    case "failed": {
+      const notSent = resolve(msg("Not sent"));
+      return { label, problemLabel: notSent, accessibilityLabel: notSent };
+    }
+    case "cancelled":
       return {
-        label: resolve(msg({ context: "badge, message sent into the running turn" })`Steer`),
-        accessibilityLabel: resolve(msg("Steered the active turn")),
-      };
-    case "promoted_queued_to_steer":
-      return {
-        label: resolve(msg({ context: "badge, message sent into the running turn" })`Steer`),
+        label,
+        problemLabel: resolve(msg({ context: "steer status" })`Cancelled`),
         accessibilityLabel: resolve(
-          msg("Originally queued, then promoted to steer the active turn"),
+          msg("Stopped before the agent confirmed reading this. It may not have been delivered."),
         ),
       };
-    case "queued_turn":
-    case "turn_start":
-    case undefined:
-      return null;
+    case "unread":
+      return {
+        label: resolve(msg("Steer · waiting to be read")),
+        accessibilityLabel: resolve(
+          msg("Steer waiting for the agent to read it after the running command finishes"),
+        ),
+      };
+    case "delivered":
+      return {
+        label,
+        accessibilityLabel: resolve(
+          intent === "promoted_queued_to_steer"
+            ? msg("Originally queued, then promoted to steer the active turn")
+            : msg("Steered the active turn"),
+        ),
+      };
   }
 }

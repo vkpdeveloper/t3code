@@ -9,7 +9,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import type { BotRouteParams } from "../../routes.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
 import { type HeaderMenu, NavigationBar, type NavigationAction } from "../../ui/NavigationBar.tsx";
-import { useSafeArea } from "../../ui/safeArea.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem } from "../../ui/typography.ts";
@@ -59,7 +59,7 @@ export function BotScreen(props: {
   readonly children: ReactNode;
 }) {
   const theme = useTheme();
-  const insets = useSafeArea("bottom");
+  const bottomInset = useBottomInset();
   const refreshControl = useQueryRefresh(props.refreshQuery ?? null);
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
@@ -74,7 +74,7 @@ export function BotScreen(props: {
         <ScrollPage
           gap={rem(1.25)}
           paddingTop={rem(0.75)}
-          paddingBottom={insets.bottom + 32}
+          paddingBottom={bottomInset + 32}
           paddingHorizontal={rem(1)}
           background={theme.screen}
           lazy={props.lazy === true}

@@ -19,7 +19,7 @@ import type {
   IssueSummary,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { T, useGT, useMessages, Var, plural, part } from "gt-react-native";
+import { T, useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, useRef, useState } from "react";
 import { Platform, Pressable, Share, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -41,7 +41,11 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { ANDROID_READING_MAX_WIDTH, CHAT_CONTENT_MAX_WIDTH } from "../../lib/layout";
-import { relativeTime } from "../../lib/time";
+import {
+  closedAgo,
+  formatCompactRelativeTime,
+  openedAgo,
+} from "@t3tools/client-runtime/relative-time";
 import { deriveBottomControlInsets, type NativeLayoutMetrics } from "../../lib/reserved-regions";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import { useOpenThread } from "../threads/thread-inspector-navigation";
@@ -183,21 +187,9 @@ function IssueIdentity(props: {
         </Text>
         <Text className="shrink text-right text-2xs text-foreground-muted" numberOfLines={1}>
           {issue.closedAt ? (
-            <T>
-              Closed{" "}
-              <Var>
-                <RelativeTime timestamp={issue.closedAt} />
-              </Var>{" "}
-              ago
-            </T>
+            <RelativeTime timestamp={issue.closedAt} sentence={closedAgo} />
           ) : (
-            <T>
-              Opened{" "}
-              <Var>
-                <RelativeTime timestamp={issue.createdAt} />
-              </Var>{" "}
-              ago
-            </T>
+            <RelativeTime timestamp={issue.createdAt} sentence={openedAgo} />
           )}
         </Text>
       </View>
@@ -426,7 +418,7 @@ function IssueCommentContent(
             </Text>
           ) : null}
           <Text className="ml-auto shrink-0 text-2xs text-foreground-tertiary" numberOfLines={1}>
-            {relativeTime(comment.createdAt, undefined, messages)}
+            {formatCompactRelativeTime(comment.createdAt, messages)}
             {comment.editedAt !== undefined
               ? ` · ${gt({ context: "a comment was rewritten" })`edited`}`
               : ""}
@@ -561,7 +553,7 @@ function IssueEventRow({
         )}
       </Text>
       <Text className="text-2xs text-foreground-tertiary">
-        {relativeTime(event.createdAt, undefined, messages)}
+        {formatCompactRelativeTime(event.createdAt, messages)}
       </Text>
     </View>
   );

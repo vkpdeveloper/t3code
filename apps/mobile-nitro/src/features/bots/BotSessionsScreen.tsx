@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { relativeTime } from "@t3tools/client-runtime/state/thread-list";
 import {
   AuthOrchestrationOperateScope,
   type BotSession,
@@ -401,7 +401,7 @@ function WorkRow(props: {
       ? null
       : m(msg({ context: "a bot is woken when this session changes" })`Watching`),
     ...props.details,
-    props.startedAt === null ? null : relativeTime(props.startedAt, nowMs, m),
+    props.startedAt === null ? null : formatCompactRelativeTime(props.startedAt, m, nowMs),
   ].filter((detail): detail is string => typeof detail === "string" && detail.length > 0);
   const text = (
     <>

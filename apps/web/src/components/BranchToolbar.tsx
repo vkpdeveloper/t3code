@@ -324,11 +324,17 @@ const RunContextSelector = memo(function RunContextSelector({
     <SharedTooltipTrigger
       render={<span className="inline-flex shrink-0" />}
       label={
-        isPanel
-          ? forceNewWorktree
-            ? gt`Each model starts in its own worktree.`
-            : (workspacePath ?? workspaceLabel)
-          : workspaceLabel
+        isPanel ? (
+          forceNewWorktree ? (
+            gt`Each model starts in its own worktree.`
+          ) : workspacePath ? (
+            <bdi dir="ltr">{workspacePath}</bdi>
+          ) : (
+            workspaceLabel
+          )
+        ) : (
+          workspaceLabel
+        )
       }
     >
       <WorkspaceIcon className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"} />
@@ -992,9 +998,10 @@ export const BranchToolbar = memo(function BranchToolbar({
         ]
       : []),
   ];
+  const summaryBranch = startsNewWorktree ? null : (activeThreadBranchOverride ?? branch);
   const branchSummary = startsNewWorktree
     ? gt({ context: "where a new thread runs: a worktree created for it" })`new worktree`
-    : (activeThreadBranchOverride ?? branch ?? resolveCurrentWorkspaceLabel(activeWorktreePath, m));
+    : (summaryBranch ?? resolveCurrentWorkspaceLabel(activeWorktreePath, m));
 
   return (
     <div className="flex min-w-0 items-center gap-1" data-composer-place-root="">
@@ -1009,7 +1016,9 @@ export const BranchToolbar = memo(function BranchToolbar({
             showGitControls ? (
               <span className="flex min-w-0 items-center gap-1.5">
                 <GitBranchIcon className="size-3.5 shrink-0 opacity-70" />
-                <span className="min-w-0 max-w-40 truncate">{branchSummary}</span>
+                <span className="min-w-0 max-w-40 truncate" dir={summaryBranch ? "ltr" : undefined}>
+                  {branchSummary}
+                </span>
               </span>
             ) : null
           }

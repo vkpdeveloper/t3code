@@ -15,7 +15,7 @@ import { requestConfirmDialog } from "~/confirmDialog";
 import { cn } from "~/lib/utils";
 import { issueEnvironment } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { RelativeTime } from "~/components/RelativeTime";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -164,7 +164,6 @@ function CommentContent({
   const updateComment = useAtomCommand(issueEnvironment.updateComment, { reportFailure: false });
   const deleteComment = useAtomCommand(issueEnvironment.deleteComment, { reportFailure: false });
   const editable = canWrite && comment.viewerCanEdit === true;
-  const time = formatRelativeTimeLabel(comment.createdAt, undefined, messages);
 
   const save = async (body: string) => {
     setBusy(true);
@@ -230,10 +229,12 @@ function CommentContent({
                 void openLink(comment.url!, { event }).catch(console.error);
               }}
             >
-              {time}
+              <RelativeTime timestamp={comment.createdAt} />
             </InlineButton>
           ) : (
-            <span>{time}</span>
+            <span>
+              <RelativeTime timestamp={comment.createdAt} />
+            </span>
           )}
           {comment.editedAt !== undefined ? (
             <span>{gt({ context: "a comment was rewritten" })`edited`}</span>

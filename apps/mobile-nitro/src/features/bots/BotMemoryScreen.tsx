@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { relativeTime } from "@t3tools/client-runtime/state/thread-list";
 import type { BotMemoryNote } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
@@ -210,7 +210,7 @@ function MemoryNoteRow(props: {
         {note.text}
       </Text>
       <Text fontSize={size("caption")} color={theme.muted}>
-        {relativeTime(note.updatedAt, nowMs, m)}
+        {formatCompactRelativeTime(note.updatedAt, m, nowMs)}
       </Text>
     </>
   );
