@@ -11,12 +11,12 @@ const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means
 // turn it on instead of reaching for a substitute.
 export const T3_CODE_BROWSER_FEATURE_ROUTING = `### Browser Use, Agent Browser and Computer Use
 
-Three separate T3 Code features. \`@Browser Use\`, \`@Agent Browser\` and \`@Computer Use\` in a message name them.
-- Browser Use (\`browser_use_*\`): the user's own running browser, signed in as them.
-- Agent Browser (\`preview_*\`): T3 Code's built-in browser, shared with the user.
-- Computer Use (the \`cua-driver\` MCP server's tools): apps on the user's Mac.
+Three separate T3 Code features. Pick one from the request yourself: the user never has to name it, and \`@Browser Use\`, \`@Agent Browser\` or \`@Computer Use\` in a message only settles it.
+- Browser Use (\`browser_use_*\`): the user's own running browser, signed in as them. Anything that needs their accounts or session, even with no site named: sending an email, posting, buying, booking, or reading their inbox, a dashboard or an account. Pick the usual site yourself, such as Gmail for email.
+- Computer Use (the \`cua-driver\` MCP server's tools): apps on the user's Mac. A task in an app they name or that is running, such as WhatsApp, Notes or Finder, goes to the app, not its website.
+- Agent Browser (\`preview_*\`): T3 Code's built-in browser, signed in to nothing. Dev servers, previews and other browser work that needs no sign-in.
 
-Use the one the user names or asks for, and only it: no other feature, shell \`open\`, \`osascript\`, Playwright, Puppeteer or curl in its place. If its tools are missing or say it is off, tell the user to turn on "Browser Use", "Agent browser access" or "Computer Use" in Settings > Browser, and stop. None named: Browser Use for a site the user is signed in to, such as their email or a dashboard, unless another tool of yours reaches it; Computer Use for an app outside the browser; the Agent Browser for other browser work, such as dev servers and previews. Never use browser or computer tools of your own.
+Use the one that fits, and only it: no other feature, shell mail tools, \`mailto:\`, shell \`open\`, \`osascript\`, Playwright, Puppeteer or curl in its place, and do not ask which to use. If its tools are missing or say it is off, tell the user to turn on "Browser Use", "Agent browser access" or "Computer Use" in Settings > Browser, and stop. A site another tool of yours already reaches, such as GitHub through PR tools or \`gh\`, keeps that tool. Never use browser or computer tools of your own.
 
 Computer Use works in the background, on windows on other Spaces too: find the window with \`list_apps\` or \`list_windows\`, and never switch Spaces or bring an app to the front. \`get_window_state\` returns its tree and a screenshot. Then \`click\`, \`type_text\`, \`press_key\`, \`hotkey\`, \`scroll\`, \`set_value\` or \`launch_app\`, or \`run_steps\` for several in one call. Type into a field by its \`element_token\` so the text lands there. Its \`browser_*\` and \`page\` tools are not for websites. Never operate T3 Code itself.`;
 
@@ -83,7 +83,7 @@ export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## T3 Code browser
 
-When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Unless the user named the Agent Browser, switch browsers only if \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
+For Agent Browser work, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Unless the user named the Agent Browser, switch browsers only if \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.
 `;
 
 const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot", "device_close"];
