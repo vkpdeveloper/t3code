@@ -6,13 +6,13 @@ Any agent in T3 Code can work in your own signed-in browser (**Browser Use**) or
 
 Both are off until you turn them on in **Settings → Browser**. Turning one on opens its setup, which lists what it needs and shows when it is ready. Open it again later with **Set up**.
 
-Then type `@` in the composer and pick **Browser Use** or **Computer Use**, or just say what you want ("check my Gmail", "export this from Figma"). Agents pick:
+Then just say what you want ("send Sam an email", "message Priya on WhatsApp"). Agents pick:
 
-- **Browser Use** when you mention it, ask for your browser or accounts, or a site needs your sign-in.
-- **Computer Use** when you mention it or the task needs an app outside the browser.
+- **Browser Use** for anything that needs your accounts, such as sending an email or posting, even when you name no site.
+- **Computer Use** for an app on your Mac, such as WhatsApp or Notes.
 - The built-in [T3 browser](./browser.md) for everything else, such as your dev server.
 
-When you name one, the agent uses only that one. If it is off, the agent tells you which switch in **Settings → Browser** to turn on instead of trying something else.
+To choose one yourself, type `@` in the composer and pick it. When you name one, the agent uses only that one. If it is off, the agent tells you which switch in **Settings → Browser** to turn on instead of trying something else.
 
 ## Browser Use
 
