@@ -29,10 +29,15 @@ export async function openFileSuggestionsUnderTallDraft(browser: Browser, screen
   }
   await browser.keyboard.press("Control+End");
   await browser.keyboard.type(" @");
+  // Only the rows near the view are mounted, so read the full count from one of them.
   await expect
     .poll(() =>
-      browser.evaluate(
-        () => document.querySelectorAll('[data-composer-command-drawer] [role="option"]').length,
+      browser.evaluate(() =>
+        Number(
+          document
+            .querySelector('[data-composer-command-drawer] [role="option"]')
+            ?.getAttribute("aria-setsize"),
+        ),
       ),
     )
     .toBeGreaterThan(FILE_NAMES.length);
