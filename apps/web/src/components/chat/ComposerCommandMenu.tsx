@@ -288,6 +288,9 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                 // Only skill rows have a badge, which makes them taller.
                 getItemType={(item) => (item.type === "skill" ? "badge" : "plain")}
                 estimatedItemSize={30}
+                // Fills the menu on its first frame, before the list has measured the scroll area.
+                showImmediately
+                estimatedListSize={{ height: 288, width: 0 }}
                 // aria-activedescendant needs the highlighted row. ArrowUp wraps to the last one, and
                 // skills come last, so mounting it also measures their height before any jump.
                 alwaysRender={{ keys: props.activeItemId ? [props.activeItemId] : [], bottom: 1 }}
