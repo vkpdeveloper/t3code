@@ -1,6 +1,7 @@
 package com.margelo.nitro.app.t3uikit
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -64,6 +65,13 @@ private constructor(
       if (field == value) return
       field = value
       styleDirty = true
+    }
+
+  override var fontAsset: String = ""
+    set(value) {
+      if (field == value) return
+      field = value
+      input.typeface = loadFontAsset(input.context, value) ?: Typeface.DEFAULT
     }
 
   override var revealed: Boolean = false
@@ -151,12 +159,15 @@ private constructor(
 
   companion object : HybridSecureTextFieldViewSpec.Companion {
     // Single-line mode and input type each replace the transformation, so the mask is set last.
+    // A password input type also swaps in a monospace face, so the font is put back.
     private fun applyMasking(input: EditText, revealed: Boolean) {
       val selection = input.selectionEnd
+      val typeface = input.typeface
       input.inputType = if (revealed) SHOWN else HIDDEN
       input.transformationMethod =
         if (revealed) HideReturnsTransformationMethod.getInstance()
         else PasswordTransformationMethod.getInstance()
+      input.typeface = typeface
       if (selection >= 0) input.setSelection(selection.coerceAtMost(input.length()))
     }
 

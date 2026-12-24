@@ -3,23 +3,28 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { BotSkill } from "@t3tools/contracts/bot";
 import { msg, part, plural } from "gt-i18n";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
+import { View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { openUrl } from "../../platform/native.ts";
 import type { BotRouteParams, DetailRoutes } from "../../routes.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
 import { useEnvironmentQuery } from "../../state/query.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
+import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { SwipeActions } from "../../ui/SwipeActions.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem } from "../../ui/typography.ts";
 import { confirm, impactHaptic } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
+import { appendToComposer } from "../thread/Composer.tsx";
 import { alertBotFailure } from "./botFailureAlert.ts";
 import { BotLoadState } from "./BotLoadState.tsx";
 import { BotPage } from "./BotPage.tsx";
 import { BotProfilePageList } from "./BotProfilePageList.tsx";
+import { botChatTarget, usePushBotThread } from "./botRoutes.ts";
 
 export function BotSkillsScreen() {
   const m = useMessages();
@@ -46,8 +51,10 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
   const remove = async (skill: BotSkill) => {
     impactHaptic();
     const confirmed = await confirm({
-      title: m(msg`Delete the skill "${{ name: skill.name }}"? Its saved data stays.`),
-      message: "",
+      title: m(msg`Delete the skill "${{ name: skill.name }}"?`),
+      message: m(
+        msg`${{ name: entry.bot.name }} will not be able to do this any more. The skill's saved data stays.`,
+      ),
       confirmText: m(msg("Delete")),
       destructive: true,
     });
@@ -67,14 +74,7 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
       {skills.error !== null || skills.data === null ? (
         <BotLoadState key="load" query={skills} />
       ) : null}
-      {skills.data !== null && list.length === 0 ? (
-        <ListMessage
-          key="empty"
-          icon="cube"
-          title={m(msg("No skills yet"))}
-          detail={m(msg("Ask the bot to build one, or to install one from skills.sh."))}
-        />
-      ) : null}
+      {skills.data !== null && list.length === 0 ? <NoSkills key="empty" entry={entry} /> : null}
       {list.length > 0 ? (
         <GroupedSection
           key="skills"
@@ -98,6 +98,34 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
         </GroupedSection>
       ) : null}
     </BotProfilePageList>
+  );
+}
+
+function NoSkills(props: { readonly entry: EnvironmentBot }) {
+  const { entry } = props;
+  const m = useMessages();
+  const openThread = usePushBotThread();
+  const teach = () => {
+    appendToComposer(
+      { environmentId: entry.environmentId, threadId: entry.bot.threadId },
+      m(
+        msg({
+          context: "start of a message to a bot; what it should learn follows",
+        })`Learn how to `,
+      ),
+    );
+    openThread(botChatTarget(entry));
+  };
+  return (
+    <View layout={{ gap: rem(0.75) }}>
+      <ListMessage icon="cube" title={m(msg("No skills yet"))} />
+      <Button label={m(msg("Teach it something"))} tone="primary" fullWidth onPress={teach} />
+      <Button
+        label={m(msg("Browse skills"))}
+        fullWidth
+        onPress={() => openUrl("https://skills.sh")}
+      />
+    </View>
   );
 }
 

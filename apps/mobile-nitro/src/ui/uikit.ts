@@ -251,6 +251,20 @@ export function pickDate(input: {
   );
 }
 
+const twoDigits = (value: number) => String(value).padStart(2, "0");
+
+/** The system's time picker over an "HH:MM" time; undefined when cancelled. */
+export async function pickTime(input: {
+  readonly title: string;
+  readonly confirmText: string;
+  readonly initial: string;
+}): Promise<string | undefined> {
+  native ??= new T3UIKit();
+  const [hour = 9, minute = 0] = input.initial.split(":").map(Number);
+  const picked = await native.pickTime(input.title, input.confirmText, hour, minute);
+  return picked && `${twoDigits(picked.hour)}:${twoDigits(picked.minute)}`;
+}
+
 let toastToken = 0;
 
 /** See T3UIKit.showToast. Returns a disposer that hides the toast only if it is still current. */
@@ -421,6 +435,12 @@ export function saveToMediaLibrary(
 ): Promise<void> {
   native ??= new T3UIKit();
   return native.saveToMediaLibrary(url, baseMimeType(mimeType), name, toastMessage);
+}
+
+/** Android: saves any file URL to Download/T3 Code. */
+export function saveToDownloads(url: string, name: string, toastMessage: string): Promise<void> {
+  native ??= new T3UIKit();
+  return native.saveToMediaLibrary(url, "", name, toastMessage);
 }
 
 /** See T3UIKit.setHardwareKeyboardCommands. */

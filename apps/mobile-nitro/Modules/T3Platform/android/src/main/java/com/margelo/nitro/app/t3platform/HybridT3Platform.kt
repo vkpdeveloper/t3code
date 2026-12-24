@@ -450,7 +450,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
 
   override fun setForegroundSuppressedDeepLink(deepLink: String?) {
     AndroidAppEvents.setForegroundSuppressedDeepLink(deepLink)
-    T3AgentNotifications.setThreadOnScreen(deepLink)
+    T3AgentNotifications.setThreadOnScreen(AndroidHost.context, deepLink)
   }
 
   override fun setForegroundBotThreads(threads: Array<String>) = Unit

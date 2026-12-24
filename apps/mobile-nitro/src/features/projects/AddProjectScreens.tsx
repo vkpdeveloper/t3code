@@ -50,7 +50,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { type Ref, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
-import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
+import { Text, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
@@ -69,6 +69,7 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { Note, SettingsPage, Switch } from "../settings/controls.tsx";

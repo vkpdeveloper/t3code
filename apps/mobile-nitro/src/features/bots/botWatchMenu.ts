@@ -25,7 +25,7 @@ export function readCanWatchWithBot(threadRef: ScopedThreadRef): boolean {
   );
 }
 
-/** "Watched by <bot>" in a watched thread's bar: its goal, opening the bot, and the way out. */
+/** "<bot> is watching" in a watched thread's bar: its goal, opening the bot, and the way out. */
 export function useBotWatchMenu(threadRef: ScopedThreadRef): HeaderMenu | null {
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
@@ -43,7 +43,7 @@ export function useBotWatchMenu(threadRef: ScopedThreadRef): HeaderMenu | null {
     const name = linkedWatcher.bot.name;
     return {
       id: "bot-watch",
-      title: m(msg`${{ name }} is here`),
+      title: m(msg`${{ name }} is watching`),
       icon: "eye",
       items: [
         {
@@ -66,7 +66,7 @@ export function useBotWatchMenu(threadRef: ScopedThreadRef): HeaderMenu | null {
   const goal = botSessionFor(watcher, threadRef.threadId)?.goal ?? null;
   return {
     id: "bot-watch",
-    title: m(msg`Watched by ${{ name: watcher.bot.name }}`),
+    title: m(msg`${{ name: watcher.bot.name }} is watching`),
     icon: "eye",
     items: [
       {

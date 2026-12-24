@@ -176,5 +176,9 @@
     <receiver
       android:name="com.margelo.nitro.app.t3platform.T3BotMuteReceiver"
       android:exported="false" />
+
+    <receiver
+      android:name="com.margelo.nitro.app.t3platform.T3BotAnswerReceiver"
+      android:exported="false" />
   </application>
 </manifest>

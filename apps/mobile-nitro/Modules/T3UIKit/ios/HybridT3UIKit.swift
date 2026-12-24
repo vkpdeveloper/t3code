@@ -409,22 +409,23 @@ final class HybridT3UIKit: HybridT3UIKitSpec {
     -> any Promise<String?>
   {
     return .async { @MainActor in
-      guard let presenter = topViewController() else { return nil }
-      return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-        let picker = DatePickerController(
-          title: title, confirmTitle: confirmTitle, initial: parseIsoDate(initialIso) ?? Date(),
-          minimum: parseIsoDate(minimumIso)
-        ) { date in
-          continuation.resume(returning: date.map { isoFormatter.string(from: $0) })
-        }
-        let navigation = UINavigationController(rootViewController: picker)
-        navigation.presentationController?.delegate = picker
-        if let sheet = navigation.sheetPresentationController {
-          sheet.detents = [.medium(), .large()]
-          sheet.prefersGrabberVisible = true
-        }
-        presenter.present(navigation, animated: true)
-      }
+      let date = await DatePickerController.pick(
+        title: title, confirmTitle: confirmTitle, mode: .dateAndTime,
+        initial: parseIsoDate(initialIso) ?? Date(), minimum: parseIsoDate(minimumIso))
+      return date.map { isoFormatter.string(from: $0) }
+    }
+  }
+
+  func pickTime(title: String, confirmTitle: String, hour: Double, minute: Double) throws
+    -> any Promise<TimeOfDay?>
+  {
+    return .async { @MainActor in
+      let date = await DatePickerController.pick(
+        title: title, confirmTitle: confirmTitle, mode: .time,
+        initial: Date(timeIntervalSince1970: hour * 3600 + minute * 60), minimum: nil)
+      guard let date else { return nil }
+      let parts = Calendar.gmt.dateComponents([.hour, .minute], from: date)
+      return TimeOfDay(hour: Double(parts.hour ?? 0), minute: Double(parts.minute ?? 0))
     }
   }
 
@@ -622,7 +623,16 @@ private func parseIsoDate(_ value: String) -> Date? {
   isoFormatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
 }
 
-/// An inline date and time picker with Cancel and a confirm button; reports once.
+extension Calendar {
+  fileprivate static let gmt: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    return calendar
+  }()
+}
+
+/// An inline date and time picker with Cancel and a confirm button; reports once. A `.time` picker
+/// works in GMT, where no clock change can move the time.
 @MainActor
 private final class DatePickerController: UIViewController,
   UIAdaptivePresentationControllerDelegate
@@ -631,15 +641,34 @@ private final class DatePickerController: UIViewController,
   private let confirmTitle: String
   private var onFinish: ((Date?) -> Void)?
 
-  init(
-    title: String, confirmTitle: String, initial: Date, minimum: Date?,
+  static func pick(
+    title: String, confirmTitle: String, mode: UIDatePicker.Mode, initial: Date, minimum: Date?
+  ) async -> Date? {
+    guard let presenter = topViewController() else { return nil }
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Date?, Never>) in
+      let picker = DatePickerController(
+        title: title, confirmTitle: confirmTitle, mode: mode, initial: initial, minimum: minimum
+      ) { continuation.resume(returning: $0) }
+      let navigation = UINavigationController(rootViewController: picker)
+      navigation.presentationController?.delegate = picker
+      if let sheet = navigation.sheetPresentationController {
+        sheet.detents = [.medium(), .large()]
+        sheet.prefersGrabberVisible = true
+      }
+      presenter.present(navigation, animated: true)
+    }
+  }
+
+  private init(
+    title: String, confirmTitle: String, mode: UIDatePicker.Mode, initial: Date, minimum: Date?,
     onFinish: @escaping (Date?) -> Void
   ) {
     self.confirmTitle = confirmTitle
     self.onFinish = onFinish
     super.init(nibName: nil, bundle: nil)
     self.title = title
-    picker.datePickerMode = .dateAndTime
+    picker.datePickerMode = mode
+    if mode == .time { picker.timeZone = .gmt }
     picker.preferredDatePickerStyle = .wheels
     picker.minimumDate = minimum
     picker.date = max(initial, minimum ?? initial)

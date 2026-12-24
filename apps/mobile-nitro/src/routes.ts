@@ -7,6 +7,7 @@ import type {
   EnvironmentId,
   MessageId,
   ProjectId,
+  RunId,
   ThreadId,
   TurnItemId,
   BotId,
@@ -117,6 +118,8 @@ export type DetailRoutes = AddProjectRoutes &
       readonly threadId: ThreadId;
       readonly title: string;
       readonly subtitle: string;
+      /** In a bot's chat: opens at what this run said, or why it failed, when it is loaded. */
+      readonly botRunId?: RunId;
     };
     PullRequest: {
       readonly environmentId: EnvironmentId;
@@ -390,6 +393,8 @@ export type TaskEditorRoutes = {
     readonly taskId: string | null;
     /** A new task prefilled from this example. */
     readonly templateId?: ScheduledTaskTemplate["id"];
+    /** One of a bot's routines: where it runs is the bot's, so the editor leaves that out. */
+    readonly forBot?: boolean;
   };
   ScheduledTaskBranch: undefined;
   ScheduledTaskThread: undefined;

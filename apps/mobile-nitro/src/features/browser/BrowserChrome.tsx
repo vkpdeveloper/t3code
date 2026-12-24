@@ -3,13 +3,14 @@ import { msg } from "gt-i18n";
 import type { ReactNode } from "react";
 import { Platform } from "nitro-ui-core";
 import { LiquidGlassView } from "nitro-ui-glass";
-import { Text, TextInput, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 
 const ROW_HEIGHT = 56;
@@ -106,6 +107,8 @@ function BrowserBar(
             multiline
             defaultValue={props.url}
             placeholder={m(msg("Enter a URL"))}
+            // The size of the address it replaces: neither scales, since the bar's height is fixed.
+            fontSize={15}
             // Return submits instead of adding a line.
             onBeforeTextChange={(edit) => {
               if (!edit.proposedText.includes("\n")) return edit.proposedText;

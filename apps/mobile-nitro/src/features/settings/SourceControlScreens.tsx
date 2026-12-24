@@ -33,7 +33,7 @@ import { msg } from "gt-i18n";
 import { type ReactNode, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
-import { Image, Text, TextInput, View } from "nitro-ui-renderer";
+import { Image, Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { copyText, openUrl } from "../../platform/native.ts";
@@ -46,6 +46,7 @@ import { environmentProjects } from "../../state/threads.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption, promptSecret, showAlert } from "../../ui/uikit.ts";
 import { Note, ROW_INSET, SettingsPage, Switch, TextBlock } from "./controls.tsx";

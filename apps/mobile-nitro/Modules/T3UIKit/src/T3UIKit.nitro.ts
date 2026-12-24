@@ -15,6 +15,13 @@ export interface AlertButton {
   readonly style: string;
 }
 
+/** A time on the clock, with no date or zone. */
+export interface TimeOfDay {
+  /** 0 to 23. */
+  readonly hour: number;
+  readonly minute: number;
+}
+
 /** Limits the attachment pickers apply while they copy picks into the app's cache. */
 export interface AttachmentPickerOptions {
   /** At most this many picks; the photo picker stops selection there. */
@@ -182,7 +189,8 @@ export declare class T3UIKit extends HybridObject {
 
   /**
    * Saves an image or video URL (remote HTTP(S) or local file) to Photos on iOS, or to
-   * Pictures/T3 Code or Movies/T3 Code on Android 10+. Shows `toastMessage` on Android when non-empty.
+   * Pictures/T3 Code or Movies/T3 Code on Android 10+. On Android an empty `mimeType` saves any
+   * file to Download/T3 Code. Shows `toastMessage` on Android when non-empty.
    */
   saveToMediaLibrary(
     url: string,
@@ -225,6 +233,14 @@ export declare class T3UIKit extends HybridObject {
     initialIso: string,
     minimumIso: string,
   ): Promise<string | undefined>;
+
+  /** The system's time picker without a date; resolves undefined when cancelled. */
+  pickTime(
+    title: string,
+    confirmTitle: string,
+    hour: number,
+    minute: number,
+  ): Promise<TimeOfDay | undefined>;
 
   /**
    * apps/mobile's toast: `message`, an optional `actionTitle` button, swipe to dismiss. Showing

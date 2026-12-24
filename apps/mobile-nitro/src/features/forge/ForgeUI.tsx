@@ -3,13 +3,15 @@ import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { LiquidGlassView } from "nitro-ui-glass";
-import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
+import { Text, type TextInputRef, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { type Theme, useTheme, colorWithAlpha } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
+import { useTextRoles } from "../../ui/typography.ts";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
@@ -80,6 +82,7 @@ export function ListMessage(props: {
 }) {
   const m = useMessages();
   const theme = useTheme();
+  const size = useTextRoles();
   return (
     <View
       layout={{ paddingTop: 96, paddingLeft: 32, paddingRight: 32, alignItems: "center", gap: 8 }}
@@ -90,7 +93,7 @@ export function ListMessage(props: {
         <Icon name={props.icon} size={32} color={theme.tertiary} />
       )}
       <Text
-        fontSize={17}
+        fontSize={size("headline")}
         fontWeight="semibold"
         color={theme.foreground}
         numberOfLines={0}
@@ -100,7 +103,12 @@ export function ListMessage(props: {
         {props.title}
       </Text>
       {props.detail ? (
-        <Text fontSize={15} color={theme.secondary} numberOfLines={0} textAlign="center">
+        <Text
+          fontSize={size("footnote")}
+          color={theme.secondary}
+          numberOfLines={0}
+          textAlign="center"
+        >
           {props.detail}
         </Text>
       ) : null}
@@ -122,6 +130,7 @@ export function TextButton(props: {
 }) {
   const m = useMessages();
   const theme = useTheme();
+  const size = useTextRoles();
   return (
     <Pressable
       onPress={props.onPress}
@@ -136,7 +145,7 @@ export function TextButton(props: {
       style={{ cornerRadius: 12 }}
     >
       <Text
-        fontSize={15}
+        fontSize={size("body")}
         fontWeight="semibold"
         color={
           props.busy === true ? theme.tertiary : (props.color ?? theme.secondaryButtonForeground)

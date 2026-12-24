@@ -19,7 +19,7 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import * as Option from "effect/Option";
 import { msg, type Msg } from "gt-i18n";
 import { useState } from "react";
-import { Text, TextInput, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { copyText, openUrl } from "../../platform/native.ts";
@@ -37,6 +37,7 @@ import {
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { showAlert } from "../../ui/uikit.ts";

@@ -12,7 +12,7 @@ import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { getProviderOptionDescriptors, withImplicitFastModeDefault } from "@t3tools/shared/model";
 import { msg, part, plural } from "gt-i18n";
 import { type ReactNode, type Ref, useState } from "react";
-import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
+import { Text, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
@@ -20,7 +20,9 @@ import { serverEnvironment } from "../../state/server.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { openModelPickerForDraft } from "../modelPicker/ModelPicker.tsx";
 import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
@@ -87,8 +89,10 @@ export function BotTextField(props: {
         layout={
           props.multiline === true
             ? { height: undefined, minHeight: 96, maxHeight: 280 }
-            : { height: 36 }
+            : { height: MIN_TOUCH_TARGET }
         }
+        // A background of its own replaces Android's underline.
+        style={{ background: theme.screenClear }}
       />
       {count > props.maxLength / 10 ? null : (
         <Text fontSize={size("caption")} color={theme.muted}>
@@ -113,7 +117,7 @@ export function useBotModelDraft(initial: ModelSelection | null) {
 }
 
 /** The model and its reasoning, such as "Claude Opus 4.5 · High". */
-function useBotModelLabel(
+export function useBotModelLabel(
   environmentId: EnvironmentId,
   projectId: ProjectId | null,
   value: ModelSelection | null,
@@ -404,14 +408,14 @@ export function useBotPetIds(environmentId: EnvironmentId | null): ReadonlyArray
   return [...BUILT_IN_PET_IDS, ...(list?.custom.map((pet) => pet.id) ?? [])];
 }
 
+const PET_TILE_SIZE = 56;
+
 /** A grid of pets; the chosen one waves, and a tap plays its hello again. */
 export function BotPetGrid(props: {
   readonly environmentId: EnvironmentId;
   readonly value: string;
   readonly onChange: (pet: BotPetId) => void;
   readonly disabled?: boolean;
-  /** Three bigger pets a row, for a page that is only the grid. */
-  readonly large?: boolean;
   /** Ends the grid with a tile for making a pet from a photo. */
   readonly onAdd?: () => void;
 }) {
@@ -420,18 +424,13 @@ export function BotPetGrid(props: {
   const size = useTextRoles();
   const petIds = useBotPetIds(props.environmentId);
   const [tapped, setTapped] = useState(0);
-  const large = props.large === true;
-  // A hair under a third, so rounding never pushes the last pet of a row to the next line.
-  const cell = large
-    ? ({ width: "33.33%", padding: rem(0.375) } as const)
-    : ({ width: "25%", padding: rem(0.25) } as const);
-  const avatarSize = large ? 88 : 56;
+  const cell = { width: "25%", padding: rem(0.25) } as const;
   return (
     <View
       layout={{
         flexDirection: "row",
         flexWrap: "wrap",
-        ...(large ? {} : { padding: rem(0.5) }),
+        padding: rem(0.5),
       }}
     >
       {petIds.map((petId) => (
@@ -439,7 +438,6 @@ export function BotPetGrid(props: {
           <BotPetOption
             environmentId={props.environmentId}
             petId={petId}
-            size={avatarSize}
             selected={petId === props.value}
             replayKey={petId === props.value ? tapped : 0}
             disabled={props.disabled === true}
@@ -466,18 +464,18 @@ export function BotPetGrid(props: {
           >
             <View
               layout={{
-                width: avatarSize,
-                height: avatarSize,
+                width: PET_TILE_SIZE,
+                height: PET_TILE_SIZE,
                 alignItems: "center",
                 justifyContent: "center",
                 borderWidth: 1,
               }}
-              style={{ borderColor: theme.border, cornerRadius: avatarSize / 2 }}
+              style={{ borderColor: theme.border, cornerRadius: PET_TILE_SIZE / 2 }}
             >
-              <Icon name="photo" size={large ? 28 : 20} color={theme.muted} />
+              <Icon name="photo" size={20} color={theme.muted} />
             </View>
             <Text
-              fontSize={size(large ? "footnote" : "caption")}
+              fontSize={size("caption")}
               color={theme.muted}
               numberOfLines={1}
               layout={{ maxWidth: "100%" }}
@@ -494,7 +492,6 @@ export function BotPetGrid(props: {
 function BotPetOption(props: {
   readonly environmentId: EnvironmentId;
   readonly petId: BotPetId;
-  readonly size: number;
   readonly selected: boolean;
   readonly replayKey: number;
   readonly disabled: boolean;
@@ -529,12 +526,12 @@ function BotPetOption(props: {
       <BotPetAvatar
         pet={pet}
         state={props.selected ? "greeting" : "idle"}
-        size={props.size}
+        size={PET_TILE_SIZE}
         replayKey={props.replayKey}
         motion={props.selected ? "auto" : "still"}
       />
       <Text
-        fontSize={size(props.size > 56 ? "footnote" : "caption")}
+        fontSize={size("caption")}
         color={props.selected ? theme.foreground : theme.muted}
         numberOfLines={1}
         layout={{ maxWidth: "100%" }}

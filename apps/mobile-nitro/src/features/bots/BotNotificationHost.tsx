@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botAskActions } from "@t3tools/client-runtime/bot-notices";
 import { BOT_PET_FRAMES_PER_STATE } from "@t3tools/contracts/botPets";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
@@ -9,7 +10,6 @@ import {
   GestureRecognizerState,
   PanGestureRecognizer,
   Text,
-  TextInput,
   type TextInputRef,
   useRootContext,
   View,
@@ -20,17 +20,20 @@ import { useBotForThread } from "../../state/bots.ts";
 import { readComposerDraft } from "../../state/composerDrafts.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useDeadlinePassed } from "../../state/threadList.ts";
-import { environmentThreadDetails, sendMessage, warmThread } from "../../state/threads.ts";
+import { enqueueMessage } from "../../state/threadOutbox.ts";
+import { environmentThreadDetails, warmThread } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { type EnterMotion, EnterView } from "../../ui/enterMotion.tsx";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
-import { alert, dismissKeyboard, isReduceMotionEnabled } from "../../ui/uikit.ts";
+import { alert, dismissKeyboard, impactHaptic, isReduceMotionEnabled } from "../../ui/uikit.ts";
 import { mergeSharedText } from "../sharing/incomingShareModel.ts";
 import { queueComposerDraft } from "../thread/Composer.tsx";
 import {
+  answerBotInAppNotice,
   type BotInAppNotice,
   botInAppNoticeAtom,
   closeBotInAppNotice,
@@ -41,7 +44,7 @@ import { openBotChat } from "./botRoutes.ts";
 import { useBotPet } from "./petSprites.ts";
 import { PET_FRAME_MS } from "./petTicker.ts";
 
-// Long enough to read a few lines and start a reply; typing holds it open.
+// Long enough to read a few lines and start a reply; typing or an answer on its way holds it open.
 const BOT_NOTICE_TIMEOUT_MS = 12_000;
 // The pet calls three times, then holds still.
 const PET_CALL_MS = PET_FRAME_MS * BOT_PET_FRAMES_PER_STATE * 3;
@@ -91,17 +94,11 @@ function waitForThread(ref: ScopedThreadRef): Promise<boolean> {
   });
 }
 
-/**
- * Sends a reply, queued behind a turn already running. The outbox holds only new threads, so one
- * that could not go waits in the chat's composer instead.
- */
+/** Sends a reply like the chat does. One that could not be saved waits in the chat's composer. */
 async function sendBotReply(ref: ScopedThreadRef, text: string): Promise<void> {
   const release = warmThread(ref);
   try {
-    const result = (await waitForThread(ref))
-      ? await sendMessage({ ...ref, text, followUp: "queue" })
-      : null;
-    if (result?._tag === "Success") return;
+    if ((await waitForThread(ref)) && (await enqueueMessage({ ...ref, text })) !== null) return;
     const draft = readComposerDraft(`${ref.environmentId}:${ref.threadId}`).text;
     queueComposerDraft(ref, mergeSharedText(draft, text), "append");
     alert(mNow(msg("Couldn't send your reply")), "");
@@ -126,7 +123,9 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
   const [initialDraft] = useState(() => (typedReply.noticeId === notice.id ? typedReply.text : ""));
   const [draft, setDraft] = useState(initialDraft);
   const [focused, setFocused] = useState(false);
-  const holding = focused || draft.trim() !== "";
+  // The label of the answer on its way, so its button spins and the others wait.
+  const [answering, setAnswering] = useState<string | null>(null);
+  const holding = focused || draft.trim() !== "" || answering !== null;
   const close = () => closeBotInAppNotice(notice.id);
 
   // A text input reports no focus of its own, but the keyboard moves with it. Android keeps the
@@ -143,13 +142,23 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
       holdBotInAppNotice(notice.id, true);
       return () => holdBotInAppNotice(notice.id, false);
     }
+    if (notice.stays) return;
     const timer = setTimeout(() => closeBotInAppNotice(notice.id), BOT_NOTICE_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [holding, notice.id]);
+  }, [holding, notice.id, notice.stays]);
 
   const lastReply = entry?.bot.lastReply;
   const reply =
     lastReply !== undefined && Date.parse(lastReply.at) >= notice.sinceMs ? lastReply.text : null;
+  const actions = notice.ask === null ? [] : botAskActions(notice.ask, m);
+  const answer = async ({ label, answer: given }: (typeof actions)[number]) => {
+    impactHaptic();
+    setAnswering(label);
+    // It closes itself once the answer went through.
+    const sent = await answerBotInAppNotice(notice, given);
+    setAnswering(null);
+    if (!sent) alert(m(msg("Could not answer")), "");
+  };
   const send = (text: string) => {
     const trimmed = text.trim();
     if (trimmed === "") return;
@@ -203,8 +212,34 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
               >
                 {notice.notice ?? reply ?? m(msg("Replied in your chat"))}
               </Text>
+              {notice.detail === null ? null : (
+                <Text
+                  fontSize={size("label")}
+                  color={theme.foreground}
+                  numberOfLines={4}
+                  ellipsizeMode="tail"
+                >
+                  {notice.detail}
+                </Text>
+              )}
             </View>
           </View>
+          {actions.length === 0 ? null : (
+            <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {actions.map((action, index) => (
+                <Button
+                  key={action.label}
+                  label={action.label}
+                  // A question's choices are equals; else the one that goes ahead is first.
+                  tone={index === 0 && notice.ask?.kind !== "question" ? "primary" : "secondary"}
+                  compact
+                  loading={answering === action.label}
+                  disabled={answering !== null && answering !== action.label}
+                  onPress={() => void answer(action)}
+                />
+              ))}
+            </View>
+          )}
           <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <TextInput
               ref={input}

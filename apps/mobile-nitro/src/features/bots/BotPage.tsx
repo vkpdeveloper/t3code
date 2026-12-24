@@ -1,22 +1,33 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotListResult } from "@t3tools/contracts/bot";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { type RefreshControl, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
-import type { BotRouteParams } from "../../routes.ts";
+import type { BotRouteParams, DetailRoutes } from "../../routes.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
+import { environmentPresentations } from "../../state/environments.ts";
+import { serverEnvironment } from "../../state/server.ts";
 import { type HeaderMenu, NavigationBar, type NavigationAction } from "../../ui/NavigationBar.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem } from "../../ui/typography.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
+import { reconnectEnvironment } from "../settings/EnvironmentRows.tsx";
+import { useMachineLabel } from "./botPresence.ts";
 import { useRouteBot } from "./botRoutes.ts";
 
 type AnyQuery = Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>;
+const NO_LIST_ATOM = Atom.make<AsyncResult.AsyncResult<BotListResult, unknown>>(
+  AsyncResult.initial(),
+);
 const NO_QUERY_ATOM: Atom.Atom<{ readonly waiting: boolean }> = Atom.make({ waiting: false });
 
 /** Reads `query` again on a pull; the spinner stays until the read settles. */
@@ -87,10 +98,53 @@ export function BotScreen(props: {
   );
 }
 
-/**
- * A page about one bot: its bar, then `children` for the bot the route names. A bot deleted
- * while its page is open, or one whose machine stops listing it, leaves a plain notice.
- */
+/** Why the bot a route names is not there. A machine's bots are saved, so offline is the rare one. */
+function MissingBot(props: { readonly environmentId: EnvironmentId }) {
+  const { environmentId } = props;
+  const m = useMessages();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const machine = useMachineLabel(environmentId) ?? m(msg("This machine"));
+  const phase = useAtomValue(environmentPresentations.connectionPhaseAtom(environmentId));
+  const enabled = useAtomValue(serverEnvironment.botsEnabledAtom(environmentId));
+  const listed = useAtomValue(
+    enabled ? serverEnvironment.botsLive({ environmentId, input: {} }) : NO_LIST_ATOM,
+    (list) => Option.isSome(AsyncResult.value(list)),
+  );
+  // "reconnecting" lasts as long as the machine is away.
+  if (phase === "connecting") {
+    return <ListMessage icon="ellipsis" title={m(msg`Connecting to ${{ machine }}`)} />;
+  }
+  if (phase !== "connected") {
+    return (
+      <ListMessage
+        icon="wifi.slash"
+        title={m(msg`${{ machine }} is offline`)}
+        onRetry={() => reconnectEnvironment(environmentId)}
+      />
+    );
+  }
+  if (!enabled) {
+    return (
+      <ListMessage
+        icon="robot"
+        title={m(msg`Bots are turned off on ${{ machine }}`)}
+        detail={m(msg("Turn on Bots in its Labs settings"))}
+      />
+    );
+  }
+  if (!listed) return <ListMessage icon="ellipsis" title={m(msg("Loading…"))} />;
+  return (
+    <ListMessage
+      icon="robot"
+      title={m(msg("This bot was deleted"))}
+      {...(navigation.canGoBack()
+        ? { actionLabel: m(msg("Back")), onAction: () => navigation.goBack() }
+        : {})}
+    />
+  );
+}
+
+/** A page about one bot: its bar, then `children` for the bot the route names, or why it is gone. */
 export function BotPage(props: {
   readonly params: BotRouteParams;
   readonly title: (entry: EnvironmentBot) => string;
@@ -105,11 +159,7 @@ export function BotPage(props: {
   if (entry === null) {
     return (
       <BotScreen title={m(msg("Bot"))} scrolls>
-        <ListMessage
-          icon="robot"
-          title={m(msg("This bot is gone"))}
-          detail={m(msg("It was deleted, or its machine is not connected."))}
-        />
+        <MissingBot environmentId={props.params.environmentId} />
       </BotScreen>
     );
   }

@@ -1,10 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { groupBotArtifacts } from "@t3tools/client-runtime/bots";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { BotArtifactEntry } from "@t3tools/contracts/bot";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { Fragment, useRef } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
+import { Platform } from "nitro-ui-core";
 import { Image, Text, View } from "nitro-ui-renderer";
 import { ImageLoader } from "nitro-ui-renderer/hybrids";
 
@@ -22,11 +24,22 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
-import { alert, shareUrl } from "../../ui/uikit.ts";
-import { saveMediaUrlToLibrary, shareMediaUrl } from "../files/FilePreviews.tsx";
+import {
+  alert,
+  impactHaptic,
+  mediaLibraryKind,
+  saveToDownloads,
+  shareUrl,
+} from "../../ui/uikit.ts";
+import {
+  inferMediaMimeType,
+  saveMediaUrlToLibrary,
+  shareMediaUrl,
+} from "../files/FilePreviews.tsx";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { EllipsisMenu } from "../settings/EllipsisMenu.tsx";
 import { useScreenSize } from "../thread/embedWidth.ts";
+import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import { BotLoadState } from "./BotLoadState.tsx";
 import { BotPage } from "./BotPage.tsx";
 import { BotProfilePageList, CardRow } from "./BotProfilePageList.tsx";
@@ -48,13 +61,30 @@ export function BotFilesScreen() {
 type FileAction = "open" | "share" | "save";
 type OnFileAction = (action: FileAction, file: BotArtifactEntry) => void;
 
-const fileName = (file: BotArtifactEntry) => file.path.split("/").at(-1) ?? file.path;
+export const botFileName = (file: BotArtifactEntry) => file.path.split("/").at(-1) ?? file.path;
 
 const fileResource = (entry: EnvironmentBot, file: BotArtifactEntry) => ({
   _tag: "media-file" as const,
   threadId: entry.bot.threadId,
   path: file.absolutePath,
 });
+
+function isLibraryMedia(file: BotArtifactEntry): boolean {
+  const mimeType = inferMediaMimeType(file.path, "");
+  return mimeType !== null && mediaLibraryKind(mimeType) !== null;
+}
+
+async function saveFileToDownloads(url: string, name: string, m: MessageResolver): Promise<void> {
+  try {
+    await saveToDownloads(url, name, m(msg`Saved to ${{ folder: "Downloads/T3 Code" }}`));
+    impactHaptic();
+  } catch (error: unknown) {
+    alert(
+      m(msg("Could not save file")),
+      error instanceof Error ? error.message : m(msg("Try again.")),
+    );
+  }
+}
 
 function useFileActions(entry: EnvironmentBot): OnFileAction {
   const m = useMessages();
@@ -65,14 +95,15 @@ function useFileActions(entry: EnvironmentBot): OnFileAction {
     sending.current = true;
     try {
       const url = await refreshAssetUrl(entry.environmentId, fileResource(entry, file));
-      const media = { name: fileName(file) };
+      const media = { name: botFileName(file) };
       if (url === null) {
         alert(
-          action === "save" ? m(msg("Could not save image")) : m(msg("Could not share file")),
+          action === "save" ? m(msg("Could not save file")) : m(msg("Could not share file")),
           m(msg("The file could not be loaded. Reconnect and try again.")),
         );
       } else if (action === "save") {
-        await saveMediaUrlToLibrary(url, media, m);
+        if (isLibraryMedia(file)) await saveMediaUrlToLibrary(url, media, m);
+        else await saveFileToDownloads(url, media.name, m);
       } else if (file.sizeBytes > MAX_SHARED_FILE_BYTES) {
         shareUrl(url);
       } else {
@@ -109,6 +140,7 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
   const run = useFileActions(entry);
   const screen = useScreenSize();
   const insets = useSafeArea("left", "right");
+  const nowMs = useNowMinuteMs();
   const artifactsAtom = serverEnvironment.botArtifacts({
     environmentId: entry.environmentId,
     input: { botId: entry.bot.id },
@@ -183,7 +215,7 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
           {files.map((file, index) => (
             <View key={file.path} layout={{ paddingTop: index === 0 && images.length > 0 ? 8 : 0 }}>
               <CardRow first={index === 0} last={index === files.length - 1}>
-                <FileRow file={file} onAction={run} />
+                <FileRow file={file} nowMs={nowMs} onAction={run} />
               </CardRow>
             </View>
           ))}
@@ -204,12 +236,12 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
   );
 }
 
-function fileMenu(m: MessageResolver, image: boolean) {
+function fileMenu(m: MessageResolver, file: BotArtifactEntry) {
   return [
     { id: "open", title: m(msg({ context: "verb, opens a file" })`Open`) },
     { id: "share", title: m(msg({ context: "verb, shares a file" })`Share`) },
-    // Only photos and videos have somewhere on the phone to be saved to.
-    ...(image
+    // On iOS the share sheet saves other files.
+    ...(Platform.OS === "android" || isLibraryMedia(file)
       ? [{ id: "save", title: m(msg({ context: "verb, saves an image to the phone" })`Save`) }]
       : []),
   ];
@@ -284,8 +316,8 @@ function ImageTile(props: {
         />
       ) : null}
       <MenuOverlay
-        items={fileMenu(m, true).map((item) => ({ ...item, group: "", on: false }))}
-        accessibilityTitle={fileName(file)}
+        items={fileMenu(m, file).map((item) => ({ ...item, group: "", on: false }))}
+        accessibilityTitle={botFileName(file)}
         onPress={() => props.onAction("open", file)}
         onSelect={(id) => {
           if (isFileAction(id)) props.onAction(id, file);
@@ -295,12 +327,16 @@ function ImageTile(props: {
   );
 }
 
-function FileRow(props: { readonly file: BotArtifactEntry; readonly onAction: OnFileAction }) {
+function FileRow(props: {
+  readonly file: BotArtifactEntry;
+  readonly nowMs: number;
+  readonly onAction: OnFileAction;
+}) {
   const { file } = props;
   const m = useMessages();
   const theme = useTheme();
   const size = useTextRoles();
-  const name = fileName(file);
+  const name = botFileName(file);
   return (
     <View layout={{ flexDirection: "row", alignItems: "center", paddingRight: 4 }}>
       <Pressable
@@ -318,20 +354,26 @@ function FileRow(props: { readonly file: BotArtifactEntry; readonly onAction: On
         }}
       >
         <Icon name="doc" size={20} color={theme.muted} />
-        <Text
-          fontSize={size("body")}
-          color={theme.foreground}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          iosRenderer="core-text"
-          layout={{ flex: 1, minWidth: 0 }}
-        >
-          {name}
-        </Text>
+        <View layout={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text
+            fontSize={size("body")}
+            color={theme.foreground}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            iosRenderer="core-text"
+          >
+            {name}
+          </Text>
+          {file.modifiedAt === null ? null : (
+            <Text fontSize={size("caption")} color={theme.muted} numberOfLines={1}>
+              {formatRelativeTimeLabel(file.modifiedAt, m, props.nowMs)}
+            </Text>
+          )}
+        </View>
       </Pressable>
       <EllipsisMenu
         accessibilityTitle={m(msg`More for ${{ name }}`)}
-        items={fileMenu(m, false)}
+        items={fileMenu(m, file)}
         onSelect={(id) => {
           if (isFileAction(id)) props.onAction(id, file);
         }}

@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { formatRelativeTimeSentence, updatedAgo } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { BotSecretSummary } from "@t3tools/contracts/botSecrets";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
-import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
+import { Text, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { BotRouteParams } from "../../routes.ts";
@@ -18,11 +18,14 @@ import { useAppearanceTypography } from "../../ui/fonts.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { confirm, dismissKeyboard, promptSecrets } from "../../ui/uikit.ts";
 import { Note } from "../settings/controls.tsx";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
+import { BotLoadState } from "./BotLoadState.tsx";
 import { BotPage } from "./BotPage.tsx";
 import { BotProfilePageList } from "./BotProfilePageList.tsx";
 
@@ -49,11 +52,9 @@ function BotSecretsBody(props: { readonly entry: EnvironmentBot }) {
   const list = secrets.data?.secrets ?? [];
   return (
     <BotProfilePageList query={null} gap={rem(1.25)}>
-      {secrets.error === null ? null : (
-        <Note key="error" tone="danger">
-          {secrets.error}
-        </Note>
-      )}
+      {secrets.error !== null || secrets.data === null ? (
+        <BotLoadState key="load" query={secrets} />
+      ) : null}
       {list.length > 0 ? (
         <GroupedSection key="secrets">
           {list.map((secret) => (
@@ -109,6 +110,7 @@ function useSetSecret(entry: EnvironmentBot) {
 
 function AddSecretForm(props: { readonly entry: EnvironmentBot }) {
   const m = useMessages();
+  const theme = useTheme();
   const input = useRef<TextInputRef>(null);
   const [name, setName] = useState("");
   const { saving, failure, enter } = useSetSecret(props.entry);
@@ -127,11 +129,7 @@ function AddSecretForm(props: { readonly entry: EnvironmentBot }) {
   return (
     <GroupedSection
       title={m(msg("Add a secret"))}
-      footer={m(
-        msg(
-          "The bot's commands get each secret as an environment variable. Nobody can read a value back, here or anywhere else.",
-        ),
-      )}
+      footer={m(msg("Only its commands get these. The app never shows a saved value again."))}
     >
       <View layout={{ gap: rem(0.75), padding: rem(1) }}>
         <TextInput
@@ -139,7 +137,8 @@ function AddSecretForm(props: { readonly entry: EnvironmentBot }) {
           placeholder={m(msg("NAME, like GITHUB_TOKEN"))}
           onBeforeTextChange={(edit) => (saving ? edit.text : edit.proposedText.toUpperCase())}
           onTextChanged={(change) => setName(change.text.toUpperCase())}
-          layout={{ height: 44 }}
+          layout={{ height: MIN_TOUCH_TARGET }}
+          style={{ background: theme.screenClear }}
         />
         {failure === null ? null : <FailureText>{failure}</FailureText>}
         <View layout={{ flexDirection: "row", justifyContent: "flex-end" }}>
@@ -226,7 +225,7 @@ function SecretRow(props: {
             {secretName}
           </Text>
           <Text fontSize={size("caption")} color={theme.muted}>
-            {formatCompactRelativeTime(secret.updatedAt, m, nowMs)}
+            {formatRelativeTimeSentence(secret.updatedAt, updatedAgo, m, nowMs)}
           </Text>
         </View>
         {props.canOperate ? (

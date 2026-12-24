@@ -26,7 +26,7 @@ import {
 } from "@t3tools/shared/filePreview";
 import { msg, part, plural } from "gt-i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ScrollView, ScrollViewContent, Text, TextInput, View } from "nitro-ui-renderer";
+import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { copyText } from "../../platform/native.ts";
@@ -37,6 +37,7 @@ import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { ImageGalleryView } from "../../ui/ImageGalleryView.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { shareFile, shareUrl } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
@@ -415,7 +416,7 @@ function ZipArchiveSession(props: {
       >
         <View
           layout={{
-            height: 38,
+            minHeight: 38,
             flexDirection: "row",
             alignItems: "center",
             gap: 8,

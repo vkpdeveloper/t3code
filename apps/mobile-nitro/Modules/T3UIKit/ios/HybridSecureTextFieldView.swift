@@ -26,6 +26,8 @@ final class HybridSecureTextFieldView: HybridSecureTextFieldViewSpec {
     didSet { if fontSize != oldValue { styleDirty = true } }
   }
 
+  var fontAsset: String = ""
+
   var revealed: Bool = false {
     didSet { if revealed != oldValue { view.setRevealed(revealed) } }
   }

@@ -1,13 +1,17 @@
-import type { BotActivityEntry } from "@t3tools/contracts/bot";
+import {
+  botActivityDay,
+  type BotActivityRow,
+  groupBotActivity,
+} from "@t3tools/client-runtime/bots";
 import { createMessageTimeFormatter } from "@t3tools/shared/messageTimestamp";
 import { msg, part, plural } from "gt-i18n";
 import { Fragment, useMemo } from "react";
 import { Platform } from "nitro-ui-core";
-import { useRoute } from "nitro-ui-navigation";
+import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
-import type { BotRouteParams } from "../../routes.ts";
+import type { BotRouteParams, DetailRoutes } from "../../routes.ts";
 import { type EnvironmentBot, useEnvironmentBots } from "../../state/bots.ts";
 import { useEnvironmentQuery } from "../../state/query.ts";
 import { serverEnvironment } from "../../state/server.ts";
@@ -21,7 +25,7 @@ import { BOT_RUN_OUTCOME_LABELS, BOT_RUN_TRIGGER_LABELS } from "./botCopy.ts";
 import { BotLoadState } from "./BotLoadState.tsx";
 import { BotPage } from "./BotPage.tsx";
 import { BotProfilePageList, CARD_ROW_LAYOUT, CardRow } from "./BotProfilePageList.tsx";
-import { botChatTarget, usePushBotThread } from "./botRoutes.ts";
+import { botChatTarget, botRouteParams, usePushBotThread } from "./botRoutes.ts";
 
 /** The profile counts the same page of runs, so both share one request. */
 export const BOT_ACTIVITY_LIMIT = 200;
@@ -33,23 +37,6 @@ export function BotActivityScreen() {
       {(entry) => <BotActivityBody entry={entry} />}
     </BotPage>
   );
-}
-
-const localDay = (at: string | number) => {
-  const date = new Date(at);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-};
-
-/** Runs by the local day they started, newest day first. */
-function groupByDay(entries: ReadonlyArray<BotActivityEntry>) {
-  const days = new Map<number, BotActivityEntry[]>();
-  for (const entry of entries) {
-    const day = localDay(entry.startedAt);
-    const runs = days.get(day);
-    if (runs === undefined) days.set(day, [entry]);
-    else runs.push(entry);
-  }
-  return [...days].sort(([left], [right]) => right - left);
 }
 
 function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
@@ -67,7 +54,7 @@ function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
     [locale],
   );
   const formatTime = useMemo(() => createMessageTimeFormatter(undefined, locale), [locale]);
-  const today = localDay(nowMs);
+  const today = botActivityDay(nowMs);
   const yesterday = today - 24 * 60 * 60 * 1_000;
   const dayLabel = (day: number) =>
     day === today
@@ -90,12 +77,12 @@ function BotActivityBody(props: { readonly entry: EnvironmentBot }) {
         />
       ) : (
         // A cell for each run: a busy day can hold all of them.
-        groupByDay(activity.data.entries).map(([day, runs], dayIndex) => (
+        groupBotActivity(activity.data.entries).map(([day, items], dayIndex) => (
           <Fragment key={day}>
             <DayTitle first={dayIndex === 0}>{dayLabel(day)}</DayTitle>
-            {runs.map((run, index) => (
-              <CardRow key={run.id} first={index === 0} last={index === runs.length - 1}>
-                <ActivityRow entry={entry} run={run} formatTime={(at) => formatTime(at, nowMs)} />
+            {items.map((item, index) => (
+              <CardRow key={item.run.id} first={index === 0} last={index === items.length - 1}>
+                <ActivityRow entry={entry} item={item} formatTime={(at) => formatTime(at, nowMs)} />
               </CardRow>
             ))}
           </Fragment>
@@ -124,17 +111,19 @@ function DayTitle(props: { readonly first: boolean; readonly children: string })
   );
 }
 
-/** A run: what it did and what started it. A failed one opens the bot's chat to see why. */
+/** A run: what it did and what started it. A tap opens what it said, why it failed or its sessions. */
 function ActivityRow(props: {
   readonly entry: EnvironmentBot;
-  readonly run: BotActivityEntry;
+  readonly item: BotActivityRow;
   readonly formatTime: (at: string) => string;
 }) {
-  const { entry, run, formatTime } = props;
+  const { entry, formatTime } = props;
+  const { run, alsoQuiet } = props.item;
   const m = useMessages();
   const theme = useTheme();
   const size = useTextRoles();
   const bots = useEnvironmentBots();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const openThread = usePushBotThread();
   const failed = run.outcome === "failed";
   const quiet = run.outcome === "stayed_quiet" || run.outcome === "skipped";
@@ -142,16 +131,33 @@ function ActivityRow(props: {
     run.fromBotId === null
       ? null
       : (bots.find((candidate) => candidate.bot.id === run.fromBotId) ?? null);
+  const checks = alsoQuiet.length + 1;
   // An action on a session is the bot's own doing; nothing woke it.
   const startedBy =
-    run.outcome === "acted"
+    run.outcome === "acted" || checks > 1
       ? ""
       : asker !== null
         ? asker.bot.name
         : run.fromRemoteBot !== undefined
           ? `${run.fromRemoteBot.name} (${run.fromRemoteBot.machine})`
           : m(BOT_RUN_TRIGGER_LABELS[run.trigger]);
-  const startedAt = formatTime(run.startedAt);
+  const firstAt = formatTime((alsoQuiet.at(-1) ?? run).startedAt);
+  const lastAt =
+    checks > 1
+      ? formatTime(run.startedAt)
+      : run.skipCount !== undefined && run.finishedAt !== null
+        ? formatTime(run.finishedAt)
+        : firstAt;
+  const open =
+    run.outcome === "acted"
+      ? () => navigation.push("BotSessions", botRouteParams(entry))
+      : quiet
+        ? null
+        : () =>
+            openThread({
+              ...botChatTarget(entry),
+              ...(run.runId === null ? {} : { runId: run.runId }),
+            });
   const content = (
     <>
       <View layout={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
@@ -159,14 +165,18 @@ function ActivityRow(props: {
           fontSize={size("body")}
           fontWeight="medium"
           color={failed ? theme.danger : quiet ? theme.muted : theme.foreground}
+          numberOfLines={0}
+          layout={{ flexShrink: 1 }}
         >
-          {run.skipCount === undefined
-            ? m(BOT_RUN_OUTCOME_LABELS[run.outcome])
-            : m(
-                msg({
-                  context: "bot run outcome",
-                })`${plural({ count: run.skipCount }, { one: part`Skipped ${{ count: run.skipCount }} time`, other: part`Skipped ${{ count: run.skipCount }} times` })}`,
-              )}
+          {checks > 1
+            ? m(msg`Checked ${{ count: checks }} times, nothing to report`)
+            : run.skipCount === undefined
+              ? m(BOT_RUN_OUTCOME_LABELS[run.outcome])
+              : m(
+                  msg({
+                    context: "bot run outcome",
+                  })`${plural({ count: run.skipCount }, { one: part`Skipped ${{ count: run.skipCount }} time`, other: part`Skipped ${{ count: run.skipCount }} times` })}`,
+                )}
         </Text>
         <Text
           fontSize={size("footnote")}
@@ -178,22 +188,20 @@ function ActivityRow(props: {
           {startedBy}
         </Text>
         <Text fontSize={size("caption")} color={theme.muted} numberOfLines={1}>
-          {run.skipCount !== undefined && run.finishedAt !== null
-            ? `${startedAt} - ${formatTime(run.finishedAt)}`
-            : startedAt}
+          {firstAt === lastAt ? firstAt : `${firstAt} - ${lastAt}`}
         </Text>
-        {failed ? <Icon name="chevron.right" size={12} color={theme.chevron} /> : null}
+        {open !== null ? <Icon name="chevron.right" size={12} color={theme.chevron} /> : null}
       </View>
-      {run.reason ? (
+      {run.reason && checks === 1 ? (
         <Text fontSize={size("footnote")} color={theme.secondary} numberOfLines={0}>
           {run.reason}
         </Text>
       ) : null}
     </>
   );
-  if (!failed) return <View layout={CARD_ROW_LAYOUT}>{content}</View>;
+  if (open === null) return <View layout={CARD_ROW_LAYOUT}>{content}</View>;
   return (
-    <Pressable onPress={() => openThread(botChatTarget(entry))} layout={CARD_ROW_LAYOUT}>
+    <Pressable onPress={open} layout={CARD_ROW_LAYOUT}>
       {content}
     </Pressable>
   );

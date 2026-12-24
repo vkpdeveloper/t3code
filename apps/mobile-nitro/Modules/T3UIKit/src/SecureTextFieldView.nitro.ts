@@ -15,6 +15,8 @@ export declare class SecureTextFieldView extends View {
   textColor: string;
   placeholderColor: string;
   fontSize: number;
+  /** A bundled font's asset name; empty for the system face. Android only, like the composer's. */
+  fontAsset: string;
   /** Shows the text, as apps/mobile's eye toggle does. Still kept out of autofill and learning. */
   revealed: boolean;
   editable: boolean;

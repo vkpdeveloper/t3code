@@ -1,5 +1,7 @@
+import { BotPendingAnswer } from "@t3tools/client-runtime/bot-notices";
 import { botUnreadCount } from "@t3tools/client-runtime/bots";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { EnvironmentBot } from "@t3tools/client-runtime/state/bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   resolveThreadOutboxDeliveryAction,
@@ -11,7 +13,6 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { Bot } from "@t3tools/contracts/bot";
 import {
-  BOT_PET_COLUMNS,
   type BotPetId,
   BUILT_IN_BOT_PET_SHEET_STATES,
   type BuiltInBotPetId,
@@ -37,7 +38,8 @@ import { environmentPresentations, environmentShell } from "../../state/environm
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, serverEnvironment, sessionHasScope } from "../../state/server.ts";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads.ts";
-import { BUILT_IN_SHEETS, petSheetLoader } from "../bots/petSprites.ts";
+import { botNotices } from "../bots/botInAppNotices.ts";
+import { BUILT_IN_SHEETS, cropPetCell, petSheetLoader } from "../bots/petSprites.ts";
 
 /** A bot as native code keeps it for pushes, replies and the Bots widget. */
 interface AndroidBot {
@@ -69,7 +71,10 @@ interface AndroidBotPet {
 }
 
 interface AndroidBotRow {
+  readonly entry: EnvironmentBot;
   readonly bot: AndroidBot;
+  /** Null while its machine is out of reach; native code then keeps what it knew. */
+  readonly asks: ReturnType<typeof botNotices.openAsks>;
   /** Null for a custom pet whose list has not loaded. */
   readonly pet: AndroidBotPet | null;
 }
@@ -105,8 +110,11 @@ let appVersion: string | undefined;
 const bundledRevision = (petId: BuiltInBotPetId) =>
   `built-in:${petId}:${(appVersion ??= t3Platform().appVersion())}`;
 
-const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
-  get(environmentBots.environmentBotsAtom).map(({ environmentId, bot }): AndroidBotRow => {
+const androidBotRowAtom = Atom.family((key: string) =>
+  Atom.make((get): AndroidBotRow | null => {
+    const entry = get(environmentBots.botAtom(key));
+    if (entry === null) return null;
+    const { environmentId, bot } = entry;
     const shell = get(
       environmentThreadShells.quietThreadShellAtom({ environmentId, threadId: bot.threadId }),
     );
@@ -117,6 +125,7 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
             recentRuns: bot.recentRuns,
             lastVisitedAt: shell.lastVisitedAt,
             latestRun: shell.latestRun,
+            threadUpdatedAt: shell.updatedAt,
           });
     const pose = botPose(bot, shell === null ? null : resolveThreadListRowStatus(shell));
     let pet: AndroidBotPet | null = null;
@@ -142,15 +151,21 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
       }
     }
     return {
+      entry,
       bot: {
         name: bot.name,
         path: `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(bot.threadId)}`,
         muted: bot.muted,
         unread,
       },
+      asks: botNotices.openAsks(get, entry),
       pet,
     };
-  }),
+  }).pipe(Atom.withLabel(`nitro:android-bot:${key}`)),
+);
+
+const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
+  get(environmentBots.botKeysAtom).flatMap((key) => get(androidBotRowAtom(key)) ?? []),
 ).pipe(Atom.withLabel("nitro:android-bots"));
 
 // Native code shows this copy while JS is not running, so it follows the language of the last publish.
@@ -163,6 +178,7 @@ const botCopy = (m: MessageResolver) => ({
   reply: m(msg({ context: "verb, answers a message" })`Reply`),
   notSent: m(msg("Not sent yet")),
   failed: m(msg("Couldn't send")),
+  locked: m(msg("Unlock your phone first")),
   empty: m(msg("No bots yet")),
   create: m(msg("Create a bot")),
   // An alert about a session that has not finished names its state, by the relay's English status.
@@ -193,11 +209,8 @@ async function cacheStills(
 ): Promise<void> {
   const image = await (await petSheet(pet.sheet))?.loadImage();
   if (image === undefined) return;
-  const size = image.width / BOT_PET_COLUMNS;
   for (const { key, cell } of stills) {
-    const left = cell.column * size;
-    const top = cell.row * size;
-    const still = await image.cropAsync(left, top, left + size, top + size);
+    const still = await cropPetCell(image, cell);
     const { buffer } = await still.toEncodedImageDataAsync("png");
     await t3Platform().cacheAndroidBotStill(key, buffer);
   }
@@ -212,10 +225,14 @@ const hasStill = (still: AndroidBotStill) => t3Platform().hasAndroidBotStill(sti
 
 async function publish(current: ReadonlyArray<AndroidBotRow>): Promise<void> {
   const json = JSON.stringify({
-    bots: current.map(({ bot, pet }) => {
+    bots: current.map(({ entry, bot, asks, pet }) => {
       // A pose whose still is not saved yet shows idle until it is.
       const still = pet?.stills.find(hasStill) ?? pet?.stills[0];
-      return still === undefined ? bot : { ...bot, petKey: still.key };
+      return {
+        ...bot,
+        asks: asks === null ? undefined : botNotices.askAlerts(entry, asks, m),
+        petKey: still?.key,
+      };
     }),
     copy: botCopy(m),
   });
@@ -284,7 +301,11 @@ const PendingMute = Schema.Struct({
 });
 const decodeActions = Schema.decodeUnknownSync(
   Schema.fromJsonString(
-    Schema.Struct({ replies: Schema.Array(PendingReply), mutes: Schema.Array(PendingMute) }),
+    Schema.Struct({
+      replies: Schema.Array(PendingReply),
+      mutes: Schema.Array(PendingMute),
+      answers: Schema.Array(BotPendingAnswer),
+    }),
   ),
 );
 const readActions = () => decodeActions(t3Platform().getAndroidBotActions());
@@ -418,6 +439,10 @@ async function sendMute(mute: typeof PendingMute.Type): Promise<void> {
   t3Platform().finishAndroidBotMute(mute.id);
 }
 
+async function sendAnswer({ id, ask, answer }: typeof BotPendingAnswer.Type): Promise<void> {
+  t3Platform().finishAndroidBotReply(id, await botNotices.answerAsk(ask, answer));
+}
+
 const sending = new Set<string>();
 
 function sendOnce(key: string, send: () => Promise<void>): void {
@@ -429,7 +454,7 @@ function sendOnce(key: string, send: () => Promise<void>): void {
 }
 
 /**
- * Sends the replies and mutes made in notifications. Native code keeps each one until it is
+ * Sends the replies, mutes and answers made in notifications. Native code keeps each one until it is
  * finished here, so none is lost while JS is not running.
  */
 function sendPendingActions(): void {
@@ -444,6 +469,7 @@ function sendPendingActions(): void {
     sendOnce(threadKey, () => sendReplies(threadKey));
   }
   for (const mute of actions.mutes) sendOnce(mute.id, () => sendMute(mute));
+  for (const answer of actions.answers) sendOnce(answer.id, () => sendAnswer(answer));
 }
 
 // At launch the saved bot lists are still being read, and publishing then would show no bots.

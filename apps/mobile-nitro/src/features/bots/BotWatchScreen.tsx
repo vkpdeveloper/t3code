@@ -118,7 +118,7 @@ export function BotWatchScreen() {
         ) : (
           <>
             {editing === undefined ? (
-              <GroupedSection key="bots" title={m(msg("Bot"))}>
+              <GroupedSection key="bots">
                 {local.map((entry) => (
                   <BotChoice
                     key={`${entry.environmentId}:${entry.bot.id}`}
@@ -135,7 +135,7 @@ export function BotWatchScreen() {
                 value={goal}
                 onChange={setGoal}
                 maxLength={BOT_WATCH_GOAL_MAX_LENGTH}
-                placeholder={m(msg("Keep going until the tests pass"))}
+                placeholder={m(msg("Until when? (optional)"))}
                 multiline
                 disabled={saving}
               />
@@ -165,6 +165,7 @@ function BotChoice(props: {
   readonly selected: boolean;
   readonly onPress: () => void;
 }) {
+  const m = useMessages();
   const theme = useTheme();
   const size = useTextRoles();
   return (
@@ -196,6 +197,11 @@ function BotChoice(props: {
       >
         {props.entry.bot.name}
       </Text>
+      {props.entry.bot.paused ? (
+        <Text fontSize={size("footnote")} color={theme.muted}>
+          {m(msg({ context: "status of a bot" })`Paused`)}
+        </Text>
+      ) : null}
       {props.selected ? <Icon name="checkmark" size={17} color={theme.primaryText} /> : null}
     </Pressable>
   );

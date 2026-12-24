@@ -23,7 +23,7 @@ import { type SecureTextFieldView, T3UIKit } from "app-t3uikit";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
-import { renderRoot, Text, TextInput, View, ViewController } from "nitro-ui-renderer";
+import { renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -32,6 +32,7 @@ import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { SecureTextField } from "../../ui/SecureTextField.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { Chip } from "./AgentRequestCards.tsx";
 import { RequestField } from "./RequestCards.tsx";

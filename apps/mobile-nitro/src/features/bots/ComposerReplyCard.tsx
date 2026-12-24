@@ -6,6 +6,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { useTextRoles } from "../../ui/typography.ts";
 
 /** The message the draft replies to, above the composer, until it is sent or cancelled. */
@@ -26,8 +27,8 @@ export function ComposerReplyCard(props: {
         gap: 8,
         paddingLeft: 12,
         paddingRight: 4,
-        paddingTop: 8,
-        paddingBottom: 8,
+        paddingTop: 4,
+        paddingBottom: 4,
       }}
       style={{ background: theme.groupedCard, cornerRadius: 16 }}
     >
@@ -53,8 +54,14 @@ export function ComposerReplyCard(props: {
       </View>
       <Pressable
         onPress={props.onCancel}
-        layout={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
-        style={{ cornerRadius: 18 }}
+        accessibilityTitle={m(msg("Cancel reply"))}
+        layout={{
+          width: MIN_TOUCH_TARGET,
+          height: MIN_TOUCH_TARGET,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+        style={{ cornerRadius: MIN_TOUCH_TARGET / 2 }}
       >
         <Icon name="xmark" size={14} color={theme.iconMuted} />
       </Pressable>

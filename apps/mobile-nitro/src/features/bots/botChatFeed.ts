@@ -1,9 +1,13 @@
 import {
+  type BotChatExtra,
+  botRetryMessage,
+  placeBotChatExtras,
+} from "@t3tools/client-runtime/bot-chat";
+import {
   type BotChatSessionStart,
   botChatTimeBreak,
   placeBotChatSessions,
 } from "@t3tools/client-runtime/bots";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import {
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
@@ -13,10 +17,11 @@ import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { BotOkCard, BotThreadNote } from "@t3tools/contracts/bot";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isCompactionCommandMessage } from "@t3tools/contracts/orchestrationV2";
-import {
-  leadingReply,
-  replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { msg } from "gt-i18n";
+
+import type { MessageResolver } from "../../i18n/messages.ts";
+import type { OutgoingMessage } from "../../state/threadOutbox.ts";
 
 /** A row the bot's chat adds between its messages. */
 export type BotChatExtraRow = { readonly id: string; readonly createdAt: string } & (
@@ -24,9 +29,17 @@ export type BotChatExtraRow = { readonly id: string; readonly createdAt: string 
   /** "Seen" under the user's last message while the bot works on it, before it answers. */
   | { readonly type: "bot-seen" }
   /** One line while the bot works, which reads what it is doing live. */
-  | { readonly type: "bot-status"; readonly runId: RunId }
+  | { readonly type: "bot-status"; readonly runId: RunId; readonly startedAt: string | null }
   /** The run the user's last message started failed, until they send another. */
-  | { readonly type: "bot-failed"; readonly retryText: string | null }
+  | {
+      readonly type: "bot-failed";
+      readonly runId: RunId;
+      readonly retry: ReturnType<typeof botRetryMessage>;
+    }
+  /** What happened beside the messages: a run of its own that failed, a session that ended. */
+  | { readonly type: "bot-extra"; readonly extra: BotChatExtra }
+  /** Answers to the bot's last message, to send in one tap. */
+  | { readonly type: "bot-choices"; readonly choices: ReadonlyArray<string> }
   /** The sessions it started or watches, under the reply that says so. */
   | { readonly type: "bot-sessions"; readonly refs: ReadonlyArray<ScopedThreadRef> }
   /** An action it asks the user to approve, and how they answered. */
@@ -58,6 +71,44 @@ function showsInChat(entry: ThreadFeedEntry): boolean {
   }
 }
 
+/** A message on its way, under the id its thread will list it by, so its bubble stays in place. */
+export function outgoingFeedEntry(message: OutgoingMessage, m: MessageResolver): MessageEntry {
+  const { messageId: id, createdAt } = message;
+  const files = message.attachments.map((file) =>
+    voiceMessageDuration(file) === null ? file.name : m(msg("Voice message")),
+  );
+  return {
+    type: "message",
+    id,
+    createdAt,
+    message: {
+      id,
+      role: "user",
+      text: [message.text, ...files].filter((line) => line.trim() !== "").join("\n"),
+      attachments: [],
+      ...(message.context === undefined ? {} : { context: message.context }),
+      runId: null,
+      streaming: false,
+      visibility: "local",
+      sourceThreadId: message.threadId,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  };
+}
+
+/** The messages a bot's chat shows, as `botChatExtras` places what happened beside them. */
+export const botChatMessages = (feed: ReadonlyArray<ThreadFeedEntry>) =>
+  feed
+    .filter(showsInChat)
+    .flatMap((entry) =>
+      entry.type === "message"
+        ? [{ createdAt: entry.createdAt, role: entry.message.role, runId: entry.message.runId }]
+        : entry.type === "sent-message"
+          ? [{ createdAt: entry.createdAt, role: "assistant", runId: entry.runId }]
+          : [],
+    );
+
 /** The bot's bubbles: its messages, and words it sent with `send_to_user`. */
 export function isBotReply(row: BotChatRow | undefined): boolean {
   return (
@@ -84,18 +135,6 @@ function seenMessageId(
 }
 
 /**
- * The user's own message as text to send again. Its context does not go with it, so a reply
- * leaves its quote behind and any other reference reads as its label.
- */
-function retryText(message: MessageEntry["message"]): string | null {
-  const { text, attribution } = resolveUserMessagePresentation(message);
-  if (attribution !== null) return null;
-  const body = leadingReply(text, message.context)?.text ?? text;
-  const plain = replaceComposerContextReferences(body, (ref) => ref.label).trim();
-  return plain === "" ? null : plain;
-}
-
-/**
  * A bot's thread as a chat, as apps/mobile derives it: its messages, a time where the talk paused,
  * and one status line while the bot works. Its work, the prompts that woke it and every notice
  * stay out.
@@ -107,6 +146,9 @@ export function deriveBotChatRows(input: {
   readonly okCards: ReadonlyArray<BotOkCard>;
   /** The sessions it started or watches, each under one reply (see `placeBotChatSessions`). */
   readonly sessions: ReadonlyArray<BotChatSessionStart>;
+  /** What happened beside the messages it shows (see `botChatMessages`). */
+  readonly extras: ReadonlyArray<BotChatExtra>;
+  readonly choices: ReadonlyArray<string>;
   /** The bot's thread's, which a link naming no environment means. */
   readonly environmentId: EnvironmentId;
 }): ReadonlyArray<BotChatRow> {
@@ -152,9 +194,21 @@ export function deriveBotChatRows(input: {
   };
   const seenId = seenMessageId(shown.at(-1), latestRun);
   let replyIndex = 0;
-  for (const entry of shown) {
+  const placedExtras = placeBotChatExtras(
+    shown,
+    input.extras,
+    (extra) => ({ type: "bot-extra", id: extra.id, createdAt: extra.createdAt, extra }) as const,
+  );
+  for (const entry of placedExtras) {
+    if (entry.type === "bot-extra" && entry.extra.kind === "new") {
+      // Goes above the time of what it marks, not between the two.
+      pushCardsUntil(entry.createdAt);
+      rows.push(entry);
+      continue;
+    }
     pushCardsUntil(entry.createdAt);
     push(entry);
+    if (entry.type === "bot-extra") continue;
     if (entry.id === seenId) {
       rows.push({ type: "bot-seen", id: `bot-seen:${entry.id}`, createdAt: entry.createdAt });
     }
@@ -165,12 +219,21 @@ export function deriveBotChatRows(input: {
   }
   pushCardsUntil(null);
   pushSessions(placed.trailing);
+  if (input.choices.length > 0 && latestRun !== null) {
+    rows.push({
+      type: "bot-choices",
+      id: `bot-choices:${latestRun.runId}`,
+      createdAt: latestRun.completedAt ?? rows.at(-1)?.createdAt ?? "",
+      choices: input.choices,
+    });
+  }
   if (threadFeedRunIsUnsettled(latestRun)) {
     rows.push({
       type: "bot-status",
       id: "bot-status",
       createdAt: latestRun.startedAt ?? rows.at(-1)?.createdAt ?? "",
       runId: latestRun.runId,
+      startedAt: latestRun.startedAt,
     });
   }
   // The run the user's last message started failed: the chat says so until they send another.
@@ -182,7 +245,8 @@ export function deriveBotChatRows(input: {
       type: "bot-failed",
       id: `bot-failed:${latestRun.runId}`,
       createdAt: latestRun.completedAt ?? lastUser.createdAt,
-      retryText: retryText(lastUser.message),
+      runId: latestRun.runId,
+      retry: botRetryMessage(lastUser.message),
     });
   }
   return rows;

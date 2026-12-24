@@ -18,7 +18,7 @@ import type { ProviderApprovalOption } from "@t3tools/contracts/providerPolicy";
 import { msg, plural, part as gtPart } from "gt-i18n";
 import { isLiquidGlassSupported } from "nitro-ui-glass";
 import { useState } from "react";
-import { ScrollView, ScrollViewContent, Text, TextInput, View } from "nitro-ui-renderer";
+import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
@@ -41,6 +41,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { MONO_FONT_ASSETS, useAppearanceTypography } from "../../ui/fonts.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { useScreenSize } from "./embedWidth.ts";

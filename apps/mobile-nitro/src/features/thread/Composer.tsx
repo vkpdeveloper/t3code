@@ -164,6 +164,7 @@ import {
 } from "../../state/threadRun.ts";
 import { pendingReviewCommentsAtom, takeReviewComments } from "../../state/reviewComments.ts";
 import { offlineEnvironmentIdsAtom } from "../../state/threadList.ts";
+import { enqueueMessage, type QueuedMessage } from "../../state/threadOutbox.ts";
 import { sendMessage } from "../../state/threads.ts";
 import {
   ComposerEditor,
@@ -206,6 +207,7 @@ import {
   startSideChat,
   useComposerLocalCommands,
 } from "./composerLocalCommands.ts";
+import { BotFormChip } from "../bots/BotFormChip.tsx";
 import { ComposerReplyCard } from "../bots/ComposerReplyCard.tsx";
 import { alertBotFailure } from "../bots/botFailureAlert.ts";
 import { captureSendFlight } from "../bots/sendFlight.ts";
@@ -667,10 +669,35 @@ export function applyArtifactTemplateToComposer(
   ref: ScopedThreadRef,
   template: CodexArtifactTemplate,
 ): void {
+  changeComposerText(ref, (current) => appendCodexArtifactTemplateUsePrompt(current, template));
+}
+
+/** Adds words at the end of the thread's draft and focuses it. */
+export function appendToComposer(ref: ScopedThreadRef, text: string): void {
+  changeComposerText(ref, (current) => (current.trim() === "" ? text : `${current}\n${text}`));
+}
+
+/** Puts an unsent message back in the thread's composer to write it again. */
+export function returnToComposer(
+  ref: ScopedThreadRef,
+  message: Pick<QueuedMessage, "text" | "context" | "attachments">,
+): void {
+  const key = draftKeyOf(ref);
+  Atom.batch(() => {
+    restoreComposerDraft(key, message.text, message.context?.records ?? []);
+    if (message.attachments.length > 0) {
+      restoreDraftAttachments(key, ref.environmentId, message.attachments);
+    }
+  });
+  writeDraft(key, key, readComposerDraft(key).text);
+  focusComposer(ref);
+}
+
+function changeComposerText(ref: ScopedThreadRef, change: (current: string) => string): void {
   const key = draftKeyOf(ref);
   const loader = draftLoaders.get(key);
   const current = readComposerDraft(key).text;
-  const next = appendCodexArtifactTemplateUsePrompt(current, template);
+  const next = change(current);
   if (loader) {
     loader.replace(next);
     loader.editor.current?.focus();
@@ -1444,6 +1471,44 @@ export const Composer = memo(function Composer(props: {
       if (failure !== null) setError(failure);
       return;
     }
+    // A bot's chat is a messenger: each message is taken at once and goes out in order, also after
+    // a while offline. What answers an approval or starts over needs the server now.
+    if (
+      props.botChat !== undefined &&
+      props.onSend === undefined &&
+      sideChat === null &&
+      approvals.length === 0 &&
+      sendingReviewCommentIds.size === 0 &&
+      !(freshSession && local.offersFreshSession) &&
+      (offline ||
+        followUp !== undefined ||
+        !compaction.compactsOnSend(text, compaction.readKeepFullHistory()))
+    ) {
+      captureSendFlight(surfaceRef.current);
+      const releaseAttachments = takeDraftAttachments(draftKey, environmentId, sending);
+      const messageSaved = keepUnsentMessage(draftKey, text, records);
+      if (readComposerDraft(draftKey).text === typed) clearDraft();
+      if (replyTo !== null) props.botChat.onClearReply();
+      props.onBotChatSend?.();
+      setSentOverSuggestion(composerKey, props.run?.promptSuggestion?.runId ?? null);
+      const saved = await enqueueMessage({
+        ...props.threadRef,
+        text,
+        attachments: sending,
+        ...(records.length > 0 ? { context: { version: 1, records } } : {}),
+        modelSelection: picks.selection,
+      });
+      messageSaved();
+      releaseAttachments();
+      if (saved === null) {
+        setSentOverSuggestion(composerKey, null);
+        setError(m(msg("Your message could not be saved on this phone.")));
+        restoreDraft(text, records, sending);
+      } else if (saved === "saved" && !offline) {
+        armLiveActivityForThread(props.threadRef, text.split("\n")[0]?.slice(0, 60) ?? "");
+      }
+      return;
+    }
     // A quick reconnect still delivers a message; a machine known to be away would only hold it.
     if (offline && props.onSend === undefined) {
       setError(offlineText());
@@ -1727,7 +1792,7 @@ export const Composer = memo(function Composer(props: {
     (compatibility.status === "unsupported" || compatibility.status === "broken")
       ? { message: compatibility.message, broken: compatibility.status === "broken" }
       : null;
-  const offeredPromptSuggestion =
+  const suggestedPrompt =
     draft.length === 0 &&
     editable &&
     controls?.busy !== true &&
@@ -1736,6 +1801,8 @@ export const Composer = memo(function Composer(props: {
     props.run?.promptSuggestion?.runId !== sentOverSuggestionRunId
       ? (props.run?.promptSuggestion?.text ?? null)
       : null;
+  // A bot's chat offers it as a chip; elsewhere it stands in the empty field.
+  const offeredPromptSuggestion = props.botChat === undefined ? suggestedPrompt : null;
   // apps/mobile's expanded editor: a multi-line draft takes the row and the controls move below.
   const expanded = textSize.expanded && (draft !== "" || offeredPromptSuggestion !== null);
   const suggestionHint = m(msg("Space to use"));
@@ -1983,7 +2050,11 @@ export const Composer = memo(function Composer(props: {
       ) : showStop ? (
         <RoundButton
           icon="stop.fill"
-          title={m(msg("Stop agent"))}
+          title={
+            props.botChat === undefined
+              ? m(msg("Stop agent"))
+              : m(msg`Stop ${{ name: props.botChat.name }}`)
+          }
           onPress={onStop}
           enabled={canOperate}
           filled
@@ -2198,6 +2269,19 @@ export const Composer = memo(function Composer(props: {
           botName={props.botChat.name}
           onCancel={props.botChat.onClearReply}
         />
+      )}
+      {props.botChat === undefined ||
+      props.botChat.reply !== null ||
+      suggestedPrompt === null ? null : (
+        <View layout={{ alignItems: "flex-start" }}>
+          <BotFormChip
+            label={suggestedPrompt}
+            onPress={() => {
+              replaceDraft(suggestedPrompt);
+              editor.current?.focus();
+            }}
+          />
+        </View>
       )}
       <ComposerSurface radius={pillRadius} surfaceRef={surfaceRef}>
         {showAttachmentStrip ? (

@@ -704,32 +704,49 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
   ): Promise<Unit> =
     Promise.async {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-        error("Saving to the gallery needs Android 10 or later.")
+        error("Saving needs Android 10 or later.")
       }
-      val baseMime = mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
-      val video = baseMime.startsWith("video/")
-      val kind = if (video) "video" else "image"
+      val requestedMime = mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
+      val kind = when {
+        requestedMime.isEmpty() -> "file"
+        requestedMime.startsWith("video/") -> "video"
+        else -> "image"
+      }
+      // MediaStore appends an extension of its own when the type does not match the name's.
+      val baseMime = requestedMime.ifEmpty {
+        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+      }
+      val folder = when (kind) {
+        "file" -> Environment.DIRECTORY_DOWNLOADS
+        "video" -> Environment.DIRECTORY_MOVIES
+        else -> Environment.DIRECTORY_PICTURES
+      }
       val context = AndroidHost.context
       withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val safeName = name.substringAfterLast('/').ifBlank { if (video) "video.mp4" else "image.png" }
+        val safeName = name.substringAfterLast('/').ifBlank {
+          when (kind) {
+            "file" -> "file"
+            "video" -> "video.mp4"
+            else -> "image.png"
+          }
+        }
         val values = ContentValues().apply {
           put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
           put(MediaStore.MediaColumns.MIME_TYPE, baseMime)
-          put(
-            MediaStore.MediaColumns.RELATIVE_PATH,
-            "${if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/T3 Code",
-          )
+          put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/T3 Code")
           put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val collection = if (video) {
-          MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-          MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        val collection = when (kind) {
+          "file" -> MediaStore.Downloads.getContentUri(volume)
+          "video" -> MediaStore.Video.Media.getContentUri(volume)
+          else -> MediaStore.Images.Media.getContentUri(volume)
         }
         val target =
           resolver.insert(collection, values)
-            ?: error("Could not create the $kind in the gallery.")
+            ?: error("Could not create the $kind.")
         runCatching {
           val parsed = Uri.parse(url)
           if (parsed.scheme == "http" || parsed.scheme == "https") {
@@ -891,6 +908,65 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       }
     }
 
+  private suspend fun showTimePicker(
+    title: String,
+    confirmTitle: String,
+    hour: Int,
+    minute: Int,
+  ): TimeOfDay? =
+    suspendCancellableCoroutine { cont ->
+      mainHandler.post {
+        val activity = runCatching { AndroidHost.activity }.getOrNull()
+        if (activity == null || activity.supportFragmentManager.isStateSaved) {
+          if (cont.isActive) cont.resume(null)
+          return@post
+        }
+        val is24h = android.text.format.DateFormat.is24HourFormat(activity)
+        var resolved = false
+        val timePicker = MaterialTimePicker.Builder()
+          .setTitleText(title.ifEmpty { "Select time" })
+          .setPositiveButtonText(confirmTitle.ifEmpty { okTitle })
+          .setNegativeButtonText(cancelTitle)
+          .setTimeFormat(if (is24h) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H)
+          .setHour(hour)
+          .setMinute(minute)
+          .build()
+        timePicker.addOnPositiveButtonClickListener {
+          if (!resolved) {
+            resolved = true
+            if (cont.isActive) cont.resume(TimeOfDay(timePicker.hour.toDouble(), timePicker.minute.toDouble()))
+          }
+        }
+        timePicker.addOnNegativeButtonClickListener {
+          if (!resolved) {
+            resolved = true
+            if (cont.isActive) cont.resume(null)
+          }
+        }
+        timePicker.addOnCancelListener {
+          if (!resolved) {
+            resolved = true
+            if (cont.isActive) cont.resume(null)
+          }
+        }
+        timePicker.addOnDismissListener {
+          if (!resolved) {
+            resolved = true
+            if (cont.isActive) cont.resume(null)
+          }
+        }
+        timePicker.show(activity.supportFragmentManager, "t3_time_picker")
+      }
+    }
+
+  override fun pickTime(
+    title: String,
+    confirmTitle: String,
+    hour: Double,
+    minute: Double,
+  ): Promise<TimeOfDay?> =
+    Promise.async { showTimePicker(title, confirmTitle, hour.toInt(), minute.toInt()) }
+
   override fun pickDate(
     title: String,
     confirmTitle: String,
@@ -957,58 +1033,16 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         }
       } ?: return@async null
 
-      val pickedTime = suspendCancellableCoroutine<Pair<Int, Int>?> { cont ->
-        mainHandler.post {
-          val activity = runCatching { AndroidHost.activity }.getOrNull()
-          if (activity == null || activity.supportFragmentManager.isStateSaved) {
-            if (cont.isActive) cont.resume(null)
-            return@post
-          }
-          val is24h = android.text.format.DateFormat.is24HourFormat(activity)
-          var resolved = false
-          val timePicker = MaterialTimePicker.Builder()
-            .setTitleText(title.ifEmpty { "Select time" })
-            .setPositiveButtonText(confirmTitle.ifEmpty { okTitle })
-            .setNegativeButtonText(cancelTitle)
-            .setTimeFormat(if (is24h) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H)
-            .setHour(initialLocal.hour)
-            .setMinute(initialLocal.minute)
-            .build()
-          timePicker.addOnPositiveButtonClickListener {
-            if (!resolved) {
-              resolved = true
-              if (cont.isActive) cont.resume(timePicker.hour to timePicker.minute)
-            }
-          }
-          timePicker.addOnNegativeButtonClickListener {
-            if (!resolved) {
-              resolved = true
-              if (cont.isActive) cont.resume(null)
-            }
-          }
-          timePicker.addOnCancelListener {
-            if (!resolved) {
-              resolved = true
-              if (cont.isActive) cont.resume(null)
-            }
-          }
-          timePicker.addOnDismissListener {
-            if (!resolved) {
-              resolved = true
-              if (cont.isActive) cont.resume(null)
-            }
-          }
-          timePicker.show(activity.supportFragmentManager, "t3_time_picker")
-        }
-      } ?: return@async null
+      val pickedTime = showTimePicker(title, confirmTitle, initialLocal.hour, initialLocal.minute)
+        ?: return@async null
 
       val pickedLocalDate = Instant.ofEpochMilli(pickedDateUtcMs).atZone(ZoneOffset.UTC).toLocalDate()
       val pickedZoned = ZonedDateTime.of(
         pickedLocalDate.year,
         pickedLocalDate.monthValue,
         pickedLocalDate.dayOfMonth,
-        pickedTime.first,
-        pickedTime.second,
+        pickedTime.hour.toInt(),
+        pickedTime.minute.toInt(),
         0,
         0,
         zone,

@@ -15,7 +15,7 @@ import { T3UIKit } from "app-t3uikit";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useMemo, useState } from "react";
-import { MaskedView, renderRoot, Text, TextInput, View, ViewController } from "nitro-ui-renderer";
+import { MaskedView, renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
 
 import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { currentFormattingLocale, m as mNow, useMessages } from "../../i18n/messages.ts";
@@ -27,6 +27,7 @@ import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { colorWithAlpha, useTheme } from "../../ui/theme.ts";
 import { alert, copyText } from "../../ui/uikit.ts";
 import {

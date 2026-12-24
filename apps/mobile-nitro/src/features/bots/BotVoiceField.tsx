@@ -5,10 +5,12 @@ import {
   type BotVoicePreset,
 } from "@t3tools/contracts/bot";
 import { msg } from "gt-i18n";
-import { Text, TextInput, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { BotFormChip, CHIP_ROW_LAYOUT } from "./BotFormChip.tsx";
 import { limitTextEdit } from "./BotFormFields.tsx";
@@ -71,7 +73,9 @@ export function BotVoiceField(props: {
         placeholder={m(msg("Or in your own words"))}
         onTextChanged={(change) => update(preset, change.text)}
         onBeforeTextChange={(edit) => limitTextEdit(edit, BOT_VOICE_CUSTOM_MAX_LENGTH, disabled)}
-        layout={{ height: 36 }}
+        layout={{ height: MIN_TOUCH_TARGET }}
+        // A background of its own replaces Android's underline.
+        style={{ background: theme.screenClear }}
       />
     </View>
   );

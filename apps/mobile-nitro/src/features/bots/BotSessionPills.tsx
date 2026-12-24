@@ -1,13 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type BotChatSessionStart,
-  botSessionPillsShown,
-  botSessionStatus,
-} from "@t3tools/client-runtime/bots";
+import { type BotChatSessionStart, botSessionPillsShown } from "@t3tools/client-runtime/bots";
+import type { BotSessionState } from "@t3tools/client-runtime/state/bot-status";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { BotSession } from "@t3tools/contracts/bot";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { botSessionStep } from "@t3tools/shared/botChatActivity";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useState } from "react";
@@ -15,14 +12,17 @@ import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { environmentBotKey, environmentBots } from "../../state/bots.ts";
+import { botStatuses } from "../../state/botStatus.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
 import { type EnterMotion, EnterView } from "../../ui/enterMotion.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { useTextRoles } from "../../ui/typography.ts";
 import { dismissKeyboard } from "../../ui/uikit.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import { usePushBotThread } from "./botRoutes.ts";
+import { useBotStepLabel } from "./botStep.ts";
 
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
@@ -39,41 +39,15 @@ const WORDS_ENTERING: EnterMotion = { duration: 0.14, delay: 0.06 };
 // Pills that already rose in, so scrolling a reply back into view does not play it again.
 const enteredPills = new Set<string>();
 
-type SessionStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
+type SessionStatus = BotSessionState["status"];
 
-interface SessionPillState {
-  readonly session: BotSession;
-  readonly ref: ScopedThreadRef;
-  readonly title: string;
-  readonly status: SessionStatus;
-  readonly runStartedAt: string | null;
-}
-
-// Each of the bot's sessions with how it is going; one atom per bot.
-const sessionPillStatesAtom = Atom.family((key: string) =>
-  Atom.make((get): ReadonlyArray<SessionPillState> => {
-    const entry = get(environmentBots.botAtom(key));
-    if (entry === null) return [];
-    return (entry.bot.sessions ?? []).map((session) => {
-      const ref = {
-        environmentId: session.environmentId ?? entry.environmentId,
-        threadId: session.threadId,
-      };
-      const shell = get(environmentThreadShells.quietThreadShellAtom(ref));
-      const status = shell === null ? null : botSessionStatus(shell);
-      return {
-        session,
-        ref,
-        title: shell?.title ?? session.title,
-        status: status === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : status,
-        runStartedAt: shell?.runtime?.activityStartedAt ?? shell?.latestRun?.startedAt ?? null,
-      };
-    });
-  }).pipe(Atom.withLabel(`nitro:bot-session-pills:${key}`)),
-);
-
-function usePhrase(state: SessionPillState): string {
+function usePhrase(state: BotSessionState): string {
   const m = useMessages();
+  const { activity } = state;
+  const step = useBotStepLabel(
+    state.ref.environmentId,
+    activity === null ? null : botSessionStep(activity),
+  );
   switch (state.status) {
     case "needs-input":
       return m(msg({ context: "what a session a bot started is doing" })`Needs you`);
@@ -86,22 +60,7 @@ function usePhrase(state: SessionPillState): string {
     case null:
       return m(msg({ context: "what a session a bot started is doing" })`Starting`);
     case "working":
-      switch (state.session.activity) {
-        case "running":
-          return m(msg({ context: "what a session a bot started is doing" })`Running a command`);
-        case "building":
-          return m(msg({ context: "what a session a bot started is doing" })`Editing files`);
-        case "exploring":
-          return m(msg({ context: "what a session a bot started is doing" })`Reading files`);
-        case "browsing":
-          return m(msg({ context: "what a session a bot started is doing" })`Browsing`);
-        case "thinking":
-          return m(msg({ context: "what a session a bot started is doing" })`Thinking`);
-        case "waiting":
-          return m(msg({ context: "what a session a bot started is doing" })`Waiting`);
-        case undefined:
-          return m(msg({ context: "what a session a bot started is doing" })`Working`);
-      }
+      return step;
   }
 }
 
@@ -123,7 +82,7 @@ function dotColor(theme: Theme, status: SessionStatus): string {
 
 const refKey = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`;
 
-function SessionPill(props: { readonly state: SessionPillState; readonly index: number }) {
+function SessionPill(props: { readonly state: BotSessionState; readonly index: number }) {
   const { state } = props;
   const m = useMessages();
   const theme = useTheme();
@@ -164,12 +123,12 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
-          minHeight: 36,
+          minHeight: MIN_TOUCH_TARGET,
           borderWidth: 1,
-          paddingLeft: 12,
-          paddingRight: 12,
+          paddingLeft: 14,
+          paddingRight: 14,
         }}
-        style={{ borderColor: theme.border, cornerRadius: 18 }}
+        style={{ borderColor: theme.border, cornerRadius: MIN_TOUCH_TARGET / 2 }}
       >
         <View
           layout={{ width: 8, height: 8, flexShrink: 0 }}
@@ -222,7 +181,7 @@ export function BotSessionPills(props: {
   const theme = useTheme();
   const size = useTextRoles();
   const all = useAtomValue(
-    sessionPillStatesAtom(environmentBotKey(props.environmentId, props.botId)),
+    botStatuses.sessionStatesAtom(environmentBotKey(props.environmentId, props.botId)),
   );
   const states = botSessionPillsShown(
     all.filter((state) =>
@@ -233,24 +192,28 @@ export function BotSessionPills(props: {
     ),
   );
   if (states.length === 0) return null;
-  const hidden = states.length - PILLS_SHOWN;
+  // One that waits on the user never folds away.
+  const shown = Math.max(
+    PILLS_SHOWN,
+    states.filter((state) => state.status === "needs-input").length,
+  );
+  const hidden = states.length - shown;
   return (
     <View layout={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16 }}>
       <View layout={{ maxWidth: "85%", gap: 6 }}>
-        {states.slice(0, PILLS_SHOWN).map((state, index) => (
+        {states.slice(0, shown).map((state, index) => (
           <SessionPill key={refKey(state.ref)} state={state} index={index} />
         ))}
         {hidden > 0 ? (
           <Pressable
             onPress={props.onShowAll}
             layout={{
-              minHeight: 36,
+              minHeight: MIN_TOUCH_TARGET,
               justifyContent: "center",
               alignSelf: "flex-start",
               paddingLeft: 12,
               paddingRight: 12,
             }}
-            style={{ cornerRadius: 18 }}
           >
             <Text fontSize={size("footnote")} color={theme.secondary}>
               {m(msg`+${{ count: hidden }} more`)}

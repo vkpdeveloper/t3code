@@ -12,6 +12,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.app.t3platform.HybridT3Platform
+import com.margelo.nitro.app.t3platform.T3AgentNotifications
 import com.margelo.nitro.app.t3platform.T3BackgroundConnection
 import com.margelo.nitro.app.t3uikit.HybridT3UIKit
 import com.margelo.nitro.navigation.AndroidNavigationChrome
@@ -54,6 +55,11 @@ class MainActivity : NitroActivity() {
       return
     }
     forwardIntent(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    T3AgentNotifications.clearThreadOnScreen(this)
   }
 
   override fun onDestroy() {

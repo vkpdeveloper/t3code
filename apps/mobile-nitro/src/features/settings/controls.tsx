@@ -2,20 +2,14 @@ import { Platform } from "nitro-ui-core";
 import { msg } from "gt-i18n";
 import { plainTypedText } from "@t3tools/client-runtime/typed-text";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import {
-  AnimationCurve,
-  type RefreshControl,
-  Text,
-  TextInput,
-  View,
-  type ViewRef,
-} from "nitro-ui-renderer";
+import { AnimationCurve, type RefreshControl, Text, View, type ViewRef } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { SecureTextField } from "../../ui/SecureTextField.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { useTheme } from "../../ui/theme.ts";

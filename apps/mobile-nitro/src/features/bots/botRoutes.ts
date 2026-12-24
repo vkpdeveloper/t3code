@@ -1,4 +1,4 @@
-import type { ThreadId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 
 import { openAppLink } from "../../navigation/rootNavigation.ts";
@@ -21,6 +21,8 @@ export type BotThreadTarget = {
   readonly threadId: ThreadId;
   /** Shown while the thread loads. */
   readonly title?: string;
+  /** In a bot's chat: the run to open at. */
+  readonly runId?: RunId;
 };
 
 export const botChatTarget = (entry: EnvironmentBot): BotThreadTarget => ({
@@ -34,6 +36,7 @@ const threadParams = (target: BotThreadTarget): DetailRoutes["Thread"] => ({
   threadId: target.threadId,
   title: target.title ?? "",
   subtitle: "",
+  ...(target.runId === undefined ? {} : { botRunId: target.runId }),
 });
 
 /** Opens a bot's own chat from a list, the way selecting a thread row does. */

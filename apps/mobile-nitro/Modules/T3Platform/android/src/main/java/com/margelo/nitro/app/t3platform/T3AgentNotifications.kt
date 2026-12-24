@@ -87,8 +87,15 @@ object T3AgentNotifications {
 
   @Volatile private var threadOnScreen: String? = null
 
-  fun setThreadOnScreen(path: String?) {
+  fun setThreadOnScreen(context: Context, path: String?) {
+    if (path == threadOnScreen) return
     threadOnScreen = path
+    if (inForeground()) clearThreadOnScreen(context)
+  }
+
+  /** Also from MainActivity's onResume, for what came while the app was away. */
+  fun clearThreadOnScreen(context: Context) {
+    threadOnScreen?.let { T3Bots.clearShown(context, it) }
   }
 
   internal fun inForeground() = runCatching {

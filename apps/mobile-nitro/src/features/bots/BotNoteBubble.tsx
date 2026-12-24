@@ -44,7 +44,7 @@ export function BotNoteBubble(props: {
           layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 10, paddingBottom: 10 }}
           style={{ background: theme.userBubble, cornerRadius: 20 }}
         >
-          <Text fontSize={16} lineHeight={22} color={theme.userBubbleForeground} numberOfLines={0}>
+          <Text fontSize={size("body")} color={theme.userBubbleForeground} numberOfLines={0}>
             {note.text}
           </Text>
         </View>
@@ -92,7 +92,7 @@ export function BotNoteBubble(props: {
           color={theme.secondary}
           numberOfLines={0}
         >
-          {m(msg`${{ where }} · not sent to the agent`)}
+          {m(msg`${{ where }} · Only you can see this`)}
         </Text>
         {props.body}
       </View>

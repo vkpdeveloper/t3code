@@ -9,7 +9,7 @@ import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts/p
 import { PROJECT_ICON_COLORS } from "@t3tools/shared/mobileTheme";
 import { msg } from "gt-i18n";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
-import { Image, Text, TextInput, View } from "nitro-ui-renderer";
+import { Image, Text, View } from "nitro-ui-renderer";
 import { useState } from "react";
 
 import { useMessages } from "../../i18n/messages.ts";
@@ -21,6 +21,7 @@ import { ThreadGroupGlyph } from "../../ui/ProjectFavicon.tsx";
 import { svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { editThreadGroup, threadGroupDraft } from "./threadGroupActions.ts";
 

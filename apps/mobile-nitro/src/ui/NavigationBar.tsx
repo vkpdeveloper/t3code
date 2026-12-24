@@ -8,6 +8,7 @@ import { msg } from "gt-i18n";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { registerView, type SharedViewProps, viewPropsSetters } from "nitro-ui-renderer";
+import type { Image } from "nitro-ui-renderer/hybrids";
 
 import { useMessages } from "../i18n/messages.ts";
 import { useInspectorPane } from "../navigation/splitView.ts";
@@ -28,6 +29,8 @@ interface NativeProps extends SharedViewProps {
   leadingTitleBrand?: boolean;
   leadingSubtitle?: string;
   titleMenu?: NavigationFilter[];
+  titleButton?: string;
+  titleImage?: Image;
   railCompose?: boolean;
   materialBackground?: boolean;
   minimization?: string;
@@ -123,6 +126,12 @@ const NativeNavigationBar = registerView("NavigationBarItems", () => new Navigat
     lastTitleMenu.set(view, next);
     view.titleMenu = next;
   },
+  titleButton: (view, value) => {
+    view.titleButton = value;
+  },
+  titleImage: (view, value) => {
+    view.titleImage = value;
+  },
   railCompose: (view, value) => {
     view.railCompose = value ?? false;
   },
@@ -197,7 +206,8 @@ export function NavigationBar(props: {
   };
   /**
    * A leading-aligned title, like apps/mobile's tab roots; `brand` draws the wordmark, and a
-   * `menu` makes it a dropdown (one exclusive group).
+   * `menu` makes it a dropdown (one exclusive group). A `button` makes it one button after a round
+   * picture, whose place stays empty until there is an `image`; screen readers say its `label`.
    */
   readonly title?: {
     readonly text: string;
@@ -206,6 +216,11 @@ export function NavigationBar(props: {
     readonly menu?: {
       readonly items: ReadonlyArray<NavigationFilter>;
       readonly onSelect: (id: string) => void;
+    };
+    readonly button?: {
+      readonly label: string;
+      readonly image: Image | undefined;
+      readonly onPress: () => void;
     };
     /**
      * apps/mobile's workspace connection status, shown in the title's place (fading in when it
@@ -360,6 +375,7 @@ export function NavigationBar(props: {
   const hasFilters = filters?.onSelect !== undefined;
   const hasActions = effectiveActions.length > 0 || effectiveMenuItems.length > 0;
   const hasTitleMenu = title?.menu?.onSelect !== undefined;
+  const hasTitlePress = title?.button !== undefined;
   const hasStatusPress = title?.status?.onPress !== undefined;
   const searchField = search?.field;
   const handlersRef = useRef({
@@ -369,6 +385,7 @@ export function NavigationBar(props: {
     onFilter: filters?.onSelect,
     onAction,
     onTitleMenu: title?.menu?.onSelect,
+    onTitlePress: title?.button?.onPress,
     onStatusPress: title?.status?.onPress,
   });
   useLayoutEffect(() => {
@@ -379,6 +396,7 @@ export function NavigationBar(props: {
       onFilter: filters?.onSelect,
       onAction,
       onTitleMenu: title?.menu?.onSelect,
+      onTitlePress: title?.button?.onPress,
       onStatusPress: title?.status?.onPress,
     };
   });
@@ -400,6 +418,9 @@ export function NavigationBar(props: {
       view.setOnTitleMenuSelected(
         hasTitleMenu ? (id) => handlersRef.current.onTitleMenu?.(id) : undefined,
       );
+      view.setOnTitlePressed(
+        hasTitlePress ? () => handlersRef.current.onTitlePress?.() : undefined,
+      );
       view.setOnStatusTitlePressed(
         hasStatusPress ? () => handlersRef.current.onStatusPress?.() : undefined,
       );
@@ -411,6 +432,7 @@ export function NavigationBar(props: {
         view.setOnFilterSelected(undefined);
         view.setOnActionSelected(undefined);
         view.setOnTitleMenuSelected(undefined);
+        view.setOnTitlePressed(undefined);
         view.setOnStatusTitlePressed(undefined);
       };
     },
@@ -421,6 +443,7 @@ export function NavigationBar(props: {
       hasFilters,
       hasActions,
       hasTitleMenu,
+      hasTitlePress,
       hasStatusPress,
       searchField,
     ],
@@ -441,6 +464,8 @@ export function NavigationBar(props: {
       {...(title?.subtitle === undefined ? {} : { leadingSubtitle: title.subtitle })}
       leadingTitleBrand={title?.brand ?? false}
       titleMenu={title?.menu === undefined ? [] : [...title.menu.items]}
+      {...(title?.button === undefined ? {} : { titleButton: title.button.label })}
+      {...(title?.button?.image === undefined ? {} : { titleImage: title.button.image })}
       railCompose={props.railCompose ?? false}
       materialBackground={props.materialBackground ?? false}
       minimization={nativeMinimization}

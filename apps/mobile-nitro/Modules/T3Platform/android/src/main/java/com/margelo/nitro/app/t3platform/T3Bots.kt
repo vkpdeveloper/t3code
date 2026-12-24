@@ -1,5 +1,6 @@
 package com.margelo.nitro.app.t3platform
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,8 +12,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
@@ -45,6 +48,7 @@ class T3BotCopy internal constructor(json: JSONObject?) {
   internal val reply = json.text("reply", "Reply")
   internal val notSent = json.text("notSent", "Not sent yet")
   internal val failed = json.text("failed", "Couldn't send")
+  internal val locked = json.text("locked", "Unlock your phone first")
   val empty = json.text("empty", "No bots yet")
   val create = json.text("create", "Create a bot")
   private val headings = json?.optJSONObject("headings")
@@ -57,6 +61,32 @@ private fun JSONObject?.text(key: String, fallback: String) =
   this?.optString(key)?.takeIf { it.isNotBlank() } ?: fallback
 
 private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
+
+/** Something the user can answer from a notification, as `botAskAlert` in JS makes it. */
+private class T3BotAsk(val json: JSONObject) {
+  val id: String = json.optString("id")
+  /** The thread that asks. */
+  val path: String = json.optString("path")
+  /** Run again, on the bot's own conversation; anything else asks something and has its own. */
+  val isRetry = json.optString("kind") == "retry"
+  val isApproval = json.optString("kind") == "approval"
+  val text: String = json.optString("text")
+  val actions = json.optJSONArray("actions")?.objects().orEmpty()
+  private val at = json.optLong("at")
+  private val alert = json.optString("alert")
+
+  /** Whether an alert is about this one, not an older one in the same place. The relay cuts long texts. */
+  fun isIn(text: String, alertAt: Long): Boolean {
+    val cut = text.endsWith("...") || text.endsWith("…")
+    val same = if (cut) alert.startsWith(text.trimEnd('.', '…').trimEnd()) else alert == text
+    // Two failures often read the same.
+    return same && (!isRetry || alertAt - at < SAME_FAILURE_MS)
+  }
+
+  private companion object {
+    const val SAME_FAILURE_MS = 2 * 60_000L
+  }
+}
 
 class T3BotReplyReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -74,10 +104,16 @@ class T3BotMuteReceiver : BroadcastReceiver() {
   }
 }
 
+class T3BotAnswerReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    T3Bots.receiveAnswer(context.applicationContext, intent) { goAsync() }
+  }
+}
+
 /**
  * The bots the app last published, so pushes, replies and the home screen widget know them while
  * JS is not running. Nitro UI runs JS only while the app's activity exists, with nothing like
- * React Native's headless task, so a reply or mute made without it waits here for the next launch.
+ * React Native's headless task, so what the user does without it waits here for the next launch.
  */
 object T3Bots {
   /** What the bot says. */
@@ -92,6 +128,20 @@ object T3Bots {
   private const val STORE = "t3-bots"
   private const val REPLIES = "replies"
   private const val MUTES = "mutes"
+  private const val ANSWERS = "answers"
+  private const val EXTRA_BOT = "bot"
+  private const val EXTRA_ASK = "ask"
+  private const val EXTRA_ACTION = "action"
+  // On a notification: the id of the ask its buttons answer, empty while that is not known.
+  private const val SHOWN_ASK = "t3.ask"
+  // On a notification: the answer given on it.
+  private const val SHOWN_ANSWER = "t3.answer"
+  // How long an answered request stays, with nothing left to do on it.
+  private const val SENT_MS = 30_000L
+  // Longer than Android shows a banner, which cuts a command short right above its buttons.
+  private const val BANNER_MS = 8_000L
+  // `botNotificationReason` starts with it, in English on every server.
+  private const val NEEDS_YOU = "Needs you: "
   private const val MESSAGES_KEPT = 6
   // Android stops a receiver that has not finished after 10 seconds.
   private const val HOLD_MS = 8_000L
@@ -109,7 +159,13 @@ object T3Bots {
     val published = JSONObject(json)
     val bots = published.optJSONArray("bots") ?: JSONArray()
     prefs(context).edit().putString("copy", published.optJSONObject("copy")?.toString()).apply()
+    // JS leaves out what a bot asks while its machine is out of reach.
+    val asked = storedBots(context).objects()
+      .associate { it.optString("path") to it.optJSONArray("asks") }
+    bots.objects().filterNot { it.has("asks") }
+      .forEach { it.put("asks", asked[it.optString("path")]) }
     saveBots(context, bots)
+    syncAsks(context)
     // Shows the channels in system settings once there is a bot, renamed with the language.
     if (bots.length() > 0) channels(context)
     T3AndroidWidgetStore.refreshWidget(context, WIDGET_KIND)
@@ -195,19 +251,9 @@ object T3Bots {
     )
   }
 
-  /**
-   * Alert bodies read "<status>: <text>". What the bot said, or why its run matters, is the
-   * message; a request in its chat shows what it needs, which a mute never silences.
-   */
-  private fun message(context: Context, body: String): Pair<String, Boolean> {
-    val phase = ActivityPhase.forStatus(body.substringBefore(": ", ""))
-    return when {
-      phase == ActivityPhase.COMPLETED || phase == ActivityPhase.FAILED ->
-        body.substringAfter(": ") to false
-      phase != null -> copy(context).heading(phase) to phase.needsUser
-      else -> body to false
-    }
-  }
+  private fun asks(context: Context, bot: T3BotEntry): List<T3BotAsk> =
+    storedBots(context).objects().firstOrNull { it.optString("path") == bot.path }
+      ?.optJSONArray("asks")?.objects().orEmpty().map(::T3BotAsk)
 
   /**
    * Posts a bot's alert and returns its channel, or null when a mute keeps it off the phone.
@@ -222,40 +268,171 @@ object T3Bots {
     at: Long,
     path: String,
   ): String? {
-    val (text, needsUser) = message(context, body)
-    val needsYou = needsUser || path != bot.path
+    // Alert bodies read "<status>: <text>". What the bot said, or why its run matters, is the
+    // message; a request in its chat shows what it needs.
+    val phase = ActivityPhase.forStatus(body.substringBefore(": ", ""))
+    val finished = phase == ActivityPhase.COMPLETED || phase == ActivityPhase.FAILED
+    val text = when {
+      finished -> body.substringAfter(": ")
+      phase != null -> copy(context).heading(phase)
+      else -> body
+    }
+    // The server words what the bot itself asks as a finished run that says who it needs.
+    val asksUser = path != bot.path || (finished && text.startsWith(NEEDS_YOU))
+    val needsYou = asksUser || phase?.needsUser == true
+    // A mute never silences what needs the user.
     if (!needsYou && bot.muted) return null
     channels(context)
+    val answerable = asksUser || phase == ActivityPhase.FAILED
+    val askId = if (answerable) "" else null
+    val ask = asks(context, bot).takeIf { answerable }
+      ?.firstOrNull { it.path == path && it.isRetry != asksUser && it.isIn(text, at) }
     if (needsYou) {
-      postNeedsYou(context, bot, text, at, path)
+      val later = ask?.isApproval == true
+      val buttons = ask.takeUnless { later }
+      postNeedsYou(context, bot, path, ask?.text ?: text, buttons, askId, alert = true)
+      if (later) syncAsksAfterBanner(context)
       return NEEDS_YOU_CHANNEL
     }
     val style = conversation(context, bot)
-    style.addMessage(text, at, botPerson(bot, still(context, bot.petKey)))
-    post(context, bot, style, null, alert = true)
+    style.addMessage(ask?.text ?: text, at, botPerson(bot, still(context, bot.petKey)))
+    post(context, bot, style, null, alert = true, ask = ask, askId = askId)
     addUnread(context, bot.path)
     return CHANNEL
   }
 
-  /** One notification per waiting thread, so answering one leaves the others. */
+  /**
+   * One notification per waiting thread, so answering one leaves the others. `answer` is the
+   * button the user tapped, with the id it is sent under. `askId` is "" where buttons may follow.
+   */
   private fun postNeedsYou(
     context: Context,
     bot: T3BotEntry,
-    text: String,
-    at: Long,
     path: String,
+    text: String,
+    ask: T3BotAsk?,
+    askId: String? = null,
+    answer: Pair<String, String>? = null,
+    status: String? = null,
+    sent: Boolean = false,
+    alert: Boolean = false,
   ) {
     val pet = still(context, bot.petKey)
+    val now = System.currentTimeMillis()
     val style = NotificationCompat.MessagingStyle(user(context))
-      .addMessage(text, at, botPerson(bot, pet))
+      .addMessage(text, now, botPerson(bot, pet))
+    if (answer != null) style.addMessage(answer.second, now, null as Person?)
     val open = openApp(context, path)
     val builder = base(context, NEEDS_YOU_CHANNEL, bot, pet)
       .setStyle(style)
-      .setContentText(text)
-      .setDefaults(Notification.DEFAULT_ALL)
+      .setContentText(answer?.second ?: text)
+      .setSubText(status)
       .setContentIntent(open)
-    if (open != null) builder.addAction(0, copy(context).open, open)
+      .addExtras(shownAsk(ask?.id ?: askId, answer?.first))
+    val buttons = ask?.let { answerActions(context, bot, it) }.orEmpty()
+    buttons.forEach(builder::addAction)
+    // Android shows three; a tap on the notification opens it too.
+    if (open != null && buttons.size < 3) builder.addAction(0, copy(context).open, open)
+    if (sent) builder.setTimeoutAfter(SENT_MS)
+    if (alert) builder.setDefaults(Notification.DEFAULT_ALL) else builder.setSilent(true)
     manager(context).notify("$NEEDS_YOU_TAG$path", 0, builder.build())
+  }
+
+  private fun shownAsk(ask: String?, answer: String?) = Bundle().apply {
+    if (ask != null) putString(SHOWN_ASK, ask)
+    if (answer != null) putString(SHOWN_ANSWER, answer)
+  }
+
+  private fun answerActions(context: Context, bot: T3BotEntry, ask: T3BotAsk) =
+    ask.actions.take(3).mapIndexed { index, action ->
+      // Its own data gives every button its own PendingIntent.
+      val data = Uri.Builder().scheme("t3-bot-answer").path(ask.path)
+        .appendPath(ask.id).appendPath("$index").build()
+      val intent = Intent(context, T3BotAnswerReceiver::class.java).setData(data)
+        .putExtra(EXTRA_BOT, bot.path)
+        .putExtra(EXTRA_ASK, ask.json.toString())
+        .putExtra(EXTRA_ACTION, index)
+      val pending = PendingIntent.getBroadcast(
+        context,
+        data.hashCode(),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+      NotificationCompat.Action.Builder(0, action.optString("label"), pending)
+        .setAuthenticationRequired(true)
+        .setShowsUserInterface(false)
+        .build()
+    }
+
+  /** Shows an ask with its buttons, or with the answer the user gave. Never makes a sound. */
+  private fun postAsk(
+    context: Context,
+    bot: T3BotEntry,
+    ask: T3BotAsk,
+    answer: Pair<String, String>? = null,
+    status: String? = null,
+    sent: Boolean = false,
+  ) {
+    val open = ask.takeIf { answer == null }
+    if (ask.isRetry) {
+      val style = conversation(context, bot)
+      if (answer != null) {
+        style.addMessage(answer.second, System.currentTimeMillis(), null as Person?)
+      }
+      post(context, bot, style, status, alert = false, ask = open, answerId = answer?.first)
+    } else {
+      postNeedsYou(
+        context, bot, ask.path, ask.text, open, answer = answer, status = status, sent = sent,
+      )
+    }
+  }
+
+  /**
+   * Gives notifications the buttons that were not known when they were posted, and takes away what
+   * was answered elsewhere.
+   */
+  @Synchronized
+  private fun syncAsks(context: Context) {
+    val shown = manager(context).activeNotifications
+      .filter { it.notification.extras.getString(SHOWN_ASK) != null }
+    if (shown.isEmpty()) return
+    val known = storedBots(context).objects().filter { it.has("asks") }.map { it.optString("path") }
+    for (bot in entries(context).filter { it.path in known }) {
+      val asks = asks(context, bot)
+      for (notification in shown.filter { it.notification.group == tag(bot.path) }) {
+        syncAsk(context, bot, asks, notification)
+      }
+    }
+  }
+
+  private fun syncAsk(
+    context: Context,
+    bot: T3BotEntry,
+    asks: List<T3BotAsk>,
+    shown: StatusBarNotification,
+  ) {
+    val shownId = shown.notification.extras.getString(SHOWN_ASK)
+    val isRetry = shown.tag == tag(bot.path)
+    val path = if (isRetry) bot.path else shown.tag.removePrefix(NEEDS_YOU_TAG)
+    val ask = asks.firstOrNull { it.path == path && it.isRetry == isRetry }
+    val inBanner = System.currentTimeMillis() - shown.postTime < BANNER_MS
+    when {
+      ask?.id == shownId || (ask == null && shownId == "") -> Unit
+      ask == null && isRetry -> repost(context, bot, null, null)
+      ask == null -> manager(context).cancel(shown.tag, shown.id)
+      ask.isApproval && inBanner -> syncAsksAfterBanner(context)
+      else -> postAsk(context, bot, ask)
+    }
+  }
+
+  private fun syncAsksAfterBanner(context: Context) {
+    mainHandler.postDelayed({ syncAsks(context) }, BANNER_MS + 500)
+  }
+
+  /** The user opened this chat, so what its notifications say is on the screen. */
+  internal fun clearShown(context: Context, path: String) {
+    manager(context).cancel(tag(path), 0)
+    manager(context).cancel("$NEEDS_YOU_TAG$path", 0)
   }
 
   private fun base(context: Context, channel: String, bot: T3BotEntry, pet: Bitmap?) =
@@ -269,11 +446,11 @@ object T3Bots {
       .setGroup(tag(bot.path))
       .setAutoCancel(true)
 
-  private fun showing(context: Context, path: String) =
-    manager(context).activeNotifications.firstOrNull { it.tag == tag(path) }?.notification
+  private fun showing(context: Context, tag: String) =
+    manager(context).activeNotifications.firstOrNull { it.tag == tag }?.notification
 
   private fun conversation(context: Context, bot: T3BotEntry): NotificationCompat.MessagingStyle =
-    showing(context, bot.path)
+    showing(context, tag(bot.path))
       ?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }
       ?: NotificationCompat.MessagingStyle(user(context))
 
@@ -295,6 +472,9 @@ object T3Bots {
     style: NotificationCompat.MessagingStyle,
     status: String?,
     alert: Boolean,
+    ask: T3BotAsk? = null,
+    askId: String? = null,
+    answerId: String? = null,
   ) {
     while (style.messages.size > MESSAGES_KEPT) style.messages.removeAt(0)
     val copy = copy(context)
@@ -304,8 +484,12 @@ object T3Bots {
       .setContentText(style.messages.lastOrNull()?.text)
       .setSubText(status)
       .setContentIntent(open)
-      .addAction(replyAction(context, bot.path, copy.reply))
-    if (open != null) builder.addAction(0, copy.open, open)
+      .addExtras(shownAsk(ask?.id ?: askId, answerId))
+    val buttons = ask?.let { answerActions(context, bot, it) }.orEmpty()
+    buttons.forEach(builder::addAction)
+    builder.addAction(replyAction(context, bot.path, copy.reply))
+    // Android shows three; a tap on the notification opens it too.
+    if (open != null && buttons.isEmpty()) builder.addAction(0, copy.open, open)
     // A mute is the way out of a chatty bot, so it sits on its messages, not on what needs the user.
     builder.addAction(0, copy.mute, muteAction(context, bot.path))
     if (alert) builder.setDefaults(Notification.DEFAULT_ALL) else builder.setSilent(true)
@@ -367,7 +551,7 @@ object T3Bots {
   private fun actions(context: Context): JSONObject {
     val stored = runCatching { prefs(context).getString("actions", null)?.let(::JSONObject) }
       .getOrNull() ?: JSONObject()
-    for (kind in listOf(REPLIES, MUTES)) {
+    for (kind in listOf(REPLIES, MUTES, ANSWERS)) {
       if (stored.optJSONArray(kind) == null) stored.put(kind, JSONArray())
     }
     return stored
@@ -388,7 +572,7 @@ object T3Bots {
     return removed.firstOrNull()
   }
 
-  /** Replies and mutes no server has yet, oldest first. */
+  /** What the user did that no server has yet, oldest first. */
   @Synchronized
   internal fun actionsJson(context: Context): String = actions(context).toString()
 
@@ -459,6 +643,66 @@ object T3Bots {
     if (jsRuns()) handToJs(context, id, hold())
   }
 
+  /** Keeps the tapped button until JS has sent it, and shows it in place of the buttons. */
+  @Synchronized
+  internal fun receiveAnswer(
+    context: Context,
+    intent: Intent,
+    hold: () -> BroadcastReceiver.PendingResult,
+  ) {
+    val bot = forPath(context, intent.getStringExtra(EXTRA_BOT)) ?: return
+    val ask = T3BotAsk(JSONObject(intent.getStringExtra(EXTRA_ASK) ?: return))
+    val action = ask.actions.getOrNull(intent.getIntExtra(EXTRA_ACTION, -1)) ?: return
+    // Android 12 asks for the unlock itself, from `setAuthenticationRequired`.
+    if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+      postAsk(context, bot, ask, status = copy(context).locked)
+      return
+    }
+    val answered = actions(context).getJSONArray(ANSWERS).objects()
+      .any { T3BotAsk(it.getJSONObject("alert")).id == ask.id }
+    if (answered) return
+    val id = UUID.randomUUID().toString()
+    val label = action.optString("label")
+    addAction(
+      context,
+      ANSWERS,
+      JSONObject()
+        .put("id", id)
+        .put("ask", ask.json.opt("ask"))
+        .put("answer", action.opt("answer"))
+        .put("alert", ask.json)
+        .put("label", label)
+        .put("bot", bot.path),
+    )
+    val jsRuns = jsRuns()
+    postAsk(context, bot, ask, id to label, if (jsRuns) null else copy(context).notSent)
+    if (jsRuns) handToJs(context, id, hold())
+  }
+
+  /**
+   * Shows how an answer went; null while it is still on its way. One that failed gets its buttons
+   * back while the request waits. A notification the user dismissed, or a newer one, stays as it is.
+   */
+  private fun noteAnswer(context: Context, answer: JSONObject, sent: Boolean?) {
+    val bot = forPath(context, answer.optString("bot")) ?: return
+    val ask = T3BotAsk(answer.getJSONObject("alert"))
+    val id = answer.optString("id")
+    val tag = if (ask.isRetry) tag(bot.path) else "$NEEDS_YOU_TAG${ask.path}"
+    if (showing(context, tag)?.extras?.getString(SHOWN_ANSWER) != id) return
+    val status = when (sent) {
+      true -> null
+      false -> copy(context).failed
+      null -> copy(context).notSent
+    }
+    when {
+      sent == false && asks(context, bot).any { it.id == ask.id } ->
+        postAsk(context, bot, ask, status = status)
+      ask.isRetry -> post(context, bot, conversation(context, bot), status, alert = false, answerId = id)
+      sent == false -> manager(context).cancel(tag, 0)
+      else -> postAsk(context, bot, ask, id to answer.optString("label"), status, sent == true)
+    }
+  }
+
   private fun ids(path: String): Pair<String, String>? {
     val parts = path.split('/').map { Uri.decode(it) }
     val valid = parts.size == 4 && parts[1] == "threads" && parts[2].isNotEmpty()
@@ -476,18 +720,21 @@ object T3Bots {
     actionListener?.callAndForget()
   }
 
-  /** JS keeps trying while it runs, so a reply still waiting now is late, not lost. */
+  /** JS keeps trying while it runs, so what still waits now is late, not lost. */
   @Synchronized
   private fun stopHolding(context: Context, id: String) {
     val hold = holds.remove(id) ?: return
-    val reply = actions(context).getJSONArray(REPLIES).objects()
+    fun waiting(kind: String) = actions(context).getJSONArray(kind).objects()
       .firstOrNull { it.optString("id") == id }
-    if (reply != null) note(context, reply.optString("path"), copy(context).notSent)
+    waiting(REPLIES)?.let { note(context, it.optString("path"), copy(context).notSent) }
+    waiting(ANSWERS)?.let { noteAnswer(context, it, null) }
     hold.finish()
   }
 
+  /** A reply, or an answer from a button. */
   @Synchronized
   internal fun finishReply(context: Context, id: String, sent: Boolean) {
+    removeAction(context, ANSWERS, id)?.let { noteAnswer(context, it, sent) }
     val reply = removeAction(context, REPLIES, id)
     if (reply != null) {
       note(context, reply.optString("path"), if (sent) null else copy(context).failed)
@@ -507,7 +754,7 @@ object T3Bots {
    */
   private fun note(context: Context, path: String, status: String?) {
     val bot = forPath(context, path) ?: return
-    val shown = showing(context, path) ?: return
+    val shown = showing(context, tag(path)) ?: return
     val current = shown.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
     if (current != status) repost(context, bot, null, status)
   }

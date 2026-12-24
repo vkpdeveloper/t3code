@@ -268,6 +268,8 @@ const Preferences = Schema.Struct({
   boringSidebarEnabled: Schema.Boolean,
   /** Set once the Labs page's experimental-features notice is dismissed. */
   labsWarningAccepted: Schema.Boolean,
+  /** Set once a bot's note was swiped away, which is when the hint about it has done its job. */
+  botNoteSwipeLearned: Schema.Boolean,
   useLastProjectForNewThreads: Schema.Boolean,
   lastThreadProject: Schema.NullOr(ThreadProjectRef),
   navigationTabOrder: Schema.Array(NavigationTabSchema),
@@ -345,6 +347,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
   labsWarningAccepted: false,
+  botNoteSwipeLearned: false,
   useLastProjectForNewThreads: true,
   lastThreadProject: null,
   navigationTabOrder: [],
@@ -531,6 +534,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
     boringSidebarEnabled: boolOr(
       record.boringSidebarEnabled,
       DEFAULT_PREFERENCES.boringSidebarEnabled,
+    ),
+    botNoteSwipeLearned: boolOr(
+      record.botNoteSwipeLearned,
+      DEFAULT_PREFERENCES.botNoteSwipeLearned,
     ),
     labsWarningAccepted: boolOr(
       record.labsWarningAccepted,

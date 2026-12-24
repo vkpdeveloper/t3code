@@ -5,6 +5,7 @@ import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { type Theme, useTheme } from "./theme.ts";
 import { MIN_TOUCH_TARGET } from "./touchTarget.ts";
+import { useTextRoles } from "./typography.ts";
 
 export type ButtonTone = "primary" | "secondary" | "danger" | "text" | "contrast";
 
@@ -42,6 +43,7 @@ export function Button(props: {
   readonly loading?: boolean;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const disabled = props.disabled === true;
   const height = props.compact ? 40 : MIN_TOUCH_TARGET;
   const tone = props.tone ?? "secondary";
@@ -80,7 +82,7 @@ export function Button(props: {
         <Icon name={props.icon} size={18} color={foreground} />
       ) : null}
       <Text
-        fontSize={16}
+        fontSize={size("body")}
         fontWeight="medium"
         color={foreground}
         textAlign="center"

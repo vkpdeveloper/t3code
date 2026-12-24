@@ -1,47 +1,53 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botPetCareMotion, botSessionStatus } from "@t3tools/client-runtime/bots";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { botRoutines, nextBotRoutine } from "@t3tools/client-runtime/bot-routines";
+import { botPetCareMotion } from "@t3tools/client-runtime/bots";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import type { BotArtifactEntry } from "@t3tools/contracts/bot";
 import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts/botPets";
-import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural } from "gt-i18n";
 import { useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
-import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import type { BotRouteParams, DetailRoutes } from "../../routes.ts";
-import { type EnvironmentBot, environmentBots } from "../../state/bots.ts";
+import type { EnvironmentBot } from "../../state/bots.ts";
 import { botSecretEnvironment } from "../../state/botSecrets.ts";
+import { botStatuses } from "../../state/botStatus.ts";
 import { useEnvironmentQuery } from "../../state/query.ts";
 import { serverEnvironment } from "../../state/server.ts";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
+import { environmentThreadDetails } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
-import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
+import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import { BOT_ACTIVITY_LIMIT } from "./BotActivityScreen.tsx";
-import { BotMuteButton } from "./BotMuteButton.tsx";
+import { BotControlButtons } from "./BotControlButtons.tsx";
+import { botFileName } from "./BotFilesScreen.tsx";
+import { OkCard } from "./BotOkCard.tsx";
 import { useBotOkCards } from "./botOkCards.ts";
 import { BotPage } from "./BotPage.tsx";
-import { BotPauseButton } from "./BotPauseButton.tsx";
 import { BotPetAvatar } from "./BotPetAvatar.tsx";
 import { BotPetJobs } from "./BotPetJobs.tsx";
 import {
   botEntryKey,
   botThreadRef,
-  useBotLiveActivity,
   useBotPresence,
   useBotScreenActive,
   useBotStatusText,
 } from "./botPresence.ts";
 import { botChatTarget, type BotPageName, useOpenBotPage, usePushBotThread } from "./botRoutes.ts";
+import { upcomingTime } from "./chatTime.ts";
 import { useBotPet } from "./petSprites.ts";
 import { PET_FRAME_MS } from "./petTicker.ts";
 
-const CHIP_HEIGHT = 30;
+const MOTION_ITEM = "motion:";
+/** From this share of its day's runs on, the profile counts them. */
+const RUNS_CLOSE_TO_LIMIT = 0.8;
+const DAY_MS = 24 * 60 * 60 * 1_000;
 
 /** A bot's own page: its pet, how it is doing, and everything it keeps. */
 export function BotProfileScreen() {
@@ -57,7 +63,7 @@ function BotProfileBody(props: { readonly entry: EnvironmentBot }) {
   const openChat = useOpenChatFromProfile(entry);
   return (
     <>
-      <BotNeedsYouSection entry={entry} openChat={openChat} />
+      <BotNeedsYouSection entry={entry} />
       <BotProfileHero entry={entry} />
       <BotPetJobs environmentId={entry.environmentId} petId={entry.bot.pet} />
       <BotQuickActions entry={entry} openChat={openChat} />
@@ -84,70 +90,46 @@ function useOpenChatFromProfile(entry: EnvironmentBot) {
   };
 }
 
-// The sessions it started that wait on the user, by their quiet shells; one atom per bot.
-const waitingSessionsAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const entry = get(environmentBots.botAtom(key));
-    if (entry === null) return [];
-    return (entry.bot.sessions ?? []).flatMap((session) => {
-      const ref = scopeThreadRef(session.environmentId ?? entry.environmentId, session.threadId);
-      const shell = get(environmentThreadShells.quietThreadShellAtom(ref));
-      return shell !== null && botSessionStatus(shell) === "needs-input"
-        ? [{ ...ref, title: shell.title }]
-        : [];
-    });
-  }).pipe(Atom.withLabel(`nitro:bot-waiting-sessions:${key}`)),
-);
-
-/** What "Needs you" is about: its cards waiting for an OK and its sessions waiting on the user. */
-function BotNeedsYouSection(props: {
-  readonly entry: EnvironmentBot;
-  readonly openChat: () => void;
-}) {
+/** What "Needs you" is about: its cards, answered here, and its sessions waiting on the user. */
+function BotNeedsYouSection(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
+  const { bot, environmentId } = entry;
   const m = useMessages();
   const theme = useTheme();
   const pushThread = usePushBotThread();
-  const pendingOks = entry.bot.pendingOks;
-  // Older servers do not count its waiting cards, so read them from its chat instead.
-  const cards = useBotOkCards(
-    entry.environmentId,
-    pendingOks === undefined ? entry.bot.threadId : null,
+  // Older servers do not count its waiting cards, so its chat is asked instead.
+  const cards = useBotOkCards(environmentId, bot.pendingOks === 0 ? null : bot.threadId).filter(
+    (card) => card.status === "pending",
   );
-  const okCount = pendingOks ?? cards.filter((card) => card.answeredAt === null).length;
-  const waiting = useAtomValue(waitingSessionsAtom(botEntryKey(entry)));
-  if (okCount === 0 && waiting.length === 0) return null;
+  const waiting = useAtomValue(botStatuses.sessionStatesAtom(botEntryKey(entry))).filter(
+    (session) => session.status === "needs-input",
+  );
   return (
-    <GroupedSection title={m(msg({ context: "status of a bot" })`Needs you`)}>
-      {okCount === 0 ? null : (
-        <GroupedRow
-          key="oks"
-          icon="exclamationmark.triangle"
-          iconColor={theme.warningForeground}
-          title={m(
-            msg`${plural(
-              { count: okCount },
-              {
-                one: part`${{ count: okCount }} waiting for your OK`,
-                other: part`${{ count: okCount }} waiting for your OK`,
-              },
-            )}`,
-          )}
-          chevron
-          onPress={props.openChat}
-        />
-      )}
-      {waiting.map((session) => (
-        <GroupedRow
-          key={`${session.environmentId}:${session.threadId}`}
-          icon="terminal"
-          iconColor={theme.warningForeground}
-          title={session.title}
-          chevron
-          onPress={() => pushThread(session)}
+    <>
+      {cards.map((card) => (
+        <OkCard
+          key={card.id}
+          card={card}
+          environmentId={environmentId}
+          threadRef={botThreadRef(entry)}
+          fullWidth
         />
       ))}
-    </GroupedSection>
+      {waiting.length === 0 ? null : (
+        <GroupedSection title={m(msg({ context: "status of a bot" })`Needs you`)}>
+          {waiting.map(({ ref, title }) => (
+            <GroupedRow
+              key={`${ref.environmentId}:${ref.threadId}`}
+              icon="exclamationmark.circle"
+              iconColor={theme.warning}
+              title={title}
+              chevron
+              onPress={() => pushThread({ ...ref, title })}
+            />
+          ))}
+        </GroupedSection>
+      )}
+    </>
   );
 }
 
@@ -157,11 +139,11 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
   const theme = useTheme();
   const size = useTextRoles();
   const active = useBotScreenActive();
-  const live = useBotLiveActivity(entry);
-  const { state, reacting, statusLine, celebrating } = useBotPresence(entry, { live });
-  const status = useBotStatusText(entry, statusLine);
+  const { state, reacting, statusLine, celebrating } = useBotPresence(entry);
+  const status = useBotStatusText(entry, statusLine, true);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
-  // A tap or a motion chip plays over the live state once, then the pet goes back to it.
+  const { dailyRunCap: cap, runsToday: runs } = entry.bot;
+  // A tap or a motion from its menu plays over the live state once, then the pet goes back to it.
   const [played, setPlayed] = useState<{ readonly state: string; readonly key: number } | null>(
     null,
   );
@@ -189,7 +171,7 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
         <BotPetAvatar
           pet={pet}
           state={played?.state ?? state}
-          size={160}
+          size={112}
           motion={active ? "auto" : "still"}
           loop={played === null && reacting}
           once={played !== null}
@@ -212,38 +194,22 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
               group: "",
               on: false,
             },
+            ...pet.learned.map((motion) => ({
+              id: `${MOTION_ITEM}${motion}`,
+              title: botPetMotionLabel(motion),
+              systemImage: "play",
+              group: "motions",
+              on: false,
+            })),
           ]}
           accessibilityTitle={m(msg`Say hello to ${{ name: entry.bot.name }}`)}
           onPress={() => play("greeting")}
           onSelect={(id) => {
             if (id === "feed" || id === "pet") play(botPetCareMotion(id, pet));
+            else if (id.startsWith(MOTION_ITEM)) play(id.slice(MOTION_ITEM.length));
           }}
         />
       </View>
-      {pet.learned.length > 0 ? (
-        <ScrollView
-          showsHorizontalScrollIndicator={false}
-          layout={{
-            flex: undefined,
-            flexDirection: "row",
-            alignSelf: "stretch",
-            height: CHIP_HEIGHT,
-          }}
-        >
-          <ScrollViewContent
-            layout={{ flexDirection: "row", flexGrow: 1, justifyContent: "center", gap: 8 }}
-          >
-            {pet.learned.map((motion) => (
-              <MotionChip
-                key={motion}
-                label={botPetMotionLabel(motion)}
-                selected={played?.state === motion}
-                onPress={() => play(motion)}
-              />
-            ))}
-          </ScrollViewContent>
-        </ScrollView>
-      ) : null}
       <View layout={{ alignSelf: "stretch", alignItems: "center", gap: 2 }}>
         <Text
           fontSize={size("title")}
@@ -257,44 +223,18 @@ function BotProfileHero(props: { readonly entry: EnvironmentBot }) {
         <Text fontSize={size("footnote")} color={theme.muted} textAlign="center" numberOfLines={2}>
           {status}
         </Text>
-        <Text fontSize={size("caption")} color={theme.muted} numberOfLines={1}>
-          {m(pet.label)}
-        </Text>
+        {cap !== null && runs !== undefined && runs >= cap * RUNS_CLOSE_TO_LIMIT ? (
+          <Text
+            fontSize={size("footnote")}
+            color={runs >= cap ? theme.warning : theme.muted}
+            textAlign="center"
+            numberOfLines={0}
+          >
+            {m(msg`${{ count: runs }} of ${{ limit: cap }} runs today`)}
+          </Text>
+        ) : null}
       </View>
     </View>
-  );
-}
-
-function MotionChip(props: {
-  readonly label: string;
-  readonly selected: boolean;
-  readonly onPress: () => void;
-}) {
-  const theme = useTheme();
-  const size = useTextRoles();
-  return (
-    <Pressable
-      onPress={props.onPress}
-      layout={{
-        height: CHIP_HEIGHT,
-        justifyContent: "center",
-        paddingLeft: 12,
-        paddingRight: 12,
-      }}
-      style={{
-        background: props.selected ? theme.primary : theme.subtle,
-        cornerRadius: CHIP_HEIGHT / 2,
-      }}
-    >
-      <Text
-        fontSize={size("caption")}
-        color={props.selected ? theme.primaryForeground : theme.muted}
-        numberOfLines={1}
-        iosRenderer="core-text"
-      >
-        {props.label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -310,14 +250,7 @@ function BotQuickActions(props: { readonly entry: EnvironmentBot; readonly openC
         fullWidth
         onPress={props.openChat}
       />
-      <View layout={{ flexDirection: "row", gap: 8 }}>
-        <View layout={{ flex: 1 }}>
-          <BotPauseButton entry={entry} />
-        </View>
-        <View layout={{ flex: 1 }}>
-          <BotMuteButton entry={entry} />
-        </View>
-      </View>
+      <BotControlButtons entry={entry} />
     </View>
   );
 }
@@ -327,7 +260,10 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const m = useMessages();
   const theme = useTheme();
   const openPage = useOpenBotPage();
-  const target = { environmentId: entry.environmentId, input: { botId: entry.bot.id } };
+  const { bot } = entry;
+  const locale = useFormattingLocale();
+  const nowMs = useNowMinuteMs();
+  const target = { environmentId: entry.environmentId, input: { botId: bot.id } };
   const memory = useEnvironmentQuery(serverEnvironment.botMemory(target));
   const artifacts = useEnvironmentQuery(serverEnvironment.botArtifacts(target));
   const skills = useEnvironmentQuery(serverEnvironment.botSkills(target));
@@ -344,58 +280,95 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
   const subagentCount =
     useAtomValue(environmentThreadDetails.quietThreadAtom(botThreadRef(entry)))?.projection
       .subagents.length ?? 0;
-  const activityCount = activity.data?.entries.length;
+  const sessions = useAtomValue(botStatuses.sessionStatesAtom(botEntryKey(entry)));
+  const waitingCount = sessions.filter((session) => session.status === "needs-input").length;
+  const workingCount = sessions.filter((session) => session.status === "working").length;
+  const nextRun =
+    tasks.data === null
+      ? null
+      : (nextBotRoutine(botRoutines(tasks.data.tasks, bot.threadId))?.nextRunAt ?? null);
+  const lastRun = activity.data?.entries[0];
+  const failedCount = (activity.data?.entries ?? []).filter(
+    (run) => run.outcome === "failed" && nowMs - Date.parse(run.startedAt) < DAY_MS,
+  ).length;
+  const newestFile = artifacts.data?.entries
+    .filter((file) => file.kind === "file")
+    .reduce<BotArtifactEntry | null>(
+      (newest, file) =>
+        newest === null || (file.modifiedAt ?? "") > (newest.modifiedAt ?? "") ? file : newest,
+      null,
+    );
+  const count = (total: number | undefined) =>
+    total === undefined || total === 0 ? undefined : String(total);
   const rows: ReadonlyArray<{
     readonly page: BotPageName;
     readonly icon: string;
     readonly title: string;
-    readonly count: number | string | undefined;
+    /** What is next, last or waiting there; how many where that says more. */
+    readonly detail: string | undefined;
   }> = [
     {
-      page: "BotMemory",
-      icon: "brain",
-      title: m(msg("Memory")),
-      count: memory.data?.notes.length,
-    },
-    {
-      page: "BotFiles",
-      icon: "folder",
-      title: m(msg("Files")),
-      count: artifacts.data?.entries.filter((file) => file.kind === "file").length,
-    },
-    {
-      page: "BotSkills",
-      icon: "cube",
-      title: m(msg("Skills")),
-      count: skills.data?.skills.length,
+      page: "BotRoutines",
+      icon: "alarm",
+      title: m(msg("Routines")),
+      detail:
+        nextRun === null
+          ? undefined
+          : m(msg`Next: ${{ time: upcomingTime(locale, new Date(nextRun), nowMs) }}`),
     },
     {
       page: "BotActivity",
       icon: "clock",
       title: m(msg("Activity")),
-      // Only its newest runs are read, so a full read means there are more.
-      count:
-        activityCount !== undefined && activityCount >= BOT_ACTIVITY_LIMIT
-          ? `${BOT_ACTIVITY_LIMIT}+`
-          : activityCount,
+      detail:
+        failedCount > 0
+          ? m(msg`${{ count: failedCount }} failed`)
+          : lastRun === undefined
+            ? undefined
+            : m(msg`Last: ${{ time: formatRelativeTimeLabel(lastRun.startedAt, m, nowMs) }}`),
     },
     {
       page: "BotSessions",
       icon: "terminal",
       title: m(msg("Sessions")),
-      count: (entry.bot.sessions?.length ?? 0) + subagentCount,
+      detail:
+        waitingCount > 0
+          ? m(
+              msg`${plural(
+                { count: waitingCount },
+                {
+                  one: part`${{ count: waitingCount }} needs you`,
+                  other: part`${{ count: waitingCount }} need you`,
+                },
+              )}`,
+            )
+          : workingCount > 0
+            ? m(msg`${{ count: workingCount }} working`)
+            : count(sessions.length + subagentCount),
     },
     {
-      page: "BotRoutines",
-      icon: "alarm",
-      title: m(msg("Routines")),
-      count: tasks.data?.tasks.filter((task) => task.threadId === entry.bot.threadId).length,
+      page: "BotFiles",
+      icon: "folder",
+      title: m(msg("Files")),
+      detail: newestFile == null ? undefined : botFileName(newestFile),
+    },
+    {
+      page: "BotMemory",
+      icon: "brain",
+      title: m(msg("Memory")),
+      detail: count(memory.data?.notes.length),
+    },
+    {
+      page: "BotSkills",
+      icon: "cube",
+      title: m(msg("Skills")),
+      detail: count(skills.data?.skills.length),
     },
     {
       page: "BotSecrets",
       icon: "key",
       title: m(msg("Secrets")),
-      count: secrets.data?.secrets.length,
+      detail: count(secrets.data?.secrets.length),
     },
   ];
   return (
@@ -407,7 +380,7 @@ function BotProfileRows(props: { readonly entry: EnvironmentBot }) {
             icon={row.icon}
             iconColor={theme.muted}
             title={row.title}
-            {...(row.count === undefined ? {} : { detail: String(row.count) })}
+            {...(row.detail === undefined ? {} : { detail: row.detail })}
             chevron
             onPress={() => openPage(row.page, entry)}
           />

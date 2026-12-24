@@ -1,3 +1,4 @@
+import { botChatExtras, botReplyChoicesShown } from "@t3tools/client-runtime/bot-chat";
 import { visibleBotTurnItems } from "@t3tools/client-runtime/bots";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
@@ -60,6 +61,7 @@ import {
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard } from "@t3tools/contracts/bot";
 import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
@@ -100,7 +102,13 @@ import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { usePromptSuggestion } from "./usePromptSuggestion.ts";
 import { useCanMoveThreads } from "../../state/peerLinks.ts";
 import { useServerBrowserEnabled, useThreadServerBrowserTabCount } from "../../state/preview.ts";
-import { type EnvironmentBot, useBotForThread, useBotHiddenRuns } from "../../state/bots.ts";
+import {
+  type EnvironmentBot,
+  environmentBotKey,
+  useBotForThread,
+  useBotHiddenRuns,
+} from "../../state/bots.ts";
+import { useBotCare, useEndedBotSessions } from "../../state/botStatus.ts";
 import { useBotThreadNotes } from "../../state/botTags.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -113,7 +121,14 @@ import {
 import { shellEnvironment } from "../../state/shell.ts";
 import { offlineEnvironmentIdsAtom } from "../../state/threadList.ts";
 import { resumeThreadRun, stopThread, useThreadRunControls } from "../../state/threadRun.ts";
-import { type PendingThreadMessage, threadPendingMessageAtom } from "../../state/threadOutbox.ts";
+import {
+  enqueueMessage,
+  type OutgoingMessage,
+  outgoingMessagesAtom,
+  type PendingThreadMessage,
+  retireSentMessages,
+  threadPendingMessageAtom,
+} from "../../state/threadOutbox.ts";
 import {
   composerSettingsAtom,
   environmentProjects,
@@ -137,6 +152,7 @@ import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import {
+  alert,
   confirm,
   copyText,
   isListScrolling,
@@ -213,29 +229,28 @@ import {
   TimelineEntry,
   type TimelineRow,
 } from "./Timeline.tsx";
-import {
-  type BotChat,
-  BotChatContext,
-  BotChatExtra,
-  type BotMessageRow,
-  BotReplyRow,
-  BotUserRow,
-} from "../bots/BotChatRows.tsx";
+import { type BotChat, BotChatContext, type BotChatMessage } from "../bots/botChatContext.ts";
+import { BotChatExtra, type BotMessageRow, BotReplyRow, BotUserRow } from "../bots/BotChatRows.tsx";
 import {
   type BotChatExtraRow,
   type BotChatRow,
+  botChatMessages,
   deriveBotChatRows,
   isBotReply,
   newBotReplyCount,
+  outgoingFeedEntry,
   withBotNotes,
 } from "../bots/botChatFeed.ts";
 import { alertBotFailure } from "../bots/botFailureAlert.ts";
 import { useBotOkCards } from "../bots/botOkCards.ts";
+import { useBotScreenActive } from "../bots/botPresence.ts";
 import { useBotSessionStarts } from "../bots/BotSessionPills.tsx";
 import { useBotShowWork } from "../bots/botShowWork.ts";
 import { BotChatGreeting, BotThreadBar, useFollowClearedBotChat } from "../bots/BotThreadBar.tsx";
+import { BotWaitingCardButton } from "../bots/BotWaitingCardButton.tsx";
 import { useBotWatchMenu } from "../bots/botWatchMenu.ts";
 import { markFlash, markRowEntering } from "../bots/sendFlight.ts";
+import { createWaitingCards, type WaitingCards } from "../bots/waitingCards.ts";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard.tsx";
 import {
   syncWorktreeSetupDetails,
@@ -294,7 +309,8 @@ type Rows = { [Type in EntryCellType]: TimelineRow } & {
   };
   botReply: BotMessageRow;
   botUser: BotUserMessageRow;
-  botExtra: BotChatExtraRow;
+  /** With the flash a jump gave it, or 0. */
+  botExtra: { readonly row: BotChatExtraRow; readonly flash: number };
   worktreeSetup: { readonly setup: WorktreeSetupCardProps | null; readonly chipCarried: boolean };
   pendingGuest: { readonly guestName: string; readonly message: ThreadGuestMessage };
   mergeBack: null;
@@ -356,12 +372,13 @@ const sameBotMessageRow = (
   left.data.groupedWithPrevious === right.data.groupedWithPrevious &&
   left.data.groupedWithNext === right.data.groupedWithNext &&
   left.data.expanded === right.data.expanded &&
-  left.data.flash === right.data.flash;
+  left.data.flash === right.data.flash &&
+  left.data.outgoing === right.data.outgoing;
 
 // These rows are few and small, and most hold objects derived again with every update.
 const sameBotExtraRow = (
-  left: { readonly data: BotChatExtraRow },
-  right: { readonly data: BotChatExtraRow },
+  left: { readonly data: Rows["botExtra"] },
+  right: { readonly data: Rows["botExtra"] },
 ) => left.data === right.data || JSON.stringify(left.data) === JSON.stringify(right.data);
 
 function sameRow(previous: ListItem<Rows>, item: ListItem<Rows>): boolean {
@@ -426,8 +443,8 @@ const renderers = {
   botUser: ({ item }: { readonly item: { readonly data: BotUserMessageRow } }) => (
     <BotUserRow row={item.data} />
   ),
-  botExtra: ({ item }: { readonly item: { readonly data: BotChatExtraRow } }) => (
-    <BotChatExtra row={item.data} />
+  botExtra: ({ item }: { readonly item: { readonly data: Rows["botExtra"] } }) => (
+    <BotChatExtra {...item.data} />
   ),
   mergeBack: () => <PendingMergeBackRow />,
 } satisfies ListRenderers<Rows>;
@@ -473,6 +490,23 @@ const isUserBubble = (row: BotChatRow | undefined) =>
   !isAutomationMessage(row.message) &&
   !isThreadMoveMessage(row.message);
 
+interface OutgoingRow {
+  readonly message: OutgoingMessage;
+  readonly entry: ReturnType<typeof outgoingFeedEntry>;
+}
+
+/** The run a row of a bot's chat is the outcome of. */
+function botRowRunId(item: ListItem<Rows>): RunId | null {
+  if (item.type === "botReply") {
+    const { entry } = item.data;
+    return entry.type === "message" ? entry.message.runId : entry.runId;
+  }
+  if (item.type !== "botExtra") return null;
+  const { row } = item.data;
+  if (row.type === "bot-failed" || row.type === "bot-status") return row.runId;
+  return row.type === "bot-extra" && row.extra.kind === "run-failed" ? row.extra.runId : null;
+}
+
 /** A bot chat's rows as list cells; a render or an app keeps the timeline's own. */
 function botChatItems(
   chatRows: ReadonlyArray<BotChatRow>,
@@ -480,6 +514,7 @@ function botChatItems(
     readonly toRow: (entry: ThreadFeedEntry) => ListItem<Rows>;
     readonly expandedRows: ReadonlySet<string>;
     readonly jump: { readonly key: string; readonly flash: number } | null;
+    readonly outgoing: ReadonlyArray<OutgoingRow>;
   },
 ): Array<ListItem<Rows>> {
   return chatRows.map((row, index): ListItem<Rows> => {
@@ -512,6 +547,7 @@ function botChatItems(
                 groupedWithPrevious: isUserBubble(previous),
                 groupedWithNext: isUserBubble(next),
                 ...shared,
+                outgoing: input.outgoing.find(({ entry }) => entry === row)?.message,
               },
             }
           : input.toRow(row);
@@ -530,10 +566,12 @@ function botChatItems(
       case "bot-seen":
       case "bot-status":
       case "bot-failed":
+      case "bot-extra":
+      case "bot-choices":
       case "bot-sessions":
       case "bot-ok":
       case "bot-note":
-        return { type: "botExtra", key: row.id, data: row };
+        return { type: "botExtra", key: row.id, data: { row, flash: shared.flash } };
       default:
         return input.toRow(row);
     }
@@ -750,10 +788,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const stop = async () => {
     const runId = runControls.interruptibleRunId;
     if (runId === null) return;
-    if (!confirmedStopRunIds.current.has(runId)) {
+    // A bot picks up where it was with one message, so stopping it costs nothing to ask about.
+    if (bot === null && !confirmedStopRunIds.current.has(runId)) {
       const confirmed = await confirm({
         title: m(msg("Stop agent?")),
-        message: m(msg`Stop ${{ label: botName ?? shell?.title ?? params.title }}?`),
+        message: m(msg`Stop ${{ label: shell?.title ?? params.title }}?`),
         confirmText: m(msg({ context: "verb, confirm button" })`Stop`),
         destructive: true,
       });
@@ -764,7 +803,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       if (!threadRuntimeHasInterruptibleRun(runtime) || runtime?.activeRunId !== runId) return;
       confirmedStopRunIds.current.add(runId);
     }
-    void stopThread(threadRef, runId);
+    await stopThread(threadRef, runId);
   };
   const missingWorkspace = useMissingWorkspace(shell);
   const resume = async () => {
@@ -1512,13 +1551,34 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       else navigation.push("ThreadFiles", { environmentId, threadId });
     }
   };
-  const retryBotMessage = useCallback(
-    async (text: string) => {
-      const result = await sendMessage({ ...threadRef, text });
-      if (result !== null) alertBotFailure(mNow(msg("Couldn't send")), result, mNow);
+  const sendToBot = useCallback(
+    async (message: BotChatMessage) => {
+      // The outbox uploads files from this phone; the server has the files of a message sent again.
+      if ((message.attachments ?? []).length === 0) {
+        const { text, context } = message;
+        const saved = await enqueueMessage({
+          ...threadRef,
+          text,
+          ...(context === undefined ? {} : { context }),
+        });
+        if (saved === "saved") showEnd();
+        else if (saved === null) {
+          alert(
+            mNow(msg("Couldn't send")),
+            mNow(msg("Your message could not be saved on this phone.")),
+          );
+        }
+        return;
+      }
+      const result = await sendMessage({ ...threadRef, ...message });
+      if (result === null) return;
+      alertBotFailure(mNow(msg("Couldn't send")), result, mNow);
+      if (result._tag === "Success") showEnd();
     },
-    [threadRef],
+    [showEnd, threadRef],
   );
+  const [waitingCards] = useState(createWaitingCards);
+  const okCards = useBotOkCards(environmentId, showsBotChat ? threadId : null);
 
   const sideChatsShown = accessory === "side-chats" ? sideChats : pendingSideChats;
   const openThreadReview = useCallback(
@@ -1540,18 +1600,22 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const stableResume = useCallback(() => runHandlersRef.current.resume(), [runHandlersRef]);
   const composerApprovals =
     userInput === null ? (requests?.approvals ?? NO_APPROVALS) : NO_APPROVALS;
+  // The bot's own reply choices, shown under its message, leave no room for a guessed one.
+  const offersChoices = bot?.bot.replyChoices !== undefined;
   const composerRun = useMemo(
     () => ({
       controls: runControls,
       userInput: approval === null ? userInput : null,
       approvals: composerApprovals,
-      promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
+      promptSuggestion:
+        approval === null && userInput === null && !offersChoices ? promptSuggestion : null,
       onStop: stableStop,
       onResume: stableResume,
     }),
     [
       approval,
       composerApprovals,
+      offersChoices,
       promptSuggestion,
       runControls,
       stableResume,
@@ -1566,7 +1630,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           <MissingWorkspaceCard thread={shell} workspace={missingWorkspace} />
         ) : null}
         {shell ? <ThreadHandoffCard thread={shell} /> : null}
-        {shell ? (
+        {showsBotChat ? <BotWaitingCardButton cards={okCards} waitingCards={waitingCards} /> : null}
+        {/* A bot's chat says it in the row under the message that failed. */}
+        {shell && !showsBotChat ? (
           <UsageLimitRecoveryCard
             key={shell.latestRun?.runId}
             thread={shell}
@@ -1624,14 +1690,17 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       hasSubagents,
       hideAccessory,
       missingWorkspace,
+      okCards,
       openThreadReview,
       runControls.queuedCount,
       runStop,
       shell,
+      showsBotChat,
       sideChatsShown,
       threadRef,
       toggleAgentsInspector,
       userInput,
+      waitingCards,
     ],
   );
 
@@ -1644,7 +1713,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       <KeyboardInset
         ref={bindInset}
         anchorsToEnd
-        endButtonLabel={m(msg("Scroll to end"))}
+        endButtonLabel={showsBotChat ? m(msg("Jump to newest")) : m(msg("Scroll to end"))}
         layout={{ flex: 1 }}
         style={{ background: theme.screen }}
       >
@@ -1706,6 +1775,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           shellPreparing={shell?.runtime?.status === "preparing"}
           hasWorktree={shell?.worktreePath != null}
           syncingMessages={syncingMessages}
+          openAtRun={params.botRunId}
           latestRun={latestRun}
           runlessWorkStartedAt={runlessWorkStartedAt}
           activeWorkStartedAt={activeWorkStartedAt}
@@ -1722,7 +1792,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           restsAtEnd={restsAtEnd}
           onNewReplies={showNewReplies}
           onReply={hasComposer && canOperate ? replyToMessage : undefined}
-          onRetry={canOperate ? retryBotMessage : undefined}
+          onSend={canOperate ? sendToBot : undefined}
+          onStop={canOperate && runControls.interruptibleRunId !== null ? stableStop : undefined}
+          okCards={okCards}
+          waitingCards={waitingCards}
         />
         {inspectorPreview === undefined && serverBrowserEnabled ? (
           <ThreadBrowserFloat
@@ -1813,6 +1886,8 @@ interface ThreadTimelinePaneProps {
   readonly shellPreparing: boolean;
   readonly hasWorktree: boolean;
   readonly syncingMessages: boolean;
+  /** The run a bot's chat opens at. */
+  readonly openAtRun: RunId | undefined;
   readonly latestRun: ThreadFeedLatestRun | null;
   readonly runlessWorkStartedAt: string | null;
   readonly activeWorkStartedAt: string | null;
@@ -1832,11 +1907,48 @@ interface ThreadTimelinePaneProps {
   readonly restsAtEnd: () => boolean;
   readonly onNewReplies: (count: number) => void;
   readonly onReply: BotChat["onReply"];
-  readonly onRetry: BotChat["onRetry"];
+  readonly onSend: BotChat["onSend"];
+  readonly onStop: BotChat["onStop"];
+  /** Its "needs your OK" cards, oldest first. */
+  readonly okCards: ReadonlyArray<BotOkCard>;
+  readonly waitingCards: WaitingCards;
 }
 
 /** Rows newer than this animate in; older ones were only late to load. */
 const ARRIVED_WITHIN_MS = 10_000;
+
+// About a phone's height of chat; rows are measured only once they show.
+function fillsScreen(rows: ReadonlyArray<BotChatRow>): boolean {
+  const characters = rows.reduce(
+    (total, row) =>
+      total +
+      (row.type === "message" ? row.message.text.length : 0) +
+      (row.type === "sent-message" ? row.text.length : 0),
+    0,
+  );
+  return rows.length >= 10 || characters >= 900;
+}
+
+/** When the user last looked at this thread before now, each time it comes to the front. */
+function useVisitBeforeOpening(threadRef: ScopedThreadRef) {
+  const viewing = useBotScreenActive();
+  const read = () => {
+    const lastVisitedAt = appAtomRegistry.get(
+      environmentThreadShells.quietThreadShellAtom(threadRef),
+    )?.lastVisitedAt;
+    return lastVisitedAt == null ? null : { lastVisitedAt, at: new Date().toISOString() };
+  };
+  const [opened, setOpened] = useState(() => ({ viewing, wasViewed: viewing, visit: read() }));
+  if (opened.viewing !== viewing) {
+    // Mounting records a visit, so the first time in front keeps what was read before that.
+    setOpened(({ visit, wasViewed }) => ({
+      viewing,
+      wasViewed: true,
+      visit: viewing && wasViewed ? read() : visit,
+    }));
+  }
+  return opened.visit;
+}
 
 /**
  * Isolated timeline sibling so tool updates and fold/row toggles never re-render
@@ -1851,6 +1963,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     shellPreparing,
     hasWorktree,
     syncingMessages,
+    openAtRun,
     latestRun,
     runlessWorkStartedAt,
     activeWorkStartedAt,
@@ -1866,7 +1979,10 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     restsAtEnd,
     onNewReplies,
     onReply,
-    onRetry,
+    onSend,
+    onStop,
+    okCards,
+    waitingCards,
   } = props;
   const projection =
     useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef))?.projection ?? null;
@@ -1887,14 +2003,24 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     [threadItems, hiddenRuns],
   );
   const chatBot = props.showsBotChat ? bot : null;
-  const okCards = useBotOkCards(environmentId, chatBot === null ? null : threadId);
   const sessionStarts = useBotSessionStarts(
     chatBot === null ? null : environmentId,
     chatBot?.bot.id ?? null,
   );
+  const endedSessions = useEndedBotSessions(
+    chatBot === null ? null : environmentBotKey(environmentId, chatBot.bot.id),
+  );
+  const chatStartedAt = useAtomValue(
+    environmentThreadShells.quietThreadShellAtom(threadRef),
+    (shell) => shell?.createdAt ?? null,
+  );
+  const botCare = useBotCare(environmentId);
+  const canRetryRuns =
+    useAtomValue(serverEnvironment.retryBotRun.permissionAtom(environmentId)) && botCare;
+  const lastVisit = useVisitBeforeOpening(threadRef);
   const botNotes = useBotThreadNotes(threadRef).notes;
   const [chosenJump, setJump] = useState<{
-    readonly type: "botReply" | "botUser";
+    readonly type: "botReply" | "botUser" | "botExtra";
     readonly key: string;
     readonly flash: number;
     /** The user's newest message then; sending another goes back to the end. */
@@ -1949,6 +2075,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   // What this chat has listed since it opened, so only a message that arrives meanwhile moves in.
   const knownRowsRef = useRef(new Set<string>());
   const openedRef = useRef(false);
+  const openAtRunRef = useRef(openAtRun);
   const leftEndAtRef = useRef<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
@@ -1991,6 +2118,17 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     }
     return sent;
   }, [items]);
+  const outgoingMessages = useAtomValue(outgoingMessagesAtom(scopedThreadKey(threadRef)));
+  const outgoing = useMemo(() => {
+    const listed = new Set(userMessages.map((message) => message.id));
+    return outgoingMessages.flatMap((message): OutgoingRow[] =>
+      listed.has(message.messageId) ? [] : [{ message, entry: outgoingFeedEntry(message, m) }],
+    );
+  }, [m, outgoingMessages, userMessages]);
+  useEffect(() => {
+    if (outgoing.length === outgoingMessages.length) return;
+    retireSentMessages(new Set(userMessages.map((message) => message.id)));
+  }, [outgoing, outgoingMessages, userMessages]);
   const lastSentId = userMessages.at(-1)?.id;
   const jump = chosenJump?.lastSentId === lastSentId ? chosenJump : null;
   // The outbox retires its stand-in once the thread list counts the message, which lands before
@@ -2065,15 +2203,31 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         locale,
       });
       const runlessWorkActive = runlessWorkStartedAt !== null;
+      const chatMessages = chatBot === null ? [] : botChatMessages(feed);
       const chatRows =
         chatBot === null
           ? null
           : withBotNotes(
               deriveBotChatRows({
-                feed,
+                feed:
+                  outgoing.length === 0 ? feed : [...feed, ...outgoing.map(({ entry }) => entry)],
                 latestRun,
                 okCards,
                 sessions: sessionStarts,
+                extras: botChatExtras({
+                  recentRuns: chatBot.bot.recentRuns,
+                  sessions: endedSessions,
+                  turnItems: items,
+                  messages: chatMessages,
+                  since: hasMoreHistory ? (chatMessages[0]?.createdAt ?? null) : chatStartedAt,
+                  opened: lastVisit,
+                  canRetryRuns,
+                }),
+                choices: botReplyChoicesShown({
+                  bot: chatBot.bot,
+                  latestRun,
+                  canSend: onSend !== undefined && outgoing.length === 0,
+                }),
                 environmentId,
               }),
               botNotes,
@@ -2170,7 +2324,28 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
               toRow: (entry) => toRow(entry, undefined),
               expandedRows,
               jump,
+              outgoing,
             });
+      if (chatRows !== null && projection !== null && openAtRunRef.current !== undefined) {
+        const target = listed.findLast((item) => botRowRunId(item) === openAtRunRef.current);
+        // The saved chat can be older than the run, so it is looked for until the chat is in step.
+        if (target !== undefined || !syncingMessages) openAtRunRef.current = undefined;
+        if (target?.type === "botReply" || target?.type === "botExtra") {
+          openedRef.current = true;
+          setJump({ type: target.type, key: target.key, flash: markFlash(), lastSentId });
+          return;
+        }
+      }
+      if (chatRows !== null && projection !== null && !openedRef.current) {
+        const newAt = chatRows.findIndex((row) => row.id === "bot-new");
+        // Opens at the first new message when there is more than a screen of them. The anchor
+        // reaches the list before its first rows, so it never paints the end first.
+        if (newAt >= 0 && jump === null && fillsScreen(chatRows.slice(newAt))) {
+          openedRef.current = true;
+          setJump({ type: "botExtra", key: "bot-new", flash: 0, lastSentId });
+          return;
+        }
+      }
       if (chatRows !== null) {
         const known = knownRowsRef.current;
         const lately = Date.now() - ARRIVED_WITHIN_MS;
@@ -2204,7 +2379,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           listed.push({
             type: "botExtra",
             key: id,
-            data: { type: "bot-note", id, createdAt: note.createdAt, note },
+            data: { row: { type: "bot-note", id, createdAt: note.createdAt, note }, flash: 0 },
           });
           nextNote += 1;
         }
@@ -2343,6 +2518,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         listed.some((item, index) => !sameRow(rows.getItem(index), item))
       ) {
         rows.replaceData(listed);
+        waitingCards.moved();
       }
       schedulePrewarm();
     };
@@ -2362,9 +2538,16 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     activeWorkStartedAt,
     awayFromEnd,
     botNotes,
+    canRetryRuns,
     chatBot,
+    chatStartedAt,
+    endedSessions,
     jump,
+    lastSentId,
+    lastVisit,
     okCards,
+    onSend,
+    waitingCards,
     onNewReplies,
     sessionStarts,
     embedWidth,
@@ -2383,6 +2566,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     items,
     openAnchorKey,
     openAtLastUserMessage,
+    outgoing,
     latestRun,
     locale,
     m,
@@ -2420,12 +2604,22 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     },
     [lastSentId, rows],
   );
+  const cardWaits = okCards.some((card) => card.status === "pending");
+  useEffect(() => {
+    if (!cardWaits) return;
+    return waitingCards.onJump((cardId) =>
+      setJump({ type: "botExtra", key: `bot-ok:${cardId}`, flash: markFlash(), lastSentId }),
+    );
+  }, [cardWaits, lastSentId, waitingCards]);
   // Rows change in an effect, so the chat's rows draw once more after the chat is left.
   const [lastChatBot, setLastChatBot] = useState(chatBot);
   if (chatBot !== null && chatBot !== lastChatBot) setLastChatBot(chatBot);
   const botChat = useMemo<BotChat | null>(
-    () => (lastChatBot === null ? null : { entry: lastChatBot, onReply, onRetry, onJump: jumpTo }),
-    [jumpTo, lastChatBot, onReply, onRetry],
+    () =>
+      lastChatBot === null
+        ? null
+        : { entry: lastChatBot, waitingCards, onReply, onSend, onStop, onJump: jumpTo },
+    [jumpTo, lastChatBot, onReply, onSend, onStop, waitingCards],
   );
 
   const workRowCopyRef = useRef<WorkRowCopyCoordinator | null>(null);
@@ -2501,12 +2695,13 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
               anchorItem: {
                 type: jump.type,
                 key: jump.key,
-                alignment: 0.4 + (jump.flash % 2) * 0.001,
+                alignment: jump.flash === 0 ? 0.05 : 0.4 + (jump.flash % 2) * 0.001,
               },
             }
           : openAnchorKey
             ? { anchorItem: { type: "user-message", key: openAnchorKey } }
             : {})}
+        {...(cardWaits ? { onScroll: waitingCards.moved } : {})}
         // UIKit insets top/bottom safe area; KeyboardInset covers the composer up to its top edge.
         contentPadding={{
           left: contentSidesLeft,
@@ -2517,7 +2712,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         layout={{ flex: 1 }}
       />
     ),
-    [rows, jump, openAnchorKey, contentSidesLeft, contentSidesRight],
+    [rows, jump, openAnchorKey, cardWaits, waitingCards, contentSidesLeft, contentSidesRight],
   );
 
   const showEmptyPlaceholder =
@@ -2528,6 +2723,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     activeWorkStartedAt === null &&
     pendingGuestMessages.length === 0 &&
     pendingEntry === null &&
+    outgoing.length === 0 &&
     !historyLoading &&
     !hasMoreHistory;
 

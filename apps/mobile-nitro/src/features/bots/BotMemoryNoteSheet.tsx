@@ -2,13 +2,14 @@ import { BOT_MEMORY_NOTE_MAX_LENGTH } from "@t3tools/contracts/bot";
 import { msg, part, plural } from "gt-i18n";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { NativeStackHost, NavigationStack, StackScreen } from "nitro-ui-navigation";
-import { Text, TextInput, type TextInputRef, useRootContext, View } from "nitro-ui-renderer";
+import { Text, type TextInputRef, useRootContext, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { PresentedGroup } from "../../navigation/createSheetStackNavigator.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 

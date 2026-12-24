@@ -42,6 +42,14 @@ final class HybridNavigationBarItems: HybridNavigationBarItemsSpec {
     didSet { view.titleMenu = titleMenu }
   }
 
+  var titleButton: String? {
+    didSet { view.titleButton = titleButton }
+  }
+
+  var titleImage: (any HybridImageSpec)? {
+    didSet { view.titleImage = (titleImage as? any NativeImage)?.uiImage }
+  }
+
   var leadingSubtitle: String? {
     didSet { view.leadingSubtitle = leadingSubtitle }
   }
@@ -84,6 +92,10 @@ final class HybridNavigationBarItems: HybridNavigationBarItemsSpec {
 
   func setOnStatusTitlePressed(listener: (any Callback<(), Void>)?) throws {
     view.onStatusTitlePressed = listener
+  }
+
+  func setOnTitlePressed(listener: (any Callback<(), Void>)?) throws {
+    view.onTitlePressed = listener
   }
 
   func setOnTitleMenuSelected(listener: (any Callback<(String), Void>)?) throws {
@@ -138,6 +150,9 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   var materialBackground = false { didSet { if materialBackground != oldValue { dirty = true } } }
   var minimization = "automatic" { didSet { if minimization != oldValue { dirty = true } } }
   var onTitleMenuSelected: (any Callback<(String), Void>)?
+  var titleButton: String? { didSet { if titleButton != oldValue { dirty = true } } }
+  var titleImage: UIImage? { didSet { if titleImage !== oldValue { dirty = true } } }
+  var onTitlePressed: (any Callback<(), Void>)?
   var statusTitle: String? { didSet { if statusTitle != oldValue { dirty = true } } }
   var statusProgress = false { didSet { if statusProgress != oldValue { dirty = true } } }
   var statusSymbol = "" { didSet { if statusSymbol != oldValue { dirty = true } } }
@@ -856,12 +871,17 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
     if item.titleView is StatusTitleView {
       item.titleView = nil
     }
+    if titleButton == nil, item.titleView is PressableTitleView { item.titleView = nil }
     guard let leadingTitle else {
       item.titleMenuProvider = nil
       if item.titleView is BrandTitleView { item.titleView = nil }
       return
     }
     item.title = leadingTitle
+    if let titleButton {
+      applyTitleButton(item, title: leadingTitle, hint: titleButton)
+      return
+    }
     if #available(iOS 26.0, *) {
       item.subtitle = leadingSubtitle
       appliedSubtitle = leadingSubtitle
@@ -890,6 +910,23 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
             }
           })
       }
+  }
+
+  /// The title and subtitle as one button after a round picture, updated in place so a status
+  /// change never drops VoiceOver's focus. `item.title` stays for the next screen's back button.
+  private func applyTitleButton(_ item: UINavigationItem, title: String, hint: String) {
+    if #available(iOS 26.0, *) { item.subtitle = nil }
+    item.titleMenuProvider = nil
+    let titleView = (item.titleView as? PressableTitleView) ?? PressableTitleView()
+    titleView.configure(
+      title: title,
+      subtitle: leadingSubtitle ?? "",
+      image: titleImage,
+      hint: hint,
+      onPress: { [weak self] in self?.onTitlePressed?.callAndForget(()) }
+    )
+    if item.titleView !== titleView { item.titleView = titleView }
+    appliedTitleView = titleView
   }
 
   /// apps/mobile's WorkspaceConnectionTitle: rendered in `item.titleView` alongside the same
@@ -1041,6 +1078,26 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   }
 }
 
+extension UIView {
+  /// Matches apps/mobile's RNSStackHeaderContentFactory: an empty native UILabel lets UIKit's
+  /// iOS 26 scroll-edge fade recognize a custom title view's geometry.
+  fileprivate func addScrollEdgeGuide() {
+    guard #available(iOS 26.0, *) else { return }
+    let guide = UILabel()
+    guide.isAccessibilityElement = false
+    guide.accessibilityElementsHidden = true
+    guide.isUserInteractionEnabled = false
+    guide.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(guide)
+    NSLayoutConstraint.activate([
+      guide.leadingAnchor.constraint(equalTo: leadingAnchor),
+      guide.trailingAnchor.constraint(equalTo: trailingAnchor),
+      guide.topAnchor.constraint(equalTo: topAnchor),
+      guide.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
+  }
+}
+
 /// apps/mobile's CompactBrandTitle: the T3 wordmark (15 pt tall), "Code" in 21 pt medium, and the
 /// build's stage badge, wrapped for iOS 26 UINavigationItem.titleView AutoLayout + scroll-edge fade.
 private final class BrandTitleView: UIView {
@@ -1053,22 +1110,7 @@ private final class BrandTitleView: UIView {
     accessibilityLabel = accessibilityTitle
     accessibilityTraits = .header
 
-    // Matches apps/mobile's RNSStackHeaderContentFactory: an empty native UILabel lets UIKit's
-    // iOS 26 scroll-edge fade recognize a custom title view's geometry.
-    if #available(iOS 26.0, *) {
-      let scrollEdgeGuide = UILabel()
-      scrollEdgeGuide.isAccessibilityElement = false
-      scrollEdgeGuide.accessibilityElementsHidden = true
-      scrollEdgeGuide.isUserInteractionEnabled = false
-      scrollEdgeGuide.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(scrollEdgeGuide)
-      NSLayoutConstraint.activate([
-        scrollEdgeGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
-        scrollEdgeGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
-        scrollEdgeGuide.topAnchor.constraint(equalTo: topAnchor),
-        scrollEdgeGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
-      ])
-    }
+    addScrollEdgeGuide()
 
     stack.axis = .horizontal
     stack.alignment = .center
@@ -1153,6 +1195,90 @@ private final class BrandTitleView: UIView {
   }
 }
 
+/// A title and subtitle after a round picture, pressed as one button.
+private final class PressableTitleView: UIControl {
+  private let stack = UIStackView()
+  private let picture = UIImageView()
+  private let titleLabel = UILabel()
+  private let subtitleLabel = UILabel()
+  private var onPress: (() -> Void)?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    translatesAutoresizingMaskIntoConstraints = false
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+
+    picture.contentMode = .scaleAspectFit
+    picture.clipsToBounds = true
+    picture.layer.cornerRadius = 16
+    picture.backgroundColor = .tertiarySystemFill
+
+    titleLabel.font =
+      UINavigationBar.appearance().titleTextAttributes?[.font] as? UIFont
+      ?? .systemFont(ofSize: 18, weight: .heavy)
+    subtitleLabel.font = .systemFont(ofSize: 13)
+    subtitleLabel.textColor = .secondaryLabel
+    let titles = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+    titles.axis = .vertical
+    titles.alignment = .leading
+    for label in [titleLabel, subtitleLabel] {
+      label.lineBreakMode = .byTruncatingTail
+      label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    addScrollEdgeGuide()
+    stack.addArrangedSubview(picture)
+    stack.addArrangedSubview(titles)
+    stack.alignment = .center
+    stack.spacing = 10
+    stack.isUserInteractionEnabled = false
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(stack)
+
+    NSLayoutConstraint.activate([
+      picture.widthAnchor.constraint(equalToConstant: 32),
+      picture.heightAnchor.constraint(equalToConstant: 32),
+      stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+      stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+      stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+      stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+    ])
+    setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .touchUpInside)
+  }
+
+  func configure(
+    title: String, subtitle: String, image: UIImage?, hint: String, onPress: @escaping () -> Void
+  ) {
+    self.onPress = onPress
+    titleLabel.text = title
+    subtitleLabel.text = subtitle
+    subtitleLabel.isHidden = subtitle.isEmpty
+    picture.image = image
+    accessibilityLabel = subtitle.isEmpty ? title : "\(title), \(subtitle)"
+    accessibilityHint = hint
+    invalidateIntrinsicContentSize()
+  }
+
+  override var isHighlighted: Bool {
+    didSet { stack.alpha = isHighlighted ? 0.5 : 1 }
+  }
+
+  override var intrinsicContentSize: CGSize {
+    let fitted = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+    return CGSize(width: ceil(fitted.width), height: max(44, ceil(fitted.height)))
+  }
+
+  // The bar may squeeze the view below 44 points; the press area stays that tall.
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    bounds.insetBy(dx: 0, dy: min(0, (bounds.height - 44) / 2)).contains(point)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
 /// apps/mobile's WorkspaceConnectionTitle: a symbol or activity spinner + bold label,
 /// tappable to open environment settings, hosted in `UINavigationItem.titleView`.
 private final class StatusTitleView: UIView {
@@ -1169,20 +1295,7 @@ private final class StatusTitleView: UIView {
     accessibilityHint = "Opens environment settings"
     accessibilityTraits = .button
 
-    if #available(iOS 26.0, *) {
-      let scrollEdgeGuide = UILabel()
-      scrollEdgeGuide.isAccessibilityElement = false
-      scrollEdgeGuide.accessibilityElementsHidden = true
-      scrollEdgeGuide.isUserInteractionEnabled = false
-      scrollEdgeGuide.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(scrollEdgeGuide)
-      NSLayoutConstraint.activate([
-        scrollEdgeGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
-        scrollEdgeGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
-        scrollEdgeGuide.topAnchor.constraint(equalTo: topAnchor),
-        scrollEdgeGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
-      ])
-    }
+    addScrollEdgeGuide()
 
     stack.axis = .horizontal
     stack.alignment = .center

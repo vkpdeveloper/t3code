@@ -1,5 +1,5 @@
 import { Android, iOS } from "nitro-core";
-import type { View } from "nitro-ui-renderer/hybrids";
+import type { Image, View } from "nitro-ui-renderer/hybrids";
 
 export * from "#nitro/NavigationBarItems";
 
@@ -63,6 +63,13 @@ export declare class NavigationBarItems extends View {
   leadingSubtitle: string | undefined;
   /** When non-empty, the leading title is a button with a chevron that opens these choices. */
   titleMenu: NavigationFilter[];
+  /**
+   * Makes the leading title and subtitle one button after a round picture, reported by
+   * `setOnTitlePressed`. The text is what a screen reader says pressing it does.
+   */
+  titleButton: string | undefined;
+  /** The title button's picture; its place stays empty until this is set. */
+  titleImage: Image | undefined;
   /** Puts the tab bar's compose button in this bar while the iPhone Duo's rail holds the tabs. */
   railCompose: boolean;
   /**
@@ -85,6 +92,7 @@ export declare class NavigationBarItems extends View {
   statusColor: string;
   /** The status symbol's and spinner's color as a CSS string; "" uses `statusColor`. */
   statusIconColor: string;
+  setOnTitlePressed(listener: (() => void) | undefined): void;
   setOnTitleMenuSelected(listener: ((id: string) => void) | undefined): void;
   setOnSearchTextChanged(listener: ((text: string) => void) | undefined): void;
   /** Called with true when the search field opens and false when it closes. */

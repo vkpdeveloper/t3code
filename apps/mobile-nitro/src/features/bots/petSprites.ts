@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { resolveBotPetSheets } from "@t3tools/client-runtime/bots";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  BOT_PET_COLUMNS,
   botPetFit,
   BotPetId,
   type BotPetFit,
@@ -9,12 +10,13 @@ import {
   type BotPetMoods,
   type BotPetSpecies,
   type BuiltInBotPetId,
+  locateBotPetState,
 } from "@t3tools/contracts/botPets";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, type Msg } from "gt-i18n";
-import { ImageLoader } from "nitro-ui-renderer/hybrids";
-import { useEffect, useEffectEvent } from "react";
+import { type Image, ImageLoader } from "nitro-ui-renderer/hybrids";
+import { useEffect, useEffectEvent, useState } from "react";
 
 // The web app serves these sheets; the bundler packages the same files, so the art lives in one place.
 import catSheet from "../../../../web/public/bots/pets/cat.png";
@@ -154,6 +156,41 @@ export function useBotPet(environmentId: EnvironmentId | null, petId: string): B
     moods: sheets.overlay?.moods,
     fit: botPetFit(sheets.builtIn),
   };
+}
+
+/** Cuts one drawing out of a sheet. */
+export function cropPetCell(
+  sheet: Image,
+  cell: { readonly column: number; readonly row: number },
+): Promise<Image> {
+  const size = sheet.width / BOT_PET_COLUMNS;
+  const left = cell.column * size;
+  const top = cell.row * size;
+  return sheet.cropAsync(left, top, left + size, top + size);
+}
+
+/** The pet sitting idle, for native views that take one picture. Undefined until it is cut out. */
+export function useBotPetStill({ base }: BotPetSprite): Image | undefined {
+  const { source } = base;
+  const cell = locateBotPetState(base, undefined, "idle");
+  const column = cell?.column ?? 0;
+  const row = cell?.row ?? 0;
+  const [still, setStill] = useState<{ readonly source: ImageLoader; readonly image: Image }>();
+  useEffect(() => {
+    if (source === null) return;
+    let current = true;
+    source
+      .loadImage()
+      .then((sheet) => cropPetCell(sheet, { column, row }))
+      .then((image) => {
+        if (current) setStill({ source, image });
+      })
+      .catch((error: unknown) => console.warn("[bots] could not cut out a pet's picture", error));
+    return () => {
+      current = false;
+    };
+  }, [column, row, source]);
+  return still?.source === source ? still?.image : undefined;
 }
 
 // A pet the add-pet screen just queued, for the screen it returns to to pick.

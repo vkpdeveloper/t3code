@@ -11,6 +11,7 @@ import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import type { BotRouteParams } from "../../routes.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
+import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { useEnvironmentQuery } from "../../state/query.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
@@ -18,7 +19,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { SwipeActions } from "../../ui/SwipeActions.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
-import { impactHaptic, showToast } from "../../ui/uikit.ts";
+import { impactHaptic } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import { alertBotFailure } from "./botFailureAlert.ts";
@@ -27,8 +28,8 @@ import { BotMemoryNoteSheet } from "./BotMemoryNoteSheet.tsx";
 import { BotPage } from "./BotPage.tsx";
 import { BotProfilePageList, CARD_ROW_LAYOUT, CardRow } from "./BotProfilePageList.tsx";
 import { useRouteBot } from "./botRoutes.ts";
+import { showUndoToast } from "./botUndoToast.ts";
 
-const UNDO_MS = 5_000;
 const NO_PERMISSION_ATOM = Atom.make(false);
 
 /** The open note sheet: a new note when `note` is null, opening with `text`. */
@@ -70,18 +71,7 @@ function useDeletedNoteToast(restore: (text: string) => void) {
   const hide = useRef(() => {});
   useEffect(() => () => hide.current(), []);
   return (text: string) => {
-    hide.current();
-    const dismiss = showToast({
-      message: m(msg("Note deleted")),
-      actionTitle: m(msg("Undo")),
-      onAction: () => restore(text),
-      onDismiss: () => {},
-    });
-    const timer = setTimeout(dismiss, UNDO_MS);
-    hide.current = () => {
-      clearTimeout(timer);
-      dismiss();
-    };
+    hide.current = showUndoToast(m(msg("Note deleted")), m(msg("Undo")), () => restore(text));
   };
 }
 
@@ -100,6 +90,7 @@ function BotMemoryBody(props: {
     input: { botId: entry.bot.id },
   });
   const memory = useEnvironmentQuery(memoryAtom);
+  const swipeLearned = useAtomValue(preferencesAtom, (prefs) => prefs.botNoteSwipeLearned);
 
   const add = async (text: string) => {
     const result = await runAtomCommand(appAtomRegistry, serverEnvironment.addBotMemory, {
@@ -137,6 +128,7 @@ function BotMemoryBody(props: {
       return false;
     }
     memory.refresh();
+    if (!swipeLearned) void savePreferences({ botNoteSwipeLearned: true });
     showDeleted(note.text);
     return true;
   };
@@ -156,6 +148,12 @@ function BotMemoryBody(props: {
             icon="brain"
             title={m(msg("No notes yet"))}
             detail={m(msg("What the bot remembers between chats shows up here."))}
+            {...(canOperate
+              ? {
+                  actionLabel: m(msg("Add note")),
+                  onAction: () => setSheet(() => ({ note: null, text: "" })),
+                }
+              : {})}
           />
         ) : null}
         {notes.map((note, index) => (
@@ -168,7 +166,7 @@ function BotMemoryBody(props: {
             />
           </CardRow>
         ))}
-        {notes.length > 0 && canOperate ? (
+        {notes.length > 0 && canOperate && !swipeLearned ? (
           <Text
             key="footer"
             fontSize={size("footnote")}

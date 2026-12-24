@@ -329,17 +329,17 @@ export declare class T3Platform extends HybridObject {
 
   /**
    * What the user did on bot notifications that has not reached a server, oldest first, as JSON
-   * `{ replies: [{ id, commandId, environmentId, threadId, text }], mutes: [{ id, environmentId, threadId }] }`.
+   * `{ replies: [{ id, commandId, environmentId, threadId, text }], mutes: [{ id, environmentId, threadId }], answers: [{ id, ask, answer }] }`.
    */
   getAndroidBotActions(): string;
 
-  /** Drops a reply that was sent, or that the server refused, and says which on its notification. */
+  /** Drops a reply or an answer that was sent or refused, and says which on its notification. */
   finishAndroidBotReply(id: string, sent: boolean): void;
 
   /** Drops a mute the server now has. */
   finishAndroidBotMute(id: string): void;
 
-  /** Calls `listener` when a reply or a mute joins {@linkcode getAndroidBotActions}. */
+  /** Calls `listener` when something joins {@linkcode getAndroidBotActions}. */
   setAndroidBotActionListener(listener: (() => void) | undefined): void;
 
   /** Returns pending payloads handed off by the iOS Share Extension or Android Share Intent. */

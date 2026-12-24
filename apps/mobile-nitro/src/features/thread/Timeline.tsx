@@ -207,7 +207,7 @@ export interface TimelineRow {
 
 // toLocaleString builds a new ICU formatter per call, which is slow on Hermes.
 let shortDateTime: Intl.DateTimeFormat | undefined;
-export function shortDateTimeFormat(): Intl.DateTimeFormat {
+function shortDateTimeFormat(): Intl.DateTimeFormat {
   shortDateTime ??= new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",

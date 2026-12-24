@@ -5,13 +5,17 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -24,6 +28,8 @@ import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.navigation.AndroidNavigationChrome
 import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
+import com.margelo.nitro.renderer.HybridImageSpec
+import com.margelo.nitro.renderer.NativeImage
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.NitroViewGroup
 import com.margelo.nitro.renderer.ViewOperations
@@ -103,6 +109,22 @@ private constructor(
       dirty = true
     }
 
+  override var titleButton: String? = null
+    set(value) {
+      if (field != value) {
+        field = value
+        dirty = true
+      }
+    }
+
+  override var titleImage: HybridImageSpec? = null
+    set(value) {
+      if (field !== value) {
+        field = value
+        dirty = true
+      }
+    }
+
   // Android places Compose in the floating FAB or Material NavigationRail, never in the top header.
   override var railCompose: Boolean = false
   override var materialBackground: Boolean = false
@@ -129,6 +151,7 @@ private constructor(
   override var statusColor: String = ""
   override var statusIconColor: String = ""
 
+  private var onTitlePressed: Callback<() -> Unit>? = null
   private var onTitleMenuSelected: Callback<(id: String) -> Unit>? = null
   private var onSearchTextChanged: Callback<(text: String) -> Unit>? = null
   private var onSearchActiveChanged: Callback<(active: Boolean) -> Unit>? = null
@@ -178,7 +201,7 @@ private constructor(
   }
 
   private fun usesCustomTitleView(): Boolean =
-    !statusTitle.isNullOrEmpty() || leadingTitleBrand || titleMenu.isNotEmpty()
+    !statusTitle.isNullOrEmpty() || leadingTitleBrand || titleMenu.isNotEmpty() || titleButton != null
 
   private fun isHostFragmentVisible(): Boolean {
     if (!nativeState.view.isAttachedToWindow) return false
@@ -204,6 +227,10 @@ private constructor(
     configuredToolbar = null
     lastSignature = null
     lastTitleSignature = null
+  }
+
+  override fun setOnTitlePressed(listener: Callback<() -> Unit>?) {
+    onTitlePressed = listener
   }
 
   override fun setOnTitleMenuSelected(listener: Callback<(id: String) -> Unit>?) {
@@ -293,6 +320,15 @@ private constructor(
         toolbar.removeViewAt(i)
       }
     }
+  }
+
+  /** This screen's own title button; another screen's would keep calling that screen. */
+  private fun titleButtonIn(toolbar: Toolbar): TitleButtonView? {
+    for (i in 0 until toolbar.childCount) {
+      val child = toolbar.getChildAt(i)
+      if (child is TitleButtonView && child.isOwnedBy(this)) return child
+    }
+    return null
   }
 
   private fun dp(context: Context, value: Float): Int =
@@ -458,6 +494,76 @@ private constructor(
     return row
   }
 
+  /** The title as a button with its picture, kept across updates so a status change never drops TalkBack's focus. */
+  private inner class TitleButtonView(context: Context) : LinearLayout(context) {
+    private val picture = ImageView(context).apply {
+      scaleType = ImageView.ScaleType.FIT_CENTER
+      outlineProvider = ViewOutlineProvider.BACKGROUND
+      clipToOutline = true
+    }
+    private val title = line()
+    private val subtitle = line()
+
+    init {
+      tag = CUSTOM_TITLE_TAG
+      orientation = HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      minimumHeight = dp(context, 48f)
+      setPadding(dp(context, 4f), 0, dp(context, 12f), 0)
+      addView(picture, LayoutParams(dp(context, 32f), dp(context, 32f)).apply { marginEnd = dp(context, 10f) })
+      val titles = LinearLayout(context).apply {
+        orientation = VERTICAL
+        addView(title)
+        addView(subtitle)
+      }
+      addView(titles, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    private fun line() = TextView(context).apply {
+      maxLines = 1
+      ellipsize = TextUtils.TruncateAt.END
+      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun isOwnedBy(items: HybridNavigationBarItems) = items === this@HybridNavigationBarItems
+
+    fun update(palette: AndroidNavigationChrome.Palette, pressLabel: String) {
+      val titleText = leadingTitle ?: ""
+      val subtitleText = leadingSubtitle ?: ""
+      title.text = titleText
+      title.setTextColor(palette.headerFg)
+      title.styleHeaderText(TITLE_SP, medium = true, titleMaxScale(subtitleText))
+      subtitle.text = subtitleText
+      subtitle.setTextColor(palette.headerMuted)
+      subtitle.styleHeaderText(SUBTITLE_SP, medium = false, titleMaxScale(subtitleText))
+      subtitle.visibility = if (subtitleText.isEmpty()) GONE else VISIBLE
+      picture.background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(palette.subtleBg)
+      }
+      picture.setImageBitmap((titleImage as? NativeImage)?.bitmap)
+      background = RippleDrawable(
+        ColorStateList.valueOf((palette.headerFg and 0x00FFFFFF) or 0x1F000000),
+        null,
+        GradientDrawable().apply {
+          cornerRadius = dp(context, 24f).toFloat()
+          setColor(Color.WHITE)
+        },
+      )
+      contentDescription = if (subtitleText.isEmpty()) titleText else "$titleText, $subtitleText"
+      setOnClickListener { onTitlePressed?.callAndForget() }
+      accessibilityDelegate = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+          super.onInitializeAccessibilityNodeInfo(host, info)
+          info.className = Button::class.java.name
+          info.addAction(
+            AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, pressLabel),
+          )
+        }
+      }
+    }
+  }
+
   private fun styleToolbar(toolbar: Toolbar, palette: AndroidNavigationChrome.Palette) {
     val headerBg = AndroidNavigationChrome.headerBackground(toolbar, palette)
     toolbar.setBackgroundColor(headerBg)
@@ -578,12 +684,17 @@ private constructor(
       append(leadingTitleBrand).append('|').append(leadingTitle ?: "").append('|')
       append(leadingSubtitle ?: "").append('|')
       titleMenu.forEach { append(it.id).append(':').append(it.on).append(',') }
+      append('|').append(titleButton).append('|').append(System.identityHashCode(titleImage))
     }
     if (titleSig != lastTitleSignature) {
       lastTitleSignature = titleSig
-      removeCustomTitleView(toolbar)
-      toolbar.setOnClickListener(null)
       val status = statusTitle
+      val pressLabel = titleButton
+      val isTitleButton =
+        pressLabel != null && status.isNullOrEmpty() && !leadingTitleBrand && titleMenu.isEmpty()
+      val shownButton = if (isTitleButton) titleButtonIn(toolbar) else null
+      if (shownButton == null) removeCustomTitleView(toolbar)
+      toolbar.setOnClickListener(null)
       when {
         !status.isNullOrEmpty() -> {
           toolbar.title = ""
@@ -620,6 +731,22 @@ private constructor(
               Gravity.CENTER_VERTICAL or Gravity.START,
             ),
           )
+        }
+        pressLabel != null -> {
+          toolbar.title = ""
+          toolbar.subtitle = null
+          val button = shownButton ?: TitleButtonView(toolbar.context)
+          button.update(palette, pressLabel)
+          if (shownButton == null) {
+            toolbar.addView(
+              button,
+              Toolbar.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL or Gravity.START,
+              ),
+            )
+          }
         }
         else -> {
           if (!leadingTitle.isNullOrEmpty()) {

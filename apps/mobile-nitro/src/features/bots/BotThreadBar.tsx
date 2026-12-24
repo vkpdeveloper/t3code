@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botStarters } from "@t3tools/client-runtime/bot-chat";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { leadBotPetJob } from "@t3tools/contracts/botPets";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
 import { useEffect } from "react";
@@ -17,22 +17,22 @@ import { type NavigationAction, NavigationBar } from "../../ui/NavigationBar.tsx
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { useTextRoles } from "../../ui/typography.ts";
+import { BotSendButtons } from "./BotChatNotices.tsx";
+import { useBotControls } from "./botControls.ts";
 import { BotPetAvatar } from "./BotPetAvatar.tsx";
-import { useBotPetJobs } from "./BotPetJobs.tsx";
 import {
   botThreadRef,
-  useBotLiveActivity,
   useBotPresence,
   useBotScreenActive,
   useBotStatusText,
 } from "./botPresence.ts";
 import { useOpenBotPage } from "./botRoutes.ts";
 import { setBotShowWork, useBotShowWork } from "./botShowWork.ts";
-import { petJobSummary } from "./petCopy.ts";
-import { useBotPet } from "./petSprites.ts";
+import { useBotPet, useBotPetStill } from "./petSprites.ts";
 import { useClearBotChat } from "./useClearBotChat.ts";
 
-const PROFILE_ACTION = "bot-profile";
+const SHOW_CHAT_ACTION = "bot-show-chat";
 
 /** Marks the bot's replies seen as they land in its open chat, so its badge counts only new ones. */
 function useSeenWhileOpen(entry: EnvironmentBot) {
@@ -55,8 +55,9 @@ function useSeenWhileOpen(entry: EnvironmentBot) {
 }
 
 /**
- * A bot's chat in its bar: the name and how it is doing, its profile, and a menu with its settings,
- * its work and clearing the chat. A connection status takes the status line while it lasts.
+ * A bot's chat in its bar: its picture, name and how it is doing, which open its profile, and a
+ * menu with what stops it, its work, its settings and clearing the chat. A connection status takes the status line
+ * while it lasts.
  */
 export function BotThreadBar(props: {
   readonly entry: EnvironmentBot;
@@ -68,48 +69,70 @@ export function BotThreadBar(props: {
   const { entry } = props;
   const m = useMessages();
   const openPage = useOpenBotPage();
-  const live = useBotLiveActivity(entry);
-  const { statusLine } = useBotPresence(entry, { live });
-  const botStatus = useBotStatusText(entry, statusLine);
-  // One job fits here; the bot's profile lists them all.
-  const petJob = leadBotPetJob(useBotPetJobs(entry.environmentId, entry.bot.pet));
+  const { statusLine } = useBotPresence(entry);
+  const botStatus = useBotStatusText(entry, statusLine, true);
   const showWork = useBotShowWork(entry);
+  const { mute, pause } = useBotControls(entry);
   const { canClear, clear } = useClearBotChat(entry);
+  const still = useBotPetStill(useBotPet(entry.environmentId, entry.bot.pet));
   useSeenWhileOpen(entry);
   return (
     <NavigationBar
       minimization="automatic"
       title={{
         text: entry.bot.name,
-        // The job leads, so a long status cannot push it out of the one line.
-        subtitle:
-          props.connectionStatus ??
-          (petJob === undefined ? botStatus : `${m(petJobSummary(petJob))} · ${botStatus}`),
+        subtitle: props.connectionStatus ?? botStatus,
+        button: {
+          label: m(msg("Open profile")),
+          image: still,
+          onPress: () => openPage("BotProfile", entry),
+        },
       }}
       actions={{
-        items: [
-          ...props.actions,
-          { id: PROFILE_ACTION, title: m(msg("Open bot")), systemImage: "person.crop.circle" },
-        ],
-        onSelect: (id) => {
-          if (id === PROFILE_ACTION) openPage("BotProfile", entry);
-          else props.onAction(id);
-        },
+        // While the work shows, the way back is in sight.
+        items: showWork
+          ? [{ id: SHOW_CHAT_ACTION, title: m(msg("Show chat")), systemImage: "text.bubble" }]
+          : [],
+        onSelect: () => setBotShowWork(entry, false),
       }}
       menu={{
         title: m(msg("More actions")),
         items: [
           {
+            id: "bot-pause",
+            title: pause.label,
+            icon: pause.icon,
+            disabled: !pause.allowed || pause.pending,
+            onPress: pause.toggle,
+          },
+          {
+            id: "bot-mute",
+            title: mute.label,
+            icon: mute.icon,
+            disabled: !mute.allowed || mute.pending,
+            onPress: mute.toggle,
+          },
+          ...(showWork
+            ? []
+            : [
+                {
+                  id: "bot-show-work",
+                  title: m(msg("Show work")),
+                  icon: "wrench.and.screwdriver",
+                  onPress: () => setBotShowWork(entry, true),
+                },
+              ]),
+          ...props.actions.map((action) => ({
+            id: action.id,
+            title: action.title,
+            icon: action.systemImage,
+            onPress: () => props.onAction(action.id),
+          })),
+          {
             id: "bot-settings",
             title: m(msg("Settings")),
             icon: "gearshape",
             onPress: () => openPage("BotSettings", entry),
-          },
-          {
-            id: "bot-show-work",
-            title: showWork ? m(msg("Show chat")) : m(msg("Show work")),
-            icon: showWork ? "text.bubble" : "wrench.and.screwdriver",
-            onPress: () => setBotShowWork(entry, !showWork),
           },
           {
             id: "bot-clear-chat",
@@ -125,7 +148,7 @@ export function BotThreadBar(props: {
   );
 }
 
-/** A bot's empty chat: its pet, waving once. */
+/** A bot's empty chat: its pet, waving once, and first things to say to it. */
 export function BotChatGreeting(props: {
   readonly entry: EnvironmentBot;
   readonly left: number;
@@ -133,13 +156,23 @@ export function BotChatGreeting(props: {
 }) {
   const { bot, environmentId } = props.entry;
   const theme = useTheme();
+  const size = useTextRoles();
   const m = useMessages();
   const vertical = useSafeArea("top");
   const bottomInset = useBottomInset();
   const pet = useBotPet(environmentId, bot.pet);
+  const starters = botStarters(bot).map((starter) => {
+    switch (starter.kind) {
+      case "job":
+        return starter.example;
+      case "abilities":
+        return m(msg("What can you do?"));
+      case "every-morning":
+        return m(msg("Do this every morning"));
+    }
+  });
   return (
     <View
-      isUserInteractionEnabled={false}
       layout={{
         position: "absolute",
         top: vertical.top,
@@ -153,14 +186,16 @@ export function BotChatGreeting(props: {
     >
       <BotPetAvatar pet={pet} state="greeting" size={96} />
       <Text
-        fontSize={18}
+        fontSize={size("headline")}
         fontWeight="bold"
         color={theme.foreground}
         textAlign="center"
         numberOfLines={0}
+        layout={{ marginBottom: 4 }}
       >
         {m(msg`Say hello to ${{ name: bot.name }}`)}
       </Text>
+      <BotSendButtons id={`starters:${bot.id}`} texts={starters} centered />
     </View>
   );
 }

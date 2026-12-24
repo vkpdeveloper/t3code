@@ -5,7 +5,7 @@ import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { rem } from "../../ui/typography.ts";
+import { rem, useTextRoles } from "../../ui/typography.ts";
 
 const MAX_CONTENT_WIDTH = 720;
 const CENTERED_LAYOUT = { width: "100%", maxWidth: MAX_CONTENT_WIDTH } as const;
@@ -28,11 +28,11 @@ export function BotCreateStepPage(props: {
   readonly index: number;
   readonly count: number;
   readonly title: string;
-  readonly leading?: ReactNode;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const insets = useSafeArea("top", "left", "right");
   const bottomInset = useBottomInset();
   const [rows] = useState(
@@ -42,18 +42,15 @@ export function BotCreateStepPage(props: {
       }),
   );
   const heading = (
-    <View key="heading" layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      {props.leading}
-      <Text
-        fontSize={24}
-        fontWeight="bold"
-        color={theme.foreground}
-        numberOfLines={2}
-        layout={{ flex: 1, minWidth: 0 }}
-      >
-        {props.title}
-      </Text>
-    </View>
+    <Text
+      key="heading"
+      fontSize={size("title")}
+      fontWeight="bold"
+      color={theme.foreground}
+      numberOfLines={0}
+    >
+      {props.title}
+    </Text>
   );
   // The native List owns its rows outside React, so each render hands it the current blocks.
   useEffect(() => {
@@ -109,7 +106,7 @@ export function BotCreateStepPage(props: {
         }}
         style={{ background: theme.screen }}
       >
-        <View layout={{ ...CENTERED_LAYOUT, gap: 4 }}>{props.footer}</View>
+        <View layout={{ ...CENTERED_LAYOUT, gap: 8 }}>{props.footer}</View>
       </View>
     </KeyboardInset>
   );

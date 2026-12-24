@@ -4,15 +4,18 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { registerView, type SharedViewProps, View, viewPropsSetters } from "nitro-ui-renderer";
 
 import { useMessages } from "../i18n/messages.ts";
+import { useAppearanceTypography } from "./fonts.ts";
 import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { useTheme } from "./theme.ts";
+import { useTextRoles } from "./typography.ts";
 
 interface NativeProps extends SharedViewProps {
   placeholder?: string;
   textColor?: string;
   placeholderColor?: string;
   fontSize?: number;
+  fontAsset?: string;
   revealed?: boolean;
   editable?: boolean;
 }
@@ -37,6 +40,9 @@ const NativeSecureTextField = registerView("SecureTextFieldView", () => new Secu
   fontSize: (view, value) => {
     view.fontSize = value ?? 17;
   },
+  fontAsset: (view, value) => {
+    view.fontAsset = value ?? "";
+  },
   revealed: (view, value) => {
     view.revealed = value ?? false;
   },
@@ -45,7 +51,9 @@ const NativeSecureTextField = registerView("SecureTextFieldView", () => new Secu
   },
 });
 
-const FIELD_HEIGHT = 44;
+const MIN_FIELD_HEIGHT = 44;
+// DM Sans' line height, the tallest of the app's fonts.
+const LINE_HEIGHT = 1.31;
 
 /**
  * apps/mobile's SecretTextInput: a masked line with an eye toggle. The text lives in the native
@@ -60,6 +68,10 @@ export function SecureTextField(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const { regular } = useAppearanceTypography().uiFonts;
+  const fontSize = useTextRoles()("body");
+  // The native field can't measure itself: room for one line at Android's largest font scale, 2.
+  const height = Math.max(MIN_FIELD_HEIGHT, Math.ceil(fontSize * 2 * LINE_HEIGHT));
   const [revealed, setRevealed] = useState(false);
   const latest = useRef(props);
   useLayoutEffect(() => {
@@ -78,21 +90,22 @@ export function SecureTextField(props: {
   }, []);
 
   return (
-    <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, height: FIELD_HEIGHT }}>
+    <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, height }}>
       <NativeSecureTextField
         ref={ref}
         placeholder={props.placeholder}
         textColor={theme.foreground}
         placeholderColor={theme.tertiary}
-        fontSize={17}
+        fontSize={fontSize}
+        {...(regular === undefined ? {} : { fontAsset: regular })}
         revealed={revealed}
         editable={props.editable ?? true}
-        layout={{ flex: 1, height: FIELD_HEIGHT }}
+        layout={{ flex: 1, height }}
       />
       <Pressable
         onPress={() => setRevealed((shown) => !shown)}
         accessibilityTitle={revealed ? m(msg("Hide secret")) : m(msg("Show secret"))}
-        layout={{ width: 32, height: FIELD_HEIGHT, justifyContent: "center", alignItems: "center" }}
+        layout={{ width: 32, height, justifyContent: "center", alignItems: "center" }}
       >
         <Icon name={revealed ? "eye.slash" : "eye"} size={17} color={theme.muted} />
       </Pressable>

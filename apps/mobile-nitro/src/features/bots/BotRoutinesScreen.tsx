@@ -1,33 +1,45 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  type BotRoutine,
+  botRoutineRestore,
+  botRoutines,
+} from "@t3tools/client-runtime/bot-routines";
+import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-runtime/bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { msg } from "gt-i18n";
+import { type ReactNode, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
+import { Text, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { type MessageResolver, useLocale, useMessages } from "../../i18n/messages.ts";
 import type { BotRouteParams, TaskEditorRoutes } from "../../routes.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
 import { useEnvironmentQuery } from "../../state/query.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
-import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { Pressable } from "../../ui/Pressable.tsx";
 import { SwipeActions } from "../../ui/SwipeActions.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { rem } from "../../ui/typography.ts";
-import { confirm, impactHaptic } from "../../ui/uikit.ts";
+import { rem, useTextRoles } from "../../ui/typography.ts";
+import { confirm, impactHaptic, pickTime } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
-import { Note } from "../settings/controls.tsx";
+import { Switch } from "../settings/controls.tsx";
+import { EllipsisMenu } from "../settings/EllipsisMenu.tsx";
 import {
   createDraft,
   readScheduledTaskEditorSession,
   setScheduledTaskEditorSession,
 } from "../settings/scheduledTaskDraft.ts";
-import { formatNextScheduledTaskRun } from "../settings/scheduledTaskForm.ts";
+import { describeSchedule, formatTime } from "../settings/scheduledTaskForm.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import { alertBotFailure } from "./botFailureAlert.ts";
+import { BotLoadState } from "./BotLoadState.tsx";
 import { BotPage } from "./BotPage.tsx";
 import { BotProfilePageList } from "./BotProfilePageList.tsx";
+import { showUndoToast } from "./botUndoToast.ts";
+import { upcomingTime } from "./chatTime.ts";
+import { useBotChanges } from "./useBotChanges.ts";
 
 export function BotRoutinesScreen() {
   const m = useMessages();
@@ -60,7 +72,7 @@ function openNewRoutine({ bot, environmentId }: EnvironmentBot, navigation: Navi
     draft: { ...(open?.draft ?? blank), ...target },
     base: { ...(open?.base ?? blank), ...target },
   });
-  navigation.push("ScheduledTask", { environmentId, taskId: null });
+  navigation.push("ScheduledTask", { environmentId, taskId: null, forBot: true });
 }
 
 function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
@@ -73,18 +85,15 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
   const canAdd = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(entry.environmentId),
   );
-  const canDelete = useAtomValue(
-    serverEnvironment.deleteScheduledTask.permissionAtom(entry.environmentId),
-  );
-  const routines = (tasks.data?.tasks ?? []).filter((task) => task.threadId === entry.bot.threadId);
+  const routines = botRoutines(tasks.data?.tasks ?? [], entry.bot.threadId);
   return (
     <BotProfilePageList query={null} gap={rem(1.25)}>
-      {tasks.error === null ? null : (
-        <Note key="error" tone="danger">
-          {tasks.error}
-        </Note>
-      )}
-      {tasks.data !== null && routines.length === 0 ? (
+      <GroupedSection key="brief">
+        <MorningBriefRow entry={entry} />
+      </GroupedSection>
+      {tasks.error !== null || tasks.data === null ? (
+        <BotLoadState key="load" query={tasks} />
+      ) : routines.length === 0 ? (
         <ListMessage
           key="empty"
           icon="alarm"
@@ -92,14 +101,14 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
           detail={m(msg("Ask the bot in chat, or add one here."))}
         />
       ) : null}
-      <GroupedSection
-        key="routines"
-        {...(canDelete && routines.length > 0
-          ? { footer: m(msg("Swipe a routine left to delete it.")) }
-          : {})}
-      >
-        {routines.map((task) => (
-          <RoutineRow key={task.id} entry={entry} task={task} canDelete={canDelete} />
+      <GroupedSection key="routines">
+        {routines.map((routine) => (
+          <RoutineRow
+            key={routine.task.id}
+            entry={entry}
+            routine={routine}
+            timeZone={tasks.data?.timeZone}
+          />
         ))}
         <GroupedRow
           key="add"
@@ -113,62 +122,217 @@ function BotRoutinesBody(props: { readonly entry: EnvironmentBot }) {
   );
 }
 
-/** A routine: when it runs next, opens its editor, and deletes from a swipe or a long press. */
+/** A name over its lines, a menu and a switch at the end; a tap beside them opens it. */
+function SwitchedRow(props: {
+  readonly title: string;
+  readonly detail: string | null;
+  /** How it last went, under the detail. */
+  readonly result?: { readonly text: string; readonly failed: boolean } | null;
+  readonly on: boolean;
+  readonly disabled: boolean;
+  readonly menu?: ReactNode;
+  readonly onSwitch: (on: boolean) => void;
+  readonly onPress?: () => void;
+}) {
+  const theme = useTheme();
+  const size = useTextRoles();
+  const { result } = props;
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        minHeight: rem(3.5),
+        paddingLeft: rem(1),
+        paddingRight: rem(1),
+      }}
+    >
+      <Pressable
+        disabled={props.onPress === undefined}
+        onPress={() => props.onPress?.()}
+        layout={{
+          flex: 1,
+          minWidth: 0,
+          gap: 4,
+          justifyContent: "center",
+          minHeight: rem(3.5),
+          paddingTop: rem(0.75),
+          paddingBottom: rem(0.75),
+        }}
+      >
+        <Text fontSize={size("body")} color={theme.foreground} numberOfLines={2}>
+          {props.title}
+        </Text>
+        {props.detail === null ? null : (
+          <Text fontSize={size("footnote")} color={theme.muted} numberOfLines={0}>
+            {props.detail}
+          </Text>
+        )}
+        {result == null ? null : (
+          <Text
+            fontSize={size("footnote")}
+            color={result.failed ? theme.danger : theme.muted}
+            numberOfLines={3}
+          >
+            {result.text}
+          </Text>
+        )}
+      </Pressable>
+      {props.menu}
+      <Switch value={props.on} disabled={props.disabled} onChange={props.onSwitch} />
+    </View>
+  );
+}
+
+function MorningBriefRow(props: { readonly entry: EnvironmentBot }) {
+  const m = useMessages();
+  const { bot, save } = useBotChanges(props.entry);
+  const canChange = useAtomValue(
+    serverEnvironment.updateBot.permissionAtom(props.entry.environmentId),
+  );
+  const time = bot.morningBrief?.time ?? null;
+  const title = m(msg("Morning brief"));
+  const setTime = (next: string) => void save({ morningBrief: localMorningBrief(next) });
+  const changeTime = async (initial: string) => {
+    const picked = await pickTime({ title, confirmText: m(msg("Done")), initial });
+    if (picked !== undefined) setTime(picked);
+  };
+  return (
+    <SwitchedRow
+      title={title}
+      detail={time === null ? null : m(msg`Every day at ${{ time: formatTime(time) }}`)}
+      on={time !== null}
+      disabled={!canChange}
+      onSwitch={(on) => {
+        if (on) setTime(DEFAULT_MORNING_BRIEF_TIME);
+        else void save({ morningBrief: null });
+      }}
+      {...(time === null || !canChange ? {} : { onPress: () => void changeTime(time) })}
+    />
+  );
+}
+
+function lastResult(routine: BotRoutine, locale: string, nowMs: number, m: MessageResolver) {
+  const { lastResult: outcome, lastRunAt, lastError } = routine;
+  if (outcome === "queued") {
+    return { text: m(msg({ context: "status of a routine" })`Waiting to start`), failed: false };
+  }
+  if (outcome === "running") {
+    return { text: m(msg({ context: "status of a routine" })`Running`), failed: false };
+  }
+  if (outcome === "never" || lastRunAt === null) return null;
+  const time = upcomingTime(locale, new Date(lastRunAt), nowMs);
+  if (outcome === "succeeded") {
+    return { text: m(msg({ context: "a routine's last run" })`Done ${{ time }}`), failed: false };
+  }
+  const failed = m(msg({ context: "a routine's last run" })`Failed ${{ time }}`);
+  return { text: lastError === null ? failed : `${failed} · ${lastError}`, failed: true };
+}
+
 function RoutineRow(props: {
   readonly entry: EnvironmentBot;
-  readonly task: ScheduledTask;
-  readonly canDelete: boolean;
+  readonly routine: BotRoutine;
+  readonly timeZone: string | undefined;
 }) {
-  const { entry, task, canDelete } = props;
+  const { environmentId } = props.entry;
+  const { task } = props.routine;
   const navigation = useNavigation<Navigation>();
   const m = useMessages();
+  const locale = useLocale();
   const theme = useTheme();
   const nowMs = useNowMinuteMs();
-  const deleteLabel = m(msg("Delete"));
-  const remove = async () => {
-    const confirmed = await confirm({
-      title: m(msg("Delete this routine?")),
-      message: task.title,
-      confirmText: m(msg({ context: "verb, confirm button" })`Delete`),
-      destructive: true,
+  const canChange = useAtomValue(
+    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
+  );
+  // Holds until the task itself changes, so the switch does not jump back while it saves.
+  const [switched, setSwitched] = useState<{ on: boolean; updatedAt: string } | null>(null);
+  const on = switched?.updatedAt === task.updatedAt ? switched.on : task.enabled;
+
+  const setOn = async (next: boolean) => {
+    setSwitched({ on: next, updatedAt: task.updatedAt });
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.setScheduledTaskEnabled,
+      {
+        environmentId,
+        input: { id: task.id, enabled: next },
+      },
+    );
+    if (result._tag === "Success") return;
+    setSwitched(null);
+    alertBotFailure(m(msg("Could not change the routine")), result, m);
+  };
+  const run = async () => {
+    const result = await runAtomCommand(appAtomRegistry, serverEnvironment.runScheduledTaskNow, {
+      environmentId,
+      input: { id: task.id },
     });
-    if (!confirmed) return false;
+    alertBotFailure(m(msg("Could not run the routine")), result, m);
+  };
+  const remove = async () => {
+    const restore = botRoutineRestore(task);
+    if (restore === null) {
+      const confirmed = await confirm({
+        title: m(msg("Delete this routine?")),
+        message: m(msg("Its web address stops working for good.")),
+        confirmText: m(msg({ context: "verb, confirm button" })`Delete`),
+        destructive: true,
+      });
+      if (!confirmed) return false;
+    }
+    impactHaptic();
     const result = await runAtomCommand(appAtomRegistry, serverEnvironment.deleteScheduledTask, {
-      environmentId: entry.environmentId,
+      environmentId,
       input: { id: task.id },
     });
     alertBotFailure(m(msg("Could not delete the routine")), result, m);
-    return result._tag === "Success";
+    if (result._tag !== "Success") return false;
+    if (restore !== null) {
+      showUndoToast(m(msg("Routine deleted")), m(msg("Undo")), () => {
+        void runAtomCommand(appAtomRegistry, serverEnvironment.upsertScheduledTask, {
+          environmentId,
+          input: restore,
+        }).then((restored) =>
+          alertBotFailure(m(msg("Could not bring the routine back")), restored, m),
+        );
+      });
+    }
+    return true;
   };
-  const subtitle = !task.enabled
-    ? m(msg({ context: "status of a routine" })`Paused`)
-    : task.nextRunAt === null
-      ? null
-      : formatNextScheduledTaskRun(task.nextRunAt, nowMs, m);
+  const edit = () =>
+    navigation.push("ScheduledTask", { environmentId, taskId: task.id, forBot: true });
+
+  const deleteLabel = m(msg("Delete"));
   const row = (
-    <ContextMenu
-      items={[
-        {
-          id: "delete",
-          title: deleteLabel,
-          systemImage: "trash",
-          destructive: true,
-          disabled: !canDelete,
-        },
-      ]}
-      onSelect={() => void remove()}
-    >
-      <GroupedRow
-        title={task.title}
-        {...(subtitle === null ? {} : { subtitle })}
-        chevron
-        onPress={() =>
-          navigation.push("ScheduledTask", { environmentId: entry.environmentId, taskId: task.id })
-        }
-      />
-    </ContextMenu>
+    <SwitchedRow
+      title={task.title}
+      detail={task.blockedByPolicy ?? describeSchedule(task, props.timeZone, m, locale)}
+      result={lastResult(props.routine, locale, nowMs, m)}
+      on={on}
+      disabled={!canChange}
+      onSwitch={(next) => void setOn(next)}
+      onPress={edit}
+      menu={
+        <EllipsisMenu
+          accessibilityTitle={m(msg`Actions for ${{ title: task.title }}`)}
+          items={[
+            ...(task.schedule.type === "webhook"
+              ? []
+              : [{ id: "run", title: m(msg("Run now")), disabled: !canChange }]),
+            { id: "edit", title: m(msg("Edit")) },
+            { id: "delete", title: deleteLabel, destructive: true, disabled: !canChange },
+          ]}
+          onSelect={(id) => {
+            if (id === "run") void run();
+            else if (id === "edit") edit();
+            else if (id === "delete") void remove();
+          }}
+        />
+      }
+    />
   );
-  if (!canDelete) return row;
+  if (!canChange) return row;
   return (
     <SwipeActions
       actions={[
@@ -182,10 +346,7 @@ function RoutineRow(props: {
       ]}
       resetKey={task.id}
       background={theme.groupedCard}
-      onAction={() => {
-        impactHaptic();
-        return remove();
-      }}
+      onAction={remove}
     >
       {row}
     </SwipeActions>
