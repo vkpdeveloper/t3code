@@ -40,9 +40,9 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { type BotPanelSection, useRightPanelStore } from "../../rightPanelStore";
+import type { EnvironmentBot } from "../../state/botEntries";
 import {
   type BotSessionState,
-  type EnvironmentBot,
   openBotDialog,
   useBotForThread,
   useBotSessionStates,

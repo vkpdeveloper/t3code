@@ -7,7 +7,8 @@ import { MicIcon, MonitorIcon, TextCursorInputIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { isElectron } from "~/env";
-import { type EnvironmentBot, useEnvironmentBots } from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
+import { useEnvironmentBots } from "../../state/bots";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";

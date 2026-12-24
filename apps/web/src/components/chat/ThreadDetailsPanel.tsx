@@ -61,7 +61,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironment } from "../../state/environments";
 import { ThreadDetailsPetDrawings } from "../bots/pets/PetJobStatus";
 import { BotsHereSection } from "../bots/BotsHereSection";
-import type { EnvironmentBot } from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
 import {
   BotActivityDisclosure,
   BotFilesDisclosure,

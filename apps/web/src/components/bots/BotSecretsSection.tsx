@@ -5,7 +5,7 @@ import { PencilIcon, Trash2Icon } from "~/lib/icons";
 import { useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
-import type { EnvironmentBot } from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
 import { botSecretEnvironment } from "../../state/botSecrets";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";

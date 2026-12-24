@@ -13,9 +13,9 @@ import { useDocumentVisible } from "../../hooks/useDocumentVisible";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useQuietThreadShell } from "../../state/entities";
+import type { EnvironmentBot } from "../../state/botEntries";
 import {
   botPetMoments,
-  type EnvironmentBot,
   useBotPetEvents,
   useBotReaction,
   useBotReplying,

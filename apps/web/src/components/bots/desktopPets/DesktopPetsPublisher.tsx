@@ -24,11 +24,8 @@ import { newMessageId } from "~/lib/utils";
 import { updateClientSettings, useClientSettings } from "../../../hooks/useSettings";
 import { readAloudController } from "../../../speech/readAloud";
 import { useEnvironmentSpeechInput } from "../../../speech/useEnvironmentSpeechInput";
-import {
-  type EnvironmentBot,
-  useBotSessionsNeedYou,
-  useEnvironmentBots,
-} from "../../../state/bots";
+import type { EnvironmentBot } from "../../../state/botEntries";
+import { useBotSessionsNeedYou, useEnvironmentBots } from "../../../state/bots";
 import { readThreadShell, useQuietThreadShell } from "../../../state/entities";
 import { serverEnvironment } from "../../../state/server";
 import { useAtomCommand } from "../../../state/use-atom-command";

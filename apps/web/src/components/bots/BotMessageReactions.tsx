@@ -14,7 +14,7 @@ import { PlusIcon, SmilePlusIcon } from "~/lib/icons";
 import { useState, type ReactNode, type RefObject } from "react";
 
 import { cn } from "~/lib/utils";
-import { environmentBotsAtom, type EnvironmentBot } from "../../state/bots";
+import { environmentBotsAtom, type EnvironmentBot } from "../../state/botEntries";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";

@@ -4,7 +4,8 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 
-import { botSessionFor, type EnvironmentBot, useEnvironmentBots } from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
+import { botSessionFor, useEnvironmentBots } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";

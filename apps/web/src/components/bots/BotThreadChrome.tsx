@@ -27,7 +27,8 @@ import {
 import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
-import { type EnvironmentBot, openBotDialog } from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
+import { openBotDialog } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
 import { useQuietThreadShell, useQuietThreadVisibleTurnItems } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";

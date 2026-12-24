@@ -29,7 +29,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isWindowsPlatform, newMessageId } from "../lib/utils";
-import { environmentBotsAtom } from "../state/bots";
+import { environmentBotsAtom } from "../state/botEntries";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";

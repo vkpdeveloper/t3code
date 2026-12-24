@@ -23,12 +23,8 @@ import { useId, useState } from "react";
 
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import {
-  botDialogAtom,
-  type EnvironmentBot,
-  openBotDialog,
-  useEnvironmentBots,
-} from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
+import { botDialogAtom, openBotDialog, useEnvironmentBots } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";

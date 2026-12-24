@@ -6,12 +6,8 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronDownIcon, EyeOffIcon, PencilIcon } from "~/lib/icons";
 import { useState } from "react";
 
-import {
-  botSessionFor,
-  type EnvironmentBot,
-  openBotDialog,
-  useBotSessionOwner,
-} from "../../state/bots";
+import type { EnvironmentBot } from "../../state/botEntries";
+import { botSessionFor, openBotDialog, useBotSessionOwner } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";

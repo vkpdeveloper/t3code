@@ -4,9 +4,9 @@ import { ChevronRightIcon, PlusIcon } from "~/lib/icons";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
+import type { EnvironmentBot } from "../../state/botEntries";
 import {
   type BotSessionState,
-  type EnvironmentBot,
   openBotDialog,
   useBotSessionStates,
   useEnvironmentBots,
