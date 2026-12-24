@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   distinctIgnoringCase,
   filterPullRequestList,
+  offlinePullRequestListNote,
   pullRequestListCoveredRepositories,
   pullRequestListFacets,
   pullRequestListRowsAreEqual,
@@ -42,6 +43,7 @@ import { useIsSplitExpanded, useSplitRole } from "../../navigation/splitView.ts"
 import type { DetailRoutes } from "../../routes.ts";
 import { forgeEnvironmentsAtom } from "../../state/forge.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { offlineEnvironmentIdsAtom } from "../../state/threadList.ts";
 import { environmentProjects } from "../../state/threads.ts";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { NavigationBar, useSearchField } from "../../ui/NavigationBar.tsx";
@@ -357,7 +359,7 @@ export function PullRequestsScreen() {
               ? {
                   icon: "exclamationmark.triangle",
                   title: m(msg("Couldn't load pull requests")),
-                  detail: list.failures.join("\n"),
+                  detail: list.failures.map((failure) => failure.message).join("\n"),
                   failed: true,
                 }
               : {
@@ -380,14 +382,35 @@ export function PullRequestsScreen() {
   );
   // The notices name the projects that refused the search, so an empty list is not "No results".
   const searchFailed = query !== "" && connectedIds.size > 0 && (listing?.errors.length ?? 0) > 0;
-  const notices = useMemo(
-    () =>
-      pullRequestListNotices(
-        list.loadMoreError === null && listing !== null ? list.failures : [],
-        listing?.errors ?? [],
-      ),
-    [list.failures, list.loadMoreError, listing],
-  );
+  const offlineIds = useAtomValue(offlineEnvironmentIdsAtom);
+  const notices = useMemo(() => {
+    if (listing === null) return [];
+    const offlineNote = offlinePullRequestListNote(
+      serving.filter((environment) => offlineIds.has(environment.environmentId)),
+      allProjects,
+      coveredRepositories,
+    );
+    const failures =
+      list.loadMoreError === null
+        ? list.failures.filter((failure) => !offlineIds.has(failure.environmentId))
+        : [];
+    return pullRequestListNotices(
+      [
+        ...(offlineNote === null ? [] : [m(offlineNote)]),
+        ...failures.map((failure) => failure.message),
+      ],
+      listing.errors,
+    );
+  }, [
+    allProjects,
+    coveredRepositories,
+    list.failures,
+    list.loadMoreError,
+    listing,
+    m,
+    offlineIds,
+    serving,
+  ]);
 
   const [rows] = useState(() => new ListDataSource<Rows>({ isContentEqualByType: rowContent }));
 

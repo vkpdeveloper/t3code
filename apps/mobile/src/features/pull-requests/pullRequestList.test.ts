@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestListEntry, PullRequestListResult } from "@t3tools/contracts/pullRequest";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { mSource } from "gt-react-native";
 import {
   appendPullRequestListPage,
   DEFAULT_PR_LIST_CONTROLS,
@@ -9,6 +10,7 @@ import {
   mergePullRequestListEntries,
   mergeEnvironmentPullRequestPages,
   nextPullRequestListInput,
+  offlinePullRequestListNote,
   PR_LIST_PAGE_SIZE,
   pullRequestListCoveredRepositories,
   pullRequestListHead,
@@ -311,6 +313,23 @@ describe("mobile PR scan and filters", () => {
         covered,
       ).map((row) => row.number),
     ).toEqual([6, 4, 3, 1]);
+
+    // The list says which offline environments it may lack rows from, not those it fully covers.
+    const checkout = (environmentId: string, canonicalKey: string) => ({
+      id: `${environmentId}-${canonicalKey}`,
+      environmentId,
+      repositoryIdentity: { canonicalKey },
+    });
+    const note = offlinePullRequestListNote(
+      ["Laptop", "Copy", "Unread"].map((label) => ({ environmentId: label.toLowerCase(), label })),
+      [
+        checkout("laptop", "github.com/org/shared"),
+        checkout("laptop", "github.com/org/only-laptop"),
+        checkout("copy", "github.com/org/shared"),
+      ],
+      covered,
+    );
+    expect(note && mSource(note)).toBe("Offline, so pull requests may be missing: Laptop, Unread");
 
     // "Authored by me" depends on who the offline environment is signed in as: only rows for the
     // same viewer are covered by the connected environment's answer.

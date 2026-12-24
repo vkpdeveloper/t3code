@@ -7,7 +7,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { EnvironmentProject } from "./models.ts";
 import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
-import { projectHasReadyProvider, resolveNewThreadProject } from "./newThreadProject.ts";
+import {
+  projectHasReadyProvider,
+  resolveDefaultNewThreadProject,
+  resolveNewThreadProject,
+} from "./newThreadProject.ts";
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
@@ -327,6 +331,49 @@ describe("buildProjectGroups", () => {
     expect(opensOn(checked)).toBe("remote");
     expect(opensOn({ ...checked, models: [model] })).toBe("remote");
     expect(opensOn({ ...checked, models: [model], modelsRetained: true })).toBe("local");
+  });
+
+  it("opens a new thread on a connected machine while the remembered one is offline", () => {
+    const laptop = EnvironmentId.make("laptop");
+    const server = EnvironmentId.make("server");
+    const app = makeProject("app", "/work/demo", { environmentId: laptop });
+    const serverApp = makeProject("server-app", "/srv/demo", { environmentId: server });
+    const other = { environmentId: server, repositoryIdentity: null };
+    const site = makeProject("site", "/srv/site", other);
+    const docs = makeProject("docs", "/srv/docs", other);
+    const usedAt = (project: EnvironmentProject, updatedAt: string) => ({
+      environmentId: project.environmentId,
+      projectId: project.id,
+      archivedAt: null,
+      updatedAt,
+    });
+    const input = {
+      project: app,
+      projects: [app, serverApp, site, docs],
+      settings: settings("repository"),
+      hasReadyProvider: ({ environmentId }: EnvironmentProject) =>
+        environmentId === server ? true : null,
+      isOffline: ({ environmentId }: EnvironmentProject) => environmentId === laptop,
+    };
+    const threads = [
+      usedAt(app, "2026-04-03T00:00:00.000Z"),
+      usedAt(site, "2026-04-01T00:00:00.000Z"),
+      usedAt(docs, "2026-04-02T00:00:00.000Z"),
+    ];
+
+    expect(resolveNewThreadProject(input).id).toBe("server-app");
+    expect(resolveDefaultNewThreadProject({ ...input, threads }).id).toBe("server-app");
+
+    // Without a copy there, a project the user named stays, and a remembered one gives way.
+    const uncopied = { ...input, projects: [app, site, docs] };
+    expect(resolveNewThreadProject(uncopied).id).toBe("app");
+    expect(resolveDefaultNewThreadProject({ ...uncopied, threads }).id).toBe("docs");
+
+    // Still connecting, or nothing else to run on: the thread waits for its machine.
+    const connecting = { ...input, threads, isOffline: () => false };
+    expect(resolveDefaultNewThreadProject(connecting).id).toBe("app");
+    const alone = { ...input, threads, isOffline: () => true, hasReadyProvider: () => null };
+    expect(resolveDefaultNewThreadProject(alone).id).toBe("app");
   });
 
   it("groups UNC checkouts against git's forward-slash UNC repository root", () => {

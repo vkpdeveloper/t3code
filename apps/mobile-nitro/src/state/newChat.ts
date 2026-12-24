@@ -59,6 +59,8 @@ import { composerSettingsAtom, environmentProjects, environmentThreadShells } fr
  */
 export type NewChatDraft = {
   readonly threadId: ThreadId;
+  /** The app chose the project and machine, so an untouched draft may still move off a dead one. */
+  readonly automatic?: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   /** null follows the project's default (`defaultThreadEnvMode`). */
@@ -75,6 +77,7 @@ export type NewChatDraft = {
 
 const freshDraft = (previous?: NewChatDraft): NewChatDraft => ({
   threadId: ThreadId.make(randomUUID()),
+  automatic: true,
   environmentId: previous?.environmentId ?? null,
   projectId: previous?.projectId ?? null,
   workspaceMode: null,
@@ -245,6 +248,7 @@ export function beginNewChatFromPullRequest(input: {
 }): NewChatDraft {
   const draft: NewChatDraft = {
     ...freshDraft(),
+    automatic: false,
     environmentId: input.environmentId,
     projectId: input.projectId,
     workspaceMode: "worktree",
@@ -264,6 +268,7 @@ export function updateNewChat(patch: Partial<Omit<NewChatDraft, "threadId">>): v
     (patch.projectId === undefined || patch.projectId === current.projectId);
   appAtomRegistry.set(newChatDraftAtom, {
     ...rest,
+    automatic: false,
     ...(sameProject && pullRequestReference !== undefined ? { pullRequestReference } : {}),
     ...patch,
   });

@@ -216,14 +216,16 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
     pendingScratchRef.current = null;
     dismissKeyboard();
     // Picking the draft's own project keeps the branch and repositories chosen for it.
-    if (!isDraftProject(project)) {
-      updateNewChat({
-        environmentId: project.environmentId,
-        projectId: project.id,
-        baseBranch: null,
-        repositories: null,
-      });
-    }
+    updateNewChat(
+      isDraftProject(project)
+        ? {}
+        : {
+            environmentId: project.environmentId,
+            projectId: project.id,
+            baseBranch: null,
+            repositories: null,
+          },
+    );
     navigation.goBack();
   };
   const startScratch = async () => {

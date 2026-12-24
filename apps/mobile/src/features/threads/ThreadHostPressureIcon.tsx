@@ -6,6 +6,7 @@ import { Pressable } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { hostPressureAgentUsage } from "../home/hostPressureAgentUsage";
@@ -21,6 +22,7 @@ export function useThreadHostPressureNote(
   threadId: ThreadId,
 ): ThreadHostPressureNote | null {
   const gt = useGT();
+  const locale = useFormattingLocale();
   // Selects the server's own agent object and primitives, so only culprit rows re-render.
   const agent = useAtomValue(environmentServerConfigsAtom, (configs) =>
     hostPressureCulprit(configs.get(environmentId)?.hostPressure, threadId),
@@ -34,7 +36,7 @@ export function useThreadHostPressureNote(
     (presentations) => presentations.get(environmentId)?.connection.phase === "connected",
   );
   if (agent === null || !connected) return null;
-  const usage = hostPressureAgentUsage(gt, agent, rankedBy);
+  const usage = hostPressureAgentUsage(gt, agent, rankedBy, locale);
   return rankedBy === "memory"
     ? {
         title: gt`Low on memory`,

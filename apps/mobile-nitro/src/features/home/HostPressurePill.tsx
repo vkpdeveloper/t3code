@@ -27,7 +27,7 @@ import { msg } from "gt-i18n";
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { useCanMoveThreads } from "../../state/peerLinks.ts";
@@ -295,6 +295,7 @@ function SingleMachineDetails(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const { pressure } = props.entry;
   return (
     <>
@@ -306,7 +307,7 @@ function SingleMachineDetails(props: {
             </Text>
           ) : null}
           <Text fontSize={13} lineHeight={18} color={theme.muted}>
-            {m(hostPressureExplanation(kind, pressure, formatBytes))}
+            {m(hostPressureExplanation(kind, pressure, (bytes) => formatBytes(bytes, locale)))}
           </Text>
         </View>
       ))}
@@ -321,6 +322,7 @@ function MachinesDetails(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const kinds = HOST_PRESSURE_KINDS.filter((kind) =>
     props.strained.some((entry) => entry.kinds.includes(kind)),
   );
@@ -334,7 +336,7 @@ function MachinesDetails(props: {
             </Text>
           ) : null}
           <Text fontSize={13} lineHeight={18} color={theme.muted}>
-            {m(hostPressureExplanation(kind, null, formatBytes))}
+            {m(hostPressureExplanation(kind, null, (bytes) => formatBytes(bytes, locale)))}
           </Text>
         </View>
       ))}
@@ -353,7 +355,11 @@ function MachinesDetails(props: {
           </View>
           {entry.kinds.includes("memory") && entry.pressure.macOSMemory ? (
             <Text fontSize={13} lineHeight={18} color={theme.muted}>
-              {m(macOSMemoryMessage(entry.pressure.macOSMemory, formatBytes))}
+              {m(
+                macOSMemoryMessage(entry.pressure.macOSMemory, (bytes) =>
+                  formatBytes(bytes, locale),
+                ),
+              )}
             </Text>
           ) : null}
           <AgentRows entry={entry} onOpenThread={props.onOpenThread} />
@@ -392,6 +398,7 @@ function HostPressureAgentRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const threadId = props.agent.threadId;
   const thread = useAtomValue(
     threadId === null
@@ -412,7 +419,7 @@ function HostPressureAgentRow(props: {
   const name =
     thread?.title ??
     (threadId === null ? m(msg`${{ agent: props.agent.agent }} (shared)`) : props.agent.agent);
-  const usage = hostPressureAgentUsage(m, props.agent, props.rankedBy);
+  const usage = hostPressureAgentUsage(m, props.agent, props.rankedBy, locale);
 
   const forceStop = async (target: NonNullable<typeof threadId>, runId: RunId | null) => {
     setStopping(true);

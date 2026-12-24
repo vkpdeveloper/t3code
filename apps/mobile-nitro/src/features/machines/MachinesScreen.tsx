@@ -6,11 +6,12 @@ import {
   type MachineVital,
 } from "@t3tools/client-runtime/machine-presentation";
 import type { MachineListEntry } from "@t3tools/client-runtime/state/machines";
+import { formatPercent } from "@t3tools/shared/usageFormat";
 import { msg } from "gt-i18n";
 import { memo, useSyncExternalStore } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
-import { useMessages } from "../../i18n/messages.ts";
+import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
 import type { MachinesRoutes } from "../../routes.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -118,6 +119,7 @@ export function MachinesScreen() {
 const MachineRow = memo(function MachineRow({ entry }: { readonly entry: MachineListEntry }) {
   const theme = useTheme();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const size = useTextRoles();
   const navigation = useNavigation<StackNavigationProp<MachinesRoutes>>();
   const { health } = entry;
@@ -172,7 +174,7 @@ const MachineRow = memo(function MachineRow({ entry }: { readonly entry: Machine
               <RowNote
                 key={problem.kind === "disk" ? `disk:${problem.mount}` : problem.kind}
                 level={problem.level}
-                text={machineProblemTitle(problem, m)}
+                text={machineProblemTitle(problem, m, locale)}
               />
             ))}
             {hidden > 0 ? (
@@ -241,6 +243,7 @@ function RowNote(props: { readonly level: MachineHealthLevel; readonly text: str
 /** One of the same three columns in every row, so machines compare at a glance. */
 function Vital(props: { readonly label: string; readonly vital: MachineVital }) {
   const theme = useTheme();
+  const locale = useFormattingLocale();
   const size = useTextRoles();
   const { percent, level } = props.vital;
   const color = levelColor(theme, level);
@@ -268,7 +271,7 @@ function Vital(props: { readonly label: string; readonly vital: MachineVital }) 
           fontWeight={level === null ? "regular" : "semibold"}
           color={color ?? theme.foreground}
         >
-          {percent === null ? "…" : `${percent}%`}
+          {percent === null ? "…" : formatPercent(percent / 100, 0, locale)}
         </Text>
       </View>
       <View

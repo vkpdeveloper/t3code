@@ -9,7 +9,7 @@ import {
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { use, useMemo, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -28,6 +28,7 @@ import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useWorkspaceState } from "../../state/workspace";
 import { useProjects } from "../../state/entities";
+import { offlineEnvironmentIdsAtom } from "../../state/offline-environments";
 import { environmentPresentations } from "../../state/presentation";
 import { PullRequestListRow } from "./PullRequestListRow";
 import {
@@ -43,6 +44,7 @@ import { usePullRequestListActions } from "./usePullRequestListActions";
 import {
   distinctIgnoringCase,
   filterPullRequestList,
+  offlinePullRequestListNote,
   pullRequestListCoveredRepositories,
   pullRequestListFacets,
   pullRequestListInput,
@@ -52,6 +54,7 @@ import {
   withoutScratchProjectScope,
   pullRequestProjectChoices,
 } from "./pullRequestList";
+import { useAtomValue } from "@effect/atom-react";
 import { useDebouncedValue } from "../../state/queries";
 import {
   useWorkspaceTabControls,
@@ -108,6 +111,7 @@ export function PullRequestsScreen(
 ) {
   const navigation = useNavigation();
   const gt = useGT();
+  const m = useMessages();
   const primaryColumn = use(NativePrimaryColumnContext);
   const workspace = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.tabs.pullRequests)!;
@@ -227,6 +231,22 @@ export function PullRequestsScreen(
         coveredRepositories,
       ),
     [result.entries, controls, query, result.data, connectedEnvironmentIds, coveredRepositories],
+  );
+  const offlineIds = useAtomValue(offlineEnvironmentIdsAtom);
+  const offlineNote = offlinePullRequestListNote(
+    // With nothing to list, the empty state says that the environment is offline.
+    (result.entries.length > 0 || connectedTargets.length > 0 ? environments : [])
+      .filter(
+        ({ environmentId: id }) =>
+          offlineIds.has(id) && targets.some((target) => target.environmentId === id),
+      )
+      .map((item) => ({ environmentId: item.environmentId, label: item.environmentLabel })),
+    allProjects,
+    coveredRepositories,
+  );
+  // A machine's own error names no project; the note already says which ones are offline.
+  const listErrors = result.data.errors.filter(
+    (error) => error.projectTitle !== "" || !offlineIds.has(error.environmentId),
   );
   const facets = pullRequestListFacets(result.entries);
   const [knownFacets, setKnownFacets] = useState({ environmentId, source: facets, ...facets });
@@ -397,9 +417,10 @@ export function PullRequestsScreen(
               }
               filters={filters}
             />
-            {result.data?.errors.length ? (
+            {offlineNote !== null || listErrors.length > 0 ? (
               <View key={JSON.stringify(targets)}>
-                {result.data.errors.map((error) => (
+                {offlineNote === null ? null : <PullRequestListError message={m(offlineNote)} />}
+                {listErrors.map((error) => (
                   <PullRequestListError
                     key={`${error.environmentId} ${error.projectTitle} ${error.message}`}
                     message={`${error.projectTitle || environments.find((environment) => environment.environmentId === error.environmentId)?.environmentLabel || gt({ context: "fallback name for a server" })`Environment`}: ${error.message}`}

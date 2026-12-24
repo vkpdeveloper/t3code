@@ -29,6 +29,7 @@ import {
   unitName,
 } from "@t3tools/client-runtime/machine-presentation";
 import { type MachineListEntry, runMachineActions } from "@t3tools/client-runtime/state/machines";
+import { formatPercent } from "@t3tools/shared/usageFormat";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { T, Var, useGT, useMessages } from "gt-react-native";
@@ -45,6 +46,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListSection } from "../../components/ui/ListSection";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { cn } from "../../lib/cn";
 import { machinesEnvironment, useMachines } from "../../state/machines";
 import { useEnvironmentScope } from "../../state/session";
@@ -88,6 +90,7 @@ export function MachineRouteScreen({ route }: StaticScreenProps<MachineRoutePara
 }
 
 const MachineBody = memo(function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
+  const locale = useFormattingLocale();
   const insets = useSafeAreaInsets();
   const snapshot = machineSnapshot(entry);
   const card = entry.card;
@@ -109,12 +112,12 @@ const MachineBody = memo(function MachineBody({ entry }: { readonly entry: Machi
               kind="cpu"
               groups={snapshot.topByCpu}
               // Share of one core, as top and Activity Monitor show it.
-              value={(group) => `${Math.round(group.cpuCores * 100)}%`}
+              value={(group) => formatPercent(Math.round(group.cpuCores * 100) / 100, 0, locale)}
             />
             <ProcessSection
               kind="memory"
               groups={snapshot.topByMemory}
-              value={(group) => machineBytes(group.memoryBytes)}
+              value={(group) => machineBytes(group.memoryBytes, locale)}
             />
             {card.slow ? <MachineSlowSections slow={card.slow} /> : null}
           </>
@@ -128,6 +131,7 @@ const MachineBody = memo(function MachineBody({ entry }: { readonly entry: Machi
 /** What is wrong and what can be done about it, or that nothing is. */
 function MachineVerdict({ entry }: { readonly entry: MachineListEntry }) {
   const m = useMessages();
+  const locale = useFormattingLocale();
   const { health, card, environmentId } = entry;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const runAction = useAtomCommand(machinesEnvironment.action);
@@ -152,7 +156,7 @@ function MachineVerdict({ entry }: { readonly entry: MachineListEntry }) {
         // A machine relayed through another server takes actions only there.
         const fixes =
           canOperate && entry.via === null && card !== null
-            ? machineProblemFixes(problem, entry, m)
+            ? machineProblemFixes(problem, entry, m, locale)
             : [];
         return (
           <View
@@ -161,8 +165,8 @@ function MachineVerdict({ entry }: { readonly entry: MachineListEntry }) {
           >
             <VerdictRow
               level={problem.level}
-              title={machineProblemTitle(problem, m)}
-              detail={machineProblemDetail(problem, m)}
+              title={machineProblemTitle(problem, m, locale)}
+              detail={machineProblemDetail(problem, m, locale)}
             />
             {fixes.map((fix) => (
               <FixRow
@@ -381,6 +385,8 @@ function MachineLoad(props: {
   readonly health: MachineHealth;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
+  const bytes = (value: number) => machineBytes(value, locale);
   const { snapshot, health } = props;
   const { memory, battery } = snapshot;
   const cpu = cpuFraction(snapshot);
@@ -399,14 +405,14 @@ function MachineLoad(props: {
       />
       <Meter
         label={gt({ context: "machine load row label" })`Memory`}
-        value={`${machineBytes(memoryUsedBytes(snapshot))} / ${machineBytes(memory.totalBytes)}`}
+        value={`${bytes(memoryUsedBytes(snapshot))} / ${bytes(memory.totalBytes)}`}
         fraction={memoryFraction(snapshot)}
         level={machineProblemLevel(health, "memory")}
       />
       {memory.swapTotalBytes > 0 ? (
         <Meter
           label={gt({ context: "machine load row label" })`Swap`}
-          value={`${machineBytes(memory.swapUsedBytes)} / ${machineBytes(memory.swapTotalBytes)}`}
+          value={`${bytes(memory.swapUsedBytes)} / ${bytes(memory.swapTotalBytes)}`}
           fraction={memory.swapUsedBytes / memory.swapTotalBytes}
           level={machineProblemLevel(health, "swap")}
         />
@@ -415,7 +421,7 @@ function MachineLoad(props: {
         <Meter
           key={disk.mount}
           label={disk.label ?? disk.mount}
-          value={gt`${{ size: machineBytes(disk.freeBytes) }} free of ${{ total: machineBytes(disk.totalBytes) }}`}
+          value={gt`${{ size: bytes(disk.freeBytes) }} free of ${{ total: bytes(disk.totalBytes) }}`}
           fraction={disk.totalBytes > 0 ? 1 - disk.freeBytes / disk.totalBytes : null}
           level={machineDiskLevel(health, disk.mount)}
         />
@@ -423,7 +429,7 @@ function MachineLoad(props: {
       {temperature !== null ? (
         <Meter
           label={gt({ context: "machine load row label" })`Temperature`}
-          value={`${temperature} °C`}
+          value={`${temperature.toLocaleString(locale)} °C`}
           // A CPU near 100 °C is throttling; the bar reads against that ceiling.
           fraction={temperature / 100}
           level={machineProblemLevel(health, "heat")}
@@ -435,7 +441,7 @@ function MachineLoad(props: {
           value={
             battery.charging
               ? gt`${{ percent: battery.percent }}%, charging`
-              : `${battery.percent}%`
+              : formatPercent(battery.percent / 100, 0, locale)
           }
           fraction={battery.percent / 100}
           level={machineProblemLevel(health, "battery")}
@@ -570,6 +576,7 @@ function ProcessSection(props: {
 function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard["slow"]> }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const failed = slow.services?.failedUnits ?? [];
   const watched = (slow.services?.watched ?? []).filter(
     (service) => !failed.includes(service.unit),
@@ -642,7 +649,7 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
                 </Text>
               </View>
               <Text textRole="footnote" className="tabular-nums text-foreground-muted">
-                {machineBytes(worktree.uniqueBytes)}
+                {machineBytes(worktree.uniqueBytes, locale)}
               </Text>
             </View>
           ))}
@@ -654,7 +661,7 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
             <FactRow
               key={cache.path}
               label={machineCacheLabel(cache, m)}
-              value={machineBytes(cache.bytes)}
+              value={machineBytes(cache.bytes, locale)}
             />
           ))}
         </ListSection>

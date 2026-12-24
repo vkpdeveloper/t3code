@@ -63,7 +63,7 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
       : layout.usesSplitView
         ? nativeSidebarColumnWidth(layout)
         : windowWidth;
-  // UIKit loses accessible names when updating nil-titled items in place.
+  // UIKit loses accessible names when updating items in place.
   const tabBarKey = tabs.map((tab) => `${tab}=${tabLabels[tab]}`).join(":");
   return (
     <View

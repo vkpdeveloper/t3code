@@ -1045,6 +1045,7 @@ final class ComposeTab: UIView, UITabBarDelegate {
     tabBar.onContentLayout = { [weak self] frame in
       guard let self else { return }
       self.lastTabRowFrameInBar = frame
+      self.fitTitles()
       self.layoutCompose(alongside: frame)
       self.syncTabRootInsets()
     }
@@ -1454,8 +1455,8 @@ final class ComposeTab: UIView, UITabBarDelegate {
       }
     }
     tabItems = children.enumerated().map { index, child in
-      let item = UITabBarItem(title: nil, image: Self.tabIcon(child.tabBarItem.image), tag: index)
-      item.accessibilityLabel = child.tabBarItem.title
+      let item = UITabBarItem(
+        title: child.tabBarItem.title, image: Self.tabIcon(child.tabBarItem.image), tag: index)
       item.accessibilityIdentifier = "workspace-tab-\(index)"
       if let selectedImage = child.tabBarItem.selectedImage {
         item.selectedImage = Self.tabIcon(selectedImage)
@@ -1463,7 +1464,29 @@ final class ComposeTab: UIView, UITabBarDelegate {
       return item
     }
     tabBar.items = tabItems
+    titleSize = Self.titleFont.pointSize
+    fitTitles()
     updateSelection()
+  }
+
+  private static let titleFont = UIFont.systemFont(ofSize: 10, weight: .semibold)
+  private var titleSize = ComposeTab.titleFont.pointSize
+
+  /// UIKit cuts off a name wider than its tab, so all of them shrink until the longest one fits.
+  private func fitTitles() {
+    guard !lastTabRowFrameInBar.isNull, !tabItems.isEmpty else { return }
+    let room = lastTabRowFrameInBar.width / CGFloat(tabItems.count) - 8
+    let widest = tabItems.map {
+      ($0.title ?? "").size(withAttributes: [.font: Self.titleFont]).width
+    }.max() ?? 0
+    let size = Self.titleFont.pointSize * min(1, max(0.75, room / max(widest, 1)))
+    guard abs(size - titleSize) > 0.1 else { return }
+    titleSize = size
+    for item in tabItems {
+      for state in [UIControl.State.normal, .selected] {
+        item.setTitleTextAttributes([.font: Self.titleFont.withSize(size)], for: state)
+      }
+    }
   }
 
   private static var renderedTabIcons: [ObjectIdentifier: UIImage] = [:]

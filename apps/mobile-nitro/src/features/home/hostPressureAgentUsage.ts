@@ -9,9 +9,10 @@ export function hostPressureAgentUsage(
   resolve: MessageResolver,
   agent: HostPressureAgent,
   rankedBy: "memory" | "cpu",
+  locale: string,
 ): string {
   return rankedBy === "memory" || agent.cpuCores === null
-    ? formatBytes(agent.memoryBytes)
+    ? formatBytes(agent.memoryBytes, locale)
     : resolve(
         msg`${plural(
           { count: agent.cpuCores },

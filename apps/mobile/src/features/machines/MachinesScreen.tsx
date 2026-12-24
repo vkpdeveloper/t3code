@@ -7,6 +7,7 @@ import {
   machineVitals,
 } from "@t3tools/client-runtime/machine-presentation";
 import type { MachineListEntry } from "@t3tools/client-runtime/state/machines";
+import { formatPercent } from "@t3tools/shared/usageFormat";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { memo, use, type ReactNode } from "react";
@@ -19,6 +20,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { ListSection } from "../../components/ui/ListSection";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { cn } from "../../lib/cn";
 import { useIsFocusedWhile } from "../../lib/useIsFocusedWhile";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
@@ -94,6 +96,7 @@ export function MachinesScreen(props: { readonly headerTrailing?: ReactNode }) {
 const MachineRow = memo(function MachineRow({ entry }: { readonly entry: MachineListEntry }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const navigation = useNavigation();
   const rippleStyle = useResolveClassNames("bg-subtle-strong");
   const { health } = entry;
@@ -102,7 +105,7 @@ const MachineRow = memo(function MachineRow({ entry }: { readonly entry: Machine
   const notes = health.problems.map((problem) => ({
     key: problem.kind === "disk" ? `disk:${problem.mount}` : problem.kind,
     level: problem.level as MachineHealthLevel,
-    text: machineProblemTitle(problem, m),
+    text: machineProblemTitle(problem, m, locale),
   }));
   const hidden = notes.length - ROW_PROBLEMS;
   const silence =
@@ -142,7 +145,9 @@ const MachineRow = memo(function MachineRow({ entry }: { readonly entry: Machine
         ...(silence === null ? [machineHealthLabel(health.level, m)] : [silence]),
         ...notes.map((note) => note.text),
         ...columns.flatMap(({ label, vital }) =>
-          vital.percent === null ? [] : [`${label} ${vital.percent}%`],
+          vital.percent === null
+            ? []
+            : [`${label} ${formatPercent(vital.percent / 100, 0, locale)}`],
         ),
       ].join(", ")}
       onPress={() => navigation.dispatch(StackActions.push("Machine", { machineKey: entry.key }))}
@@ -229,6 +234,7 @@ function RowNote(props: { readonly level: MachineHealthLevel; readonly text: str
 
 /** One of the same three columns in every row, so machines compare at a glance. */
 function Vital(props: { readonly label: string; readonly vital: MachineVital }) {
+  const locale = useFormattingLocale();
   const { percent, level } = props.vital;
   return (
     <View className="min-w-0 flex-1 justify-end gap-1">
@@ -245,7 +251,7 @@ function Vital(props: { readonly label: string; readonly vital: MachineVital }) 
             levelTextClass(level, "text-foreground"),
           )}
         >
-          {percent === null ? "…" : `${percent}%`}
+          {percent === null ? "…" : formatPercent(percent / 100, 0, locale)}
         </Text>
       </View>
       <View className="h-[3px] overflow-hidden rounded-full bg-subtle-strong">

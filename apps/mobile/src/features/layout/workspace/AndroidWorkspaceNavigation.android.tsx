@@ -53,6 +53,7 @@ interface NativeNavigationProps extends ViewProps {
   readonly selectedTab: AndroidWorkspaceNavigationTab;
   readonly dark: boolean;
   readonly textScale: number;
+  readonly fontFamily: string;
   readonly newEnabled: boolean;
   readonly safeAreaTop: number;
   readonly safeAreaBottom: number;
@@ -105,7 +106,7 @@ export function AndroidWorkspaceNavigation(props: {
   const hasConnections = useWorkspaceHasConnections();
   const keyboardVisible = useSoftKeyboardShowing();
   const { layout } = useAdaptiveWorkspaceLayout();
-  const { themeAppearance, themeVariables: colors } = useAppearancePreferences();
+  const { fontFamilies, themeAppearance, themeVariables: colors } = useAppearancePreferences();
   const { scale, fabSize } = useAndroidControlSizing();
   const window = useWindowDimensions();
   const rail = Boolean(props.rail);
@@ -150,6 +151,7 @@ export function AndroidWorkspaceNavigation(props: {
         selectedTab={selectedTab}
         dark={themeAppearance === "dark"}
         textScale={scale}
+        fontFamily={fontFamilies.medium}
         newEnabled={hasConnections}
         safeAreaTop={toolbar.paddingTop}
         safeAreaBottom={insets.bottom}

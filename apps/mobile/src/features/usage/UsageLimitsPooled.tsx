@@ -4,6 +4,7 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { formatPercent } from "@t3tools/shared/usageFormat";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -32,6 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
@@ -230,6 +232,7 @@ function PoolWindowRow({
   const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const [barWidth, setBarWidth] = useState(0);
   // Each segment needs room for its account, percent and reset to label itself.
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
@@ -388,7 +391,11 @@ function PoolWindowRow({
                     </Text>
                   )}
                   <Text className="text-sm font-t3-bold tabular-nums text-foreground">
-                    {usageLimitDisplayPercent(remainingPercent(window), showUsed)}%
+                    {formatPercent(
+                      usageLimitDisplayPercent(remainingPercent(window), showUsed) / 100,
+                      0,
+                      locale,
+                    )}
                   </Text>
                 </View>
                 {inlineReset && (resetsIn || credits) ? (
@@ -510,7 +517,11 @@ function PoolWindowRow({
               {accountName(account, m)}
             </Text>
             <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-              {usageLimitDisplayPercent(remainingPercent(window), showUsed)}%
+              {formatPercent(
+                usageLimitDisplayPercent(remainingPercent(window), showUsed) / 100,
+                0,
+                locale,
+              )}
             </Text>
             <View className="flex-row items-center gap-1">
               {resetsIn ? (

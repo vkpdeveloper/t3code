@@ -7,9 +7,10 @@ export function hostPressureAgentUsage(
   gt: ReturnType<typeof useGT>,
   agent: HostPressureAgent,
   rankedBy: "memory" | "cpu",
+  locale: string,
 ): string {
   return rankedBy === "memory" || agent.cpuCores === null
-    ? formatBytes(agent.memoryBytes)
+    ? formatBytes(agent.memoryBytes, locale)
     : gt`${plural(
         { count: agent.cpuCores },
         {

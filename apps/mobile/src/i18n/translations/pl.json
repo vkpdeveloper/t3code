@@ -3388,6 +3388,7 @@
   "59f4536684883ae6": ["Żaden projekt w tym środowisku nie może odczytać ", ["host"], "/", ["repository"], "."],
   "932382623564401f": "Wklej pełny URL pull requesta; ten wątek nie ma repozytorium, względem którego rozwiązać numer.",
   "5bff70a6466d1937": ["Wklej pełny URL; host tego projektu nie ma znanego URL-a ", ["changeRequest"], "."],
+  "84c73b8f6fe35f95": ["Offline, więc może brakować niektórych pull requestów: ", ["environments"]],
   "9ce864da2f04844a": "kciuk w górę",
   "2509339fe338e38f": "kciuk w dół",
   "4ab3f217246fe953": "śmiech",

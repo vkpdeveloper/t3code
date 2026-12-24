@@ -12,8 +12,10 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.fragment.app.FragmentActivity
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
+import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.ViewOperations
@@ -34,7 +36,7 @@ class HybridSecureTextFieldView
 private constructor(
   override val nativeState: ViewState,
   private val input: EditText,
-) : HybridSecureTextFieldViewSpec(), NativeView, ViewOperations by nativeState {
+) : HybridSecureTextFieldViewSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
 
   override var placeholder: String = ""
     set(value) {
@@ -83,6 +85,7 @@ private constructor(
 
   init {
     nativeState.bind(this)
+    AndroidHost.register(this)
     input.addTextChangedListener(
       object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -126,8 +129,16 @@ private constructor(
     input.hint = placeholder
     input.setTextColor(parseColor(textColor, Color.BLACK))
     input.setHintTextColor(parseColor(placeholderColor, Color.GRAY))
-    input.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (fontSize > 0) fontSize.toFloat() else 17f)
+    applyTextSize()
   }
+
+  private fun applyTextSize() =
+    input.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (fontSize > 0) fontSize.toFloat() else 17f)
+
+  // A new system text size recreates the Activity while this view lives on with the old size.
+  override fun onActivityAttached(activity: FragmentActivity) = applyTextSize()
+
+  override fun onActivityDetached() {}
 
   private fun parseColor(value: String, fallback: Int): Int {
     if (value.isBlank()) return fallback

@@ -30,6 +30,7 @@ import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { Toast } from "../../components/ui/Toast";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useNowMinuteMs } from "../../lib/clock";
 import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -207,6 +208,7 @@ function SingleMachineDetails(props: {
   readonly onOpenThread: OpenThread;
 }) {
   const m = useMessages();
+  const locale = useFormattingLocale();
   const { pressure } = props.entry;
   return (
     <>
@@ -218,7 +220,7 @@ function SingleMachineDetails(props: {
             </AppText>
           ) : null}
           <AppText textRole="footnote" className="text-foreground-muted">
-            {m(hostPressureExplanation(kind, pressure, formatBytes))}
+            {m(hostPressureExplanation(kind, pressure, (bytes) => formatBytes(bytes, locale)))}
           </AppText>
         </View>
       ))}
@@ -233,6 +235,7 @@ function MachinesDetails(props: {
   readonly onOpenThread: OpenThread;
 }) {
   const m = useMessages();
+  const locale = useFormattingLocale();
   const kinds = HOST_PRESSURE_KINDS.filter((kind) =>
     props.strained.some((entry) => entry.kinds.includes(kind)),
   );
@@ -246,7 +249,7 @@ function MachinesDetails(props: {
             </AppText>
           ) : null}
           <AppText textRole="footnote" className="text-foreground-muted">
-            {m(hostPressureExplanation(kind, null, formatBytes))}
+            {m(hostPressureExplanation(kind, null, (bytes) => formatBytes(bytes, locale)))}
           </AppText>
         </View>
       ))}
@@ -264,7 +267,11 @@ function MachinesDetails(props: {
           </View>
           {entry.kinds.includes("memory") && entry.pressure.macOSMemory ? (
             <AppText textRole="footnote" className="text-foreground-muted">
-              {m(macOSMemoryMessage(entry.pressure.macOSMemory, formatBytes))}
+              {m(
+                macOSMemoryMessage(entry.pressure.macOSMemory, (bytes) =>
+                  formatBytes(bytes, locale),
+                ),
+              )}
             </AppText>
           ) : null}
           <AgentRows entry={entry} onOpenThread={props.onOpenThread} />
@@ -298,6 +305,7 @@ function HostPressureAgentRow(props: {
   readonly onOpenThread: OpenThread;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
   const navigation = useNavigation();
   const collapseWarning = use(CollapseWarning);
   const threadId = props.agent.threadId;
@@ -319,7 +327,7 @@ function HostPressureAgentRow(props: {
   const name =
     thread?.title ??
     (threadId === null ? gt`${{ agent: props.agent.agent }} (shared)` : props.agent.agent);
-  const usage = hostPressureAgentUsage(gt, props.agent, props.rankedBy);
+  const usage = hostPressureAgentUsage(gt, props.agent, props.rankedBy, locale);
   const forceStop = async (target: NonNullable<typeof threadId>, runId: RunId | null) => {
     setStopping(true);
     const result = await forceStopThread({

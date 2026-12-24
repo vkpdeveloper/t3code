@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts/pullRequest";
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
+import { msg } from "gt-i18n";
 
 import { pullRequestFilterProjects } from "./pullRequestProjectFilter.ts";
 import { combinePullRequestFilters, parsePullRequestQuery } from "./pullRequestQuery.ts";
@@ -256,6 +257,32 @@ export function pullRequestListCoveredRepositories(
     }
   }
   return covered;
+}
+
+/**
+ * Names the offline environments the list may lack pull requests from, or null when it lacks none.
+ * One whose every repository a connected environment listed lacks none.
+ */
+export function offlinePullRequestListNote(
+  offlineEnvironments: readonly { readonly environmentId: string; readonly label: string }[],
+  projects: Parameters<typeof pullRequestListCoveredRepositories>[1],
+  coveredRepositories: ReturnType<typeof pullRequestListCoveredRepositories>,
+) {
+  const lacking = offlineEnvironments.filter(({ environmentId }) => {
+    const repositories = projects.flatMap((project) => {
+      const key = project.repositoryIdentity?.canonicalKey?.toLowerCase();
+      return project.environmentId === environmentId && !project.isScratch && key ? [key] : [];
+    });
+    return (
+      repositories.length === 0 ||
+      repositories.some(
+        (key) => !coveredRepositories.has(sourceControlClients.canonicalRepositoryKey(key)),
+      )
+    );
+  });
+  return lacking.length === 0
+    ? null
+    : msg`Offline, so pull requests may be missing: ${{ environments: lacking.map(({ label }) => label).join(", ") }}`;
 }
 
 function pullRequestListEntryRepositoryKey(

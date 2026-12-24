@@ -10,8 +10,10 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.fragment.app.FragmentActivity
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
+import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.ViewOperations
@@ -22,7 +24,7 @@ class HybridSegmentedControlView
 private constructor(
   override val nativeState: ViewState,
   private val container: SegmentedLinearLayout,
-) : HybridSegmentedControlViewSpec(), NativeView, ViewOperations by nativeState {
+) : HybridSegmentedControlViewSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
 
   override var labels: Array<String> = emptyArray()
     set(value) {
@@ -89,6 +91,7 @@ private constructor(
 
   init {
     nativeState.bind(this)
+    AndroidHost.register(this)
     container.onIndexSelected = { index ->
       val rounded = index.toDouble()
       if (selectedIndex != rounded) {
@@ -118,6 +121,11 @@ private constructor(
       updateSegmentStyles()
     }
   }
+
+  // A new system text size recreates the Activity while this view lives on with the old size.
+  override fun onActivityAttached(activity: FragmentActivity) = updateSegmentStyles()
+
+  override fun onActivityDetached() {}
 
   private fun dp(value: Float): Int =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, container.resources.displayMetrics)

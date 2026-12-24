@@ -29,8 +29,10 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.MimeTypeMap
 import android.widget.EditText
 import androidx.core.view.ViewCompat
+import androidx.fragment.app.FragmentActivity
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
+import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.ViewOperations
@@ -46,7 +48,7 @@ class HybridComposerEditorView
 private constructor(
   override val nativeState: ViewState,
   private val editor: ComposerEditText,
-) : HybridComposerEditorViewSpec(), NativeView, ViewOperations by nativeState {
+) : HybridComposerEditorViewSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
   override var placeholder: String = ""
     set(value) {
       if (field == value) return
@@ -191,6 +193,7 @@ private constructor(
 
   init {
     nativeState.bind(this)
+    AndroidHost.register(this)
     editor.onTextChanged = {
       onChange?.callAndForget(readDocument())
       reportContentSize()
@@ -328,6 +331,17 @@ private constructor(
   override fun setOnChange(listener: Callback<(state: ComposerEditorState) -> Unit>?) {
     onChange = listener
   }
+
+  // A new system text size recreates the Activity while this view lives on with the old size.
+  override fun onActivityAttached(activity: FragmentActivity) {
+    val before = editor.textSize
+    editor.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSize.toFloat())
+    if (editor.textSize == before) return
+    editor.reapplyCurrentChips()
+    nativeState.invalidateLayout()
+  }
+
+  override fun onActivityDetached() {}
 
   override fun setOnSelectionChange(listener: Callback<(state: ComposerEditorState) -> Unit>?) {
     onSelectionChange = listener

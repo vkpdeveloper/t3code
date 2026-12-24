@@ -3,7 +3,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { hostPressureCulprit, hostPressureRanking } from "@t3tools/contracts/resourceTelemetry";
 import { msg } from "gt-i18n";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
 import { Icon } from "../../ui/Icon.tsx";
@@ -23,6 +23,7 @@ export function useThreadHostPressureNote(
   threadId: ThreadId,
 ): ThreadHostPressureNote | null {
   const m = useMessages();
+  const locale = useFormattingLocale();
   const agent = useAtomValue(environmentServerConfigsAtom, (configs) =>
     hostPressureCulprit(configs.get(environmentId)?.hostPressure, threadId),
   );
@@ -35,7 +36,7 @@ export function useThreadHostPressureNote(
     (presentations) => presentations.get(environmentId)?.connection.phase === "connected",
   );
   if (agent === null || !connected) return null;
-  const usage = hostPressureAgentUsage(m, agent, rankedBy);
+  const usage = hostPressureAgentUsage(m, agent, rankedBy, locale);
   return rankedBy === "memory"
     ? {
         title: m(msg("Low on memory")),

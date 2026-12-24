@@ -45,7 +45,10 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   }
   var selectedTab = "threads" { didSet { updateSelection() } }
   var tabLabels: [String: String] = [:] {
-    didSet { itemsByTab.forEach { tab, item in item.accessibilityLabel = tabLabels[tab] } }
+    didSet {
+      itemsByTab.forEach { tab, item in item.title = tabLabels[tab] }
+      fitTitles()
+    }
   }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
@@ -89,7 +92,11 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     ])
     // UIKit's floating row changes with window geometry. Follow its laid-out items
     // instead of estimating their position from a second set of safe-area updates.
-    tabBar.onContentLayout = { [weak self] frame in self?.layoutCompose(alongside: frame) }
+    tabBar.onContentLayout = { [weak self] frame in
+      self?.rowWidth = frame.width
+      self?.fitTitles()
+      self?.layoutCompose(alongside: frame)
+    }
     composeButton.addAction(UIAction { [weak self] _ in self?.onCompose() }, for: .touchUpInside)
     composeButton.isHidden = true
     addSubview(composeButton)
@@ -134,7 +141,29 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
       item.tag = index
       return item
     }
+    fitTitles()
     updateSelection()
+  }
+
+  private static let titleFont = UIFont.systemFont(ofSize: 10, weight: .semibold)
+  private var titleSize = T3SidebarTabBarView.titleFont.pointSize
+  private var rowWidth: CGFloat = 0
+
+  // UIKit cuts off a name wider than its tab, so all of them shrink until the longest one fits.
+  private func fitTitles() {
+    guard rowWidth > 0, !tabs.isEmpty else { return }
+    let room = rowWidth / CGFloat(tabs.count) - 8
+    let widest = tabs.map {
+      (tabLabels[$0] ?? "").size(withAttributes: [.font: Self.titleFont]).width
+    }.max() ?? 0
+    let size = Self.titleFont.pointSize * min(1, max(0.75, room / max(widest, 1)))
+    guard abs(size - titleSize) > 0.1 else { return }
+    titleSize = size
+    for item in itemsByTab.values {
+      for state in [UIControl.State.normal, .selected] {
+        item.setTitleTextAttributes([.font: Self.titleFont.withSize(size)], for: state)
+      }
+    }
   }
 
   private func layoutCompose(alongside frame: CGRect) {

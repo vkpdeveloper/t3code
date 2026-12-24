@@ -11,7 +11,7 @@ import type {
   HostPressure,
   HostPressureLevel,
 } from "@t3tools/contracts/resourceTelemetry";
-import { formatBytes } from "@t3tools/shared/formatBytes";
+import { formatBytes, formatDecimal } from "@t3tools/shared/formatBytes";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { msg, part, plural, type M } from "gt-i18n";
 import {
@@ -159,10 +159,11 @@ export function machineSnapshot(entry: MachineEntry): MachineSnapshot | null {
 const clampFraction = (fraction: number) => Math.max(0, Math.min(1, fraction));
 
 /** `512 GB` and `2 TB`: disk and memory sizes are mostly round, so a trailing zero says nothing. */
-export function machineBytes(bytes: number): string {
+export function machineBytes(bytes: number, locale?: string): string {
   const terabytes = bytes / 1024 ** 4;
-  const text = terabytes < 1 ? formatBytes(bytes) : `${terabytes.toFixed(1)} TB`;
-  return text.replace(".0 ", " ");
+  const text =
+    terabytes < 1 ? formatBytes(bytes, locale) : `${formatDecimal(terabytes, 1, locale)} TB`;
+  return text.replace(/[.,]0 /, " ");
 }
 
 export const percentOf = (fraction: number) => Math.round(clampFraction(fraction) * 100);
@@ -611,7 +612,7 @@ function servicesTitle(services: ReadonlyArray<MachineServiceProblem>, m: M): st
 }
 
 /** The problem in plain words, with its number and what causes it. */
-export function machineProblemTitle(problem: MachineProblem, m: M): string {
+export function machineProblemTitle(problem: MachineProblem, m: M, locale?: string): string {
   const critical = problem.level === "critical";
   switch (problem.kind) {
     case "cpu": {
@@ -624,7 +625,7 @@ export function machineProblemTitle(problem: MachineProblem, m: M): string {
       );
     }
     case "memory": {
-      const free = machineBytes(problem.availableBytes);
+      const free = machineBytes(problem.availableBytes, locale);
       return withCulprit(
         critical
           ? m(msg`Almost out of memory: ${{ free }} left`)
@@ -635,7 +636,7 @@ export function machineProblemTitle(problem: MachineProblem, m: M): string {
     }
     case "swap":
       return m(
-        msg`Swap almost full: ${{ used: machineBytes(problem.usedBytes) }} of ${{ total: machineBytes(problem.totalBytes) }}`,
+        msg`Swap almost full: ${{ used: machineBytes(problem.usedBytes, locale) }} of ${{ total: machineBytes(problem.totalBytes, locale) }}`,
       );
     case "io":
       if (problem.stalledPercent === null) return m(msg`Slow disk: work is waiting for it`);
@@ -643,7 +644,7 @@ export function machineProblemTitle(problem: MachineProblem, m: M): string {
         msg`Slow disk: work waited ${{ percent: Math.round(problem.stalledPercent) }}% of the last minute`,
       );
     case "disk": {
-      const values = { free: machineBytes(problem.freeBytes), name: problem.name };
+      const values = { free: machineBytes(problem.freeBytes, locale), name: problem.name };
       return critical
         ? m(msg`Disk almost full: ${{ free: values.free }} left on ${{ name: values.name }}`)
         : m(msg`Disk filling up: ${{ free: values.free }} left on ${{ name: values.name }}`);
@@ -667,12 +668,16 @@ export function machineProblemTitle(problem: MachineProblem, m: M): string {
 }
 
 /** What the title leaves out, for the details page; null when there is nothing to add. */
-export function machineProblemDetail(problem: MachineProblem, m: M): string | null {
+export function machineProblemDetail(
+  problem: MachineProblem,
+  m: M,
+  locale?: string,
+): string | null {
   switch (problem.kind) {
     case "cpu":
       if (problem.culprit === null) return null;
       return m(
-        msg`${{ name: problem.culprit.name }} uses ${{ cores: Number(problem.culprit.amount.toFixed(1)) }} of ${plural(
+        msg`${{ name: problem.culprit.name }} uses ${{ cores: formatDecimal(problem.culprit.amount, 1, locale).replace(/[.,]0$/, "") }} of ${plural(
           { count: problem.cores },
           {
             one: part`${{ count: problem.cores }} core`,
@@ -683,13 +688,13 @@ export function machineProblemDetail(problem: MachineProblem, m: M): string | nu
     case "memory":
       if (problem.culprit === null) return null;
       return m(
-        msg`${{ name: problem.culprit.name }} uses ${{ used: machineBytes(problem.culprit.amount) }} of ${{ total: machineBytes(problem.totalBytes) }}`,
+        msg`${{ name: problem.culprit.name }} uses ${{ used: machineBytes(problem.culprit.amount, locale) }} of ${{ total: machineBytes(problem.totalBytes, locale) }}`,
       );
     case "swap":
       return m(msg`Memory is short too. When both run out, the system ends programs.`);
     case "disk":
       return m(
-        msg`${{ percent: percentOf(1 - problem.freeBytes / problem.totalBytes) }}% of ${{ total: machineBytes(problem.totalBytes) }} used`,
+        msg`${{ percent: percentOf(1 - problem.freeBytes / problem.totalBytes) }}% of ${{ total: machineBytes(problem.totalBytes, locale) }} used`,
       );
     case "services": {
       const names = problem.services
@@ -740,26 +745,26 @@ export function endProcessFix(group: MachineProcessGroup, m: M): MachineFix {
   };
 }
 
-export function cleanBuildFix(cache: MachineCache, m: M): MachineFix {
+export function cleanBuildFix(cache: MachineCache, m: M, locale?: string): MachineFix {
   const name = machineCacheLabel(cache, m);
   return {
     key: `clean:${cache.path}`,
     label: m(msg({ context: "button, deletes a build folder" })`Clean`),
     subject: name,
-    amount: machineBytes(cache.bytes),
+    amount: machineBytes(cache.bytes, locale),
     title: m(msg`Clean ${{ name }}?`),
     description: m(msg`The next build there starts from scratch.`),
     actions: [{ type: "cleanTarget", path: cache.path }],
   };
 }
 
-export function deleteWorktreeFix(worktree: MachineWorktree, m: M): MachineFix {
+export function deleteWorktreeFix(worktree: MachineWorktree, m: M, locale?: string): MachineFix {
   const name = shortMachinePath(worktree.path);
   return {
     key: `worktree:${worktree.path}`,
     label: m(msg({ context: "button, deletes a git worktree" })`Delete`),
     subject: name,
-    amount: machineBytes(worktree.uniqueBytes),
+    amount: machineBytes(worktree.uniqueBytes, locale),
     title: m(msg`Delete ${{ name }}?`),
     description: m(msg`Git keeps the branch and refuses if there are uncommitted changes.`),
     actions: [{ type: "deleteWorktree", path: worktree.path }],
@@ -809,7 +814,13 @@ const MIN_FREED_BYTES = 100 * 1024 ** 2;
 const MAX_DISK_FIXES = 3;
 const DAY = 24 * 60 * MINUTE;
 
-function diskFixes(entry: MachineEntry, snapshot: MachineSnapshot, full: string, m: M) {
+function diskFixes(
+  entry: MachineEntry,
+  snapshot: MachineSnapshot,
+  full: string,
+  m: M,
+  locale: string | undefined,
+) {
   const slow = entry.card?.slow;
   const mounts = snapshot.disks.map((disk) => disk.mount);
   mounts.sort((left, right) => right.length - left.length);
@@ -832,10 +843,10 @@ function diskFixes(entry: MachineEntry, snapshot: MachineSnapshot, full: string,
   return [
     ...builds
       .sort((left, right) => right.bytes - left.bytes)
-      .map((cache) => cleanBuildFix(cache, m)),
+      .map((cache) => cleanBuildFix(cache, m, locale)),
     ...worktrees
       .sort((left, right) => right.uniqueBytes - left.uniqueBytes)
-      .map((worktree) => deleteWorktreeFix(worktree, m)),
+      .map((worktree) => deleteWorktreeFix(worktree, m, locale)),
   ].slice(0, MAX_DISK_FIXES);
 }
 
@@ -844,6 +855,7 @@ export function machineProblemFixes(
   problem: MachineProblem,
   entry: MachineEntry,
   m: M,
+  locale?: string,
 ): ReadonlyArray<MachineFix> {
   const snapshot = machineSnapshot(entry);
   if (snapshot === null) return [];
@@ -857,7 +869,7 @@ export function machineProblemFixes(
         : [endWorstProcessFix(group, m)];
     }
     case "disk":
-      return diskFixes(entry, snapshot, problem.mount, m);
+      return diskFixes(entry, snapshot, problem.mount, m, locale);
     case "services":
       return problem.services
         .filter((service) => service.restartable)

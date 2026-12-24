@@ -283,15 +283,21 @@ const sharedQueryStore = createEnvironmentQueryStore({
 
 export const queryStoreLayer = Layer.succeed(EnvironmentQueryStore, sharedQueryStore.store);
 
+const cacheFileName = (key: string) =>
+  Hex.encode(
+    new Uint8Array(t3Platform().digest("SHA-256", toArrayBuffer(new TextEncoder().encode(key)))),
+  );
+
+/** In the environment's folder, so whatever clears that deletes its projects' icons too. */
+export const projectIconPath = (environmentId: EnvironmentId, key: string) =>
+  `${paths.environment(environmentId)}/project-icons/${cacheFileName(key)}`;
+
 export const imageStore = createImageStore({
   readFile: (path) => t3Platform().readCacheFileBytes(path),
   writeFile: (path, bytes) => t3Platform().writeCacheFileBytes(path, bytes),
   removeFiles: (path) => t3Platform().removeCacheFiles(path),
   filesSize: (path) => t3Platform().cacheFilesSize(path),
-  fileName: (key) =>
-    Hex.encode(
-      new Uint8Array(t3Platform().digest("SHA-256", toArrayBuffer(new TextEncoder().encode(key)))),
-    ),
+  fileName: cacheFileName,
 });
 
 /** Bytes the environment's cached files take on disk; 0 when it has none or the read fails. */

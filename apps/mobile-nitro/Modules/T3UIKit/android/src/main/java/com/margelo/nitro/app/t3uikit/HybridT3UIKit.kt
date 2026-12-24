@@ -210,6 +210,17 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       )
 
       if (searchPlaceholder.isNotEmpty()) {
+        val clear = ImageView(activity).apply {
+          val iconRes = activity.resources.getIdentifier("ic_t3_close", "drawable", activity.packageName)
+          if (iconRes != 0) {
+            setImageDrawable(
+              activity.getDrawable(iconRes)?.mutate()?.apply { setTint(palette.headerMuted) },
+            )
+          }
+          scaleType = ImageView.ScaleType.CENTER
+          contentDescription = "Clear search"
+          visibility = View.INVISIBLE
+        }
         // Material 3's search bar: a filled pill with a leading search icon and no underline.
         val search = EditText(activity).apply {
           hint = searchPlaceholder
@@ -225,7 +236,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
             setStroke(dp(1), palette.borderColor)
           }
           minHeight = dp(48)
-          setPadding(dp(16), 0, dp(16), 0)
+          setPaddingRelative(dp(16), 0, dp(48), 0)
           val iconRes = activity.resources.getIdentifier("ic_t3_search", "drawable", activity.packageName)
           if (iconRes != 0) {
             val icon = activity.resources.getDrawable(iconRes, activity.theme)?.mutate()
@@ -239,13 +250,28 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
               override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
               override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
               override fun afterTextChanged(s: Editable?) {
+                clear.visibility = if (s.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
                 onSearchTextChanged.callAndForget(s?.toString() ?: "")
               }
             },
           )
         }
+        clear.setOnClickListener { search.setText("") }
+        val searchBar = FrameLayout(activity).apply {
+          addView(
+            search,
+            FrameLayout.LayoutParams(
+              ViewGroup.LayoutParams.MATCH_PARENT,
+              ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+          )
+          addView(
+            clear,
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER_VERTICAL or Gravity.END),
+          )
+        }
         root.addView(
-          search,
+          searchBar,
           LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1584,6 +1610,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     mainHandler.post {
       applyTextInputColors(style)
       val activity = runCatching { AndroidHost.activity }.getOrNull()
+      AndroidNavigationChrome.labelTypeface = { T3MenuStyle.resolve(it).typeface(it, medium = true) }
       AndroidNavigationChrome.applyNavigationConfig(style, activity)
     }
   }

@@ -1,12 +1,14 @@
 package expo.modules.t3nativecontrols
 
 import android.content.Context
+import android.graphics.Typeface
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,10 +57,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import com.facebook.react.common.assets.ReactFontManager
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -100,6 +107,9 @@ class T3WorkspaceNavigationModule : Module() {
       Prop("rail") { view: T3WorkspaceNavigationView, value: Boolean -> view.rail = value }
       Prop("dark") { view: T3WorkspaceNavigationView, value: Boolean -> view.dark = value }
       Prop("textScale") { view: T3WorkspaceNavigationView, value: Float -> view.textScale = value }
+      Prop("fontFamily") { view: T3WorkspaceNavigationView, value: String ->
+        view.fontFamily = value
+      }
       Prop("newEnabled") { view: T3WorkspaceNavigationView, value: Boolean ->
         view.newEnabled = value
       }
@@ -158,6 +168,7 @@ class T3WorkspaceNavigationView(
   var floating by mutableStateOf(false)
   var dark by mutableStateOf(false)
   var textScale by mutableStateOf(1f)
+  var fontFamily by mutableStateOf("sans-serif")
   var newEnabled by mutableStateOf(false)
   var safeAreaTop by mutableStateOf(0f)
   var safeAreaBottom by mutableStateOf(0f)
@@ -205,38 +216,7 @@ class T3WorkspaceNavigationView(
             } else if (floating) {
               floatingTabs()
             } else {
-              NavigationBar(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = Color(containerColor),
-                tonalElevation = androidx.compose.ui.unit.Dp(0f),
-                windowInsets = WindowInsets(0),
-              ) {
-                tabs.forEach { tab ->
-                  NavigationBarItem(
-                    selected = selectedTab == tab,
-                    onClick = { onTabSelected(mapOf("tab" to tab)) },
-                    icon = { Icon(tabIconPainter(tab), contentDescription = null) },
-                    label = {
-                      Text(
-                        tabTitle(tab),
-                        autoSize = TextAutoSize.StepBased(
-                          minFontSize = 9.sp,
-                          maxFontSize = (12 * textScale).sp,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                      selectedIconColor = Color(selectedColor),
-                      selectedTextColor = Color(selectedColor),
-                      indicatorColor = Color(indicatorColor),
-                      unselectedIconColor = Color(unselectedColor),
-                      unselectedTextColor = Color(unselectedColor),
-                    ),
-                  )
-                }
-              }
+              dockedTabs()
             }
           }
         }
@@ -246,7 +226,78 @@ class T3WorkspaceNavigationView(
   }
 
   @Composable
-  private fun floatingTabs() {
+  private fun dockedTabs() = BoxWithConstraints {
+    // Material keeps 8dp between its items.
+    val labelStyle = tabLabelStyle(12.dp, maxScale = 1.5f, room = maxWidth / tabs.size - 8.dp)
+    NavigationBar(
+      modifier = Modifier.fillMaxSize(),
+      containerColor = Color(containerColor),
+      tonalElevation = 0.dp,
+      windowInsets = WindowInsets(0),
+    ) {
+      tabs.forEach { tab ->
+        NavigationBarItem(
+          selected = selectedTab == tab,
+          onClick = { onTabSelected(mapOf("tab" to tab)) },
+          icon = { Icon(tabIconPainter(tab), contentDescription = null) },
+          label = {
+            Text(
+              tabTitle(tab),
+              style = labelStyle,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          },
+          colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = Color(selectedColor),
+            selectedTextColor = Color(selectedColor),
+            indicatorColor = Color(indicatorColor),
+            unselectedIconColor = Color(unselectedColor),
+            unselectedTextColor = Color(unselectedColor),
+          ),
+        )
+      }
+    }
+  }
+
+  /** Every name gets the same size: the largest at which the longest one fits its tab. */
+  @Composable
+  private fun tabLabelStyle(size: Dp, maxScale: Float, room: Dp): TextStyle {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val family = appFontFamily()
+    val titles = tabs.map(::tabTitle)
+    val wanted = size * textScale * density.fontScale.coerceAtMost(maxScale)
+    return remember(density, family, titles, wanted, room) {
+      with(density) {
+        val style = TextStyle(
+          fontFamily = family,
+          fontWeight = FontWeight.Medium,
+          fontSize = wanted.toSp(),
+        )
+        val widest = titles.maxOfOrNull { measurer.measure(it, style).size.width } ?: 0
+        val fit = (room.toPx() / widest.coerceAtLeast(1)).coerceAtMost(1f)
+        style.copy(fontSize = (wanted * fit).coerceAtLeast(MIN_LABEL_SIZE).toSp())
+      }
+    }
+  }
+
+  @Composable
+  private fun appFontFamily(): FontFamily = remember(fontFamily) {
+    if (fontFamily == "sans-serif") {
+      FontFamily.Default
+    } else {
+      FontFamily(
+        ReactFontManager.getInstance().getTypeface(fontFamily, Typeface.NORMAL, context.assets)
+      )
+    }
+  }
+
+  @Composable
+  private fun floatingTabs() = BoxWithConstraints {
+    // The pill's round ends cut into the names of the outer tabs.
+    val labelStyle =
+      tabLabelStyle(10.dp, maxScale = 1.2f, room = (maxWidth - 16.dp) / tabs.size - 16.dp)
     Surface(
       modifier = Modifier.fillMaxSize().padding(8.dp),
       shape = CircleShape,
@@ -275,12 +326,22 @@ class T3WorkspaceNavigationView(
               .background(if (selected) Color(indicatorColor) else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(
-              tabIconPainter(tab),
-              contentDescription = null,
-              modifier = Modifier.size((24 * textScale).dp),
-              tint = tint,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(
+                tabIconPainter(tab),
+                contentDescription = null,
+                modifier = Modifier.size((20 * textScale).dp),
+                tint = tint,
+              )
+              Text(
+                tabTitle(tab),
+                Modifier.clearAndSetSemantics {},
+                color = tint,
+                style = labelStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
       }
@@ -397,6 +458,7 @@ class T3WorkspaceNavigationView(
           newThreadTitle,
           Modifier.padding(start = 12.dp).alpha(labelAlpha(fraction)).clearAndSetSemantics {},
           style = MaterialTheme.typography.labelLarge,
+          fontFamily = appFontFamily(),
           fontSize = (14 * textScale).sp,
           maxLines = 1,
           softWrap = false,
@@ -434,6 +496,7 @@ class T3WorkspaceNavigationView(
           Modifier.padding(start = 12.dp).alpha(labelAlpha(fraction)).clearAndSetSemantics {},
           color = tint,
           style = MaterialTheme.typography.labelLarge,
+          fontFamily = appFontFamily(),
           fontSize = (14 * textScale).sp,
           maxLines = 1,
           softWrap = false,
@@ -477,6 +540,7 @@ class T3WorkspaceNavigationView(
     val FAB_SIZE = 48.dp
     val ICON_SIZE = 24.dp
     val RAIL_SHADOW = 6.dp
+    val MIN_LABEL_SIZE = 9.dp
     const val DISABLED_ALPHA = 0.4f
 
     // Labels fade in over the second half of the widening, once there is room for them, and

@@ -25,6 +25,7 @@ export {
   distinctIgnoringCase,
   filterPullRequestList,
   includesIgnoringCase,
+  offlinePullRequestListNote,
   pullRequestFilterChoices,
   pullRequestLabelColor,
   pullRequestLabelColors,

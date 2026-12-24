@@ -42,6 +42,7 @@ import {
   startNewChat,
   updateNewChat,
 } from "../../state/newChat.ts";
+import { watchNewChatSeed } from "../../state/newThreadProject.ts";
 import { projectCloneAtom } from "../../state/projectClones.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -197,9 +198,10 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       updateNewChat({
         environmentId: fallbackProject.environmentId,
         projectId: fallbackProject.id,
+        automatic: draft.automatic === true,
       });
     }
-  }, [draft.projectId, fallbackProject, screenFocused, openingScratch]);
+  }, [draft.projectId, draft.automatic, fallbackProject, screenFocused, openingScratch]);
 
   const projectId = project?.id;
   const draftKey = `${environmentId}:${draft.threadId}`;
@@ -215,6 +217,27 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   const importsPending = useDraftImportsPending(draftKey);
   const hasContent = hasText || attachments.length > 0 || importsPending;
   const draftReady = useAtomValue(newChatReadyAtom(draftKey));
+  const targetOffline = useAtomValue(
+    offlineEnvironmentIdsAtom,
+    (ids) => target !== null && ids.has(target.environmentId),
+  );
+  // A machine often turns out offline only after the draft opened. It then moves to one that
+  // answers, but only while nobody chose or typed anything in it.
+  const movesOffMachine =
+    draft.automatic === true &&
+    targetOffline &&
+    draftReady &&
+    !hasContent &&
+    Object.keys(settings).length === 0 &&
+    screenFocused &&
+    !submitting &&
+    !openingScratch;
+  useEffect(() => {
+    if (!movesOffMachine) return;
+    return watchNewChatSeed({ environmentId, projectId: projectId ?? null }, (seed) => {
+      if (seed.environmentId !== environmentId) updateNewChat({ ...seed, automatic: true });
+    });
+  }, [movesOffMachine, environmentId, projectId]);
   useEffect(() => {
     if (submitting || !draftReady) return;
     // An emptied draft leaves Unsent, so removed attachments do not return on relaunch.
@@ -379,10 +402,6 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   const headingFirstLine = headingBreak < 0 ? headingBefore : headingBefore.slice(0, headingBreak);
   const headingLead = headingBreak < 0 ? "" : headingBefore.slice(headingBreak + 1);
   const contextProjectLabel = isScratchDraft ? m(msg("No project")) : (projectLabel ?? "");
-  const targetOffline = useAtomValue(
-    offlineEnvironmentIdsAtom,
-    (ids) => target !== null && ids.has(target.environmentId),
-  );
   const environmentLabel =
     target === null
       ? m(msg("Environment"))

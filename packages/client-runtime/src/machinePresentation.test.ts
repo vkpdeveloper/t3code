@@ -12,6 +12,7 @@ import {
   groupMachines,
   type MachineHealth,
   machineHealth,
+  machineProblemDetail,
   machineProblemFixes,
   machineProblemTitle,
   machineSilenceLabel,
@@ -255,6 +256,20 @@ describe("machineHealth", () => {
   ])("reports $name", ({ sample, expected }) => {
     const health = machineHealth(machine(sample));
     expect(titles(health).map((title) => `${health.level}: ${title}`)).toEqual([expected]);
+  });
+
+  it("writes decimals the way the reader's language does", () => {
+    const swap = machineHealth(
+      machine({
+        memory: { availableBytes: 2 * GIB, swapTotalBytes: 8 * GIB, swapUsedBytes: 7.8 * GIB },
+      }),
+    ).problems[0]!;
+    expect(machineProblemTitle(swap, mSource, "de")).toBe("Swap almost full: 7,8 GB of 8 GB");
+    const cpu = machineHealth(
+      machine({ cpu: { utilization1m: 1 }, rest: { topByCpu: [process("node", 6.2)] } }),
+    ).problems[0]!;
+    expect(machineProblemDetail(cpu, mSource, "de")).toBe("node uses 6,2 of 8 cores");
+    expect(machineProblemDetail(cpu, mSource)).toBe("node uses 6.2 of 8 cores");
   });
 
   it.each<{ readonly name: string; readonly sample: Sample }>([

@@ -316,13 +316,16 @@ export function usePullRequestList(
       sources.flatMap(({ target, result }) => {
         if (result._tag !== "Failure") return [];
         return [
-          m(
-            msg`${{
-              environment:
-                environments.find((env) => env.environmentId === target.environmentId)?.label ??
-                m(msg("Environment")),
-            }}: ${{ error: formatQueryError(result.cause, m) }}`,
-          ),
+          {
+            environmentId: target.environmentId,
+            message: m(
+              msg`${{
+                environment:
+                  environments.find((env) => env.environmentId === target.environmentId)?.label ??
+                  m(msg("Environment")),
+              }}: ${{ error: formatQueryError(result.cause, m) }}`,
+            ),
+          },
         ];
       }),
     [environments, m, sources],

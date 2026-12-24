@@ -206,6 +206,9 @@ function EnvironmentPicker(props: { readonly draft: NewChatDraft }) {
             updateNewChat({ baseBranch: null });
         });
       }
+    } else {
+      // Tapping the machine shown is also a choice, so the draft no longer moves by itself.
+      updateNewChat({});
     }
     navigation.goBack();
   };

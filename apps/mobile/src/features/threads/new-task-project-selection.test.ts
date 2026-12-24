@@ -184,6 +184,7 @@ describe("newTaskDestination", () => {
       },
       lastProject: options.last,
       onReadyMachine: (project) => project,
+      onReadyDefault: (project) => project,
     });
   }
 

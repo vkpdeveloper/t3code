@@ -4,7 +4,7 @@ import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 
-import type { EnvironmentProject } from "./models.ts";
+import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
 import {
   deriveLogicalProjectKeyFromSettings,
   isPickableProjectMember,
@@ -78,14 +78,22 @@ export function selectProjectWithProvider<TProject extends EnvironmentProject>(
   );
 }
 
-/** `selectProjectWithProvider` over the checkouts `settings` group with `project`. */
-export function resolveNewThreadProject<TProject extends EnvironmentProject>(input: {
+interface NewThreadProjectInput<TProject extends EnvironmentProject> {
   readonly project: TProject;
   readonly projects: ReadonlyArray<TProject>;
   readonly settings: ProjectGroupingSettings;
   readonly hasReadyProvider: (project: TProject) => boolean | null;
-}): TProject {
-  const { hasReadyProvider, project, projects, settings } = input;
+  /** Set to also leave a machine that does not answer. */
+  readonly isOffline?: (project: TProject) => boolean;
+}
+
+/** `selectProjectWithProvider` over the checkouts `settings` group with `project`. */
+export function resolveNewThreadProject<TProject extends EnvironmentProject>(
+  input: NewThreadProjectInput<TProject>,
+): TProject {
+  const { project, projects, settings } = input;
+  const hasReadyProvider = (candidate: TProject) =>
+    input.isOffline?.(candidate) === true ? false : input.hasReadyProvider(candidate);
   if (hasReadyProvider(project) !== false) return project;
   const groupKey = deriveLogicalProjectKeyFromSettings(project, settings);
   return selectProjectWithProvider(
@@ -95,4 +103,44 @@ export function resolveNewThreadProject<TProject extends EnvironmentProject>(inp
     ),
     hasReadyProvider,
   );
+}
+
+type ProjectThread = Pick<
+  EnvironmentThreadShell,
+  "environmentId" | "projectId" | "archivedAt" | "updatedAt"
+>;
+
+/** The one of `projects` with the latest unarchived thread. */
+export function latestThreadProject<TProject extends EnvironmentProject>(
+  projects: ReadonlyArray<TProject>,
+  threads: ReadonlyArray<ProjectThread>,
+): TProject | null {
+  let latest: { readonly project: TProject; readonly time: number } | null = null;
+  for (const thread of threads) {
+    const time = Date.parse(thread.updatedAt);
+    if (thread.archivedAt !== null || (latest !== null && time <= latest.time)) continue;
+    const project = projects.find(
+      ({ environmentId, id }) => environmentId === thread.environmentId && id === thread.projectId,
+    );
+    if (project !== undefined) latest = { project, time };
+  }
+  return latest?.project ?? null;
+}
+
+/**
+ * Where a new thread opens when nobody named its project: `resolveNewThreadProject`, or, while
+ * that leaves it on an offline machine, the project last worked in on a machine that can run it.
+ */
+export function resolveDefaultNewThreadProject<TProject extends EnvironmentProject>(
+  input: NewThreadProjectInput<TProject> & {
+    readonly threads: ReadonlyArray<ProjectThread>;
+    readonly isOffline: (project: TProject) => boolean;
+  },
+): TProject {
+  const target = resolveNewThreadProject(input);
+  if (!input.isOffline(target)) return target;
+  const runnable = input.projects.filter(
+    (project) => isPickableProjectMember(project) && input.hasReadyProvider(project) === true,
+  );
+  return latestThreadProject(runnable, input.threads) ?? runnable[0] ?? target;
 }

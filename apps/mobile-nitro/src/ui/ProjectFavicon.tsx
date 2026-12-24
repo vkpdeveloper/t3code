@@ -1,6 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
+import {
+  getProjectFaviconResourceKey,
+  isProjectFaviconFallbackUrl,
+} from "@t3tools/shared/projectFavicon";
 import {
   type FaviconColorScheme,
   resolveSvgColorScheme,
@@ -15,7 +18,10 @@ import { memo, useSyncExternalStore } from "react";
 import { Image, Text, View } from "nitro-ui-renderer";
 import { ImageLoader } from "nitro-ui-renderer/hybrids";
 
+import { projectIconPath } from "../connection/cache.ts";
+import { t3Platform } from "../platform/native.ts";
 import { projectFaviconUrlAtom } from "../state/assets.ts";
+import { environmentCatalog } from "../state/environmentCatalog.ts";
 import { Icon } from "./Icon.tsx";
 import { appAtomRegistry } from "../state/registry.ts";
 import { projectChipColors, useTheme } from "./theme.ts";
@@ -44,17 +50,6 @@ async function loadFavicon(url: string, scheme: FaviconColorScheme, signal: Abor
   return rasterizeSvg(resolveSvgColorScheme(await response.text(), scheme), SVG_PIXEL_SIZE);
 }
 
-// One fetch and one native loader per URL and scheme, however many rows show the project.
-// Plain-object keys compare structurally.
-const faviconLoader = Atom.family(({ url, scheme }: { url: string; scheme: FaviconColorScheme }) =>
-  Atom.make(
-    Effect.tryPromise({
-      try: (signal) => loadFavicon(url, scheme, signal),
-      catch: (cause) => new FaviconLoadError({ cause }),
-    }).pipe(Effect.map((bytes) => new ImageLoader(async () => bytes, { allowCaching: true }))),
-  ).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel("project-favicon-loader")),
-);
-
 interface FaviconTarget {
   readonly environmentId: EnvironmentId;
   readonly cwd: string;
@@ -62,22 +57,67 @@ interface FaviconTarget {
   readonly scheme: FaviconColorScheme;
 }
 
+const faviconPathOnPhone = ({ environmentId, cwd, faviconPath, scheme }: FaviconTarget) =>
+  projectIconPath(
+    environmentId,
+    `${scheme} ${getProjectFaviconResourceKey(environmentId, cwd, faviconPath)}`,
+  );
+
+const faviconAtom = (load: (signal: AbortSignal) => Promise<ArrayBuffer>) =>
+  Atom.make(
+    Effect.tryPromise({
+      try: load,
+      catch: (cause) => new FaviconLoadError({ cause }),
+    }).pipe(Effect.map((bytes) => new ImageLoader(async () => bytes, { allowCaching: true }))),
+  ).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel("project-favicon-loader"));
+
+// One fetch and one native loader per URL and scheme, however many rows show the project.
+// Plain-object keys compare structurally.
+const faviconLoader = Atom.family(({ url, ...target }: FaviconTarget & { readonly url: string }) =>
+  faviconAtom(async (signal) => {
+    const bytes = await loadFavicon(url, target.scheme, signal);
+    // Not for an environment removed meanwhile, whose files are gone.
+    if (
+      appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.has(target.environmentId)
+    ) {
+      void t3Platform()
+        .writeCacheFileBytes(faviconPathOnPhone(target), bytes)
+        .catch(() => undefined);
+    }
+    return bytes;
+  }),
+);
+
+/** The favicon as it last loaded, for the time until its environment connects and mints a URL. */
+const savedFavicon = Atom.family((target: FaviconTarget) =>
+  faviconAtom(() => t3Platform().readCacheFileBytes(faviconPathOnPhone(target))),
+);
+
 /** The project has no favicon to load, so a row may show another checkout's. */
 const NO_FAVICON = "none";
-/** A loaded favicon, `NO_FAVICON`, or null while one loads or after it failed. */
+/** A loaded or saved favicon, `NO_FAVICON`, or null while one loads or after it failed. */
 type FaviconImage = ImageLoader | typeof NO_FAVICON | null;
 
-const projectFaviconImage = Atom.family(({ scheme, ...target }: FaviconTarget) => {
+const projectFaviconImage = Atom.family((target: FaviconTarget) => {
   const urlAtom = projectFaviconUrlAtom(target);
   return Atom.make((get): FaviconImage => {
+    const saved = AsyncResult.getOrElse(get(savedFavicon(target)), () => null);
     const url = get(urlAtom);
-    if (url === null || isProjectFaviconFallbackUrl(url)) return NO_FAVICON;
-    const result = get(faviconLoader({ url, scheme }));
+    if (url === null) return saved ?? NO_FAVICON;
+    if (isProjectFaviconFallbackUrl(url)) {
+      if (saved !== null) {
+        void t3Platform()
+          .removeCacheFiles(faviconPathOnPhone(target))
+          .catch(() => undefined);
+      }
+      return NO_FAVICON;
+    }
+    const result = get(faviconLoader({ ...target, url }));
     if (AsyncResult.isSuccess(result)) return result.value;
-    if (AsyncResult.isFailure(result)) return null;
+    if (AsyncResult.isFailure(result)) return saved;
     // A re-minted URL keeps showing the icon it replaces while it loads.
     const previous = Option.getOrNull(get.self<FaviconImage>());
-    return previous === NO_FAVICON ? null : previous;
+    return previous === NO_FAVICON || previous === null ? saved : previous;
   }).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel("project-favicon-image"));
 });
 
