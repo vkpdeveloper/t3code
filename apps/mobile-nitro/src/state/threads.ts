@@ -497,7 +497,7 @@ export function warmThread(input: {
 export const installIdleThreadPages = () =>
   startIdleThreadPageSaver({
     registry: appAtomRegistry,
-    threadsAtom: environmentThreadShells.liveNavigationThreadShellsAtom,
+    threadsAtom: steadyNavigationThreadShellsAtom,
     save: ({ environmentId, threadId }) =>
       void runAtomCommand(
         appAtomRegistry,

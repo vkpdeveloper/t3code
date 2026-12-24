@@ -21,7 +21,7 @@ import { EnvironmentRpcUnavailableError, request } from "../rpc/client.ts";
 import { arrayElementsEqual } from "./entities.ts";
 import { createEnvironmentQueryAtomFamily, selectEnvironmentQueryData } from "./runtime.ts";
 import type { EnvironmentShellState } from "./shell.ts";
-import { getShellArrayReplacementIndex, replaceShellArrayAt } from "./shellReducer.ts";
+import { getShellArrayReplacements, replaceShellArrayRows } from "./shellReducer.ts";
 
 const EMPTY_FAMILY: OrchestrationV2ThreadFamily = { snapshotSequence: 0, threads: [] };
 const EMPTY_READS: ReadonlyArray<OrchestrationV2ThreadFamily> = [];
@@ -299,22 +299,21 @@ export function createThreadFamilyAtoms<R, ER, E>(
           merged = { ...snapshot, threads: previous.merged.threads };
         }
       } else if (families.length > 0) {
-        // A streaming tick replaces one shell row in place: the shell's ids, and so the extras,
-        // stay the same. Replace that row in the merged rows and keep the replacement visible.
+        // Streaming ticks replace shell rows in place: the shell's ids, and so the extras, stay
+        // the same. Replace those rows in the merged rows and keep the replacements visible.
         const replaced =
           previous !== null &&
           previous.removedAt === state.removedAt &&
           arrayElementsEqual(previous.families, families)
-            ? getShellArrayReplacementIndex(previous.snapshot.threads, snapshot.threads)
+            ? getShellArrayReplacements(previous.snapshot.threads, snapshot.threads)
             : undefined;
         if (previous !== null && replaced !== undefined) {
           if (previous.merged !== previous.snapshot) {
             merged = {
               ...snapshot,
-              threads: replaceShellArrayAt(
+              threads: replaceShellArrayRows(
                 previous.merged.threads,
-                replaced,
-                snapshot.threads[replaced]!,
+                new Map(replaced.map((index) => [index, snapshot.threads[index]!])),
               ),
             };
           }

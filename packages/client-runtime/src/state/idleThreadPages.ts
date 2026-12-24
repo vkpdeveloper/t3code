@@ -77,9 +77,12 @@ export function startIdleThreadPageSaver(input: {
   readonly save: (ref: ScopedThreadRef) => void;
 }): () => void {
   let seen: ReadonlyMap<string, SeenThread> = new Map();
+  let previous: ReadonlyArray<EnvironmentThreadShell> = [];
   const update = (threads: ReadonlyArray<EnvironmentThreadShell>) => {
+    const changed = threads.filter((thread, index) => thread !== previous[index]);
+    previous = threads;
     // oxlint-disable-next-line effecttsgo/global-date -- Atom subscriptions run outside an Effect runtime
-    const result = threadsThatWentIdle(seen, threads, new Date().toISOString());
+    const result = threadsThatWentIdle(seen, changed, new Date().toISOString());
     seen = result.seen;
     for (const ref of result.idle) input.save(ref);
   };

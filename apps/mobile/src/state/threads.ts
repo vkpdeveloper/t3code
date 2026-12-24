@@ -169,7 +169,7 @@ export function startOpeningEnvironmentThread(environmentId: EnvironmentId, thre
 export const installIdleThreadPages = () =>
   startIdleThreadPageSaver({
     registry: appAtomRegistry,
-    threadsAtom: environmentThreadShells.liveNavigationThreadShellsAtom,
+    threadsAtom: steadyNavigationThreadShellsAtom,
     save: ({ environmentId, threadId }) =>
       void runAtomCommand(
         appAtomRegistry,

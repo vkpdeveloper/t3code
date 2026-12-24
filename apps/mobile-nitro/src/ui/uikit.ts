@@ -29,6 +29,20 @@ export function waitForScrollIdle(): Promise<void> {
   return native.waitForScrollIdle();
 }
 
+/** Runs `update` at once, or once after the scroll under way ends, however often it is called. */
+export function onScrollIdle(update: () => void): () => void {
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    if (!isListScrolling()) return update();
+    waiting = true;
+    void waitForScrollIdle().then(() => {
+      waiting = false;
+      update();
+    });
+  };
+}
+
 /** A native action sheet; resolves the chosen index, or -1. */
 export function chooseOption(
   title: string,

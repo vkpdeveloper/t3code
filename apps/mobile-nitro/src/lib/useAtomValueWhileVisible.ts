@@ -2,19 +2,29 @@ import { RegistryContext } from "@effect/atom-react";
 import type * as Atom from "effect/reactivity/Atom";
 import { useCallback, useContext, useRef, useSyncExternalStore } from "react";
 
+import { onScrollIdle } from "../ui/uikit.ts";
+
 const unsubscribed = () => undefined;
 
 /**
  * apps/mobile's useAtomValueWhileVisible: a screen that stays mounted under another holds the
  * value it last showed and stops listening, then reads the latest in the render that shows it
  * again. Whatever acts on a held value has to be off while hidden too.
+ * `waitsForScroll` renders a change that comes during a scroll once the scroll ends.
  */
-export function useAtomValueWhileVisible<A>(atom: Atom.Atom<A>, visible: boolean): A {
+export function useAtomValueWhileVisible<A>(
+  atom: Atom.Atom<A>,
+  visible: boolean,
+  waitsForScroll = false,
+): A {
   const registry = useContext(RegistryContext);
   const held = useRef<{ readonly atom: Atom.Atom<A>; readonly value: A } | null>(null);
   const subscribe = useCallback(
-    (onChange: () => void) => (visible ? registry.subscribe(atom, onChange) : unsubscribed),
-    [registry, atom, visible],
+    (onChange: () => void) =>
+      visible
+        ? registry.subscribe(atom, waitsForScroll ? onScrollIdle(onChange) : onChange)
+        : unsubscribed,
+    [registry, atom, visible, waitsForScroll],
   );
   return useSyncExternalStore(subscribe, () => {
     if (visible || held.current?.atom !== atom) held.current = { atom, value: registry.get(atom) };

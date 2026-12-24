@@ -533,19 +533,21 @@ export function createSteadyShellAtoms<E>(input: {
     Atom.keepAlive,
     Atom.withLabel("steady-shells-latest-requests"),
   );
-  // Outlives the atom's rebuilds, and its unmount while no list is on screen.
-  let state = EMPTY_STEADY_SHELLS_STATE;
-  const stateAtom = Atom.make((get) => {
-    const inputs: Array<SteadyShellInput> = [];
-    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      const snapshot = get(input.snapshotAtom(environmentId));
-      const shell = get(input.shellStateAtom(environmentId));
-      const connection = AsyncResult.getOrElse(
+  const connectionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) =>
+      AsyncResult.getOrElse(
         get(input.connectionStateAtom(environmentId)),
         () => AVAILABLE_CONNECTION_STATE,
-      );
+      ),
+    ),
+  );
+  const inputAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): SteadyShellInput => {
+      const snapshot = get(input.snapshotAtom(environmentId));
+      const shell = get(input.shellStateAtom(environmentId));
+      const connection = get(connectionAtom(environmentId));
       const alwaysOn = get(alwaysOnAtom(environmentId)) !== false;
-      inputs.push({
+      return {
         environmentId,
         snapshot,
         serverSequence: snapshot?.snapshotSequence ?? null,
@@ -556,8 +558,15 @@ export function createSteadyShellAtoms<E>(input: {
         retryAt: alwaysOn ? retryingAt(connection) : null,
         rowActions: get(input.rowActionsAtom(environmentId)),
         confirmedResumes: connection.confirmedResumes ?? 0,
-      });
-    }
+      };
+    }),
+  );
+  // Outlives the atom's rebuilds, and its unmount while no list is on screen.
+  let state = EMPTY_STEADY_SHELLS_STATE;
+  const stateAtom = Atom.make((get) => {
+    const inputs = Array.from(enabledEnvironmentIds(get(input.catalogValueAtom)), (environmentId) =>
+      get(inputAtom(environmentId)),
+    );
     state = stepSteadyShells(state, inputs, now(), {
       foreground: input.foregroundAtom === undefined ? 0 : get(input.foregroundAtom),
       requests: get(latestRequestsAtom),
@@ -598,32 +607,26 @@ export function createSteadyShellAtoms<E>(input: {
   const holdingAtom = Atom.make((get) => get(holdingEnvironmentIdsAtom).size > 0).pipe(
     Atom.withLabel("steady-shells-holding"),
   );
-  const connectionAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) =>
-      AsyncResult.getOrElse(
-        get(input.connectionStateAtom(environmentId)),
-        () => AVAILABLE_CONNECTION_STATE,
-      ),
-    ),
-  );
   const checkingInAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => checkingIn(get(connectionAtom(environmentId)))),
   );
 
   /** Whether the environment shows rows that this connection has not refreshed yet. */
-  const staleRows = (get: Atom.AtomContext, environmentId: EnvironmentId): boolean => {
-    const shell = get(stateAtom).shells.get(environmentId);
-    if (!shell?.shown?.threads.length) return false;
-    const { status, error } = get(input.shellStateAtom(environmentId));
-    // `cached` without an error: the rows came from the device cache or a dropped socket, and
-    // this connection has not synchronized them yet, as on a cold start or a missed probe.
-    return (
-      (status === "cached" && Option.isNone(error)) ||
-      shell.unconfirmed ||
-      (status === "synchronizing" && !shell.caughtUp) ||
-      shell.shown !== get(input.snapshotAtom(environmentId))
-    );
-  };
+  const staleRowsAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): boolean => {
+      const shell = get(stateAtom).shells.get(environmentId);
+      if (!shell?.shown?.threads.length) return false;
+      const { status, error } = get(input.shellStateAtom(environmentId));
+      // `cached` without an error: the rows came from the device cache or a dropped socket, and
+      // this connection has not synchronized them yet, as on a cold start or a missed probe.
+      return (
+        (status === "cached" && Option.isNone(error)) ||
+        shell.unconfirmed ||
+        (status === "synchronizing" && !shell.caughtUp) ||
+        shell.shown !== get(input.snapshotAtom(environmentId))
+      );
+    }),
+  );
 
   /**
    * The enabled environments `matches` picks, each once it has matched for `delayMs`, so a quick
@@ -670,7 +673,7 @@ export function createSteadyShellAtoms<E>(input: {
   const staleRowEnvironmentIdsAtom = delayedEnvironmentIdsAtom(
     "steady-shells-stale-row-environments",
     (get, environmentId) =>
-      refreshing(get(connectionAtom(environmentId))) && staleRows(get, environmentId),
+      refreshing(get(connectionAtom(environmentId))) && get(staleRowsAtom(environmentId)),
   );
   const unreachableEnvironmentIdsAtom = delayedEnvironmentIdsAtom(
     "steady-shells-unreachable-environments",
@@ -687,7 +690,7 @@ export function createSteadyShellAtoms<E>(input: {
   const syncingEnvironmentIdsAtom = delayedEnvironmentIdsAtom(
     "steady-shells-syncing-environments",
     (get, environmentId) => {
-      if (!get(checkingInAtom(environmentId)) || !staleRows(get, environmentId)) return false;
+      if (!get(checkingInAtom(environmentId)) || !get(staleRowsAtom(environmentId))) return false;
       // Keep a sleeping machine's cached rows dim without holding the whole list's sync status.
       return activeConnection(
         get(connectionAtom(environmentId)),

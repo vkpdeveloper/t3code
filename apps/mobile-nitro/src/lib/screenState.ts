@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { useNavigation } from "nitro-ui-navigation";
 
 import { useOptionalSplitView, useSplitRole } from "../navigation/splitView.ts";
@@ -15,8 +15,8 @@ export function useIsFocused(): boolean {
   const expandedSidebar = role === "sidebar" && split !== null && !split.isCollapsed;
   const parent = expandedSidebar ? navigation.getParent() : undefined;
 
-  return useSyncExternalStore(
-    (onChange) => {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
       const offFocus = navigation.addListener("focus", onChange);
       const offBlur = navigation.addListener("blur", onChange);
       if (parent === undefined) {
@@ -34,6 +34,10 @@ export function useIsFocused(): boolean {
         offParentBlur();
       };
     },
+    [navigation, parent],
+  );
+  return useSyncExternalStore(
+    subscribe,
     () =>
       navigation.isFocused() || (expandedSidebar && (parent === undefined || parent.isFocused())),
   );

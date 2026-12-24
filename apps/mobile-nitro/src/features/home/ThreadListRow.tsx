@@ -68,6 +68,7 @@ import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
 
 import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge.tsx";
+import { useIsFocused } from "../../lib/screenState.ts";
 import { useSecondClock } from "../../lib/useSecondClock.ts";
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
@@ -655,8 +656,11 @@ function Duration(props: {
   const m = useMessages();
   const startedAtMs = Date.parse(props.startedAt ?? "");
   const active = Number.isFinite(startedAtMs);
-  const shownMs = useSecondClock(active, (nowMs) =>
-    active ? workingDurationShownMs(toServerClock(props.environmentId, nowMs) - startedAtMs) : 0,
+  const shownMs = useSecondClock(
+    active,
+    (nowMs) =>
+      active ? workingDurationShownMs(toServerClock(props.environmentId, nowMs) - startedAtMs) : 0,
+    useIsFocused(),
   );
   if (!active) return null;
   return (

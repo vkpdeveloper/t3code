@@ -163,7 +163,7 @@ import {
 } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
-import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
+import { impactHaptic, isListScrolling, onScrollIdle, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
 import * as Actions from "./threadListActions.ts";
@@ -562,35 +562,60 @@ function observeInbox(
   return threadListInboxReturns.observe(threads);
 }
 
+const subscribeInboxReturns = (onChange: () => void) =>
+  threadListInboxReturns.subscribe(onScrollIdle(onChange));
+
 const tracksInboxReturns = (preferences: Preferences) =>
   preferences.workingShelfEnabled && !preferences.boringSidebarEnabled;
 
 /**
- * Covered Chats holds its rows, but a thread's place in the inbox is set when it is seen to stop
- * working. These keep seeing that, and read the setting live: Settings can change it meanwhile.
+ * Chats holds its rows while covered or scrolling, but a thread's place in the inbox is set when
+ * it is seen to stop working. These keep seeing that, and read the setting live: Settings can
+ * change it meanwhile.
  */
-function HiddenInboxObserver(props: { readonly searching: boolean }) {
+function InboxObserver(props: { readonly searching: boolean }) {
   const tracked = useAtomValue(preferencesAtom, tracksInboxReturns);
   useLayoutEffect(() => {
     if (!tracked) threadListInboxReturns.observe(null);
   }, [tracked]);
-  return tracked ? <HiddenInboxThreads searching={props.searching} /> : null;
+  return tracked ? <InboxThreadsObserver searching={props.searching} /> : null;
 }
 
-function HiddenInboxThreads(props: { readonly searching: boolean }) {
-  const shells = useAtomValue(
-    props.searching
-      ? environmentThreadShells.liveNavigationThreadShellsAtom
-      : steadyNavigationThreadShellsAtom,
-  );
-  const launching = useAtomValue(launchingChatsAtom);
-  const inboxVersion = useSyncExternalStore(
-    threadListInboxReturns.subscribe,
-    threadListInboxReturns.getSnapshot,
-  );
+/** Subscribes instead of rendering: a commit makes the renderer visit every row the list keeps. */
+function InboxThreadsObserver(props: { readonly searching: boolean }) {
+  const shellsAtom = props.searching
+    ? environmentThreadShells.liveNavigationThreadShellsAtom
+    : steadyNavigationThreadShellsAtom;
   useLayoutEffect(() => {
-    observeInbox(withLaunchingThreads(shells, launching), inboxVersion);
-  }, [shells, launching, inboxVersion]);
+    let queued = false;
+    const observe = () => {
+      queued = false;
+      threadListInboxReturns.observe(
+        withLaunchingThreads(
+          appAtomRegistry.get(shellsAtom),
+          appAtomRegistry.get(launchingChatsAtom),
+        ),
+      );
+    };
+    // One update reaches the list in steps, and a row can look working or done between two of them.
+    const observeSettled = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        if (queued) observe();
+      });
+    };
+    const unsubscribes = [
+      appAtomRegistry.subscribe(shellsAtom, observeSettled),
+      appAtomRegistry.subscribe(launchingChatsAtom, observeSettled),
+      threadListInboxReturns.subscribe(observeSettled),
+    ];
+    observe();
+    return () => {
+      queued = false;
+      for (const unsubscribe of unsubscribes) unsubscribe();
+    };
+  }, [shellsAtom]);
   return null;
 }
 
@@ -678,6 +703,7 @@ function ChatsContent() {
       ? environmentThreadShells.liveNavigationThreadShellsAtom
       : steadyNavigationThreadShellsAtom,
     focused,
+    true,
   );
   const launching = useAtomValueWhileVisible(launchingChatsAtom, focused);
   const threads = useMemo(() => withLaunchingThreads(shells, launching), [shells, launching]);
@@ -926,7 +952,7 @@ function ChatsContent() {
   ]);
   // A thread can stop working when the threads change, or when its exit grace expires.
   const inboxVersion = useSyncExternalStoreWhileVisible(
-    threadListInboxReturns.subscribe,
+    subscribeInboxReturns,
     threadListInboxReturns.getSnapshot,
     focused,
   );
@@ -998,19 +1024,8 @@ function ChatsContent() {
   });
   const { isListed: isListedSettled, unloadedCount: countUnloadedSettled } = olderSettledShelf;
   const unloadedSettledCount = useMemo(
-    () =>
-      countUnloadedSettled(
-        threads.filter(
-          (thread) =>
-            thread.archivedAt === null &&
-            olderSettledScopes.some(
-              (scope) =>
-                scope.environmentId === thread.environmentId &&
-                (scope.projectIds === null || scope.projectIds.includes(thread.projectId)),
-            ),
-        ),
-      ),
-    [countUnloadedSettled, threads, olderSettledScopes],
+    () => countUnloadedSettled(threads.filter((thread) => thread.archivedAt === null)),
+    [countUnloadedSettled, threads],
   );
   const layout = useMemo(
     () =>
@@ -1907,7 +1922,7 @@ function ChatsContent() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
-      {focused ? null : <HiddenInboxObserver searching={searching} />}
+      <InboxObserver searching={searching} />
       <NavigationBar
         title={{
           text: "T3 Code",

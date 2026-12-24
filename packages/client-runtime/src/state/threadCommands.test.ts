@@ -46,7 +46,7 @@ import { isBranchPullRequestLinkedElsewhere } from "../threadPullRequests.ts";
 import type { EnvironmentShellState, EnvironmentShellStatus } from "./shell.ts";
 import {
   applyShellStreamEvent,
-  getShellArrayReplacementIndex,
+  getShellArrayReplacements,
   type ShellStreamEvent,
 } from "./shellReducer.ts";
 import { createThreadEnvironmentAtoms } from "./threadCommands.ts";
@@ -799,12 +799,9 @@ describe("branch pull requests linked elsewhere", () => {
             patch(current.snapshotSequence + 1, threadId, { itemCount: tick + 1 }),
           );
           h.registry.set(source, current);
-          return getShellArrayReplacementIndex(
-            before.threads,
-            h.registry.get(h.visibleAtom)!.threads,
-          );
+          return getShellArrayReplacements(before.threads, h.registry.get(h.visibleAtom)!.threads);
         });
-        expect(hints, "replacement hints of streamed ticks").toEqual([1, 0, 1, 0]);
+        expect(hints, "replacement hints of streamed ticks").toEqual([[1], [0], [1], [0]]);
       }),
   );
 

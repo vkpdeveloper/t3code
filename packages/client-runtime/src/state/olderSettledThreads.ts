@@ -20,7 +20,7 @@ import type * as EnvironmentRegistry from "../connection/registry.ts";
 import { request } from "../rpc/client.ts";
 import { createEnvironmentQueryAtomFamily, selectEnvironmentQueryData } from "./runtime.ts";
 import type { EnvironmentShellState } from "./shell.ts";
-import { getShellArrayReplacementIndex } from "./shellReducer.ts";
+import { getShellArrayReplacements } from "./shellReducer.ts";
 import { threadFamilyRead } from "./threadFamilies.ts";
 
 // Rows per page of older settled threads: one "Show more" step of the Settled shelf.
@@ -108,16 +108,20 @@ function olderSettledCountKey(
   return `${lastRemoval}|${rows.sort().join(",")}`;
 }
 
-/** Whether `next` replaced one row of `previous` without changing that row's part of the key. */
+/** Whether `next` only replaced rows of `previous`, without changing their parts of the key. */
 function sameOlderSettledKey(
   previous: ReadonlyArray<OrchestrationV2ThreadShell>,
   next: ReadonlyArray<OrchestrationV2ThreadShell>,
   beforeMs: number,
 ): boolean {
-  const index = getShellArrayReplacementIndex(previous, next);
+  const replaced = getShellArrayReplacements(previous, next);
   return (
-    index !== undefined &&
-    olderSettledKeyRow(previous[index]!, beforeMs) === olderSettledKeyRow(next[index]!, beforeMs)
+    replaced !== undefined &&
+    replaced.every(
+      (index) =>
+        olderSettledKeyRow(previous[index]!, beforeMs) ===
+        olderSettledKeyRow(next[index]!, beforeMs),
+    )
   );
 }
 

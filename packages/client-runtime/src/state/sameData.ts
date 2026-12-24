@@ -50,14 +50,17 @@ export function sameDataIgnoring(
   const leftRecord = left as Record<string, unknown>;
   const rightRecord = right as Record<string, unknown>;
   for (const key in leftRecord) {
-    if (ignoredKeys.has(key)) continue;
     const leftValue = leftRecord[key];
     const rightValue = rightRecord[key];
-    if (leftValue !== rightValue && !sameData(leftValue, rightValue)) return false;
+    if (leftValue !== rightValue && !ignoredKeys.has(key) && !sameData(leftValue, rightValue)) {
+      return false;
+    }
   }
+  // A key only `right` has reads as undefined on `left`.
   for (const key in rightRecord) {
-    if (ignoredKeys.has(key)) continue;
-    if (rightRecord[key] !== undefined && !Object.hasOwn(leftRecord, key)) return false;
+    if (leftRecord[key] === undefined && rightRecord[key] !== undefined && !ignoredKeys.has(key)) {
+      return false;
+    }
   }
   return true;
 }

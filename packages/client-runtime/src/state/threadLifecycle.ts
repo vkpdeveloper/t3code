@@ -14,7 +14,7 @@ import {
   shareBranchPullRequestLinks,
 } from "../threadPullRequests.ts";
 import { type AtomCommand, provideAtomRuntime } from "./runtime.ts";
-import { getShellArrayReplacementIndex, replaceShellArrayAt } from "./shellReducer.ts";
+import { getShellArrayReplacements, replaceShellArrayRows } from "./shellReducer.ts";
 import {
   applyPendingThreadUpdates,
   type PendingThreadUpdate,
@@ -51,24 +51,24 @@ const sameLinkInputs = (left: Thread, right: Thread) =>
   left.linkedPullRequest === right.linkedPullRequest;
 
 /**
- * A streamed patch that replaced one row without touching its links keeps every row's result,
- * so only that slot of the previous result changes, and the replacement stays visible downstream.
+ * Streamed patches that replaced rows without touching their links keep every row's result, so
+ * only those slots of the previous result change, and the replacements stay visible downstream.
  */
-function replacedRow(previous: Filtered, source: Threads): Threads | undefined {
-  const index = getShellArrayReplacementIndex(previous.source, source);
-  if (index === undefined) return undefined;
-  const before = previous.source[index];
-  const thread = source[index];
-  if (before === undefined || thread === undefined || !sameLinkInputs(before, thread)) {
+function replacedRows(previous: Filtered, source: Threads): Threads | undefined {
+  const replaced = getShellArrayReplacements(previous.source, source);
+  if (!replaced?.every((index) => sameLinkInputs(previous.source[index]!, source[index]!))) {
     return undefined;
   }
   shareBranchPullRequestLinks(previous.source, source);
   if (previous.threads === previous.source) return source;
-  const suppressed = previous.threads[index] !== before;
-  const threads = replaceShellArrayAt(
+  const threads = replaceShellArrayRows(
     previous.threads,
-    index,
-    suppressed ? released(thread) : thread,
+    new Map(
+      replaced.map((index) => {
+        const suppressed = previous.threads[index] !== previous.source[index];
+        return [index, suppressed ? released(source[index]!) : source[index]!];
+      }),
+    ),
   );
   shareBranchPullRequestLinks(source, threads);
   return threads;
@@ -78,7 +78,7 @@ function replacedRow(previous: Filtered, source: Threads): Threads | undefined {
 function withoutBranchPullRequestsLinkedElsewhere(source: Threads, previous: Filtered | undefined) {
   let threads = releasedThreads.get(source);
   if (threads === undefined) {
-    threads = previous === undefined ? undefined : replacedRow(previous, source);
+    threads = previous === undefined ? undefined : replacedRows(previous, source);
     if (threads === undefined) {
       threads = source.map((thread) => {
         const branch = thread.branchPullRequest;

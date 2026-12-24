@@ -6,8 +6,12 @@ import { useAppForeground } from "./screenState.ts";
 const subscribeInactive = () => () => {};
 const inactiveSnapshot = () => 0;
 
-export function useSecondClock(active: boolean, select?: (nowMs: number) => number): number {
-  return useClock(secondTick, active, select);
+export function useSecondClock(
+  active: boolean,
+  select?: (nowMs: number) => number,
+  visible = true,
+): number {
+  return useClock(secondTick, active, select, visible);
 }
 
 export function useElapsedClock(startedAtMs: number | null): number {
@@ -22,6 +26,7 @@ function useClock(
   clock: typeof secondTick,
   active: boolean,
   select?: (nowMs: number) => number,
+  visible = true,
 ): number {
   const foreground = useAppForeground();
   const readSnapshot = () => {
@@ -29,7 +34,7 @@ function useClock(
     return select ? select(nowMs) : nowMs;
   };
   return useSyncExternalStore(
-    active && foreground ? clock.subscribe : subscribeInactive,
+    active && visible && foreground ? clock.subscribe : subscribeInactive,
     active || select ? readSnapshot : inactiveSnapshot,
   );
 }

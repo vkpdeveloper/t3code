@@ -47,16 +47,17 @@ export function reuseUnchangedThreadShells(
   return { ...next, threads: sameRows ? previous.threads : threads };
 }
 
-// Records an in-place single-element replacement on shell arrays so derived atoms can fast-path in O(1).
+// Records which rows of a shell array were replaced in place, so derived atoms look only at those.
 const shellArrayReplacements = new WeakMap<
   ReadonlyArray<unknown>,
-  WeakMap<ReadonlyArray<unknown>, number>
+  WeakMap<ReadonlyArray<unknown>, ReadonlyArray<number>>
 >();
 
-export function getShellArrayReplacementIndex<T>(
+/** Where `next` differs from `previous`, or undefined unless it only replaced rows in place. */
+export function getShellArrayReplacements<T>(
   previous: ReadonlyArray<T>,
   next: ReadonlyArray<T>,
-): number | undefined {
+): ReadonlyArray<number> | undefined {
   return shellArrayReplacements.get(previous)?.get(next);
 }
 
@@ -70,21 +71,25 @@ function findIndexById<T extends { readonly id: unknown }>(
   return -1;
 }
 
-/** Copies `items` with `item` at `index` and records the replacement for derived atoms. */
-export function replaceShellArrayAt<T>(
+/** Copies `items` with `rows` at their indexes and records the replacements for derived atoms. */
+export function replaceShellArrayRows<T>(
   items: ReadonlyArray<T>,
-  index: number,
-  item: T,
+  rows: ReadonlyMap<number, T>,
 ): ReadonlyArray<T> {
+  if (rows.size === 0) return items;
   const next = items.slice();
-  next[index] = item;
+  for (const [index, row] of rows) next[index] = row;
   let transitions = shellArrayReplacements.get(items);
   if (transitions === undefined) {
     transitions = new WeakMap();
     shellArrayReplacements.set(items, transitions);
   }
-  transitions.set(next, index);
+  transitions.set(next, [...rows.keys()]);
   return next;
+}
+
+function replaceShellArrayAt<T>(items: ReadonlyArray<T>, index: number, item: T) {
+  return replaceShellArrayRows(items, new Map([[index, item]]));
 }
 
 function removeById<T extends { readonly id: unknown }>(
@@ -293,7 +298,8 @@ export function applyShellStreamEvent(
 /** Index a collection lazily and materialize it only if a delta changes its rows. */
 function batchRows<T extends { readonly id: unknown }>(rows: ReadonlyArray<T>) {
   let byId: Map<T["id"], T> | undefined;
-  let changed = false;
+  const replaced = new Set<T["id"]>();
+  let moved = false;
   const index = () => {
     if (byId === undefined) {
       byId = new Map();
@@ -304,13 +310,25 @@ function batchRows<T extends { readonly id: unknown }>(rows: ReadonlyArray<T>) {
   return {
     get: (id: T["id"]) => index().get(id),
     set: (row: T) => {
-      index().set(row.id, row);
-      changed = true;
+      const id: T["id"] = row.id;
+      if (index().has(id)) replaced.add(id);
+      else moved = true;
+      index().set(id, row);
     },
     remove: (id: T["id"]) => {
-      if (index().delete(id)) changed = true;
+      if (index().delete(id)) moved = true;
     },
-    finish: () => (changed ? Array.from(index().values()) : rows),
+    finish: () => {
+      if (!moved && replaced.size === 0) return rows;
+      if (moved || index().size !== rows.length) return Array.from(index().values());
+      const changes = new Map<number, T>();
+      let at = 0;
+      for (const [id, row] of index()) {
+        if (replaced.has(id)) changes.set(at, row);
+        at += 1;
+      }
+      return replaceShellArrayRows(rows, changes);
+    },
   };
 }
 

@@ -30,7 +30,7 @@ import type * as RpcSession from "../rpc/session.ts";
 import { EMPTY_SHELL_STATE, type EnvironmentShellState } from "./shell.ts";
 import {
   applyShellStreamEvent,
-  getShellArrayReplacementIndex,
+  getShellArrayReplacements,
   type ShellStreamEvent,
 } from "./shellReducer.ts";
 import { createThreadFamilyAtoms, threadFamilyRead } from "./threadFamilies.ts";
@@ -134,7 +134,7 @@ describe("createThreadFamilyAtoms", () => {
     const streamed = h.apply(patch("b", "shell b")).threads;
     expect(streamed.map(({ title }) => title)).toEqual(["a", "shell b", "c", "old"]);
     // Thread lists rescan only row 1 when the merge keeps the reducer's replacement record.
-    expect(getShellArrayReplacementIndex(before, streamed)).toBe(1);
+    expect(getShellArrayReplacements(before, streamed)).toEqual([1]);
     check();
     h.apply({ kind: "cursor", sequence: 0 });
     check();
