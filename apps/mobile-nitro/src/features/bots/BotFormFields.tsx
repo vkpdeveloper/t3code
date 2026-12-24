@@ -4,14 +4,10 @@ import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
 } from "@t3tools/client-runtime/model-traits";
-import {
-  BUILT_IN_BOT_PET_IDS,
-  BotPetId,
-  type EnvironmentId,
-  type ModelSelection,
-  type ProjectId,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { BUILT_IN_BOT_PET_IDS, BotPetId } from "@t3tools/contracts/botPets";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { getProviderOptionDescriptors, withImplicitFastModeDefault } from "@t3tools/shared/model";
 import { msg, part, plural } from "gt-i18n";

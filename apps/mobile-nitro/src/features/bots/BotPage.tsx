@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { AsyncResult } from "effect/reactivity";
-import { Atom } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
 import { type RefreshControl, View } from "nitro-ui-renderer";

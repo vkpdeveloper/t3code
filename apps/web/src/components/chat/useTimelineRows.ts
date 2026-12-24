@@ -1,5 +1,6 @@
 import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
-import type { BotOkCard, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard } from "@t3tools/contracts/bot";
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";

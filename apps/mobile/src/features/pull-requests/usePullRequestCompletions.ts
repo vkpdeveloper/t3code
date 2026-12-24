@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, type IssueCandidatesInput } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { IssueCandidatesInput } from "@t3tools/contracts/issue";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
@@ -10,7 +11,6 @@ import {
 } from "@t3tools/shared/pullRequestComposerTrigger";
 import { useState } from "react";
 import type { TextInputSelectionChangeEvent } from "react-native";
-
 import { issueEnvironment } from "../../state/issues";
 import { composerPullRequests } from "../../state/pull-requests";
 import { useEnvironmentQuery } from "../../state/query";

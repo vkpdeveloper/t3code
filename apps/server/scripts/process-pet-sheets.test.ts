@@ -4,7 +4,7 @@ import {
   BOT_PET_BASE_STATES,
   BUILT_IN_BOT_PET_IDS,
   BUILT_IN_BOT_PET_SHEET_STATES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

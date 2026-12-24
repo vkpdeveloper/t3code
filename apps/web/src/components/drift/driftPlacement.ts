@@ -1,4 +1,5 @@
-import type { DriftScreen, DriftScreenRoom } from "@t3tools/contracts";
+import type { DriftScreen } from "@t3tools/contracts/drift";
+import type { DriftScreenRoom } from "@t3tools/contracts/ipc";
 
 interface Size {
   readonly width: number;

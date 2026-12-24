@@ -1,6 +1,5 @@
-import type { IssueComment, IssueDetail, IssueState } from "@t3tools/contracts";
+import type { IssueDetail, IssueState, IssueComment } from "@t3tools/contracts/issue";
 import { describe, expect, it } from "vite-plus/test";
-
 import { issueWriteAccess, threadIssueComments } from "./issuePresentation.ts";
 
 const workflow: ReadonlyArray<IssueState> = [

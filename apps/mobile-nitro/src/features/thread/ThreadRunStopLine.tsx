@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg, part, plural } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

@@ -1,10 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { CircleAlertIcon, GitBranchIcon } from "~/lib/icons";
 import { useGT } from "gt-react";
-
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useQuietThreadShell, type useProject } from "~/state/entities";
 import { EMPTY_SERVER_PROVIDERS, providersIgnoringCheckedAtAtom } from "~/state/server";

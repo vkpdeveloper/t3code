@@ -3,7 +3,7 @@ import { fileAttachmentTooLargeMessage } from "@t3tools/client-runtime/state/att
 import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
 import { type PickedAttachment, T3UIKit } from "app-t3uikit";
 import { msg } from "gt-i18n";
 import { ImageLoader } from "nitro-ui-renderer/hybrids";

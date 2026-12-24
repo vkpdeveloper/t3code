@@ -1,12 +1,12 @@
 import { percentOf } from "@t3tools/client-runtime/host-storage";
 import type {
-  HostResourcesSnapshot,
   MachineBattery,
   MachineCard,
   MachineHistoryPoint,
   MachineProcessGroup,
   MachineSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import { T, useGT } from "gt-react";
 import { Fragment, type ReactNode } from "react";
 

@@ -1,6 +1,7 @@
-import { BOT_PET_WS_METHODS, type BotPetJob } from "@t3tools/contracts";
+import { BOT_PET_WS_METHODS, type BotPetJob } from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {

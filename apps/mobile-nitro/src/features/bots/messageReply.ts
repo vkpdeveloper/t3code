@@ -1,9 +1,6 @@
-import type {
-  MessageId,
-  ResponseContextRecord,
-  ScopedThreadRef,
-  TurnItemId,
-} from "@t3tools/contracts";
+import type { MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   createAssistantTextSelector,
   splitsSurrogatePair,

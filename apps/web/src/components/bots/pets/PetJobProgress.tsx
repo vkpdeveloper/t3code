@@ -1,5 +1,6 @@
 import { botPetDrawFailureMessage, botPetJobMotions } from "@t3tools/client-runtime/botPetJobs";
-import type { BotPetJob, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotPetJob } from "@t3tools/contracts/botPets";
 import { useGT, useMessages } from "gt-react";
 
 import { useRelativeTimeState } from "../../../hooks/useRelativeTimeState";

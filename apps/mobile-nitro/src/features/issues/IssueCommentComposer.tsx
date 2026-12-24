@@ -5,7 +5,8 @@ import {
   finishIssueCommentPost,
   issueCommentDraftAtom,
 } from "@t3tools/client-runtime/state/issues";
-import type { EnvironmentId, IssueComment, IssueCommentAudience } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueComment, IssueCommentAudience } from "@t3tools/contracts/issue";
 import { msg } from "gt-i18n";
 import { type RefObject, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";

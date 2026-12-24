@@ -1,10 +1,10 @@
 import type {
   EnvironmentId,
   MessageId,
-  ResponseContextRecord,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import {
   createAssistantTextSelector,
   splitsSurrogatePair,

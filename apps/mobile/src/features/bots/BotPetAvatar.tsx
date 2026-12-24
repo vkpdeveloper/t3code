@@ -4,7 +4,7 @@ import {
   BOT_PET_FRAMES_PER_STATE,
   botPetStateLoop,
   locateBotPetState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import { Image } from "expo-image";
 import { useEffect } from "react";
 import { View } from "react-native";

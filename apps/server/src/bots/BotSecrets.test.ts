@@ -4,13 +4,9 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import {
-  BOT_SECRETS_MAX_COUNT,
-  BotId,
-  ModelSelection,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { BotId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BOT_SECRETS_MAX_COUNT } from "@t3tools/contracts/botSecrets";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

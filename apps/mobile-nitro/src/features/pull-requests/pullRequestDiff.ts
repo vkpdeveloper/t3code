@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { PullRequestChangeBreakdown, PullRequestDetail } from "@t3tools/contracts";
+import type { PullRequestDetail, PullRequestChangeBreakdown } from "@t3tools/contracts/pullRequest";
 import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, plural, part } from "gt-i18n";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useCallback, useMemo, useState } from "react";
-
-import { type MessageResolver, useLocale, useMessages } from "../../i18n/messages.ts";
+import { useLocale, useMessages, type MessageResolver } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import {
   commandError,

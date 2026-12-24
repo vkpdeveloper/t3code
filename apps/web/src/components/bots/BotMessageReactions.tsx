@@ -6,11 +6,12 @@ import {
   createBotMessageReactionAtoms,
 } from "@t3tools/client-runtime/state/bot-message-reactions";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";
 import { PlusIcon, SmilePlusIcon } from "~/lib/icons";
 import { useState, type ReactNode, type RefObject } from "react";
-import { Atom } from "effect/reactivity";
 
 import { cn } from "~/lib/utils";
 import { environmentBotsAtom, type EnvironmentBot } from "../../state/bots";

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { Text, View } from "nitro-ui-renderer";
 
 import { type EnvironmentBot, useEnvironmentBots } from "../../state/bots.ts";

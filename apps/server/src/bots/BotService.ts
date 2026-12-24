@@ -1,11 +1,20 @@
 import {
+  type BotId,
+  BotId as BotIdSchema,
+  CommandId,
+  type EnvironmentId,
+  MessageId,
+  type ProjectId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_OK_WAKE_MESSAGE_ID_PREFIX,
   BOT_REACTION_WAKE_MESSAGE_ID_PREFIX,
   BOT_REASONING_WAKE_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
   BOT_TAG_WAKE_MESSAGE_ID_PREFIX,
-  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type Bot,
   type BotActivityListInput,
   type BotActivityListResult,
@@ -21,8 +30,6 @@ import {
   type BotDeleteInput,
   type BotDeleteResult,
   BotError,
-  type BotId,
-  BotId as BotIdSchema,
   type BotHiddenRunsInput,
   type BotHiddenRunsResult,
   type BotLastReply,
@@ -41,10 +48,6 @@ import {
   type BotOkCardsInput,
   type BotOkCardsResult,
   type BotOkRoutine,
-  type BotPetDeleteInput,
-  BotPetInUseError,
-  type BotPetNotFoundError,
-  BotPetStorageError,
   type BotReactToMessageInput,
   type BotReaction,
   type BotReasoningLevel,
@@ -63,12 +66,24 @@ import {
   type BotUpdateInput,
   type BotVoice,
   type BotWatchThreadInput,
-  type ChatAttachment,
-  type ChatFileAttachment,
-  type ChatImageAttachment,
-  CommandId,
-  type EnvironmentId,
-  MessageId,
+  formatBotMessage,
+} from "@t3tools/contracts/bot";
+import {
+  type BotPetDeleteInput,
+  BotPetInUseError,
+  type BotPetNotFoundError,
+  BotPetStorageError,
+  botPetStates,
+  BUILT_IN_BOT_PET_IDS,
+  isBuiltInBotPetId,
+} from "@t3tools/contracts/botPets";
+import type {
+  ChatAttachment,
+  ChatFileAttachment,
+  ChatImageAttachment,
+} from "@t3tools/contracts/chatAttachment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   type OrchestrationV2Actor,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2CreationSource,
@@ -77,19 +92,11 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadShell,
   isListedThreadLineage,
-  type OrchestratorMcpThreadReadResult,
-  type ProjectId,
-  type RunId,
-  type ScheduledTask,
-  type ScheduledTaskUpsertSchedule,
-  type ThreadId,
-  type ModelSelection,
-  botPetStates,
-  BUILT_IN_BOT_PET_IDS,
-  formatBotMessage,
-  isBuiltInBotPetId,
   isOrchestrationV2WorkActive,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestratorMcpThreadReadResult } from "@t3tools/contracts/orchestratorMcp";
+import type { ScheduledTask, ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
+import { PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX } from "@t3tools/contracts/threadPullRequest";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

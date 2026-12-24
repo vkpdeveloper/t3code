@@ -17,8 +17,8 @@ import type {
   IssueReaction,
   IssueState,
   IssueSummary,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/issue";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, plural, part } from "gt-react-native";
 import { useContext, useRef, useState } from "react";
 import { Platform, Pressable, Share, View } from "react-native";

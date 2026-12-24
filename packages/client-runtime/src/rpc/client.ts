@@ -9,17 +9,17 @@ import {
 } from "../errors/translatable.ts";
 import {
   EnvironmentAuthorizationError,
-  clientRpcRequiredScopes,
   authScopeRequiredResponse,
   type AuthEnvironmentScope,
-  type EnvironmentId,
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BOT_PET_WS_METHODS } from "@t3tools/contracts/botPets";
+import {
+  clientRpcRequiredScopes,
   type ClientGuardedRpcTag,
-  ORCHESTRATION_V2_WS_METHODS,
-  type ThreadId,
-  WS_METHODS,
-  BOT_PET_WS_METHODS,
-} from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+} from "@t3tools/contracts/clientRpcPermissions";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -28,8 +28,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { RpcClientError } from "effect/rpc";
-
+import * as RpcClientError from "effect/rpc/RpcClientError";
+import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import type { RpcSession } from "../rpc/session.ts";

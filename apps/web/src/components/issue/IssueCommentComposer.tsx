@@ -6,17 +6,12 @@ import {
   issueCommentDraftAtom,
 } from "@t3tools/client-runtime/state/issues";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  IssueComment,
-  IssueCommentAudience,
-  IssueRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueCommentAudience, IssueRef, IssueComment } from "@t3tools/contracts/issue";
 import { useMessages, msg, useGT } from "gt-react";
 import { ArrowUpIcon, ChevronDownIcon, XIcon } from "~/lib/icons";
 import { useContext, type RefObject } from "react";
 import { flushSync } from "react-dom";
-
 import {
   TextFieldDictationCover,
   TextFieldSpeechControls,
@@ -25,7 +20,6 @@ import {
 import { cn } from "~/lib/utils";
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
-
 import { ComposerSurface } from "../chat/ComposerSurface";
 import {
   PullRequestMarkdownTextarea,

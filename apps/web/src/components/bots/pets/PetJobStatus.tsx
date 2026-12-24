@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   canRetryBotPetJob,
   isBotPetJobActive,
   isBotPetJobCancellable,
   leadBotPetJob,
   type BotPetJob,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import {
   botPetDrawFailureMessage,
   botPetDrawnWithLabel,

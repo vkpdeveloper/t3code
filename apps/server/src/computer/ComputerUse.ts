@@ -1,13 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- `permissions grant` outlives the request: it waits for the person in System Settings.
 import * as NodeChildProcess from "node:child_process";
 
+import type { ResolvedMcpServer } from "@t3tools/contracts/agentTools";
 import {
   CUA_DRIVER_INSTALL_COMMAND,
   ComputerUseError,
   type ComputerUseErrorReason,
   type ComputerUseStatus,
-  type ResolvedMcpServer,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/computerUse";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
@@ -38,6 +38,8 @@ export const COMPUTER_USE_MCP_SERVER: ResolvedMcpServer = {
     args: ["mcp"],
     env: Object.entries(TELEMETRY_OFF).map(([name, value]) => ({ name, value, sensitive: false })),
   },
+  // The MCP gateway starts other command servers on first use, but only allows ones in settings.
+  eager: true,
 };
 
 /** `cua-driver permissions status --json`; without the booleans when it had no answer. */

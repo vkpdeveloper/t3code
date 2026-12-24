@@ -1,4 +1,5 @@
-import { type BotRecentRun, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotRecentRun } from "@t3tools/contracts/bot";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import { notificationForActivity, statusForPhase } from "@t3tools/shared/agentActivity";
 import { describe, expect, it } from "@effect/vitest";

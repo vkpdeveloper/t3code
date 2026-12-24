@@ -1,13 +1,11 @@
+import { BotId, type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BotError,
-  BotId,
   type BotThreadGuest,
   BotThreadNote,
   type BotThreadNotesResult,
   BotThreadWatcher,
-  type EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

@@ -1,4 +1,4 @@
-import { type DesktopNotificationAction, DesktopNotificationSchema } from "@t3tools/contracts";
+import { type DesktopNotificationAction, DesktopNotificationSchema } from "@t3tools/contracts/ipc";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Electron from "electron";
 import * as Effect from "effect/Effect";

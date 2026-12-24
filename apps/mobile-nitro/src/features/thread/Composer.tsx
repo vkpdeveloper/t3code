@@ -8,7 +8,7 @@ import {
   providerSkillInstructions,
   resolveProviderSkillsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
-import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
+import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   type ActiveTurnComposerAction,
   composerRunsDraftLocally,
@@ -26,18 +26,19 @@ import {
   PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES,
 } from "@t3tools/client-runtime/text-paste";
 import { botTagPlan } from "@t3tools/client-runtime/bot-mentions";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  type AssistantCitation,
-  AuthOrchestrationOperateScope,
   type ChatAttachment,
-  type ComposerContextRecord,
-  type OrchestrationMessageContext,
-  type OrchestrationV2PromptSuggestion,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-  type ResponseContextRecord,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
+import type {
+  ComposerContextRecord,
+  OrchestrationMessageContext,
+  ResponseContextRecord,
+} from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2PromptSuggestion } from "@t3tools/contracts/orchestrationV2";
 import {
   collectAssistantCitations,
   serializeAssistantCitation,
@@ -45,9 +46,9 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import {
   collectComposerContextReferences,
-  formatComposerContextReference,
   isInsideMarkdownCode,
   restoreAttachmentOnlyBootstrapPrompt,
+  formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
@@ -72,7 +73,7 @@ import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { trimMessageText } from "@t3tools/shared/model";
 import { msg } from "gt-i18n";
 import * as Cause from "effect/Cause";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import {
   memo,
   type RefObject,
@@ -88,11 +89,9 @@ import { Platform } from "nitro-ui-core";
 import { LiquidGlassView } from "nitro-ui-glass";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View, type ViewRef } from "nitro-ui-renderer";
-
 import { useIsSplitExpanded } from "../../navigation/splitView.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { useIOSChromePosture, usesLargeIOSComposerControls } from "../../ui/chromePosture.ts";
-
 import { openModelPicker, useModelSummary, useThreadPicks } from "../modelPicker/ModelPicker.tsx";
 import {
   buildModelOptions,
@@ -254,6 +253,7 @@ function sameTrigger(a: ComposerTrigger | null, b: ComposerTrigger | null): bool
 
 function RoundButton(props: {
   readonly icon: string;
+  readonly title: string;
   readonly onPress: () => void;
   readonly filled: boolean;
   readonly large?: boolean;
@@ -276,6 +276,8 @@ function RoundButton(props: {
       onPress={() => {
         if (enabled) props.onPress();
       }}
+      // The menu over the button brings its own title.
+      accessibilityTitle={props.menu ? undefined : props.title}
       layout={{
         width: props.filled && props.large ? 52 : BUTTON,
         height: BUTTON,
@@ -341,6 +343,7 @@ function SendButton(props: {
   return (
     <RoundButton
       icon={presentation.icon}
+      title={presentation.label}
       onPress={() => props.onSend()}
       filled
       large={props.large}
@@ -472,6 +475,7 @@ function ComposerNotice(props: {
   readonly onDismiss?: () => void;
 }) {
   const theme = useTheme();
+  const m = useMessages();
   const color = props.tone === "danger" ? theme.danger : theme.muted;
   return (
     <View
@@ -497,6 +501,7 @@ function ComposerNotice(props: {
       {props.onDismiss ? (
         <Pressable
           onPress={props.onDismiss}
+          accessibilityTitle={m(msg("Dismiss message"))}
           layout={{ width: 32, height: 32, justifyContent: "center", alignItems: "center" }}
         >
           <Icon name="xmark" size={11} color={theme.secondary} />
@@ -510,9 +515,11 @@ function ComposerNotice(props: {
 function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compact: boolean }) {
   const theme = useTheme();
   const summary = useModelSummary(props.threadRef);
+  const title = summary.effortLabel ? `${summary.label} · ${summary.effortLabel}` : summary.label;
   return (
     <Pressable
       onPress={() => openModelPicker(props.threadRef)}
+      accessibilityTitle={props.compact ? title : undefined}
       layout={{
         flexDirection: "row",
         alignItems: "center",
@@ -537,7 +544,7 @@ function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compac
           ellipsizeMode="tail"
           layout={{ flexShrink: 1 }}
         >
-          {summary.effortLabel ? `${summary.label} · ${summary.effortLabel}` : summary.label}
+          {title}
         </Text>
       )}
       <Icon name="chevron.down" size={10} color={theme.secondary} />
@@ -1868,6 +1875,13 @@ export const Composer = memo(function Composer(props: {
       {dictation.isAvailable || dictating ? (
         <RoundButton
           icon={phase === "recording" ? "stop.fill" : "mic"}
+          title={
+            dictationBusy
+              ? m(msg("Preparing voice input"))
+              : phase === "recording"
+                ? m(msg("Stop voice input"))
+                : m(msg("Start dictation"))
+          }
           onPress={phase === "recording" ? dictation.stop : () => void startVoiceInput()}
           filled={false}
           large={usesLargeControls}
@@ -1886,6 +1900,7 @@ export const Composer = memo(function Composer(props: {
       ) : showStop ? (
         <RoundButton
           icon="stop.fill"
+          title={m(msg("Stop agent"))}
           onPress={onStop}
           enabled={canOperate}
           filled
@@ -1896,6 +1911,7 @@ export const Composer = memo(function Composer(props: {
       ) : showResume ? (
         <RoundButton
           icon="play"
+          title={m(msg("Resume thread"))}
           onPress={() => void resume()}
           filled
           large={usesLargeControls}
@@ -2107,7 +2123,7 @@ export const Composer = memo(function Composer(props: {
                 if (text !== draftRef.current) replaceDraft(text);
               }}
               onPreview={(id) => {
-                if (editable) previewDraftAttachments(attachments, id);
+                if (editable) void previewDraftAttachments(attachments, id);
               }}
               onPreviewQueued={(attachment) => {
                 if (editable) openAttachment(navigation, props.threadRef, attachment);
@@ -2236,7 +2252,7 @@ export const Composer = memo(function Composer(props: {
                         }
                       : {})}
                     onPreview={(id) => {
-                      if (editable) previewDraftAttachments(attachments, id);
+                      if (editable) void previewDraftAttachments(attachments, id);
                     }}
                   />
                 ) : null}

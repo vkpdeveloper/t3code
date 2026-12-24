@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { BOT_PET_MOVING_STATES } from "@t3tools/client-runtime/bots";
-import { leadBotPetJob } from "@t3tools/contracts";
+import { leadBotPetJob } from "@t3tools/contracts/botPets";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";

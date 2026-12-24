@@ -5,13 +5,15 @@ import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
 } from "@t3tools/client-runtime/model-traits";
-import type { BotPetId, EnvironmentId, ModelSelection, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
+  type BotPetId,
   BUILT_IN_BOT_PET_IDS,
   BotPetId as BotPetIdSchema,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/botPets";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import * as Atom from "effect/reactivity/Atom";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";

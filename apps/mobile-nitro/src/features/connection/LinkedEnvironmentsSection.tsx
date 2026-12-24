@@ -1,9 +1,10 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthAccessReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural } from "gt-i18n";
 import { useContext, useEffect, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

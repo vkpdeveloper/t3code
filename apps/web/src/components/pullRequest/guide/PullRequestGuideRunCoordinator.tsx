@@ -1,9 +1,9 @@
 import { msg } from "gt-react";
 import type { AnyRouter } from "@tanstack/react-router";
-import type { PullRequestReviewGuideResult } from "@t3tools/contracts";
+import type { PullRequestReviewGuideResult } from "@t3tools/contracts/pullRequestReviewGuide";
 import { CircleAlertIcon, CircleCheckIcon } from "~/lib/icons";
-import { AsyncResult, type AtomRegistry } from "effect/reactivity";
-
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { getClientSettings } from "~/hooks/useSettings";
 import { observedPullRequestTitle, pullRequestEnvironment } from "~/state/pullRequests";
 import {
@@ -11,7 +11,6 @@ import {
   hasNotificationSound,
   playNotificationSound,
 } from "~/threadNotifications";
-
 import { toastManager } from "../../ui/toast";
 import { readPullRequestListPreferences } from "../pullRequestListPreferences";
 import { useGuideRunStore, type GuideRunWatch } from "./guideRunStore";

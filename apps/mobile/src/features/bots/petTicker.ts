@@ -1,4 +1,4 @@
-import { BOT_PET_FRAME_MS } from "@t3tools/contracts";
+import { BOT_PET_FRAME_MS } from "@t3tools/contracts/botPets";
 import { makeMutable } from "react-native-reanimated";
 
 export const PET_FRAME_MS = BOT_PET_FRAME_MS;

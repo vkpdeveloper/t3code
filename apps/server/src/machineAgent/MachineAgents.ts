@@ -6,17 +6,19 @@ import {
   MACHINE_AGENT_VERSION,
   MachineAgentError,
   MachineAgentMessage,
-  type HostPressure,
   type MachineAction,
   type MachineAgentHello,
   type MachineCard,
   type MachineHistoryPoint,
-  type MachineHostConfig,
   type MachineRefreshKind,
   type MachineSnapshot,
   type MachinesAddInput,
   type MachinesStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import type { MachineHostConfig } from "@t3tools/contracts/machineHosts";
+import type { HostPressure } from "@t3tools/contracts/resourceTelemetry";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Deferred from "effect/Deferred";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -34,7 +36,6 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Ndjson from "effect/encoding/Ndjson";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { baseSshArgs, buildSshHostSpecEffect, resolveSshCommand } from "@t3tools/ssh/command";
 import { readTailscalePeerPath } from "@t3tools/tailscale";
 

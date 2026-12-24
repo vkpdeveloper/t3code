@@ -27,7 +27,6 @@ import { codeFenceRenderer } from "./codeBlockMarkdown";
 import { HighlightedCodeBlock } from "./HighlightedCodeBlock";
 import { MermaidCodeBlock } from "./MermaidCodeBlock";
 import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types";
-
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { Menu } from "../components/ui/Menu";
 import { inlineCodeFileLinkRegexFor } from "@t3tools/shared/markdownLinks";
@@ -62,7 +61,7 @@ function preparedMarkdown(
     results = new Map();
     preparedByEmbedLabel.set(labeler, results);
   }
-  const key = `${windowsDrivePaths}:${options.math}:${markdown}`;
+  const key = `${options.fileLink !== undefined}:${windowsDrivePaths}:${options.math}:${markdown}`;
   let result = results.get(key);
   if (result === undefined) {
     result = nativeMarkdown(markdown, options);
@@ -331,15 +330,15 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     }),
     [gt],
   );
-  const { windowsDrivePaths } = props;
+  const { windowsDrivePaths, localFileLinks = true } = props;
   const { markdown, fileHrefs } = useMemo(
     () =>
       preparedMarkdown(props.markdown, windowsDrivePaths, {
-        fileLink: inlineCodeFileLinkRegexFor(windowsDrivePaths),
+        fileLink: localFileLinks ? inlineCodeFileLinkRegexFor(windowsDrivePaths) : undefined,
         math: mathEnabled,
         fileEmbedLabel,
       }),
-    [props.markdown, fileEmbedLabel, mathEnabled, windowsDrivePaths],
+    [props.markdown, fileEmbedLabel, mathEnabled, windowsDrivePaths, localFileLinks],
   );
   const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {

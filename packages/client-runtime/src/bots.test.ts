@@ -1,4 +1,5 @@
-import { BotId, EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { BotId, EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { formatHostedThreadLink, formatThreadLink } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,4 +1,4 @@
-import type { MachineSnapshot } from "@t3tools/contracts";
+import type { MachineSnapshot } from "@t3tools/contracts/machineAgent";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { msg, type M } from "gt-i18n";
 

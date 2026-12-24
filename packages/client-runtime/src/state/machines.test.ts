@@ -1,4 +1,5 @@
-import { EnvironmentId, type MachineCard, type MachineSnapshot } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { MachineCard, MachineSnapshot } from "@t3tools/contracts/machineAgent";
 import { describe, expect, it } from "@effect/vitest";
 
 import {

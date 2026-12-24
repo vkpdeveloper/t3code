@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
-import type { EnvironmentId, ModelSelection } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { createModelSelection } from "@t3tools/shared/model";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";

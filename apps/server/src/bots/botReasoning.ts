@@ -1,10 +1,9 @@
-import {
-  BOT_REASONING_LEVELS,
-  type BotReasoningLevel,
-  type ModelSelection,
-  type ProviderOptionDescriptor,
-  type SelectProviderOptionDescriptor,
-} from "@t3tools/contracts";
+import { BOT_REASONING_LEVELS, type BotReasoningLevel } from "@t3tools/contracts/bot";
+import type {
+  ProviderOptionDescriptor,
+  SelectProviderOptionDescriptor,
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 
 // The ids providers give their reasoning control; an agent can also mark its own with `role`.
 const REASONING_OPTION_IDS = [

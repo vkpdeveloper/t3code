@@ -1,12 +1,7 @@
-import {
-  EnvironmentId,
-  type RelayClientInstallProgressEvent,
-  type ServerConfig,
-  type ServerLifecycleStreamEvent,
-  ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
-import type { AgentActivityFeedEvent, RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RelayClientInstallProgressEvent } from "@t3tools/contracts/relayClient";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerConfig, ServerLifecycleStreamEvent } from "@t3tools/contracts/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -20,8 +15,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import { RpcClientError } from "effect/rpc";
-
+import * as RpcClientError from "effect/rpc/RpcClientError";
+import type { AgentActivityFeedEvent, RelayAgentActivityState } from "@t3tools/contracts/relay";
 import {
   AVAILABLE_CONNECTION_STATE,
   PrimaryConnectionTarget,
@@ -31,7 +26,7 @@ import {
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as RpcSession from "../rpc/session.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
-import { runStream, subscribe, subscribeAgentActivity, refreshVcsBranch } from "./client.ts";
+import { runStream, subscribe, refreshVcsBranch, subscribeAgentActivity } from "./client.ts";
 
 const TARGET = new PrimaryConnectionTarget({
   environmentId: EnvironmentId.make("environment-1"),

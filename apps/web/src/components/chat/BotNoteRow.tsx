@@ -1,4 +1,4 @@
-import type { BotThreadNote } from "@t3tools/contracts";
+import type { BotThreadNote } from "@t3tools/contracts/bot";
 import { useGT } from "gt-react";
 import { use } from "react";
 

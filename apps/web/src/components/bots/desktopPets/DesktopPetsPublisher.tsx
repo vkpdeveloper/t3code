@@ -4,17 +4,17 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  type BotCalling,
-  DEFAULT_RUNTIME_MODE,
-  type DesktopPetBubble,
-  type DesktopPetOverlayAction,
-  type DesktopPetOverlaySnapshot,
-  type DesktopPetScreenCapture,
-  type DesktopPetVisual,
-  type ScopedThreadRef,
-  type UploadChatAttachment,
-} from "@t3tools/contracts";
+import type { BotCalling } from "@t3tools/contracts/bot";
+import type { UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  DesktopPetBubble,
+  DesktopPetOverlayAction,
+  DesktopPetOverlaySnapshot,
+  DesktopPetScreenCapture,
+  DesktopPetVisual,
+} from "@t3tools/contracts/ipc";
+import { DEFAULT_RUNTIME_MODE } from "@t3tools/contracts/providerPolicy";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";

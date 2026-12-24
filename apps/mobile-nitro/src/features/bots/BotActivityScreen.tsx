@@ -1,4 +1,4 @@
-import type { BotActivityEntry } from "@t3tools/contracts";
+import type { BotActivityEntry } from "@t3tools/contracts/bot";
 import { createMessageTimeFormatter } from "@t3tools/shared/messageTimestamp";
 import { msg, part, plural } from "gt-i18n";
 import { Fragment, useMemo } from "react";

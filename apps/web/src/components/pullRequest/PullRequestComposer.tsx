@@ -1,9 +1,9 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import type { EnvironmentId, PullRequestDetailView, PullRequestRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestDetailView, PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { MessageSquareIcon, Trash2Icon, XIcon } from "~/lib/icons";
 import { T, useGT, plural, part, select } from "gt-react";
 import { useRef, useState } from "react";
-
 import { Button } from "../ui/button";
 import { OpenPopupRegistration } from "../ui/open-popups";
 import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
@@ -16,7 +16,6 @@ import {
   usePullRequestReviewStore,
 } from "./pullRequestReviewStore";
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
-
 import { changeRequestTermKind } from "./changeRequestTerm";
 
 export function PullRequestComposer({

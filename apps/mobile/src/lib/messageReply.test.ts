@@ -1,10 +1,5 @@
-import {
-  EnvironmentId,
-  MessageId,
-  ResponseContextRecord,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import {
   formatComposerContextReference,
   leadingReply,

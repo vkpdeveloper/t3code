@@ -4,16 +4,16 @@ import {
   percentOf,
   summarizeHostStorage,
 } from "@t3tools/client-runtime/host-storage";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
-  HostPressure,
   HostPressureLevel,
   HostResourcesSnapshot,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+  HostPressure,
+} from "@t3tools/contracts/resourceTelemetry";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, plural, part } from "gt-react";
-import { type ReactNode, use, useState } from "react";
-
+import { use, useState, type ReactNode } from "react";
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
 import { formatBytes } from "../../lib/formatBytes";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";

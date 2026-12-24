@@ -1,12 +1,6 @@
-import type {
-  Bot,
-  BotContextRecord,
-  BotId,
-  BotLinkedListResult,
-  BotTagInput,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot, BotLinkedListResult, BotTagInput } from "@t3tools/contracts/bot";
+import type { BotContextRecord } from "@t3tools/contracts/composerContext";
 import {
   collectComposerContextReferences,
   replaceComposerContextReferences,

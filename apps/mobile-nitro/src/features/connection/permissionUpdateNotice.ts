@@ -1,5 +1,5 @@
-import { sessionHasLegacyPermissions } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { sessionHasLegacyPermissions } from "@t3tools/contracts/auth";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 
 import { m } from "../../i18n/messages.ts";

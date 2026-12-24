@@ -1,4 +1,4 @@
-import type { BotContextRecord } from "@t3tools/contracts";
+import type { BotContextRecord } from "@t3tools/contracts/composerContext";
 import { useGT } from "gt-react";
 
 import { BotGuestAvatar } from "./bots/BotGuestAvatar";

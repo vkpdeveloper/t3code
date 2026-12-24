@@ -19,7 +19,7 @@ import {
   composerSubmissionIntentForKey,
 } from "../../composer-logic";
 import { promptSuggestionToAccept } from "./usePromptSuggestion";
-import { type ThreadContextRecord } from "@t3tools/contracts";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { composerTargetKey } from "../../composerDraftStore";
 import {
   type ComposerListEdit,

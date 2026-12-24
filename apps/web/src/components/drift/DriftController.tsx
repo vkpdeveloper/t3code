@@ -4,7 +4,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { DriftAction, DriftOverlayState, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DriftAction, DriftOverlayState } from "@t3tools/contracts/ipc";
 import { useNavigate } from "@tanstack/react-router";
 import { type M, msg, useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";

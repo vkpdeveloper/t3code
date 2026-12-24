@@ -1,19 +1,17 @@
 import { botUnreadCount } from "@t3tools/client-runtime/bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot } from "@t3tools/contracts/bot";
 import {
-  type Bot,
   BotPetId,
   BUILT_IN_BOT_PET_SHEET_STATES,
-  CommandId,
-  EnvironmentId,
   isBuiltInBotPetId,
   locateBotPetState,
-  MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { Asset } from "expo-asset";
 import { type M, getMessages, msg } from "gt-react-native";
 import { AppRegistry } from "react-native";

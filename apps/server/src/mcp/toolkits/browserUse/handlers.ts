@@ -1,8 +1,6 @@
-import {
-  BrowserUseError,
-  OrchestratorMcpFailure,
-  PreviewAutomationActInputs,
-} from "@t3tools/contracts";
+import { BrowserUseError } from "@t3tools/contracts/browserUse";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { PreviewAutomationActInputs } from "@t3tools/contracts/previewAutomation";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";

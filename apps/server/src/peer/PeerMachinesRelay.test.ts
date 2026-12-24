@@ -1,9 +1,7 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import {
-  type LinkedMachinesStreamEvent,
-  type MachineCard,
-  PEER_LINK_MACHINES_STREAM_ROUTE,
-} from "@t3tools/contracts";
+import type { LinkedMachinesStreamEvent, MachineCard } from "@t3tools/contracts/machineAgent";
+import { PEER_LINK_MACHINES_STREAM_ROUTE } from "@t3tools/contracts/peerLink";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -16,7 +14,6 @@ import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import { TestClock } from "effect/testing";
 
 import * as MachineAgents from "../machineAgent/MachineAgents.ts";
 import * as LinkMachinesHttp from "./linkMachinesHttp.ts";

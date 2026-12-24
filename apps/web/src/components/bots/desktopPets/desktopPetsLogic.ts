@@ -1,10 +1,6 @@
 import type { VoiceInputPhase } from "@t3tools/client-runtime/voice-input";
-import {
-  type BotCalling,
-  type BotRecentRun,
-  type BuiltInBotPetId,
-  isBuiltInBotPetId,
-} from "@t3tools/contracts";
+import type { BotCalling, BotRecentRun } from "@t3tools/contracts/bot";
+import { type BuiltInBotPetId, isBuiltInBotPetId } from "@t3tools/contracts/botPets";
 
 /** What the pet's microphone is doing for the overlay, or null when it is not recording. */
 export function desktopPetVoice(phase: VoiceInputPhase): "listening" | "transcribing" | null {

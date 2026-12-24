@@ -4,7 +4,7 @@ import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -19,17 +19,16 @@ import {
   formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
 import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthOrchestrationOperateScope,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-  type EnvironmentId,
-  type MessageId,
-  type ModelSelection,
-  type ResponseContextRecord,
-  type ServerConfig as T3ServerConfig,
-  type UsageLimitsReport,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
 import {
   collectProviderUsageLimits,
   hasProviderUsageLimits,
@@ -39,9 +38,8 @@ import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, memo } from "react";
 import {
-  memo,
   use,
   useCallback,
   useEffect,
@@ -74,10 +72,8 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
   type ComposerDraftInsertion,
   captureComposerDraftInsertion,
-  clearComposerDraftContent,
   insertComposerDraftText,
   getComposerDraftSnapshot,
-  insertComposerDraftContext,
   rememberComposerDraftSelection,
   setComposerDraftText,
   composerContextImportsAtom,
@@ -85,6 +81,8 @@ import {
   useComposerDraft,
   useComposerDraftResetGeneration,
   waitForComposerContextImport,
+  clearComposerDraftContent,
+  insertComposerDraftContext,
 } from "../../state/use-composer-drafts";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
@@ -98,7 +96,6 @@ import { useMentionableEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";

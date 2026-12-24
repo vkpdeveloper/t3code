@@ -1,4 +1,4 @@
-import type { Bot, BotScreenGlanceInput } from "@t3tools/contracts";
+import type { Bot, BotScreenGlanceInput } from "@t3tools/contracts/bot";
 
 /** A glance this soon after the last one for the same bot is dropped. */
 export const SCREEN_GLANCE_MIN_GAP_MS = 45_000;

@@ -1,14 +1,10 @@
-import {
-  BOT_PET_SPECIES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  type BotPetId,
-  type BotPetSpecies,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { BOT_PET_SPECIES, type BotPetId, type BotPetSpecies } from "@t3tools/contracts/botPets";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { BotMachinesNotReady } from "../BotMachinesNotReady";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, type Msg } from "gt-react";
 import { useId, useState } from "react";
 

@@ -7,24 +7,22 @@ import {
   threadOutboxRetryDelayMs,
 } from "@t3tools/client-runtime/state/thread-outbox";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot } from "@t3tools/contracts/bot";
 import {
-  AuthOrchestrationOperateScope,
-  type Bot,
   BOT_PET_COLUMNS,
   type BotPetId,
   BUILT_IN_BOT_PET_SHEET_STATES,
   type BuiltInBotPetId,
-  CommandId,
-  EnvironmentId,
   isBuiltInBotPetId,
   locateBotPetState,
-  MessageId,
-  type ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 

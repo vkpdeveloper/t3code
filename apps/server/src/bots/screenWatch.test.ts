@@ -1,4 +1,4 @@
-import { RunId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { SCREEN_GLANCE_MIN_GAP_MS, nextScreenWatch, screenGlanceStep } from "./screenWatch.ts";

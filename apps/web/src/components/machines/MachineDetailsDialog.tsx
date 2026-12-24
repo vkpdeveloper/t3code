@@ -1,14 +1,14 @@
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type MachineAction,
-  type MachineCache,
-  type MachineCard,
-  type MachineProcessGroup,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  MachineAction,
+  MachineCache,
+  MachineCard,
+  MachineProcessGroup,
+} from "@t3tools/contracts/machineAgent";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
 import { type M, T, useGT, useMessages } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 

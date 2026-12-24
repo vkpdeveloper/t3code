@@ -1,13 +1,8 @@
 import { expect, it } from "@effect/vitest";
-import {
-  type Bot,
-  BotId,
-  type OrchestrationV2ServerCommand,
-  RuntimeRequestId,
-  type SecretRequestAnswerInput,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { BotId, RuntimeRequestId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { Bot } from "@t3tools/contracts/bot";
+import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
 import * as Effect from "effect/Effect";
 
 import { makeBotRequests } from "./botRequests.ts";

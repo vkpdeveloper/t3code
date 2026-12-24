@@ -1,6 +1,7 @@
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { View } from "nitro-ui-renderer";
 

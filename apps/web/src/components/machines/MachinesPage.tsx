@@ -1,18 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { MachineEntry } from "@t3tools/client-runtime/state/machines";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { formatElapsedDurationLabel } from "@t3tools/client-runtime/relative-time";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import {
-  AuthSettingsWriteScope,
   LOCAL_MACHINE_CARD_ID,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type HostResourcesSnapshot,
   type MachineCard as AgentCard,
   type MachineHistoryPoint,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "~/lib/icons";
@@ -42,7 +42,6 @@ import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { MachineLoadRows, useLiveMachineLoad } from "../chat/ThreadDetailsMachineLoad";
 import { UsageRow } from "../chat/ThreadDetailsUsage";

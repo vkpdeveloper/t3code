@@ -1,5 +1,5 @@
 import * as Notifications from "expo-notifications";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, msg } from "gt-react-native";
 import { AppRegistry } from "react-native";
 

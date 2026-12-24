@@ -13,17 +13,12 @@ import { createBotPetMoments } from "@t3tools/client-runtime/state/botPetMoments
 import { createStableBotEntries, withBotLive } from "@t3tools/client-runtime/state/bots";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type {
-  Bot,
-  BotReaction,
-  BotSession,
-  BotSessionActivity,
-  EnvironmentId,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot, BotReaction, BotSession, BotSessionActivity } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";

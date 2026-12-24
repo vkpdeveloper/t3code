@@ -1,4 +1,4 @@
-import type { BotOkCard } from "@t3tools/contracts";
+import type { BotOkCard } from "@t3tools/contracts/bot";
 
 /** "Needs your OK" cards: what the bot reads when the user answers one. */
 

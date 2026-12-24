@@ -1,4 +1,6 @@
-import { type BotError, OrchestratorMcpFailure, botSecretNameProblem } from "@t3tools/contracts";
+import type { BotError } from "@t3tools/contracts/bot";
+import { botSecretNameProblem } from "@t3tools/contracts/botSecrets";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as BotSecrets from "../../../bots/BotSecrets.ts";

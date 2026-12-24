@@ -1,4 +1,4 @@
-import { BUILT_IN_BOT_PET_IDS, type CustomBotPet } from "@t3tools/contracts";
+import { BUILT_IN_BOT_PET_IDS, type CustomBotPet } from "@t3tools/contracts/botPets";
 
 /** The first message of a "Create with chat" thread; its agent interviews the user, then makes the bot. */
 export const botMakerPrompt = (input: {

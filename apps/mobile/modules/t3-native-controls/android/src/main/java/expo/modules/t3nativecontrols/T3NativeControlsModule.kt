@@ -16,9 +16,11 @@ import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
 import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -55,6 +57,8 @@ class T3NativeControlsModule : Module() {
     AsyncFunction("dpopKeyMatches", T3DpopKeys::matches)
 
     AsyncFunction("signDpop") { key: ByteArray, input: ByteArray -> T3DpopKeys.sign(key, input) }
+
+    AsyncFunction("compressText", ::compressText)
 
     AsyncFunction("decompressText", ::decompressText)
 
@@ -129,6 +133,12 @@ class T3NativeControlsModule : Module() {
         ?.resolve("t3-showcase-ready")
         ?.writeText(scene)
     }
+  }
+
+  private fun compressText(text: String): ByteArray {
+    val data = ByteArrayOutputStream()
+    GZIPOutputStream(data).use { it.write(text.toByteArray()) }
+    return data.toByteArray()
   }
 
   private fun decompressText(data: ByteArray): String =

@@ -17,10 +17,10 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   BOT_REASONING_LEVELS,
-  type BotPetId,
   type BotReasoningLevel,
   type BotVoice,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
+import type { BotPetId } from "@t3tools/contracts/botPets";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";

@@ -1,14 +1,11 @@
-import {
-  type Bot,
-  BotError,
-  CommandId,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2TurnItem,
-  type ProviderApprovalDecision,
-  type RuntimeRequestId,
-  type SecretRequestAnswerInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type RuntimeRequestId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type Bot, BotError } from "@t3tools/contracts/bot";
+import type {
+  OrchestrationV2ThreadShell,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
 import * as Effect from "effect/Effect";
 
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";

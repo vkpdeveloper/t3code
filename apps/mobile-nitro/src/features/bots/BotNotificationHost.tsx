@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { BOT_PET_FRAMES_PER_STATE, type ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { BOT_PET_FRAMES_PER_STATE } from "@t3tools/contracts/botPets";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {

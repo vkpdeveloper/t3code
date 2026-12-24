@@ -1,9 +1,7 @@
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type ProviderInstanceId,
-  type SnapShotKeyChord,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { SnapShotKeyChord } from "@t3tools/contracts/settings";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 import { createModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";

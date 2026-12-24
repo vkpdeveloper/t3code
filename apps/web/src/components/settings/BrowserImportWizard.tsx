@@ -1,15 +1,16 @@
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
 import { browserImportFailureMessage } from "@t3tools/client-runtime/contract-labels";
-import type { BROWSER_IMPORT_FAILURE_COPY, BrowserImportSource } from "@t3tools/contracts";
+import type {
+  BROWSER_IMPORT_FAILURE_COPY,
+  BrowserImportSource,
+} from "@t3tools/contracts/browserImport";
 import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "~/lib/icons";
 import { useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { MessageResolver } from "~/i18n/messages";
-
 import { cn, randomUUID } from "~/lib/utils";
-
 import { Button } from "../ui/button";
 import {
   Dialog,

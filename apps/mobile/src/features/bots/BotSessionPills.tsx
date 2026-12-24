@@ -6,9 +6,11 @@ import {
 } from "@t3tools/client-runtime/bots";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
-import type { BotId, BotSession, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotSession } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
-import { Atom } from "effect/reactivity";
 import { Platform, Pressable, View } from "react-native";
 import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
 

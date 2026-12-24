@@ -1,5 +1,5 @@
 import type { StaticScreenProps } from "@react-navigation/native";
-import type { BotActivityEntry } from "@t3tools/contracts";
+import type { BotActivityEntry } from "@t3tools/contracts/bot";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 

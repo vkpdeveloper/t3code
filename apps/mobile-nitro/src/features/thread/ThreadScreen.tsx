@@ -1,5 +1,6 @@
 import { visibleBotTurnItems } from "@t3tools/client-runtime/bots";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
+import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   resolveThreadWorkingStartedAt,
@@ -47,30 +48,28 @@ import {
   type ThreadFeedCache,
   deriveThreadFeedPresentation,
   failedFeedRunIds,
-  isAsyncFeedMessage,
+  feedReplyIsInProgress,
   isContextCompactionActivityGroup,
+  terminalAnswerIds,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import {
-  AuthOrchestrationOperateScope,
-  isProviderNativeSubagentThread,
-  isThreadMoveMessage,
-  type MessageId,
-  type ResponseContextRecord,
-  type RunId,
-  type ScopedThreadRef,
-  type ThreadGuestMessage,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { RunId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
+import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
+import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import { imageMimeType } from "@t3tools/shared/image";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, part, plural } from "gt-i18n";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -83,8 +82,9 @@ import {
   Text,
   View,
 } from "nitro-ui-renderer";
-
 import { type MessageResolver, m as mNow, useLocale, useMessages } from "../../i18n/messages.ts";
+import { useIsFocused } from "../../lib/screenState.ts";
+import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import {
   SplitInspector,
   type SplitInspectorConfig,
@@ -155,11 +155,11 @@ import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
 import { useThreadTerminalMenu } from "../terminal/useThreadTerminalMenu.ts";
 import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
 import {
-  applyArtifactTemplateToComposer,
   Composer,
-  focusComposer,
   insertComposerCitation,
   useComposerQuoteLocked,
+  applyArtifactTemplateToComposer,
+  focusComposer,
 } from "./Composer.tsx";
 import { useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { GitOverviewScreen } from "./git/GitOverviewScreen.tsx";
@@ -189,6 +189,7 @@ import {
   showThreadHostPressureNote,
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon.tsx";
+import { PendingMergeBackRow } from "./ThreadHandoffRow.tsx";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow.tsx";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet.tsx";
 import { useCanMoveThreadWorkspace, useMissingWorkspace } from "./useThreadWorkspace.ts";
@@ -292,6 +293,7 @@ type Rows = { [Type in EntryCellType]: TimelineRow } & {
   botExtra: BotChatExtraRow;
   worktreeSetup: { readonly setup: WorktreeSetupCardProps | null; readonly chipCarried: boolean };
   pendingGuest: { readonly guestName: string; readonly message: ThreadGuestMessage };
+  mergeBack: null;
 };
 
 const renderEntry = ({ item }: { readonly item: { readonly data: TimelineRow } }) => (
@@ -346,6 +348,7 @@ function sameRow(previous: ListItem<Rows>, item: ListItem<Rows>): boolean {
   if (previous.type === "pendingGuest" && item.type === "pendingGuest") {
     return samePendingGuestRow(previous, item);
   }
+  if (previous.type === "mergeBack") return true;
   if (previous.type === "botReply" && item.type === "botReply") {
     return sameBotMessageRow(previous, item);
   }
@@ -401,6 +404,7 @@ const renderers = {
   botExtra: ({ item }: { readonly item: { readonly data: BotChatExtraRow } }) => (
     <BotChatExtra row={item.data} />
   ),
+  mergeBack: () => <PendingMergeBackRow />,
 } satisfies ListRenderers<Rows>;
 
 /** The header buttons a bot's chat keeps: it is not a coding session, so no files or Git. */
@@ -684,7 +688,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     [showsBotChat],
   );
 
-  const thread = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef));
+  const thread = useAtomValue(environmentThreadDetails.threadOutlineAtom(threadRef));
   const syncingMessages = useSyncingMessages(threadRef, thread !== null);
   const shell = useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef));
   const titleMenu = useThreadTitleMenu(environmentId, inspectorPreview ? null : shell);
@@ -750,6 +754,12 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   useEffect(() => {
     void visitThread(threadRef);
   }, [threadRef]);
+
+  const focused = useIsFocused();
+  const shellRun = shell?.latestRun ?? null;
+  useEffect(() => {
+    if (focused && inspectorPreview === undefined) reviewPrompt.threadShown(shellRun);
+  }, [focused, inspectorPreview, shellRun]);
 
   useEffect(() => {
     if (projectId === null) return;
@@ -1369,8 +1379,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       : []),
   ];
 
-  const { latestRun, runlessWorkStartedAt, activeWorkStartedAt, providerSubagentStatus } =
-    useMemo(() => {
+  // Held while equal, so a tool call's start and finish renders the timeline pane alone.
+  const selectActivity = useMemo(
+    () => (projection: ThreadStructure | null) => {
       if (projection === null) {
         return {
           latestRun: null,
@@ -1389,7 +1400,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           resolveThreadWorkingStartedAt({ latestRun, runtime }) ?? runlessWorkStartedAt,
         providerSubagentStatus: deriveProviderSubagentStatus(projection),
       };
-    }, [projection, providers]);
+    },
+    [providers],
+  );
+  const { latestRun, runlessWorkStartedAt, activeWorkStartedAt, providerSubagentStatus } =
+    useAtomValue(environmentThreadDetails.structureValueAtom(threadRef, selectActivity));
 
   const providerSubagentProvider =
     isProviderSubagent && shell
@@ -1632,7 +1647,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         )}
         <ThreadTimelinePane
           threadRef={threadRef}
-          projection={projection}
           guestShare={guestShare}
           shellPreparing={shell?.runtime?.status === "preparing"}
           hasWorktree={shell?.worktreePath != null}
@@ -1737,7 +1751,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
 
 interface ThreadTimelinePaneProps {
   readonly threadRef: ScopedThreadRef;
-  readonly projection: ThreadStructure | null;
   readonly guestShare: ReturnType<typeof useThreadGuestShare>;
   readonly shellPreparing: boolean;
   readonly hasWorktree: boolean;
@@ -1775,7 +1788,6 @@ const ARRIVED_WITHIN_MS = 10_000;
 const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelinePaneProps) {
   const {
     threadRef,
-    projection,
     guestShare,
     shellPreparing,
     hasWorktree,
@@ -1796,6 +1808,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     onReply,
     onRetry,
   } = props;
+  const projection =
+    useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef))?.projection ?? null;
   const { environmentId, threadId } = threadRef;
   const theme = useTheme();
   const m = useMessages();
@@ -1848,6 +1862,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     () => guestShare?.messages.filter((message) => message.status === "pending") ?? [],
     [guestShare],
   );
+  const mergeBackPending = hasPendingMergeBack(threadId, projection?.contextTransfers);
   const [feedCache] = useState(() => acquireThreadFeedCache(threadRef));
   const [foldExpansionState, setFoldExpansionState] = useState(INITIAL_RUN_FOLD_EXPANSION_STATE);
   const [foldExpansion] = useState(() =>
@@ -1896,6 +1911,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           botReply: sameBotMessageRow,
           botUser: sameBotMessageRow,
           botExtra: sameBotExtraRow,
+          mergeBack: () => true,
         },
       }),
   );
@@ -1989,6 +2005,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       resolve: m,
       locale,
     });
+    const runlessWorkActive = runlessWorkStartedAt !== null;
     const chatRows =
       chatBot === null
         ? null
@@ -2011,7 +2028,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
             expandedRuns,
             expandedGroups,
             worktreeSetupProps !== null && !setupTurnStarted ? null : activeWorkStartedAt,
-            runlessWorkStartedAt !== null,
+            runlessWorkActive,
             feedCache,
             {
               toolCallVisibility,
@@ -2027,17 +2044,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     foldExpansion.syncPresentedFolds(presented);
     const unsettledRunId = threadFeedRunIsUnsettled(latestRun) ? latestRun.runId : null;
     const failedRunIds = failedFeedRunIds(feed, latestRun, feedCache);
-    const lastAnswerByRun = new Map<RunId, string>();
-    for (const entry of feed) {
-      if (
-        entry.type === "message" &&
-        entry.message.role === "assistant" &&
-        entry.message.runId &&
-        !isAsyncFeedMessage(entry.message)
-      )
-        lastAnswerByRun.set(entry.message.runId, entry.message.id);
-    }
-    const terminalAnswers = new Set(lastAnswerByRun.values());
+    const terminalAnswers = terminalAnswerIds(feed);
     const showSetupFoldChip =
       worktreeSetupProps !== null &&
       worktreeSetupHandedOff(worktreeSetupProps) &&
@@ -2066,8 +2073,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         message !== null &&
         message.role === "assistant" &&
         terminalAnswers.has(message.id) &&
-        !message.streaming &&
-        !(unsettledRunId !== null && message.runId === unsettledRunId) &&
+        !feedReplyIsInProgress(message, { unsettledRunId, runlessWorkActive }) &&
         !(message.runId !== null && failedRunIds.has(message.runId));
       const compactionActive =
         entry.type === "activity-group" &&
@@ -2180,6 +2186,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           messagesOnly: chatRows !== null,
         },
       });
+    }
+    if (mergeBackPending) {
+      listed.push({ type: "mergeBack", key: `merge-back:${threadId}`, data: null });
     }
     for (const pending of pendingGuestMessages) {
       listed.push({
@@ -2317,6 +2326,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     latestRun,
     locale,
     m,
+    mergeBackPending,
     pendingEntry,
     pendingGuestMessages,
     preparingWorktree,
@@ -2450,6 +2460,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   );
 
   const showEmptyPlaceholder =
+    projection !== null &&
     items.length === 0 &&
     !preparingWorktree &&
     worktreeSetupProps === null &&

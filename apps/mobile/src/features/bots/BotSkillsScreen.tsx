@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import type { BotSkill } from "@t3tools/contracts";
+import type { BotSkill } from "@t3tools/contracts/bot";
 import * as Haptics from "../../lib/haptics";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useRef } from "react";

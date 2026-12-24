@@ -35,7 +35,7 @@ import {
   type BotPetMood,
   type BotPetSpecies,
   type ImageGenerationFailedError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import type { ProviderImageGeneration } from "@t3tools/provider-core/server/driver";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Cause from "effect/Cause";

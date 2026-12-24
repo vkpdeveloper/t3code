@@ -1,9 +1,6 @@
-import {
-  CUA_DRIVER_INSTALL_COMMAND,
-  type EnvironmentId,
-  isBrowserUseError,
-  isComputerUseError,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isBrowserUseError } from "@t3tools/contracts/browserUse";
+import { CUA_DRIVER_INSTALL_COMMAND, isComputerUseError } from "@t3tools/contracts/computerUse";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,

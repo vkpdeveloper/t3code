@@ -11,19 +11,17 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import {
-  AuthOrchestrationOperateScope,
   IssueTrackerKind,
-  type ContextMenuItem,
-  type EnvironmentId,
   type IssueListEntry,
   type IssueState,
   type IssueTrackerConnection,
   type IssueTrackerConnectionList,
   type IssuePriority,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {

@@ -46,8 +46,9 @@ Turn on **Automatically update provider CLIs** in **Settings → Providers → A
 
 ## Mobile updates
 
-- Update connected environments and providers from **Settings → Environments** on mobile.
+- Update connected environments and providers from **Settings → Environments** on mobile. A provider's own page in **Settings → Providers** can also install a recommended version and copy the update command.
 - Update the mobile app via the App Store or Google Play. Smaller updates download in the background and install while you're away from the app: on iOS when you switch away, on Android after a few minutes away or the next time the app starts. Drafts and queued messages are kept, and on Android the chat you had open reopens.
+- When a newer store release has been out for about half a day and your device has not installed it, the thread list shows **Update available**. Dismissing it hides that release; **Settings → About** keeps the link.
 
 ## Troubleshooting
 

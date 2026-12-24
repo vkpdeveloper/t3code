@@ -6,6 +6,7 @@ import {
   botPetJobMotions,
 } from "@t3tools/client-runtime/botPetJobs";
 import { toServerClock } from "@t3tools/client-runtime/clock";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_PET_FINISHED_JOB_LISTED_MS,
   botPetJobsForPet,
@@ -13,9 +14,9 @@ import {
   isBotPetJobActive,
   isBotPetJobCancellable,
   type BotPetJob,
-  type EnvironmentId,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+} from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";

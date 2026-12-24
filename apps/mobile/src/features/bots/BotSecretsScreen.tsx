@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import type { BotSecretSummary } from "@t3tools/contracts";
+import type { BotSecretSummary } from "@t3tools/contracts/botSecrets";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

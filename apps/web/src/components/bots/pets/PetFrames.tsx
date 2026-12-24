@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_PET_COLUMNS,
   BOT_PET_FRAMES_PER_STATE,
   locateBotPetState,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import { useGT } from "gt-react";
 
 import { useBotPet } from "../petRegistry";

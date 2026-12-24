@@ -1,3 +1,4 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type BrowserUseActResult,
   type BrowserUseBrowserId,
@@ -14,12 +15,13 @@ import {
   type BrowserUseStatus,
   type BrowserUseTab,
   type BrowserUseTabsResult,
-  type PreviewAutomationActInputs,
-  type PreviewAutomationEvaluateInput,
-  type PreviewAutomationSnapshotMetadata,
-  type PreviewAutomationWaitForInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserUse";
+import type {
+  PreviewAutomationActInputs,
+  PreviewAutomationEvaluateInput,
+  PreviewAutomationSnapshotMetadata,
+  PreviewAutomationWaitForInput,
+} from "@t3tools/contracts/previewAutomation";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import * as Context from "effect/Context";

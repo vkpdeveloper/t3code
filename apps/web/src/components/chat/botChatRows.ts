@@ -5,14 +5,14 @@ import {
 } from "@t3tools/client-runtime/bots";
 import type { BotChatActivity } from "@t3tools/shared/botChatActivity";
 import {
-  type BotOkCard,
   type EnvironmentId,
-  isCompactionCommandMessage,
   MessageId,
   type RunId,
-  type ScopedThreadRef,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isCompactionCommandMessage } from "@t3tools/contracts/orchestrationV2";
 
 import type { TimelineEntry } from "../../session-logic";
 import type { ChatMessage } from "../../types";

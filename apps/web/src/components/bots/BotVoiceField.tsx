@@ -3,7 +3,7 @@ import {
   BOT_VOICE_PRESETS,
   type BotVoice,
   type BotVoicePreset,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
 import { useGT } from "gt-react";
 
 import { Input } from "../ui/input";

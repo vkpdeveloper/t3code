@@ -1,4 +1,4 @@
-import type { ThreadId, EnvironmentId } from "@t3tools/contracts";
+import type { ThreadId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 
 import { openAppLink } from "../../navigation/rootNavigation.ts";

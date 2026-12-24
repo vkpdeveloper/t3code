@@ -1,15 +1,10 @@
 import { DeviceHostUpdates } from "./DeviceHostUpdates";
-import type {
-  DevicePlatform,
-  DeviceServiceState,
-  DeviceSummary,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { DevicePlatform, DeviceServiceState, DeviceSummary } from "@t3tools/contracts/device";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ArrowUpRight, CircleAlert, Play, Smartphone, Square, X } from "~/lib/icons";
 import { useAtomMount } from "@effect/atom-react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useState } from "react";
-
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import {
   rightPanelHostRef,

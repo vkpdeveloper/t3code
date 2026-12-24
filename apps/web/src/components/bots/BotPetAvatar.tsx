@@ -3,7 +3,7 @@ import {
   BOT_PET_FRAME_MS,
   botPetStateLoop,
   locateBotPetState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import { BOT_PET_MOVING_STATES } from "@t3tools/client-runtime/bots";
 import type { CSSProperties } from "react";
 

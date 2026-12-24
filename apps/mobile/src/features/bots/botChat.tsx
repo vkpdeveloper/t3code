@@ -17,19 +17,20 @@ import {
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   type BotId,
-  type BotOkCard,
   type EnvironmentId,
-  isCompactionCommandMessage,
-  type ResponseContextRecord,
   type RunId,
-  type ScopedThreadRef,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard } from "@t3tools/contracts/bot";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isCompactionCommandMessage } from "@t3tools/contracts/orchestrationV2";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
 import * as Haptics from "../../lib/haptics";
 import { useGT, useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { type ReactNode, useEffect, useState } from "react";
 import { type ColorValue, Pressable, View, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";

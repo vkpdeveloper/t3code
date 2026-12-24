@@ -1,12 +1,10 @@
-import {
-  DriftError,
-  DriftScreenPoint,
-  DriftScreenPosition,
-  McpCapabilityUnavailableError,
-  OrchestratorMcpFailure,
-} from "@t3tools/contracts";
+import { DriftError, DriftScreenPoint, DriftScreenPosition } from "@t3tools/contracts/drift";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { McpCapabilityUnavailableError } from "@t3tools/contracts/previewAutomation";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as DriftService from "../../../drift/DriftService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";

@@ -3,12 +3,10 @@ import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type BotSession,
-  type EnvironmentId,
-  type OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotSession } from "@t3tools/contracts/bot";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { msg, part, plural } from "gt-i18n";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";

@@ -1,4 +1,5 @@
-import type { Bot, BotMemoryNote, BotPetMood, BotVoicePreset } from "@t3tools/contracts";
+import type { Bot, BotMemoryNote, BotVoicePreset } from "@t3tools/contracts/bot";
+import type { BotPetMood } from "@t3tools/contracts/botPets";
 
 // Codex truncates a context entry past 4,000 bytes; the notes alone stay under it.
 const MEMORY_TEXT_MAX_CHARS = 3_400;

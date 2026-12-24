@@ -1,4 +1,5 @@
-import type { Bot, BotRecentRun, BotWaitingRequest, RunId, ThreadId } from "@t3tools/contracts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot, BotRecentRun, BotWaitingRequest } from "@t3tools/contracts/bot";
 
 /**
  * What one finished bot run tells the user, decided the same way on every surface: web and

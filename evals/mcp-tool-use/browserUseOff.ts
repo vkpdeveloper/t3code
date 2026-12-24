@@ -3,12 +3,14 @@
  * capability, read once by calling it. It fails before it reaches the browser, so its services are
  * empty mocks.
  */
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as McpSchema from "effect/ai/McpSchema";
+// oxlint-disable-next-line t3code/no-raw-mcp-registration -- the eval calls the tool McpHttpServer registered and registers none.
+import * as McpServer from "effect/ai/McpServer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-// oxlint-disable-next-line t3code/no-raw-mcp-registration -- the eval calls the tool McpHttpServer registered and registers none.
-import { McpSchema, McpServer } from "effect/ai";
 
 import * as BrowserUse from "../../apps/server/src/browserUse/BrowserUse.ts";
 import * as McpHttpServer from "../../apps/server/src/mcp/McpHttpServer.ts";

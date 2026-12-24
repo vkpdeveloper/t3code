@@ -1,11 +1,11 @@
 import type {
-  HostPressureLevel,
   MachineCache,
   MachineCard,
   MachineHistoryPoint,
   MachineProcessGroup,
   MachineSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import type { HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
 import {
   cpuFraction,
   machineDotState,

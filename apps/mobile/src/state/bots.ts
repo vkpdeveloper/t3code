@@ -3,8 +3,10 @@ import type { BotHiddenRuns } from "@t3tools/client-runtime/bots";
 import { createEnvironmentBotAtoms, type EnvironmentBot } from "@t3tools/client-runtime/state/bots";
 import { createBotPetEnvironmentAtoms } from "@t3tools/client-runtime/state/botPets";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { BotSession, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotSession } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";

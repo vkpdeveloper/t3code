@@ -1,8 +1,10 @@
-import { MachinesStreamEvent, PEER_LINK_MACHINES_STREAM_ROUTE } from "@t3tools/contracts";
+import { MachinesStreamEvent } from "@t3tools/contracts/machineAgent";
+import { PEER_LINK_MACHINES_STREAM_ROUTE } from "@t3tools/contracts/peerLink";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpRouter, HttpServerResponse } from "effect/http";
 
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import * as MachineAgents from "../machineAgent/MachineAgents.ts";

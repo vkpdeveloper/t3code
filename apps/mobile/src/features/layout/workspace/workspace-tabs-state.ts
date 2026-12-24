@@ -1,5 +1,5 @@
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import {
   NAVIGATION_TAB_ORDER,
   navigationCustomizationAvailable,

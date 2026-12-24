@@ -1,9 +1,9 @@
+import type { BotPetCare } from "@t3tools/contracts/botPets";
 import type {
-  BotPetCare,
   DesktopPetOverlayBridge,
   DesktopPetOverlayLayout,
   DesktopPetOverlaySnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import {

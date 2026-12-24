@@ -7,7 +7,8 @@ import {
 import { useLocale, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import * as DateTime from "effect/DateTime";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import {
   appendAcceptedThreadMessages,

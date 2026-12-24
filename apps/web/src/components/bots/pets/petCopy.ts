@@ -1,10 +1,11 @@
-import type {
-  BotPetDrawingAvailability,
-  BotPetJob,
-  BotPetJobFailure,
-  BotPetSpecies,
-} from "@t3tools/contracts";
-import { BOT_PET_IMAGE_TIMEOUT_MINUTES, BOT_PET_MAX_LEARNED_STATES } from "@t3tools/contracts";
+import {
+  type BotPetDrawingAvailability,
+  type BotPetJob,
+  type BotPetJobFailure,
+  type BotPetSpecies,
+  BOT_PET_IMAGE_TIMEOUT_MINUTES,
+  BOT_PET_MAX_LEARNED_STATES,
+} from "@t3tools/contracts/botPets";
 import { msg, type Msg } from "gt-react";
 
 export const PET_SPECIES_LABELS: Readonly<Record<BotPetSpecies, string | Msg>> = {

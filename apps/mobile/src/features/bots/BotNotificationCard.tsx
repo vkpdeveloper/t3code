@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { BOT_PET_FRAMES_PER_STATE, CommandId, MessageId } from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { BOT_PET_FRAMES_PER_STATE } from "@t3tools/contracts/botPets";
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";

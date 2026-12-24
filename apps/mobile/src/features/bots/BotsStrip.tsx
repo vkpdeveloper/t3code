@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import * as Haptics from "../../lib/haptics";
 import { useGT } from "gt-react-native";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useState, type ReactNode } from "react";
 import {
   Platform,

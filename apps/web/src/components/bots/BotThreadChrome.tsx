@@ -4,7 +4,8 @@ import {
   type BotLiveActivity,
   botPetCareMotion,
 } from "@t3tools/client-runtime/bots";
-import type { BotPetBaseState, BotPetCare, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotPetBaseState, BotPetCare } from "@t3tools/contracts/botPets";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import {
   BoneIcon,

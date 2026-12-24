@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BUILT_IN_BOT_PET_IDS,
   BUILT_IN_BOT_PET_SHEET_STATES,
@@ -11,9 +12,9 @@ import {
   type BotPetListResult,
   type BotPetMoods,
   type BuiltInBotPetId,
-  type EnvironmentId,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+} from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { Msg } from "gt-react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";

@@ -1,4 +1,5 @@
-import { type BotRecentRun, RunId, ThreadId } from "@t3tools/contracts";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotRecentRun } from "@t3tools/contracts/bot";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

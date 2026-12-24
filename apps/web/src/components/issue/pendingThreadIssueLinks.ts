@@ -1,5 +1,5 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { getMessages, msg } from "gt-react";
 
 import { type DraftIssueLink, type DraftId, useComposerDraftStore } from "~/composerDraftStore";

@@ -1,12 +1,13 @@
 import { subscribeAgentActivity } from "@t3tools/client-runtime/rpc";
 import { followStreamInEnvironment } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import {
   type AndroidAgentActivityBaseline,
   buildAndroidAgentActivityMessage,
 } from "@t3tools/shared/agentActivity";
-import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { connectionAtomRuntime } from "../../connection/runtime";

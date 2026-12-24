@@ -1,34 +1,39 @@
+import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_DAILY_RUN_CAP_MAX,
+  type Bot,
+  BOT_MAKER_MESSAGE_ID_PREFIX,
+  BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
+  type BotArtifactEntry,
+  type BotHiddenRunsResult,
+  type BotMorningBrief,
+  type BotSession,
+} from "@t3tools/contracts/bot";
+import {
   BUILT_IN_BOT_PET_IDS,
   BUILT_IN_BOT_PET_SHEET_STATES,
   botPetMotionMoods,
   botPetStateIdFromMotion,
   learnedBotPetStates,
   isBuiltInBotPetId,
-  type Bot,
-  BOT_MAKER_MESSAGE_ID_PREFIX,
-  BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
-  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
-  type BotArtifactEntry,
-  type BotHiddenRunsResult,
-  type BotMorningBrief,
   type BotPetBaseState,
   type BotPetCare,
   type BotPetMood,
   type BotPetSpecies,
   type BotPetListResult,
   type BotPetOverlay,
-  type BotSession,
   type BuiltInBotPetId,
   type CustomBotPet,
-  type EnvironmentId,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2TurnItem,
-  type RunId,
-  type ScopedThreadRef,
+} from "@t3tools/contracts/botPets";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  OrchestrationV2ThreadShell,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  PULL_REQUEST_WATCH_WAKE_MESSAGE_ID_PREFIX,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadPullRequest";
 import {
   guessThreadLinkRef,
   hasThreadLinks,

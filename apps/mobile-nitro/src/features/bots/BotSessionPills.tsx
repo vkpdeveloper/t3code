@@ -5,8 +5,10 @@ import {
   botSessionStatus,
 } from "@t3tools/client-runtime/bots";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
-import type { BotId, BotSession, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotSession } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

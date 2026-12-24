@@ -1,4 +1,14 @@
 import {
+  type ProjectId,
+  type BotId,
+  type EnvironmentId,
+  BotMemoryNoteId,
+  type MessageId,
+  type RunId,
+  type ScheduledTaskId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   Bot,
   BotRecentRun as BotRecentRunSchema,
   BotSession,
@@ -8,30 +18,22 @@ import {
   BOT_RECENT_RUNS_LIMIT,
   type BotHiddenRunsResult,
   type BotWatchAll,
-  type ProjectId,
   BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
   BotActivityEntry,
   BotError,
-  type BotId,
-  type EnvironmentId,
   BotMemoryNote,
-  BotMemoryNoteId,
   type BotMessageReaction,
   BotOkCard,
   BotOkRoutine,
   BotMorningBrief,
   type BotRunOutcome,
   BotVoice,
-  type MessageId,
   BotRunNotice,
   BotRunTrigger,
   type BotSkill,
   BotSkillName,
-  ModelSelection,
-  type RunId,
-  type ScheduledTaskId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";

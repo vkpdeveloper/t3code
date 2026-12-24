@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect } from "react";
 
 /** How many screens drawn on black are showing. The app root owns the system bar style. */

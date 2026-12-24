@@ -1,11 +1,7 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  IssueComment,
-  IssueReaction,
-  IssueRef,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { IssueComment, IssueReaction, IssueRef } from "@t3tools/contracts/issue";
 import { msg, useGT, useMessages } from "gt-react";
 import { EllipsisIcon, PencilIcon, ReplyIcon, Trash2Icon } from "~/lib/icons";
 import { useState } from "react";

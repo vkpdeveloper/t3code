@@ -1,14 +1,14 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   type LinkedMachinesStreamEvent,
   LOCAL_MACHINE_CARD_ID,
   type MachineCard,
   type MachineHistoryPoint,
   type MachinesStreamEvent,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type * as Atom from "effect/reactivity/Atom";
 import * as Stream from "effect/Stream";
-import type { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {

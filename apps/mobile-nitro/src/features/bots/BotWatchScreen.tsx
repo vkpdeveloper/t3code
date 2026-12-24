@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { BOT_WATCH_GOAL_MAX_LENGTH, type BotId } from "@t3tools/contracts";
+import type { BotId } from "@t3tools/contracts/baseSchemas";
+import { BOT_WATCH_GOAL_MAX_LENGTH } from "@t3tools/contracts/bot";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";

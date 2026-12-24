@@ -1,5 +1,5 @@
 import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   gitRepositoryRouteParams,
   gitRepositoryTargetFromRoute,
@@ -11,7 +11,7 @@ import {
   getGitActionDisabledReason,
 } from "@t3tools/client-runtime/state/vcs";
 import { msg, plural, part, select } from "gt-i18n";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";

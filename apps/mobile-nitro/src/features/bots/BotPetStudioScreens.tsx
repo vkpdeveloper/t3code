@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { botPetDrawFailureMessage } from "@t3tools/client-runtime/botPetJobs";
 import { botPetStarterMotions } from "@t3tools/client-runtime/bots";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_PET_MAX_LEARNED_STATES,
   BOT_PET_SPECIES,
@@ -9,10 +10,9 @@ import {
   type BotPetJob,
   botPetMotionLabel,
   type BotPetSpecies,
-  type EnvironmentId,
   isBotPetJobActive,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, type Msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";

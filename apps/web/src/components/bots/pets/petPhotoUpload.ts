@@ -1,7 +1,5 @@
-import {
-  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES } from "@t3tools/contracts/chatAttachment";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { runAttachmentUploadCycle } from "@t3tools/client-runtime/state/attachments";
 import * as Effect from "effect/Effect";

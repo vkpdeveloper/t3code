@@ -3,7 +3,7 @@ import {
   builtInBotPetSheetPath,
   isBuiltInBotPetId,
   locateBotPetState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 
 const ICON_SIZE = 96;
 const icons = new Map<string, Promise<string | null>>();

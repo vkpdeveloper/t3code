@@ -1,4 +1,5 @@
-import type { BotThreadNote, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotThreadNote } from "@t3tools/contracts/bot";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";

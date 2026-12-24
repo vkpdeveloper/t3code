@@ -1,6 +1,6 @@
 import { groupBotArtifacts } from "@t3tools/client-runtime/bots";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import type { BotArtifactEntry } from "@t3tools/contracts";
+import type { BotArtifactEntry } from "@t3tools/contracts/bot";
 import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
 import { useState } from "react";

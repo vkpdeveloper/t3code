@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { BOT_WATCH_GOAL_MAX_LENGTH, type Bot, type ScopedThreadRef } from "@t3tools/contracts";
+import { BOT_WATCH_GOAL_MAX_LENGTH, type Bot } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 

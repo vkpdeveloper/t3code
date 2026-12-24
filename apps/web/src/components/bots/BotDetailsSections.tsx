@@ -1,19 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botChatActivity, type BotChatActivity } from "@t3tools/shared/botChatActivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   BotActivityEntry,
   BotArtifactEntry,
   BotMemoryNote,
   BotSession,
   BotSkill,
-  EnvironmentId,
-  NodeId,
-  OrchestrationV2Subagent,
-  ScopedThreadRef,
-  ThreadId,
-  ScheduledTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   Box,

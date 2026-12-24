@@ -5,9 +5,11 @@ import {
   botTagRequest,
   type BotTagPlan,
 } from "@t3tools/client-runtime/bot-mentions";
-import type { BotThreadNotesResult, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotThreadNotesResult } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
 
 import { serverEnvironment } from "./server";
 import { useEnvironmentBots } from "./bots";

@@ -1,15 +1,13 @@
 import { botPetCareMotion } from "@t3tools/client-runtime/bots";
-import {
-  BotPetId,
-  type BotPetCare,
-  type DesktopPetBubble,
-  type DesktopPetOverlayBridge,
-  type DesktopPetOverlayLayout,
-  type DesktopPetOverlayRect,
-  type DesktopPetOverlaySnapshot,
-  type DesktopPetVisual,
-  learnedBotPetStates,
-} from "@t3tools/contracts";
+import { BotPetId, type BotPetCare, learnedBotPetStates } from "@t3tools/contracts/botPets";
+import type {
+  DesktopPetBubble,
+  DesktopPetOverlayBridge,
+  DesktopPetOverlayLayout,
+  DesktopPetOverlayRect,
+  DesktopPetOverlaySnapshot,
+  DesktopPetVisual,
+} from "@t3tools/contracts/ipc";
 import { T, useGT, Var } from "gt-react";
 import { EyeIcon, MicIcon, XIcon } from "~/lib/icons";
 import {

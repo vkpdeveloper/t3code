@@ -1,4 +1,4 @@
-import { BotId, EnvironmentId } from "@t3tools/contracts";
+import { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { Keyboard } from "react-native";
 

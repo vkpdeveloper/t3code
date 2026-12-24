@@ -1,10 +1,6 @@
-import {
-  BotId,
-  BotPetId,
-  EnvironmentId,
-  ThreadId,
-  type BotContextRecord,
-} from "@t3tools/contracts";
+import { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotPetId } from "@t3tools/contracts/botPets";
+import type { BotContextRecord } from "@t3tools/contracts/composerContext";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

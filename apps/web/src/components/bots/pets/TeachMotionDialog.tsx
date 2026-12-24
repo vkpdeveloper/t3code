@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_PET_MAX_LEARNED_STATES,
   botPetMotionLabel,
   isBotPetJobActive,
   type BotPetId,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import { botPetStarterMotions } from "@t3tools/client-runtime/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, type Msg } from "gt-react";

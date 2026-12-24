@@ -7,7 +7,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeReadline from "node:readline";
 
-import { mcpServerVariableRecord } from "@t3tools/contracts";
+import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
 
 import { COMPUTER_USE_MCP_SERVER } from "../../apps/server/src/computer/ComputerUse.ts";
 

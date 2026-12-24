@@ -302,6 +302,7 @@ export const StarIcon = icon(H.StarIcon);
 export const SunIcon = icon(H.Sun03Icon);
 export const SunriseIcon = icon(H.SunriseIcon);
 export const Table2Icon = icon(H.Table01Icon);
+export const TabletIcon = icon(H.Tablet01Icon);
 export const TagIcon = icon(H.Tag01Icon);
 export const TargetIcon = icon(H.Target02Icon);
 export const TerminalIcon = icon(H.ComputerTerminal01Icon);

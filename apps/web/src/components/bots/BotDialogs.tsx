@@ -4,18 +4,18 @@ import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-r
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_ANTI_JOBS_MAX_LENGTH,
   BOT_DAILY_RUN_CAP_MAX,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   BOT_REASONING_LEVELS,
-  type BotPetId,
   type BotReasoningLevel,
   type BotVoice,
-  type EnvironmentId,
-  type ModelSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
+import type { BotPetId } from "@t3tools/contracts/botPets";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, PawPrintIcon } from "~/lib/icons";

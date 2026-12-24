@@ -1,10 +1,8 @@
-import {
-  MessageId,
-  type OrchestrationV2Run,
-  type OrchestrationV2TurnItem,
-  ProviderThreadId,
-  RunId,
-} from "@t3tools/contracts";
+import { MessageId, ProviderThreadId, RunId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 
 import { renderSideContext, SIDE_CONTEXT_MAX_BYTES, sideContextPlan } from "./sideConversation.ts";

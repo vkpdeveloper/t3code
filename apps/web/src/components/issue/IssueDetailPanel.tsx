@@ -15,8 +15,9 @@ import {
 } from "@t3tools/client-runtime/issue-selection";
 import { isSelected, toggleSelection } from "@t3tools/client-runtime/pull-request-selection";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
-  EnvironmentId,
   IssueAssigneeCandidate,
   IssueComment,
   IssueDetail,
@@ -27,31 +28,28 @@ import type {
   IssueListEntry,
   IssueRef,
   IssueState,
-  PullRequestRef,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { formatCount } from "@t3tools/shared/usageFormat";
 import {
-  CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
-  CircleDotIcon,
-  CopyIcon,
   ExternalLinkIcon,
-  FlagIcon,
-  PaperclipIcon,
   TagIcon,
   UserPlusIcon,
   UsersIcon,
+  CalendarIcon,
+  CircleDotIcon,
+  CopyIcon,
+  FlagIcon,
+  PaperclipIcon,
 } from "~/lib/icons";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { preloadPullRequestDetailPanel } from "~/components/chat/rightPanelSurfacePreload";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useIssueStateOf, useMoveIssue } from "~/state/issueMoves";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -61,7 +59,6 @@ import { useDebouncedValue } from "~/state/queries";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { RelativeTime } from "~/components/RelativeTime";
-
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
@@ -99,10 +96,10 @@ import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import {
   IssueGlyph,
-  IssuePriorityLabel,
-  issueDayRange,
   issueTrackerPresentation,
   issueStatePresentation,
+  IssuePriorityLabel,
+  issueDayRange,
 } from "./issuePresentation";
 
 function IssueLabelPicker({
@@ -544,6 +541,7 @@ export function IssueDetailPanel({
     lineBreaks: false,
     threadRef,
     repository: null,
+    projectId: reference.projectId,
   };
 
   const timeline: ReadonlyArray<TimelineItem> = [

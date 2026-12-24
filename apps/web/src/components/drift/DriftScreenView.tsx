@@ -1,4 +1,5 @@
-import type { DesktopDriftOverlayBridge, DriftScreen, DriftScreenRoom } from "@t3tools/contracts";
+import type { DriftScreen } from "@t3tools/contracts/drift";
+import type { DesktopDriftOverlayBridge, DriftScreenRoom } from "@t3tools/contracts/ipc";
 import { useEffect, useState } from "react";
 
 import { brightnessUnder, placeText } from "./driftPlacement";

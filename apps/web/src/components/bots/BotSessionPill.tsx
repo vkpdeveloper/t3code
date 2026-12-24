@@ -1,6 +1,7 @@
 import { botSessionPillsShown } from "@t3tools/client-runtime/bots";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
-import type { BotId, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {

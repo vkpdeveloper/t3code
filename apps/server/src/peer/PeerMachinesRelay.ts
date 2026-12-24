@@ -1,10 +1,9 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   type LinkedMachinesStreamEvent,
   MachinesStreamEvent,
-  PEER_LINK_MACHINES_STREAM_ROUTE,
-  type PeerLinkName,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import { PEER_LINK_MACHINES_STREAM_ROUTE, type PeerLinkName } from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

@@ -4,12 +4,11 @@ import {
   type MachineEntry,
   type MachineSource,
 } from "@t3tools/client-runtime/state/machines";
-import {
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { useAtomValueWhileVisible } from "../features/home/home-route-visibility";
 import { environmentCatalog } from "../connection/catalog";

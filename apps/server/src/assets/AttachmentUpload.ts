@@ -3,14 +3,16 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import {
   ATTACHMENT_UPLOAD_URL_TTL_MS,
-  type AttachmentCreateUploadUrlInput,
   AttachmentUploadSigningKeyError,
+  type AttachmentCreateUploadUrlInput,
+} from "@t3tools/contracts/assets";
+import {
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   type ChatFileAttachment,
   type ChatImageAttachment,
   isProviderSendTurnSupportedImageMimeType,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
 import { isSvgAttachment } from "@t3tools/shared/image";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -24,7 +26,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as Mime from "effect/http/Mime";
-
 import {
   attachmentFileExtension,
   createPendingAttachmentId,

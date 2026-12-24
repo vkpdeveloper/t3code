@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { BOT_WATCH_GOAL_MAX_LENGTH, type Bot, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BOT_WATCH_GOAL_MAX_LENGTH, type Bot } from "@t3tools/contracts/bot";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";

@@ -5,17 +5,16 @@ import {
   finishIssueCommentPost,
   issueCommentDraftAtom,
 } from "@t3tools/client-runtime/state/issues";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
+  IssueCommentAudience,
   IssueCandidatesInput,
   IssueComment,
-  IssueCommentAudience,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
 import { useMessages, useGT } from "gt-react-native";
 import { useContext, useRef, useState, type RefObject } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, View, Pressable } from "react-native";
 import Animated from "react-native-reanimated";
-
 import {
   ComposerEditor,
   type ComposerEditorHandle,

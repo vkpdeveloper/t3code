@@ -11,10 +11,10 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   BOT_REASONING_LEVELS,
-  type BotPetId,
   type BotReasoningLevel,
   type BotVoice,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
+import type { BotPetId } from "@t3tools/contracts/botPets";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import {

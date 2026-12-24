@@ -1,21 +1,26 @@
 import {
-  DriftError,
-  type DriftRequest,
-  type DriftScreen,
-  type DriftState,
-  type DriftStartInput,
-  type DriftTranscribeInput,
   MessageId,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ProviderThread,
   ProjectId,
   type ProviderTurnId,
   type RunAttemptId,
   type RunId,
   ProviderSessionId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  DriftError,
+  type DriftRequest,
+  type DriftScreen,
+  type DriftState,
+  type DriftStartInput,
+  type DriftTranscribeInput,
+} from "@t3tools/contracts/drift";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/orchestrationV2";
+import * as HttpClient from "effect/http/HttpClient";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@t3tools/shared/speech";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -37,7 +42,6 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpClient } from "effect/http";
 
 import * as ComputerUse from "../computer/ComputerUse.ts";
 import * as ServerConfig from "../config.ts";

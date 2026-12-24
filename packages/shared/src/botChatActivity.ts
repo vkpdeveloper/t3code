@@ -1,8 +1,8 @@
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2TurnItem,
-  type RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 /**
  * The one line a bot's chat shows while the bot works, in place of its work log: what it is doing

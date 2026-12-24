@@ -7,7 +7,7 @@ import {
   percentOf,
   type MachineDotState,
 } from "@t3tools/client-runtime/machine-presentation";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
 import { memo, useSyncExternalStore } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";

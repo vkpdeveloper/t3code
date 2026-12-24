@@ -1,35 +1,43 @@
 import {
-  BOT_OK_DETAIL_MAX_LENGTH,
-  BOT_OK_TITLE_MAX_LENGTH,
-  BOT_REASONING_LEVELS,
-  BOT_TAG_TEXT_MAX_LENGTH,
-  BUILT_IN_BOT_PET_IDS,
-  BotAntiJobs,
-  BotDailyRunCap,
   BotId,
-  BotInstructions,
-  BotMemoryNote,
   BotMemoryNoteId,
-  BotName,
-  BotPetId,
-  BotPetJobStatus,
-  BotPetMood,
-  BotPetStateId,
-  BotSkillName,
-  BotVoice,
-  BotWatchGoal,
   MessageId,
-  ModelSelection,
   EnvironmentId,
-  OrchestratorMcpFailure,
-  OrchestratorMcpSchedule,
   RuntimeRequestId,
   ScheduledTaskId,
   ThreadId,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  BOT_OK_DETAIL_MAX_LENGTH,
+  BOT_OK_TITLE_MAX_LENGTH,
+  BOT_REASONING_LEVELS,
+  BOT_TAG_TEXT_MAX_LENGTH,
+  BotAntiJobs,
+  BotDailyRunCap,
+  BotInstructions,
+  BotMemoryNote,
+  BotName,
+  BotSkillName,
+  BotVoice,
+  BotWatchGoal,
+} from "@t3tools/contracts/bot";
+import {
+  BUILT_IN_BOT_PET_IDS,
+  BotPetId,
+  BotPetJobStatus,
+  BotPetMood,
+  BotPetStateId,
+} from "@t3tools/contracts/botPets";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  OrchestratorMcpFailure,
+  OrchestratorMcpSchedule,
+} from "@t3tools/contracts/orchestratorMcp";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as BotService from "../../../bots/BotService.ts";
 import { BOT_APPROVAL_CHOICES } from "../../../bots/botRequests.ts";

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { leadBotPetJob, type ScopedThreadRef } from "@t3tools/contracts";
+import { leadBotPetJob } from "@t3tools/contracts/botPets";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
 import { useEffect } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";

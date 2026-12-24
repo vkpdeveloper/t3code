@@ -4,16 +4,16 @@
  * item can move to; a state is closed when Plane groups it as completed or cancelled.
  */
 import * as Effect from "effect/Effect";
-import {
-  type IssueActor,
-  type IssueAttachment,
-  type IssueCapabilities,
-  type IssueComment,
-  type IssueEvent,
-  type IssueState,
-  type IssueViewerPermissions,
-  type StandaloneIssueTrackerDescriptor,
-} from "@t3tools/contracts";
+import type {
+  IssueActor,
+  IssueAttachment,
+  IssueCapabilities,
+  IssueComment,
+  IssueEvent,
+  IssueState,
+  IssueViewerPermissions,
+  StandaloneIssueTrackerDescriptor,
+} from "@t3tools/contracts/issue";
 import type {
   IssueTrackerError,
   StandaloneIssueTrackerApi,

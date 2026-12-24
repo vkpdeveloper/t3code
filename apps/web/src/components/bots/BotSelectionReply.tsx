@@ -1,11 +1,10 @@
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
-  MessageId,
-  TurnItemId,
   type AssistantCitation,
-  type ResponseContextRecord,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import { MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { responseContextRecord } from "@t3tools/shared/composerContextReferences";
 import { useGT } from "gt-react";
 import {

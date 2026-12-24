@@ -1,4 +1,4 @@
-import type { DriftScreenRoom } from "@t3tools/contracts";
+import type { DriftScreenRoom } from "@t3tools/contracts/ipc";
 
 export const ROOM_COLS = 32;
 export const ROOM_ROWS = 20;

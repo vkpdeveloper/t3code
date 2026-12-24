@@ -6,16 +6,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  resolveEnvironmentMachineKind,
-  scheduledTaskThreadMode,
-  type EnvironmentId,
-  type ScheduledTask,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { scheduledTaskThreadMode, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Link } from "@tanstack/react-router";
-import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useLocale, useMessages, type Msg } from "gt-react";
 import { useState } from "react";
 

@@ -1,18 +1,22 @@
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
   type BotRunNotice,
   type BotSession,
-  type MessageId,
+} from "@t3tools/contracts/bot";
+import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
-  type OrchestratorMcpThreadDetail,
-  type OrchestratorMcpThreadRun,
-  type OrchestratorMcpThreadTimelineItem,
   RUN_STOPPED_BY_USER_REASON,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestratorMcpThreadDetail,
+  OrchestratorMcpThreadRun,
+  OrchestratorMcpThreadTimelineItem,
+} from "@t3tools/contracts/orchestratorMcp";
 import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 

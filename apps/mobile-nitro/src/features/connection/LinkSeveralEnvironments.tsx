@@ -10,14 +10,12 @@ import {
 } from "@t3tools/client-runtime/link-batch";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthAccessWriteScope,
-  type AuthMcpClientAccess,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { T3UIKit } from "app-t3uikit";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
 import * as Result from "effect/Result";
 import { msg, n, part, plural } from "gt-i18n";
 import { useMemo, useRef, useState } from "react";

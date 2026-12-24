@@ -3,20 +3,20 @@ import { botPetStarterMotions } from "@t3tools/client-runtime/bots";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_PET_MAX_LEARNED_STATES,
   BOT_PET_SPECIES,
   BotPetId,
-  EnvironmentId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   botPetMotionLabel,
   isBotPetJobActive,
   type BotPetJob,
   type BotPetSpecies,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { AsyncResult } from "effect/reactivity";
 import { Image } from "expo-image";
 import { useGT, useMessages, type Msg } from "gt-react-native";
 import { useState, type ReactNode } from "react";

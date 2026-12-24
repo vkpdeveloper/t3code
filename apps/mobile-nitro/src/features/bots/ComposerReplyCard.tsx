@@ -1,4 +1,4 @@
-import type { ResponseContextRecord } from "@t3tools/contracts";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 

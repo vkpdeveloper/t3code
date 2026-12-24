@@ -4,7 +4,7 @@ import {
   type DesktopPetOverlaySnapshot,
   DesktopPetOverlaySnapshotSchema,
   type DesktopPetScreenCapture,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

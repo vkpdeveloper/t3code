@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type BotSecretSummary, botSecretNameProblem } from "@t3tools/contracts";
+import { type BotSecretSummary, botSecretNameProblem } from "@t3tools/contracts/botSecrets";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { PencilIcon, Trash2Icon } from "~/lib/icons";
 import { useState } from "react";

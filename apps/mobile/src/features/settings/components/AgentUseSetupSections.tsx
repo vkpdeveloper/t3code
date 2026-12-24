@@ -4,13 +4,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type BrowserUseBrowserId,
-  CUA_DRIVER_INSTALL_COMMAND,
-  type EnvironmentId,
-  isBrowserUseError,
-  isComputerUseError,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type BrowserUseBrowserId, isBrowserUseError } from "@t3tools/contracts/browserUse";
+import { CUA_DRIVER_INSTALL_COMMAND, isComputerUseError } from "@t3tools/contracts/computerUse";
 import * as Clipboard from "expo-clipboard";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";

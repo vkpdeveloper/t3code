@@ -1,10 +1,7 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type IssueDetail,
-  type IssueRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueDetail, IssueRef } from "@t3tools/contracts/issue";
 import { useGT } from "gt-react";
 import { MessageSquarePlusIcon } from "~/lib/icons";
 

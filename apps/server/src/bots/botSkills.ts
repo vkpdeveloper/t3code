@@ -1,4 +1,4 @@
-import type { BotSkill } from "@t3tools/contracts";
+import type { BotSkill } from "@t3tools/contracts/bot";
 import { parse as parseYaml } from "yaml";
 
 import { quoteColonPlainScalars } from "../provider/Drivers/skillFrontmatter.ts";

@@ -1,4 +1,4 @@
-import type { Bot } from "@t3tools/contracts";
+import type { Bot } from "@t3tools/contracts/bot";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

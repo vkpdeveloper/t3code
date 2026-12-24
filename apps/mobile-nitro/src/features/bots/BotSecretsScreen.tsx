@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { BotSecretSummary } from "@t3tools/contracts";
+import type { BotSecretSummary } from "@t3tools/contracts/botSecrets";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";

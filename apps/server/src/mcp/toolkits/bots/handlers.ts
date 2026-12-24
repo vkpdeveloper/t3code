@@ -1,17 +1,15 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot, BotError } from "@t3tools/contracts/bot";
 import {
   BOT_PET_IMAGE_TIMEOUT_MINUTES,
   BOT_PET_MAX_LEARNED_STATES,
   botPetJobsForPet,
-  type Bot,
-  type BotError,
   type BotPetDrawFailure,
   type BotPetJob,
   type BotPetJobFailure,
-  type EnvironmentId,
-  type OrchestrationV2ThreadShell,
-  OrchestratorMcpFailure,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";

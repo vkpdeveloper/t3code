@@ -4,7 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { BUILT_IN_BOT_PET_BODIES, BUILT_IN_BOT_PET_IDS } from "@t3tools/contracts";
+import { BUILT_IN_BOT_PET_BODIES, BUILT_IN_BOT_PET_IDS } from "@t3tools/contracts/botPets";
 
 import {
   assembleSheet,

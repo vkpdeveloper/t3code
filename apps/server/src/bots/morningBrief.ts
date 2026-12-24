@@ -1,4 +1,4 @@
-import type { BotMorningBrief } from "@t3tools/contracts";
+import type { BotMorningBrief } from "@t3tools/contracts/bot";
 import * as DateTime from "effect/DateTime";
 
 import { nextScheduledRunAt } from "../scheduledTasks/Schedule.ts";

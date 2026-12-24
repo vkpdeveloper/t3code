@@ -7,7 +7,7 @@ import {
   type BotPetDrawnWith,
   type BotPetJob,
   type CustomBotPet,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import { mSource, msg, part, plural, type M, type Msg } from "gt-i18n";
 
 /** How long Codex usually takes on one pet image, for setting expectations, not a promise. */

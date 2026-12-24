@@ -1,4 +1,4 @@
-import type { BotRecentRun } from "@t3tools/contracts";
+import type { BotRecentRun } from "@t3tools/contracts/bot";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import {
   botMessagePreview,

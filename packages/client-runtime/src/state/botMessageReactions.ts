@@ -1,12 +1,8 @@
-import type {
-  BotMessageReaction,
-  BotMessageReactionsResult,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotMessageReaction, BotMessageReactionsResult } from "@t3tools/contracts/bot";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
 
 import { sameData } from "./sameData.ts";
 

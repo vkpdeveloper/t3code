@@ -10,13 +10,13 @@ import {
 } from "@t3tools/client-runtime/machine-presentation";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import type {
-  HostPressureLevel,
   MachineCache,
   MachineCard,
   MachineHistoryPoint,
   MachineProcessGroup,
   MachineSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import type { HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { msg } from "gt-i18n";
 import type { ReactNode } from "react";

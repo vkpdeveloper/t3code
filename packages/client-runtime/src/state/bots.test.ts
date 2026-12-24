@@ -1,19 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  type Bot,
-  BotId,
-  type BotListResult,
-  type BotLiveResult,
-  BotPetId,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { BotId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot, BotListResult, BotLiveResult } from "@t3tools/contracts/bot";
+import { BotPetId } from "@t3tools/contracts/botPets";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { PrimaryConnectionTarget } from "../connection/model.ts";

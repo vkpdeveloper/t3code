@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolveBotPetSheets } from "@t3tools/client-runtime/bots";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   botPetFit,
   BotPetId,
@@ -8,9 +9,9 @@ import {
   type BotPetMoods,
   type BotPetSpecies,
   type BuiltInBotPetId,
-  type EnvironmentId,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+} from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, type Msg } from "gt-i18n";
 import { ImageLoader } from "nitro-ui-renderer/hybrids";
 import { useEffect, useEffectEvent } from "react";

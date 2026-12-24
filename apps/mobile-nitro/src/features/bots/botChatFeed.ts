@@ -9,14 +9,10 @@ import {
   type ThreadFeedLatestRun,
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import {
-  type BotOkCard,
-  type BotThreadNote,
-  type EnvironmentId,
-  isCompactionCommandMessage,
-  type RunId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard, BotThreadNote } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isCompactionCommandMessage } from "@t3tools/contracts/orchestrationV2";
 import {
   leadingReply,
   replaceComposerContextReferences,

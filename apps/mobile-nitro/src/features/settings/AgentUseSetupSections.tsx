@@ -5,14 +5,11 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type BrowserUseBrowserId,
-  CUA_DRIVER_INSTALL_COMMAND,
-  type EnvironmentId,
-  isBrowserUseError,
-  isComputerUseError,
-} from "@t3tools/contracts";
-import { AsyncResult, type Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type BrowserUseBrowserId, isBrowserUseError } from "@t3tools/contracts/browserUse";
+import { CUA_DRIVER_INSTALL_COMMAND, isComputerUseError } from "@t3tools/contracts/computerUse";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { View } from "nitro-ui-renderer";

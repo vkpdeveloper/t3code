@@ -4,7 +4,7 @@ import {
   BOT_PET_FRAMES_PER_STATE,
   botPetStateLoop,
   locateBotPetState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import { useLayoutEffect, useRef } from "react";
 import { AnimationCurve, Image, View, type ViewRef } from "nitro-ui-renderer";
 

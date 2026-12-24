@@ -1,4 +1,4 @@
-import type { BotPetSpecies } from "@t3tools/contracts";
+import type { BotPetSpecies } from "@t3tools/contracts/botPets";
 
 /** The look every pet shares, built-in or made from a photo. */
 const PET_HOUSE_STYLE = [

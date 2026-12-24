@@ -8,17 +8,18 @@ import {
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_PET_FINISHED_JOB_LISTED_MS,
   type BotPetJob,
   botPetJobsForPet,
   canRetryBotPetJob,
-  type EnvironmentId,
   isBotPetJobActive,
   isBotPetJobCancellable,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

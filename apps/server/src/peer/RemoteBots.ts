@@ -1,17 +1,15 @@
+import { AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
+import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  AttachmentCreateUploadUrlInput,
   type Bot,
   BotError,
   type BotLinkedListResult,
   type BotCallFailureReason,
-  type BotId,
-  type BotPetId,
-  type EnvironmentId,
-  type OrchestrationV2DomainEvent,
-  OrchestratorMcpFailure,
-  type PeerLinkName,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
+import type { BotPetId } from "@t3tools/contracts/botPets";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { PeerLinkName } from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

@@ -1,12 +1,11 @@
 import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import type { AgentAwarenessThread } from "../orchestration-v2/ProjectionStore.ts";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   isListedThreadLineage,
-  ThreadId,
-  type EnvironmentId,
   type OrchestrationV2DomainEvent,
-  type Project,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { Project } from "@t3tools/contracts/project";
 import {
   RelayApi,
   RelayAgentActivityPublishRateLimitedError,
@@ -394,6 +393,11 @@ interface LocalActivityFeed {
 
 const waitingUser = (thread: AgentAwarenessThread | null) =>
   thread !== null && thread.archivedAt === null ? subagentUserWait(thread) : null;
+
+const hasSideChatResult = (environmentId: EnvironmentId, thread: AgentAwarenessThread) =>
+  thread.lineage.sideChat === true &&
+  thread.archivedAt === null &&
+  projectThreadAwarenessV2({ environmentId, project: { title: "" }, thread }) !== null;
 
 function resolveAgentAwarenessRelayPublishSnapshot(input: {
   readonly environmentId: EnvironmentId;
@@ -833,8 +837,12 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     if (
       announced.identities.get(threadId) === publishIdentity &&
       !heartbeatDue &&
-      // A held completion settled after an earlier clear still has to alert.
-      !(snapshot.state === null && announced.heldCompletions.has(threadId))
+      // After an earlier clear, a held completion still has to alert and a result the relay may
+      // hold still has to clear.
+      !(
+        snapshot.state === null &&
+        (announced.heldCompletions.has(threadId) || (relayFeed && pendingRemovals.has(threadId)))
+      )
     ) {
       // Clear moot deadlines so later transient nulls cannot skip their deferral window.
       announced.confirmDeadlines.delete(threadId);
@@ -856,7 +864,14 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       snapshot.state === null ||
       snapshot.state.phase === "completed" ||
       snapshot.state.phase === "failed";
-    const requiresConfirmation = snapshot.state === null || snapshot.state?.phase === "completed";
+    // A running side chat publishes nothing, so its old result clears at once: a consumer alerts
+    // only on a move into a result, and a quick next run would otherwise stay silent.
+    const sideChatResumed =
+      Option.isSome(thread) &&
+      thread.value.lineage.sideChat === true &&
+      thread.value.activeRunId !== null;
+    const requiresConfirmation =
+      snapshot.state === null ? !sideChatResumed : snapshot.state.phase === "completed";
     if (relayFeed && isTerminalOrRemoved && mayHoldRow) yield* setPendingRemoval(threadId, true);
     if (requiresConfirmation) {
       if (snapshot.state?.phase === "completed") announced.heldCompletions.add(threadId);
@@ -957,6 +972,10 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       heartbeatDue && projectedState !== null
         ? { ...projectedState, updatedAt: DateTime.formatIso(yield* DateTime.now) }
         : projectedState;
+    // The relay may keep a result even if its answer is lost, so the next run still clears it.
+    if (relayFeed && isTerminalOrRemoved && state !== null) {
+      yield* setPendingRemoval(threadId, true);
+    }
     yield* publish({
       projectId: snapshot.projectId,
       state,
@@ -1001,14 +1020,27 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     // Read only this thread; full shell reads would make each activity event scale with all threads.
     const threadShell = yield* readAwarenessThread(threadId);
     yield* trackSubagentRequest(threadId, threadShell);
-    // Subagents and side chats have no relay rows to clear; per-event tombstones would needlessly redeliver user aggregates.
-    const announces = (announced: AnnouncedActivity) =>
-      threadShell === null ||
-      isListedThreadLineage(threadShell.lineage) ||
-      hasLivePublishedState(announced.identities, threadId);
-    const toLocal = local !== undefined && announces(local.announced) ? local : undefined;
+    const sideChatResult = threadShell !== null && hasSideChatResult(environmentId, threadShell);
+    // Subagents and unfinished side chats have no relay rows to clear; per-event tombstones would needlessly redeliver user aggregates.
+    const announces = (announced: AnnouncedActivity, owesRemoval: boolean) => {
+      if (
+        threadShell === null ||
+        isListedThreadLineage(threadShell.lineage) ||
+        owesRemoval ||
+        hasLivePublishedState(announced.identities, threadId) ||
+        (announced.heldCompletions.has(threadId) && threadShell.activeRunId === null) ||
+        sideChatResult
+      ) {
+        return true;
+      }
+      // A side chat that resumes during the hold drops the result this consumer never saw.
+      announced.confirmDeadlines.delete(threadId);
+      announced.heldCompletions.delete(threadId);
+      return false;
+    };
+    const toLocal = local !== undefined && announces(local.announced, false) ? local : undefined;
     const toRelay =
-      relayConfig !== null && (announces(relayAnnounced) || pendingRemovals.has(threadId))
+      relayConfig !== null && announces(relayAnnounced, pendingRemovals.has(threadId))
         ? relayConfig
         : null;
     if (toLocal === undefined && toRelay === null) return;

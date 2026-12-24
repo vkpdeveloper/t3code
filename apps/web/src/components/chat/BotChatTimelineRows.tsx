@@ -1,14 +1,14 @@
 import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
 import {
   type BotId,
-  type BotOkCard,
   type EnvironmentId,
   type MessageId,
-  type ResponseContextRecord,
-  type ScopedThreadRef,
   ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard } from "@t3tools/contracts/bot";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import {

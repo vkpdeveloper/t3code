@@ -1,14 +1,13 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { Platform } from "nitro-ui-core";
 import {
   createBottomTabNavigator,
   createStackNavigator,
   NavigationContainer,
 } from "nitro-ui-navigation";
-
 import pullRequestIcon from "./assets/pull-request.png";
 import barChartFillIcon from "./ui/icons/pierre/bar-chart-fill.svg";
 import barChartIcon from "./ui/icons/pierre/bar-chart.svg";
@@ -21,6 +20,7 @@ import pierrePullRequestIcon from "./ui/icons/pierre/pull-request.svg";
 import squircleDotFillIcon from "./ui/icons/pierre/squircle-dot-fill.svg";
 import squircleDotIcon from "./ui/icons/pierre/squircle-dot.svg";
 import { pierreSymbolIcons } from "./ui/icons/pierreSymbols.ts";
+import { installStoreUpdateChecks } from "./features/appStore/storeUpdate.ts";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice.ts";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
@@ -42,7 +42,7 @@ import { GlobalVoiceInputControl } from "./features/voice/GlobalVoiceInputContro
 import { UsageAccountScreen } from "./features/usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "./features/usage/UsageScreen.tsx";
 import { WidgetSyncCoordinator } from "./widgets/WidgetSyncCoordinator.tsx";
-import { useLocale, useMessages } from "./i18n/messages.ts";
+import { useMessages, useLocale } from "./i18n/messages.ts";
 import { createSheetSplitNavigator } from "./navigation/createSheetSplitNavigator.tsx";
 import { PresentedOverlayContext } from "./navigation/createSheetStackNavigator.tsx";
 import { detailScreens, taskEditorScreens } from "./navigation/detailScreens.tsx";
@@ -63,11 +63,11 @@ import {
 import { SplitEmptyDetail } from "./navigation/SplitEmptyDetail.tsx";
 import { subscribeTabSplitLayout } from "./navigation/splitView.ts";
 import type {
-  MachinesRoutes,
   RootRoutes,
   TabRoutes,
   TabStackRoutes,
   UsageRoutes,
+  MachinesRoutes,
 } from "./routes.ts";
 import { beginNewChat, restoreUnsentNewChats } from "./state/newChat.ts";
 import { preferencesAtom, preferencesLoadedAtom } from "./state/preferences.ts";
@@ -223,10 +223,12 @@ export function App() {
     const stopAndroidBots = installAndroidBots();
     const stopMovedThreadDrafts = installMovedThreadDrafts();
     const stopIdleThreadPages = installIdleThreadPages();
+    const stopStoreUpdateChecks = installStoreUpdateChecks();
     return () => {
       stopPermissionNotice();
       stopMovedThreadDrafts();
       stopIdleThreadPages();
+      stopStoreUpdateChecks();
       stopDraftFlush();
       stopAgentRowLayout();
       stopBotNotices();

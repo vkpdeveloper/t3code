@@ -1,5 +1,5 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import type { IssueComment } from "@t3tools/contracts";
+import type { IssueComment } from "@t3tools/contracts/issue";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 

@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botPetCareMotion, botSessionStatus } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { BOT_PET_FRAMES_PER_STATE, botPetMotionLabel } from "@t3tools/contracts/botPets";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural } from "gt-i18n";
 import { useState } from "react";
 import { Platform } from "nitro-ui-core";

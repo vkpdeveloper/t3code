@@ -2,8 +2,8 @@ import {
   type DriftAction,
   type DriftOverlayState,
   DriftOverlayStateSchema,
-  SnapShotKeyChord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
+import { SnapShotKeyChord } from "@t3tools/contracts/settings";
 import * as Electron from "electron";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";

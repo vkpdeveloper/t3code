@@ -6,17 +6,19 @@ import {
   EventId,
   MessageId,
   NodeId,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ThreadShell,
-  type Project,
   ProjectId,
-  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import { type AgentActivityFeedEvent, RelayAgentActivityState } from "@t3tools/contracts/relay";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import type { Project } from "@t3tools/contracts/project";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { RelayAgentActivityState, type AgentActivityFeedEvent } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -29,7 +31,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as EnvironmentKeys from "../cloud/environmentKeys.ts";
@@ -810,6 +811,50 @@ describe("AgentAwarenessRelay", () => {
       assert.deepEqual(
         publications.map((publication) => publication.state?.phase),
         ["running", "completed"],
+      );
+    }),
+  );
+
+  it.effect("publishes a side chat's result but not its running state", () =>
+    Effect.gen(function* () {
+      const { relay, currentShell, publications } = yield* makeTestRelay();
+      const sideChat = (overrides: Partial<OrchestrationV2ThreadShell> = {}) =>
+        shell({
+          lineage: {
+            rootThreadId: SECOND_THREAD_ID,
+            parentThreadId: SECOND_THREAD_ID,
+            relationshipToParent: "fork",
+            sideChat: true,
+          },
+          ...overrides,
+        });
+      const latestRunCompletedAt = DateTime.makeUnsafe(NOW);
+      const publish = Effect.fnUntraced(function* (next: OrchestrationV2ThreadShell) {
+        yield* Ref.set(currentShell, next);
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+      });
+      const completed = sideChat({ status: "completed", latestRunCompletedAt });
+      const resumed = sideChat({ activeRunId: RunId.make("next-run") });
+      const resumeDuringHold = Effect.gen(function* () {
+        yield* Ref.set(currentShell, completed);
+        yield* relay.publishThread(THREAD_ID);
+        yield* publish(resumed);
+      });
+      yield* publish(sideChat());
+      // The relay never saw a result that is still held, so its next run has nothing to clear.
+      yield* resumeDuringHold;
+      assert.equal(publications.length, 0);
+      yield* publish(completed);
+      // Its next run clears the result at once, so even a quick one alerts again.
+      yield* Ref.set(currentShell, resumed);
+      yield* relay.publishThread(THREAD_ID);
+      yield* resumeDuringHold;
+      yield* publish(sideChat({ status: "failed", latestRunCompletedAt }));
+      assert.deepEqual(
+        publications.map((publication) => publication.state?.phase ?? null),
+        ["completed", null, "failed"],
       );
     }),
   );

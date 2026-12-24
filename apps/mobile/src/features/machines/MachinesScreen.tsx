@@ -6,7 +6,7 @@ import {
   memoryFraction,
   percentOf,
 } from "@t3tools/client-runtime/machine-presentation";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { memo, use, type ReactNode } from "react";

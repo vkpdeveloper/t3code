@@ -1,4 +1,4 @@
-import type { BrowserUseBrowserId } from "@t3tools/contracts";
+import type { BrowserUseBrowserId } from "@t3tools/contracts/browserUse";
 import type * as Path from "effect/Path";
 
 /** Where a browser keeps its user data folder. */

@@ -1,5 +1,5 @@
 import type { BotStatusLine } from "@t3tools/client-runtime/bots";
-import type { BotActivityEntry } from "@t3tools/contracts";
+import type { BotActivityEntry } from "@t3tools/contracts/bot";
 import { msg, plural, part, type Msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";

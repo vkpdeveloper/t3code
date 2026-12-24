@@ -3,12 +3,10 @@ import { botSessionStatus } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import {
-  AuthOrchestrationOperateScope,
-  type BotSession,
-  type EnvironmentId,
-  type OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotSession } from "@t3tools/contracts/bot";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { plural, part, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";

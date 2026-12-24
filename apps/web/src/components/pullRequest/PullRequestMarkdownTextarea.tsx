@@ -1,11 +1,10 @@
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { IssueCandidatesInput } from "@t3tools/contracts/issue";
 import type {
-  EnvironmentId,
-  IssueCandidatesInput,
-  ProjectId,
   PullRequestDetailView,
   PullRequestRef,
   PullRequestReferenceCandidate,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import {
   debouncedPullRequestCompletionSearch,
   detectPullRequestComposerTrigger,
@@ -18,16 +17,14 @@ import {
 } from "@t3tools/shared/pullRequestComposerTrigger";
 import { msg, useMessages } from "gt-react";
 import { CircleCheckIcon, CircleDotIcon } from "~/lib/icons";
-import { useId, useState, type ComponentProps, type Ref } from "react";
+import { useId, useState, type Ref, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
-
 import { cn } from "~/lib/utils";
 import { issueEnvironment } from "~/state/issues";
 import { usePullRequestFilterOptions } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
 import { markdownProseDirection, textDirection } from "~/textDirection";
-
 import { Popover, PopoverPopup } from "../ui/popover";
 import { Textarea, type TextareaProps } from "../ui/textarea";
 import { PULL_REQUEST_STATE_PRESENTATION } from "./pullRequestIcons";

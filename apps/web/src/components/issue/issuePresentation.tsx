@@ -1,21 +1,19 @@
-import type { IssuePriority, IssueState, IssueTrackerKind } from "@t3tools/contracts";
+import type { IssueState, IssueTrackerKind, IssuePriority } from "@t3tools/contracts/issue";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { useGT } from "gt-react";
 import {
-  CircleAlertIcon,
   CircleCheckIcon,
   CircleDotIcon,
   CircleSlashIcon,
+  TicketIcon,
+  CircleAlertIcon,
   SignalHighIcon,
   SignalLowIcon,
   SignalMediumIcon,
-  TicketIcon,
 } from "~/lib/icons";
-
 import { cn } from "~/lib/utils";
-import { JiraIcon, LinearIcon, PlaneIcon, type Icon } from "~/components/Icons";
+import { JiraIcon, LinearIcon, type Icon, PlaneIcon } from "~/components/Icons";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
-
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PULL_REQUEST_STATE_PRESENTATION } from "../pullRequest/pullRequestIcons";
 

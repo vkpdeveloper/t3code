@@ -1,4 +1,4 @@
-import type { ResponseContextRecord } from "@t3tools/contracts";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 

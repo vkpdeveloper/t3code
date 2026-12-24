@@ -6,7 +6,7 @@ import {
   BotPetId,
   ImageGenerationFailedError,
   type BotPetJob,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/botPets";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

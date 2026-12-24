@@ -10,15 +10,14 @@ import {
 } from "@t3tools/client-runtime/user-message";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
-  type BotOkCard,
-  botMessageBody,
   type EnvironmentId,
   MessageId,
-  type ResponseContextRecord,
   type RunId,
-  type ScopedThreadRef,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type BotOkCard, botMessageBody } from "@t3tools/contracts/bot";
+import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   assistantCitationsToPlainText,
   collectAssistantCitations,

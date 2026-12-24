@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createDriftEnvironmentAtoms } from "@t3tools/client-runtime/state/drift";
-import type { DriftState, EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DriftState } from "@t3tools/contracts/drift";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

@@ -1,5 +1,10 @@
-import type { BotPetDrawingAvailability, BotPetJob, BotPetJobFailure } from "@t3tools/contracts";
-import { BOT_PET_IMAGE_TIMEOUT_MINUTES, BOT_PET_MAX_LEARNED_STATES } from "@t3tools/contracts";
+import {
+  type BotPetDrawingAvailability,
+  type BotPetJob,
+  type BotPetJobFailure,
+  BOT_PET_IMAGE_TIMEOUT_MINUTES,
+  BOT_PET_MAX_LEARNED_STATES,
+} from "@t3tools/contracts/botPets";
 import { msg, type Msg } from "gt-i18n";
 
 const PET_FAILURE_MESSAGES: Readonly<Record<BotPetJobFailure, string | Msg>> = {

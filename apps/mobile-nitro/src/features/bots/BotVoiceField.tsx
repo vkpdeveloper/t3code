@@ -3,7 +3,7 @@ import {
   BOT_VOICE_PRESETS,
   type BotVoice,
   type BotVoicePreset,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bot";
 import { msg } from "gt-i18n";
 import { Text, TextInput, View } from "nitro-ui-renderer";
 

@@ -1,4 +1,4 @@
-import { BOT_MEMORY_NOTE_MAX_LENGTH } from "@t3tools/contracts";
+import { BOT_MEMORY_NOTE_MAX_LENGTH } from "@t3tools/contracts/bot";
 import { msg, part, plural } from "gt-i18n";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { NativeStackHost, NavigationStack, StackScreen } from "nitro-ui-navigation";

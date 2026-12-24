@@ -1,9 +1,11 @@
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import {
   MACHINE_AGENT_VERSION,
   MachineAgentError,
   MachineAgentInstallReport,
-  type DesktopSshEnvironmentTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineAgent";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import {
   baseSshArgs,
   buildSshHostSpecEffect,
@@ -19,7 +21,6 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as MachineAgentBinary from "./MachineAgentBinary.ts";
 

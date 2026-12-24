@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { BotOkCard, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotOkCard } from "@t3tools/contracts/bot";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { AsyncResult, Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, RepeatIcon } from "~/lib/icons";

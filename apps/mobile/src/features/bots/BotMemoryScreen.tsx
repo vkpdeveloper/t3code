@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import { BOT_MEMORY_NOTE_MAX_LENGTH, type BotMemoryNote } from "@t3tools/contracts";
+import { BOT_MEMORY_NOTE_MAX_LENGTH, type BotMemoryNote } from "@t3tools/contracts/bot";
 import * as Haptics from "../../lib/haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";

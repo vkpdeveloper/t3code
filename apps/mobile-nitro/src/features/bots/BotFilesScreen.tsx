@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { groupBotArtifacts } from "@t3tools/client-runtime/bots";
-import type { BotArtifactEntry } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { BotArtifactEntry } from "@t3tools/contracts/bot";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { Fragment, useRef } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";

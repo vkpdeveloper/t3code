@@ -1,16 +1,16 @@
 import {
-  BOT_TAG_TEXT_MAX_LENGTH,
   BotId,
-  BotName,
-  BotPetId,
-  OrchestratorMcpFailure,
   PositiveInt,
   RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { BOT_TAG_TEXT_MAX_LENGTH, BotName } from "@t3tools/contracts/bot";
+import { BotPetId } from "@t3tools/contracts/botPets";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool } from "effect/ai";
 
 import * as AssetSigner from "../../../assets/AssetSigner.ts";
 import * as PendingUploadOwners from "../../../assets/PendingUploadOwners.ts";
