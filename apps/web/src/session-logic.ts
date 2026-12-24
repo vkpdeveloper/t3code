@@ -34,6 +34,7 @@ import {
   providerErrorPresentation,
   workEntryIndicatesToolFailure,
 } from "@t3tools/client-runtime/work-log/presentation";
+import { firstRelinkedItemIndex } from "@t3tools/client-runtime/state/orchestration-v2-projection";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type {
@@ -558,19 +559,13 @@ export interface TimelineEntriesProjection {
   readonly entries: TimelineEntry[];
 }
 
-export function deriveTimelineEntriesFromVisibleTurnItems(
-  input: TimelineEntriesInput,
-  reusableWorkEntries?: ReadonlyMap<OrchestrationV2ProjectedTurnItem, WorkLogEntry>,
-): TimelineEntry[] {
-  const committedMessageIds = new Set<string>();
-  const entries: TimelineEntry[] = [];
+function timelineAttemptResolver(input: Pick<TimelineEntriesInput, "attempts" | "nodes">) {
   const attemptByRootNodeId = new Map(
     (input.attempts ?? []).map((attempt) => [attempt.rootNodeId, attempt] as const),
   );
   const nodeById = new Map((input.nodes ?? []).map((node) => [node.id, node] as const));
-  const planById = new Map((input.plans ?? []).map((plan) => [plan.id, plan] as const));
 
-  const resolveAttempt = (item: OrchestrationV2TurnItem): TimelineAttempt | undefined => {
+  return (item: OrchestrationV2TurnItem): TimelineAttempt | undefined => {
     if (item.nodeId === null || item.runId === null) return undefined;
     let nodeId: OrchestrationV2ExecutionNode["id"] | null = item.nodeId;
     const visited = new Set<OrchestrationV2ExecutionNode["id"]>();
@@ -586,6 +581,16 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     }
     return undefined;
   };
+}
+
+export function deriveTimelineEntriesFromVisibleTurnItems(
+  input: TimelineEntriesInput,
+  reusableWorkEntries?: ReadonlyMap<OrchestrationV2ProjectedTurnItem, WorkLogEntry>,
+): TimelineEntry[] {
+  const committedMessageIds = new Set<string>();
+  const entries: TimelineEntry[] = [];
+  const planById = new Map((input.plans ?? []).map((plan) => [plan.id, plan] as const));
+  const resolveAttempt = timelineAttemptResolver(input);
 
   // An answer that started a later run stays a normal message at that run's position.
   const foldedAnswerRunIdByMessageId = new Map<string, OrchestrationV2TurnItem["runId"]>(
@@ -958,8 +963,8 @@ export function isStreamingTurnItemTextUpdate(
 }
 
 /**
- * A changed tool or work item maps to exactly one entry with the item's id.
- * Messages and question answers take part in cross-entry dedupe, and anchored
+ * A changed reply, tool or work item maps to exactly one entry.
+ * User messages and question answers take part in cross-entry dedupe, and anchored
  * messages are placed by createdAt, so those changes rebuild.
  */
 function canRederiveInPlace(
@@ -971,7 +976,8 @@ function canRederiveInPlace(
     item.item.id === previousItem.item.id &&
     item.item.type === previousItem.item.type &&
     item.item.type !== "user_message" &&
-    item.item.type !== "assistant_message" &&
+    (item.item.type !== "assistant_message" ||
+      timelineEntryIdForItem(item.item) === timelineEntryIdForItem(previousItem.item)) &&
     item.item.type !== "user_input_request" &&
     // An app call projects two entries; in-place reuse replaces one.
     (previousItem.item.type !== "dynamic_tool" ||
@@ -979,6 +985,37 @@ function canRederiveInPlace(
     ((input.anchoredMessages?.length ?? 0) === 0 ||
       projectedItemCreatedAt(item) === projectedItemCreatedAt(previousItem))
   );
+}
+
+function timelineEntryIdForItem(item: OrchestrationV2TurnItem): string {
+  return item.type === "assistant_message" ? item.messageId : item.id;
+}
+
+/** Points entries at their current attempts, or returns null when an entry lost its attempt. */
+function relinkTimelineAttempts(
+  input: TimelineEntriesInput,
+  entries: TimelineEntry[],
+): TimelineEntry[] | null {
+  const resolveAttempt = timelineAttemptResolver(input);
+  const attemptByEntryId = new Map<string, TimelineAttempt>();
+  for (const { item } of input.visibleTurnItems) {
+    const attempt = resolveAttempt(item);
+    if (attempt === undefined) continue;
+    attemptByEntryId.set(
+      item.type === "user_message" ? item.messageId : timelineEntryIdForItem(item),
+      attempt,
+    );
+    if (item.type === "dynamic_tool") attemptByEntryId.set(`mcp-app:${item.id}`, attempt);
+  }
+  let relinked: TimelineEntry[] | null = null;
+  for (const [index, entry] of entries.entries()) {
+    const attempt = attemptByEntryId.get(entry.id);
+    if (attempt === entry.attempt) continue;
+    if (attempt === undefined) return null;
+    relinked ??= entries.slice();
+    relinked[index] = { ...entry, attempt };
+  }
+  return relinked ?? entries;
 }
 
 /** Entries read only each plan's status; streaming plans rebuild artifacts with every delta. */
@@ -1004,8 +1041,6 @@ function reuseTimelineEntries(
     !shallow(input.optimisticMessages, before.optimisticMessages) ||
     !shallow(input.anchoredMessages, before.anchoredMessages) ||
     !shallow(input.attachmentUrlById, before.attachmentUrlById) ||
-    !shallow(input.attempts, before.attempts) ||
-    !shallow(input.nodes, before.nodes) ||
     !samePlanStatuses(input.plans, before.plans) ||
     input.resolve !== before.resolve
   ) {
@@ -1063,13 +1098,17 @@ function reuseTimelineEntries(
         });
   if (
     rederived.length !== changedItems.length ||
-    rederived.some((entry, index) => entry.id !== changedItems[index]!.item.id)
+    rederived.some((entry, index) => entry.id !== timelineEntryIdForItem(changedItems[index]!.item))
   ) {
     return null;
   }
   const rederivedEntries = new Map(rederived.map((entry) => [entry.id, entry]));
+  const relink =
+    !shallow(input.attempts, before.attempts) ||
+    firstRelinkedItemIndex(before.visibleTurnItems, before.nodes, input.nodes) <
+      before.visibleTurnItems.length;
   if (replacements.size === 0 && rederivedEntries.size === 0 && !appended) {
-    return previous.entries;
+    return relink ? relinkTimelineAttempts(input, previous.entries) : previous.entries;
   }
   let rederivedCount = 0;
   const entries = previous.entries.map((entry): TimelineEntry => {
@@ -1102,7 +1141,7 @@ function reuseTimelineEntries(
       }),
     );
   }
-  return entries;
+  return relink ? relinkTimelineAttempts(input, entries) : entries;
 }
 
 /** A projected work entry depends only on its exact item row, resolver and locale. */
@@ -1135,20 +1174,30 @@ export function deriveTimelineEntriesFromVisibleTurnItemsWithState(
   if (previous === null || !shallow(input.attachmentUrlById, previous.input.attachmentUrlById)) {
     return { input, entries };
   }
-  const previousMessages = new Map(
-    previous.entries.flatMap((entry) =>
-      entry.kind === "message" ? [[entry.id, entry] as const] : [],
-    ),
-  );
+  const previousEntries = new Map(previous.entries.map((entry) => [entry.id, entry]));
   return {
     input,
     entries: entries.map((entry) => {
-      if (entry.kind !== "message" || entry.projectedItem === undefined) return entry;
-      const before = previousMessages.get(entry.id);
-      if (before?.projectedItem !== entry.projectedItem) return entry;
+      const before = previousEntries.get(entry.id);
+      if (before === undefined) return entry;
+      if (entry.kind !== "message" || before.kind !== "message") {
+        return sameTimelineEntry(before, entry) ? before : entry;
+      }
+      if (entry.projectedItem === undefined || before.projectedItem !== entry.projectedItem) {
+        return entry;
+      }
       return before.attempt === entry.attempt ? before : { ...entry, message: before.message };
     }),
   };
+}
+
+function sameTimelineEntry(previous: TimelineEntry, next: TimelineEntry): boolean {
+  if (previous.attempt !== next.attempt) return false;
+  if (previous.kind === "work" && next.kind === "work") return previous.entry === next.entry;
+  if (previous.kind === "event" && next.kind === "event") {
+    return previous.projectedItem === next.projectedItem;
+  }
+  return Equal.equals(previous, next);
 }
 
 // Run ordinals keep increasing after a rewind; only visible local runs define predecessors.

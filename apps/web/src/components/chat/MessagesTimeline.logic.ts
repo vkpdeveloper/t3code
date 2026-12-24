@@ -1801,10 +1801,10 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
 
 const supersededReasoningEntries = new WeakMap<TimelineEntry, TimelineEntry>();
 
-function settleSupersededReasoning(entries: ReadonlyArray<TimelineEntry>) {
+function settleSupersededReasoning(entries: ReadonlyArray<TimelineEntry>, followed: boolean) {
   return entries.map((entry, index) => {
     if (
-      index === entries.length - 1 ||
+      (index === entries.length - 1 && !followed) ||
       entry.kind !== "work" ||
       entry.entry.itemType !== "reasoning" ||
       entry.entry.toolLifecycleStatus !== "inProgress"
@@ -1911,6 +1911,7 @@ function timelineRowEntries(
     | "runningRunId"
     | "pendingApprovalRequestIds"
   >,
+  followed = false,
 ) {
   const visibility = input.toolCallVisibility ?? "showAll";
   const entries = withoutSupersededBlankReplies(input.timelineEntries);
@@ -1949,7 +1950,7 @@ function timelineRowEntries(
         entry.entry.projectedItem?.item.deferredWork?.deferredTurn === true,
     );
   }
-  return withoutSubagentDelegationRows(settleSupersededReasoning(shown));
+  return withoutSubagentDelegationRows(settleSupersededReasoning(shown, followed));
 }
 
 function deriveTimelineTurnFolds(
@@ -1991,7 +1992,24 @@ function deriveTimelineTurnFolds(
   });
 }
 
-export function deriveMessagesTimelineRows(
+/**
+ * The turns before a prompt that no run spans, so no later entry can change their rows.
+ * Deriving only what follows keeps a tool event's cost to the current turn.
+ */
+interface SettledTimelineRows {
+  readonly input: MessagesTimelineRowsInput;
+  readonly entries: ReadonlyArray<TimelineEntry>;
+  readonly runIds: ReadonlySet<RunId>;
+  readonly approvalRequestIds: ReadonlySet<RuntimeRequestId>;
+  /** The entries that a rewind target reads. */
+  readonly revertEntries: ReadonlyArray<TimelineEntry>;
+  readonly rows: ReadonlyArray<MessagesTimelineRow>;
+  /** `rows` linked to their neighbors, except the last, whose next row is not settled. */
+  readonly linkedRows: ReadonlyArray<MessagesTimelineRow>;
+}
+
+/** `followed` marks a part of the thread that later entries come after. */
+function deriveTimelineRowParts(
   input: {
     locale?: string;
     timelineEntries: ReadonlyArray<TimelineEntry>;
@@ -2015,8 +2033,17 @@ export function deriveMessagesTimelineRows(
     toolCallVisibility?: ToolCallVisibility;
     revealedMessageId?: MessageId | null;
   },
-  resolve: MessageResolver = mSource,
-): MessagesTimelineRow[] {
+  resolve: MessageResolver,
+  settled: SettledTimelineRows | null = null,
+  followed = false,
+): {
+  readonly settledRows: ReadonlyArray<MessagesTimelineRow>;
+  readonly rows: ReadonlyArray<MessagesTimelineRow>;
+} {
+  let settledRows = settled?.rows ?? [];
+  if (settled !== null) {
+    input = { ...input, timelineEntries: input.timelineEntries.slice(settled.entries.length) };
+  }
   // A pending steer hasn't started a reply yet. Keep the current tools and live
   // thinking row together until the provider places the steer in the transcript.
   const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
@@ -2034,7 +2061,7 @@ export function deriveMessagesTimelineRows(
       timelineEntries: input.timelineEntries.filter((entry) => !isPendingSteer(entry)),
     };
   }
-  const timelineEntries = timelineRowEntries(input);
+  const timelineEntries = timelineRowEntries(input, followed);
   const embeddedResultRunIds = new Set<RunId>();
   for (const entry of timelineEntries) {
     if ((entry.kind === "html-render" || entry.kind === "mcp-app") && entry.runId !== null) {
@@ -2049,14 +2076,13 @@ export function deriveMessagesTimelineRows(
     );
   };
   const revertTurnCountByUserMessageId = input.supportsConversationRollback
-    ? deriveRevertTurnCountByUserMessageId({
-        timelineEntries: input.timelineEntries,
-        checkpoints: input.turnDiffSummaries,
-        historyGaps: input.historyGaps,
-        threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
+    ? deriveRevertTurnCounts(
+        input,
+        settled === null
+          ? input.timelineEntries
+          : [...settledRevertEntries(settled, input), ...input.timelineEntries],
         unsettledRunId,
-        availableRevertTurnCounts: input.availableRevertTurnCounts,
-      })
+      )
     : new Map<MessageId, number>();
   const nextRows: MessagesTimelineRow[] = [];
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
@@ -2936,7 +2962,11 @@ export function deriveMessagesTimelineRows(
       snapshot: input.worktreeSetup,
       embedded: setupHandedOff,
     } as const;
-    const userRows = nextRows.flatMap((row, index) =>
+    const insertRows = (index: number, ...rows: MessagesTimelineRow[]) => {
+      if (index < settledRows.length) settledRows = settledRows.toSpliced(index, 0, ...rows);
+      else nextRows.splice(index - settledRows.length, 0, ...rows);
+    };
+    const userRows = [...settledRows, ...nextRows].flatMap((row, index) =>
       row.kind === "message" && row.message.role === "user"
         ? [{ index, sentAt: row.createdAt }]
         : [],
@@ -2953,14 +2983,12 @@ export function deriveMessagesTimelineRows(
         )
       : -1;
     if (lateTurn > 0) {
-      nextRows.splice(userRows[lateTurn + 1]?.index ?? nextRows.length, 0, setupRow);
+      insertRows(userRows[lateTurn + 1]?.index ?? settledRows.length + nextRows.length, setupRow);
     } else if (workingRowIndex >= 0) {
       nextRows.splice(workingRowIndex + 1, 0, setupRow);
     } else {
-      const insertAt = firstUserRowIndex >= 0 ? firstUserRowIndex + 1 : nextRows.length;
-      nextRows.splice(
-        insertAt,
-        0,
+      insertRows(
+        firstUserRowIndex >= 0 ? firstUserRowIndex + 1 : settledRows.length + nextRows.length,
         ...(setupOwnsWorkingSlot
           ? [
               {
@@ -2980,7 +3008,9 @@ export function deriveMessagesTimelineRows(
     latestTimelineEntry?.kind === "message" &&
     latestTimelineEntry.message.role === "assistant" &&
     latestTimelineEntry.message.streaming;
-  const hasWorkingRow = nextRows.some((row) => row.kind === "working");
+  const hasWorkingRow =
+    settledRows.some((row) => row.kind === "working") ||
+    nextRows.some((row) => row.kind === "working");
   if (input.isWorking && !hasWorkingRow && activeTurnHeaderIndex === timelineEntries.length) {
     appendWorkingRow();
   }
@@ -3036,22 +3066,273 @@ export function deriveMessagesTimelineRows(
       revertTurnCount: revertTurnCountByUserMessageId.get(steer.message.id),
     });
   }
-  const result = attachTrailingToolGroupsToAssistant(
-    attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
-  );
-  return result.map((row, index) => {
-    if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
+  return {
+    settledRows,
+    rows: attachTrailingToolGroupsToAssistant(
+      attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
+    ),
+  };
+}
+
+export function deriveMessagesTimelineRows(
+  input: MessagesTimelineRowsInput,
+  resolve: MessageResolver = mSource,
+  settled: SettledTimelineRows | null = null,
+): MessagesTimelineRow[] {
+  const { settledRows, rows } = deriveTimelineRowParts(input, resolve, settled);
+  return settled !== null && settledRows === settled.rows
+    ? linkTimelineRows([...settled.linkedRows, ...rows], settled.linkedRows.length - 1)
+    : linkTimelineRows([...settledRows, ...rows]);
+}
+
+/** Marks rows from `start` on that join the row before or after them. */
+function linkTimelineRows(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  start = 0,
+): MessagesTimelineRow[] {
+  return rows.map((row, index) => {
+    if (index < start) return row;
+    if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(rows[index + 1])) {
       return { ...row, continuesWorkLog: true };
     }
     if (!timelineRowIsOwnUserMessage(row)) return row;
-    const previous = result[index - 1];
-    const groupedWithNext = timelineRowIsOwnUserMessage(result[index + 1]);
+    const previous = rows[index - 1];
+    const groupedWithNext = timelineRowIsOwnUserMessage(rows[index + 1]);
     const groupedWithPrevious = timelineRowIsOwnUserMessage(previous);
     const continuesSteer =
       groupedWithPrevious && messageIsSteer(row.message) && messageIsSteer(previous.message);
     if (!groupedWithNext && !groupedWithPrevious) return row;
     return { ...row, groupedWithNext, groupedWithPrevious, continuesSteer };
   });
+}
+
+function deriveRevertTurnCounts(
+  input: MessagesTimelineRowsInput,
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+  unsettledRunId: RunId | null,
+) {
+  return deriveRevertTurnCountByUserMessageId({
+    timelineEntries,
+    checkpoints: input.turnDiffSummaries,
+    historyGaps: input.historyGaps,
+    threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
+    unsettledRunId,
+    availableRevertTurnCounts: input.availableRevertTurnCounts,
+  });
+}
+
+/** History gaps place themselves by the ordinals of every entry. */
+function settledRevertEntries(settled: SettledTimelineRows, input: MessagesTimelineRowsInput) {
+  return input.historyGaps?.length ? settled.entries : settled.revertEntries;
+}
+
+function sameRevertInput(
+  previous: MessagesTimelineRowsInput,
+  next: MessagesTimelineRowsInput,
+): boolean {
+  return (
+    previous.supportsConversationRollback === next.supportsConversationRollback &&
+    previous.threadStartCheckpointAvailable === next.threadStartCheckpointAvailable &&
+    previous.historyGaps === next.historyGaps &&
+    shallow(previous.availableRevertTurnCounts, next.availableRevertTurnCounts) &&
+    sameCheckpointSummaries(previous.turnDiffSummaries, next.turnDiffSummaries)
+  );
+}
+
+/** A checkpoint can land after its turn settled, so rewind targets follow the current input. */
+function refreshSettledRevertTargets(
+  settled: SettledTimelineRows,
+  input: MessagesTimelineRowsInput,
+): SettledTimelineRows {
+  if (sameRevertInput(settled.input, input)) return settled;
+  const targets = input.supportsConversationRollback
+    ? deriveRevertTurnCounts(input, settledRevertEntries(settled, input), null)
+    : new Map<MessageId, number>();
+  let changed = false;
+  const rows = settled.rows.map((row) => {
+    if (row.kind !== "message" || row.message.role !== "user") return row;
+    const revertTurnCount = targets.get(row.message.id);
+    if (row.revertTurnCount === revertTurnCount) return row;
+    changed = true;
+    return { ...row, revertTurnCount };
+  });
+  return changed
+    ? { ...settled, input, rows, linkedRows: linkSettledRows(rows) }
+    : { ...settled, input };
+}
+
+function linkSettledRows(rows: ReadonlyArray<MessagesTimelineRow>) {
+  return [...linkTimelineRows(rows).slice(0, -1), ...rows.slice(-1)];
+}
+
+function timelineEntryItem(entry: TimelineEntry) {
+  if (entry.kind === "work") return entry.entry.projectedItem?.item;
+  return entry.kind === "event" || entry.kind === "message" ? entry.projectedItem?.item : undefined;
+}
+
+function timelineEntryOwnRunId(entry: TimelineEntry): RunId | null {
+  if (entry.kind === "message") return entry.message.runId ?? null;
+  if (entry.kind === "event") return entry.projectedItem.item.runId;
+  return timelineEntryRunId(entry);
+}
+
+/** A prompt that always has its own row, which keeps rows on both sides of it apart. */
+function timelineEntryEndsSettledTurns(entry: TimelineEntry | undefined): boolean {
+  return (
+    entry?.kind === "message" &&
+    timelineEntryStartsResponse(entry) &&
+    !isCompactionCommandMessage(entry.message)
+  );
+}
+
+/** An open entry reads the thread's live state or shows below the turns after it. */
+function timelineEntryIsOpen(
+  entry: TimelineEntry,
+  pendingApprovalRequestIds: ReadonlySet<RuntimeRequestId> | undefined,
+): boolean {
+  if (entry.kind === "message" && entry.optimistic === true) return true;
+  const item = timelineEntryItem(entry);
+  return (
+    (entry.kind === "message" && item?.status === "pending") ||
+    (item?.type === "approval_request" &&
+      pendingApprovalRequestIds?.has(item.requestId) === true) ||
+    (item?.type === "secret_request" && item.secretStatus === "pending")
+  );
+}
+
+/** The last prompt before `limit` with no open entry or run, and no run on both sides of it. */
+function settledTimelineEnd(
+  entries: ReadonlyArray<TimelineEntry>,
+  start: number,
+  limit: number,
+  isOpen: (entry: TimelineEntry) => boolean,
+): number {
+  let end = start;
+  while (end < limit && !isOpen(entries[end]!)) end += 1;
+  let prompt = Math.min(end, entries.length - 1);
+  while (prompt > start && !timelineEntryEndsSettledTurns(entries[prompt])) prompt -= 1;
+  if (prompt <= start) return start;
+  const lastIndexByRunId = new Map<RunId, number>();
+  for (let index = start; index < entries.length; index += 1) {
+    const runId = timelineEntryOwnRunId(entries[index]!);
+    if (runId !== null) lastIndexByRunId.set(runId, index);
+  }
+  let settledEnd = start;
+  let runEnd = -1;
+  for (let index = start; index <= prompt; index += 1) {
+    const entry = entries[index]!;
+    if (index > start && index > runEnd && timelineEntryEndsSettledTurns(entry)) settledEnd = index;
+    const runId = timelineEntryOwnRunId(entry);
+    if (runId !== null) runEnd = Math.max(runEnd, lastIndexByRunId.get(runId)!);
+  }
+  return settledEnd;
+}
+
+function deriveSettledTimelineRows(
+  input: MessagesTimelineRowsInput,
+  previous: SettledTimelineRows | null,
+  resolve: MessageResolver,
+): SettledTimelineRows | null {
+  // Entries without a run belong to the live response then, wherever they are.
+  if (input.isWorking && input.runlessWorkActive === true) return null;
+  const { timelineEntries, pendingApprovalRequestIds } = input;
+  const latestRunId = input.latestRun?.runId ?? null;
+  const runningRunId = input.runningRunId ?? null;
+  let settled = previous;
+  let limit = timelineEntries.length;
+  if (settled !== null) {
+    const { entries, runIds } = settled;
+    const changedIndex = entries.findIndex((entry, index) => entry !== timelineEntries[index]);
+    if (changedIndex !== -1) {
+      // An older turn that still updates stays with the part every event derives.
+      if (entries[changedIndex]!.id === timelineEntries[changedIndex]?.id) limit = changedIndex;
+      settled = null;
+    } else if (
+      !sameSettledRowsInput(settled.input, input) ||
+      !timelineEntryEndsSettledTurns(timelineEntries[entries.length]) ||
+      (latestRunId !== null && runIds.has(latestRunId)) ||
+      (runningRunId !== null && runIds.has(runningRunId)) ||
+      [...(pendingApprovalRequestIds ?? [])].some((id) => settled!.approvalRequestIds.has(id))
+    ) {
+      settled = null;
+    } else {
+      for (let index = entries.length; index < timelineEntries.length; index += 1) {
+        const runId = timelineEntryOwnRunId(timelineEntries[index]!);
+        if (runId === null || !runIds.has(runId)) continue;
+        settled = null;
+        break;
+      }
+    }
+  }
+  if (settled !== null) {
+    const sameLatestRun = (settled.input.latestRun?.runId ?? null) === latestRunId;
+    settled = refreshSettledRevertTargets(settled, input);
+    // More turns settle only when a run starts.
+    if (sameLatestRun) return settled;
+  }
+  const start = settled?.entries.length ?? 0;
+  const end = settledTimelineEnd(timelineEntries, start, limit, (entry) => {
+    const runId = timelineEntryOwnRunId(entry);
+    return (
+      (runId !== null && (runId === latestRunId || runId === runningRunId)) ||
+      timelineEntryIsOpen(entry, pendingApprovalRequestIds)
+    );
+  });
+  if (end === start) return settled === null ? null : { ...settled, input };
+  const entries = timelineEntries.slice(0, end);
+  const parts = deriveTimelineRowParts(
+    {
+      ...input,
+      timelineEntries: entries,
+      isWorking: false,
+      runlessWorkActive: false,
+      runningRunId: null,
+      pendingApprovalRequestIds: new Set(),
+      worktreeSetup: null,
+    },
+    resolve,
+    settled,
+    true,
+  );
+  const rows = [...parts.settledRows, ...parts.rows];
+  const runIds = new Set<RunId>();
+  const approvalRequestIds = new Set<RuntimeRequestId>();
+  for (const entry of entries) {
+    const runId = timelineEntryOwnRunId(entry);
+    if (runId !== null) runIds.add(runId);
+    const item = timelineEntryItem(entry);
+    if (item?.type === "approval_request") approvalRequestIds.add(item.requestId);
+  }
+  return {
+    input,
+    entries,
+    runIds,
+    approvalRequestIds,
+    revertEntries: entries.filter(
+      (entry) =>
+        entry.kind === "message" ||
+        (entry.kind === "work" && entry.entry.itemType === "notification"),
+    ),
+    rows,
+    linkedRows: linkSettledRows(rows),
+  };
+}
+
+/** The input that settled rows read besides their entries and rewind targets. */
+function sameSettledRowsInput(
+  previous: MessagesTimelineRowsInput,
+  next: MessagesTimelineRowsInput,
+): boolean {
+  return (
+    previous.locale === next.locale &&
+    previous.toolCallVisibility === next.toolCallVisibility &&
+    previous.revealedMessageId === next.revealedMessageId &&
+    (previous.latestRun == null) === (next.latestRun == null) &&
+    shallow(previous.subagentRequests, next.subagentRequests) &&
+    shallow(previous.expandedRunIds, next.expandedRunIds) &&
+    shallow(previous.expandedAttemptIds, next.expandedAttemptIds) &&
+    shallow(previous.expandedWorkGroupIds, next.expandedWorkGroupIds)
+  );
 }
 
 function timelineRowIsOwnUserMessage(
@@ -3135,11 +3416,12 @@ function attachCreatedThreadSummaries(
 
 const WORKTREE_SETUP_ROW_ID = "worktree-setup-row";
 
-export type MessagesTimelineRowsInput = Parameters<typeof deriveMessagesTimelineRows>[0];
+export type MessagesTimelineRowsInput = Parameters<typeof deriveTimelineRowParts>[0];
 
 interface MessagesTimelineRowsProjection {
   readonly input: MessagesTimelineRowsInput;
   readonly rows: MessagesTimelineRow[];
+  readonly settled: SettledTimelineRows | null;
 }
 
 /**
@@ -3360,12 +3642,10 @@ export function deriveMessagesTimelineRowsWithState(
   previous: MessagesTimelineRowsProjection | null = null,
   resolve: MessageResolver = mSource,
 ): MessagesTimelineRowsProjection {
-  return {
-    input,
-    rows:
-      (previous === null ? null : replaceStreamingMessageRows(input, previous)) ??
-      deriveMessagesTimelineRows(input, resolve),
-  };
+  const streamed = previous === null ? null : replaceStreamingMessageRows(input, previous);
+  if (streamed !== null) return { input, rows: streamed, settled: previous!.settled };
+  const settled = deriveSettledTimelineRows(input, previous?.settled ?? null, resolve);
+  return { input, rows: deriveMessagesTimelineRows(input, resolve, settled), settled };
 }
 
 export function computeStableMessagesTimelineRows(
