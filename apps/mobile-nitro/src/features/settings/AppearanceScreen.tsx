@@ -32,7 +32,7 @@ import {
   type ThemeId,
   type ThemePreference,
 } from "../../state/preferences.logic.ts";
-import { useAppearanceTypography } from "../../ui/fonts.ts";
+import { MONO_FONT_ASSETS, useAppearanceTypography } from "../../ui/fonts.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import {
@@ -44,7 +44,15 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { type Theme, themeFor, useTheme } from "../../ui/theme.ts";
-import { ChoiceRow, Note, ToggleRow } from "./controls.tsx";
+import { useTextRoles } from "../../ui/typography.ts";
+import {
+  ChoiceRow,
+  Note,
+  ROW_INSET,
+  SETTINGS_PAGE_INSET,
+  StepButton,
+  ToggleRow,
+} from "./controls.tsx";
 
 const MODES: ReadonlyArray<{ readonly id: ThemePreference; readonly label: string | Msg }> = [
   { id: "auto", label: msg({ context: "appearance follows the system" })`System` },
@@ -122,8 +130,14 @@ function themeName(
 
 function SectionLabel(props: { readonly children: string }) {
   const theme = useTheme();
+  const size = useTextRoles();
   return (
-    <Text fontSize={14} fontWeight="medium" color={theme.secondary} layout={{ paddingLeft: 8 }}>
+    <Text
+      fontSize={size("footnote")}
+      fontWeight="medium"
+      color={theme.secondary}
+      layout={{ paddingLeft: 8 }}
+    >
       {props.children}
     </Text>
   );
@@ -181,6 +195,7 @@ function ModeCard(props: {
   readonly themeIds: { readonly light: ThemeId; readonly dark: ThemeId };
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const panes: ReadonlyArray<MobileThemeAppearance> =
     props.mode === "auto" ? ["light", "dark"] : [props.mode];
   return (
@@ -210,7 +225,7 @@ function ModeCard(props: {
         </View>
       </View>
       <Text
-        fontSize={16}
+        fontSize={size("body")}
         fontWeight={props.selected ? "bold" : "regular"}
         color={props.selected ? theme.foreground : theme.muted}
         textAlign="center"
@@ -318,6 +333,7 @@ function ThemeCard(props: {
   readonly darkSelected: boolean;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   return (
     <Pressable
       onPress={() => void savePreferences({ lightThemeId: props.id, darkThemeId: props.id })}
@@ -348,7 +364,12 @@ function ThemeCard(props: {
           onPress={() => void savePreferences({ darkThemeId: props.id })}
         />
       </View>
-      <Text fontSize={18} fontWeight="medium" color={theme.foreground} textAlign="center">
+      <Text
+        fontSize={size("headline")}
+        fontWeight="medium"
+        color={theme.foreground}
+        textAlign="center"
+      >
         {props.label}
       </Text>
     </Pressable>
@@ -367,6 +388,7 @@ function FontSizeSliderRow(props: {
   readonly onChange: (value: number) => void;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const canDecrease = props.value > props.min;
   const canIncrease = props.value < props.max;
   const fraction =
@@ -381,36 +403,25 @@ function FontSizeSliderRow(props: {
   };
   return (
     <View
-      layout={{ gap: 10, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 12 }}
+      layout={{
+        gap: 10,
+        paddingLeft: ROW_INSET,
+        paddingRight: ROW_INSET,
+        paddingTop: 12,
+        paddingBottom: 12,
+      }}
     >
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Icon name={props.icon} size={20} color={theme.icon} />
-        <Text fontSize={17} color={theme.foreground} layout={{ flex: 1 }}>
+        <Text fontSize={size("body")} color={theme.foreground} layout={{ flex: 1 }}>
           {props.label}
         </Text>
-        <Text fontSize={15} color={theme.muted}>
+        <Text fontSize={size("footnote")} color={theme.muted}>
           {props.valueLabel}
         </Text>
       </View>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Pressable
-          onPress={() => {
-            if (canDecrease) stepBy(-1);
-          }}
-          layout={{
-            width: 34,
-            height: 34,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-          style={{
-            background: theme.subtle,
-            cornerRadius: 17,
-            opacity: canDecrease ? 1 : 0.4,
-          }}
-        >
-          <Icon name="minus" size={14} color={theme.foreground} />
-        </Pressable>
+        <StepButton icon="minus" disabled={!canDecrease} onPress={() => stepBy(-1)} />
         <View
           layout={{ flex: 1, height: 6, flexDirection: "row", overflow: "hidden" }}
           style={{ background: theme.subtleStrong, cornerRadius: 3 }}
@@ -423,24 +434,7 @@ function FontSizeSliderRow(props: {
           ) : null}
           {fraction < 1 ? <View layout={{ flex: 1 - fraction }} /> : null}
         </View>
-        <Pressable
-          onPress={() => {
-            if (canIncrease) stepBy(1);
-          }}
-          layout={{
-            width: 34,
-            height: 34,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-          style={{
-            background: theme.subtle,
-            cornerRadius: 17,
-            opacity: canIncrease ? 1 : 0.4,
-          }}
-        >
-          <Icon name="plus" size={14} color={theme.foreground} />
-        </Pressable>
+        <StepButton icon="plus" disabled={!canIncrease} onPress={() => stepBy(1)} />
       </View>
     </View>
   );
@@ -454,6 +448,7 @@ function FontMenuRow<Id extends string>(props: {
   readonly onSelect: (id: Id) => void;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const m = useMessages();
   const selected = props.choices.find((choice) => choice.id === props.selected);
   return (
@@ -463,15 +458,15 @@ function FontMenuRow<Id extends string>(props: {
         alignItems: "center",
         gap: 14,
         minHeight: 48,
-        paddingLeft: 18,
-        paddingRight: 18,
+        paddingLeft: ROW_INSET,
+        paddingRight: ROW_INSET,
       }}
     >
       <Icon name={props.icon} size={20} color={theme.icon} />
-      <Text fontSize={17} color={theme.foreground} layout={{ flex: 1 }}>
+      <Text fontSize={size("body")} color={theme.foreground} layout={{ flex: 1 }}>
         {props.label}
       </Text>
-      <Text fontSize={15} color={theme.muted}>
+      <Text fontSize={size("footnote")} color={theme.muted}>
         {selected === undefined ? "" : m(selected.label)}
       </Text>
       <Icon name="chevron.up.chevron.down" size={12} color={theme.chevron} />
@@ -500,7 +495,7 @@ function TextPreview(props: { readonly fontSize: number }) {
   const typography = useAppearanceTypography();
   const m = useMessages();
   return (
-    <View layout={{ padding: 16, gap: 6 }} style={{ background: theme.screen }}>
+    <View layout={{ padding: 16, gap: 6 }}>
       <Text
         fontSize={Math.max(12, Math.round(props.fontSize * 1.12))}
         fontWeight="bold"
@@ -522,16 +517,21 @@ function TextPreview(props: { readonly fontSize: number }) {
   );
 }
 
+// Text draws only bundled fonts, so with the system face selected a sample shows the bundled code font.
+function useSampleMonoFont() {
+  return useAppearanceTypography().monoFont ?? MONO_FONT_ASSETS.meslo;
+}
+
 function CodePreview(props: { readonly fontSize: number; readonly wordBreak: boolean }) {
   const theme = useTheme();
-  const typography = useAppearanceTypography();
+  const font = useSampleMonoFont();
   const sample = "const response = await client.threads.stream({ includeToolCalls: visibility });";
   return (
     <View layout={{ padding: 14, gap: 4 }} style={{ background: theme.codeBackground }}>
       <Text
         fontSize={props.fontSize}
         lineHeight={Math.max(14, Math.round(props.fontSize * 1.5))}
-        {...(typography.monoFont === undefined ? {} : { font: typography.monoFont })}
+        {...(font === undefined ? {} : { font })}
         color={theme.foreground}
         numberOfLines={props.wordBreak ? 0 : 1}
         ellipsizeMode="tail"
@@ -544,7 +544,7 @@ function CodePreview(props: { readonly fontSize: number; readonly wordBreak: boo
 
 function TerminalPreview(props: { readonly fontSize: number }) {
   const theme = useTheme();
-  const typography = useAppearanceTypography();
+  const font = useSampleMonoFont();
   const prompt = "$ vp run typecheck  ✓ 0 errors in 1.2s";
   return (
     <View
@@ -554,7 +554,7 @@ function TerminalPreview(props: { readonly fontSize: number }) {
       <Text
         fontSize={props.fontSize}
         lineHeight={Math.max(12, Math.round(props.fontSize * 1.45))}
-        {...(typography.monoFont === undefined ? {} : { font: typography.monoFont })}
+        {...(font === undefined ? {} : { font })}
         color="#e4e4e7"
         numberOfLines={1}
         iosRenderer="core-text"
@@ -595,7 +595,7 @@ export function AppearanceScreen() {
       gap={24}
       paddingTop={12}
       paddingBottom={32}
-      paddingHorizontal={20}
+      paddingHorizontal={SETTINGS_PAGE_INSET}
       background={theme.screen}
     >
       <View key="mode" layout={{ gap: 8 }}>

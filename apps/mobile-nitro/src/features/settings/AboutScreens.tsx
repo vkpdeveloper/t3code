@@ -28,7 +28,15 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { copyText, hitchRecorder, shareFile } from "../../ui/uikit.ts";
 import { WebView } from "../../ui/WebView.tsx";
-import { ActionRow, ConfirmRow, Note, SettingsPage, TextBlock, ToggleRow } from "./controls.tsx";
+import {
+  ActionRow,
+  ConfirmRow,
+  Note,
+  ROW_INSET,
+  SettingsPage,
+  TextBlock,
+  ToggleRow,
+} from "./controls.tsx";
 import { formatStartupCrashReport, type StartupCrashRecord } from "./crashLog.logic.ts";
 import { clearStartupCrashRecords, loadStartupCrashRecords } from "./crashLog.ts";
 import { filterNitroLicenses, findNitroLicense, NITRO_LICENSES } from "./licenses.ts";
@@ -262,7 +270,7 @@ export function LicensesScreen() {
                     alignItems: "center",
                     gap: 12,
                     minHeight: 58,
-                    paddingLeft: 18,
+                    paddingLeft: ROW_INSET,
                     paddingRight: 16,
                     paddingTop: 10,
                     paddingBottom: 10,
@@ -374,6 +382,7 @@ function isLegalDocumentUrl(value: string): boolean {
  * leave them open in the system browser.
  */
 export function LegalScreen() {
+  const navigation = useNavigation();
   const theme = useTheme();
   const m = useMessages();
   const isAndroid = Platform.OS === "android";
@@ -392,8 +401,12 @@ export function LegalScreen() {
               title: isAndroid ? m(msg("Open in Browser")) : m(msg("Open in Safari")),
               systemImage: isAndroid ? "globe" : "safari",
             },
+            { id: "close", title: m(msg("Close")), systemImage: "xmark" },
           ],
-          onSelect: () => openUrl(isLegalDocumentUrl(currentUrl) ? currentUrl : LEGAL_URL),
+          onSelect: (id) => {
+            if (id === "close") navigation.goBack();
+            else openUrl(isLegalDocumentUrl(currentUrl) ? currentUrl : LEGAL_URL);
+          },
         }}
       />
       {error === null ? (
@@ -488,7 +501,15 @@ function CrashRow(props: { readonly record: StartupCrashRecord }) {
   const typography = useAppearanceTypography();
   const timestamp = new Date(props.record.timestamp).toLocaleString();
   return (
-    <View layout={{ gap: 6, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 12 }}>
+    <View
+      layout={{
+        gap: 6,
+        paddingLeft: ROW_INSET,
+        paddingRight: ROW_INSET,
+        paddingTop: 12,
+        paddingBottom: 12,
+      }}
+    >
       <Text fontSize={12} color={theme.tertiary}>
         {timestamp}
       </Text>

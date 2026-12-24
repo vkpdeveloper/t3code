@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { hasRelayRoute } from "@t3tools/client-runtime/connection";
+import { hasRelayRoute, presentUnreachablePairing } from "@t3tools/client-runtime/connection";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { msg } from "gt-i18n";
@@ -12,18 +12,22 @@ import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { t3Platform } from "../../platform/native.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
-import { connectPairingUrl, environmentPresentations } from "../../state/environments.ts";
+import { openAppLink } from "../../navigation/rootNavigation.ts";
+import {
+  connectPairingUrl,
+  environmentCatalog,
+  environmentPresentations,
+} from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { cameraPermission, QrScanner, requestCameraPermission } from "../../ui/QrScanner.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { dismissKeyboard, showAlert } from "../../ui/uikit.ts";
-import { FieldRow } from "./controls.tsx";
+import { FieldRow, ROW_INSET } from "./controls.tsx";
 import { CloudEnvironmentRows } from "./EnvironmentRows.tsx";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing.ts";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
@@ -33,9 +37,12 @@ const SCAN_RETICLE_SIZE = 150;
 const SCAN_RETICLE_TOP = 36;
 const SCAN_RETICLE_RADIUS = 28;
 
-function firstError(cause: Cause.Cause<unknown>): string {
+function pairingError(address: string, cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
-  return error instanceof Error ? error.message : String(error);
+  return (
+    presentUnreachablePairing(address, error, mNow) ??
+    (error instanceof Error ? error.message : String(error))
+  );
 }
 
 export function AddEnvironmentScreen() {
@@ -126,6 +133,10 @@ export function AddEnvironmentScreen() {
   const submit = () => {
     if (connectDisabled) return;
     dismissKeyboard();
+    // Welcome's copy closes onto Chats by itself.
+    const firstEnvironment =
+      params?.mode !== "direct" &&
+      appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.size === 0;
     setConnecting(true);
     setError(null);
     void runAtomCommand(appAtomRegistry, connectPairingUrl, buildPairingUrl(host, code)).then(
@@ -133,11 +144,12 @@ export function AddEnvironmentScreen() {
         if (!mountedRef.current) return;
         setConnecting(false);
         if (result._tag !== "Success") {
-          setError(firstError(result.cause));
+          setError(pairingError(host, result.cause));
           return;
         }
         if (!navigation.isFocused()) return;
         navigation.goBack();
+        if (firstEnvironment) openAppLink({ kind: "chats" });
       },
     );
   };
@@ -171,25 +183,10 @@ export function AddEnvironmentScreen() {
 
   return (
     <View layout={{ flex: 1 }}>
-      <NavigationBar
-        itemStyle="standard"
-        actions={{
-          items: [
-            {
-              id: "add",
-              title: connecting
-                ? m(msg({ context: "connection status" })`Connecting`)
-                : m(msg("Add environment")),
-              systemImage: "checkmark",
-            },
-          ],
-          onSelect: submit,
-        }}
-      />
       <ScrollPage
         lazy
         gap={26}
-        paddingTop={signInFirst ? 16 : 4}
+        paddingTop={16}
         paddingBottom={24}
         paddingHorizontal={16}
         background={theme.screen}
@@ -280,7 +277,10 @@ export function AddEnvironmentScreen() {
               defaultValue={host}
               onChange={onHostChange}
             />
-            <View layout={{ height: 1, marginLeft: 18 }} style={{ background: theme.separator }} />
+            <View
+              layout={{ height: 1, marginLeft: ROW_INSET }}
+              style={{ background: theme.separator }}
+            />
             <FieldRow
               key={`code:${fieldsKey}`}
               label={m(msg({ context: "pairing code field" })`Code`)}
@@ -306,6 +306,16 @@ export function AddEnvironmentScreen() {
                 ),
               )}
           </Text>
+          <View layout={{ paddingTop: 8 }}>
+            <Button
+              fullWidth
+              tone={signInFirst ? "secondary" : "primary"}
+              label={m(msg("Connect"))}
+              loading={connecting}
+              disabled={host.trim() === ""}
+              onPress={submit}
+            />
+          </View>
         </View>
 
         {signedIn ? <T3ConnectSection key="connect" /> : null}

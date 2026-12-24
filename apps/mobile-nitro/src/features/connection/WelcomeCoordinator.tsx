@@ -62,7 +62,7 @@ export function WelcomeCoordinator() {
           <Stack.Screen
             name="AddEnvironment"
             component={AddEnvironmentScreen}
-            options={{ title: m(msg("Add Environment")) }}
+            options={{ title: m(msg("Add environment")) }}
           />
         </Stack.Navigator>
       </NavigationContainer>

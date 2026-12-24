@@ -1,4 +1,5 @@
 import * as Dialog from "../components/ui/Dialog";
+import { presentUnreachablePairing } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Discovery } from "@t3tools/client-runtime/relay";
@@ -10,6 +11,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 
 import { hasCloudPublicConfig } from "../features/cloud/publicConfig";
 
+import { parsePairingUrl } from "../features/connection/pairing";
 import { useConnectionController } from "../features/connection/useConnectionController";
 import { useRetryEnvironment } from "../features/connection/useRetryEnvironment";
 import { environmentPresentations } from "./presentation";
@@ -72,7 +74,10 @@ export async function pairEnvironment(
     return { ok: true, error: null };
   }
   const error = Cause.squash(result.cause);
-  const message = errorDisplayMessage(error, m) ?? m(msg("Failed to pair with the environment."));
+  const message =
+    presentUnreachablePairing(parsePairingUrl(pairingUrl).host, error, m) ??
+    errorDisplayMessage(error, m) ??
+    m(msg("Failed to pair with the environment."));
   if (
     error !== null &&
     typeof error === "object" &&

@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   Text as NativeText,
   TextInput,
@@ -227,7 +228,8 @@ function PaletteRow(props: {
         </View>
         {detail ? <View className="ps-10">{detail}</View> : null}
       </View>
-      {props.index < 9 ? (
+      {/* Android's native key handler has no Ctrl+1 to Ctrl+9, so there is no shortcut to show. */}
+      {props.index < 9 && Platform.OS === "ios" ? (
         <NativeText
           numberOfLines={1}
           className={cn(

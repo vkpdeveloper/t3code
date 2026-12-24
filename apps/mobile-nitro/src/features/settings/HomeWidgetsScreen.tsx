@@ -18,10 +18,11 @@ import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { useTextRoles } from "../../ui/typography.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { addHomeWidgetToHomeScreen } from "../../widgets/addHomeWidget.ts";
 import { isUnsupportedServer } from "../../widgets/homeWidgetsRuntime.ts";
-import { Note, SettingsPage, TextBlock } from "./controls.tsx";
+import { Note, ROW_INSET, SettingsPage, TextBlock } from "./controls.tsx";
 import { EllipsisMenu } from "./EllipsisMenu.tsx";
 import { type SettingsTarget, settingsTargetsAtom } from "./EnvironmentPicker.tsx";
 
@@ -66,6 +67,7 @@ function widgetSummary(widget: HomeWidget): string {
 function EnvironmentWidgets(props: { readonly target: SettingsTarget }) {
   const m = useMessages();
   const theme = useTheme();
+  const size = useTextRoles();
   const environmentId = props.target.environmentId;
   const result = useAtomValue(serverEnvironment.homeWidgetsLive({ environmentId, input: {} }));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -118,17 +120,22 @@ function EnvironmentWidgets(props: { readonly target: SettingsTarget }) {
             flexDirection: "row",
             alignItems: "flex-start",
             gap: 4,
-            paddingLeft: 18,
+            paddingLeft: ROW_INSET,
             paddingRight: 10,
             paddingTop: 12,
             paddingBottom: 12,
           }}
         >
           <Pressable onPress={() => openThread(widget)} layout={{ flex: 1, gap: 4 }}>
-            <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="label">
+            <Text
+              fontSize={size("body")}
+              color={theme.foreground}
+              numberOfLines={1}
+              iosRenderer="label"
+            >
               {widget.title}
             </Text>
-            <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
+            <Text fontSize={size("footnote")} color={theme.secondary} numberOfLines={2}>
               {widgetSummary(widget)}
             </Text>
           </Pressable>

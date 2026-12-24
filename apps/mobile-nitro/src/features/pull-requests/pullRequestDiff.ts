@@ -73,7 +73,10 @@ export function usePullRequestDiff(params: PullRequestParams) {
   }, [key, pages, m, locale]);
   const nextCursor = pages.at(-1)?.result.nextCursor ?? null;
   const pending = result.waiting || result._tag === "Initial";
-  const error = result._tag === "Failure" ? formatQueryError(result.cause) : null;
+  const error =
+    result._tag === "Failure" && !result.waiting ? formatQueryError(result.cause) : null;
+  /** `loadMore` leaves a failed page alone, so scrolling near it cannot loop on the failure. */
+  const retry = useCallback(() => appAtomRegistry.refresh(pageAtom), [pageAtom]);
   const loadMore = useCallback(() => {
     if (nextCursor === null || nextCursor === cursor || pending || error !== null) return;
     setState({ key, cursor: nextCursor, pages });
@@ -93,9 +96,10 @@ export function usePullRequestDiff(params: PullRequestParams) {
       error,
       nextCursor,
       loadMore,
+      retry,
       refresh,
     }),
-    [error, loadMore, nextCursor, pages, parsed, pending, refresh],
+    [error, loadMore, nextCursor, pages, parsed, pending, refresh, retry],
   );
 }
 

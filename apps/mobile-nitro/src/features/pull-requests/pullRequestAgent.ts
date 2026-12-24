@@ -12,8 +12,8 @@ import { normalizeThreadPullRequestKey } from "@t3tools/client-runtime/thread-pu
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  type PullRequestDetail,
   type PullRequestLinkedThreadsResult,
+  type PullRequestSummary,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, select } from "gt-i18n";
@@ -37,9 +37,23 @@ export type LinkedThread = PullRequestLinkedThreadsResult["threads"][number];
 
 const NO_THREADS = Atom.make(AsyncResult.initial<PullRequestLinkedThreadsResult, never>(false));
 
+/** What the agent tools read, which a list row's summary already has while the detail loads. */
+export type AgentPullRequest = Pick<
+  PullRequestSummary,
+  | "provider"
+  | "url"
+  | "number"
+  | "title"
+  | "headBranch"
+  | "baseBranch"
+  | "state"
+  | "isDraft"
+  | "mergeability"
+>;
+
 /** apps/mobile's pullRequestAgentActions. */
 export function pullRequestAgentActions(
-  pr: PullRequestDetail,
+  pr: AgentPullRequest,
   canWatch: boolean,
   resolve: MessageResolver,
 ) {
@@ -87,7 +101,7 @@ export function pullRequestAgentActions(
  * pull request, and helpers that open one of them (or a new thread in the PR's worktree) with the
  * PR as context and the helper's prompt in the composer.
  */
-export function usePullRequestAgent(params: PullRequestParams, pr: PullRequestDetail | null) {
+export function usePullRequestAgent(params: PullRequestParams, pr: AgentPullRequest | null) {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const m = useMessages();
   const target = pullRequestTarget(params);
@@ -168,7 +182,7 @@ export function usePullRequestAgent(params: PullRequestParams, pr: PullRequestDe
         headBranch: pr.headBranch,
         baseBranch: pr.baseBranch,
         state: pr.state,
-        isDraft: pr.isDraft,
+        isDraft: pr.isDraft ?? false,
       },
       randomUUID(),
     );

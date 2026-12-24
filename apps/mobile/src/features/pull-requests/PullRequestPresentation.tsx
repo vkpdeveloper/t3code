@@ -59,15 +59,17 @@ export function PullRequestAvatar(props: {
 }) {
   const size = props.size ?? 24;
   return props.actor?.avatarUrl ? (
-    <Image
-      source={{ uri: props.actor.avatarUrl }}
-      recyclingKey={props.actor.avatarUrl}
-      accessibilityLabel={props.actor.login}
-      style={{ width: size, height: size, borderRadius: size / 2 }}
-      cachePolicy="memory-disk"
-      // iOS otherwise memory-caches the full-size decode: ~830 KB for a 460 px GitHub avatar.
-      enforceEarlyResizing
-    />
+    <View className="rounded-full bg-foreground/[0.08]" style={{ width: size, height: size }}>
+      <Image
+        source={{ uri: props.actor.avatarUrl }}
+        recyclingKey={props.actor.avatarUrl}
+        accessibilityLabel={props.actor.login}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+        cachePolicy="memory-disk"
+        // iOS otherwise memory-caches the full-size decode: ~830 KB for a 460 px GitHub avatar.
+        enforceEarlyResizing
+      />
+    </View>
   ) : (
     <View
       className="items-center justify-center rounded-full bg-grouped-card"

@@ -42,3 +42,32 @@ export function orderDiffFilesForReview<F>(
     pathOf,
   );
 }
+
+/** One line for a file where only its start is sure to be seen: the name, then its folder. */
+export function fileNameFirst(path: string): string {
+  const nameStart = path.lastIndexOf("/") + 1;
+  return nameStart > 0 ? `${path.slice(nameStart)} · ${path.slice(0, nameStart - 1)}` : path;
+}
+
+/**
+ * A native diff header draws `filePath` on one line and cuts its end, so the drawn text starts with
+ * the file's name. Only for rows handed to the native view: every lookup needs the real path.
+ */
+export function rowsWithFileNameFirst<
+  Row extends {
+    readonly kind: string;
+    readonly filePath?: string;
+    readonly previousPath?: string | null;
+  },
+>(rows: ReadonlyArray<Row>): ReadonlyArray<Row> {
+  return rows.map((row) => {
+    if (row.kind !== "file" || !row.filePath) return row;
+    const named = fileNameFirst(row.filePath);
+    const renamed = row.previousPath && row.previousPath !== row.filePath;
+    return {
+      ...row,
+      filePath: renamed ? `${named} ← ${row.previousPath}` : named,
+      previousPath: null,
+    };
+  });
+}

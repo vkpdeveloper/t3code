@@ -36,6 +36,7 @@ import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@t3tools/shared/t
 import { T3UIKit } from "app-t3uikit";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
+import { Platform } from "nitro-ui-core";
 import {
   createContext,
   useContext,
@@ -141,6 +142,7 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
 };
 
 const ROW_MIN_HEIGHT = 50;
+const JUMP_KEY_PREFIX = Platform.OS === "android" ? "Ctrl+" : "⌘";
 
 function itemIcon(item: CommandPaletteItem): string {
   if (item.kind === "thread") return "text.bubble";
@@ -241,7 +243,7 @@ function PaletteRowView(props: PaletteListRow["item"]) {
         </View>
         {index < 9 ? (
           <Text fontSize={14} color={muted} textAlign="end" layout={{ minWidth: 32 }}>
-            {`⌘${index + 1}`}
+            {`${JUMP_KEY_PREFIX}${index + 1}`}
           </Text>
         ) : null}
       </Pressable>

@@ -25,11 +25,12 @@ import type {
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Platform, ScrollView, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useNavigation } from "@react-navigation/native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
@@ -262,14 +263,20 @@ export function IssuesScreen(
         );
   const notices = [
     // An environment that failed while another answered: its issues are missing from the rows.
-    ...(entries.length > 0 && list.error ? [list.error] : []),
+    ...(entries.length > 0 && list.error ? [{ message: list.error, tracker: false }] : []),
     ...groups.flatMap((group) => [
       ...(group.tracker.configured
         ? []
         : [
-            `${group.tracker.host}: ${group.tracker.detail === null ? gt`This tracker cannot be read.` : issueTrackerDetailText(group.tracker.detail, messages)}`,
+            {
+              message: `${group.tracker.host}: ${group.tracker.detail === null ? gt`This tracker cannot be read.` : issueTrackerDetailText(group.tracker.detail, messages)}`,
+              tracker: true,
+            },
           ]),
-      ...group.errors.map((error) => `${error.projectTitle}: ${error.message}`),
+      ...group.errors.map((error) => ({
+        message: `${error.projectTitle}: ${error.message}`,
+        tracker: false,
+      })),
     ]),
   ];
 
@@ -563,11 +570,31 @@ export function IssuesScreen(
                 }}
               />
             </ScrollView>
-            {notices.map((notice) => (
-              <Text key={notice} selectable className="px-4 py-1.5 text-sm text-foreground-muted">
-                {notice}
-              </Text>
-            ))}
+            {notices.map(({ message, tracker }) =>
+              tracker ? (
+                <Pressable
+                  key={message}
+                  accessibilityRole="button"
+                  className="min-h-12 flex-row items-center gap-2 px-4 active:bg-row-hover"
+                  onPress={() => navigation.navigate("SettingsEnvironmentSourceControl")}
+                >
+                  <Text className="flex-1 text-sm text-foreground-muted">{message}</Text>
+                  <SymbolView
+                    name="chevron.right"
+                    size={12}
+                    tintColorClassName="accent-icon-muted"
+                  />
+                </Pressable>
+              ) : (
+                <Text
+                  key={message}
+                  selectable
+                  className="px-4 py-1.5 text-sm text-foreground-muted"
+                >
+                  {message}
+                </Text>
+              ),
+            )}
           </>
         }
         ListFooterComponent={

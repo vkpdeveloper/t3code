@@ -168,6 +168,7 @@ export function PullRequestEditScreen() {
                   ? { height: 44 }
                   : { height: undefined, minHeight: 192, maxHeight: 420 }
               }
+              style={{ background: theme.screenClear }}
             />
           )}
         </View>

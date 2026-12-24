@@ -17,9 +17,7 @@ import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
 } from "@t3tools/contracts";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { serverEnvironment } from "../../state/server";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -210,90 +208,50 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
-  const targets = resolveMobileSettingsTargets(
-    selectedTargets,
-    projectSelected ? (selectedProject?.members.map((member) => member.project) ?? []) : null,
-  );
-  const [pendingWrites, setPendingWrites] = useState(0);
-  const writeInFlight = useRef(false);
-  // Closing views can save after controls disable; queue those patches behind the pending write.
-  const queuedPatch = useRef<{ key: string; patch: ServerSettingsPatch } | null>(null);
+  const projectMembers = projectSelected
+    ? (selectedProject?.members.map((member) => member.project) ?? [])
+    : null;
+  const { environments, write: writeSettings } = useSettingsWriter(selectedTargets);
+  const targets = resolveMobileSettingsTargets(environments, projectMembers);
   const targetsKey = targets
     .map((target) => `${target.environment.environmentId}:${target.projectId}`)
     .join(",");
-  const [pendingTargets, setPendingTargets] = useState<
-    readonly ScopedMobileSettingsTarget[] | null
-  >(null);
   const canWriteSettings =
     targets.length > 0 &&
     targets.every((target) => writableEnvironments.has(target.environment.environmentId));
-  const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
   const hasConnectedSelection = targets.length > 0;
-  const reference = displayTargets[0] ?? null;
-  const uniform = <K extends keyof ServerSettings>(key: K) =>
-    uniformMobileSetting(displayTargets, key);
+  const reference = targets[0] ?? null;
+  const uniform = <K extends keyof ServerSettings>(key: K) => uniformMobileSetting(targets, key);
   // `uniform` folds a real null into "mixed"; nullable keys need the distinction.
   const isMixed = (key: keyof ServerSettings) =>
-    reference === null ||
-    displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
-  const writeSettings = useSettingsWriter();
+    reference === null || targets.some((entry) => entry.settings[key] !== reference.settings[key]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const rememberedApprovals =
     props.page === "threads" ? projectToolApprovals(targets, projectGroups) : [];
+  const readCanWrite = () =>
+    hasConnectedSelection &&
+    targets.every((target) =>
+      readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
+    );
   const write = (patch: ServerSettingsPatch) => {
-    if (writeInFlight.current) {
-      const queued = queuedPatch.current;
-      queuedPatch.current = {
-        key: targetsKey,
-        patch: queued?.key === targetsKey ? { ...queued.patch, ...patch } : patch,
-      };
-      return;
-    }
-    if (
-      !hasConnectedSelection ||
-      !targets.every((target) =>
-        readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
-      )
-    )
-      return;
-    const writes = planServerSettingsWrites(targets, projectSelected, patch);
-    if (writes.length === 0) return;
-    writeInFlight.current = true;
-    setPendingTargets(targets);
-    setPendingWrites((count) => count + 1);
-    void writeSettings(targets, writes).finally(() => {
-      writeInFlight.current = false;
-      setPendingTargets(null);
-      setPendingWrites((count) => count - 1);
-      const queued = queuedPatch.current;
-      queuedPatch.current = null;
-      // These targets may not show this write yet, so send it again with the
-      // queued patch; project overrides are replaced whole.
-      if (queued?.key === targetsKey) write({ ...patch, ...queued.patch });
-    });
+    if (!readCanWrite()) return;
+    void writeSettings((latest) =>
+      planServerSettingsWrites(
+        resolveMobileSettingsTargets(latest, projectMembers),
+        projectSelected,
+        patch,
+      ),
+    );
   };
   const clearProjectOverrides = () => {
-    if (
-      writeInFlight.current ||
-      !targets.every((target) =>
-        readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
-      )
-    )
-      return;
-    const writes = planMobileScopedSettingsClear(targets, PAGE_PROJECT_KEYS[props.page]);
-    if (writes.length === 0) return;
-    writeInFlight.current = true;
-    setPendingTargets(targets);
-    setPendingWrites((count) => count + 1);
-    void writeSettings(targets, writes).finally(() => {
-      writeInFlight.current = false;
-      // Resending a draft over these pre-clear targets would undo the clear.
-      queuedPatch.current = null;
-      setPendingTargets(null);
-      setPendingWrites((count) => count - 1);
-    });
+    if (!readCanWrite()) return;
+    void writeSettings((latest) =>
+      planMobileScopedSettingsClear(
+        resolveMobileSettingsTargets(latest, projectMembers),
+        PAGE_PROJECT_KEYS[props.page],
+      ),
+    );
   };
-  const disabled = !canWriteSettings || pendingWrites > 0 || !hasConnectedSelection;
   const managed = (...keys: string[]) => managedSettingReason(targets, keys, m);
   // A locked row keeps its explanation and says who manages it.
   const managedSubtitle = (key: string, subtitle: string) => {
@@ -305,15 +263,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     targets.map((target) => target.environment.serverConfig.managedPolicy),
     m,
   );
-  const anyMac = displayTargets.some(
+  const anyMac = targets.some(
     (target) => target.environment.serverConfig.environment.platform.os === "darwin",
   );
   const setup =
-    !projectSelected && displayTargets.length === 1 && reference !== null
-      ? reference.environment
-      : null;
+    !projectSelected && targets.length === 1 && reference !== null ? reference.environment : null;
   const disabledFor = (key: string) =>
-    disabled ||
+    !canWriteSettings ||
     managed(key) !== undefined ||
     (projectSelected &&
       !PROJECT_SCOPED_SERVER_SETTING_KEYS.includes(
@@ -346,7 +302,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 hasOverrides={targets.some((target) =>
                   PAGE_PROJECT_KEYS[props.page].some((key) => target.sources[key] === "project"),
                 )}
-                pending={pendingWrites > 0}
                 disabled={!canWriteSettings}
                 onClear={clearProjectOverrides}
               />
@@ -357,7 +312,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   title={gt`Default workspace`}
                   footer={managed("defaultThreadEnvMode")}
                   trailing={
-                    pendingWrites === 0 && isMixed("defaultThreadEnvMode") ? (
+                    isMixed("defaultThreadEnvMode") ? (
                       <MixedValuesLabel projectSelected={projectSelected} />
                     ) : null
                   }
@@ -383,7 +338,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   title={gt`Default permissions`}
                   footer={managed("defaultRuntimeMode")}
                   trailing={
-                    pendingWrites === 0 && uniform("defaultRuntimeMode") === null ? (
+                    uniform("defaultRuntimeMode") === null ? (
                       <MixedValuesLabel projectSelected={projectSelected} />
                     ) : null
                   }
@@ -406,7 +361,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   title={gt`Response streaming`}
                   footer={managed("responseStreamingMode")}
                   trailing={
-                    pendingWrites === 0 && uniform("responseStreamingMode") === null ? (
+                    uniform("responseStreamingMode") === null ? (
                       <MixedValuesLabel projectSelected={projectSelected} />
                     ) : null
                   }
@@ -500,7 +455,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     machine={setup.label}
                   />
                 ) : null}
-                <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
+                <AutoSettleSettingsRows environments={environments} write={write} />
                 {rememberedApprovals.length > 0 ? (
                   <SettingsSection>
                     <Pressable
@@ -560,7 +515,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                                 className="min-h-[48px] justify-center px-3 active:opacity-60 disabled:opacity-45"
                                 disabled={disabled}
                                 onPress={() =>
-                                  void writeSettings(targets, revokeToolApprovalWrites([entry]))
+                                  void writeSettings(() => revokeToolApprovalWrites([entry]))
                                 }
                               >
                                 <Text className="text-sm font-t3-medium text-primary-text">{gt`Revoke`}</Text>
@@ -578,10 +533,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                             )
                           }
                           onPress={() =>
-                            void writeSettings(
-                              targets,
-                              revokeToolApprovalWrites(rememberedApprovals),
-                            )
+                            void writeSettings(() => revokeToolApprovalWrites(rememberedApprovals))
                           }
                         >
                           <Text
@@ -663,7 +615,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   title={gt`Worktree submodules`}
                   footer={managed("worktreeSubmodules")}
                   trailing={
-                    pendingWrites === 0 && isMixed("worktreeSubmodules") ? (
+                    isMixed("worktreeSubmodules") ? (
                       <MixedValuesLabel projectSelected={projectSelected} />
                     ) : null
                   }
@@ -771,7 +723,13 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   </View>
                 </SettingsSection>
                 {!projectSelected ? (
-                  <AgentFeedbackSection targets={selectedTargets} writable={writableEnvironments} />
+                  <AgentFeedbackSection
+                    targets={environments}
+                    writable={writableEnvironments}
+                    onSave={(environmentId, patch) =>
+                      void writeSettings(() => [{ environmentId, patch }])
+                    }
+                  />
                 ) : null}
               </>
             ) : null}
@@ -804,19 +762,17 @@ const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
 function AgentFeedbackSection({
   targets,
   writable,
+  onSave,
 }: {
   readonly targets: readonly SettingsTarget[];
   readonly writable: ReadonlySet<EnvironmentId>;
+  readonly onSave: (environmentId: EnvironmentId, patch: ServerSettingsPatch) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const supported = targets.filter(
     (environment) => environment.serverConfig.environment.capabilities.agentFeedback === true,
   );
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "agentFeedback update",
-    reportFailure: true,
-  });
   if (supported.length === 0) return null;
   return (
     <View className="gap-3">
@@ -845,10 +801,7 @@ function AgentFeedbackSection({
                 separated={index > 0}
                 disabled={managed || !writable.has(environment.environmentId)}
                 onPress={() =>
-                  void updateSettings({
-                    environmentId: environment.environmentId,
-                    input: { patch: { agentFeedback: { mode: choice.mode } } },
-                  })
+                  onSave(environment.environmentId, { agentFeedback: { mode: choice.mode } })
                 }
               />
             ))}

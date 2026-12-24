@@ -1,16 +1,25 @@
 import { Platform } from "nitro-ui-core";
 import { msg } from "gt-i18n";
 import { plainTypedText } from "@t3tools/client-runtime/typed-text";
-import { useRef, useState, type ReactNode } from "react";
-import { type RefreshControl, Text, TextInput, View } from "nitro-ui-renderer";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  AnimationCurve,
+  type RefreshControl,
+  Text,
+  TextInput,
+  View,
+  type ViewRef,
+} from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { SecureTextField } from "../../ui/SecureTextField.tsx";
-import { rem } from "../../ui/typography.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
+import { rem, useTextRoles } from "../../ui/typography.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { isReduceMotionEnabled } from "../../ui/uikit.ts";
 
 export const NOT_AVAILABLE_YET = msg("Not available yet");
 
@@ -20,6 +29,7 @@ export const NOT_AVAILABLE_YET = msg("Not available yet");
  */
 // apps/mobile's settings pages: gap-6 px-5 pt-4 at its 14 pt rem on iOS.
 export const SETTINGS_SECTION_GAP = Platform.OS === "ios" ? rem(1.5) : 28;
+export const SETTINGS_PAGE_INSET = Platform.OS === "ios" ? rem(1.25) : 16;
 
 export function SettingsPage(props: {
   readonly children: ReactNode;
@@ -37,7 +47,7 @@ export function SettingsPage(props: {
       gap={props.gap ?? SETTINGS_SECTION_GAP}
       paddingTop={Platform.OS === "ios" ? rem(1) : 16}
       paddingBottom={24}
-      paddingHorizontal={Platform.OS === "ios" ? rem(1.25) : 16}
+      paddingHorizontal={SETTINGS_PAGE_INSET}
       background={Platform.OS === "ios" ? theme.sheetSolid : theme.screen}
       lazy={props.lazy === true}
       scrollTo={props.scrollTo ?? null}
@@ -48,14 +58,29 @@ export function SettingsPage(props: {
   );
 }
 
+/** The side padding of a row in a grouped card, as in GroupedRow. */
+export const ROW_INSET = rem(1);
+
+const ROW_LAYOUT = {
+  flexDirection: "row",
+  alignItems: "center",
+  gap: rem(0.75),
+  minHeight: rem(3.5),
+  paddingLeft: ROW_INSET,
+  paddingRight: ROW_INSET,
+  paddingTop: rem(0.75),
+  paddingBottom: rem(0.75),
+} as const;
+
 export function Note(props: { readonly children: string; readonly tone?: "danger" }) {
   const theme = useTheme();
+  const size = useTextRoles();
   return (
     <Text
-      fontSize={14}
+      fontSize={size("footnote")}
       color={props.tone === "danger" ? theme.danger : theme.secondary}
       numberOfLines={0}
-      layout={{ paddingLeft: 4, paddingRight: 4 }}
+      layout={{ paddingLeft: ROW_INSET, paddingRight: ROW_INSET }}
     >
       {props.children}
     </Text>
@@ -69,29 +94,19 @@ function RowBody(props: {
   readonly trailing?: ReactNode;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   return (
-    <View
-      layout={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-        minHeight: 48,
-        paddingLeft: 18,
-        paddingRight: 18,
-        paddingTop: 10,
-        paddingBottom: 10,
-      }}
-    >
-      <View layout={{ flex: 1, gap: 2 }}>
+    <View layout={ROW_LAYOUT}>
+      <View layout={{ flex: 1, gap: 4 }}>
         <Text
-          fontSize={17}
+          fontSize={size("body")}
           color={props.disabled === true ? theme.tertiary : theme.foreground}
           numberOfLines={0}
         >
           {props.title}
         </Text>
         {props.description === undefined ? null : (
-          <Text fontSize={14} color={theme.muted} numberOfLines={0}>
+          <Text fontSize={size("footnote")} color={theme.muted} numberOfLines={0}>
             {props.description}
           </Text>
         )}
@@ -139,16 +154,29 @@ export function SwitchGlyph(props: {
   const height = classic ? 31 : 28;
   const thumbWidth = classic ? 27 : 39;
   const thumbHeight = classic ? 27 : 24;
+  const travel = width - thumbWidth - 4;
+  const thumbRef = useRef<ViewRef | null>(null);
+  const drawnOn = useRef(props.on);
+  useLayoutEffect(() => {
+    const thumb = thumbRef.current;
+    if (thumb === null || drawnOn.current === props.on) return;
+    drawnOn.current = props.on;
+    if (isReduceMotionEnabled()) return;
+    const rest = props.on ? travel : 0;
+    thumb.setTranslation(travel - rest, 0, 0);
+    const animator = thumb.animate(0.16, AnimationCurve.EaseOut, () =>
+      thumb.setTranslation(rest, 0, 0),
+    );
+    animator.startAnimation(0);
+    return () => {
+      // `true`, or iOS aborts the app when the stopped animator is garbage collected.
+      animator.stopAnimation(true);
+      thumb.setTranslation(rest, 0, 0);
+    };
+  }, [props.on, travel]);
   return (
     <View
-      layout={{
-        width,
-        height,
-        paddingLeft: 2,
-        paddingRight: 2,
-        justifyContent: "center",
-        alignItems: props.on ? "flex-end" : "flex-start",
-      }}
+      layout={{ width, height, paddingLeft: 2, paddingRight: 2, justifyContent: "center" }}
       style={{
         // UISwitch's off track is the system fill, not a border color.
         background: props.on
@@ -163,12 +191,19 @@ export function SwitchGlyph(props: {
       }}
     >
       <View
+        ref={thumbRef}
         layout={{ width: thumbWidth, height: thumbHeight }}
-        style={{ background: "#ffffff", cornerRadius: thumbHeight / 2 }}
+        style={{
+          background: "#ffffff",
+          cornerRadius: thumbHeight / 2,
+          translateX: props.on ? travel : 0,
+        }}
       />
     </View>
   );
 }
+
+const SWITCH_OVERHANG = -8;
 
 /** A tappable drawn switch, for rows whose body does something else on tap. */
 export function Switch(props: {
@@ -177,15 +212,66 @@ export function Switch(props: {
   readonly onChange: (value: boolean) => void;
 }) {
   const disabled = props.disabled === true;
-  const glyph = <SwitchGlyph on={props.value} disabled={disabled} />;
-  return disabled ? (
-    glyph
-  ) : (
-    <Pressable onPress={() => props.onChange(!props.value)}>{glyph}</Pressable>
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => props.onChange(!props.value)}
+      // Taller than the switch for the finger, without making its row taller.
+      layout={{
+        height: MIN_TOUCH_TARGET,
+        justifyContent: "center",
+        marginTop: SWITCH_OVERHANG,
+        marginBottom: SWITCH_OVERHANG,
+      }}
+      style={{ cornerRadius: MIN_TOUCH_TARGET / 2 }}
+    >
+      <SwitchGlyph on={props.value} disabled={disabled} />
+    </Pressable>
   );
 }
 
-/** A row with a drawn switch. `null` reads as mixed or unknown. */
+const STEP_BUTTON_SIZE = 34;
+
+/** A round minus or plus, easier to hit than it looks. */
+export function StepButton(props: {
+  readonly icon: "minus" | "plus";
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      disabled={props.disabled}
+      onPress={props.onPress}
+      layout={{
+        width: MIN_TOUCH_TARGET,
+        height: MIN_TOUCH_TARGET,
+        margin: (STEP_BUTTON_SIZE - MIN_TOUCH_TARGET) / 2,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+      style={{ cornerRadius: MIN_TOUCH_TARGET / 2 }}
+    >
+      <View
+        layout={{
+          width: STEP_BUTTON_SIZE,
+          height: STEP_BUTTON_SIZE,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+        style={{
+          background: theme.subtle,
+          cornerRadius: STEP_BUTTON_SIZE / 2,
+          opacity: props.disabled ? 0.4 : 1,
+        }}
+      >
+        <Icon name={props.icon} size={14} color={theme.foreground} />
+      </View>
+    </Pressable>
+  );
+}
+
+/** A row with a drawn switch. `null` is mixed: a tap turns it on everywhere. */
 export function ToggleRow(props: {
   readonly title: string;
   readonly description?: string;
@@ -193,14 +279,26 @@ export function ToggleRow(props: {
   readonly disabled?: boolean;
   readonly onChange: (value: boolean) => void;
 }) {
+  const theme = useTheme();
+  const m = useMessages();
+  const size = useTextRoles();
   const on = props.value === true;
-  const disabled = props.disabled === true || props.value === null;
+  const disabled = props.disabled === true;
   const body = (
     <RowBody
       title={props.title}
       {...(props.description === undefined ? {} : { description: props.description })}
       disabled={disabled}
-      trailing={<SwitchGlyph on={on} disabled={disabled} />}
+      trailing={
+        <>
+          {props.value === null ? (
+            <Text fontSize={size("footnote")} color={theme.muted}>
+              {m(msg("Mixed"))}
+            </Text>
+          ) : null}
+          <SwitchGlyph on={on} disabled={disabled} />
+        </>
+      }
     />
   );
   return disabled ? body : <Pressable onPress={() => props.onChange(!on)}>{body}</Pressable>;
@@ -223,6 +321,7 @@ export function ConfirmRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const size = useTextRoles();
   const [armed, setArmed] = useState(false);
   if (props.disabled === true && armed) setArmed(false);
   const iconTint =
@@ -230,28 +329,30 @@ export function ConfirmRow(props: {
   const textTint =
     props.disabled === true ? theme.tertiary : props.destructive ? theme.danger : theme.foreground;
   const content = (
-    <View
-      layout={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-        minHeight: 48,
-        paddingLeft: 18,
-        paddingRight: 18,
-      }}
-    >
+    <View layout={ROW_LAYOUT}>
       <Icon name={props.icon} size={22} color={iconTint} />
-      <Text fontSize={17} color={textTint} numberOfLines={0} layout={{ flex: 1 }}>
+      <Text fontSize={size("body")} color={textTint} numberOfLines={0} layout={{ flex: 1 }}>
         {armed ? props.confirmTitle : props.title}
       </Text>
       {armed ? (
-        <Pressable onPress={() => setArmed(false)}>
-          <Text fontSize={15} color={theme.secondary}>
+        <Pressable
+          onPress={() => setArmed(false)}
+          layout={{
+            height: MIN_TOUCH_TARGET,
+            justifyContent: "center",
+            paddingLeft: ROW_INSET,
+            paddingRight: ROW_INSET,
+            marginTop: -rem(0.75),
+            marginBottom: -rem(0.75),
+            marginRight: -ROW_INSET,
+          }}
+        >
+          <Text fontSize={size("footnote")} color={theme.secondary}>
             {m(msg("Cancel"))}
           </Text>
         </Pressable>
       ) : props.detail === undefined ? null : (
-        <Text fontSize={15} color={theme.secondary}>
+        <Text fontSize={size("footnote")} color={theme.secondary}>
           {props.detail}
         </Text>
       )}
@@ -286,22 +387,14 @@ export function ActionRow(props: {
   readonly onPress: () => void;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const danger = props.destructive === true ? theme.danger : undefined;
   const inert = props.disabled === true || props.busy === true;
   const content = (
-    <View
-      layout={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-        minHeight: 48,
-        paddingLeft: 18,
-        paddingRight: 18,
-      }}
-    >
+    <View layout={ROW_LAYOUT}>
       <Icon name={props.icon} size={22} color={inert ? theme.tertiary : (danger ?? theme.icon)} />
       <Text
-        fontSize={17}
+        fontSize={size("body")}
         color={inert ? theme.tertiary : (danger ?? theme.foreground)}
         numberOfLines={0}
         layout={{ flex: 1 }}
@@ -333,6 +426,7 @@ export function FieldRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const size = useTextRoles();
   const focus = useRef<(() => void) | null>(null);
   const { label } = props;
   const multiline = props.multiline === true;
@@ -366,18 +460,33 @@ export function FieldRow(props: {
             }
           : {})}
         layout={multiline ? { minHeight: 96 } : { height: label === undefined ? 44 : 48 }}
-        style={{ opacity: disabled ? 0.5 : 1 }}
+        // A background of its own replaces Android's underline, which the card's divider doubles.
+        style={{ background: theme.screenClear, opacity: disabled ? 0.5 : 1 }}
       />
     );
   if (label === undefined) {
     return (
-      <View layout={{ paddingLeft: 18, paddingRight: 18, paddingTop: 6, paddingBottom: 6 }}>
+      <View
+        layout={{
+          paddingLeft: ROW_INSET,
+          paddingRight: ROW_INSET,
+          paddingTop: 6,
+          paddingBottom: 6,
+        }}
+      >
         {input}
       </View>
     );
   }
   return (
-    <View layout={{ flexDirection: "row", alignItems: "center", minHeight: 48, paddingRight: 18 }}>
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        minHeight: rem(3.5),
+        paddingRight: ROW_INSET,
+      }}
+    >
       <Pressable
         disabled={disabled}
         onPress={() => focus.current?.()}
@@ -385,13 +494,13 @@ export function FieldRow(props: {
           width: 134,
           minHeight: 48,
           justifyContent: "center",
-          paddingLeft: 18,
+          paddingLeft: ROW_INSET,
           paddingRight: 12,
           paddingTop: 6,
           paddingBottom: 6,
         }}
       >
-        <Text fontSize={17} color={theme.foreground} numberOfLines={0}>
+        <Text fontSize={size("body")} color={theme.foreground} numberOfLines={0}>
           {label}
         </Text>
       </Pressable>
@@ -433,7 +542,12 @@ function SecretInput(props: {
         <Pressable
           disabled={props.disabled}
           onPress={() => props.onChange("")}
-          layout={{ width: 32, height: 44, justifyContent: "center", alignItems: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
         >
           <Icon name="xmark" size={15} color={theme.muted} />
         </Pressable>
@@ -449,22 +563,30 @@ export function TextBlock(props: {
   readonly tone?: "danger";
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const lines = props.lines.filter(
     (line): line is string => typeof line === "string" && line !== "",
   );
   return (
-    <View layout={{ gap: 4, paddingLeft: 18, paddingRight: 18, paddingTop: 14, paddingBottom: 14 }}>
+    <View
+      layout={{
+        gap: 4,
+        paddingLeft: ROW_INSET,
+        paddingRight: ROW_INSET,
+        paddingTop: rem(0.75),
+        paddingBottom: rem(0.75),
+      }}
+    >
       {props.title === undefined ? null : (
-        <Text fontSize={17} color={theme.foreground} numberOfLines={0}>
+        <Text fontSize={size("body")} color={theme.foreground} numberOfLines={0}>
           {props.title}
         </Text>
       )}
       {lines.length === 0 ? null : (
         <Text
-          fontSize={14}
+          fontSize={size("footnote")}
           color={props.tone === "danger" ? theme.danger : theme.secondary}
           numberOfLines={0}
-          lineHeight={19}
         >
           {lines.join("\n")}
         </Text>

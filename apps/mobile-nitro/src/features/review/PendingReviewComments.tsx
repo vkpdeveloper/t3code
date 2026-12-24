@@ -48,7 +48,7 @@ export function PendingReviewComments(props: {
           </Pressable>
           <Pressable
             onPress={() => removeReviewComment(props.threadRef, record.contextId)}
-            layout={{ width: 32, height: 36, alignItems: "center", justifyContent: "center" }}
+            layout={{ width: 40, height: 36, alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="xmark" size={10} color={theme.secondary} />
           </Pressable>

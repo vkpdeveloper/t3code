@@ -16,26 +16,26 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.widget.OverScroller
+import com.margelo.nitro.app.t3uikit.loadFontAsset
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-private class TerminalTypefaces(family: String) {
-  private val base = resolveMonoFamily(family)
+private class TerminalTypefaces(context: Context, families: String) {
+  private val names = families.split(',').map { it.trim() }
+  private val base = resolveMonoFamily(context, names.first())
   val regular: Typeface = Typeface.create(base, Typeface.NORMAL)
   val bold: Typeface = Typeface.create(base, Typeface.BOLD)
   val italic: Typeface = Typeface.create(base, Typeface.ITALIC)
   val boldItalic: Typeface = Typeface.create(base, Typeface.BOLD_ITALIC)
+  val symbols: Typeface = names.getOrNull(1)?.let { loadFontAsset(context, it) } ?: regular
 
   companion object {
-    private fun resolveMonoFamily(name: String): Typeface {
-      val trimmed = name.trim().lowercase()
-      return when {
-        trimmed.isEmpty() || trimmed == "ui-monospace" || trimmed == "monospace" || trimmed == "menlo" ->
-          Typeface.MONOSPACE
-        else -> Typeface.create(name, Typeface.NORMAL)
+    private fun resolveMonoFamily(context: Context, name: String): Typeface =
+      when (name.lowercase()) {
+        "", "ui-monospace", "monospace", "menlo" -> Typeface.MONOSPACE
+        else -> loadFontAsset(context, name) ?: Typeface.MONOSPACE
       }
-    }
   }
 }
 
@@ -67,7 +67,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
   private val scaledDensity = density * resources.configuration.fontScale
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
 
-  private var typefaces = TerminalTypefaces("monospace")
+  private var typefaces = TerminalTypefaces(context, "monospace")
   private val gestureDetector = GestureDetector(context, TerminalGestureListener())
   private val contentPadding = 8f * density
   private var frame: TerminalFrame? = null
@@ -132,11 +132,12 @@ internal class TerminalCanvasView(context: Context) : View(context) {
       updateCellMetrics()
     }
 
+  /** `monospace` or a bundled font's asset name, then the font for prompt symbols: "monospace,name". */
   var fontFamily: String = "monospace"
     set(value) {
       if (field == value) return
       field = value
-      typefaces = TerminalTypefaces(value)
+      typefaces = TerminalTypefaces(context, value)
       updateCellMetrics()
     }
 
@@ -213,7 +214,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
         val text = currentFrame.cellText[index]
         if (text.isNotEmpty() && flags and FLAG_INVISIBLE == 0) {
-          configureTextPaint(flags, currentFrame.cellForegrounds[index])
+          configureTextPaint(text, flags, currentFrame.cellForegrounds[index])
           canvas.drawText(text, left, top + baselineOffsetPx, paint)
           drawOverline(canvas, flags, left, top, right)
         }
@@ -275,10 +276,13 @@ internal class TerminalCanvasView(context: Context) : View(context) {
     invalidate()
   }
 
-  private fun configureTextPaint(flags: Int, color: Int) {
+  private fun configureTextPaint(text: String, flags: Int, color: Int) {
     val bold = flags and FLAG_BOLD != 0
     val italic = flags and FLAG_ITALIC != 0
+    // Prompt symbols (branches, arrows, file icons) are private use characters, which no system font has.
+    val symbol = Character.getType(text.codePointAt(0)) == Character.PRIVATE_USE.toInt()
     paint.typeface = when {
+      symbol -> typefaces.symbols
       bold && italic -> typefaces.boldItalic
       bold -> typefaces.bold
       italic -> typefaces.italic
@@ -314,7 +318,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
         val text = currentFrame.cellText[index]
         val flags = currentFrame.cellFlags[index]
         if (text.isNotEmpty() && flags and FLAG_INVISIBLE == 0) {
-          configureTextPaint(flags, currentFrame.background)
+          configureTextPaint(text, flags, currentFrame.background)
           canvas.drawText(text, left, top + baselineOffsetPx, paint)
           drawOverline(canvas, flags, left, top, right)
         }

@@ -51,7 +51,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption, promptSecret, showAlert } from "../../ui/uikit.ts";
-import { Note, SettingsPage, Switch, TextBlock } from "./controls.tsx";
+import { Note, ROW_INSET, SettingsPage, Switch, TextBlock } from "./controls.tsx";
 import { type SettingsTarget, settingsTargetsAtom } from "./EnvironmentPicker.tsx";
 import { sourceControlMarks } from "./sourceControlIcons/index.ts";
 
@@ -196,7 +196,15 @@ function LabeledField(props: {
 }) {
   const theme = useTheme();
   return (
-    <View layout={{ gap: 2, paddingLeft: 18, paddingRight: 18, paddingTop: 10, paddingBottom: 6 }}>
+    <View
+      layout={{
+        gap: 2,
+        paddingLeft: ROW_INSET,
+        paddingRight: ROW_INSET,
+        paddingTop: 10,
+        paddingBottom: 6,
+      }}
+    >
       <Text fontSize={12} fontWeight="bold" color={theme.secondary}>
         {props.label.toUpperCase()}
       </Text>
@@ -205,6 +213,7 @@ function LabeledField(props: {
         placeholder={props.placeholder}
         onTextChanged={(change) => props.onChange(change.text)}
         layout={{ height: 40 }}
+        style={{ background: theme.screenClear }}
       />
       {props.description === undefined ? null : (
         <Text fontSize={12} color={theme.secondary} numberOfLines={0}>

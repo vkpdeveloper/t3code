@@ -196,7 +196,7 @@ function gitSubtitle(section: ReviewDiffPreviewSource, resolve: MessageResolver)
     return resolve(UNCOMMITTED_SUBTITLE);
   }
   if (section.baseRef) {
-    return `${section.baseRef} ... ${section.headRef ?? "HEAD"}`;
+    return section.headRef ?? "HEAD";
   }
   return resolve(msg("Base branch unavailable"));
 }

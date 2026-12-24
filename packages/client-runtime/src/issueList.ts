@@ -311,7 +311,14 @@ export function groupIssues(
       group.errors.push({ ...error, environmentId });
     }
   }
-  for (const group of byTracker.values()) group.rows.sort(issueOrder(sort));
+  // Every project of a tracker that is not connected fails with the tracker's own detail.
+  const trackerDetails = new Set(
+    [...byTracker.values()].map(({ tracker }) => (tracker.configured ? null : tracker.detail)),
+  );
+  for (const group of byTracker.values()) {
+    group.rows.sort(issueOrder(sort));
+    group.errors = group.errors.filter((error) => !trackerDetails.has(error.message));
+  }
   return [...byTracker.values()].sort((a, b) =>
     issueTrackerKey(a.tracker).localeCompare(issueTrackerKey(b.tracker)),
   );

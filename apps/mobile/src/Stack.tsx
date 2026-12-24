@@ -94,7 +94,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsNotifications: msg("Notifications"),
   SettingsThreads: msg("Threads"),
   SettingsAbout: msg("About"),
-  SettingsEnvironmentNew: msg("Add Environment"),
+  SettingsEnvironmentNew: msg("Add environment"),
   SettingsArchive: msg({ context: "noun, settings page of archived threads" })`Archive`,
   SettingsNavigation: msg("Navigation tabs"),
   SettingsThreadRows: msg("Thread rows"),
@@ -131,7 +131,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsLegal: msg("Legal"),
   ConnectOnboarding: msg`Set up ${{ product: "T3 Connect" }}`,
   Connections: msg("Environments"),
-  ConnectionsNew: msg("Add Environment"),
+  ConnectionsNew: msg("Add environment"),
 };
 
 // Native stack takes a fraction of the safe height. Nitro keeps at least 620pt for the list and options.

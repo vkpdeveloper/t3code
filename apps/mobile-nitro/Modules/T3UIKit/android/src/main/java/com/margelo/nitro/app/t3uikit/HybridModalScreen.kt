@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.activity.ComponentDialog
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnNextLayout
 import androidx.fragment.app.DialogFragment
@@ -148,9 +149,7 @@ class SheetModalFragment : BottomSheetDialogFragment() {
 
   private fun applyPalette() {
     val root = view ?: return
-    val palette = AndroidNavigationChrome.paletteFor(root.context)
-    root.setBackgroundColor(palette.screenBg)
-    contentContainer.setBackgroundColor(palette.screenBg)
+    contentContainer.setBackgroundColor(AndroidNavigationChrome.paletteFor(root.context).screenBg)
     dialog
       ?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
       ?.let(AndroidNavigationChrome::styleSheetSurface)
@@ -162,10 +161,9 @@ class SheetModalFragment : BottomSheetDialogFragment() {
     savedInstanceState: Bundle?,
   ): View {
     val context = requireContext()
-    val palette = AndroidNavigationChrome.paletteFor(context)
+    // No background of its own: it would square off the sheet's rounded top corners.
     val root = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
-      setBackgroundColor(palette.screenBg)
       layoutParams = ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -187,7 +185,7 @@ class SheetModalFragment : BottomSheetDialogFragment() {
       id = View.generateViewId()
       // Screens inside draw as part of the sheet: flat, without a page card or the status bar inset.
       tag = AndroidNavigationChrome.SHEET_CONTENT_TAG
-      setBackgroundColor(palette.screenBg)
+      setBackgroundColor(AndroidNavigationChrome.paletteFor(context).screenBg)
     }
     root.addView(
       contentContainer,
@@ -252,13 +250,34 @@ class FullScreenModalFragment : DialogFragment() {
   var owner: HybridModalScreen? = null
   private lateinit var contentContainer: FragmentContainerView
 
+  // The dialog's window does not follow the Activity's, so its bar icons take the palette here.
+  private val paletteListener: () -> Unit = { applyBarIcons() }
+
+  private fun applyBarIcons() {
+    val window = dialog?.window ?: return
+    val light = !AndroidNavigationChrome.paletteFor(requireContext()).dark
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.isAppearanceLightStatusBars = light
+    controller.isAppearanceLightNavigationBars = light
+  }
+
   override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
     // A navigation stack inside the modal takes Back from the dialog's dispatcher, which a plain
     // Dialog does not have.
-    return ComponentDialog(
-      requireContext(),
-      android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen,
-    )
+    val dialog = ComponentDialog(requireContext(), android.R.style.Theme_DeviceDefault_NoActionBar)
+    dialog.window?.let(WindowCompat::enableEdgeToEdge)
+    return dialog
+  }
+
+  override fun onStart() {
+    super.onStart()
+    applyBarIcons()
+    AndroidNavigationChrome.addListener(paletteListener)
+  }
+
+  override fun onStop() {
+    AndroidNavigationChrome.removeListener(paletteListener)
+    super.onStop()
   }
 
   override fun onCreateView(

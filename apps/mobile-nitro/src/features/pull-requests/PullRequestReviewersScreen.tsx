@@ -328,6 +328,7 @@ function ReviewerById(props: {
           placeholder={m(msg("Reviewer login or ID"))}
           onTextChanged={(change) => setId(change.text)}
           layout={{ height: 48 }}
+          style={{ background: theme.screenClear }}
         />
       </View>
       <PrimaryButton

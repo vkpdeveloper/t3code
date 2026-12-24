@@ -129,7 +129,7 @@ export function SettingsTab() {
         name="AddEnvironment"
         component={AddEnvironmentScreen}
         getId={() => "AddEnvironment"}
-        options={{ title: m(msg("Add Environment")) }}
+        options={{ title: m(msg("Add environment")) }}
       />
       <SettingsStack.Screen
         name="Notifications"

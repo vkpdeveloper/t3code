@@ -206,6 +206,7 @@ export function ReviewCommentScreen() {
             placeholder={m(msg("Leave a comment..."))}
             onTextChanged={(change) => setComment(change.text)}
             layout={{ height: undefined, minHeight: 132, maxHeight: 320 }}
+            style={{ background: theme.screenClear }}
           />
           {attachments.length > 0 ? (
             <View layout={{ paddingTop: 8, paddingBottom: 4 }}>

@@ -1,3 +1,4 @@
+import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { msg } from "gt-i18n";
 import { useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -5,11 +6,18 @@ import { LiquidGlassView } from "nitro-ui-glass";
 import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useTheme } from "../../ui/theme.ts";
+import { type Theme, useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
+
+/** Placeholders for loading content: the `subtle` tokens nearly match the screen behind them. */
+export function skeletonColor(theme: Theme) {
+  return themeColorWithAlpha(theme.foreground, 0.08);
+}
 
 /** Label names on a tinted pill; colors are the host's six-digit hex when it sends one. */
 export function LabelPills(props: {
@@ -58,21 +66,35 @@ export function labelColor(color: string | null) {
   return hex && /^[\da-f]{6}$/i.test(hex) ? `#${hex}` : null;
 }
 
-/** A centred message for empty, loading and failed lists. */
+/** A centred message for empty, loading and failed lists. The `ellipsis` icon means loading. */
 export function ListMessage(props: {
   readonly icon: string;
   readonly title: string;
   readonly detail?: string;
   readonly actionLabel?: string;
   readonly onAction?: () => void;
+  /** Offers "Try again" for a load that failed. */
+  readonly onRetry?: (() => void) | undefined;
 }) {
+  const m = useMessages();
   const theme = useTheme();
   return (
     <View
       layout={{ paddingTop: 96, paddingLeft: 32, paddingRight: 32, alignItems: "center", gap: 8 }}
     >
-      <Icon name={props.icon} size={32} color={theme.tertiary} />
-      <Text fontSize={17} fontWeight="semibold" color={theme.foreground} layout={{ marginTop: 8 }}>
+      {props.icon === "ellipsis" ? (
+        <ActivityIndicator layout={{ width: 32, height: 32 }} />
+      ) : (
+        <Icon name={props.icon} size={32} color={theme.tertiary} />
+      )}
+      <Text
+        fontSize={17}
+        fontWeight="semibold"
+        color={theme.foreground}
+        numberOfLines={0}
+        textAlign="center"
+        layout={{ marginTop: 8 }}
+      >
         {props.title}
       </Text>
       {props.detail ? (
@@ -82,6 +104,8 @@ export function ListMessage(props: {
       ) : null}
       {props.actionLabel !== undefined && props.onAction !== undefined ? (
         <TextButton label={props.actionLabel} onPress={props.onAction} color={theme.primaryText} />
+      ) : props.onRetry !== undefined ? (
+        <TextButton label={m(msg("Try again"))} onPress={props.onRetry} color={theme.primaryText} />
       ) : null}
     </View>
   );
@@ -100,7 +124,14 @@ export function TextButton(props: {
     <Pressable
       onPress={props.onPress}
       disabled={props.busy === true}
-      layout={{ alignItems: "center", paddingTop: 14, paddingBottom: 14 }}
+      layout={{
+        minHeight: MIN_TOUCH_TARGET,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingLeft: 16,
+        paddingRight: 16,
+      }}
+      style={{ cornerRadius: 12 }}
     >
       <Text
         fontSize={15}
@@ -117,6 +148,7 @@ export function TextButton(props: {
 
 const COMPOSER_MIN_HEIGHT = 52;
 const SEND_SIZE = 40;
+const SEND_OVERHANG = (MIN_TOUCH_TARGET - SEND_SIZE) / 2;
 
 /**
  * A glass comment box pinned to the screen's bottom; inside a `KeyboardInset` it rides the
@@ -193,10 +225,10 @@ export function CommentComposer(props: {
           alignItems: "flex-end",
           minHeight: COMPOSER_MIN_HEIGHT,
           paddingLeft: 14,
-          paddingRight: 6,
-          paddingTop: 6,
-          paddingBottom: 6,
-          gap: 8,
+          paddingRight: 6 - SEND_OVERHANG,
+          paddingTop: 6 - SEND_OVERHANG,
+          paddingBottom: 6 - SEND_OVERHANG,
+          gap: 8 - SEND_OVERHANG,
         }}
       >
         <TextInput
@@ -213,28 +245,45 @@ export function CommentComposer(props: {
             height: undefined,
             minHeight: SEND_SIZE,
             maxHeight: 140,
+            marginTop: SEND_OVERHANG,
+            marginBottom: SEND_OVERHANG,
             paddingTop: 10,
             paddingBottom: 9,
           }}
+          style={{ background: theme.screenClear }}
         />
         <Pressable
           onPress={send}
           layout={{
-            width: SEND_SIZE,
-            height: SEND_SIZE,
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
             justifyContent: "center",
             alignItems: "center",
           }}
-          style={{
-            background: canSend ? theme.primary : theme.groupedCard,
-            cornerRadius: SEND_SIZE / 2,
-          }}
+          style={{ cornerRadius: MIN_TOUCH_TARGET / 2 }}
         >
-          <Icon
-            name={sending ? "ellipsis" : "arrow.up"}
-            size={17}
-            color={canSend ? theme.primaryForeground : theme.tertiary}
-          />
+          <View
+            layout={{
+              width: SEND_SIZE,
+              height: SEND_SIZE,
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+            style={{
+              background: canSend ? theme.primary : theme.groupedCard,
+              cornerRadius: SEND_SIZE / 2,
+            }}
+          >
+            {sending ? (
+              <ActivityIndicator layout={{ width: 20, height: 20 }} />
+            ) : (
+              <Icon
+                name="arrow.up"
+                size={17}
+                color={canSend ? theme.primaryForeground : theme.tertiary}
+              />
+            )}
+          </View>
         </Pressable>
       </LiquidGlassView>
     </View>

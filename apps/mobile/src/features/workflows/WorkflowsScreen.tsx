@@ -23,6 +23,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RelativeTime } from "../../components/RelativeTime";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Chip } from "../../components/ui/Chip";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -254,7 +255,13 @@ export function WorkflowsScreen() {
   const withRuns = sections.flatMap(({ environment, snapshot }) =>
     snapshot !== null && snapshot.runs.length > 0 ? [{ environment, snapshot }] : [],
   );
-  const settled = sections.every(({ snapshot, error }) => snapshot !== null || error !== null);
+  // An environment that is offline and has nothing saved never answers.
+  const waiting = sections.some(
+    ({ environment, snapshot, error }) =>
+      environment.connection.phase === "connected" && snapshot === null && error === null,
+  );
+  const answered = sections.some(({ snapshot }) => snapshot !== null);
+  const failed = sections.some(({ snapshot, error }) => snapshot === null && error !== null);
   // Open on the most pressing list any environment has.
   const opening =
     TAB_ORDER.find((candidate) =>
@@ -298,13 +305,23 @@ export function WorkflowsScreen() {
           : [],
       )}
       {withRuns.length === 0 ? (
-        settled ? (
+        waiting ? (
+          <View className="items-center py-12">
+            <AppActivityIndicator colorClassName="accent-icon" />
+          </View>
+        ) : failed ? null : answered ? (
           <EmptyState
             variant="plain"
             title={gt`No workflow runs yet`}
             detail={gt`A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one on your computer, under Workflows, then Definitions.`}
           />
-        ) : null
+        ) : (
+          <EmptyState
+            variant="plain"
+            title={gt`Environment offline`}
+            detail={gt`Connect an environment to see its workflow runs.`}
+          />
+        )
       ) : (
         <>
           <View className="px-5 pb-2 pt-3">

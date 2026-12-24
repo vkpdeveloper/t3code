@@ -19,6 +19,8 @@ import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
+import { ForgeListRetryRow } from "../forge/ForgeListRow.tsx";
 import { ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import type { ReviewRenderableFile } from "../review/reviewModel.ts";
 import { usePullRequestReviewDraft } from "../../state/pullRequestReviewDrafts.ts";
@@ -30,6 +32,7 @@ import {
   usePullRequestFileFilter,
   usePullRequestFilesViewed,
 } from "./pullRequestDiff.ts";
+import { SkeletonBar } from "./PullRequestUI.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
 type Rows = {
@@ -40,15 +43,22 @@ type Rows = {
     readonly viewed: boolean;
     readonly selected: boolean;
   };
-  more: { readonly busy: boolean };
+  more: { readonly busy: boolean; readonly error: string | null };
   show: { readonly label: string; readonly kind: "viewed" | "tests" };
-  message: { readonly icon: string; readonly title: string; readonly detail: string };
+  message: {
+    readonly icon: string;
+    readonly title: string;
+    readonly detail: string;
+    readonly failed?: boolean;
+  };
+  skeleton: { readonly index: number };
 };
 
 type Actions = {
   readonly openFile: (path: string) => void;
   readonly toggleDirectory: (directory: string) => void;
   readonly loadMore: () => void;
+  readonly retry: () => void;
   readonly show: (kind: Rows["show"]["kind"]) => void;
 };
 
@@ -56,6 +66,7 @@ const ActionsContext = createContext<Actions>({
   openFile: () => {},
   toggleDirectory: () => {},
   loadMore: () => {},
+  retry: () => {},
   show: () => {},
 });
 
@@ -120,10 +131,11 @@ function DirectoryRow(props: Rows["directory"]) {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: 16,
         paddingRight: 16,
-        paddingTop: 16,
-        paddingBottom: 6,
+        paddingTop: 12,
+        paddingBottom: 4,
       }}
     >
       <Icon
@@ -142,8 +154,10 @@ function DirectoryRow(props: Rows["directory"]) {
 function LoadMore(props: Rows["more"]) {
   const actions = useContext(ActionsContext);
   const m = useMessages();
-  return (
+  return props.error === null ? (
     <TextButton label={m(msg("Load more files"))} busy={props.busy} onPress={actions.loadMore} />
+  ) : (
+    <ForgeListRetryRow error={props.error} onRetry={actions.retry} />
   );
 }
 
@@ -152,13 +166,46 @@ function ShowFiles(props: Rows["show"]) {
   return <TextButton label={props.label} onPress={() => actions.show(props.kind)} />;
 }
 
+function MessageRow({ failed, ...message }: Rows["message"]) {
+  const { retry } = useContext(ActionsContext);
+  return <ListMessage {...message} onRetry={failed === true ? retry : undefined} />;
+}
+
+/** A file row's shape while the first page loads; static, so it never repaints. */
+function SkeletonRow(props: Rows["skeleton"]) {
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        height: 52,
+        paddingLeft: 36,
+        paddingRight: 16,
+      }}
+    >
+      <SkeletonBar width={20} height={20} />
+      <SkeletonBar width={[180, 120, 210, 150][props.index % 4]!} height={12} />
+      <View layout={{ flex: 1 }} />
+      <SkeletonBar width={44} height={10} />
+    </View>
+  );
+}
+
+const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({
+  type: "skeleton" as const,
+  key: `skeleton:${index}`,
+  data: { index },
+}));
+
 const renderers: ListRenderers<Rows> = {
   summary: ({ item }) => <Summary text={item.data.text} />,
   directory: ({ item }) => <DirectoryRow {...item.data} />,
   file: ({ item }) => <FileRow {...item.data} />,
   more: ({ item }) => <LoadMore {...item.data} />,
   show: ({ item }) => <ShowFiles {...item.data} />,
-  message: ({ item }) => <ListMessage {...item.data} />,
+  message: ({ item }) => <MessageRow {...item.data} />,
+  skeleton: ({ item }) => <SkeletonRow {...item.data} />,
 };
 
 function Summary(props: { readonly text: string }) {
@@ -226,13 +273,16 @@ export function PullRequestFilesScreen(props?: { readonly inspector?: PullReques
             left.data.file === right.data.file &&
             left.data.viewed === right.data.viewed &&
             left.data.selected === right.data.selected,
-          more: (left, right) => left.data.busy === right.data.busy,
+          more: (left, right) =>
+            left.data.busy === right.data.busy && left.data.error === right.data.error,
           show: (left, right) =>
             left.data.label === right.data.label && left.data.kind === right.data.kind,
           message: (left, right) =>
             left.data.icon === right.data.icon &&
             left.data.title === right.data.title &&
-            left.data.detail === right.data.detail,
+            left.data.detail === right.data.detail &&
+            left.data.failed === right.data.failed,
+          skeleton: (left, right) => left.data.index === right.data.index,
         },
       }),
   );
@@ -247,14 +297,19 @@ export function PullRequestFilesScreen(props?: { readonly inspector?: PullReques
           return next;
         }),
       loadMore: diff.loadMore,
+      retry: diff.retry,
       show: (kind) => (kind === "viewed" ? filter.showViewedFiles() : filter.showAll()),
     }),
-    [diff.loadMore, filter, navigation, params, onSelectPath],
+    [diff.loadMore, diff.retry, filter, navigation, params, onSelectPath],
   );
 
   // The native List owns its rows outside React.
   useEffect(() => {
     if (parsed.kind !== "files") {
+      if (diff.pending) {
+        rows.replaceData(SKELETON_ROWS);
+        return;
+      }
       rows.replaceData([
         {
           type: "message",
@@ -264,10 +319,9 @@ export function PullRequestFilesScreen(props?: { readonly inspector?: PullReques
                 icon: "exclamationmark.triangle",
                 title: m(msg("Couldn't load files")),
                 detail: diff.error,
+                failed: true,
               }
-            : diff.pending
-              ? { icon: "ellipsis", title: m(msg("Loading changed files")), detail: "" }
-              : { icon: "doc", title: m(msg("No text changes")), detail: "" },
+            : { icon: "doc", title: m(msg("No text changes")), detail: "" },
         },
       ]);
       return;
@@ -325,7 +379,7 @@ export function PullRequestFilesScreen(props?: { readonly inspector?: PullReques
       }
     });
     if (diff.nextCursor !== null) {
-      items.push({ type: "more", key: "more", data: { busy: diff.pending } });
+      items.push({ type: "more", key: "more", data: { busy: diff.pending, error: diff.error } });
     }
     if (parsed.notice)
       items.push({ type: "summary", key: "notice", data: { text: parsed.notice } });

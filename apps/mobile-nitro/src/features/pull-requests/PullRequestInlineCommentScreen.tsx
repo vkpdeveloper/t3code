@@ -143,6 +143,7 @@ export function PullRequestInlineCommentScreen() {
             defaultValue={body}
             placeholder={m(msg("Write feedback on this line…"))}
             layout={{ height: undefined, minHeight: 128, maxHeight: 320 }}
+            style={{ background: theme.screenClear }}
           />
         </View>
         <Text key="hint" fontSize={12} color={theme.secondary} numberOfLines={0}>

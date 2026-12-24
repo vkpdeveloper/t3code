@@ -4,12 +4,14 @@ import {
 } from "@t3tools/contracts";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 
-import type {
-  ConnectionAttemptError,
-  ConnectionFailureCause,
-  ConnectionHop,
-  SupervisorConnectionState,
+import {
+  type ConnectionAttemptError,
+  type ConnectionFailureCause,
+  type ConnectionHop,
+  ConnectionTransientError,
+  type SupervisorConnectionState,
 } from "./model.ts";
 import { presentConnectionState } from "./presentation.ts";
 import { mSource, msg } from "gt-i18n";
@@ -402,6 +404,27 @@ function helpSection(
         ? "sign-in-account-or-link-problems"
         : "the-tunnel-works-but-t3-code-does-not-answer";
   }
+}
+
+const isTransientError = Schema.is(ConnectionTransientError);
+
+/**
+ * Explains a pairing attempt that got no answer from the address someone typed. Null for other
+ * failures, whose own message already says what went wrong.
+ */
+export function presentUnreachablePairing(
+  address: string,
+  error: unknown,
+  resolve: M = mSource,
+): string | null {
+  if (!isTransientError(error)) return null;
+  if (error.reason !== "network" && error.reason !== "timeout") return null;
+  const host = address
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+  const failed = resolve(msg`T3 Code on ${{ host }} did not answer`);
+  return `${failed}\n${resolve(msg`Make sure T3 Code is running on ${{ host }}.`)}`;
 }
 
 const T3_CONNECT_NAME = "T3 Connect";

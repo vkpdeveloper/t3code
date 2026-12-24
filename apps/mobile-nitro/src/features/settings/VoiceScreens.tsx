@@ -1003,6 +1003,7 @@ function CloudModelPickerSection(props: {
   readonly disabled: boolean;
   readonly onChange: (model: CloudSpeechModelId) => void;
 }) {
+  const theme = useTheme();
   const m = useMessages();
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -1032,6 +1033,7 @@ function CloudModelPickerSection(props: {
           placeholder={m(msg("Search transcription models"))}
           onTextChanged={(change) => setQuery(change.text)}
           layout={{ height: 40 }}
+          style={{ background: theme.screenClear }}
         />
       </View>
       {selected && !shown.some((model) => model.id === selected.id) ? (
@@ -1442,6 +1444,7 @@ export function CloudVoiceScreen() {
                 placeholder={source?.referencePlaceholder ?? m(msg("Secret reference"))}
                 onTextChanged={(change) => setDraft(change.text)}
                 layout={{ height: 42 }}
+                style={{ background: theme.screenClear }}
               />
             </View>
           )}

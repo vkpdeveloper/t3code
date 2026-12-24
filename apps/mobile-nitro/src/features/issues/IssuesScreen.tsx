@@ -36,7 +36,7 @@ import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navi
 import { ListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, m as mNow, useMessages } from "../../i18n/messages.ts";
-import { useSelectedSplitDetail } from "../../navigation/rootNavigation.ts";
+import { openAppLink, useSelectedSplitDetail } from "../../navigation/rootNavigation.ts";
 import { selectSplitDetail, useIsSplitExpanded, useSplitRole } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import {
@@ -78,8 +78,13 @@ type Rows = {
     readonly selected: boolean;
   };
   skeleton: { readonly index: number };
-  notice: { readonly message: string };
-  message: { readonly icon: string; readonly title: string; readonly detail: string };
+  notice: { readonly message: string; readonly tracker: boolean };
+  message: {
+    readonly icon: string;
+    readonly title: string;
+    readonly detail: string;
+    readonly failed?: boolean;
+  };
   more: { readonly loading: boolean; readonly failure: string | null };
 };
 
@@ -159,10 +164,13 @@ function IssueRow(props: Rows["issue"]) {
   );
 }
 
-const LoadMoreContext = createContext<(retry: boolean) => void>(() => {});
+const ListActionsContext = createContext<{
+  readonly loadMore: (retry: boolean) => void;
+  readonly refresh: () => void;
+}>({ loadMore: () => {}, refresh: () => {} });
 
 function MoreRow(props: Rows["more"]) {
-  const loadMore = useContext(LoadMoreContext);
+  const { loadMore } = useContext(ListActionsContext);
   return (
     <ForgeListMoreRow
       loading={props.loading}
@@ -173,18 +181,29 @@ function MoreRow(props: Rows["more"]) {
   );
 }
 
+function MessageRow({ failed, ...message }: Rows["message"]) {
+  const { refresh } = useContext(ListActionsContext);
+  return <ListMessage {...message} onRetry={failed === true ? refresh : undefined} />;
+}
+
 const renderers: ListRenderers<Rows> = {
   filters: ({ item }) => item.data.node,
   issue: ({ item }) => (
     <IssueRow entry={item.data.entry} nowMs={item.data.nowMs} selected={item.data.selected} />
   ),
   skeleton: ({ item }) => <ForgeListRowSkeleton index={item.data.index} />,
-  notice: ({ item }) => <ForgeListNotice message={item.data.message} />,
-  message: ({ item }) => (
-    <ListMessage icon={item.data.icon} title={item.data.title} detail={item.data.detail} />
+  notice: ({ item }) => (
+    <ForgeListNotice
+      message={item.data.message}
+      onPress={item.data.tracker ? openTrackerSettings : undefined}
+    />
   ),
+  message: ({ item }) => <MessageRow {...item.data} />,
   more: ({ item }) => <MoreRow loading={item.data.loading} failure={item.data.failure} />,
 };
+
+const openTrackerSettings = () =>
+  openAppLink({ kind: "settings", screen: { name: "ServerSettings", page: "source-control" } });
 
 /** What the list shows for the pages it holds: rows, notices, and the empty state. */
 function issueListModel(input: {
@@ -214,14 +233,20 @@ function issueListModel(input: {
   const error = list.failure === null ? null : formatQueryError(list.failure, m);
   const notices = [
     // An environment that failed while another answered: its issues are missing from the rows.
-    ...(entries.length > 0 && error ? [error] : []),
+    ...(entries.length > 0 && error ? [{ message: error, tracker: false }] : []),
     ...groups.flatMap((group) => [
       ...(group.tracker.configured
         ? []
         : [
-            `${group.tracker.host}: ${group.tracker.detail === null ? m(msg("This tracker cannot be read.")) : issueTrackerDetailText(group.tracker.detail, m)}`,
+            {
+              message: `${group.tracker.host}: ${group.tracker.detail === null ? m(msg("This tracker cannot be read.")) : issueTrackerDetailText(group.tracker.detail, m)}`,
+              tracker: true,
+            },
           ]),
-      ...group.errors.map((error) => `${error.projectTitle}: ${error.message}`),
+      ...group.errors.map((error) => ({
+        message: `${error.projectTitle}: ${error.message}`,
+        tracker: false,
+      })),
     ]),
   ];
   const emptyMessage = error
@@ -229,6 +254,7 @@ function issueListModel(input: {
         icon: "exclamationmark.triangle",
         title: m(msg("Couldn't load issues")),
         detail: error,
+        failed: true,
       }
     : scopedReachable.length > 0
       ? {
@@ -617,10 +643,10 @@ export function IssuesScreen() {
     const nowMs = Date.now();
     rows.replaceData([
       { type: "filters" as const, key: "filters", data: { node: filtersNode } },
-      ...model.notices.map((message) => ({
+      ...model.notices.map((notice) => ({
         type: "notice" as const,
-        key: `notice:${message}`,
-        data: { message },
+        key: `notice:${notice.message}`,
+        data: notice,
       })),
       ...(model.entries.length > 0
         ? model.entries.map((entry) => ({
@@ -659,7 +685,7 @@ export function IssuesScreen() {
   const splitExpanded = useIsSplitExpanded();
   const inSidebar = splitRole === "sidebar" && splitExpanded;
   return (
-    <LoadMoreContext.Provider value={loadMore}>
+    <ListActionsContext.Provider value={{ loadMore, refresh }}>
       <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
         <NavigationBar
           title={forgeTitle}
@@ -687,6 +713,6 @@ export function IssuesScreen() {
           layout={{ flex: 1 }}
         />
       </View>
-    </LoadMoreContext.Provider>
+    </ListActionsContext.Provider>
   );
 }

@@ -166,6 +166,7 @@ function QuestionCard(props: {
                 placeholder={m(msg("Why, in a sentence. It goes with whichever answer you pick."))}
                 onTextChanged={(change) => setReason({ for: reason.for, text: change.text })}
                 layout={{ height: 44 }}
+                style={{ background: theme.screenClear }}
               />
             </View>
             {reason.text.trim() !== "" ? null : (

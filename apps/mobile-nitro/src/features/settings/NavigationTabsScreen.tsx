@@ -20,15 +20,20 @@ import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { Note, SettingsPage } from "./controls.tsx";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
+import { useTextRoles } from "../../ui/typography.ts";
+import { Note, ROW_INSET, SettingsPage } from "./controls.tsx";
 
 export const NAVIGATION_TAB_ICONS: Readonly<Record<NavigationTab, string>> = {
   threads: "text.bubble",
-  pullRequests: "arrow.triangle.branch",
+  pullRequests: "arrow.triangle.pull",
   usage: "chart.bar.xaxis",
   issues: "smallcircle.filled.circle",
   machines: "desktopcomputer",
 };
+
+/** The space around an IconActionButton's circle that also takes the tap. */
+const ICON_BUTTON_MARGIN = (MIN_TOUCH_TARGET - 34) / 2;
 
 function IconActionButton(props: {
   readonly icon: string;
@@ -42,18 +47,19 @@ function IconActionButton(props: {
       onPress={props.onPress}
       disabled={disabled}
       layout={{
-        width: 34,
-        height: 34,
+        width: MIN_TOUCH_TARGET,
+        height: MIN_TOUCH_TARGET,
         justifyContent: "center",
         alignItems: "center",
       }}
-      style={{
-        background: theme.screen,
-        cornerRadius: 17,
-        opacity: disabled ? 0.35 : 1,
-      }}
+      style={{ cornerRadius: MIN_TOUCH_TARGET / 2, opacity: disabled ? 0.35 : 1 }}
     >
-      <Icon name={props.icon} size={15} color={theme.foreground} />
+      <View
+        layout={{ width: 34, height: 34, justifyContent: "center", alignItems: "center" }}
+        style={{ background: theme.screen, cornerRadius: 17 }}
+      >
+        <Icon name={props.icon} size={15} color={theme.foreground} />
+      </View>
     </Pressable>
   );
 }
@@ -61,6 +67,7 @@ function IconActionButton(props: {
 export function NavigationTabsScreen() {
   const m = useMessages();
   const theme = useTheme();
+  const size = useTextRoles();
   const preferences = useAtomValue(preferencesAtom);
   const order = resolveNavigationTabOrder(preferences.navigationTabOrder);
   const hidden = resolveHiddenNavigationTabs(preferences.hiddenNavigationTabs);
@@ -97,11 +104,11 @@ export function NavigationTabsScreen() {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 10,
-                minHeight: 56,
-                paddingLeft: 18,
-                paddingRight: 14,
-                paddingTop: 10,
-                paddingBottom: 10,
+                minHeight: 64,
+                paddingLeft: ROW_INSET,
+                paddingRight: ROW_INSET - ICON_BUTTON_MARGIN,
+                paddingTop: 8,
+                paddingBottom: 8,
               }}
             >
               <Icon
@@ -111,7 +118,7 @@ export function NavigationTabsScreen() {
               />
               <View layout={{ flex: 1, gap: 2 }}>
                 <Text
-                  fontSize={16}
+                  fontSize={size("body")}
                   color={isHidden ? theme.secondary : theme.foreground}
                   numberOfLines={1}
                   iosRenderer="core-text"
@@ -119,7 +126,7 @@ export function NavigationTabsScreen() {
                   {m(NAVIGATION_TAB_SETTINGS_LABELS[tab])}
                 </Text>
                 <Text
-                  fontSize={12}
+                  fontSize={size("caption")}
                   color={theme.secondary}
                   numberOfLines={1}
                   iosRenderer="core-text"
@@ -127,35 +134,37 @@ export function NavigationTabsScreen() {
                   {status}
                 </Text>
               </View>
-              <IconActionButton
-                icon={isHidden ? "eye.slash" : "eye"}
-                onPress={() => {
-                  void savePreferences({
-                    hiddenNavigationTabs: toggleNavigationTabVisibility(
-                      preferences.hiddenNavigationTabs,
-                      tab,
-                    ),
-                  });
-                }}
-              />
-              <IconActionButton
-                icon="arrow.up"
-                disabled={index === 0}
-                onPress={() => {
-                  void savePreferences({
-                    navigationTabOrder: moveNavigationTab(order, tab, index - 1),
-                  });
-                }}
-              />
-              <IconActionButton
-                icon="arrow.down"
-                disabled={index === order.length - 1}
-                onPress={() => {
-                  void savePreferences({
-                    navigationTabOrder: moveNavigationTab(order, tab, index + 1),
-                  });
-                }}
-              />
+              <View layout={{ flexDirection: "row" }}>
+                <IconActionButton
+                  icon={isHidden ? "eye.slash" : "eye"}
+                  onPress={() => {
+                    void savePreferences({
+                      hiddenNavigationTabs: toggleNavigationTabVisibility(
+                        preferences.hiddenNavigationTabs,
+                        tab,
+                      ),
+                    });
+                  }}
+                />
+                <IconActionButton
+                  icon="arrow.up"
+                  disabled={index === 0}
+                  onPress={() => {
+                    void savePreferences({
+                      navigationTabOrder: moveNavigationTab(order, tab, index - 1),
+                    });
+                  }}
+                />
+                <IconActionButton
+                  icon="arrow.down"
+                  disabled={index === order.length - 1}
+                  onPress={() => {
+                    void savePreferences({
+                      navigationTabOrder: moveNavigationTab(order, tab, index + 1),
+                    });
+                  }}
+                />
+              </View>
             </View>
           );
         })}

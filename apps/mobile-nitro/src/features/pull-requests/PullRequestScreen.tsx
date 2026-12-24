@@ -89,6 +89,7 @@ import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { type MenuItem, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import {
   copyText,
   isListScrolling,
@@ -96,6 +97,7 @@ import {
   showAlert,
   waitForScrollIdle,
 } from "../../ui/uikit.ts";
+import { ForgeListRetryRow } from "../forge/ForgeListRow.tsx";
 import { ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import { prewarmMarkdown } from "../markdown/Markdown.tsx";
 import { markdownWithReadOnlyTasks } from "../markdown/markdownDocument.ts";
@@ -176,6 +178,7 @@ type Rows = {
       readonly environmentId: EnvironmentId;
       readonly kind: SourceControlProviderKind;
     };
+    readonly failed?: boolean;
   };
   header: {
     readonly pr: PullRequestHeaderIdentity;
@@ -205,7 +208,7 @@ type Rows = {
   };
   filesHidden: { readonly kind: "viewed" | "tests"; readonly loadedAll: boolean };
   file: { readonly file: ReviewRenderableFile; readonly viewed: boolean };
-  filesMore: { readonly busy: boolean };
+  filesMore: { readonly busy: boolean; readonly error: string | null };
   filters: { readonly filter: ActivityFilter; readonly hiddenCount: number };
   eventComment: {
     readonly comment: PullRequestComment;
@@ -245,6 +248,8 @@ type ScreenActions = {
   readonly setFilter: (filter: ActivityFilter) => void;
   readonly openFile: (path: string) => void;
   readonly loadMoreFiles: () => void;
+  readonly retryFiles: () => void;
+  readonly refresh: () => void;
   readonly selectArtifact: (selection: PullRequestArtifactSelection) => void;
   readonly guideNoticeAction: () => void;
   readonly openGuideStop: (position: number) => void;
@@ -338,8 +343,15 @@ function FilesHeading(props: Rows["filesHeading"]) {
           ) : null}
         </View>
         <View
-          layout={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
-          style={filtering ? { background: theme.groupedCard, cornerRadius: 18 } : {}}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+          style={
+            filtering ? { background: theme.groupedCard, cornerRadius: MIN_TOUCH_TARGET / 2 } : {}
+          }
         >
           <Icon
             name="line.3.horizontal.decrease"
@@ -603,7 +615,8 @@ function FiltersRow(props: Rows["filters"]) {
 
 function FilesMore(props: Rows["filesMore"]) {
   const m = useMessages();
-  const { loadMoreFiles } = useScreenActions();
+  const { loadMoreFiles, retryFiles } = useScreenActions();
+  if (props.error !== null) return <ForgeListRetryRow error={props.error} onRetry={retryFiles} />;
   return <TextButton label={m(msg("Load more files"))} busy={props.busy} onPress={loadMoreFiles} />;
 }
 
@@ -655,10 +668,12 @@ function GuideStart(props: Rows["guideStart"]) {
 
 function PullRequestMessage(props: Rows["message"]) {
   const m = useMessages();
-  const { settings, ...message } = props;
+  const { refresh } = useScreenActions();
+  const { settings, failed, ...message } = props;
   return (
     <ListMessage
       {...message}
+      onRetry={failed === true ? refresh : undefined}
       {...(settings === undefined
         ? {}
         : {
@@ -679,6 +694,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.icon === right.data.icon &&
     left.data.title === right.data.title &&
     left.data.detail === right.data.detail &&
+    left.data.failed === right.data.failed &&
     left.data.settings?.environmentId === right.data.settings?.environmentId &&
     left.data.settings?.kind === right.data.settings?.kind,
   header: (left, right) =>
@@ -705,7 +721,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.kind === right.data.kind && left.data.loadedAll === right.data.loadedAll,
   file: (left, right) =>
     left.data.file === right.data.file && left.data.viewed === right.data.viewed,
-  filesMore: (left, right) => left.data.busy === right.data.busy,
+  filesMore: (left, right) =>
+    left.data.busy === right.data.busy && left.data.error === right.data.error,
   filters: (left, right) =>
     left.data.filter === right.data.filter && left.data.hiddenCount === right.data.hiddenCount,
   eventComment: (left, right) =>
@@ -760,7 +777,7 @@ const renderers: ListRenderers<Rows> = {
   filesHeading: ({ item }) => <FilesHeading {...item.data} />,
   filesHidden: ({ item }) => <FilesHidden {...item.data} />,
   file: ({ item }) => <FileRow {...item.data} />,
-  filesMore: ({ item }) => <FilesMore busy={item.data.busy} />,
+  filesMore: ({ item }) => <FilesMore {...item.data} />,
   filters: ({ item }) => <FiltersRow {...item.data} />,
   eventComment: ({ item }) => <EventCommentRow {...item.data} />,
   eventDiscussion: ({ item }) => <EventDiscussionRow {...item.data} />,
@@ -1079,7 +1096,11 @@ export function PullRequestScreen() {
             data: { file, viewed: viewed.isViewed(file.path) },
           });
         if (diff.nextCursor !== null)
-          items.push({ type: "filesMore", key: "files-more", data: { busy: diff.pending } });
+          items.push({
+            type: "filesMore",
+            key: "files-more",
+            data: { busy: diff.pending, error: diff.error },
+          });
       } else {
         items.push({
           type: "filesHeading",
@@ -1089,7 +1110,7 @@ export function PullRequestScreen() {
             hideTestFiles: fileFilter.hideTestFiles,
             hideViewedFiles: null,
             summary: diff.error
-              ? diff.error
+              ? m(msg("Couldn't load changes"))
               : diff.pending
                 ? changedFilesCount !== undefined
                   ? `${m(
@@ -1099,9 +1120,30 @@ export function PullRequestScreen() {
                 : m(msg("No text changes available.")),
           },
         });
+        if (diff.error !== null)
+          items.push({
+            type: "filesMore",
+            key: "files-more",
+            data: { busy: false, error: diff.error },
+          });
       }
     };
 
+    const loadFailed = m(
+      msg`Couldn't load this ${select({ term: changeRequestTermKind(term) }, { mr: "merge request", cr: "change request", other: "pull request" })}`,
+    );
+    const activityState: ListItem<Rows, "message"> = {
+      type: "message",
+      key: "activity-state",
+      data: activityError
+        ? {
+            icon: "exclamationmark.triangle",
+            title: loadFailed,
+            detail: activityError,
+            failed: true,
+          }
+        : { icon: "ellipsis", title: m(msg("Loading activity…")), detail: "" },
+    };
     if (pr === null) {
       if (identity === null) {
         return submit([
@@ -1111,10 +1153,9 @@ export function PullRequestScreen() {
                 key: "message",
                 data: {
                   icon: "exclamationmark.triangle",
-                  title: m(
-                    msg`Couldn't load this ${select({ term: changeRequestTermKind(term) }, { mr: "merge request", cr: "change request", other: "pull request" })}`,
-                  ),
+                  title: loadFailed,
                   detail: detailError,
+                  failed: true,
                   ...settings,
                 },
               }
@@ -1130,10 +1171,9 @@ export function PullRequestScreen() {
           key: "message",
           data: {
             icon: "exclamationmark.triangle",
-            title: m(
-              msg`Couldn't load this ${select({ term: changeRequestTermKind(term) }, { mr: "merge request", cr: "change request", other: "pull request" })}`,
-            ),
+            title: loadFailed,
             detail: detailError,
+            failed: true,
             ...settings,
           },
         });
@@ -1143,11 +1183,7 @@ export function PullRequestScreen() {
       } else if (section === "guide") {
         items.push(...guideRows);
       } else {
-        items.push({
-          type: "note",
-          key: "activity-state",
-          data: { message: activityError ?? m(msg("Loading activity…")) },
-        });
+        items.push(activityState);
       }
       return submit(items);
     }
@@ -1179,11 +1215,7 @@ export function PullRequestScreen() {
     } else if (section === "guide") {
       items.push(...guideRows);
     } else if (activity === null) {
-      items.push({
-        type: "note",
-        key: "activity-state",
-        data: { message: activityError ?? m(msg("Loading activity…")) },
-      });
+      items.push(activityState);
     } else {
       const filtered = filterPullRequestActivity(activity, filter);
       items.push({
@@ -1470,6 +1502,11 @@ export function PullRequestScreen() {
     (path: string) => navigation.push("PullRequestDiff", { ...params, path }),
     [navigation, params],
   );
+  const refreshRef = useRef(refresh);
+  useLayoutEffect(() => {
+    refreshRef.current = refresh;
+  });
+  const onRefresh = useCallback(() => refreshRef.current(), []);
   const actions: ScreenActions = useMemo(
     () => ({
       setFilter: (next) => {
@@ -1479,6 +1516,8 @@ export function PullRequestScreen() {
       },
       openFile,
       loadMoreFiles: diff.loadMore,
+      retryFiles: diff.retry,
+      refresh: onRefresh,
       selectArtifact: setPickedArtifact,
       guideNoticeAction: () => {
         if (guideNoticeState(guide, m).kind === "unavailable") guide.refresh();
@@ -1496,13 +1535,19 @@ export function PullRequestScreen() {
       },
       rewriteGuide: () => void guide.write(),
     }),
-    [diff.loadMore, filter.bots, filter.resolved, guide, m, navigation, openFile, params],
+    [
+      diff.loadMore,
+      diff.retry,
+      filter.bots,
+      filter.resolved,
+      guide,
+      m,
+      navigation,
+      onRefresh,
+      openFile,
+      params,
+    ],
   );
-  const refreshRef = useRef(refresh);
-  useLayoutEffect(() => {
-    refreshRef.current = refresh;
-  });
-  const onRefresh = useCallback(() => refreshRef.current(), []);
   const detailList = useMemo(
     () => (
       <List

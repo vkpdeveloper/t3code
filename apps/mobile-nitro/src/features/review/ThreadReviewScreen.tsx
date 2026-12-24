@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { fileNameFirst } from "@t3tools/client-runtime/diff-file-order";
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { reviewTurnDiffText } from "@t3tools/client-runtime/state/thread-repositories";
 import { buildCheckpointDiffTargets } from "@t3tools/client-runtime/state/threads";
@@ -46,6 +47,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert, chooseOption } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import { withoutTestFiles } from "../pull-requests/pullRequestDiff.ts";
@@ -374,7 +376,10 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
   const loading =
     section?.kind === "turn"
       ? turnResult === null || turnResult._tag === "Initial" || turnResult.waiting
-      : section !== null && (section.isLoading || access.isPending);
+      : section !== null &&
+        (section.isLoading ||
+          access.isPending ||
+          previewFor(section.kind).result?.waiting === true);
   const error =
     section?.kind === "turn"
       ? turnResult?._tag === "Failure"
@@ -392,7 +397,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
     data.rows.length === 0
       ? allFilesHidden
         ? null
-        : error
+        : error && !loading
           ? {
               icon: "exclamationmark.triangle",
               title: m(msg("Couldn't load changes")),
@@ -433,7 +438,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
     void chooseOption(
       m(msg("Jump to file")),
       data.files.map((file) => ({
-        title: `${file.path}  +${file.additions} −${file.deletions}`,
+        title: `${fileNameFirst(file.path)}  +${file.additions} −${file.deletions}`,
         selected: viewed.has(file.id),
       })),
     ).then((index) => {
@@ -608,7 +613,10 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           />
         </View>
       ) : empty ? (
-        <ListMessage {...empty} />
+        <ListMessage
+          {...empty}
+          onRetry={error && !loading && section !== null ? refresh : undefined}
+        />
       ) : (
         <ReviewDiffView
           data={data}
@@ -656,9 +664,9 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
             alignItems: "center",
             gap: 8,
             paddingLeft: 16,
-            paddingRight: 8,
-            paddingTop: 8,
-            paddingBottom: 8,
+            paddingRight: 4,
+            paddingTop: 4,
+            paddingBottom: 4,
           }}
           style={{ background: theme.groupedCard, cornerRadius: 28 }}
         >
@@ -692,7 +700,13 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
           ) : null}
           <Pressable
             onPress={clearSelection}
-            layout={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+            layout={{
+              width: MIN_TOUCH_TARGET,
+              height: MIN_TOUCH_TARGET,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            style={{ cornerRadius: MIN_TOUCH_TARGET / 2 }}
           >
             <Icon name="xmark" size={15} color={theme.secondary} />
           </Pressable>

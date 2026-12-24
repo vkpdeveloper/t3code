@@ -47,7 +47,7 @@ import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { threadCardLines } from "../home/ThreadListRow.tsx";
-import { SettingsPage } from "./controls.tsx";
+import { ROW_INSET, SettingsPage } from "./controls.tsx";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const FALLBACK_PROVIDER_INSTANCE_ID = ProviderInstanceId.make("codex");
@@ -421,7 +421,12 @@ export function ThreadRowsScreen() {
               <Pressable
                 key={sample.thread.id}
                 onPress={() => setSelectedId(selected ? null : sample.thread.id)}
-                layout={{ paddingLeft: 18, paddingRight: 18, paddingTop: 10, paddingBottom: 10 }}
+                layout={{
+                  paddingLeft: ROW_INSET,
+                  paddingRight: ROW_INSET,
+                  paddingTop: 10,
+                  paddingBottom: 10,
+                }}
                 style={{ background: selected ? theme.splitSelection : theme.groupedCard }}
               >
                 {threadCardLines(
@@ -564,8 +569,8 @@ export function ThreadRowsScreen() {
                 justifyContent: "center",
                 gap: 6,
                 minHeight: 46,
-                paddingLeft: 18,
-                paddingRight: 18,
+                paddingLeft: ROW_INSET,
+                paddingRight: ROW_INSET,
               }}
             >
               <Icon name="plus" size={14} color={theme.primaryText} />
