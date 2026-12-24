@@ -1,3 +1,4 @@
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { useAtomValue } from "@effect/atom-react";
 import { nextBotReadyName } from "@t3tools/client-runtime/bots";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -40,7 +41,6 @@ import { useTheme } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { alert, showAlert } from "../../ui/uikit.ts";
-import { MACHINE_SYMBOLS } from "../settings/EnvironmentRows.tsx";
 import { BotCreateStepPage } from "./BotCreateStepPage.tsx";
 import { alertBotFailure } from "./botFailureAlert.ts";
 import { useBotFormBack } from "./botFormBack.ts";

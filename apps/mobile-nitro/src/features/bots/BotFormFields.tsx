@@ -1,3 +1,4 @@
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { useAtomValue } from "@effect/atom-react";
 import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
 import {
@@ -27,7 +28,6 @@ import { rem, useTextRoles } from "../../ui/typography.ts";
 import { openModelPickerForDraft } from "../modelPicker/ModelPicker.tsx";
 import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
 import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
-import { MACHINE_SYMBOLS } from "../settings/EnvironmentRows.tsx";
 import { BotPetAvatar } from "./BotPetAvatar.tsx";
 import { useAllPetJobs } from "./BotPetJobs.tsx";
 import type { BotEnvironment } from "./botPresence.ts";

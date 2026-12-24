@@ -24,7 +24,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { confirm, impactHaptic, pickTime } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
-import { Switch } from "../settings/controls.tsx";
+import { Switch } from "../../ui/Switch.tsx";
 import { EllipsisMenu } from "../settings/EllipsisMenu.tsx";
 import {
   createDraft,
@@ -180,7 +180,12 @@ function SwitchedRow(props: {
         )}
       </Pressable>
       {props.menu}
-      <Switch value={props.on} disabled={props.disabled} onChange={props.onSwitch} />
+      <Switch
+        value={props.on}
+        disabled={props.disabled}
+        accessibilityTitle={props.title}
+        onChange={props.onSwitch}
+      />
     </View>
   );
 }

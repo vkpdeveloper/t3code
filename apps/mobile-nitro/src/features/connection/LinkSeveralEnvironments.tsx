@@ -1,3 +1,4 @@
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   linkBatchBlockLabel,
@@ -38,7 +39,6 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ChoiceRow } from "../settings/controls.tsx";
-import { MACHINE_SYMBOLS } from "../settings/EnvironmentRows.tsx";
 import { LINK_ACCESS_CHOICES } from "../thread/LinkRequestCard.tsx";
 
 const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();

@@ -196,9 +196,9 @@ export interface TimelineRow {
   /** Expanded work rows among this entry's activities, joined, so a toggle redraws the cell. */
   readonly expandedRowIds: ReadonlyArray<string>;
   readonly showAssistantMeta: boolean;
-  readonly compactionActive: boolean;
-  /** A steer right after another steer of the same sender, which carries the badge for both. */
+  /** A steer straight after another steer; only the first of them is labelled. */
   readonly continuesSteer?: boolean;
+  readonly compactionActive: boolean;
   readonly foldLoadFailed?: boolean;
   readonly worktreeSetupFold?: WorktreeSetupCardProps | null;
   /** The cached entry can be out of date while the thread checks in. */
@@ -356,7 +356,13 @@ const USER_META_ACTIONS_LAYOUT = {
   marginTop: -10,
   marginRight: -ACTION_INSET,
 } as const;
-const USER_INTENT_BADGE_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 4 } as const;
+const DELIVERY_BADGE_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 4 } as const;
+const DELIVERY_NOTE_LAYOUT = {
+  ...DELIVERY_BADGE_LAYOUT,
+  justifyContent: "flex-end",
+  marginTop: 4,
+  marginRight: 2,
+} as const;
 const ASSISTANT_FOOTER_LAYOUT = {
   height: MIN_TOUCH_TARGET,
   flexDirection: "row",
@@ -605,10 +611,57 @@ export function UserMessageBubbleContent(props: {
   );
 }
 
+/**
+ * How a user message was sent and whether it arrived, drawn beside its time. As a `note` it is a
+ * line of its own under an automation prompt, drawn only when there is a problem, as in apps/mobile.
+ */
+function DeliveryBadge(props: {
+  readonly message: Extract<ThreadFeedEntry, { type: "message" }>["message"];
+  readonly continuesSteer: boolean;
+  readonly note?: boolean;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const badge = resolveUserMessageIntentBadge(
+    props.message.inputIntent,
+    resolveUserMessageDelivery({
+      intent: props.message.inputIntent,
+      status: props.message.projectedItem?.item.status,
+      continuesSteer: props.continuesSteer,
+    }),
+    m,
+  );
+  if (badge === null) return null;
+  if (props.note === true && badge.problemLabel === undefined) return null;
+  return (
+    <View layout={props.note === true ? DELIVERY_NOTE_LAYOUT : DELIVERY_BADGE_LAYOUT}>
+      {badge.label !== null ? (
+        <Icon name="arrow.uturn.forward" size={12} color={theme.iconSubtle} />
+      ) : null}
+      {badge.label !== null ? (
+        <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
+          {badge.problemLabel === undefined ? badge.label : `${badge.label} ·`}
+        </Text>
+      ) : null}
+      {badge.problemLabel !== undefined ? (
+        <Text fontSize={12} fontWeight="medium" color={theme.danger}>
+          {badge.problemLabel}
+        </Text>
+      ) : null}
+      {props.note === true ? null : (
+        <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
+          ·
+        </Text>
+      )}
+    </View>
+  );
+}
+
 /** Automation prompts are long, repeated runbooks; a folded bubble keeps them out of the way. */
 const AutomationMessage = memo(function AutomationMessage(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
   readonly expanded: boolean;
+  readonly continuesSteer: boolean;
 }) {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
@@ -700,6 +753,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
             </View>
           ) : null}
         </View>
+        <DeliveryBadge message={message} continuesSteer={props.continuesSteer} note />
         {modelSwitch ? (
           <ThreadModelSwitchNote
             environmentId={threadRef.environmentId}
@@ -811,18 +865,6 @@ const UserMessage = memo(function UserMessage(props: {
     body.quotes.length === 0 &&
     hasAttachments &&
     bubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
-  const intentBadge = resolveUserMessageIntentBadge(
-    message.inputIntent,
-    resolveUserMessageDelivery({
-      intent: message.inputIntent,
-      status: message.projectedItem?.item.status,
-      continuesSteer: props.continuesSteer,
-    }),
-    m,
-  );
-  const intentBadgeText = intentBadge
-    ? [intentBadge.label, intentBadge.problemLabel].filter(Boolean).join(" · ")
-    : "";
   return (
     <View>
       <View layout={USER_OUTER_LAYOUT}>
@@ -914,14 +956,7 @@ const UserMessage = memo(function UserMessage(props: {
           />
         ) : null}
         <View layout={copyable ? USER_META_ACTIONS_LAYOUT : USER_META_LAYOUT}>
-          {intentBadgeText ? (
-            <View layout={USER_INTENT_BADGE_LAYOUT}>
-              <Icon name="arrow.uturn.forward" size={12} color={theme.iconSubtle} />
-              <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
-                {`${intentBadgeText} ·`}
-              </Text>
-            </View>
-          ) : null}
+          <DeliveryBadge message={message} continuesSteer={props.continuesSteer} />
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.createdAt)}
           </Text>
@@ -2230,6 +2265,7 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
           <AutomationMessage
             entry={entry}
             expanded={props.row.expandedRowIds.includes(automationRowId(entry.message.id))}
+            continuesSteer={props.row.continuesSteer === true}
           />
         );
       }

@@ -195,9 +195,13 @@ const handlers = {
         }),
       ),
       (_input, _environmentId, listed) =>
-        Effect.map(groupsHidden, (hidden) =>
-          hidden ? { ...listed, threads: listed.threads.map(withoutGroup) } : listed,
-        ),
+        Effect.map(McpInvocationContext.McpInvocationContext, (scope) => ({
+          ...listed,
+          threads: listed.threads.map((thread) => {
+            const row = OrchestratorMcpService.threadListRowFor(scope, listed.projectId, thread);
+            return scope.threadGroups === true ? row : withoutGroup(row);
+          }),
+        })),
     ),
     // One project's list names a project here, and a cursor pages one environment.
     {

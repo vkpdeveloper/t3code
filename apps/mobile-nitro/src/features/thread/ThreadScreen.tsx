@@ -347,8 +347,8 @@ const sameEntryRow = (
 ) =>
   sameEntry(left.data.entry, right.data.entry) &&
   left.data.showAssistantMeta === right.data.showAssistantMeta &&
-  left.data.compactionActive === right.data.compactionActive &&
   left.data.continuesSteer === right.data.continuesSteer &&
+  left.data.compactionActive === right.data.compactionActive &&
   left.data.foldLoadFailed === right.data.foldLoadFailed &&
   left.data.worktreeSetupFold?.snapshot === right.data.worktreeSetupFold?.snapshot &&
   left.data.worktreeSetupFold?.turnStarted === right.data.worktreeSetupFold?.turnStarted &&
@@ -2387,7 +2387,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       for (let index = 0; index < presented.length; index += 1) {
         const entry = presented[index]!;
         if (entry.createdAt !== "") pushNotesUntil(entry.createdAt);
-        for (const row of listedEntries(entry)) listed.push(toRow(row, presented[index - 1]));
+        // The worktree setup card sits between two messages, so the second starts a group of its own.
+        const previous = index - 1 === setupAnchorIndex ? undefined : presented[index - 1];
+        for (const row of listedEntries(entry)) listed.push(toRow(row, previous));
         if (index === setupAnchorIndex && (worktreeSetupProps !== null || preparingWorktree)) {
           listed.push({
             type: "worktreeSetup",

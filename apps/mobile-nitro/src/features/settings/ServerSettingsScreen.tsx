@@ -1,3 +1,4 @@
+import { useEnvironmentSymbol } from "../../state/environmentSymbol.ts";
 import {
   T3_TOOLS_TITLE,
   alwaysAllowedCount,
@@ -34,7 +35,6 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/server.ts
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -51,7 +51,7 @@ import {
 } from "./controls.tsx";
 import {
   type SettingsTarget,
-  useSettingsEnvironmentMenu,
+  SettingsFilterBar,
   useSettingsScopeFilter,
 } from "./EnvironmentPicker.tsx";
 import {
@@ -457,7 +457,6 @@ export function ServerSettingsScreen() {
   const theme = useTheme();
   const size = useTextRoles();
   const m = useMessages();
-  const environmentMenu = useSettingsEnvironmentMenu();
   const { selectedTargets, scopeConfigPending, projectGroups, selectedProjectKey } =
     useSettingsScopeFilter();
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -502,13 +501,7 @@ export function ServerSettingsScreen() {
     );
   };
 
-  const navBar = (
-    <NavigationBar
-      itemStyle="standard"
-      title={{ text: m(SERVER_SETTINGS_TITLES[page]) }}
-      {...(environmentMenu.filters === null ? {} : { filters: environmentMenu.filters })}
-    />
-  );
+  const navBar = <SettingsFilterBar title={m(SERVER_SETTINGS_TITLES[page])} />;
 
   if (reference === null) {
     return (
@@ -968,6 +961,7 @@ function MaintenanceSections(props: {
   readonly onSave: (environmentId: EnvironmentId, patch: ServerSettingsPatch) => void;
 }) {
   const m = useMessages();
+  const symbolOf = useEnvironmentSymbol();
   const feedback = props.projectSelected
     ? []
     : props.targets.filter(
@@ -987,7 +981,7 @@ function MaintenanceSections(props: {
           {props.targets.map((target) => (
             <GroupedRow
               key={target.environmentId}
-              icon="server.rack"
+              icon={symbolOf(target.environmentId)}
               title={target.label}
               subtitle={m(msg("Server and provider updates"))}
               chevron

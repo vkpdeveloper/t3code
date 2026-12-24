@@ -1,3 +1,4 @@
+import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import {
   machineProblemTitle,
   machineSilenceLabel,
@@ -23,7 +24,6 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { useTextRoles } from "../../ui/typography.ts";
-import { MACHINE_SYMBOLS } from "../settings/EnvironmentRows.tsx";
 import { LevelIcon, levelColor } from "./machineLevel.tsx";
 import { useMachines } from "./machines.ts";
 
