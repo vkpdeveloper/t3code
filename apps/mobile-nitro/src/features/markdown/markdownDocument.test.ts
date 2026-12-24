@@ -1,7 +1,7 @@
 import {
   extractInlineCodeSpans,
   extractMarkdownLinkHrefs,
-  INLINE_CODE_FILE_LINK_REGEX,
+  inlineCodeFileLinkRegexFor,
   isInlineCodeFileLink,
 } from "@t3tools/shared/markdownLinks";
 import { describe, expect, it } from "vite-plus/test";
@@ -393,7 +393,7 @@ describe("a streaming reply", () => {
           ...new Set([
             ...extractMarkdownLinkHrefs(whole),
             ...extractInlineCodeSpans(whole).filter((span) =>
-              isInlineCodeFileLink(span, INLINE_CODE_FILE_LINK_REGEX),
+              isInlineCodeFileLink(span, inlineCodeFileLinkRegexFor(true)),
             ),
           ]),
         ]);

@@ -32,6 +32,15 @@ const ESCAPED_CURRENCY_PATTERN = /^~?\\\$\d/;
 // A bare root has no folder or file name to show or open.
 const ROOT_ONLY_PATH_PATTERN = /^(?:~\/|\.{1,2}\/|\/|[A-Za-z]:[\\/]|\\\\)$/;
 
+/** Compiled on first use: these Unicode classes take milliseconds each, which every app start paid. */
+function lazyPattern(source: () => string): () => RegExp {
+  let pattern: RegExp | undefined;
+  return () => {
+    pattern ??= new RegExp(source(), "u");
+    return pattern;
+  };
+}
+
 // A SvelteKit matcher (`[id=integer]`) is the only place `=` may appear. It takes one bracket
 // pair; `[[lang=locale]]` gets its outer pair from the name class, which keeps the match linear.
 // Braces appear only around a TanStack Router param (`{-$locale}`, `{$}`), never `${dir}` or `${$x}`.
@@ -42,20 +51,19 @@ const PARAM_MATCHER_ATOM = String.raw`(?:\[[\p{L}\p{M}\p{N}._-]+=[\p{L}\p{N}_]+\
 // here was percent-encoded in the link. The final segment is optional so an explicit
 // folder link may end in `/` (`patches/`, `docs/My Folder/`). A bare name with no slash still fails.
 const RELATIVE_PATH_NAME = String.raw`(?:[\p{L}\p{M}\p{N}._$+@()[\]&',!#%?-]|${PARAM_MATCHER_ATOM})+(?: +(?:[\p{L}\p{M}\p{N}._$+@()[\]&',!#%?-]|${PARAM_MATCHER_ATOM})+)*`;
-const RELATIVE_FILE_PATH_PATTERN = new RegExp(
-  String.raw`^(?:${RELATIVE_PATH_NAME}\/)+(?:${RELATIVE_PATH_NAME}(?::\d+(?::\d+|-\d+)?)?)?$`,
-  "u",
+const relativeFilePathPattern = lazyPattern(
+  () => String.raw`^(?:${RELATIVE_PATH_NAME}\/)+(?:${RELATIVE_PATH_NAME}(?::\d+(?::\d+|-\d+)?)?)?$`,
 );
 
 // A bare dotfile (`.gitignore`, `.npmrc`) has no name before its only dot.
 const DOTFILE_NAME = String.raw`\.[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*`;
-const DOTFILE_NAME_PATTERN = new RegExp(`^${DOTFILE_NAME}$`, "u");
+const dotfileNamePattern = lazyPattern(() => `^${DOTFILE_NAME}$`);
 
 // No `@` here: `me@example.com` is an address, not a file.
 const RELATIVE_FILE_NAME_WORD = String.raw`(?:[\p{L}\p{M}\p{N}._$+()[\]&',!#%?-]|${PARAM_MATCHER_ATOM})+`;
-const RELATIVE_FILE_NAME_PATTERN = new RegExp(
-  String.raw`^${RELATIVE_FILE_NAME_WORD}(?: +${RELATIVE_FILE_NAME_WORD})*\.[\p{L}\p{M}\p{N}_-]+(?::\d+(?::\d+|-\d+)?)?$`,
-  "u",
+const relativeFileNamePattern = lazyPattern(
+  () =>
+    String.raw`^${RELATIVE_FILE_NAME_WORD}(?: +${RELATIVE_FILE_NAME_WORD})*\.[\p{L}\p{M}\p{N}_-]+(?::\d+(?::\d+|-\d+)?)?$`,
 );
 
 const EXTERNAL_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):(.*)$/;
@@ -100,7 +108,7 @@ const ELIDED_PATH_SEGMENT_PATTERN = /(?:^|[\\/])(?:\.{3,}|…)(?:[\\/]|$)/;
 
 const FILE_EXTENSION_PATTERN = /\.[A-Za-z0-9_-]+$/;
 function hasExtensionOrIsDotfile(basename: string): boolean {
-  return FILE_EXTENSION_PATTERN.test(basename) || DOTFILE_NAME_PATTERN.test(basename);
+  return FILE_EXTENSION_PATTERN.test(basename) || dotfileNamePattern().test(basename);
 }
 const ANY_FILE_EXTENSION_PATTERN = /\.[^./\\]+$/;
 const VERSION_SUFFIX_PATTERN = /\d\.\d[^.]*$/;
@@ -221,21 +229,20 @@ const INLINE_CODE_HOST_WITH_POSITION = String.raw`(?!\d+(?:\.\d+)+[:#]|[^.\s:#][
   .map((tld) => [...tld].map((char) => `[${char}${char.toUpperCase()}]`).join(""))
   .join("|")})[:#])`;
 
-const inlineCodeFileLinkRegex = (drives: string) =>
-  new RegExp(
-    String.raw`^(?!\S*:\/\/|\$[A-Z_][A-Z0-9_]*[\\/])(?:(?:\.{1,2}[\\/]|~(?:\/|\\(?!\$\d))|\/(?:Users|home|tmp|var|etc|opt|mnt|Volumes|private|root|usr|bin|sbin|lib|lib64|srv|dev|proc|sys|run|boot|media|workspace|workspaces)\/${drives})[^\s\x60#?]+(?:#[Ll]\d+(?:[Cc]\d+)?(?:-[Ll]?\d+(?:[Cc]\d+)?)?)?|(?:${INLINE_CODE_SEGMENT_ATOM}+[\\/])+(?:${INLINE_CODE_SEGMENT_ATOM}+\.[A-Za-z0-9_-]+|${DOTFILE_NAME}|${EXTENSIONLESS_FILE_NAME_PATTERN})${INLINE_FILE_POSITION_PATTERN}?|${INLINE_CODE_HOST_WITH_POSITION}(?:(?:[\p{L}\p{M}\p{N}._$+()\[\]-]|${PARAM_MATCHER_ATOM})+\.[A-Za-z0-9_-]+|${DOTFILE_NAME}|${EXTENSIONLESS_FILE_NAME_PATTERN})${INLINE_FILE_POSITION_PATTERN})$`,
-    "u",
-  );
+const inlineCodeFileLinkSource = (drives: string) =>
+  String.raw`^(?!\S*:\/\/|\$[A-Z_][A-Z0-9_]*[\\/])(?:(?:\.{1,2}[\\/]|~(?:\/|\\(?!\$\d))|\/(?:Users|home|tmp|var|etc|opt|mnt|Volumes|private|root|usr|bin|sbin|lib|lib64|srv|dev|proc|sys|run|boot|media|workspace|workspaces)\/${drives})[^\s\x60#?]+(?:#[Ll]\d+(?:[Cc]\d+)?(?:-[Ll]?\d+(?:[Cc]\d+)?)?)?|(?:${INLINE_CODE_SEGMENT_ATOM}+[\\/])+(?:${INLINE_CODE_SEGMENT_ATOM}+\.[A-Za-z0-9_-]+|${DOTFILE_NAME}|${EXTENSIONLESS_FILE_NAME_PATTERN})${INLINE_FILE_POSITION_PATTERN}?|${INLINE_CODE_HOST_WITH_POSITION}(?:(?:[\p{L}\p{M}\p{N}._$+()\[\]-]|${PARAM_MATCHER_ATOM})+\.[A-Za-z0-9_-]+|${DOTFILE_NAME}|${EXTENSIONLESS_FILE_NAME_PATTERN})${INLINE_FILE_POSITION_PATTERN})$`;
 
-export const INLINE_CODE_FILE_LINK_REGEX = inlineCodeFileLinkRegex(String.raw`|[A-Za-z]:[\\/]`);
-const INLINE_CODE_FILE_LINK_WITHOUT_DRIVES_REGEX = inlineCodeFileLinkRegex("");
+const inlineCodeFileLinkRegex = lazyPattern(() =>
+  inlineCodeFileLinkSource(String.raw`|[A-Za-z]:[\\/]`),
+);
+const inlineCodeFileLinkWithoutDrivesRegex = lazyPattern(() => inlineCodeFileLinkSource(""));
 
 /** The inline code file pattern for a host. Only a host that says it cannot open drive paths
  * (`windowsDrivePaths: false`) drops `C:\x`, which there names a file on another machine. */
 export function inlineCodeFileLinkRegexFor(windowsDrivePaths: boolean | undefined): RegExp {
   return windowsDrivePaths === false
-    ? INLINE_CODE_FILE_LINK_WITHOUT_DRIVES_REGEX
-    : INLINE_CODE_FILE_LINK_REGEX;
+    ? inlineCodeFileLinkWithoutDrivesRegex()
+    : inlineCodeFileLinkRegex();
 }
 
 /** Whether inline code renders as a file link under `fileLink`. That pattern stops at whitespace,
@@ -243,7 +250,7 @@ export function inlineCodeFileLinkRegexFor(windowsDrivePaths: boolean | undefine
 export function isInlineCodeFileLink(code: string, fileLink: RegExp): boolean {
   if (fileLink.test(code)) return true;
   if (!/\s/.test(code) || inlineCodeFilePathCandidate(code) === null) return false;
-  return fileLink !== INLINE_CODE_FILE_LINK_WITHOUT_DRIVES_REGEX || !isWindowsDrivePath(code);
+  return !isWindowsDrivePath(code) || fileLink !== inlineCodeFileLinkWithoutDrivesRegex();
 }
 
 const SINGLE_LABEL_HOSTNAMES = new Set(["localhost"]);
@@ -582,8 +589,8 @@ function looksLikePosixFilesystemPath(path: string, hasLinePosition = false): bo
 function looksLikeFilePath(path: string, authoredPath: string, hasLinePosition = false): boolean {
   if (isWindowsAbsolutePath(path) || RELATIVE_PATH_PREFIX_PATTERN.test(path)) return true;
   if (path.startsWith("/")) return looksLikePosixFilesystemPath(authoredPath, hasLinePosition);
-  if (EXTENSIONLESS_FILE_NAMES.has(path) || DOTFILE_NAME_PATTERN.test(path)) return true;
-  return RELATIVE_FILE_PATH_PATTERN.test(authoredPath) || RELATIVE_FILE_NAME_PATTERN.test(path);
+  if (EXTENSIONLESS_FILE_NAMES.has(path) || dotfileNamePattern().test(path)) return true;
+  return relativeFilePathPattern().test(authoredPath) || relativeFileNamePattern().test(path);
 }
 
 function hasExternalScheme(path: string): boolean {

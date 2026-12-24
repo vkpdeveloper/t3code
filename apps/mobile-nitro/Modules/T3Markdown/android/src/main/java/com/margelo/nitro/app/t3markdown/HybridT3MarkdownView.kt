@@ -77,6 +77,7 @@ private constructor(
 ) : HybridT3MarkdownViewSpec(), NativeView, ViewOperations by nativeState {
   private var dirty = false
   private var showsPlaceholder = false
+  private var checkpoint: StreamCheckpoint? = null
   private var onLinkPressListener: Callback<(url: String) -> Unit>? = null
   private var onLinkMenuActionListener: Callback<(url: String, id: String) -> Unit>? = null
   private var onImagePressListener: Callback<(url: String) -> Unit>? = null
@@ -257,9 +258,6 @@ private constructor(
     anchor.showContextMenu(x, y)
   }
 
-  /** What is drawn of `markdown`: while it streams, not a table row that is still arriving. */
-  private fun shownMarkdown(): String = if (streaming) withoutUnfinishedTableRow(markdown) else markdown
-
   private fun applyRenderedMarkdown(keepUnchanged: Boolean) {
     val density = container.resources.displayMetrics.density
     val style = parseStyle(styleJson)
@@ -267,12 +265,20 @@ private constructor(
     val selfRef = WeakReference(this)
     val timed = Log.isLoggable(LOG_TAG, Log.DEBUG)
     val started = if (timed) System.nanoTime() else 0L
-    val rendered = renderCached(shownMarkdown(), styleJson, linksJson, style, links, density, preserveSoftBreaks) {
+    val onImageLoaded = {
       mainHandler.post {
         val host = selfRef.get() ?: return@post
         host.onImageBitmapLoaded()
       }
+      Unit
     }
+    val rendered = if (streaming) {
+      // Not cached: each of these texts is drawn once, and they would push out the finished documents.
+      renderMarkdown(withoutUnfinishedTableRow(markdown), style, links, density, preserveSoftBreaks, onImageLoaded, true, checkpoint)
+    } else {
+      renderCached(markdown, styleJson, linksJson, style, links, density, preserveSoftBreaks, onImageLoaded)
+    }
+    checkpoint = rendered.checkpoint
     val built = if (timed) System.nanoTime() else 0L
     showsPlaceholder = rendered.missingImages
     container.setDocument(rendered, style, keepUnchanged)
@@ -749,6 +755,8 @@ private constructor(
     private const val FENCED_MARGIN_TOP_DP = 4f
     private const val FENCED_MARGIN_BOTTOM_DP = 12f
     private const val MAX_QUOTE_DEPTH = 8
+    // A streaming document's text is cut into views of about this size, as each update lays out the last one.
+    private const val STREAM_PIECE_CHARS = 1000
     // An icon and the text it covers are one unbreakable unit, kept this narrow so a long token wraps.
     private const val ICON_RUN_EMS = 8f
 
@@ -842,7 +850,12 @@ private constructor(
      * The document's segments: text collects in `sb` until a code block or a table ends it. A quote
      * that such a block splits is styled in each piece of text, from `quoteStarts` on.
      */
-    private class DocumentBuilder(val context: RenderContext) {
+    private class DocumentBuilder(
+      val context: RenderContext,
+      val source: String,
+      val streaming: Boolean,
+      var checkpoint: StreamCheckpoint?,
+    ) {
       val sb = SpannableStringBuilder()
       val segments = ArrayList<MarkdownSegment>()
       val quoteStarts = ArrayList<Int>()
@@ -875,6 +888,12 @@ private constructor(
         pendingTop = 0
         pendingBars = 0
         segments.add(segment)
+      }
+
+      /** Whether a piece of the document ends here, which cuts the text once there is enough of it. */
+      fun endPiece(): Boolean {
+        if (sb.length >= STREAM_PIECE_CHARS) flushText()
+        return sb.isEmpty() && segments.isNotEmpty()
       }
 
       fun flushText() {
@@ -927,13 +946,27 @@ private constructor(
       density: Float,
       softBreaks: Boolean,
       onImageLoaded: (() -> Unit)?,
+      streaming: Boolean = false,
+      previous: StreamCheckpoint? = null,
     ): RenderedDocument {
-      val lines = raw.replace("\r\n", "\n").split("\n")
-      val references = if (raw.contains("]:")) collectReferences(lines) else emptyMap()
-      val out = DocumentBuilder(RenderContext(style, links, density, softBreaks, onImageLoaded, references))
-      renderBlocks(out, lines, 0)
+      val source = raw.replace("\r\n", "\n")
+      val references = if (source.contains("]:")) collectReferences(source.split("\n")) else emptyMap()
+      val context = RenderContext(style, links, density, softBreaks, onImageLoaded, references)
+      val from = previous?.takeIf {
+        it.style === style &&
+          it.lineHeightPx == context.lineHeightPx &&
+          it.softBreaks == softBreaks &&
+          it.segments[0].linkStamp == context.linkStamp &&
+          source.regionMatches(0, it.source, 0, it.end)
+      }
+      val out = DocumentBuilder(context, source, streaming, from)
+      if (from != null) {
+        out.segments.addAll(from.segments.subList(0, from.segmentCount))
+        context.taskCount = from.taskCount
+      }
+      renderBlocks(out, source.substring(from?.end ?: 0).split("\n"), 0)
       out.flushText()
-      return RenderedDocument(out.segments, out.context.missingImages)
+      return RenderedDocument(out.segments, context.missingImages, out.checkpoint)
     }
 
     /**
@@ -1002,7 +1035,7 @@ private constructor(
 
     private fun codeSegment(code: String, langHint: String, quoteDepth: Int, context: RenderContext): CodeSegment {
       val style = context.style
-      val body = SpannableStringBuilder(code.ifEmpty { " " })
+      val body = if (code.isEmpty()) SpannableStringBuilder(" ") else highlightedCode(code, langHint, style)
       if (style.codeBlockLineHeight > 0f) {
         body.setSpan(
           SimpleLineHeightSpan(ceil(style.codeBlockLineHeight * context.density).toInt()),
@@ -1011,11 +1044,11 @@ private constructor(
           EXCLUSIVE,
         )
       }
-      if (code.isNotEmpty()) applySyntaxHighlight(body, 0, code, langHint, style)
       return CodeSegment(
         code,
         languageName(langHint),
-        SpannedString(body),
+        // Not a SpannedString: a layout looks up the spans of every line, which there reads all of them.
+        body,
         quoteDepth,
         style.codeBlockFontSize * context.density,
         style.codeBlockColor,
@@ -1029,9 +1062,10 @@ private constructor(
       val style = context.style
       val density = context.density
       val quoteInset = quoteDepth * context.dp(QUOTE_INDENT_DP)
-      var marginBottom = 0f
-      var first = true
-      var afterList = false
+      val from = if (quoteDepth == 0) out.checkpoint else null
+      var marginBottom = from?.marginBottom ?: 0f
+      var first = from == null
+      var afterList = from?.afterList ?: false
       var i = 0
 
       // The margins between this block and the one before it in these lines, or -1 for the first.
@@ -1073,6 +1107,24 @@ private constructor(
         if (trimmed.isEmpty()) {
           i++
           continue
+        }
+
+        if (
+          out.streaming && quoteDepth == 0 && !context.missingImages &&
+            i > 0 && lines[i - 1].isBlank() && out.endPiece()
+        ) {
+          out.checkpoint = StreamCheckpoint(
+            out.source,
+            (from?.end ?: 0) + lines.subList(0, i).sumOf { it.length + 1 },
+            out.segments,
+            out.segments.size,
+            style,
+            context.lineHeightPx,
+            context.softBreaks,
+            marginBottom,
+            afterList,
+            context.taskCount,
+          )
         }
 
         // Fenced code block
@@ -1729,14 +1781,33 @@ private constructor(
       if (cursor < input.length) appendText(sb, input, cursor, input.length, context)
     }
 
-    private fun applySyntaxHighlight(
-      sb: SpannableStringBuilder,
-      offset: Int,
-      code: String,
-      langHint: String,
-      style: MarkdownStyle,
-    ) {
-      if (code.length > 16_384) return
+    /**
+     * `code` with spans set on it from start to end. Setting one costs a walk over all that its text
+     * has, so they are set on short pieces, which are joined.
+     */
+    private class HighlightBuilder(private val code: String) {
+      private val done = SpannableStringBuilder()
+      private var piece = SpannableStringBuilder()
+      private var pieceSpans = 0
+
+      fun setSpan(span: Any, start: Int, end: Int) {
+        if (pieceSpans >= 64 && start >= done.length + piece.length) {
+          done.append(piece)
+          piece = SpannableStringBuilder()
+          pieceSpans = 0
+        }
+        val drawn = done.length + piece.length
+        if (end > drawn) piece.append(code, drawn, end)
+        piece.setSpan(span, start - done.length, end - done.length, EXCLUSIVE)
+        pieceSpans++
+      }
+
+      fun build(): SpannableStringBuilder = done.append(piece).append(code, done.length, code.length)
+    }
+
+    private fun highlightedCode(code: String, langHint: String, style: MarkdownStyle): SpannableStringBuilder {
+      if (code.length > 16_384) return SpannableStringBuilder(code)
+      val out = HighlightBuilder(code)
       val langId = languageIdForFence(langHint)
       if (langId > 0) {
         val records = T3HighlightsNative.tokenize(code, langId)
@@ -1760,29 +1831,17 @@ private constructor(
             }
             val color = if (tokenId in palette.indices) palette[tokenId] else palette[0]
             if (tokenId != 0) {
-              sb.setSpan(
-                ForegroundColorSpan(color),
-                offset + pos,
-                offset + tokenEnd,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-              )
+              out.setSpan(ForegroundColorSpan(color), pos, tokenEnd)
               val fontStyle = if (tokenId in styles.indices) styles[tokenId] else 0
               if (fontStyle != 0) {
                 val androidStyle = (if (fontStyle and 2 != 0) Typeface.BOLD else 0) or
                   (if (fontStyle and 1 != 0) Typeface.ITALIC else 0)
-                if (androidStyle != 0) {
-                  sb.setSpan(
-                    StyleSpan(androidStyle),
-                    offset + pos,
-                    offset + tokenEnd,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                  )
-                }
+                if (androidStyle != 0) out.setSpan(StyleSpan(androidStyle), pos, tokenEnd)
               }
             }
             pos = tokenEnd
           }
-          return
+          return out.build()
         }
       }
       // Regex fallback for unlisted/unknown languages.
@@ -1796,13 +1855,9 @@ private constructor(
           match.groups[8] != null -> colors.type
           else -> continue
         }
-        sb.setSpan(
-          ForegroundColorSpan(color),
-          offset + match.range.first,
-          offset + match.range.last + 1,
-          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
+        out.setSpan(ForegroundColorSpan(color), match.range.first, match.range.last + 1)
       }
+      return out.build()
     }
 
     /** The code block header's name for a fence's language, as the enriched-markdown renderer has them. */

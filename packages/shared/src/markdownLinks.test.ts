@@ -7,7 +7,7 @@ import {
 } from "./markdownLinks.ts";
 
 import {
-  INLINE_CODE_FILE_LINK_REGEX,
+  inlineCodeFileLinkRegexFor,
   absoluteFilePathMatches,
   inlineCodeFilePathCandidate,
   isInlineCodeFileLink,
@@ -283,11 +283,11 @@ describe("resolveMarkdownFileLinkTarget", () => {
   });
 });
 
-describe("INLINE_CODE_FILE_LINK_REGEX", () => {
+describe("inlineCodeFileLinkRegexFor", () => {
   // iOS compiles the source with ICU, which reads a bare `[` inside a class as a nested set and
   // rejects the pattern: no inline code path was a file link in either iOS app.
   it("has no unescaped bracket inside a character class", () => {
-    const source = INLINE_CODE_FILE_LINK_REGEX.source;
+    const source = inlineCodeFileLinkRegexFor(true).source;
     let inClass = false;
     const nested: number[] = [];
     for (let index = 0; index < source.length; index += 1) {
@@ -298,23 +298,23 @@ describe("INLINE_CODE_FILE_LINK_REGEX", () => {
       else if (char === "]") inClass = false;
     }
     expect(nested).toEqual([]);
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("routes/[id]/+page.svelte")).toBe(true);
+    expect(inlineCodeFileLinkRegexFor(true).test("routes/[id]/+page.svelte")).toBe(true);
   });
 
   it("ignores escaped currency after ~\\ while keeping Windows home paths", () => {
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("~\\$235/mo")).toBe(false);
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("~\\@work\\notes.md")).toBe(true);
+    expect(inlineCodeFileLinkRegexFor(true).test("~\\$235/mo")).toBe(false);
+    expect(inlineCodeFileLinkRegexFor(true).test("~\\@work\\notes.md")).toBe(true);
   });
 
   it("leaves paths that start at a shell variable as code", () => {
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("$HOME/.zshrc")).toBe(false);
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("routes/$threadId.tsx")).toBe(true);
+    expect(inlineCodeFileLinkRegexFor(true).test("$HOME/.zshrc")).toBe(false);
+    expect(inlineCodeFileLinkRegexFor(true).test("routes/$threadId.tsx")).toBe(true);
   });
 
   it("rejects a rooted path with `#` or `?` in a name but keeps `#L` anchors", () => {
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("~/src/C#/Program.cs")).toBe(false);
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("/Users/me/What?.md")).toBe(false);
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("/home/u/a.ts#L12")).toBe(true);
+    expect(inlineCodeFileLinkRegexFor(true).test("~/src/C#/Program.cs")).toBe(false);
+    expect(inlineCodeFileLinkRegexFor(true).test("/Users/me/What?.md")).toBe(false);
+    expect(inlineCodeFileLinkRegexFor(true).test("/home/u/a.ts#L12")).toBe(true);
   });
 
   it.each([
@@ -328,34 +328,34 @@ describe("INLINE_CODE_FILE_LINK_REGEX", () => {
     "posts.{-$category}.tsx:3",
     "files.{$}.tsx#L10",
   ])("links the param route %s in inline code and markdown", (route) => {
-    expect(INLINE_CODE_FILE_LINK_REGEX.test(route)).toBe(true);
+    expect(inlineCodeFileLinkRegexFor(true).test(route)).toBe(true);
     expect(parseMarkdownFileLink(route)).not.toBeNull();
   });
 
   it.each(["${dir}/file.ts", "${$locale}/file.ts", "${dir}.ts:3", "${$locale}.ts:3"])(
     "keeps the template expression %s out of inline code and markdown file links",
     (text) => {
-      expect(INLINE_CODE_FILE_LINK_REGEX.test(text)).toBe(false);
+      expect(inlineCodeFileLinkRegexFor(true).test(text)).toBe(false);
       expect(parseMarkdownFileLink(text)).toBeNull();
     },
   );
 
   it("keeps bare assignments out of inline code and markdown file links", () => {
-    expect(INLINE_CODE_FILE_LINK_REGEX.test("a=b/c.ts")).toBe(false);
+    expect(inlineCodeFileLinkRegexFor(true).test("a=b/c.ts")).toBe(false);
     expect(parseMarkdownFileLink("a=b/c.ts")).toBeNull();
   });
 
   it("rejects repeated optional matchers without backtracking", () => {
     const text = `${"[[a=b]]".repeat(30)}/x=`;
-    expect(INLINE_CODE_FILE_LINK_REGEX.test(text)).toBe(false);
+    expect(inlineCodeFileLinkRegexFor(true).test(text)).toBe(false);
     expect(parseMarkdownFileLink(text)).toBeNull();
   });
 
   it.each(["127.0.0.1:4176", "10.0.0.5:22", "example.com:8080", "api.example.dev:443"])(
     "leaves the host and port %s as inline code",
     (text) => {
-      expect(INLINE_CODE_FILE_LINK_REGEX.test(text)).toBe(false);
-      expect(isInlineCodeFileLink(text, INLINE_CODE_FILE_LINK_REGEX)).toBe(false);
+      expect(inlineCodeFileLinkRegexFor(true).test(text)).toBe(false);
+      expect(isInlineCodeFileLink(text, inlineCodeFileLinkRegexFor(true))).toBe(false);
     },
   );
 
@@ -369,7 +369,7 @@ describe("INLINE_CODE_FILE_LINK_REGEX", () => {
         ".cafe\u0301:3",
         "Makefile:3",
         "Pipfile:3",
-      ].filter((span) => !INLINE_CODE_FILE_LINK_REGEX.test(span)),
+      ].filter((span) => !inlineCodeFileLinkRegexFor(true).test(span)),
     ).toEqual([]);
   });
 });
