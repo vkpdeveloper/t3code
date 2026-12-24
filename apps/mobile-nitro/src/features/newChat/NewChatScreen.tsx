@@ -386,7 +386,10 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     worktree && draft.pullRequestReference
       ? sourceControlClients.parseChangeRequestUrl(draft.pullRequestReference)
       : null;
-  const shownBranch = worktree ? baseBranch : currentBranch;
+  // Git lists no branch before the first commit, but its status names the checked-out one.
+  const shownBranch =
+    (worktree ? baseBranch : currentBranch) ??
+    (branchList === null ? null : context.checkoutBranch);
   const branchLabel =
     pullRequest !== null
       ? m(

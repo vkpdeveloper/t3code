@@ -206,6 +206,7 @@ export function useNewChatContext(draft: NewChatDraft) {
     branchList,
     isGitRepo,
     currentBranch,
+    checkoutBranch: gitStatus?.refName ?? null,
     defaultBranch,
     canWorktree,
     workspaceMode,
