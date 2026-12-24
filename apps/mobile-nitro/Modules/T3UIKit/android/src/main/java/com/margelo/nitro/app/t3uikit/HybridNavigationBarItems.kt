@@ -513,8 +513,9 @@ private constructor(
       addView(picture, LayoutParams(dp(context, 32f), dp(context, 32f)).apply { marginEnd = dp(context, 10f) })
       val titles = LinearLayout(context).apply {
         orientation = VERTICAL
-        addView(title)
-        addView(subtitle)
+        // In the default full width a longer text is cut: TextView then skips the new layout.
+        addView(title, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(subtitle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
       }
       addView(titles, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }

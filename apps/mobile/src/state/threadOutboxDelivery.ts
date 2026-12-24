@@ -7,6 +7,7 @@ import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { threadKey as botThreadKey } from "@t3tools/client-runtime/state/entities";
 import {
   type AtomCommand,
   type AtomCommandResult,
@@ -17,7 +18,12 @@ import { threadFamilyRead, type ThreadFamilyRead } from "@t3tools/client-runtime
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { CommandId, MessageId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  MessageId,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -232,6 +238,7 @@ class ThreadOutboxStorageError extends Schema.TaggedError<ThreadOutboxStorageErr
       "remove-recovered",
       "remove-restored",
       "mark-refused",
+      "move-to-new-chat",
     ]),
     messageId: Schema.String,
     cause: Schema.Defect(),
@@ -837,14 +844,36 @@ export function createThreadOutboxDelivery(): {
     setQueuedMessageRetrying(messageId, false);
   };
 
+  /** Takes a cleared chat's messages along to the bot's new chat, refused ones too. */
+  const moveQueuedMessages = Effect.fn("ThreadOutbox.moveQueuedMessages")(function* (
+    messages: ReadonlyArray<QueuedThreadMessage>,
+    threadId: ThreadId,
+  ) {
+    for (const { messageId } of messages) {
+      yield* storage("move-to-new-chat", messageId, () =>
+        modifyThreadOutboxMessage(messageId, (current) =>
+          isEditingQueuedMessage(messageId) ? null : { ...current, threadId },
+        ),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("[thread-outbox] could not move a message to the bot's new chat", {
+            messageId,
+            error: error.cause,
+          }).pipe(Effect.andThen(retryDelivery)),
+        ),
+      );
+    }
+  });
+
   // An over-cap draft blocks recovery until the user changes its attachments;
   // parking on the draft avoids hammering the restore with backoff retries.
   const restoreQueuedMessage = Effect.fn("ThreadOutbox.restoreQueuedMessage")(function* (
     queuedMessage: QueuedThreadMessage,
     message: string,
   ) {
-    const threadKey = scopedThreadKey(queuedMessage.environmentId, queuedMessage.threadId);
-    if (appAtomRegistry.get(environmentBots.botForThreadAtom(threadKey)) !== null) {
+    if (
+      appAtomRegistry.get(environmentBots.botForThreadAtom(botThreadKey(queuedMessage))) !== null
+    ) {
       // A bot's chat keeps the message in its place with the reason, and sends what follows it.
       const { messageId } = queuedMessage;
       yield* storage("mark-refused", messageId, () =>
@@ -1506,15 +1535,20 @@ export function createThreadOutboxDelivery(): {
           // Edited since launch, or launched before a restart that lost the revision: hand it back.
           return yield* recoverEditedCreationAfterDelivery(nextQueuedMessage);
         }
+        const newChat = appAtomRegistry.get(
+          environmentBots.chatAfterClearAtom(botThreadKey(nextQueuedMessage)),
+        );
+        if (newChat !== null && newChat !== "unknown") {
+          return yield* moveQueuedMessages(queuedMessages, newChat);
+        }
         if (yield* queuedMessageThreadExists(nextQueuedMessage)) {
           return yield* restoreQueuedMessage(
             nextQueuedMessage,
             m(msg("Archived threads can't receive messages. Unarchive the thread to send this.")),
           );
         }
-        return yield* removeQueuedMessage(
-          "[thread-outbox] failed to remove message for a missing thread",
-        );
+        if (newChat === "unknown") return yield* retryDelivery;
+        return yield* restoreQueuedMessage(nextQueuedMessage, m(msg("This thread was deleted.")));
       }
       if (creation !== undefined) {
         return yield* creationProjectCwd !== null

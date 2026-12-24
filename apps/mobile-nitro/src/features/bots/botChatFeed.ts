@@ -71,12 +71,16 @@ function showsInChat(entry: ThreadFeedEntry): boolean {
   }
 }
 
+/** Drawn over the bubble from the phone's copy; other files are named in its text. */
+export const isOutgoingPicture = (file: OutgoingMessage["attachments"][number]) =>
+  file.kind === "image";
+
 /** A message on its way, under the id its thread will list it by, so its bubble stays in place. */
 export function outgoingFeedEntry(message: OutgoingMessage, m: MessageResolver): MessageEntry {
   const { messageId: id, createdAt } = message;
-  const files = message.attachments.map((file) =>
-    voiceMessageDuration(file) === null ? file.name : m(msg("Voice message")),
-  );
+  const files = message.attachments
+    .filter((file) => !isOutgoingPicture(file))
+    .map((file) => (voiceMessageDuration(file) === null ? file.name : m(msg("Voice message"))));
   return {
     type: "message",
     id,

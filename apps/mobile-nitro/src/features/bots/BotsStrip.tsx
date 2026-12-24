@@ -327,21 +327,33 @@ function BotsScroller(props: {
   }, [keys, offersCreate, rows, sidebarPane, width]);
   const inset = sidebarPane ? 8 : 12;
   // A sideways list needs its height: the pet, its name and, when two machines share a name, theirs.
-  const height =
-    AVATAR_SIZE +
-    12 +
-    Math.ceil(size("caption") * 1.4) +
-    (labelled ? Math.ceil(size("micro") * 1.4) : 0);
+  // The unseen lines give it, because Android also scales text by the system's font size.
   return (
-    <List
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      dataSource={rows}
-      renderers={stripRenderers}
-      estimatedItemSize={width}
-      contentPadding={{ left: inset, right: inset }}
-      layout={{ flex: undefined, height }}
-    />
+    <View>
+      <View
+        layout={{ gap: 4, paddingTop: 4, paddingBottom: 8, width: 0, overflow: "hidden" }}
+        style={{ opacity: 0 }}
+      >
+        <View layout={{ height: AVATAR_SIZE }} />
+        <Text fontSize={size("caption")} numberOfLines={1}>
+          {" "}
+        </Text>
+        {labelled ? (
+          <Text fontSize={size("micro")} numberOfLines={1} layout={{ marginTop: -4 }}>
+            {" "}
+          </Text>
+        ) : null}
+      </View>
+      <List
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        dataSource={rows}
+        renderers={stripRenderers}
+        estimatedItemSize={width}
+        contentPadding={{ left: inset, right: inset }}
+        layout={{ flex: undefined, position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+      />
+    </View>
   );
 }
 

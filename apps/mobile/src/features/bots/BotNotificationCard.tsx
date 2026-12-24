@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botAskActions } from "@t3tools/client-runtime/bot-notices";
+import { botAskActions, botTakesReply } from "@t3tools/client-runtime/bot-notices";
 import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { BOT_PET_FRAMES_PER_STATE } from "@t3tools/contracts/botPets";
 import { useGT, useMessages } from "gt-react-native";
@@ -19,6 +19,7 @@ import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { threadDeepLink } from "../agent-awareness/notificationPayload";
 import {
   answerBotInAppNotice,
+  answerBotInAppNoticeInWords,
   type BotInAppNotice,
   botInAppNoticeAtom,
   closeBotInAppNotice,
@@ -86,10 +87,11 @@ function BotNotificationCard(props: {
     setAnswering(null);
     if (!sent) Dialog.alert(gt`Could not answer`);
   };
-  const send = () => {
+  const send = async () => {
     const trimmed = draft.trim();
     if (trimmed === "") return;
     close();
+    if (await answerBotInAppNoticeInWords(notice, trimmed)) return;
     enqueueThreadOutboxMessage({
       environmentId: notice.environmentId,
       threadId: notice.botThreadId,
@@ -148,18 +150,20 @@ function BotNotificationCard(props: {
               </View>
             )}
             <View className="flex-row items-center gap-2">
-              <AppTextInput
-                className="min-h-10 flex-1 rounded-full py-2 text-sm"
-                value={draft}
-                onChangeText={setDraft}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                placeholder={gt`Reply to ${{ name: notice.name }}`}
-                accessibilityLabel={gt`Reply to ${{ name: notice.name }}`}
-                returnKeyType="send"
-                submitBehavior="blurAndSubmit"
-                onSubmitEditing={send}
-              />
+              {botTakesReply(notice.ask) ? (
+                <AppTextInput
+                  className="min-h-10 flex-1 rounded-full py-2 text-sm"
+                  value={draft}
+                  onChangeText={setDraft}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  placeholder={gt`Reply to ${{ name: notice.name }}`}
+                  accessibilityLabel={gt`Reply to ${{ name: notice.name }}`}
+                  returnKeyType="send"
+                  submitBehavior="blurAndSubmit"
+                  onSubmitEditing={() => void send()}
+                />
+              ) : null}
               {draft.trim() === "" ? (
                 <Button
                   label={gt({
@@ -177,7 +181,7 @@ function BotNotificationCard(props: {
                   label={gt({ context: "verb, button" })`Send`}
                   tone="primary"
                   size="compact"
-                  onPress={send}
+                  onPress={() => void send()}
                 />
               )}
             </View>

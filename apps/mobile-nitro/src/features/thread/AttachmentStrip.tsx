@@ -100,7 +100,7 @@ export function AttachButton(props: {
 
 // One loader per cached file, so a tile that re-renders keeps its decoded image.
 const localLoaders = new Map<string, ImageLoader>();
-function localImageLoader(path: string): ImageLoader {
+export function localImageLoader(path: string): ImageLoader {
   const cached = localLoaders.get(path);
   if (cached !== undefined) return cached;
   if (localLoaders.size >= 200) localLoaders.delete(localLoaders.keys().next().value!);

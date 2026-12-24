@@ -25,7 +25,7 @@ import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { msg } from "gt-i18n";
 import { memo, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
-import { AnimationCurve, type Corner, Text, View, type ViewRef } from "nitro-ui-renderer";
+import { AnimationCurve, type Corner, Image, Text, View, type ViewRef } from "nitro-ui-renderer";
 import type { View as NativeView } from "nitro-ui-renderer/hybrids";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
@@ -51,6 +51,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { impactHaptic, shareText } from "../../ui/uikit.ts";
+import { localImageLoader } from "../thread/AttachmentStrip.tsx";
 import { EmbedWidthContext, useTimelineEmbedWidth } from "../thread/embedWidth.ts";
 import { GuestBubbleTint, GuestMessageName } from "../thread/guestMessageStyle.tsx";
 import {
@@ -70,6 +71,7 @@ import {
 } from "../thread/Timeline.tsx";
 import { appendToComposer, returnToComposer } from "../thread/Composer.tsx";
 import { inlineReferencedAttachmentIds, userMessageMarkdown } from "../thread/userMessageText.ts";
+import { displaySize } from "../thread/ViewedImages.tsx";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import {
   always,
@@ -79,7 +81,7 @@ import {
   REPLY_ROW_LAYOUT,
   useBotChat,
 } from "./botChatContext.ts";
-import type { BotChatExtraRow } from "./botChatFeed.ts";
+import { type BotChatExtraRow, isOutgoingPicture } from "./botChatFeed.ts";
 import {
   BotChatExtraNotice,
   BotReplyFailedRow,
@@ -294,7 +296,7 @@ function MessageBubble(props: {
   // The user reacts to the bot's messages; the bot reacts to the user's.
   const reactable = !user && target !== null ? target : null;
   const outgoingItems = (message: OutgoingMessage): ReadonlyArray<MenuEntry> => [
-    { id: "copy", title: m(msg("Copy")), systemImage: "doc.on.doc" },
+    ...(text === "" ? [] : [{ id: "copy", title: m(msg("Copy")), systemImage: "doc.on.doc" }]),
     ...(message.state === "sending"
       ? []
       : [
@@ -684,6 +686,28 @@ export const BotUserRow = memo(function BotUserRow(props: {
             download
           />
         ))}
+        {row.outgoing?.attachments.filter(isOutgoingPicture).map((picture) => (
+          <MessageBubble
+            key={picture.id}
+            entry={bot}
+            tone="user"
+            row={row}
+            text={shown}
+            createdAt={row.entry.createdAt}
+            target={null}
+            onReply={undefined}
+            maxWidth={maxWidth}
+            padded={false}
+            outgoing={row.outgoing}
+          >
+            <Image
+              image={localImageLoader(picture.path)}
+              resizeMode="cover"
+              layout={{ ...displaySize(maxWidth, picture), overflow: "hidden" }}
+              style={{ cornerRadius: BUBBLE_RADIUS, opacity: 0.6 }}
+            />
+          </MessageBubble>
+        ))}
         {hasBubble ? (
           <View ref={setView} style={{ opacity: row.outgoing === undefined ? 1 : 0.6 }}>
             <EnterView motion={enters} motionKey={row.entry.id}>
@@ -945,12 +969,10 @@ function ChatSeen(props: { readonly rowId: string }) {
   const size = useTextRoles();
   const m = useMessages();
   return (
-    // Pulled up into the gap under the bubble, the way a time sits under a message.
     <EnterView
       motion={always(SEEN_ENTERS)}
       motionKey={props.rowId}
       layout={{
-        marginTop: -rem(0.5),
         paddingBottom: rem(0.75),
         paddingRight: GUTTER + 4,
         alignItems: "flex-end",

@@ -69,6 +69,12 @@ private class BotAsk(val json: JSONObject) {
   /** Run again, on the bot's own conversation; anything else asks something and has its own. */
   val isRetry = json.optString("kind") == "retry"
   val isApproval = json.optString("kind") == "approval"
+
+  /** Its "needs your OK" card. */
+  val isCard = json.optString("kind") == "card"
+
+  /** A question that also takes the user's own words. */
+  val takesWords = json.optJSONObject("ask")?.optBoolean("freeText") == true
   val text: String = json.optString("text")
   val actions = json.optJSONArray("actions")?.objects().orEmpty()
   private val at = json.optLong("at")
@@ -133,6 +139,8 @@ object Bots {
   internal const val TAG = "t3-bot:"
   // Starts with TAG, so signing out clears these with the conversations.
   private const val NEEDS_YOU_TAG = "t3-bot:needs:"
+  // Its own chat can wait on a card and on a request at once.
+  private const val CARD_TAG = "t3-bot:card:"
   internal const val REPLY_KEY = "t3-bot-reply"
   // Registered in JS by androidBots.ts.
   internal const val REPLY_TASK = "T3BotReply"
@@ -145,6 +153,8 @@ object Bots {
   private const val SHOWN_ASK = "t3.ask"
   // On a notification: the answer given on it.
   private const val SHOWN_ANSWER = "t3.answer"
+  // A request the app heard of longer ago may be answered by now, and an alert be about the next.
+  private const val FRESH_MS = 2 * 60_000L
   // How long an answered request stays, with nothing left to do on it.
   private const val SENT_MS = 30_000L
   // Longer than Android shows a banner, which cuts a command short right above its buttons.
@@ -152,6 +162,9 @@ object Bots {
   // `botNotificationReason` starts with it, in English on every server.
   private const val NEEDS_YOU = "Needs you: "
   private const val MESSAGES_KEPT = 6
+
+  // RemoteInput writes the typed text into the intent, so it has to stay mutable.
+  private val TAKES_TEXT = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -166,10 +179,15 @@ object Bots {
     val published = JSONObject(json)
     val bots = published.optJSONArray("bots") ?: JSONArray()
     // JS leaves out what a bot asks while its machine is out of reach.
-    val asked = storedBots(context)?.objects().orEmpty()
-      .associate { it.optString("path") to it.optJSONArray("asks") }
-    bots.objects().filterNot { it.has("asks") }
-      .forEach { it.put("asks", asked[it.optString("path")]) }
+    val before = storedBots(context)?.objects().orEmpty().associateBy { it.optString("path") }
+    for (bot in bots.objects()) {
+      if (bot.has("asks")) {
+        bot.put("askedAt", System.currentTimeMillis())
+      } else {
+        val known = before[bot.optString("path")]
+        bot.put("asks", known?.opt("asks")).put("askedAt", known?.opt("askedAt"))
+      }
+    }
     prefs(context).edit()
       .putString("bots", bots.toString())
       .putString("copy", published.optJSONObject("copy")?.toString())
@@ -284,6 +302,12 @@ object Bots {
       manager(context).getNotificationChannel(channel)?.importance !=
       NotificationManager.IMPORTANCE_NONE
 
+  private fun asksAreFresh(context: Context, bot: BotEntry): Boolean {
+    val stored = storedBots(context)?.objects().orEmpty()
+      .firstOrNull { it.optString("path") == bot.path }
+    return System.currentTimeMillis() - (stored?.optLong("askedAt") ?: 0L) < FRESH_MS
+  }
+
   private fun asks(context: Context, bot: BotEntry): List<BotAsk> =
     storedBots(context)?.objects()?.firstOrNull { it.optString("path") == bot.path }
       ?.optJSONArray("asks")?.objects().orEmpty().map(::BotAsk)
@@ -312,18 +336,23 @@ object Bots {
     }
     // The server words what the bot itself asks as a finished run that says who it needs.
     val asksUser = path != bot.path || (finished && text.startsWith(NEEDS_YOU))
-    val needsYou = asksUser || phase?.needsUser == true
+    // An approval or question in its own chat comes as the chat's status, with no text to match.
+    val ownRequest = path == bot.path && phase?.needsUser == true
+    val needsYou = asksUser || ownRequest
+    val isCard = needsYou && path == bot.path && !ownRequest
     // A mute never silences what needs the user.
     if (!needsYou && bot.muted) return null
     channel(context)
-    val answerable = asksUser || phase == ActivityPhase.FAILED
+    val answerable = needsYou || phase == ActivityPhase.FAILED
     val askId = if (answerable) "" else null
-    val ask = asks(context, bot).takeIf { answerable }
-      ?.firstOrNull { it.path == path && it.isRetry != asksUser && it.isIn(text, at) }
+    val ask = asks(context, bot).takeIf { answerable && asksAreFresh(context, bot) }?.firstOrNull {
+      it.path == path && it.isRetry != needsYou && it.isCard == isCard &&
+        (ownRequest || it.isIn(text, at))
+    }
     if (needsYou) {
       val later = ask?.isApproval == true
       val buttons = ask.takeUnless { later }
-      postNeedsYou(context, bot, path, ask?.text ?: text, buttons, askId, alert = true)
+      postNeedsYou(context, bot, path, isCard, ask?.text ?: text, buttons, askId, alert = true)
       if (later) syncAsksAfterBanner(context)
     } else {
       val style = conversation(context, bot)
@@ -331,19 +360,20 @@ object Bots {
       post(context, bot, style, null, alert = true, ask = ask, askId = askId)
       addUnread(context, bot.path)
     }
-    // JS asks the bot's server for the buttons; the text stands without them.
-    if (answerable && ask == null) startReplyTask(context, alertPath = path)
+    // JS asks the bot's server what waits now: for the buttons, or as no text confirms the request.
+    if (answerable && (ask == null || ownRequest)) startReplyTask(context, alertPath = path)
     return if (needsYou) NEEDS_YOU_CHANNEL else CHANNEL
   }
 
   /**
-   * One notification per waiting thread, so answering one leaves the others. `answer` is the
-   * button the user tapped, with the id it is sent under. `askId` is "" where buttons may follow.
+   * One notification per waiting thread, so answering one leaves the others. `answer` is what the
+   * user tapped or typed, with the id it is sent under. `askId` is "" where buttons may follow.
    */
   private fun postNeedsYou(
     context: Context,
     bot: BotEntry,
     path: String,
+    isCard: Boolean,
     text: String,
     ask: BotAsk?,
     askId: String? = null,
@@ -370,7 +400,7 @@ object Bots {
     if (open != null && buttons.size < 3) builder.addAction(0, copy(context).open, open)
     if (sent) builder.setTimeoutAfter(SENT_MS)
     if (alert) builder.setDefaults(Notification.DEFAULT_ALL) else builder.setSilent(true)
-    manager(context).notify("$NEEDS_YOU_TAG$path", 0, builder.build())
+    manager(context).notify(needsYouTag(path, isCard), 0, builder.build())
   }
 
   private fun shownAsk(ask: String?, answer: String?) = Bundle().apply {
@@ -378,26 +408,50 @@ object Bots {
     if (answer != null) putString(SHOWN_ANSWER, answer)
   }
 
-  private fun answerActions(context: Context, bot: BotEntry, ask: BotAsk) =
-    ask.actions.take(3).mapIndexed { index, action ->
-      // Its own data gives every button its own PendingIntent.
-      val data = Uri.Builder().scheme("t3-bot-answer").path(ask.path)
-        .appendPath(ask.id).appendPath("$index").build()
-      val intent = Intent(context, BotAnswerReceiver::class.java).setData(data)
-        .putExtra(EXTRA_BOT, bot.path)
-        .putExtra(EXTRA_ASK, ask.json.toString())
-        .putExtra(EXTRA_ACTION, index)
-      val pending = PendingIntent.getBroadcast(
-        context,
-        data.hashCode(),
-        intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-      NotificationCompat.Action.Builder(0, action.optString("label"), pending)
-        .setAuthenticationRequired(true)
-        .setShowsUserInterface(false)
-        .build()
+  private fun answerActions(
+    context: Context,
+    bot: BotEntry,
+    ask: BotAsk
+  ): List<NotificationCompat.Action> {
+    val buttons = ask.actions.take(3).mapIndexed { index, action ->
+      answerAction(context, bot, ask, action.optString("label"), index)
     }
+    // Android shows three, and a choice left out would look like there is none.
+    if (!ask.takesWords || buttons.size == 3) return buttons
+    return buttons + answerAction(context, bot, ask, copy(context).reply, null)
+  }
+
+  /** `index` is the button's place in the ask; null takes the user's own words. */
+  private fun answerAction(
+    context: Context,
+    bot: BotEntry,
+    ask: BotAsk,
+    label: String,
+    index: Int?
+  ): NotificationCompat.Action {
+    // Its own data gives every button its own PendingIntent.
+    val data = Uri.Builder().scheme("t3-bot-answer").path(ask.path)
+      .appendPath(ask.id).appendPath("${index ?: "words"}").build()
+    val intent = Intent(context, BotAnswerReceiver::class.java).setData(data)
+      .putExtra(EXTRA_BOT, bot.path)
+      .putExtra(EXTRA_ASK, ask.json.toString())
+      .putExtra(EXTRA_ACTION, index ?: -1)
+    val pending = PendingIntent.getBroadcast(
+      context,
+      data.hashCode(),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or
+        (if (index == null) TAKES_TEXT else PendingIntent.FLAG_IMMUTABLE)
+    )
+    val builder = NotificationCompat.Action.Builder(0, label, pending)
+      .setAuthenticationRequired(true)
+      .setShowsUserInterface(false)
+    if (index == null) {
+      builder.addRemoteInput(RemoteInput.Builder(REPLY_KEY).setLabel(label).build())
+        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+    }
+    return builder.build()
+  }
 
   /** Shows an ask with its buttons, or with the answer the user gave. Never makes a sound. */
   private fun postAsk(
@@ -417,7 +471,8 @@ object Bots {
       post(context, bot, style, status, alert = false, ask = open, answerId = answer?.first)
     } else {
       postNeedsYou(
-        context, bot, ask.path, ask.text, open, answer = answer, status = status, sent = sent
+        context, bot, ask.path, ask.isCard, ask.text, open, answer = answer, status = status,
+        sent = sent
       )
     }
   }
@@ -448,13 +503,12 @@ object Bots {
     shown: StatusBarNotification
   ) {
     val shownId = shown.notification.extras.getString(SHOWN_ASK)
-    val isRetry = shown.tag == tag(bot.path)
-    val path = if (isRetry) bot.path else shown.tag.removePrefix(NEEDS_YOU_TAG)
-    val ask = asks.firstOrNull { it.path == path && it.isRetry == isRetry }
+    val ask = asks.firstOrNull { askTag(bot, it) == shown.tag }
     val inBanner = System.currentTimeMillis() - shown.postTime < BANNER_MS
     when {
-      ask?.id == shownId || (ask == null && shownId == "") -> Unit
-      ask == null && isRetry -> repost(context, bot, null, null)
+      ask?.id == shownId -> Unit
+      shownId == "" && (ask == null || !asksAreFresh(context, bot)) -> Unit
+      ask == null && shown.tag == tag(bot.path) -> repost(context, bot, null, null)
       ask == null -> manager(context).cancel(shown.tag, shown.id)
       ask.isApproval && inBanner -> syncAsksAfterBanner(context)
       else -> postAsk(context, bot, ask)
@@ -468,7 +522,8 @@ object Bots {
   /** The user opened this chat, so what its notifications say is on the screen. */
   internal fun clearShown(context: Context, path: String) {
     manager(context).cancel(tag(path), 0)
-    manager(context).cancel("$NEEDS_YOU_TAG$path", 0)
+    manager(context).cancel(needsYouTag(path, isCard = false), 0)
+    manager(context).cancel(needsYouTag(path, isCard = true), 0)
   }
 
   private fun base(context: Context, channel: String, bot: BotEntry, pet: Bitmap?) =
@@ -501,6 +556,12 @@ object Bots {
     .build()
 
   private fun tag(path: String) = "$TAG$path"
+
+  private fun needsYouTag(path: String, isCard: Boolean) =
+    if (isCard) "$CARD_TAG$path" else "$NEEDS_YOU_TAG$path"
+
+  private fun askTag(bot: BotEntry, ask: BotAsk) =
+    if (ask.isRetry) tag(bot.path) else needsYouTag(ask.path, ask.isCard)
 
   private fun post(
     context: Context,
@@ -537,13 +598,11 @@ object Bots {
     // The path is the intent's data, so every bot gets its own PendingIntent.
     val intent = Intent(context, BotReplyReceiver::class.java)
       .setData(Uri.Builder().scheme("t3-bot-reply").path(path).build())
-    // RemoteInput writes the typed text into the intent, so it has to stay mutable.
-    val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
     val pending = PendingIntent.getBroadcast(
       context,
       path.hashCode(),
       intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or mutable
+      PendingIntent.FLAG_UPDATE_CURRENT or TAKES_TEXT
     )
     return NotificationCompat.Action.Builder(0, label, pending)
       .addRemoteInput(RemoteInput.Builder(REPLY_KEY).setLabel(label).build())
@@ -679,12 +738,16 @@ object Bots {
   @Synchronized
   fun pendingAnswersJson(context: Context): String = pendingAnswers(context).toString()
 
-  /** Keeps the tapped button until JS has sent it, and shows it in place of the buttons. */
+  /** Keeps what was tapped or typed until JS has sent it, and shows it in place of the buttons. */
   @Synchronized
   internal fun receiveAnswer(context: Context, intent: Intent) {
     val bot = forPath(context, intent.getStringExtra(EXTRA_BOT)) ?: return
     val ask = BotAsk(JSONObject(intent.getStringExtra(EXTRA_ASK) ?: return))
-    val action = ask.actions.getOrNull(intent.getIntExtra(EXTRA_ACTION, -1)) ?: return
+    val action = ask.actions.getOrNull(intent.getIntExtra(EXTRA_ACTION, -1))
+    val typed = RemoteInput.getResultsFromIntent(intent)
+      ?.getCharSequence(REPLY_KEY)?.toString()?.trim().orEmpty()
+    // Posting it again ends the action's spinner.
+    if (action == null && typed.isEmpty()) return postAsk(context, bot, ask)
     // Android 12 asks for the unlock itself, from `setAuthenticationRequired`.
     if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
       postAsk(context, bot, ask, status = copy(context).locked)
@@ -693,12 +756,15 @@ object Bots {
     val pending = pendingAnswers(context)
     if (pending.objects().any { BotAsk(it.getJSONObject("alert")).id == ask.id }) return
     val id = UUID.randomUUID().toString()
-    val label = action.optString("label")
+    val label = action?.optString("label") ?: typed
+    // Typed words go to the bot's chat when the question does not take them.
+    val chat = ids(bot.path)?.takeIf { action == null }
     pending.put(
       JSONObject()
         .put("id", id)
         .put("ask", ask.json.opt("ask"))
-        .put("answer", action.opt("answer"))
+        .put("answer", action?.opt("answer") ?: JSONObject().put("choice", typed))
+        .put("chat", chat?.let { JSONObject().put("environmentId", it.first).put("threadId", it.second) })
         .put("alert", ask.json)
         .put("label", label)
         .put("bot", bot.path)
@@ -719,7 +785,7 @@ object Bots {
     val answer = done.firstOrNull() ?: return
     val bot = forPath(context, answer.optString("bot")) ?: return
     val ask = BotAsk(answer.getJSONObject("alert"))
-    val tag = if (ask.isRetry) tag(bot.path) else "$NEEDS_YOU_TAG${ask.path}"
+    val tag = askTag(bot, ask)
     if (showing(context, tag)?.extras?.getString(SHOWN_ANSWER) != id) return
     val status = if (sent) null else copy(context).failed
     when {

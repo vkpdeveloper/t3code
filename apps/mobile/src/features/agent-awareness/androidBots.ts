@@ -323,6 +323,24 @@ function replyOutcome(
   });
 }
 
+const queueBotReply = (reply: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly id: string;
+  readonly commandId: string;
+  readonly text: string;
+}) =>
+  enqueueThreadOutboxMessage({
+    environmentId: reply.environmentId,
+    threadId: reply.threadId,
+    messageId: MessageId.make(reply.id),
+    commandId: CommandId.make(reply.commandId),
+    text: reply.text,
+    attachments: [],
+    dispatchMode: "queue",
+    createdAt: new Date().toISOString(),
+  });
+
 // Outcomes still being watched; the native task stays alive until they are shown.
 const watchedReplies = new Set<Promise<void>>();
 
@@ -343,16 +361,7 @@ const queuePendingBotReplies = coalescedRun(async () => {
     const threadId = ThreadId.make(reply.threadId);
     const messageId = MessageId.make(reply.id);
     try {
-      await enqueueThreadOutboxMessage({
-        environmentId,
-        threadId,
-        messageId,
-        commandId: CommandId.make(reply.commandId),
-        text: reply.text,
-        attachments: [],
-        dispatchMode: "queue",
-        createdAt: new Date().toISOString(),
-      });
+      await queueBotReply({ ...reply, environmentId, threadId });
     } catch (error) {
       console.warn("[bots] could not queue a notification reply", error);
       showAndroidBotReplyStatus(reply.path, "queued");
@@ -424,7 +433,16 @@ const decodePendingAnswers = Schema.decodeUnknownSync(
 );
 const sendingAnswers = new Map<string, Promise<void>>();
 
-/** Sends the buttons tapped on notifications; one that did not go through gets them back. */
+async function sendBotAnswer({ id, ask, answer, chat }: typeof BotPendingAnswer.Type) {
+  if (await botNotices.answerAsk(ask, answer)) return true;
+  if (chat === undefined || !("choice" in answer)) return false;
+  return queueBotReply({ ...chat, id, commandId: id, text: answer.choice }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Sends the answers given on notifications; one that did not go through gets its buttons back. */
 async function sendPendingBotAnswers(): Promise<void> {
   let answers: ReturnType<typeof decodePendingAnswers>;
   try {
@@ -433,13 +451,12 @@ async function sendPendingBotAnswers(): Promise<void> {
     console.warn("[bots] could not read notification answers", error);
     return;
   }
-  for (const { id, ask, answer } of answers) {
-    if (sendingAnswers.has(id)) continue;
-    const sending = botNotices
-      .answerAsk(ask, answer)
-      .then((sent) => markAndroidBotAnswerDone(id, sent))
-      .finally(() => sendingAnswers.delete(id));
-    sendingAnswers.set(id, sending);
+  for (const pending of answers) {
+    if (sendingAnswers.has(pending.id)) continue;
+    const sending = sendBotAnswer(pending)
+      .then((sent) => markAndroidBotAnswerDone(pending.id, sent))
+      .finally(() => sendingAnswers.delete(pending.id));
+    sendingAnswers.set(pending.id, sending);
   }
   await Promise.all(sendingAnswers.values());
 }
@@ -473,6 +490,8 @@ async function publishAskFor(path: string): Promise<void> {
     });
     if (known()) finish();
   });
+  // The alert takes its buttons from the next list, changed or not.
+  publishedJson = null;
   await syncNative();
 }
 

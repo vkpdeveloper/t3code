@@ -479,6 +479,7 @@ const sameIds = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
 const NO_EXPANDED_ROWS: ReadonlyArray<string> = [];
 const NO_FEED_ENTRIES: ReadonlyArray<ThreadFeedEntry> = [];
 const NO_APPROVALS: ReadonlyArray<never> = [];
+const NO_MESSAGE_IDS: ReadonlySet<MessageId> = new Set();
 
 type BotUserMessageRow = BotMessageRow & {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
@@ -732,6 +733,15 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const clearReply = useCallback(() => setReplyTo(null), []);
   const showEnd = useCallback(() => insetRef.current?.scrollToEnd(), []);
   const restsAtEnd = useCallback(() => insetRef.current?.restsAtEnd() ?? true, []);
+  // Android's list goes back to the end it rests at before it aligns the row it jumps to.
+  const leaveEnd = useCallback(() => {
+    const inset = insetRef.current;
+    if (Platform.OS !== "android" || inset === null) return;
+    inset.anchorsToEnd = false;
+    setTimeout(() => {
+      inset.anchorsToEnd = true;
+    }, 700);
+  }, []);
   const replyToMessage = useCallback(
     (record: ResponseContextRecord) => {
       setReplyTo(record);
@@ -1630,7 +1640,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           <MissingWorkspaceCard thread={shell} workspace={missingWorkspace} />
         ) : null}
         {shell ? <ThreadHandoffCard thread={shell} /> : null}
-        {showsBotChat ? <BotWaitingCardButton cards={okCards} waitingCards={waitingCards} /> : null}
+        {showsBotChat ? (
+          <BotWaitingCardButton cards={okCards} waitingCards={waitingCards} onJump={leaveEnd} />
+        ) : null}
         {/* A bot's chat says it in the row under the message that failed. */}
         {shell && !showsBotChat ? (
           <UsageLimitRecoveryCard
@@ -1689,6 +1701,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       guestShare,
       hasSubagents,
       hideAccessory,
+      leaveEnd,
       missingWorkspace,
       okCards,
       openThreadReview,
@@ -2119,16 +2132,27 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     return sent;
   }, [items]);
   const outgoingMessages = useAtomValue(outgoingMessagesAtom(scopedThreadKey(threadRef)));
-  const outgoing = useMemo(() => {
-    const listed = new Set(userMessages.map((message) => message.id));
-    return outgoingMessages.flatMap((message): OutgoingRow[] =>
-      listed.has(message.messageId) ? [] : [{ message, entry: outgoingFeedEntry(message, m) }],
-    );
-  }, [m, outgoingMessages, userMessages]);
+  const projectedMessages = projection?.messages;
+  // One the server queues has no item until its run starts, and none at all when it is cancelled.
+  const listedMessageIds = useMemo(
+    () =>
+      outgoingMessages.length === 0
+        ? NO_MESSAGE_IDS
+        : new Set([...userMessages, ...(projectedMessages ?? [])].map((message) => message.id)),
+    [outgoingMessages, projectedMessages, userMessages],
+  );
+  const outgoing = useMemo(
+    () =>
+      outgoingMessages.flatMap((message): OutgoingRow[] =>
+        listedMessageIds.has(message.messageId)
+          ? []
+          : [{ message, entry: outgoingFeedEntry(message, m) }],
+      ),
+    [listedMessageIds, m, outgoingMessages],
+  );
   useEffect(() => {
-    if (outgoing.length === outgoingMessages.length) return;
-    retireSentMessages(new Set(userMessages.map((message) => message.id)));
-  }, [outgoing, outgoingMessages, userMessages]);
+    if (outgoing.length < outgoingMessages.length) retireSentMessages(listedMessageIds);
+  }, [listedMessageIds, outgoing, outgoingMessages]);
   const lastSentId = userMessages.at(-1)?.id;
   const jump = chosenJump?.lastSentId === lastSentId ? chosenJump : null;
   // The outbox retires its stand-in once the thread list counts the message, which lands before

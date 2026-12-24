@@ -189,6 +189,13 @@ function botScreens(m: MessageResolver) {
 
 const TaskEditorStack = createStackNavigator<TaskEditorRoutes>();
 
+export function taskEditorTitle(m: MessageResolver, params: TaskEditorRoutes["ScheduledTask"]) {
+  if (params.forBot) {
+    return params.taskId === null ? m(msg("Add a routine")) : m(msg("Edit routine"));
+  }
+  return params.taskId === null ? m(msg("New scheduled task")) : m(msg("Scheduled task"));
+}
+
 /** The scheduled task editor for tabs other than Settings, which has its own. */
 export function taskEditorScreens(m: MessageResolver) {
   return (
@@ -196,10 +203,7 @@ export function taskEditorScreens(m: MessageResolver) {
       <TaskEditorStack.Screen
         name="ScheduledTask"
         component={ScheduledTaskScreen}
-        options={({ route }) => ({
-          title:
-            route.params.taskId === null ? m(msg("New scheduled task")) : m(msg("Scheduled task")),
-        })}
+        options={({ route }) => ({ title: taskEditorTitle(m, route.params) })}
       />
       <TaskEditorStack.Screen
         name="ScheduledTaskBranch"

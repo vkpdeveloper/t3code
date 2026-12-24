@@ -9,6 +9,7 @@ import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import type { EnvironmentBot } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
@@ -51,8 +52,8 @@ export function useBotChanges(entry: EnvironmentBot) {
 const TYPING_PAUSE_MS = 1_000;
 
 /**
- * A typed setting: shown as typed, saved after a pause or when its page closes. `save` resolves to
- * what is wrong, or null.
+ * A typed setting: shown as typed, saved after a pause, or at once when its page closes or the app
+ * leaves the screen. `save` resolves to what is wrong, or null.
  */
 export function useTypedSetting<Value>(
   initial: Value,
@@ -64,16 +65,22 @@ export function useTypedSetting<Value>(
     readonly run: () => Promise<string | null>;
     readonly timer: ReturnType<typeof setTimeout>;
   } | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const flush = (done: (left: string | null) => void) => {
       if (waiting.current === null) return;
       clearTimeout(waiting.current.timer);
-      void waiting.current.run().then((left) => {
+      void waiting.current.run().then(done);
+    };
+    const stopWatching = onAppStateChange((state) => {
+      if (state !== "active") flush(setProblem);
+    });
+    return () => {
+      stopWatching();
+      flush((left) => {
         if (left !== null) alert(mNow(msg("Could not save the change")), left);
       });
-    },
-    [],
-  );
+    };
+  }, []);
   const change = (next: Value) => {
     setValue(next);
     setProblem(null);

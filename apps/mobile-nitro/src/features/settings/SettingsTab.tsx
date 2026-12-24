@@ -5,7 +5,7 @@ import { Platform } from "nitro-ui-core";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { createSheetSplitNavigator } from "../../navigation/createSheetSplitNavigator.tsx";
-import { detailScreens } from "../../navigation/detailScreens.tsx";
+import { detailScreens, taskEditorTitle } from "../../navigation/detailScreens.tsx";
 import { routePresentation } from "../../navigation/routePresentations.ts";
 import { SplitEmptyDetail } from "../../navigation/SplitEmptyDetail.tsx";
 import type { DetailRoutes, MachinesRoutes, SettingsRoutes, UsageRoutes } from "../../routes.ts";
@@ -429,10 +429,7 @@ export function SettingsTab() {
       <SettingsStack.Screen
         name="ScheduledTask"
         component={StandardScheduledTaskScreen}
-        options={({ route }) => ({
-          title:
-            route.params.taskId === null ? m(msg("New scheduled task")) : m(msg("Scheduled task")),
-        })}
+        options={({ route }) => ({ title: taskEditorTitle(m, route.params) })}
       />
       <SettingsStack.Screen
         name="ScheduledTaskBranch"

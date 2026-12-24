@@ -1497,6 +1497,7 @@ export const Composer = memo(function Composer(props: {
         attachments: sending,
         ...(records.length > 0 ? { context: { version: 1, records } } : {}),
         modelSelection: picks.selection,
+        ...(followUp === undefined ? {} : { followUp }),
       });
       messageSaved();
       releaseAttachments();

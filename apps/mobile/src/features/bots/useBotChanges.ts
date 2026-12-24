@@ -6,6 +6,7 @@ import {
 import type { Bot, BotUpdateInput } from "@t3tools/contracts/bot";
 import { getMessages, msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import type { EnvironmentBot } from "../../state/bots";
@@ -49,8 +50,8 @@ export function useBotChanges(entry: EnvironmentBot) {
 const TYPING_PAUSE_MS = 1_000;
 
 /**
- * A typed setting: shown as typed, saved after a pause or when its page closes. `save` resolves to
- * what is wrong, or null.
+ * A typed setting: shown as typed, saved after a pause, or at once when its page closes or the app
+ * leaves the screen. `save` resolves to what is wrong, or null.
  */
 export function useTypedSetting<Value>(
   initial: Value,
@@ -62,19 +63,25 @@ export function useTypedSetting<Value>(
     readonly run: () => Promise<string | null>;
     readonly timer: ReturnType<typeof setTimeout>;
   } | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page that closes before the pause ends still saves what was typed
-  useEffect(
-    () => () => {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page that closes, or an app that leaves the screen, before the pause ends still saves what was typed
+  useEffect(() => {
+    const flush = (done: (left: string | null) => void) => {
       if (waiting.current === null) return;
       clearTimeout(waiting.current.timer);
-      void waiting.current.run().then(async (left) => {
+      void waiting.current.run().then(done);
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") flush(setProblem);
+    });
+    return () => {
+      subscription.remove();
+      flush(async (left) => {
         if (left === null) return;
         const m = await getMessages();
         Dialog.alert(m(msg("Could not save the change")), left);
       });
-    },
-    [],
-  );
+    };
+  }, []);
   const change = (next: Value) => {
     setValue(next);
     setProblem(null);

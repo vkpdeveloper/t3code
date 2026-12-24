@@ -385,6 +385,8 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       val button = dialog.getButton(which) as? MaterialButton ?: continue
       val label = if (which in destructive) style.danger else style.accent
       button.setTextColor(label)
+      // One line cuts long labels at large text sizes.
+      button.isSingleLine = false
       button.rippleColor = ColorStateList.valueOf((label and 0x00FFFFFF) or (0x29 shl 24))
     }
     // List rows are added at layout, after show().
@@ -586,9 +588,12 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
                 resolved = true
                 if (cont.isActive) cont.resume(index.toDouble())
               }
+              // Stacked, the negative button is in the middle: with two actions, Cancel goes below both.
               val which = when {
-                button.style == "cancel" -> DialogInterface.BUTTON_NEGATIVE
+                button.style == "cancel" ->
+                  if (buttons.size == 3) DialogInterface.BUTTON_NEUTRAL else DialogInterface.BUTTON_NEGATIVE
                 index == buttons.lastIndex -> DialogInterface.BUTTON_POSITIVE
+                buttons.any { it.style == "cancel" } -> DialogInterface.BUTTON_NEGATIVE
                 else -> DialogInterface.BUTTON_NEUTRAL
               }
               when (which) {

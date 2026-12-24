@@ -50,6 +50,7 @@ const state = vi.hoisted(() => ({
   familyMount: vi.fn(() => () => {}),
   threadShells: null as unknown as Atom.Writable<ReadonlyArray<unknown>>,
   botForThread: null as unknown as Atom.Writable<unknown>,
+  chatAfterClear: null as unknown as Atom.Writable<string | null>,
   manager: null as unknown as ReturnType<
     typeof import("./thread-outbox-manager").createThreadOutboxManager
   >,
@@ -108,6 +109,7 @@ vi.mock("./threads", async () => {
   const Effect = await import("effect/Effect");
   state.threadShells = Atom.make<ReadonlyArray<unknown>>([state.thread]).pipe(Atom.keepAlive);
   state.botForThread = Atom.make<unknown>(null).pipe(Atom.keepAlive);
+  state.chatAfterClear = Atom.make<string | null>(null).pipe(Atom.keepAlive);
   return {
     threadEnvironment: {
       startTurn: state.command(Effect, state.start),
@@ -124,13 +126,33 @@ vi.mock("./threads", async () => {
     environmentThreadDetails: { stateAtom: () => Atom.make(null) },
   };
 });
-vi.mock("./bots", () => ({ environmentBots: { botForThreadAtom: () => state.botForThread } }));
+vi.mock("./bots", async () => {
+  const { parseThreadKey } = await import("@t3tools/client-runtime/state/entities");
+  // The real atoms throw for a key of another kind.
+  const byThreadKey = (atom: () => unknown) => (key: string) => {
+    parseThreadKey(key);
+    return atom();
+  };
+  return {
+    environmentBots: {
+      botForThreadAtom: byThreadKey(() => state.botForThread),
+      chatAfterClearAtom: byThreadKey(() => state.chatAfterClear),
+    },
+  };
+});
 vi.mock("./git", async () => ({
   gitEnvironment: {
     preparePullRequestThread: state.command(await import("effect/Effect"), state.checkout),
   },
 }));
-vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
+vi.mock("./orchestration", async () => {
+  const { Atom, AsyncResult } = await import("effect/reactivity");
+  return {
+    orchestrationEnvironment: {
+      threadLinkMetadata: () => Atom.make(() => AsyncResult.success({})),
+    },
+  };
+});
 vi.mock("../lib/modelOptions", () => ({ isModelSelectionUnavailable: state.modelUnavailable }));
 vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid" }));
 vi.mock("../lib/attachmentUpload", () => ({ prepareTurnAttachments: state.prepare }));
@@ -182,7 +204,7 @@ vi.mock("./use-composer-drafts", async () => {
     setFreshSessionPending: vi.fn(),
     undoComposerDraftMerge: vi.fn(),
     updateComposerDraftSettings: vi.fn(),
-    waitForComposerDraftsLoaded: vi.fn(),
+    waitForComposerDraftsLoaded: vi.fn(async () => {}),
   };
 });
 
@@ -275,6 +297,7 @@ beforeEach(() => {
   state.familyMount.mockReset().mockReturnValue(() => {});
   appAtomRegistry.set(state.threadShells, [state.thread]);
   appAtomRegistry.set(state.botForThread, null);
+  appAtomRegistry.set(state.chatAfterClear, null);
   appAtomRegistry.set(state.manager.queuedMessagesByThreadKeyAtom, {});
   appAtomRegistry.set(dispatchingQueuedMessageIdsAtom, {});
   appAtomRegistry.set(editingQueuedMessageIdsAtom, {});
@@ -612,6 +635,47 @@ describe("a message refused in a bot's chat", () => {
     expect(remaining()).toEqual([{ ...refused, failure: "Not allowed" }]);
     expect(state.draftText).toBe("Keep this draft separate");
     expect(state.start).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a message whose chat was cleared on another client", () => {
+  /** Queues two messages for the dropped chat and resolves once the queue is empty. */
+  async function deliverStranded() {
+    setOperateGrant("secondary", true);
+    appAtomRegistry.set(state.threadShells, [{ ...state.thread, id: "new-chat" }]);
+    await state.manager.enqueue(message({ text: "First" }));
+    await state.manager.enqueue(
+      message({
+        messageId: MessageId.make("next"),
+        commandId: CommandId.make("next-command"),
+        text: "Second",
+        createdAt: "2026-09-05T00:00:01.000Z",
+      }),
+    );
+    const emptied = Promise.withResolvers<void>();
+    const release = appAtomRegistry.subscribe(state.manager.queuedMessagesByThreadKeyAtom, () => {
+      if (remaining().length === 0) emptied.resolve();
+    });
+    startDelivery();
+    await emptied.promise.finally(release);
+  }
+
+  it("goes to the bot's new chat, in order", async () => {
+    appAtomRegistry.set(state.chatAfterClear, "new-chat");
+    await deliverStranded();
+    expect(
+      state.start.mock.calls.map(([{ input }]) => [input.threadId, input.message.text]),
+    ).toEqual([
+      ["new-chat", "First"],
+      ["new-chat", "Second"],
+    ]);
+    expect(state.draftText).toBe("Keep this draft separate");
+  });
+
+  it("returns to the draft when no bot has a new chat for it", async () => {
+    await deliverStranded();
+    expect(state.start).not.toHaveBeenCalled();
+    expect(state.draftText).toBe("Keep this draft separate\nFirst\nSecond");
   });
 });
 

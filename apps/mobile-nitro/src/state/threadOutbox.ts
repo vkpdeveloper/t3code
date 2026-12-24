@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   type EnvironmentThreadShell,
   threadRuntimeIsActive,
@@ -38,7 +39,13 @@ import { OutboxPairings } from "../connection/storage.ts";
 import { m as mNow } from "../i18n/messages.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
 import { discardAttachmentFiles, SavedDraftAttachment } from "./attachmentCache.ts";
-import { unsentAttachmentsAtom, uploadAttachmentsForSend } from "./composerAttachments.ts";
+import { environmentBots } from "./bots.ts";
+import {
+  restoreDraftAttachments,
+  unsentAttachmentsAtom,
+  uploadAttachmentsForSend,
+} from "./composerAttachments.ts";
+import { restoreComposerDraft } from "./composerDrafts.ts";
 import { environmentShell } from "./environments.ts";
 import { alert } from "../ui/uikit.ts";
 import { readPreferences } from "./preferences.ts";
@@ -109,6 +116,8 @@ const QueuedMessage = Schema.Struct({
   modelSelection: Schema.optional(ModelSelection),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
+  /** Queue or Steer, when the user picked one for it. */
+  followUp: Schema.optional(Schema.Literals(["queue", "steer", "restart"])),
   createdAt: Schema.String,
   /** Why the server refused it; it then waits for Try again, Edit or Delete. */
   failure: Schema.optional(Schema.String),
@@ -190,6 +199,16 @@ export const launchingChatsAtom = Atom.make((get) => {
   );
 }).pipe(Atom.withLabel("nitro:thread-outbox:sending"));
 
+const messageAction = (get: Atom.AtomContext, { environmentId, threadId }: QueuedMessage) =>
+  resolveThreadOutboxDeliveryAction({
+    isCreation: false,
+    threadExists: get(environmentThreadShells.threadShellsAtom).some(
+      (shell) => shell.environmentId === environmentId && shell.id === threadId,
+    ),
+    shellStatus: get(environmentShell.statusAtom(environmentId)),
+    environmentConnected: get(environmentReadyAtom(environmentId)),
+  });
+
 /** The messages to send now: the oldest unsent one of each thread that can take it. */
 const sendableMessagesAtom = Atom.make((get): ReadonlyArray<QueuedMessage> => {
   const queued = get(queuedMessagesAtom);
@@ -200,20 +219,21 @@ const sendableMessagesAtom = Atom.make((get): ReadonlyArray<QueuedMessage> => {
     if (message.failure === undefined && !heads.has(key)) heads.set(key, message);
   }
   const retrying = get(retryingAtom);
-  const shells = get(environmentThreadShells.threadShellsAtom);
   return [...heads.values()].filter(
-    ({ environmentId, threadId, messageId }) =>
-      retrying[messageId] !== true &&
-      resolveThreadOutboxDeliveryAction({
-        isCreation: false,
-        threadExists: shells.some(
-          (shell) => shell.environmentId === environmentId && shell.id === threadId,
-        ),
-        shellStatus: get(environmentShell.statusAtom(environmentId)),
-        environmentConnected: get(environmentReadyAtom(environmentId)),
-      }) === "send",
+    (message) => retrying[message.messageId] !== true && messageAction(get, message) === "send",
   );
 }).pipe(Atom.withLabel("nitro:thread-outbox:sendable-messages"));
+
+/** Messages whose chat is gone: by id, the bot's new chat, or null when no bot has one for it. */
+const strandedMessagesAtom = Atom.make((get): ReadonlyMap<MessageId, ThreadId | null> => {
+  const stranded = new Map<MessageId, ThreadId | null>();
+  for (const message of get(queuedMessagesAtom)) {
+    if (messageAction(get, message) !== "remove") continue;
+    const chat = get(environmentBots.chatAfterClearAtom(threadKey(message)));
+    if (chat !== "unknown") stranded.set(message.messageId, chat);
+  }
+  return stranded;
+}).pipe(Atom.withLabel("nitro:thread-outbox:stranded-messages"));
 
 export type PendingTask = QueuedNewChat & { readonly key: string };
 
@@ -620,7 +640,9 @@ async function deliverMessage(message: QueuedMessage) {
           runtimeMode: message.runtimeMode,
           interactionMode: message.interactionMode,
           // "auto" lets the server steer, queue or start: this thread may not be loaded here.
-          dispatchMode: busy && readPreferences().followUpBehavior === "queue" ? "queue" : "auto",
+          dispatchMode:
+            message.followUp ??
+            (busy && readPreferences().followUpBehavior === "queue" ? "queue" : "auto"),
           resendAfterSocketLoss: false,
         },
       },
@@ -634,7 +656,9 @@ async function deliverMessage(message: QueuedMessage) {
       return;
     }
     const error = Cause.squash(result.cause);
-    if (Cause.hasInterrupts(result.cause) || shouldRetryThreadOutboxDelivery(error)) {
+    // It went to a chat that was cleared meanwhile, and waits for the bot's new chat now.
+    const hasMoved = readMessages().find(isThis)?.threadId !== threadId;
+    if (hasMoved || Cause.hasInterrupts(result.cause) || shouldRetryThreadOutboxDelivery(error)) {
       scheduleRetry(message);
       return;
     }
@@ -647,6 +671,30 @@ async function deliverMessage(message: QueuedMessage) {
   } finally {
     inFlight.delete(messageId);
   }
+}
+
+/** Takes messages along to the chat that replaced theirs, else puts them back in the draft. */
+function followClearedChats(stranded: ReadonlyMap<MessageId, ThreadId | null>) {
+  if (stranded.size === 0) return;
+  void runSerialized(async () => {
+    const messages = readMessages().flatMap((message) => {
+      const chat = stranded.get(message.messageId);
+      if (chat === undefined) return [message];
+      if (chat !== null) {
+        // The old chat can have refused it already, and the server repeats that for its command id.
+        const { failure: _failure, ...moved } = message;
+        return [{ ...moved, threadId: chat, commandId: CommandId.make(randomUUID()) }];
+      }
+      const key = chatThreadKey(message);
+      restoreComposerDraft(key, message.text, message.context?.records ?? []);
+      if (message.attachments.length > 0) {
+        restoreDraftAttachments(key, message.environmentId, message.attachments);
+      }
+      return [];
+    });
+    appAtomRegistry.set(queuedMessagesAtom, messages);
+    await writeOutbox(readOutbox(), messages).catch(() => undefined);
+  });
 }
 
 function drainMessages(sending: ReadonlyArray<QueuedMessage>) {
@@ -718,6 +766,7 @@ export function startThreadOutbox(): Promise<boolean> {
         );
         appAtomRegistry.subscribe(launchingChatsAtom, drain, { immediate: true });
         appAtomRegistry.subscribe(sendableMessagesAtom, drainMessages, { immediate: true });
+        appAtomRegistry.subscribe(strandedMessagesAtom, followClearedChats, { immediate: true });
         return true;
       },
       () => {
@@ -791,9 +840,13 @@ export async function enqueueMessage(input: {
   readonly context?: OrchestrationMessageContext;
   /** The model the composer shows; without it, the composer's pick. */
   readonly modelSelection?: ModelSelection | null;
+  readonly followUp?: QueuedMessage["followUp"];
 }): Promise<"saved" | "removed" | null> {
-  const thread = appAtomRegistry.get(environmentThreadDetails.threadAtom(input))?.projection.thread;
-  if (thread === undefined) return null;
+  // A chat never opened on this phone has no saved copy while its machine is away.
+  const thread =
+    appAtomRegistry.get(environmentThreadDetails.threadAtom(input))?.projection.thread ??
+    appAtomRegistry.get(environmentThreadShells.threadShellAtom(input));
+  if (!thread) return null;
   const settings = appAtomRegistry.get(composerSettingsAtom(input));
   const pick = input.modelSelection ?? settings.modelSelection;
   const message: QueuedMessage = {
@@ -807,6 +860,7 @@ export async function enqueueMessage(input: {
     modelSelection: pick && !modelSelectionsEqual(pick, thread.modelSelection) ? pick : undefined,
     runtimeMode: settings.runtimeMode ?? thread.runtimeMode,
     interactionMode: thread.interactionMode,
+    followUp: input.followUp,
     createdAt: new Date().toISOString(),
   };
   return saveEntry(input.environmentId, (pairingId) => {

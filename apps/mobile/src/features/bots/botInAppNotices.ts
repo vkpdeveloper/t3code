@@ -21,6 +21,7 @@ export const botNotices = createBotNotices({
   registry: appAtomRegistry,
   environmentBotsAtom: environmentBots.environmentBotsAtom,
   threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+  okCardsAtom: serverEnvironment.botOkCards,
   serverConfigAtom: serverEnvironment.configValueAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   shellStatusAtom: environmentShell.statusAtom,
@@ -47,6 +48,7 @@ export const {
   hold: holdBotInAppNotice,
   close: closeBotInAppNotice,
   answer: answerBotInAppNotice,
+  answerInWords: answerBotInAppNoticeInWords,
   /** App-lifetime: raises a bot's in-app card when it speaks up away from its chat. */
   install: installBotInAppNotices,
 } = botNotices;

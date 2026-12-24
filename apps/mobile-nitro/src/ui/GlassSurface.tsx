@@ -14,6 +14,8 @@ const glassSupported = Platform.OS === "ios" && isLiquidGlassSupported;
 export function GlassSurface(props: {
   readonly cornerRadius: number;
   readonly interactive?: boolean;
+  /** For a card over a page with text: the fallback has no blur, so its tint must hide the page. */
+  readonly solid?: boolean;
   readonly layout?: ViewProps["layout"];
   readonly children?: ReactNode;
 }) {
@@ -33,7 +35,7 @@ export function GlassSurface(props: {
     <View
       layout={{ ...props.layout, borderWidth: 1 }}
       style={{
-        background: theme.glassFallback,
+        background: props.solid === true ? theme.groupedCard : theme.glassFallback,
         borderColor: theme.border,
         cornerRadius: props.cornerRadius,
       }}

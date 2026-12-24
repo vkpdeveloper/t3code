@@ -2,6 +2,7 @@ import { BotPendingAnswer } from "@t3tools/client-runtime/bot-notices";
 import { botUnreadCount } from "@t3tools/client-runtime/bots";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentBot } from "@t3tools/client-runtime/state/bots";
+import { threadKey as botThreadKey } from "@t3tools/client-runtime/state/entities";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   resolveThreadOutboxDeliveryAction,
@@ -332,20 +333,25 @@ const environmentReachAtom = (environmentId: EnvironmentId) =>
     return phase === "connected" ? "connected" : null;
   });
 
-/** The thread a reply goes to, once it can be sent; "gone" when the thread no longer exists. */
+/**
+ * The thread a reply goes to, once it can be sent: its bot's new chat when that was cleared since.
+ * "gone" when there is none.
+ */
 function replyTargetAtom(ref: ScopedThreadRef) {
   const reachAtom = environmentReachAtom(ref.environmentId);
   return Atom.make((get) => {
     const reach = get(reachAtom);
     if (reach === "gone") return reach;
-    const thread = get(environmentThreadShells.quietThreadShellAtom(ref));
+    const chat = get(environmentBots.chatAfterClearAtom(botThreadKey(ref)));
+    const moved = chat === null || chat === "unknown" ? ref : { ...ref, threadId: chat };
+    const thread = get(environmentThreadShells.quietThreadShellAtom(moved));
     const action = resolveThreadOutboxDeliveryAction({
       isCreation: false,
       threadExists: thread !== null,
       shellStatus: get(environmentShell.statusAtom(ref.environmentId)),
       environmentConnected: reach === "connected",
     });
-    if (action === "remove") return "gone" as const;
+    if (action === "remove") return chat === null ? ("gone" as const) : null;
     const canSend =
       action === "send" &&
       sessionHasScope(
@@ -376,7 +382,7 @@ async function sendReply(reply: typeof PendingReply.Type): Promise<void> {
         input: {
           commandId: reply.commandId,
           creationSource: "mobile",
-          threadId: ref.threadId,
+          threadId: thread.id,
           message: { messageId: reply.id, role: "user", text: reply.text, attachments: [] },
           runtimeMode: thread.runtimeMode,
           interactionMode: thread.interactionMode,
@@ -439,8 +445,16 @@ async function sendMute(mute: typeof PendingMute.Type): Promise<void> {
   t3Platform().finishAndroidBotMute(mute.id);
 }
 
-async function sendAnswer({ id, ask, answer }: typeof BotPendingAnswer.Type): Promise<void> {
-  t3Platform().finishAndroidBotReply(id, await botNotices.answerAsk(ask, answer));
+async function sendAnswer({ id, ask, answer, chat }: typeof BotPendingAnswer.Type): Promise<void> {
+  const typed = chat !== undefined && "choice" in answer ? { ...chat, text: answer.choice } : null;
+  // Typed words wait for the machine as a reply does, rather than fail.
+  if (typed !== null) await firstValue(environmentReachAtom(typed.environmentId));
+  const sent = await botNotices.answerAsk(ask, answer);
+  if (sent || typed === null) {
+    t3Platform().finishAndroidBotReply(id, sent);
+  } else {
+    await sendReply({ ...typed, id: MessageId.make(id), commandId: CommandId.make(id) });
+  }
 }
 
 const sending = new Set<string>();
@@ -478,7 +492,12 @@ const FIRST_PUBLISH_DELAY_MS = 1_000;
 /** App-lifetime: keeps native code's bot list current and sends what notifications left. */
 export function installAndroidBots(): () => void {
   if (Platform.OS !== "android") return () => {};
-  t3Platform().setAndroidBotActionListener(sendPendingActions);
+  t3Platform().setAndroidBotActionListener(() => {
+    sendPendingActions();
+    // An alert whose buttons are not known takes them from the next list, changed or not.
+    publishedJson = null;
+    void syncNative();
+  });
   const stopAppState = onAppStateChange((state) => {
     if (state === "active") sendPendingActions();
   });

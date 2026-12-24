@@ -1399,7 +1399,13 @@ function ScheduledTaskEditor(props: {
       <GroupedSection>
         <ActionRow
           icon="checkmark.circle"
-          title={task === null ? m(msg("Create task")) : m(msg("Save changes"))}
+          title={
+            task !== null
+              ? m(msg("Save changes"))
+              : props.forBot
+                ? m(msg("Add a routine"))
+                : m(msg("Create task"))
+          }
           busyTitle={m(msg("Saving…"))}
           busy={saving}
           disabled={

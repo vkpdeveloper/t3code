@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botAskActions } from "@t3tools/client-runtime/bot-notices";
+import { botAskActions, botTakesReply } from "@t3tools/client-runtime/bot-notices";
 import { BOT_PET_FRAMES_PER_STATE } from "@t3tools/contracts/botPets";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
@@ -34,6 +34,7 @@ import { mergeSharedText } from "../sharing/incomingShareModel.ts";
 import { queueComposerDraft } from "../thread/Composer.tsx";
 import {
   answerBotInAppNotice,
+  answerBotInAppNoticeInWords,
   type BotInAppNotice,
   botInAppNoticeAtom,
   closeBotInAppNotice,
@@ -94,11 +95,14 @@ function waitForThread(ref: ScopedThreadRef): Promise<boolean> {
   });
 }
 
-/** Sends a reply like the chat does. One that could not be saved waits in the chat's composer. */
+/** Queues a reply behind what the bot is doing. One that could not be saved waits in the composer. */
 async function sendBotReply(ref: ScopedThreadRef, text: string): Promise<void> {
   const release = warmThread(ref);
   try {
-    if ((await waitForThread(ref)) && (await enqueueMessage({ ...ref, text })) !== null) return;
+    const saved = (await waitForThread(ref))
+      ? await enqueueMessage({ ...ref, text, followUp: "queue" })
+      : null;
+    if (saved !== null) return;
     const draft = readComposerDraft(`${ref.environmentId}:${ref.threadId}`).text;
     queueComposerDraft(ref, mergeSharedText(draft, text), "append");
     alert(mNow(msg("Couldn't send your reply")), "");
@@ -125,7 +129,8 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
   const [focused, setFocused] = useState(false);
   // The label of the answer on its way, so its button spins and the others wait.
   const [answering, setAnswering] = useState<string | null>(null);
-  const holding = focused || draft.trim() !== "" || answering !== null;
+  const typed = draft.trim() !== "";
+  const holding = focused || typed || answering !== null;
   const close = () => closeBotInAppNotice(notice.id);
 
   // A text input reports no focus of its own, but the keyboard moves with it. Android keeps the
@@ -164,7 +169,9 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
     if (trimmed === "") return;
     dismissKeyboard();
     close();
-    void sendBotReply(chat, trimmed);
+    void answerBotInAppNoticeInWords(notice, trimmed).then((answered) => {
+      if (!answered) void sendBotReply(chat, trimmed);
+    });
   };
 
   return (
@@ -181,6 +188,7 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
       <SwipeAway onDismiss={close}>
         <GlassSurface
           cornerRadius={28}
+          solid
           layout={{
             gap: rem(0.75),
             padding: rem(0.75),
@@ -241,53 +249,64 @@ function BotNotificationCard(props: { readonly notice: BotInAppNotice }) {
             </View>
           )}
           <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <TextInput
-              ref={input}
-              // Only a multiline input reports Return, which sends.
-              multiline
-              defaultValue={initialDraft}
-              placeholder={m(msg`Reply to ${{ name: notice.name }}`)}
-              onTextChanged={(change) => {
-                typedReply = { noticeId: notice.id, text: change.text };
-                setDraft(change.text);
-              }}
-              onBeforeTextChange={(edit) => {
-                if (!edit.proposedText.includes("\n")) return edit.proposedText;
-                if (edit.proposedText.length > edit.text.length + 1) {
-                  return edit.proposedText.replace(/\s*\n\s*/gu, " ");
+            {botTakesReply(notice.ask) ? (
+              <TextInput
+                ref={input}
+                // Only a multiline input reports Return, which sends.
+                multiline
+                defaultValue={initialDraft}
+                placeholder={m(msg`Reply to ${{ name: notice.name }}`)}
+                onTextChanged={(change) => {
+                  typedReply = { noticeId: notice.id, text: change.text };
+                  setDraft(change.text);
+                }}
+                onBeforeTextChange={(edit) => {
+                  if (!edit.proposedText.includes("\n")) return edit.proposedText;
+                  if (edit.proposedText.length > edit.text.length + 1) {
+                    return edit.proposedText.replace(/\s*\n\s*/gu, " ");
+                  }
+                  send(edit.text);
+                  return edit.text;
+                }}
+                layout={{
+                  flex: 1,
+                  minWidth: 0,
+                  // Unset, or a multiline input is 120 tall.
+                  height: undefined,
+                  minHeight: 40,
+                  maxHeight: 92,
+                  paddingLeft: 14,
+                  paddingRight: 14,
+                  paddingTop: 10,
+                  paddingBottom: 9,
+                }}
+                style={{ background: theme.inputBackground, cornerRadius: 20 }}
+              />
+            ) : null}
+            <View>
+              <Button
+                label={
+                  typed
+                    ? m(msg({ context: "verb, button" })`Send`)
+                    : m(
+                        msg({
+                          context: "verb, opens a bot's chat or the session it is about",
+                        })`Open`,
+                      )
                 }
-                send(edit.text);
-                return edit.text;
-              }}
-              layout={{
-                flex: 1,
-                minWidth: 0,
-                // Unset, or a multiline input is 120 tall.
-                height: undefined,
-                minHeight: 40,
-                maxHeight: 92,
-                paddingLeft: 14,
-                paddingRight: 14,
-                paddingTop: 10,
-                paddingBottom: 9,
-              }}
-              style={{ background: theme.inputBackground, cornerRadius: 20 }}
-            />
-            <Button
-              label={m(
-                msg({ context: "verb, opens a bot's chat or the session it is about" })`Open`,
-              )}
-              tone="secondary"
-              compact
-              onPress={() => {
-                dismissKeyboard();
-                close();
-                openBotChat({
-                  environmentId: notice.environmentId,
-                  threadId: notice.openThreadId,
-                });
-              }}
-            />
+                tone="secondary"
+                compact
+                onPress={() => {
+                  if (typed) return send(draft);
+                  dismissKeyboard();
+                  close();
+                  openBotChat({
+                    environmentId: notice.environmentId,
+                    threadId: notice.openThreadId,
+                  });
+                }}
+              />
+            </View>
           </View>
         </GlassSurface>
       </SwipeAway>

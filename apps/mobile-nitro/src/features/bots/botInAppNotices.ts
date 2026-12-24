@@ -18,6 +18,7 @@ export const botNotices = createBotNotices({
   registry: appAtomRegistry,
   environmentBotsAtom: environmentBots.environmentBotsAtom,
   threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+  okCardsAtom: serverEnvironment.botOkCards,
   serverConfigAtom: serverEnvironment.configValueAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   shellStatusAtom: environmentShell.statusAtom,
@@ -42,6 +43,7 @@ export const {
   hold: holdBotInAppNotice,
   close: closeBotInAppNotice,
   answer: answerBotInAppNotice,
+  answerInWords: answerBotInAppNoticeInWords,
 } = botNotices;
 
 // Joined, so a bot list that changed in any other way does not reach native code again.
