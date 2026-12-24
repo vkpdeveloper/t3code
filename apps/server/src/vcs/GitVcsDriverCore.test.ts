@@ -7246,6 +7246,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         assert.equal(status.hasUpstream, false);
         assert.equal(status.aheadCount, 0);
         assert.equal(status.behindCount, 0);
+        assert.equal((yield* driver.statusDetailsLocal(cwd)).hasCommits, false);
 
         const seed = yield* makeTmpDir();
         const remote = yield* makeTmpDir("git-remote-");
@@ -7256,7 +7257,9 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         yield* git(cwd, ["fetch", "origin"]);
         yield* git(cwd, ["config", `branch.${initialBranch}.remote`, "origin"]);
         yield* git(cwd, ["config", `branch.${initialBranch}.merge`, `refs/heads/${initialBranch}`]);
-        assert.equal((yield* driver.statusDetailsLocal(cwd)).hasUpstream, true);
+        const fetched = yield* driver.statusDetailsLocal(cwd);
+        assert.equal(fetched.hasUpstream, true);
+        assert.notEqual(fetched.hasCommits, false);
       }),
     );
 

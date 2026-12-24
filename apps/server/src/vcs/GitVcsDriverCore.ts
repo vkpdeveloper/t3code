@@ -3660,6 +3660,30 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       },
     ).pipe(Effect.map((result) => result.exitCode === 0));
 
+  const hasNoCommits: GitVcsDriver.GitVcsDriver["Service"]["hasNoCommits"] = Effect.fn(
+    "GitVcsDriver.hasNoCommits",
+  )(function* (cwd) {
+    const head = yield* executeGit(
+      "GitVcsDriver.hasNoCommits.head",
+      cwd,
+      ["rev-parse", "--verify", "--quiet", "HEAD"],
+      { allowNonZeroExit: true },
+    );
+    // Only an unborn HEAD exits 1; a repository Git cannot read exits 128.
+    if (head.exitCode !== 1) return false;
+    // Not every ref: T3 Code's checkpoints are commits too, but not the user's.
+    const refs = yield* executeGit("GitVcsDriver.hasNoCommits.refs", cwd, [
+      "for-each-ref",
+      "--count=1",
+      "--format=%(refname)",
+      "refs/heads",
+      "refs/remotes",
+      "refs/tags",
+    ]);
+    // Git leaves a damaged branch out of the list and only warns about it.
+    return refs.stdout === "" && refs.stderr === "";
+  });
+
   const originRemoteExists = (cwd: string): Effect.Effect<boolean, GitCommandError> =>
     remoteExists({ cwd, remoteName: "origin" });
 
@@ -5575,6 +5599,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       isDefaultBranch,
       branch: refName,
       ...(headOid ? { headSha: headOid } : {}),
+      ...(isUnbornHead && (yield* hasNoCommits(cwd).pipe(Effect.orElseSucceed(() => false)))
+        ? { hasCommits: false }
+        : {}),
       upstreamRef,
       hasWorkingTreeChanges,
       workingTree: {
@@ -12314,6 +12341,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       );
     }),
     remoteExists,
+    hasNoCommits,
     remoteBranchExists,
     resolveRemoteTrackingCommit,
     resolveWorktreeBaseRemote,

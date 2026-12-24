@@ -233,6 +233,8 @@ const VcsStatusLocalShape = {
   isDefaultRef: Schema.Boolean,
   refName: Schema.NullOr(GitRefName),
   headSha: Schema.optional(TrimmedNonEmptyString),
+  /** False in a repository with no commits, so nothing to start a worktree from; else absent. */
+  hasCommits: Schema.optional(Schema.Boolean),
   hasWorkingTreeChanges: Schema.Boolean,
   workingTree: Schema.Struct({
     // Absolute worktree root on the environment that every files[].path is

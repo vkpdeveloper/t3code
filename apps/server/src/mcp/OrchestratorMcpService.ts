@@ -3454,10 +3454,16 @@ const make = Effect.gen(function* () {
           ? { repositories, discoveredOptional: true }
           : { repositories };
       });
+      const isolates = input.isolation === "worktree" && !isRetryOfAcceptedDelegation;
+      const hasNoCommits =
+        isolates &&
+        (yield* requireProject(parent.thread.projectId).pipe(
+          Effect.flatMap((project) => gitDriver.hasNoCommits(project.workspaceRoot)),
+          Effect.orElseSucceed(() => false),
+        ));
       if (
-        input.isolation === "worktree" &&
-        !isRetryOfAcceptedDelegation &&
-        (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
+        isolates &&
+        (hasNoCommits || (yield* threadLaunch.isNonGitProject(parent.thread.projectId)))
       ) {
         const repositories = yield* childRepositories();
         // A plain project folder has no commit of its own: each repository starts from the
@@ -3467,7 +3473,18 @@ const make = Effect.gen(function* () {
           baseRef: parent.thread.branch ?? "HEAD",
           ...repositories,
         };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+        // Falling back to the parent's folder unasked could set two agents on the same files.
+        yield* threadLaunch
+          .checkWorktreeBase({ projectId: parent.thread.projectId, workspaceStrategy })
+          .pipe(
+            Effect.mapError((error) =>
+              failure(
+                "invalid_request",
+                `${error.message} Use isolation "shared" to work in the parent's folder.`,
+              ),
+            ),
+          );
+      } else if (isolates) {
         const project = yield* requireProject(parent.thread.projectId);
         const base = yield* gitDriver
           .resolveCommit({

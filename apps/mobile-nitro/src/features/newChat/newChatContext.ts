@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { canStartWorktreeFrom } from "@t3tools/client-runtime/checkout-branch";
 import { buildHomeProjectScopes } from "@t3tools/client-runtime/state/home-project-scopes";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -158,7 +159,16 @@ export function useNewChatContext(draft: NewChatDraft) {
       : NO_RESULT,
   );
   const branchList = AsyncResult.getOrElse(branchesResult, () => null);
-  const isGitRepo = !isScratchDraft && (branchList?.isRepo ?? false);
+  const gitStatus = AsyncResult.getOrElse(
+    useAtomValue(
+      environmentId !== null && project !== null && !isScratchDraft && project.workspaceRoot !== ""
+        ? vcsEnvironment.status({ environmentId, input: { cwd: project.workspaceRoot } })
+        : NO_RESULT,
+    ),
+    () => null,
+  );
+  const isGitRepo =
+    !isScratchDraft && (branchList?.isRepo ?? false) && canStartWorktreeFrom(gitStatus) !== false;
   const currentBranch =
     branchList?.refs.find((branch) => !branch.isRemote && branch.current)?.name ?? null;
   // The default may only exist as origin/<default>, so remote refs count too.

@@ -496,6 +496,7 @@ function toLocalStatusPart(status: VcsStatusResult): VcsStatusLocalResult {
     isDefaultRef: status.isDefaultRef,
     refName: status.refName,
     ...(status.headSha ? { headSha: status.headSha } : {}),
+    ...(status.hasCommits === false ? { hasCommits: false } : {}),
     hasWorkingTreeChanges: status.hasWorkingTreeChanges,
     workingTree: status.workingTree,
     ...(status.branchChanges ? { branchChanges: status.branchChanges } : {}),

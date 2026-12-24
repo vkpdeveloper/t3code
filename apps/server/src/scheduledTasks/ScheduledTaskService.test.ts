@@ -1793,9 +1793,13 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
-it.effect(
-  "a worktree task in a plain folder that holds tracked repositories keeps its worktree",
-  () =>
+it.effect.each([
+  { project: "a plain folder that holds tracked repositories", nonGit: true, runsIn: "worktree" },
+  // Saving the fallback would keep every run in the folder after the first commit.
+  { project: "a repository with no commits yet", nonGit: false, runsIn: "root" },
+] as const)(
+  "a worktree task in $project keeps its worktree and runs in: $runsIn",
+  ({ nonGit, runsIn }) =>
     Effect.gen(function* () {
       const launched = yield* Ref.make<Array<{ readonly type: string }>>([]);
       const sql = yield* SqlClient.SqlClient;
@@ -1804,15 +1808,17 @@ it.effect(
         scheduler: { register: () => Effect.void },
         decorateLaunch: (real) => ({
           ...real,
-          isNonGitProject: () => Effect.succeed(true),
+          isNonGitProject: () => Effect.succeed(nonGit),
           resolveClientWorkspaceStrategy: (input) =>
             Effect.succeed(
-              input.workspaceStrategy.type === "worktree"
-                ? {
-                    ...input.workspaceStrategy,
-                    baseRef: input.workspaceStrategy.baseRef ?? "HEAD",
-                  }
-                : input.workspaceStrategy,
+              runsIn === "root"
+                ? { type: "root" }
+                : input.workspaceStrategy.type === "worktree"
+                  ? {
+                      ...input.workspaceStrategy,
+                      baseRef: input.workspaceStrategy.baseRef ?? "HEAD",
+                    }
+                  : input.workspaceStrategy,
             ),
           launch: (input) =>
             Ref.update(launched, (all) => [...all, input.workspaceStrategy]).pipe(
@@ -1842,7 +1848,7 @@ it.effect(
         yield* service.runNow({ id: task.id });
         assert.deepEqual(
           (yield* Ref.get(launched)).map((strategy) => strategy.type),
-          ["worktree"],
+          [runsIn],
         );
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),

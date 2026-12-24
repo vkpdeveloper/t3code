@@ -274,6 +274,19 @@ export class ThreadLaunchNotRepositoryError extends Schema.TaggedError<ThreadLau
   }
 }
 
+export class ThreadLaunchNoCommitsError extends Schema.TaggedError<ThreadLaunchNoCommitsError>()(
+  "ThreadLaunchNoCommitsError",
+  {
+    projectId: ProjectId,
+    projectTitle: Schema.String,
+    workspaceRoot: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `Project "${this.projectTitle}" (${this.workspaceRoot}) has no commits yet, so a worktree would have nothing to check out.`;
+  }
+}
+
 export class ThreadLaunchRepositoryUnusableError extends Schema.TaggedError<ThreadLaunchRepositoryUnusableError>()(
   "ThreadLaunchRepositoryUnusableError",
   {
@@ -309,6 +322,7 @@ export class ThreadLaunchService extends Context.Service<
       | ThreadLaunchBranchExistsError
       | ThreadLaunchBranchConflictError
       | ThreadLaunchNotRepositoryError
+      | ThreadLaunchNoCommitsError
       | ThreadLaunchRepositoryUnusableError
       | TaskFolderError
     >;
@@ -324,8 +338,9 @@ export class ThreadLaunchService extends Context.Service<
       readonly parentWorktreePath: string | null;
     }) => Effect.Effect<ReadonlyArray<{ readonly path: string }> | undefined, TaskFolderError>;
     /**
-     * A person's worktree request runs in the folder when the project is a plain folder with no
-     * repository to check out; agents keep the not-a-repository error from `checkWorktreeBase`.
+     * A person's or a scheduled worktree request runs in the folder when the project has nothing
+     * to check out: a plain folder, or a repository with no commits. An agent asked for the
+     * isolation itself, so it keeps the error from `checkWorktreeBase`.
      */
     readonly resolveClientWorkspaceStrategy: (
       input: Pick<OrchestrationV2ThreadLaunchInput, "projectId" | "workspaceStrategy"> &
@@ -504,6 +519,23 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /** A repository with no commits, here or on the remote branch the launch would fetch. */
+  const isEmptyRepository = Effect.fn("ThreadLaunchService.isEmptyRepository")(
+    function* (
+      projectId: ProjectId,
+      strategy: { readonly baseRef?: string; readonly startFromOrigin?: boolean | undefined },
+    ) {
+      const project = yield* projects.getById(projectId);
+      if (Option.isNone(project)) return false;
+      const cwd = project.value.workspaceRoot;
+      if (!(yield* git.hasNoCommits(cwd))) return false;
+      if (strategy.startFromOrigin !== true || strategy.baseRef === undefined) return true;
+      return (yield* git.fetchWorktreeBaseCommit({ cwd, refName: strategy.baseRef })) === null;
+    },
+    // A failed read or fetch is not an empty repository; the launch reports it.
+    Effect.orElseSucceed(() => false),
+  );
+
   const checkWorktreeBase: ThreadLaunchService["Service"]["checkWorktreeBase"] = Effect.fn(
     "ThreadLaunchService.checkWorktreeBase",
   )(function* (input) {
@@ -560,6 +592,12 @@ const make = Effect.gen(function* () {
         ? new ThreadLaunchRepositoryUnusableError({ ...attributes, cause: unusable.value })
         : new ThreadLaunchNotRepositoryError(attributes);
     }
+    if (!hasBaseCommit && (yield* isEmptyRepository(project.id, strategy)))
+      return yield* new ThreadLaunchNoCommitsError({
+        projectId: project.id,
+        projectTitle: project.title,
+        workspaceRoot: cwd,
+      });
     const resolvesIn = Effect.fnUntraced(function* (repository: string) {
       if (strategy.startFromOrigin === true) {
         const remote = yield* git.resolveWorktreeBaseRemote({ cwd: repository, refName: baseRef });
@@ -2058,7 +2096,10 @@ const make = Effect.gen(function* () {
       const { baseRef, plainProjectBaseRef, ...worktree } = strategy;
       const hasSelectedRepositories = (worktree.repositories?.length ?? 0) > 0;
       if (baseRef !== undefined && hasSelectedRepositories) return { ...worktree, baseRef };
-      if (yield* isNonGitProject(input.projectId)) {
+      if (
+        (yield* isNonGitProject(input.projectId)) ||
+        (yield* isEmptyRepository(input.projectId, strategy))
+      ) {
         if (!hasSelectedRepositories) {
           const taskPlan = yield* taskFolders
             .plan({ projectId: input.projectId })

@@ -194,10 +194,13 @@ it.live("lays a plain wrapper out as links around its repositories' worktrees", 
 const byName = (left: { readonly name: string }, right: { readonly name: string }) =>
   left.name.localeCompare(right.name);
 
-it.live("treats a plain wrapper with a partial .git directory as a plain wrapper", () =>
+it.live.each([
+  { wrapper: "a wrapper with a partial .git directory", isRepository: false },
+  { wrapper: "a repository with no commits", isRepository: true },
+])("treats $wrapper as a plain wrapper", ({ isRepository }) =>
   withState((state) =>
     Effect.gen(function* () {
-      const { fileSystem, path, tmp, repository } = yield* fixture;
+      const { fileSystem, path, tmp, run, repository } = yield* fixture;
       const shop = path.join(tmp, "shop");
       const a = yield* repository("shop/a");
       const b = yield* repository("shop/b");
@@ -207,6 +210,7 @@ it.live("treats a plain wrapper with a partial .git directory as a plain wrapper
         path.join(shop, ".git", "info", "exclude"),
         "# tool-managed exclusions\n",
       );
+      if (isRepository) yield* run(shop, "init", "-b", "main");
       state.workspaceRoot = shop;
       state.trackedFolders = tracked(a, b);
 

@@ -1644,6 +1644,7 @@ export const make = Effect.gen(function* () {
       isDefaultRef: details.isDefaultBranch,
       refName: details.branch,
       ...(details.headSha ? { headSha: details.headSha } : {}),
+      ...(details.hasCommits === false ? { hasCommits: false } : {}),
       hasWorkingTreeChanges: details.hasWorkingTreeChanges,
       workingTree: details.workingTree,
       ...(details.branchChanges ? { branchChanges: details.branchChanges } : {}),

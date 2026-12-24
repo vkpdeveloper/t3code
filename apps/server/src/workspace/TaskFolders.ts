@@ -79,6 +79,7 @@ const LAYOUT_COMMAND_TIMEOUT_MS = 600_000;
 export interface TaskFolderPlan {
   readonly projectId: ProjectId;
   readonly projectRoot: string;
+  /** False too for a repository with no commits: it has nothing to check out, like a plain folder. */
   readonly projectIsRepository: boolean;
   readonly anchor: string;
   /** The tracked Git folders that get a worktree. */
@@ -146,9 +147,10 @@ export class TaskFolders extends Context.Service<
   TaskFolders,
   {
     /**
-     * Null when the project tracks no Git folder: its worktree is then a single checkout, made as
-     * it always was. Omitted `repositories` selects every tracked Git folder up to
-     * `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`, and none beyond that unless `uncapped`.
+     * Null when the project tracks no Git folder, or neither it nor they have a commit: its
+     * worktree is then a single checkout, made as it always was. Omitted `repositories` selects
+     * every tracked Git folder up to `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`, and none beyond that
+     * unless `uncapped`.
      */
     readonly plan: (input: {
       readonly projectId: ProjectId;
@@ -772,12 +774,16 @@ const make = Effect.gen(function* () {
             .pipe(Effect.orElseSucceed(() => true)),
         { concurrency: REPOSITORY_CONCURRENCY },
       );
+    const projectIsRepository =
+      (yield* isRepository(projectRoot)) &&
+      !(yield* gitDriver.hasNoCommits(projectRoot).pipe(Effect.orElseSucceed(() => false)));
     let repositories: ReadonlyArray<ProjectTrackedFolder>;
     // A repository a person named must get its worktree; only ones nobody chose are optional.
     let optionalRepositories: ReadonlyArray<string> = [];
     if (input.repositories === undefined) {
       // Counted after the unborn ones go, as the clients' checklist counts them.
       const eligible = yield* withCommits(reachable);
+      if (eligible.length === 0 && !projectIsRepository && layout === null) return null;
       repositories =
         input.uncapped === true || eligible.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX
           ? eligible
@@ -823,7 +829,7 @@ const make = Effect.gen(function* () {
     return {
       projectId: project.projectId,
       projectRoot,
-      projectIsRepository: yield* isRepository(projectRoot),
+      projectIsRepository,
       anchor,
       repositories: repositories.map(({ name, path: folderPath }) => ({ name, path: folderPath })),
       optionalRepositories,

@@ -91,6 +91,7 @@ function worktreeCheckHint(
     | ThreadLaunch.ThreadLaunchBranchExistsError
     | ThreadLaunch.ThreadLaunchBranchConflictError
     | ThreadLaunch.ThreadLaunchNotRepositoryError
+    | ThreadLaunch.ThreadLaunchNoCommitsError
     | ThreadLaunch.ThreadLaunchRepositoryUnusableError
     | TaskFolderError,
   strategy: { readonly startFromOrigin?: boolean | undefined },
@@ -101,6 +102,8 @@ function worktreeCheckHint(
     return `Fix the repository's Git configuration, or use workspaceStrategy: {type: "root"}.`;
   if (error._tag === "ThreadLaunchNotRepositoryError")
     return `Use workspaceStrategy: {type: "root"}, or pass the projectId of a Git repository.`;
+  if (error._tag === "ThreadLaunchNoCommitsError")
+    return `Use workspaceStrategy: {type: "root"} to run in the project folder, or make a first commit.`;
   if (error._tag === "ThreadLaunchBranchExistsError")
     return "Pass a branch name that does not exist yet, or omit branch to get a generated name.";
   if (error._tag === "ThreadLaunchBranchConflictError") {

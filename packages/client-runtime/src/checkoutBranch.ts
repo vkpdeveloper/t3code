@@ -1,4 +1,4 @@
-import type { VcsBranchStatus } from "@t3tools/contracts/git";
+import type { VcsBranchStatus, VcsStatusLocalResult } from "@t3tools/contracts/git";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 
 /**
@@ -11,6 +11,16 @@ export function resolveCheckoutBranch(
   fallbackBranch: string | null,
 ): string | null {
   return status?.isRepo ? status.refName : fallbackBranch;
+}
+
+/**
+ * Whether a new worktree can start from this checkout: `undefined` until its status loads. A
+ * repository with no commits has nothing to check out, so threads run in it as in a plain folder.
+ */
+export function canStartWorktreeFrom(
+  status: Pick<VcsStatusLocalResult, "isRepo" | "hasCommits"> | null | undefined,
+): boolean | undefined {
+  return status ? status.isRepo && status.hasCommits !== false : undefined;
 }
 
 const BRANCH_LABEL_MAX_LENGTH = 18;

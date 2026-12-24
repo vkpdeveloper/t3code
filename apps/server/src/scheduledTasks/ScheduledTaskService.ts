@@ -595,14 +595,18 @@ export const layer = Layer.effect(
     const processRunner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
     // Scratch, and a plain folder holding no repository, cannot hold a worktree; a plain
     // folder that holds repositories gets a task folder, as a hand-started thread does.
-    // Checked at fire time too: rows saved before this fallback, or whose folder has
-    // since changed, still carry a worktree strategy.
+    // Checked at fire time too, as the folder may have changed since. Only a run falls back for a
+    // repository with no commits: a saved fallback would outlast the first commit.
     const resolveWorkspaceStrategy = Effect.fn("ScheduledTaskService.resolveWorkspaceStrategy")(
-      function* (projectId: ProjectId, strategy: ScheduledTask["workspaceStrategy"]) {
+      function* (
+        projectId: ProjectId,
+        strategy: ScheduledTask["workspaceStrategy"],
+        use: "save" | "run",
+      ) {
         if (strategy.type !== "worktree") return strategy;
         if (yield* managedFolders.isScratchProject(projectId)) return { type: "root" } as const;
         if ((strategy.repositories ?? []).length > 0) return strategy;
-        if (!(yield* threadLaunch.isNonGitProject(projectId))) return strategy;
+        if (use === "save" && !(yield* threadLaunch.isNonGitProject(projectId))) return strategy;
         const resolved = yield* threadLaunch
           .resolveClientWorkspaceStrategy({ projectId, workspaceStrategy: strategy })
           .pipe(Effect.orElseSucceed(() => strategy));
@@ -1731,7 +1735,7 @@ export const layer = Layer.effect(
         const dispatch =
           boundThreadId === null
             ? yield* Effect.exit(
-                resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy).pipe(
+                resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy, "run").pipe(
                   Effect.flatMap((workspaceStrategy) =>
                     threadLaunch.launch({
                       commandId,
@@ -2299,6 +2303,7 @@ export const layer = Layer.effect(
       const workspaceStrategy = yield* resolveWorkspaceStrategy(
         input.projectId,
         input.workspaceStrategy,
+        "save",
       );
       const origin = yield* readWebhookOrigin;
       const saved = yield* sql

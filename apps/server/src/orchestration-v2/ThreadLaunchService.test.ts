@@ -354,6 +354,74 @@ it.live(
     ),
 );
 
+it.live(
+  "in a repository with no commits a person's worktree thread runs in the folder and an agent's is refused",
+  () =>
+    withGitRepo("launch-no-commits-", ({ tmp, repo: committed, git }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const repo = (yield* Path.Path).join(tmp, "empty");
+        yield* fs.makeDirectory(repo);
+        const run = (...args: ReadonlyArray<string>) =>
+          git
+            .execute({ operation: "launch-test", cwd: repo, args })
+            .pipe(Effect.map((result) => result.stdout.trim()));
+        yield* run("init", "-b", "main");
+        yield* run("config", "user.email", "launch@example.test");
+        yield* run("config", "user.name", "Launch");
+        // An earlier thread's checkpoint is a commit, but not one of the user's.
+        const checkpoint = yield* run("commit-tree", yield* run("write-tree"), "-m", "checkpoint");
+        yield* run("update-ref", "refs/t3/checkpoints/earlier/turn/1", checkpoint);
+
+        yield* Effect.gen(function* () {
+          const launches = yield* ThreadLaunch.ThreadLaunchService;
+          const workspaceStrategy = { type: "worktree", baseRef: "main" } as const;
+          const resolve = (startFromOrigin = false) =>
+            launches.resolveClientWorkspaceStrategy({
+              projectId,
+              workspaceStrategy: { ...workspaceStrategy, startFromOrigin },
+            });
+          const launch = Effect.fnUntraced(function* (name: string) {
+            const launched = yield* launches.launch(
+              launchInput({
+                command: `command:launch:${name}`,
+                message: "Say hello",
+                workspace: yield* resolve(),
+              }),
+            );
+            const { runs, thread } = yield* preparationSettled(launched.threadId);
+            return { status: runs[0]?.status, inWorktree: thread.worktreePath !== null };
+          });
+
+          assert.deepEqual(yield* launch("empty"), { status: "starting", inWorktree: false });
+          const refused = yield* launches
+            .checkWorktreeBase({ projectId, workspaceStrategy })
+            .pipe(Effect.flip);
+          assert.instanceOf(refused, ThreadLaunch.ThreadLaunchNoCommitsError);
+
+          // A damaged branch also leaves HEAD without a commit; its failure must stay visible.
+          yield* fs.writeFileString(`${repo}/.git/refs/heads/main`, "");
+          assert.equal((yield* resolve()).type, "worktree");
+          yield* fs.remove(`${repo}/.git/refs/heads/main`);
+
+          // Only a remote that answers without the branch confirms there is nothing to fetch.
+          yield* run("init", "--bare", `${tmp}/remote.git`);
+          yield* run("remote", "add", "origin", `${tmp}/unreachable.git`);
+          assert.equal((yield* resolve(true)).type, "worktree");
+          yield* run("remote", "set-url", "origin", `${tmp}/remote.git`);
+          assert.equal((yield* resolve(true)).type, "root");
+          yield* run("remote", "set-url", "origin", committed);
+          assert.equal((yield* resolve(true)).type, "worktree");
+          yield* run("remote", "remove", "origin");
+          assert.equal((yield* resolve()).type, "root");
+
+          yield* run("commit", "--allow-empty", "-m", "first");
+          assert.deepEqual(yield* launch("committed"), { status: "starting", inWorktree: true });
+        }).pipe(Effect.provide(makeLaunchFixture({ workspaceRoot: repo }).layer));
+      }),
+    ),
+);
+
 it.live("an agent's launch never starts work above the modes it asks for", () =>
   withGitRepo("launch-mode-ceiling-", ({ repo }) => {
     const fixture = makeLaunchFixture({ workspaceRoot: repo });

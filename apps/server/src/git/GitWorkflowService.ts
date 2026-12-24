@@ -52,6 +52,7 @@ export class GitWorkflowService extends Context.Service<
       readonly cwd: string;
       readonly refName: string;
     }) => Effect.Effect<boolean, GitCommandError>;
+    readonly hasNoCommits: (cwd: string) => Effect.Effect<boolean, GitCommandError>;
     readonly status: (
       input: VcsStatusInput,
     ) => Effect.Effect<VcsStatusResult, GitManagerServiceError>;
@@ -385,6 +386,11 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
             ),
             Effect.map((result) => result.stdout.trim().length > 0),
           );
+    }),
+    hasNoCommits: Effect.fn("GitWorkflowService.hasNoCommits")(function (cwd) {
+      return ensureGitCommand("GitWorkflowService.hasNoCommits", cwd).pipe(
+        Effect.andThen(git.hasNoCommits(cwd)),
+      );
     }),
     status: Effect.fn("GitWorkflowService.status")(function (input) {
       return detectGitRepositoryForStatus("GitWorkflowService.status", input.cwd).pipe(

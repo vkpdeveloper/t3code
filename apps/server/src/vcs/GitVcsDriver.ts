@@ -120,6 +120,7 @@ export interface GitStatusDetails {
   isDefaultBranch: boolean;
   branch: string | null;
   headSha?: string;
+  hasCommits?: boolean;
   upstreamRef: string | null;
   hasWorkingTreeChanges: boolean;
   workingTree: VcsStatusResult["workingTree"];
@@ -584,6 +585,8 @@ export class GitVcsDriver extends Context.Service<
     ) => Effect.Effect<string | null, GitCommandError>;
     readonly fetchRemote: (input: GitFetchRemoteInput) => Effect.Effect<void, GitCommandError>;
     readonly remoteExists: (input: GitRemoteExistsInput) => Effect.Effect<boolean, GitCommandError>;
+    /** True only when HEAD is unborn and no branch or tag exists, so nothing can be checked out. */
+    readonly hasNoCommits: (cwd: string) => Effect.Effect<boolean, GitCommandError>;
     readonly remoteBranchExists: (
       input: GitRemoteBranchExistsInput,
     ) => Effect.Effect<boolean, GitCommandError>;

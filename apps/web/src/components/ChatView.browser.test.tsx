@@ -6,11 +6,13 @@ import {
 import {
   EventId,
   MessageId,
+  ProjectId,
   ProviderThreadId,
   RunId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { VcsStatusStreamEvent } from "@t3tools/contracts/git";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ProviderThread,
@@ -213,6 +215,54 @@ it("a first New worktree send reaches launch while Git status is pending", async
   launch.release();
   await expect.element(projectCheck).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("Start without waiting for status");
+});
+
+it("a first New worktree send in a repository with no commits starts in the project folder", async () => {
+  // Its own folder: the test above leaves a status subscription open for the shared one.
+  const projectId = ProjectId.make("project-empty");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "empty" }],
+  });
+  using _status = answerRpc(WS_METHODS.subscribeVcsStatus, () =>
+    Stream.concat(
+      Stream.make({
+        _tag: "snapshot",
+        local: {
+          isRepo: true,
+          hasPrimaryRemote: true,
+          isDefaultRef: false,
+          refName: "main",
+          hasCommits: false,
+          hasWorkingTreeChanges: false,
+          workingTree: { files: [], insertions: 0, deletions: 0 },
+        },
+        remote: null,
+      } satisfies VcsStatusStreamEvent),
+      Stream.never,
+    ),
+  );
+  using launch = holdRpc<OrchestrationV2ThreadLaunchInput>(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    Effect.fail(new LaunchRefused()),
+  );
+  const draftId = DraftId.make("draft-no-commits");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, projectId), draftId, {
+      threadId: ThreadId.make("thread-no-commits"),
+      envMode: "worktree",
+      workspaceExplicit: true,
+    });
+  await using _app = await openApp(`/draft/${draftId}`);
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  await expect.element(page.getByText("empty", { exact: true }).first()).toBeVisible();
+  await expect.element(page.getByText("New worktree").first()).not.toBeInTheDocument();
+  await userEvent.click(editor);
+  await insertText("Set up the project");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(launch.calls).toHaveLength(1));
+  expect(launch.calls[0]?.workspaceStrategy).toEqual({ type: "root" });
 });
 
 it.each(["image only", "text with an image"] as const)(

@@ -279,6 +279,12 @@ const make = Effect.gen(function* () {
         startedFromOrigin = true;
       }
     }
+    if (projectIsRepository && !startedFromOrigin && localStatus.hasCommits === false) {
+      return yield* failure(
+        "invalid_request",
+        `Project workspace '${projectCwd}' has no commits yet, so a worktree would have nothing to check out. Make a first commit, or keep working in the project folder.`,
+      );
+    }
 
     const ids = yield* handoffIds(scope);
 
