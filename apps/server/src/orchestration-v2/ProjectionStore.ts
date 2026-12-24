@@ -5893,22 +5893,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         const pruneWindowMessages =
           window?.pruneOffWindowMessages === true &&
           (fields === undefined || fields.includes("messages"));
-        const [
-          runRows,
-          attemptRows,
-          nodeRows,
-          subagentRows,
-          providerSessionRows,
-          providerThreadRows,
-          providerTurnRows,
-          runtimeRequestRows,
-          messageRows,
-          planRows,
-          checkpointScopeRows,
-          checkpointRows,
-          contextHandoffRows,
-          contextTransferRows,
-        ] = yield* Effect.all([
+        // Sent together: one at a time, each read waits for the event loop and the database thread
+        // to be scheduled again, which on a busy machine takes longer than the read itself.
+        const recordReads = [
           (fields !== undefined && !fields.includes("runs")) ||
           (window === undefined &&
             (matchesNothing(selectedRunIds) ||
@@ -6734,7 +6721,23 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND ${threadId} IN (source_thread_id, target_thread_id)
             ORDER BY rowid ASC
           `,
-        ]);
+        ] as const;
+        const [
+          runRows,
+          attemptRows,
+          nodeRows,
+          subagentRows,
+          providerSessionRows,
+          providerThreadRows,
+          providerTurnRows,
+          runtimeRequestRows,
+          messageRows,
+          planRows,
+          checkpointScopeRows,
+          checkpointRows,
+          contextHandoffRows,
+          contextTransferRows,
+        ] = yield* Effect.all(recordReads, { concurrency: "unbounded" });
 
         const [
           runs,
