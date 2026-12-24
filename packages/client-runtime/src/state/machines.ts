@@ -342,7 +342,7 @@ export function createMachinesEnvironmentAtoms<R, E>(
  * A card made from the server's own sample, for an environment without a machine agent. The
  * server measures no processes, services or worktrees, so those stay empty.
  */
-export function machineCardFromHostResources(
+function machineCardFromHostResources(
   label: string,
   sample: HostResourcesSnapshot,
   pressure: HostPressure | undefined,

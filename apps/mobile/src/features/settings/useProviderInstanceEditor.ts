@@ -31,7 +31,6 @@ import { serverEnvironment } from "../../state/server";
 import { environmentSession, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { SettingsTarget } from "./settings-environment-filter";
-import { resolveMobileSettingsTargets } from "./settings-scoped-server";
 import { useSettingsWriter } from "./useSettingsWriter";
 
 const NO_PROVIDERS: readonly ServerProvider[] = [];
@@ -60,7 +59,7 @@ export function useProviderInstanceEditor(
     serverEnvironment.uninstallAcpRegistryManagedBinary,
     COMMAND_OPTIONS,
   );
-  const writeSettings = useSettingsWriter();
+  const { write: writeSettings } = useSettingsWriter([environment]);
   const session = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   const canSetProjectEnabled =
     projectIds !== null &&
@@ -175,24 +174,18 @@ export function useProviderInstanceEditor(
   function setProjectEnabled(enabled: boolean | undefined) {
     if (projectIds === null || !canSetProjectEnabled) return;
     void run(async () => {
-      await writeSettings(
-        resolveMobileSettingsTargets(
-          [environment],
-          projectIds.map((id) => ({ environmentId, id })),
-        ),
-        [
-          {
-            environmentId,
-            patch: {
-              projectSettingsOverrides: buildProviderInstanceOverridePatch(
-                settings,
-                projectIds,
-                instanceId,
-                enabled,
-              ),
-            },
+      await writeSettings((environments) =>
+        environments.map(({ serverConfig }) => ({
+          environmentId,
+          patch: {
+            projectSettingsOverrides: buildProviderInstanceOverridePatch(
+              serverConfig.settings,
+              projectIds,
+              instanceId,
+              enabled,
+            ),
           },
-        ],
+        })),
       );
       return true;
     }, false);
