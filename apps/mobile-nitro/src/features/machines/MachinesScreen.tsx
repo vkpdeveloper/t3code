@@ -1,20 +1,20 @@
 import {
-  cpuFraction,
-  machineDotState,
-  machineSnapshot,
-  machineSummary,
-  memoryFraction,
-  percentOf,
-  type MachineDotState,
+  machineProblemTitle,
+  machineSilenceLabel,
+  machineVitals,
+  type MachineHealthLevel,
+  type MachineVital,
 } from "@t3tools/client-runtime/machine-presentation";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { MachineListEntry } from "@t3tools/client-runtime/state/machines";
 import { msg } from "gt-i18n";
 import { memo, useSyncExternalStore } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { openAppLink } from "../../navigation/rootNavigation.ts";
 import type { MachinesRoutes } from "../../routes.ts";
+import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
@@ -22,10 +22,13 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { MACHINE_SYMBOLS, StatusDot } from "../settings/EnvironmentRows.tsx";
+import { useTextRoles } from "../../ui/typography.ts";
+import { MACHINE_SYMBOLS } from "../settings/EnvironmentRows.tsx";
+import { LevelIcon, levelColor } from "./machineLevel.tsx";
 import { useMachines } from "./machines.ts";
 
 const MAX_CONTENT_WIDTH = 720;
+const ROW_PROBLEMS = 2;
 
 function useIsFocused(): boolean {
   const navigation = useNavigation();
@@ -48,7 +51,24 @@ export function MachinesScreen() {
   const m = useMessages();
   const listBottomPadding = useListBottomPadding(18);
   // Servers stop their SSH work once the tab hides or a machine page covers it.
-  const { ready, entries } = useMachines(useIsFocused());
+  const { ready, entries, groups } = useMachines(useIsFocused());
+  const sections = [
+    {
+      key: "attention",
+      title: m(msg({ context: "section title, machines with problems" })`Needs attention`),
+      entries: groups.attention,
+    },
+    {
+      key: "healthy",
+      title: m(msg({ context: "section title, machines without problems" })`Healthy`),
+      entries: groups.healthy,
+    },
+    {
+      key: "silent",
+      title: m(msg({ context: "health of a computer" })`No live data`),
+      entries: groups.silent,
+    },
+  ].filter((section) => section.entries.length > 0);
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -57,113 +77,210 @@ export function MachinesScreen() {
         }}
         railCompose
       />
-      <ScrollPage paddingHorizontal={20} paddingTop={16} paddingBottom={listBottomPadding}>
+      <ScrollPage gap={24} paddingHorizontal={20} paddingTop={16} paddingBottom={listBottomPadding}>
         {entries.length === 0 ? (
           ready ? (
-            <Text
+            <View
               key="empty"
-              fontSize={16}
-              color={theme.muted}
-              textAlign="center"
-              numberOfLines={0}
-              layout={{ paddingTop: 64, paddingBottom: 64 }}
+              layout={{ alignItems: "center", gap: 20, paddingTop: 64, paddingBottom: 64 }}
             >
-              {m(msg`Connect an environment to see your machines.`)}
-            </Text>
+              <Text fontSize={16} color={theme.muted} textAlign="center" numberOfLines={0}>
+                {m(msg`Connect an environment to see your machines.`)}
+              </Text>
+              <Button
+                label={m(msg("Add environment"))}
+                tone="primary"
+                onPress={() =>
+                  openAppLink({ kind: "settings", screen: { name: "AddEnvironment" } })
+                }
+              />
+            </View>
           ) : null
         ) : (
-          <View key="machines" layout={{ width: "100%", maxWidth: MAX_CONTENT_WIDTH }}>
-            <GroupedSection>
-              {entries.map((entry) => {
-                const snapshot = machineSnapshot(entry);
-                const cpu = snapshot === null ? null : cpuFraction(snapshot);
-                const memory = snapshot === null ? null : memoryFraction(snapshot);
-                return (
-                  <MachineRow
-                    key={entry.key}
-                    machineKey={entry.key}
-                    label={entry.label}
-                    machineKind={entry.machineKind}
-                    dot={machineDotState(entry)}
-                    summary={machineSummary(entry, m)}
-                    cpuPercent={cpu === null ? null : percentOf(cpu)}
-                    memoryPercent={memory === null ? null : percentOf(memory)}
-                  />
-                );
-              })}
-            </GroupedSection>
-          </View>
+          sections.map((section) => (
+            <View
+              key={section.key}
+              layout={{ width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
+            >
+              <GroupedSection title={section.title}>
+                {section.entries.map((entry) => (
+                  <MachineRow key={entry.key} entry={entry} />
+                ))}
+              </GroupedSection>
+            </View>
+          ))
         )}
       </ScrollPage>
     </View>
   );
 }
 
-// Plain props, so a sample from one machine re-renders only its row.
-const MachineRow = memo(function MachineRow(props: {
-  readonly machineKey: string;
-  readonly label: string;
-  readonly machineKind: EnvironmentMachineKind;
-  readonly dot: MachineDotState;
-  readonly summary: string;
-  readonly cpuPercent: number | null;
-  readonly memoryPercent: number | null;
-}) {
+// An entry keeps its identity until its machine changes, so a sample re-renders only its row.
+const MachineRow = memo(function MachineRow({ entry }: { readonly entry: MachineListEntry }) {
   const theme = useTheme();
   const m = useMessages();
+  const size = useTextRoles();
   const navigation = useNavigation<StackNavigationProp<MachinesRoutes>>();
-  const load = [
-    props.cpuPercent === null ? null : m(msg`CPU ${{ percent: props.cpuPercent }}%`),
-    props.memoryPercent === null
-      ? null
-      : m(
-          msg({
-            context: "short label, share of memory in use",
-          })`RAM ${{ percent: props.memoryPercent }}%`,
-        ),
-  ].filter((line) => line !== null);
+  const { health } = entry;
+  const level = health.problems[0]?.level ?? null;
+  const vitals = machineVitals(entry, health);
+  const hidden = health.problems.length - ROW_PROBLEMS;
   return (
-    <Pressable onPress={() => navigation.push("Machine", { machineKey: props.machineKey })}>
+    <Pressable onPress={() => navigation.push("Machine", { machineKey: entry.key })}>
       <View
         layout={{
           flexDirection: "row",
-          alignItems: "center",
           gap: 12,
-          minHeight: 64,
           paddingLeft: 16,
           paddingRight: 16,
-          paddingTop: 12,
-          paddingBottom: 12,
+          paddingTop: 14,
+          paddingBottom: 14,
         }}
       >
-        <Icon name={MACHINE_SYMBOLS[props.machineKind]} size={22} color={theme.icon} />
-        <View layout={{ flex: 1, gap: 2 }}>
-          <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text
-              fontSize={17}
-              color={theme.foreground}
-              numberOfLines={1}
-              layout={{ flexShrink: 1 }}
-            >
-              {props.label}
-            </Text>
-            <StatusDot phase={props.dot} />
-          </View>
-          <Text fontSize={13} color={theme.muted} numberOfLines={1}>
-            {props.summary}
-          </Text>
+        <View
+          layout={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+          style={{
+            background:
+              level === "critical"
+                ? theme.dangerBackground
+                : level === "warning"
+                  ? theme.warningBackground
+                  : theme.subtle,
+            cornerRadius: 10,
+          }}
+        >
+          <Icon
+            name={MACHINE_SYMBOLS[entry.machineKind]}
+            size={20}
+            color={levelColor(theme, level) ?? (vitals === null ? theme.iconMuted : theme.icon)}
+          />
         </View>
-        {load.length > 0 ? (
-          <View layout={{ alignItems: "flex-end" }}>
-            {load.map((line) => (
-              <Text key={line} fontSize={12} color={theme.muted}>
-                {line}
+        <View layout={{ flex: 1, gap: 8, justifyContent: "center" }}>
+          <View layout={{ gap: 4 }}>
+            <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text
+                fontSize={size("body")}
+                fontWeight="medium"
+                color={theme.foreground}
+                numberOfLines={3}
+                layout={{ flexShrink: 1 }}
+              >
+                {entry.label}
               </Text>
+              {health.level === "good" ? <LevelIcon level="good" size={14} /> : null}
+            </View>
+            {health.problems.slice(0, ROW_PROBLEMS).map((problem) => (
+              <RowNote
+                key={problem.kind === "disk" ? `disk:${problem.mount}` : problem.kind}
+                level={problem.level}
+                text={machineProblemTitle(problem, m)}
+              />
             ))}
+            {hidden > 0 ? (
+              <Text fontSize={size("footnote")} color={theme.muted} layout={{ paddingLeft: 20 }}>
+                {m(msg`${{ count: hidden }} more`)}
+              </Text>
+            ) : null}
+            {health.silence === null ? null : (
+              <RowNote
+                level={health.level}
+                text={[
+                  machineSilenceLabel(health.silence, m),
+                  entry.via === null ? null : m(msg`via ${{ name: entry.via.label }}`),
+                ]
+                  .filter((part) => part !== null)
+                  .join(" · ")}
+              />
+            )}
           </View>
-        ) : null}
-        <Icon name="chevron.right" size={12} color={theme.iconMuted} />
+          {vitals === null ? null : (
+            <View layout={{ flexDirection: "row", gap: 14 }}>
+              <Vital
+                label={m(msg({ context: "machine load row label" })`CPU`)}
+                vital={vitals.cpu}
+              />
+              <Vital
+                label={m(msg({ context: "short label for a computer's memory" })`RAM`)}
+                vital={vitals.memory}
+              />
+              <Vital
+                label={m(msg({ context: "machine load row label" })`Disk`)}
+                vital={vitals.disk}
+              />
+            </View>
+          )}
+        </View>
+        <View layout={{ height: 36, justifyContent: "center" }}>
+          <Icon name="chevron.right" size={12} color={theme.iconMuted} />
+        </View>
       </View>
     </Pressable>
   );
 });
+
+function RowNote(props: { readonly level: MachineHealthLevel; readonly text: string }) {
+  const theme = useTheme();
+  const size = useTextRoles();
+  const { level } = props;
+  return (
+    <View layout={{ flexDirection: "row", gap: 6 }}>
+      <View layout={{ height: size("footnote") + 5, justifyContent: "center" }}>
+        <LevelIcon level={level} size={14} />
+      </View>
+      <Text
+        fontSize={size("footnote")}
+        color={levelColor(theme, level) ?? theme.muted}
+        numberOfLines={5}
+        layout={{ flex: 1 }}
+      >
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
+/** One of the same three columns in every row, so machines compare at a glance. */
+function Vital(props: { readonly label: string; readonly vital: MachineVital }) {
+  const theme = useTheme();
+  const size = useTextRoles();
+  const { percent, level } = props.vital;
+  const color = levelColor(theme, level);
+  return (
+    <View layout={{ flex: 1, gap: 4, justifyContent: "flex-end" }}>
+      {/* At a large text size the number goes under its label. */}
+      <View
+        layout={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          columnGap: 4,
+        }}
+      >
+        <Text
+          fontSize={size("caption")}
+          color={theme.muted}
+          numberOfLines={1}
+          layout={{ flexShrink: 1 }}
+        >
+          {props.label}
+        </Text>
+        <Text
+          fontSize={size("caption")}
+          fontWeight={level === null ? "regular" : "semibold"}
+          color={color ?? theme.foreground}
+        >
+          {percent === null ? "…" : `${percent}%`}
+        </Text>
+      </View>
+      <View
+        layout={{ height: 3, overflow: "hidden" }}
+        style={{ background: theme.subtleStrong, cornerRadius: 1.5 }}
+      >
+        <View
+          layout={{ height: 3, width: `${percent ?? 0}%` }}
+          style={{ background: color ?? theme.iconMuted, cornerRadius: 1.5 }}
+        />
+      </View>
+    </View>
+  );
+}

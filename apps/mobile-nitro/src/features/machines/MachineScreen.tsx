@@ -1,39 +1,58 @@
 import {
   cpuFraction,
-  machineDotState,
+  machineBytes,
+  machineCacheLabel,
+  machineDiskLevel,
+  type MachineFix,
+  type MachineHealth,
+  machineHealthLabel,
+  machineProblemDetail,
+  machineProblemFixes,
+  machineProblemLevel,
+  type MachineProblemLevel,
+  machineProblemTitle,
+  machineSilenceDetail,
+  machineSilenceLabel,
   machineSnapshot,
-  machineStatusLabel,
+  machineStateLabel,
   memoryFraction,
   memoryUsedBytes,
   percentOf,
-  uptimeLabel,
+  shortMachinePath,
+  unitName,
 } from "@t3tools/client-runtime/machine-presentation";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import type {
-  HostPressureLevel,
-  MachineCache,
-  MachineCard,
-  MachineHistoryPoint,
-  MachineProcessGroup,
-  MachineSnapshot,
+import { type MachineListEntry, runMachineActions } from "@t3tools/client-runtime/state/machines";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  AuthOrchestrationOperateScope,
+  type MachineCard,
+  type MachineHistoryPoint,
+  type MachineProcessGroup,
+  type MachineSnapshot,
 } from "@t3tools/contracts";
-import { formatBytes } from "@t3tools/shared/formatBytes";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { msg } from "gt-i18n";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
-import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import type { MachinesRoutes } from "../../routes.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
+import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
-import { type Theme, useTheme } from "../../ui/theme.ts";
+import { useTheme } from "../../ui/theme.ts";
+import { useTextRoles } from "../../ui/typography.ts";
+import { alert, confirm } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
-import { StatusDot } from "../settings/EnvironmentRows.tsx";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
-import { type MachineListEntry, useMachines } from "./machines.ts";
+import { LevelIcon, levelColor } from "./machineLevel.tsx";
+import { machinesEnvironment, useMachines } from "./machines.ts";
 
 const MAX_CONTENT_WIDTH = 720;
 const TOP_PROCESSES = 5;
@@ -41,21 +60,7 @@ const HISTORY_WINDOW_MS = 60 * 60 * 1000;
 const HISTORY_SLOTS = 60;
 const HISTORY_HEIGHT = 40;
 
-const shortPath = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/");
-const unitName = (unit: string) => unit.replace(/\.service$/, "");
-
-function pressureColor(theme: Theme, level: HostPressureLevel): string {
-  switch (level) {
-    case "none":
-      return theme.primary;
-    case "elevated":
-      return theme.warningForeground;
-    case "severe":
-      return theme.danger;
-  }
-}
-
-/** apps/mobile's MachineRouteScreen: one machine, read-only, what it runs and how loaded it is. */
+/** apps/mobile's MachineRouteScreen: what is wrong with one machine, how loaded it is and what it runs. */
 export function MachineScreen() {
   const theme = useTheme();
   const m = useMessages();
@@ -82,7 +87,7 @@ export function MachineScreen() {
   );
 }
 
-function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
+const MachineBody = memo(function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
   const m = useMessages();
   const bottomInset = useBottomInset();
   const snapshot = machineSnapshot(entry);
@@ -97,17 +102,22 @@ function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
       paddingTop={16}
       paddingBottom={Math.max(bottomInset, 18) + 18}
     >
-      <Section key="facts">
-        <MachineFacts entry={entry} snapshot={snapshot} />
+      <Section key="health">
+        <MachineVerdict entry={entry} />
       </Section>
       {snapshot !== null && card !== null ? (
         <>
           <Section key="load">
-            <MachineLoad card={card} snapshot={snapshot} />
+            <MachineLoad snapshot={snapshot} health={entry.health} />
           </Section>
           {recent.length >= 2 ? (
             <Section key="history">
-              <MachineHistory snapshot={snapshot} since={since} points={recent} />
+              <MachineHistory
+                snapshot={snapshot}
+                health={entry.health}
+                since={since}
+                points={recent}
+              />
             </Section>
           ) : null}
           {snapshot.topByCpu.length > 0 ? (
@@ -125,14 +135,164 @@ function MachineBody({ entry }: { readonly entry: MachineListEntry }) {
               <ProcessSection
                 title={m(msg`Top memory`)}
                 groups={snapshot.topByMemory}
-                value={(group) => formatBytes(group.memoryBytes)}
+                value={(group) => machineBytes(group.memoryBytes)}
               />
             </Section>
           ) : null}
           {card.slow ? <MachineSlowSections slow={card.slow} /> : null}
         </>
       ) : null}
+      <Section key="facts">
+        <MachineFacts entry={entry} snapshot={snapshot} />
+      </Section>
     </ScrollPage>
+  );
+});
+
+/** What is wrong and what can be done about it, or that nothing is. */
+function MachineVerdict({ entry }: { readonly entry: MachineListEntry }) {
+  const m = useMessages();
+  const { health, card, environmentId } = entry;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  // A machine relayed through another server takes actions only there.
+  const canFix = canOperate && entry.via === null && card !== null;
+  if (health.problems.length === 0) {
+    return (
+      <GroupedSection>
+        <VerdictRow
+          level={health.level}
+          title={
+            health.silence === null
+              ? machineHealthLabel(health.level, m)
+              : machineSilenceLabel(health.silence, m)
+          }
+          detail={health.silence === null ? null : machineSilenceDetail(health.silence, m)}
+        />
+      </GroupedSection>
+    );
+  }
+  return (
+    <GroupedSection separated>
+      {health.problems.map((problem) => {
+        const fixes = canFix ? machineProblemFixes(problem, entry, m) : [];
+        return (
+          <View
+            key={problem.kind === "disk" ? `disk:${problem.mount}` : problem.kind}
+            layout={{ paddingBottom: fixes.length > 0 ? 8 : 0 }}
+          >
+            <VerdictRow
+              level={problem.level}
+              title={machineProblemTitle(problem, m)}
+              detail={machineProblemDetail(problem, m)}
+            />
+            {fixes.map((fix) => (
+              <FixRow
+                key={fix.key}
+                fix={fix}
+                run={(action) =>
+                  runAtomCommand(appAtomRegistry, machinesEnvironment.action, {
+                    environmentId,
+                    input: { id: card!.id, action },
+                  })
+                }
+              />
+            ))}
+          </View>
+        );
+      })}
+    </GroupedSection>
+  );
+}
+
+function VerdictRow(props: {
+  readonly level: MachineHealth["level"];
+  readonly title: string;
+  readonly detail: string | null;
+}) {
+  const theme = useTheme();
+  const size = useTextRoles();
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        gap: 12,
+        paddingLeft: 16,
+        paddingRight: 16,
+        paddingTop: 14,
+        paddingBottom: 14,
+      }}
+    >
+      <LevelIcon level={props.level} size={20} />
+      <View layout={{ flex: 1, gap: 2 }}>
+        <Text
+          fontSize={size("body")}
+          fontWeight="medium"
+          color={levelColor(theme, props.level) ?? theme.foreground}
+          numberOfLines={0}
+        >
+          {props.title}
+        </Text>
+        {props.detail === null ? null : (
+          <Text fontSize={size("footnote")} color={theme.muted} numberOfLines={0}>
+            {props.detail}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function FixRow(props: {
+  readonly fix: MachineFix;
+  readonly run: Parameters<typeof runMachineActions>[1];
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const size = useTextRoles();
+  const [running, setRunning] = useState(false);
+  const { fix } = props;
+  const start = async () => {
+    const confirmed = await confirm({
+      title: fix.title,
+      message: fix.description ?? "",
+      confirmText: fix.label,
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setRunning(true);
+    const { succeeded, error } = await runMachineActions(fix.actions, props.run);
+    setRunning(false);
+    if (!succeeded) {
+      alert(fix.title, error instanceof Error ? error.message : m(msg("That did not work.")));
+    }
+  };
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        rowGap: 6,
+        columnGap: 12,
+        paddingLeft: 48,
+        paddingRight: 16,
+        paddingTop: 4,
+        paddingBottom: 4,
+      }}
+    >
+      {/* A button that leaves less than this goes under the name. */}
+      <View layout={{ flex: 1, minWidth: 140, gap: 2 }}>
+        <Text fontSize={size("footnote")} color={theme.foreground} numberOfLines={2}>
+          {fix.subject}
+        </Text>
+        {fix.amount === null ? null : (
+          <Text fontSize={size("footnote")} color={theme.muted}>
+            {fix.amount}
+          </Text>
+        )}
+      </View>
+      <Button label={fix.label} compact loading={running} onPress={() => void start()} />
+    </View>
   );
 }
 
@@ -148,16 +308,18 @@ function Section(props: { readonly children: ReactNode }) {
 function FactRow(props: {
   readonly label: string;
   readonly value: string;
-  readonly leading?: ReactNode;
-  readonly tone?: "warning";
+  readonly level?: MachineProblemLevel | null;
 }) {
   const theme = useTheme();
   return (
     <View
       layout={{
         flexDirection: "row",
+        flexWrap: "wrap",
         alignItems: "center",
-        gap: 12,
+        justifyContent: "space-between",
+        rowGap: 4,
+        columnGap: 12,
         minHeight: 48,
         paddingLeft: 16,
         paddingRight: 16,
@@ -165,25 +327,15 @@ function FactRow(props: {
         paddingBottom: 12,
       }}
     >
-      <Text fontSize={17} color={theme.foreground} numberOfLines={1} layout={{ flexShrink: 1 }}>
+      <Text fontSize={17} color={theme.foreground} numberOfLines={2} layout={{ flexShrink: 1 }}>
         {props.label}
       </Text>
-      {/* Process and container names can be long; the value must stay readable beside them. */}
-      <View
-        layout={{
-          flex: 1,
-          minWidth: "30%",
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          gap: 6,
-        }}
-      >
-        {props.leading}
+      {/* Where both do not fit, the value goes on its own line. */}
+      <View layout={{ flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {props.level == null ? null : <LevelIcon level={props.level} size={14} />}
         <Text
           fontSize={17}
-          color={props.tone === "warning" ? theme.warningForeground : theme.muted}
-          textAlign="end"
+          color={levelColor(theme, props.level ?? null) ?? theme.muted}
           numberOfLines={2}
           layout={{ flexShrink: 1 }}
         >
@@ -209,16 +361,11 @@ function MachineFacts(props: {
   ].filter((version) => version !== null);
   return (
     <GroupedSection>
-      <FactRow
-        label={m(msg`Status`)}
-        leading={<StatusDot phase={machineDotState(entry)} />}
-        value={machineStatusLabel(entry, m)}
-      />
       {card?.osName ? <FactRow label={m(msg`System`)} value={card.osName} /> : null}
-      {snapshot !== null ? (
+      {snapshot !== null && snapshot.uptimeSeconds > 0 ? (
         <FactRow
           label={m(msg({ context: "how long a computer has been running" })`Uptime`)}
-          value={uptimeLabel(snapshot, m)}
+          value={formatDuration(snapshot.uptimeSeconds * 1000, m)}
         />
       ) : null}
       {entry.via !== null ? (
@@ -262,18 +409,30 @@ function Meter(props: {
   readonly label: string;
   readonly value: string;
   readonly fraction: number | null;
-  readonly level: HostPressureLevel;
+  readonly level: MachineProblemLevel | null;
 }) {
   const theme = useTheme();
+  const color = levelColor(theme, props.level);
   return (
     <View layout={{ gap: 8, paddingLeft: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}>
-      <View layout={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
-        <Text fontSize={17} color={theme.foreground} numberOfLines={1} layout={{ flex: 1 }}>
+      <View
+        layout={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          columnGap: 12,
+        }}
+      >
+        <Text fontSize={17} color={theme.foreground} numberOfLines={1} layout={{ flexShrink: 1 }}>
           {props.label}
         </Text>
-        <Text fontSize={13} color={theme.muted}>
-          {props.value}
-        </Text>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+          {props.level === null ? null : <LevelIcon level={props.level} size={14} />}
+          <Text fontSize={13} color={color ?? theme.muted} layout={{ flexShrink: 1 }}>
+            {props.value}
+          </Text>
+        </View>
       </View>
       {props.fraction === null ? null : (
         <View
@@ -282,7 +441,7 @@ function Meter(props: {
         >
           <View
             layout={{ height: 6, width: `${percentOf(props.fraction)}%` }}
-            style={{ background: pressureColor(theme, props.level), cornerRadius: 3 }}
+            style={{ background: color ?? theme.primary, cornerRadius: 3 }}
           />
         </View>
       )}
@@ -290,14 +449,15 @@ function Meter(props: {
   );
 }
 
-function MachineLoad(props: { readonly card: MachineCard; readonly snapshot: MachineSnapshot }) {
+function MachineLoad(props: {
+  readonly snapshot: MachineSnapshot;
+  readonly health: MachineHealth;
+}) {
   const m = useMessages();
-  const { snapshot } = props;
-  const pressure = props.card.pressure;
+  const { snapshot, health } = props;
   const { memory, battery } = snapshot;
   const cpu = cpuFraction(snapshot);
   const temperature = snapshot.cpuTemperatureCelsius;
-  const throttled = snapshot.thermalThrottled === true;
   return (
     <GroupedSection title={m(msg({ context: "section title, how busy a computer is" })`Load`)}>
       <Meter
@@ -308,20 +468,20 @@ function MachineLoad(props: { readonly card: MachineCard; readonly snapshot: Mac
             : m(msg`${{ percent: percentOf(cpu) }}% of ${{ count: snapshot.cpu.count }} cores`)
         }
         fraction={cpu}
-        level={pressure?.cpu ?? "none"}
+        level={machineProblemLevel(health, "cpu")}
       />
       <Meter
         label={m(msg({ context: "machine load row label" })`Memory`)}
-        value={`${formatBytes(memoryUsedBytes(snapshot))} / ${formatBytes(memory.totalBytes)}`}
+        value={`${machineBytes(memoryUsedBytes(snapshot))} / ${machineBytes(memory.totalBytes)}`}
         fraction={memoryFraction(snapshot)}
-        level={pressure?.memory ?? "none"}
+        level={machineProblemLevel(health, "memory")}
       />
       {memory.swapTotalBytes > 0 ? (
         <Meter
           label={m(msg({ context: "machine load row label" })`Swap`)}
-          value={`${formatBytes(memory.swapUsedBytes)} / ${formatBytes(memory.swapTotalBytes)}`}
+          value={`${machineBytes(memory.swapUsedBytes)} / ${machineBytes(memory.swapTotalBytes)}`}
           fraction={memory.swapUsedBytes / memory.swapTotalBytes}
-          level="none"
+          level={machineProblemLevel(health, "swap")}
         />
       ) : null}
       {snapshot.disks.map((disk) => (
@@ -329,25 +489,19 @@ function MachineLoad(props: { readonly card: MachineCard; readonly snapshot: Mac
           key={disk.mount}
           label={disk.label ?? disk.mount}
           value={m(
-            msg`${{ size: formatBytes(disk.freeBytes) }} free of ${{ total: formatBytes(disk.totalBytes) }}`,
+            msg`${{ size: machineBytes(disk.freeBytes) }} free of ${{ total: machineBytes(disk.totalBytes) }}`,
           )}
           fraction={disk.totalBytes > 0 ? 1 - disk.freeBytes / disk.totalBytes : null}
-          level={disk.isT3Storage ? (pressure?.disk ?? "none") : "none"}
+          level={machineDiskLevel(health, disk.mount)}
         />
       ))}
       {temperature !== null ? (
         <Meter
           label={m(msg({ context: "machine load row label" })`Temperature`)}
-          value={
-            throttled
-              ? m(msg`${{ degrees: temperature }} °C, slowing the CPU`)
-              : `${temperature} °C`
-          }
+          value={`${temperature} °C`}
           // A CPU near 100 °C is throttling; the bar reads against that ceiling.
           fraction={temperature / 100}
-          level={
-            temperature >= 90 ? "severe" : temperature >= 80 || throttled ? "elevated" : "none"
-          }
+          level={machineProblemLevel(health, "heat")}
         />
       ) : null}
       {battery !== null ? (
@@ -359,13 +513,7 @@ function MachineLoad(props: { readonly card: MachineCard; readonly snapshot: Mac
               : `${battery.percent}%`
           }
           fraction={battery.percent / 100}
-          level={
-            battery.onPower || battery.percent > 20
-              ? "none"
-              : battery.percent <= 10
-                ? "severe"
-                : "elevated"
-          }
+          level={machineProblemLevel(health, "battery")}
         />
       ) : null}
     </GroupedSection>
@@ -374,6 +522,7 @@ function MachineLoad(props: { readonly card: MachineCard; readonly snapshot: Mac
 
 function MachineHistory(props: {
   readonly snapshot: MachineSnapshot;
+  readonly health: MachineHealth;
   readonly since: number;
   readonly points: ReadonlyArray<MachineHistoryPoint>;
 }) {
@@ -384,12 +533,14 @@ function MachineHistory(props: {
     <GroupedSection title={m(msg({ context: "section title, charts of recent load" })`Last hour`)}>
       <HistoryBars
         label={m(msg({ context: "machine load row label" })`CPU`)}
+        level={machineProblemLevel(props.health, "cpu")}
         since={since}
         points={points.map((point) => ({ at: point.sampledAt, value: point.cpuUtilization }))}
       />
       {totalBytes > 0 ? (
         <HistoryBars
           label={m(msg({ context: "machine load row label" })`Memory`)}
+          level={machineProblemLevel(props.health, "memory")}
           since={since}
           points={points.map((point) => ({
             at: point.sampledAt,
@@ -421,11 +572,13 @@ function historySlots(
 /** apps/mobile's Sparkline as a bar per minute; Nitro has no SVG view. */
 function HistoryBars(props: {
   readonly label: string;
+  readonly level: MachineProblemLevel | null;
   readonly since: number;
   readonly points: ReadonlyArray<{ readonly at: number; readonly value: number | null }>;
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const color = levelColor(theme, props.level) ?? theme.primary;
   const slots = historySlots(props.since, props.points);
   const peak = Math.max(0, ...slots.map((value) => value ?? 0));
   return (
@@ -449,7 +602,7 @@ function HistoryBars(props: {
               flex: 1,
               height: value === null ? 0 : Math.max(1, percentOf(value) * (HISTORY_HEIGHT / 100)),
             }}
-            style={{ background: theme.primary, cornerRadius: 1 }}
+            style={{ background: color, cornerRadius: 1 }}
           />
         ))}
       </View>
@@ -475,18 +628,6 @@ function ProcessSection(props: {
   );
 }
 
-function cacheLabel(cache: MachineCache, m: MessageResolver): string {
-  return cache.kind === "cargo-target"
-    ? m(msg`Cargo build in ${{ name: shortPath(cache.path.replace(/\/target$/, "")) }}`)
-    : {
-        bun: "Bun",
-        pnpm: "pnpm",
-        npm: "npm",
-        "cargo-registry": m(msg`Cargo registry`),
-        playwright: "Playwright",
-      }[cache.kind];
-}
-
 function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard["slow"]> }) {
   const theme = useTheme();
   const m = useMessages();
@@ -509,16 +650,18 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
               <FactRow
                 key={`failed:${unit}`}
                 label={unitName(unit)}
-                value={m(msg`Failed`)}
-                tone="warning"
+                value={machineStateLabel("failed", m)}
+                level="warning"
               />
             ))}
             {watched.map((service) => (
               <FactRow
                 key={`${service.scope}:${service.unit}`}
                 label={unitName(service.unit)}
-                value={service.state}
-                {...(service.state === "active" ? {} : { tone: "warning" as const })}
+                value={machineStateLabel(service.state, m)}
+                level={
+                  service.state === "failed" || service.state === "inactive" ? "warning" : null
+                }
               />
             ))}
           </GroupedSection>
@@ -528,7 +671,12 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
         <Section key="containers">
           <GroupedSection title={m(msg`Containers`)}>
             {containers.map((container) => (
-              <FactRow key={container.name} label={container.name} value={container.state} />
+              <FactRow
+                key={container.name}
+                label={container.name}
+                value={machineStateLabel(container.state, m)}
+                level={container.state === "restarting" ? "warning" : null}
+              />
             ))}
           </GroupedSection>
         </Section>
@@ -561,7 +709,7 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
               >
                 <View layout={{ flex: 1, gap: 2 }}>
                   <Text fontSize={17} color={theme.foreground} numberOfLines={1}>
-                    {shortPath(worktree.path)}
+                    {shortMachinePath(worktree.path)}
                   </Text>
                   <Text fontSize={13} color={theme.muted} numberOfLines={1}>
                     {m(
@@ -576,11 +724,7 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
                   </Text>
                 </View>
                 <Text fontSize={13} color={theme.muted}>
-                  {worktree.uniqueBytes === worktree.totalBytes
-                    ? formatBytes(worktree.totalBytes)
-                    : m(
-                        msg`${{ unique: formatBytes(worktree.uniqueBytes) }} of ${{ total: formatBytes(worktree.totalBytes) }}`,
-                      )}
+                  {machineBytes(worktree.uniqueBytes)}
                 </Text>
               </View>
             ))}
@@ -593,8 +737,8 @@ function MachineSlowSections({ slow }: { readonly slow: NonNullable<MachineCard[
             {caches.map((cache) => (
               <FactRow
                 key={cache.path}
-                label={cacheLabel(cache, m)}
-                value={formatBytes(cache.bytes)}
+                label={machineCacheLabel(cache, m)}
+                value={machineBytes(cache.bytes)}
               />
             ))}
           </GroupedSection>

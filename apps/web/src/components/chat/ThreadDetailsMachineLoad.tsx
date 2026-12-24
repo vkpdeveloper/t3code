@@ -4,45 +4,48 @@ import {
   percentOf,
   summarizeHostStorage,
 } from "@t3tools/client-runtime/host-storage";
-import type {
-  EnvironmentId,
-  HostPressure,
-  HostPressureLevel,
-  HostResourcesSnapshot,
-} from "@t3tools/contracts";
+import {
+  machineDiskLevel,
+  type MachineHealth,
+  machineProblemLevel,
+  type MachineProblemLevel,
+} from "@t3tools/client-runtime/machine-presentation";
+import type { EnvironmentId, HostPressure, HostResourcesSnapshot } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, plural, part } from "gt-react";
-import { type ReactNode, use, useState } from "react";
+import { use, useState } from "react";
 
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
 import { formatBytes } from "../../lib/formatBytes";
+import { environmentMachineHealthAtom } from "../../state/machines";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { HiddenThreadContext } from "./backgroundThread";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
+import { UsageRow } from "./ThreadDetailsUsage";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
   AsyncResult.initial<HostResourcesSnapshot, never>(),
 ).pipe(Atom.withLabel("thread-details:machine-load:idle"));
+const IDLE_HEALTH_ATOM = Atom.make<MachineHealth | null>(null).pipe(
+  Atom.withLabel("thread-details:machine-health:idle"),
+);
 
-const toneOf = (level: HostPressureLevel | undefined): UsageTone =>
-  level === "severe" ? "error" : level === "elevated" ? "warning" : null;
+const toneOf = (level: MachineProblemLevel | null) => (level === "critical" ? "error" : level);
 
 function DiskTooltip({
   storage,
-  diskPressure,
+  level,
   pressureFreeBytes,
 }: {
   readonly storage: HostStorageSummary;
-  readonly diskPressure: HostPressureLevel | undefined;
+  readonly level: MachineProblemLevel | null;
   readonly pressureFreeBytes: number | null | undefined;
 }) {
   const gt = useGT();
   const primaryFree = formatBytes(storage.primary.freeBytes);
   const primaryTotal = formatBytes(storage.primary.totalBytes);
   const diskCount = storage.disks.length;
-  const hasWarning = diskPressure === "severe" || diskPressure === "elevated";
   const warningFreeBytes =
     storage.primarySource === "t3"
       ? pressureFreeBytes != null
@@ -81,7 +84,7 @@ function DiskTooltip({
 
   return (
     <>
-      {diskPressure === "severe" ? (
+      {level === "critical" ? (
         <>
           <span className="text-error-foreground">
             {warningFree !== null
@@ -92,7 +95,7 @@ function DiskTooltip({
             {gt`Agents fail once the disk is full. Free space or remove unused worktrees.`}
           </span>
         </>
-      ) : diskPressure === "elevated" ? (
+      ) : level === "warning" ? (
         <span className="text-warning-foreground">
           {warningFree !== null
             ? gt`Running low on disk space · ${{ free: warningFree }} free`
@@ -101,7 +104,7 @@ function DiskTooltip({
       ) : null}
       <div
         className={
-          hasWarning
+          level !== null
             ? "mt-1.5 flex flex-col gap-0.5 border-t border-border/60 pt-1.5"
             : "flex flex-col gap-0.5"
         }
@@ -139,15 +142,18 @@ function DiskTooltip({
 }
 
 /**
- * The machine's latest live sample and pressure while `active`, or null while it is disconnected.
+ * The machine's latest live sample and its verdict while `active`, or null while it is disconnected.
  * A reconnecting query keeps its last sample, also briefly after it reconnects, so live gauges
  * stay hidden until a sample newer than the one held when the connection dropped arrives.
  */
-export function useLiveMachineLoad(environmentId: EnvironmentId, active: boolean) {
+function useLiveMachineLoad(environmentId: EnvironmentId, active: boolean) {
   const result = useAtomValue(
     active
       ? serverEnvironment.liveHostResources({ environmentId, input: {} })
       : IDLE_HOST_RESOURCES_ATOM,
+  );
+  const health = useAtomValue(
+    active ? environmentMachineHealthAtom(environmentId) : IDLE_HEALTH_ATOM,
   );
   const pressure = useAtomValue(environmentHostPressureAtom, (pressures) =>
     pressures.get(environmentId),
@@ -159,8 +165,8 @@ export function useLiveMachineLoad(environmentId: EnvironmentId, active: boolean
   const sample = result._tag === "Success" ? result.value : null;
   const [staleSample, setStaleSample] = useState<typeof sample>(null);
   if (!connected && sample !== null && sample !== staleSample) setStaleSample(sample);
-  if (!connected || sample === null || sample === staleSample) return null;
-  return { sample, pressure };
+  if (!connected || sample === null || sample === staleSample || health === null) return null;
+  return { sample, pressure, health };
 }
 
 /** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
@@ -182,27 +188,33 @@ export function ThreadDetailsMachineLoad({
       data-thread-details-compact-rows
     >
       <div className="grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-3 text-xs">
-        <MachineLoadRows snapshot={load.sample} pressure={load.pressure} />
+        <MachineLoadRows snapshot={load.sample} pressure={load.pressure} health={load.health} />
       </div>
     </ThreadDetailsSection>
   );
 }
 
 /** CPU, memory and disk rows for a three-column `grid-cols-[auto_minmax(..,1fr)_auto]` grid. */
-export function MachineLoadRows({
+function MachineLoadRows({
   snapshot,
   pressure,
-  afterCpu,
+  health,
 }: {
   readonly snapshot: HostResourcesSnapshot;
   readonly pressure: HostPressure | undefined;
-  readonly afterCpu?: ReactNode;
+  readonly health: MachineHealth;
 }) {
   const gt = useGT();
   const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
   const storage = summarizeHostStorage(snapshot);
-  const cpuTone = toneOf(pressure?.cpu);
-  const ioTone = toneOf(pressure?.io);
+  const cpuTone = toneOf(machineProblemLevel(health, "cpu"));
+  const memoryTone = toneOf(machineProblemLevel(health, "memory"));
+  const ioTone = toneOf(machineProblemLevel(health, "io"));
+  // The row shows T3 Code's volume where it is known, and all of them together otherwise.
+  const t3Disk = storage?.primarySource === "t3" ? storage.disks.find((d) => d.isT3Storage) : null;
+  const diskLevel = t3Disk
+    ? machineDiskLevel(health, t3Disk.mount)
+    : machineProblemLevel(health, "disk");
   const ioDetail = gt`Some tasks are waiting for disk reads or writes.`;
   return (
     <>
@@ -218,7 +230,7 @@ export function MachineLoadRows({
         }
         tooltip={
           <span className="text-foreground">
-            {cpuTone === null
+            {pressure?.cpu === undefined || pressure.cpu === "none"
               ? gt`${plural(
                   { count: snapshot.cpuCount },
                   {
@@ -230,13 +242,12 @@ export function MachineLoadRows({
           </span>
         }
       />
-      {afterCpu}
       <UsageRow
         label={gt({ context: "machine load row label" })`Memory`}
         fill={
           snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
         }
-        tone={toneOf(pressure?.memory)}
+        tone={memoryTone}
         muted
         value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
         tooltip={
@@ -251,14 +262,14 @@ export function MachineLoadRows({
         <UsageRow
           label={gt({ context: "machine load row label" })`Disk`}
           fill={storage.primary.usedPercent}
-          tone={toneOf(pressure?.disk)}
+          tone={toneOf(diskLevel)}
           muted
           value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
           ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}
           tooltip={
             <DiskTooltip
               storage={storage}
-              diskPressure={pressure?.disk}
+              level={diskLevel}
               pressureFreeBytes={pressure?.diskFreeBytes}
             />
           }

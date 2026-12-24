@@ -1,401 +1,313 @@
-import { percentOf } from "@t3tools/client-runtime/host-storage";
-import type {
-  HostResourcesSnapshot,
-  MachineBattery,
-  MachineCard,
-  MachineHistoryPoint,
-  MachineProcessGroup,
-  MachineSnapshot,
-} from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
-import { Fragment, type ReactNode } from "react";
+import {
+  cpuFraction,
+  machineBytes,
+  machineDiskLevel,
+  type MachineHealth,
+  machineProblemLevel,
+  type MachineProblemLevel,
+  machineSnapshot,
+  memoryFraction,
+  memoryUsedBytes,
+  percentOf,
+} from "@t3tools/client-runtime/machine-presentation";
+import type { MachineListEntry } from "@t3tools/client-runtime/state/machines";
+import type { MachineHistoryPoint, MachineSnapshot } from "@t3tools/contracts";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
+import { useGT, useMessages } from "gt-react";
+import { Fragment } from "react";
 
-import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
-import { MachineLoadRows } from "../chat/ThreadDetailsMachineLoad";
 import { UsageRow } from "../chat/ThreadDetailsUsage";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { LEVEL_TEXT_CLASS, levelTone } from "./MachineLevel";
 
-const GRAPH_WINDOW_MS = 15 * 60_000;
+const HISTORY_WINDOW_MS = 60 * 60_000;
 
-/** The agent's sample in the shape the shared load rows read; CPU is the one-minute average. */
-function hostResourcesFromAgent(
-  snapshot: MachineSnapshot,
-  osName: string | null,
-): HostResourcesSnapshot {
-  return {
-    sampledAt: snapshot.sampledAt,
-    cpuUtilization: snapshot.cpu.utilization1m ?? snapshot.cpu.utilization,
-    cpuCount: snapshot.cpu.count,
-    availableMemoryBytes: snapshot.memory.availableBytes,
-    totalMemoryBytes: snapshot.memory.totalBytes,
-    disks: snapshot.disks,
-    cpuTemperatureCelsius: snapshot.cpuTemperatureCelsius,
-    uptimeSeconds: snapshot.uptimeSeconds,
-    ...(osName === null ? {} : { osName }),
-  };
-}
-
-/** CPU over the last 15 minutes, drawn from the samples the card already holds. */
-function CpuSparkline({
-  points,
-  className,
-}: {
-  readonly points: ReadonlyArray<Pick<MachineHistoryPoint, "sampledAt" | "cpuUtilization">>;
-  readonly className?: string;
-}) {
-  const gt = useGT();
-  const end = points.at(-1)?.sampledAt ?? 0;
-  const recent = points.filter(
-    (point) => point.cpuUtilization !== null && point.sampledAt >= end - GRAPH_WINDOW_MS,
-  );
-  if (recent.length < 2) return null;
-  const coordinates = recent.map((point) => {
-    const x = ((point.sampledAt - (end - GRAPH_WINDOW_MS)) / GRAPH_WINDOW_MS) * 100;
-    const y = 27 - Math.min(1, Math.max(0, point.cpuUtilization ?? 0)) * 25;
-    return `${x.toFixed(2)},${y.toFixed(2)}`;
-  });
-  const line = coordinates.join(" ");
-  const firstX = coordinates[0]!.split(",")[0];
-  return (
-    <svg
-      role="img"
-      aria-label={gt`CPU over the last 15 minutes`}
-      viewBox="0 0 100 28"
-      preserveAspectRatio="none"
-      className={cn("block h-7 w-full text-primary", className)}
-    >
-      <polygon points={`${line} 100,28 ${firstX},28`} fill="currentColor" opacity="0.08" />
-      <polyline
-        points={line}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        vectorEffect="non-scaling-stroke"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-export function CpuGraph({
-  points,
-}: {
-  readonly points: ReadonlyArray<Pick<MachineHistoryPoint, "sampledAt" | "cpuUtilization">>;
-}) {
-  return (
-    <div className="col-span-3 px-2.5 pb-1 empty:hidden">
-      <CpuSparkline points={points} />
-    </div>
-  );
-}
-
-function ProcessList({
-  title,
-  groups,
-  value,
-}: {
-  readonly title: string;
-  readonly groups: ReadonlyArray<MachineProcessGroup>;
-  readonly value: (group: MachineProcessGroup) => string;
-}) {
-  if (groups.length === 0) return null;
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <h3 className="text-muted-foreground/80">{title}</h3>
-      <ul className="flex flex-col gap-0.5">
-        {groups.map((group) => (
-          <li key={group.name} className="flex min-w-0 items-baseline gap-2">
-            <SharedTooltipTrigger
-              render={<span className="min-w-0 flex-1 truncate">{group.name}</span>}
-              label={group.name}
-            />
-            {group.count > 1 ? (
-              <span className="shrink-0 text-muted-foreground tabular-nums">×{group.count}</span>
-            ) : null}
-            <span className="shrink-0 tabular-nums">{value(group)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function BatteryTooltip({ battery }: { readonly battery: MachineBattery }) {
-  const gt = useGT();
-  const lines = [
-    battery.onPower ? gt`On power` : gt`On battery`,
-    battery.healthPercent === null ? null : gt`Health: ${{ percent: battery.healthPercent }}%`,
-    battery.chargeLimitPercent === null
-      ? null
-      : gt`Charges to ${{ percent: battery.chargeLimitPercent }}%`,
-  ].filter((line) => line !== null);
-  return (
-    <span className="flex flex-col text-foreground">
-      {lines.map((line) => (
-        <span key={line}>{line}</span>
-      ))}
-    </span>
-  );
-}
-
-/** Load rows, the CPU graph and swap for a card whose agent reports. */
-export function MachineAgentLoad({
-  card,
+/** Every reading of a machine, each coloured only when the verdict names it. */
+export function MachineLoad({
   snapshot,
-  history,
+  health,
 }: {
-  readonly card: MachineCard;
   readonly snapshot: MachineSnapshot;
-  readonly history: ReadonlyArray<MachineHistoryPoint>;
+  readonly health: MachineHealth;
 }) {
   const gt = useGT();
   const { memory, battery } = snapshot;
+  const cpu = cpuFraction(snapshot);
+  const memoryUsed = memoryFraction(snapshot);
   const temperature = snapshot.cpuTemperatureCelsius;
-  const fans = snapshot.fansRpm;
-  const throttled = snapshot.thermalThrottled === true;
   return (
     <div className="-mx-2.5 grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-      <MachineLoadRows
-        snapshot={hostResourcesFromAgent(snapshot, card.osName)}
-        pressure={card.pressure ?? undefined}
-        afterCpu={<CpuGraph points={history} />}
+      <UsageRow
+        label={gt({ context: "machine load row label" })`CPU`}
+        fill={cpu === null ? null : percentOf(cpu)}
+        tone={levelTone(machineProblemLevel(health, "cpu"))}
+        muted
+        value={
+          cpu === null
+            ? gt`${{ count: snapshot.cpu.count }} cores`
+            : gt`${{ percent: percentOf(cpu) }}% of ${{ count: snapshot.cpu.count }} cores`
+        }
+        tooltip={
+          <span className="text-foreground">
+            {snapshot.cpu.utilization1m === null
+              ? gt`Over the last few seconds`
+              : gt`Average over the last minute`}
+          </span>
+        }
+      />
+      <UsageRow
+        label={gt({ context: "machine load row label" })`Memory`}
+        fill={memoryUsed === null ? null : percentOf(memoryUsed)}
+        tone={levelTone(machineProblemLevel(health, "memory"))}
+        muted
+        value={`${machineBytes(memoryUsedBytes(snapshot))} / ${machineBytes(memory.totalBytes)}`}
+        tooltip={
+          <span className="text-foreground">
+            {gt`${{ available: machineBytes(memory.availableBytes) }} available`}
+          </span>
+        }
       />
       {memory.swapTotalBytes > 0 ? (
         <UsageRow
           label={gt({ context: "machine load row label" })`Swap`}
           fill={percentOf(memory.swapUsedBytes / memory.swapTotalBytes)}
-          tone={null}
+          tone={levelTone(machineProblemLevel(health, "swap"))}
           muted
-          value={`${formatBytes(memory.swapUsedBytes)} / ${formatBytes(memory.swapTotalBytes)}`}
+          value={`${machineBytes(memory.swapUsedBytes)} / ${machineBytes(memory.swapTotalBytes)}`}
           tooltip={
             <span className="text-foreground">
               {memory.zramUsedBytes === null
                 ? gt`Memory moved out to disk`
-                : gt`Compressed in memory: ${{ size: formatBytes(memory.zramUsedBytes) }}`}
+                : gt`Compressed in memory: ${{ size: machineBytes(memory.zramUsedBytes) }}`}
             </span>
           }
         />
       ) : null}
+      {snapshot.disks.map((disk) => (
+        <UsageRow
+          key={disk.mount}
+          label={disk.label ?? disk.mount}
+          fill={disk.totalBytes > 0 ? percentOf(1 - disk.freeBytes / disk.totalBytes) : null}
+          tone={levelTone(machineDiskLevel(health, disk.mount))}
+          muted
+          value={gt`${{ size: machineBytes(disk.freeBytes) }} free of ${{ total: machineBytes(disk.totalBytes) }}`}
+          tooltip={<span className="text-foreground">{disk.mount}</span>}
+        />
+      ))}
       {temperature !== null ? (
         <UsageRow
           label={gt({ context: "machine load row label" })`Temperature`}
           // A CPU near 100 °C is throttling; the bar reads against that ceiling.
           fill={Math.min(100, temperature)}
-          tone={temperature >= 90 ? "error" : temperature >= 80 || throttled ? "warning" : null}
+          tone={levelTone(machineProblemLevel(health, "heat"))}
           muted
           value={`${temperature} °C`}
-          tooltip={
-            <span className="text-foreground">
-              {throttled ? gt`Heat is slowing the CPU` : gt`Hottest CPU sensor`}
-            </span>
-          }
-        />
-      ) : throttled ? (
-        <UsageRow
-          label={gt({ context: "machine load row label" })`Heat`}
-          fill={null}
-          tone="warning"
-          value={gt`Slowing the CPU`}
-          tooltip={<span className="text-foreground">{gt`Heat is slowing the CPU`}</span>}
-        />
-      ) : null}
-      {fans !== null && fans.length > 0 ? (
-        <UsageRow
-          label={gt({ context: "machine load row label" })`Fans`}
-          fill={null}
-          tone={null}
-          value={gt`${{ speed: fans.map((rpm) => rpm.toLocaleString()).join(", ") }} rpm`}
-          tooltip={<span className="text-foreground">{gt`Fan speed`}</span>}
+          tooltip={<span className="text-foreground">{gt`Hottest CPU sensor`}</span>}
         />
       ) : null}
       {battery !== null ? (
         <UsageRow
           label={gt({ context: "machine load row label" })`Battery`}
           fill={battery.percent}
-          tone={
-            battery.onPower
-              ? null
-              : battery.percent <= 10
-                ? "error"
-                : battery.percent <= 20
-                  ? "warning"
-                  : null
-          }
+          tone={levelTone(machineProblemLevel(health, "battery"))}
           muted
           value={
             battery.charging
               ? gt`${{ percent: battery.percent }}%, charging`
               : `${battery.percent}%`
           }
-          tooltip={<BatteryTooltip battery={battery} />}
+          tooltip={
+            <span className="text-foreground">
+              {battery.onPower ? gt`On power` : gt`On battery`}
+            </span>
+          }
         />
       ) : null}
     </div>
   );
 }
 
-export function MachineTopProcesses({ snapshot }: { readonly snapshot: MachineSnapshot }) {
+function Sparkline(props: {
+  readonly label: string;
+  readonly level: MachineProblemLevel | null;
+  readonly since: number;
+  readonly points: ReadonlyArray<{ readonly at: number; readonly value: number }>;
+}) {
   const gt = useGT();
-  if (snapshot.topByCpu.length === 0 && snapshot.topByMemory.length === 0) return null;
+  const { label, level, points } = props;
+  if (points.length < 2) return null;
+  const peak = percentOf(Math.max(...points.map((point) => point.value)));
+  const coordinates = points.map((point) => {
+    const x = ((point.at - props.since) / HISTORY_WINDOW_MS) * 100;
+    const y = 39 - Math.min(1, Math.max(0, point.value)) * 37;
+    return [x.toFixed(2), y.toFixed(2)] as const;
+  });
+  const line = coordinates.map((point) => point.join(",")).join(" ");
   return (
-    <div className="@container/processes border-t border-hairline pt-3 text-xs">
-      <div className="grid gap-3 @md/processes:grid-cols-2">
-        <ProcessList
-          title={gt`Top CPU`}
-          groups={snapshot.topByCpu}
-          // Share of one core, as top and Activity Monitor show it.
-          value={(group) => `${Math.round(group.cpuCores * 100)}%`}
-        />
-        <ProcessList
-          title={gt`Top memory`}
-          groups={snapshot.topByMemory}
-          value={(group) => formatBytes(group.memoryBytes)}
-        />
+    <div className="flex min-w-0 flex-col gap-1.5 text-xs">
+      <div className="flex justify-between gap-3">
+        <span>{label}</span>
+        <span className="text-muted-foreground tabular-nums">{gt`Peak ${{ percent: peak }}%`}</span>
       </div>
+      <svg
+        aria-hidden
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className={cn(
+          "block h-10 w-full",
+          level === null ? "text-primary" : LEVEL_TEXT_CLASS[level],
+        )}
+      >
+        <polygon
+          points={`${line} ${coordinates.at(-1)![0]},40 ${coordinates[0]![0]},40`}
+          fill="currentColor"
+          opacity="0.08"
+        />
+        <polyline
+          points={line}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          vectorEffect="non-scaling-stroke"
+          strokeLinejoin="round"
+        />
+      </svg>
     </div>
   );
 }
 
-export function MachineAgentStatus({ card }: { readonly card: MachineCard }) {
-  if (card.status === "installing") return <T>Installing the machine agent…</T>;
-  if (card.status === "connecting") return <T>Connecting…</T>;
-  return card.error ?? <T>Offline</T>;
+/** The last hour of CPU and memory; null until there are two samples to join. */
+export function machineHistory(
+  snapshot: MachineSnapshot,
+  history: ReadonlyArray<MachineHistoryPoint>,
+) {
+  // Compared with the agent's own clock, never this device's.
+  const since = snapshot.sampledAt - HISTORY_WINDOW_MS;
+  const points = history.filter((point) => point.sampledAt >= since);
+  return points.length < 2 ? null : { since, points };
 }
 
-const unitName = (unit: string) => unit.replace(/\.service$/, "");
-
-interface DetailRow {
-  readonly key: string;
-  readonly label: string;
-  readonly value: ReactNode;
-}
-
-/** The agent's slower facts, each shown only when the machine reports it. */
-export function useMachineDetailRows(card: MachineCard): ReadonlyArray<DetailRow> {
+export function MachineHistory({
+  snapshot,
+  health,
+  recent,
+}: {
+  readonly snapshot: MachineSnapshot;
+  readonly health: MachineHealth;
+  readonly recent: NonNullable<ReturnType<typeof machineHistory>>;
+}) {
   const gt = useGT();
-  const slow = card.slow;
-  const rows: DetailRow[] = [];
-
-  const failed = slow?.services?.failedUnits ?? [];
-  const watched = slow?.services?.watched ?? [];
-  if (failed.length > 0 || watched.length > 0) {
-    rows.push({
-      key: "services",
-      label: gt`Services`,
-      value: (
-        <span className="flex min-w-0 flex-col">
-          {failed.map((unit) => (
-            <span
-              key={`failed:${unit}`}
-              className="[overflow-wrap:anywhere] text-warning-foreground"
-            >
-              {gt`${{ unit: unitName(unit) }} failed`}
-            </span>
-          ))}
-          {watched
-            .filter((service) => !failed.includes(service.unit))
-            .map((service) => (
-              <span
-                key={`${service.scope}:${service.unit}`}
-                className={cn(
-                  "[overflow-wrap:anywhere]",
-                  service.state !== "active" && "text-warning-foreground",
-                )}
-              >
-                {`${unitName(service.unit)} ${service.state}`}
-              </span>
-            ))}
-        </span>
-      ),
-    });
-  }
-
-  const containers = slow?.containers ?? [];
-  if (containers.length > 0) {
-    const running = containers.filter((container) => container.state === "running").length;
-    rows.push({
-      key: "containers",
-      label: gt`Containers`,
-      value: (
-        <SharedTooltipTrigger
-          render={
-            <span className="truncate">
-              {running === containers.length
-                ? gt`${{ count: running }} running`
-                : gt`${{ running }} of ${{ count: containers.length }} running`}
-            </span>
-          }
-          label={containers.map((container) => `${container.name}: ${container.state}`).join("\n")}
-          className="whitespace-pre-wrap"
+  const { since, points } = recent;
+  const totalBytes = snapshot.memory.totalBytes;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Sparkline
+        label={gt({ context: "machine load row label" })`CPU`}
+        level={machineProblemLevel(health, "cpu")}
+        since={since}
+        points={points.flatMap((point) =>
+          point.cpuUtilization === null
+            ? []
+            : [{ at: point.sampledAt, value: point.cpuUtilization }],
+        )}
+      />
+      {totalBytes > 0 ? (
+        <Sparkline
+          label={gt({ context: "machine load row label" })`Memory`}
+          level={machineProblemLevel(health, "memory")}
+          since={since}
+          points={points.map((point) => ({
+            at: point.sampledAt,
+            value: point.memoryUsedBytes / totalBytes,
+          }))}
         />
-      ),
-    });
-  }
+      ) : null}
+    </div>
+  );
+}
 
-  const devServers = slow?.devServers ?? [];
-  if (devServers.length > 0) {
-    rows.push({
-      key: "devServers",
-      label: gt`Dev servers`,
-      value: (
-        <SharedTooltipTrigger
-          render={
-            <span className="truncate">{devServers.map((server) => server.name).join(", ")}</span>
-          }
-          label={devServers.map((server) => server.url).join("\n")}
-          className="whitespace-pre-wrap"
-        />
-      ),
-    });
-  }
-
-  if (slow?.pendingUpdates != null && slow.pendingUpdates > 0) {
-    rows.push({
-      key: "updates",
-      label: gt`Updates`,
-      value: gt`${{ count: slow.pendingUpdates }} available`,
-    });
-  }
-
-  if (card.tailscale !== null) {
-    rows.push({
+/** What the machine is and how it is reached, each fact only when it is known. */
+export function MachineFacts({ entry }: { readonly entry: MachineListEntry }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { card, via } = entry;
+  const snapshot = machineSnapshot(entry);
+  const battery = snapshot?.battery ?? null;
+  const fans = snapshot?.fansRpm ?? [];
+  const updates = card?.slow?.pendingUpdates ?? 0;
+  const versions = [
+    card?.t3Version ? gt`T3 Code ${{ version: card.t3Version }}` : null,
+    card?.agentVersion ? gt`Agent ${{ version: card.agentVersion }}` : null,
+    card?.kernel ? gt`Kernel ${{ version: card.kernel }}` : null,
+  ].filter((version) => version !== null);
+  const facts = [
+    { key: "system", label: gt`System`, value: card?.osName },
+    {
+      key: "uptime",
+      label: gt({ context: "how long a computer has been running" })`Uptime`,
+      value:
+        snapshot !== null && snapshot.uptimeSeconds > 0
+          ? formatDuration(snapshot.uptimeSeconds * 1000, m)
+          : null,
+    },
+    {
+      key: "via",
+      label: gt({ context: "the environment a machine is reached through" })`Via`,
+      value: via?.label,
+    },
+    {
+      key: "latency",
+      label: gt({ context: "network round trip time" })`Latency`,
+      value: card?.latencyMs == null ? null : gt`${{ milliseconds: card.latencyMs }} ms`,
+    },
+    {
       key: "tailscale",
       label: gt`Tailscale`,
-      value: card.tailscale.direct
-        ? gt`Direct`
-        : card.tailscale.relay === null
-          ? gt`Relayed`
-          : gt`Relayed via ${{ region: card.tailscale.relay }}`,
-    });
-  }
-
-  const versions = [
-    card.t3Version === null ? null : gt`T3 Code ${{ version: card.t3Version }}`,
-    card.agentVersion === null ? null : gt`Agent ${{ version: card.agentVersion }}`,
-    card.kernel === null || card.kernel === "" ? null : gt`Kernel ${{ version: card.kernel }}`,
-  ].filter((version) => version !== null);
-  if (versions.length > 0) {
-    rows.push({
-      key: "versions",
-      label: gt`Versions`,
-      value: (
-        <SharedTooltipTrigger
-          render={<span className="truncate">{versions.join(" · ")}</span>}
-          label={versions.join("\n")}
-          className="whitespace-pre-wrap"
-        />
-      ),
-    });
-  }
-  return rows;
-}
-
-export function MachineDetailRows({ rows }: { readonly rows: ReadonlyArray<DetailRow> }) {
-  return rows.map((row) => (
-    <Fragment key={row.key}>
-      <dt className="self-start text-muted-foreground">{row.label}</dt>
-      <dd className="flex min-w-0">{row.value}</dd>
-    </Fragment>
-  ));
+      value:
+        card?.tailscale == null
+          ? null
+          : card.tailscale.direct
+            ? gt`Direct`
+            : card.tailscale.relay === null
+              ? gt`Relayed`
+              : gt`Relayed via ${{ region: card.tailscale.relay }}`,
+    },
+    {
+      key: "fans",
+      label: gt({ context: "machine load row label" })`Fans`,
+      value:
+        fans.length === 0
+          ? null
+          : gt`${{ speed: fans.map((rpm) => rpm.toLocaleString()).join(", ") }} rpm`,
+    },
+    {
+      key: "battery",
+      label: gt({ context: "machine load row label" })`Battery`,
+      value: [
+        battery?.healthPercent == null ? null : gt`Health: ${{ percent: battery.healthPercent }}%`,
+        battery?.chargeLimitPercent == null
+          ? null
+          : gt`Charges to ${{ percent: battery.chargeLimitPercent }}%`,
+      ]
+        .filter((part) => part !== null)
+        .join(" · "),
+    },
+    {
+      key: "updates",
+      label: gt({ context: "software updates" })`Updates`,
+      value: updates > 0 ? gt`${{ count: updates }} available` : null,
+    },
+    { key: "versions", label: gt`Versions`, value: versions.join(" · ") },
+  ].filter((fact) => fact.value);
+  if (facts.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 border-t border-hairline pt-4 text-xs">
+      {facts.map((fact) => (
+        <Fragment key={fact.key}>
+          <dt className="text-muted-foreground">{fact.label}</dt>
+          <dd className="[overflow-wrap:anywhere]">{fact.value}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
 }
