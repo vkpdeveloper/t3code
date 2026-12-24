@@ -23,6 +23,7 @@ import {
   EMPTY_STEADY_SHELLS_STATE,
   stepSteadyShells,
   SYNCING_SHOW_DELAY_MS,
+  UNREACHABLE_SHOW_DELAY_MS,
   type SteadyShellInput,
   type SteadyShellSignals,
   type SteadyShellsState,
@@ -728,6 +729,19 @@ describe("createSteadyShellAtoms", () => {
     setA({ phase: "connected" }, "synchronizing");
     vi.advanceTimersByTime(SYNCING_SHOW_DELAY_MS);
     expect(shown()).toEqual([[A], [A]]);
+
+    // One failed try does not call a host offline yet; failing on does, until it answers.
+    const releaseUnreachable = registry.mount(steady.unreachableEnvironmentIdsAtom);
+    const unreachable = () => [...registry.get(steady.unreachableEnvironmentIdsAtom)];
+    setA({ phase: "backoff", attempt: 1, lastFailure, retryAt: 60_000 });
+    vi.advanceTimersByTime(UNREACHABLE_SHOW_DELAY_MS - 1);
+    setA({ phase: "connecting", stage: "preparing", attempt: 2, lastFailure });
+    expect(unreachable()).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(unreachable()).toEqual([A]);
+    setA({ phase: "connected" }, "live");
+    expect(unreachable()).toEqual([]);
+    releaseUnreachable();
     releaseRows();
     releaseHeader();
   });

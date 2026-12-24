@@ -97,6 +97,11 @@ function useEnvironmentFromParam(environmentId: EnvironmentId | undefined) {
   );
 }
 
+// Module-level, so the field is focused when it mounts and not again on each render.
+function focusOnMount(input: TextInputRef | null) {
+  input?.focus();
+}
+
 /** The platform's single-line field in a grouped card. */
 function Field(props: {
   readonly placeholder: string;
@@ -346,6 +351,7 @@ export function AddProjectRepositoryScreen() {
       ) : (
         <View key="form" layout={{ gap: 16 }}>
           <Field
+            inputRef={focusOnMount}
             placeholder={
               source === "url"
                 ? (defaultHostCloneUrl("org/repo") ?? "https://example.com/org/repo.git")
@@ -1011,7 +1017,12 @@ export function AddProjectNewScreen() {
       ) : (
         <>
           <View key="name" layout={{ gap: 8 }}>
-            <Field placeholder={m(msg("Project name"))} defaultValue="" onChange={setName} />
+            <Field
+              inputRef={focusOnMount}
+              placeholder={m(msg("Project name"))}
+              defaultValue=""
+              onChange={setName}
+            />
             {pathPreview === null ? null : (
               <Text
                 fontSize={13}

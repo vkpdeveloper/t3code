@@ -98,6 +98,35 @@ export function leftOutEnvironmentIds(
   );
 }
 
+/**
+ * The enabled machines that do not answer, so that rows naming one can say so. A machine that is
+ * reconnecting counts once `unreachableEnvironmentIds` holds it, so a quick reconnect shows
+ * nothing.
+ */
+export function offlineEnvironmentIds(
+  environments: ReadonlyArray<WorkspaceEnvironment>,
+  unreachableEnvironmentIds: ReadonlySet<EnvironmentId>,
+): ReadonlySet<EnvironmentId> {
+  return new Set(
+    environments
+      .filter((environment) => {
+        if (!environment.isEnabled || environment.awaitingApproval) return false;
+        if (environment.isExpectedOffline) return true;
+        switch (environment.connectionState) {
+          case "offline":
+          case "error":
+            return true;
+          case "connecting":
+          case "reconnecting":
+            return unreachableEnvironmentIds.has(environment.environmentId);
+          default:
+            return false;
+        }
+      })
+      .map((environment) => environment.environmentId),
+  );
+}
+
 function projectWorkspaceConnectionState(input: {
   readonly isReady: boolean;
   readonly networkStatus: NetworkStatus;

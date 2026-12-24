@@ -8,6 +8,7 @@ import { Text, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useMessages } from "../i18n/messages.ts";
 import { copyText } from "../platform/native.ts";
+import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { useSafeArea } from "./safeArea.ts";
@@ -131,10 +132,22 @@ export function EnvironmentConnectionNotice(props: {
           size={24}
           color={theme.iconMuted}
         />
-        <Text fontSize={18} fontWeight="bold" color={theme.foreground} numberOfLines={0}>
+        <Text
+          fontSize={18}
+          fontWeight="bold"
+          color={theme.foreground}
+          textAlign="center"
+          numberOfLines={0}
+        >
           {noticeTitle(connection.phase, props.environmentLabel, awaitingApproval, m)}
         </Text>
-        <Text fontSize={14} lineHeight={20} color={theme.secondary} numberOfLines={0}>
+        <Text
+          fontSize={14}
+          lineHeight={20}
+          color={theme.secondary}
+          textAlign="center"
+          numberOfLines={0}
+        >
           {noticeDetail(
             connection.phase,
             props.resource,
@@ -151,21 +164,7 @@ export function EnvironmentConnectionNotice(props: {
           </Pressable>
         )}
         {connection.phase !== "offline" && connection.phase !== "unsupported" ? (
-          <Pressable
-            onPress={props.onRetry}
-            layout={{
-              marginTop: 4,
-              minHeight: 40,
-              paddingLeft: 16,
-              paddingRight: 16,
-              justifyContent: "center",
-            }}
-            style={{ background: theme.subtle, cornerRadius: 14 }}
-          >
-            <Text fontSize={15} fontWeight="semibold" color={theme.foreground}>
-              {m(msg("Retry now"))}
-            </Text>
-          </Pressable>
+          <Button label={m(msg("Retry now"))} onPress={props.onRetry} />
         ) : null}
       </View>
     </View>

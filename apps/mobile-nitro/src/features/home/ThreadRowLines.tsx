@@ -121,12 +121,14 @@ const FADE_OPACITY = 0.55;
 const FADE_STYLE = { opacity: FADE_OPACITY } as const;
 const HIGHLIGHTED_TITLE_LAYOUT = {
   flexDirection: "row" as const,
+  flexWrap: "wrap" as const,
+  columnGap: 4,
+  maxHeight: 2 * TITLE_LINE_HEIGHT,
   overflow: "hidden" as const,
   flexShrink: 1,
   ...TITLE_TEXT_LAYOUT,
 };
-const TITLE_PART_SHRINK_LAYOUT = { flexShrink: 1 } as const;
-const TITLE_PART_KEEP_LAYOUT = { flexShrink: 0 } as const;
+const WORD_SHRINK_LAYOUT = { flexDirection: "row", flexShrink: 1 } as const;
 
 /** A title's parts when a search matches it, for {@link HighlightedTitle}; null otherwise. */
 export function searchTitleParts(title: string, query: string | undefined) {
@@ -135,7 +137,28 @@ export function searchTitleParts(title: string, query: string | undefined) {
   return ranges.length === 0 ? null : splitSearchText(title, ranges);
 }
 
-/** A searched title on one line, the matches bold and the rest regular, like Claude's results. */
+/**
+ * A searched text's parts as words, for a row whose gap draws the spaces: a Text has one weight,
+ * and a space at its edge gets no even width. Pieces of one word stay together; `phrases` keeps
+ * the plain words between two matches in one piece.
+ */
+export function searchTextWords(parts: ReadonlyArray<SearchTextPart>, phrases = false) {
+  const words: SearchTextPart[][] = [];
+  let open: SearchTextPart[] | null = null;
+  for (const part of parts) {
+    if (/^\s/u.test(part.text)) open = null;
+    const text = part.text.trim();
+    if (text === "") continue;
+    for (const [index, piece] of (phrases ? [text] : text.split(/\s+/u)).entries()) {
+      if (open === null || index > 0) words.push((open = []));
+      open.push({ ...part, text: piece });
+    }
+    if (/\s$/u.test(part.text)) open = null;
+  }
+  return words;
+}
+
+/** A searched title on up to two lines, the matches bold and the rest regular. */
 export function HighlightedTitle(props: {
   readonly parts: ReadonlyArray<SearchTextPart>;
   readonly color: string;
@@ -143,21 +166,25 @@ export function HighlightedTitle(props: {
 }) {
   return (
     <View layout={HIGHLIGHTED_TITLE_LAYOUT}>
-      {props.parts.map((part) => (
-        <Text
-          key={part.start}
-          fontSize={16}
-          lineHeight={TITLE_LINE_HEIGHT}
-          fontWeight={part.highlighted ? "bold" : "regular"}
-          color={props.color}
-          numberOfLines={1}
-          // The parts meet at spaces, and core-text gives a trailing space no width.
-          iosRenderer="label"
-          layout={part.highlighted ? TITLE_PART_KEEP_LAYOUT : TITLE_PART_SHRINK_LAYOUT}
-          {...(props.style === undefined ? {} : { style: props.style })}
-        >
-          {part.text}
-        </Text>
+      {searchTextWords(props.parts).map((word, index) => (
+        // A title can repeat a word; its place is its identity.
+        // oxlint-disable-next-line react/no-array-index-key
+        <View key={index} layout={WORD_SHRINK_LAYOUT}>
+          {word.map((piece) => (
+            <Text
+              key={piece.start}
+              fontSize={16}
+              lineHeight={TITLE_LINE_HEIGHT}
+              fontWeight={piece.highlighted ? "bold" : "regular"}
+              color={props.color}
+              numberOfLines={1}
+              layout={piece.highlighted ? FLEX_NONE_LAYOUT : FLEX_SHRINK_LAYOUT}
+              {...(props.style === undefined ? {} : { style: props.style })}
+            >
+              {piece.text}
+            </Text>
+          ))}
+        </View>
       ))}
     </View>
   );
@@ -202,6 +229,7 @@ export interface ThreadRowItemContent {
   readonly pr: ThreadRowPrDisplay | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine: EnvironmentMachineKind | undefined;
+  readonly environmentOffline?: boolean | undefined;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
     readonly historyDrivers: ReadonlyArray<string>;
@@ -318,9 +346,12 @@ export function renderThreadRowToken(
       );
     case "environment": {
       if (content.environmentLabel === null) return null;
-      const iconName = content.environmentMachine
-        ? MACHINE_SYMBOLS[content.environmentMachine]
-        : "desktopcomputer";
+      const iconName =
+        content.environmentOffline === true
+          ? "wifi.slash"
+          : content.environmentMachine
+            ? MACHINE_SYMBOLS[content.environmentMachine]
+            : "desktopcomputer";
       if (token.form === "compact") {
         return <Icon name={iconName} size={13} color={tertiary} opacity={opacity} />;
       }

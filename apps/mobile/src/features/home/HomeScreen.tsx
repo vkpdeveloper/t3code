@@ -55,6 +55,7 @@ import {
   ANDROID_READING_MAX_WIDTH,
   deriveCenteredContentHorizontalPadding,
 } from "../../lib/layout";
+import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
@@ -135,6 +136,7 @@ import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
 import { ThreadUndoNotice } from "./ThreadUndoNotice";
 import { BotsStrip } from "../bots/BotsStrip";
+import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import {
   useThreadListSelection,
   type BulkThreadListHandlers,
@@ -929,6 +931,7 @@ export function HomeScreen(props: HomeScreenProps) {
     props.selectedEnvironmentId === null
       ? null
       : (environmentLabelsById.get(props.selectedEnvironmentId) ?? "this environment");
+  const retryEnvironment = useRetryEnvironment();
   const discovering = useAtomValue(
     relayEnvironmentDiscovery.stateValueAtom,
     (state) => !props.catalogState.hasConnections && state.refreshing,
@@ -938,6 +941,13 @@ export function HomeScreen(props: HomeScreenProps) {
     props.projects.length,
     m,
   );
+  const canRetryConnections =
+    props.environments.length > 0 &&
+    props.catalogState.connectionState !== "offline" &&
+    props.catalogState.connectionState !== "unsupported";
+  const retryConnections = () => {
+    for (const { environmentId } of props.environments) void retryEnvironment(environmentId);
+  };
   const bottomNotice = (
     <ThreadUndoNotice
       visible={props.visible}
@@ -990,17 +1000,32 @@ export function HomeScreen(props: HomeScreenProps) {
                 <EmptyState
                   title={emptyState.title}
                   detail={emptyState.detail}
-                  actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
-                  onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
                   action={
-                    Platform.OS === "android" && emptyState.showsAddEnvironment ? (
-                      <FloatingActionButton
-                        label={gt`Add environment`}
-                        icon="plus"
-                        variant="extended"
-                        tone="primary"
-                        onPress={props.onAddConnection}
-                      />
+                    emptyState.showsAddEnvironment ? (
+                      <View className="items-center gap-3">
+                        {canRetryConnections ? (
+                          <Button
+                            tone="secondary"
+                            label={gt`Retry now`}
+                            onPress={retryConnections}
+                          />
+                        ) : null}
+                        {Platform.OS === "android" ? (
+                          <FloatingActionButton
+                            label={gt`Add environment`}
+                            icon="plus"
+                            variant="extended"
+                            tone="primary"
+                            onPress={props.onAddConnection}
+                          />
+                        ) : (
+                          <Button
+                            tone="primary"
+                            label={gt`Add environment`}
+                            onPress={props.onAddConnection}
+                          />
+                        )}
+                      </View>
                     ) : undefined
                   }
                   variant="plain"

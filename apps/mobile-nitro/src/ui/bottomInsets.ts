@@ -47,3 +47,23 @@ export function useBarLineBeside(): number | undefined {
   if (Platform.OS === "android" && role === "sidebar") return undefined;
   return bottomBarLine();
 }
+
+// Android's New chat button and the margin around it: FAB_SIZE_DP and FAB_EDGE_DP in the
+// nitro-ui-navigation patch, which counts both margins into the bottom inset.
+const COMPOSE_BUTTON_SIZE = 56;
+const COMPOSE_BUTTON_EDGE = 16;
+
+/**
+ * Where floating chrome of `height` sits on the line of Android's New chat button, to its left.
+ * Null without that button below this screen.
+ */
+export function useBesideComposeButton(height: number) {
+  const buttonBottom = useBottomInset() - COMPOSE_BUTTON_SIZE - COMPOSE_BUTTON_EDGE;
+  const barBeside = useBarLineBeside() !== undefined;
+  // The screen ends at the tab bar, so without the button only a system bar is left to count.
+  if (Platform.OS !== "android" || barBeside || buttonBottom < 0) return null;
+  return {
+    bottom: buttonBottom + (COMPOSE_BUTTON_SIZE - height) / 2,
+    right: COMPOSE_BUTTON_EDGE + COMPOSE_BUTTON_SIZE + 12,
+  };
+}

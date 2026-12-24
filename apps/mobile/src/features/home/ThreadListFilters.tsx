@@ -99,6 +99,7 @@ export function ThreadListFilters(props: {
           accessibilityRole="button"
           accessibilityLabel={gt`Reset thread filters`}
           className="h-8 w-8 items-center justify-center"
+          hitSlop={8}
           onPress={() => {
             props.onEnvironmentChange(null);
             props.onProjectChange(null);

@@ -4,7 +4,7 @@ import {
   Box,
   Button as ComposeButton,
   LoadingIndicator,
-  FilledTonalButton,
+  OutlinedButton,
   Row,
   RNHostView,
   Text,
@@ -28,7 +28,7 @@ export function Button(props: ButtonProps) {
   const disabledContentColor = useResolveClassNames("text-foreground/38").color;
   const tone = props.tone ?? "secondary";
   const Component =
-    tone === "text" ? TextButton : tone === "secondary" ? FilledTonalButton : ComposeButton;
+    tone === "text" ? TextButton : tone === "secondary" ? OutlinedButton : ComposeButton;
   const containerColor =
     tone === "contrast"
       ? colors["--color-foreground"]

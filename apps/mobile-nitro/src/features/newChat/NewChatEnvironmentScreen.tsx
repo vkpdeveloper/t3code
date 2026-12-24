@@ -18,6 +18,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
 import {
   ConnectionDiagnosisDetails,
@@ -108,13 +109,23 @@ function EnvironmentRow(props: {
         </Pressable>
         <Pressable
           onPress={() => setEnvironmentPinned(props.environmentId, !props.pinned)}
-          layout={{ width: 40, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            minHeight: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon name="pin" size={14} color={props.pinned ? theme.foreground : theme.iconMuted} />
         </Pressable>
         <Pressable
           onPress={() => setExpanded(!expanded)}
-          layout={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            minHeight: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon name={expanded ? "chevron.up" : "chevron.down"} size={13} color={theme.iconMuted} />
         </Pressable>

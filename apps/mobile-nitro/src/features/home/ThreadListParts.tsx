@@ -13,12 +13,12 @@ import { flattenThemeColor, themeColorWithAlpha } from "@t3tools/shared/mobileTh
 import { msg, plural, part } from "gt-i18n";
 import { useNavigation, type StackNavigationProp } from "nitro-ui-navigation";
 import type { DetailRoutes } from "../../routes.ts";
-import { Platform } from "nitro-ui-core";
 import { useRef } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { Button } from "../../ui/Button.tsx";
 import { ContextMenu, type MenuEntry } from "../../ui/ContextMenu.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
@@ -27,6 +27,7 @@ import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme, type Theme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert } from "../../ui/uikit.ts";
 import { ThreadGroupIcon, ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { runThreadGroupHeadingAction, ungroupThreadGroup } from "./threadGroupActions.ts";
@@ -40,7 +41,6 @@ const SHELF_LABELS = {
 
 // apps/mobile's sidebar pane: an 8 pt list gutter plus 0.75 rem (10.5 pt) of row padding.
 const SIDEBAR_EDGE_INSET = 18.5;
-export const SHELF_MIN_HEIGHT = 32;
 
 /** apps/mobile's ThreadListShelfHeader: a label, the shelf's count, and a disclosure chevron. */
 export function ShelfHeader(props: {
@@ -61,7 +61,7 @@ export function ShelfHeader(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: SHELF_MIN_HEIGHT,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
         paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
       }}
@@ -100,7 +100,6 @@ const GROUP_MENU_ACTION_IDS = {
   snooze: "group:snooze",
   snoozeCustom: "snooze:custom",
 } as const;
-const GROUP_HEADER_MIN_HEIGHT = Platform.OS === "android" ? 48 : 44;
 const GROUP_CHEVRON_LAYOUT = { width: 20, alignItems: "flex-start" as const };
 const GROUP_TITLE_LAYOUT = { flex: 1 } as const;
 const GROUP_DOT_LAYOUT = { width: 6, height: 6 } as const;
@@ -108,13 +107,13 @@ const GROUP_WAKE_LAYOUT = { flexDirection: "row" as const, alignItems: "center" 
 const GROUP_PR_LAYOUT = { flexDirection: "row" as const, alignItems: "center" as const, gap: 2 };
 const GROUP_COUNT_LAYOUT = { minWidth: 12 } as const;
 const GROUP_OVERFLOW_LAYOUT = {
-  width: GROUP_HEADER_MIN_HEIGHT,
-  height: GROUP_HEADER_MIN_HEIGHT,
+  width: MIN_TOUCH_TARGET,
+  height: MIN_TOUCH_TARGET,
   alignItems: "center" as const,
   justifyContent: "center" as const,
 };
 const GROUP_PRESSABLE_LAYOUT = {
-  minHeight: GROUP_HEADER_MIN_HEIGHT,
+  minHeight: MIN_TOUCH_TARGET,
   flexDirection: "row" as const,
   alignItems: "center" as const,
   gap: 8,
@@ -389,16 +388,16 @@ export function ProjectFolderHeader(props: {
       layout={{
         flexDirection: "row",
         alignItems: "center",
-        marginTop: 8,
+        marginTop: 4,
         paddingLeft: sidebarPane ? SIDEBAR_EDGE_INSET : 20,
-        paddingRight: sidebarPane ? 10 : 12,
+        paddingRight: sidebarPane ? 6 : 8,
       }}
     >
       <Pressable
         onPress={props.onToggle}
         layout={{
           flex: 1,
-          minHeight: 40,
+          minHeight: MIN_TOUCH_TARGET,
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
@@ -439,14 +438,24 @@ export function ProjectFolderHeader(props: {
       {props.onNewThread === undefined ? null : (
         <Pressable
           onPress={props.onNewThread}
-          layout={{ width: 32, height: 40, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon name="plus" size={14} color={mutedColor} />
         </Pressable>
       )}
       <Pressable
         onPress={props.onToggle}
-        layout={{ width: 28, height: 40, alignItems: "center", justifyContent: "center" }}
+        layout={{
+          width: 36,
+          height: MIN_TOUCH_TARGET,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
       >
         <Icon
           name={props.collapsed ? "chevron.right" : "chevron.down"}
@@ -475,7 +484,7 @@ export function ProjectFolderMoreRow(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: 36,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: sidebarPane ? SIDEBAR_EDGE_INSET + 28 : 48,
         paddingRight: sidebarPane ? SIDEBAR_EDGE_INSET : 20,
       }}
@@ -513,7 +522,7 @@ export function ShowMoreRow(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        minHeight: 36,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
         paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
       }}
@@ -564,7 +573,8 @@ export function HomeEmptyState(props: {
   readonly detail: string;
   /** Shows a spinner below, while environments or the first snapshot load. */
   readonly loading?: boolean;
-  readonly action?: { readonly label: string; readonly onPress: () => void };
+  /** The first is the primary one. */
+  readonly actions: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
   readonly sidebarPane?: boolean;
 }) {
   const theme = useTheme();
@@ -607,22 +617,17 @@ export function HomeEmptyState(props: {
         {props.loading === true ? (
           <ActivityIndicator layout={{ marginTop: 16, width: 24, height: 24 }} />
         ) : null}
-        {props.action === undefined ? null : (
-          <Pressable
-            onPress={props.action.onPress}
-            layout={{
-              marginTop: 20,
-              height: 44,
-              paddingLeft: 20,
-              paddingRight: 20,
-              justifyContent: "center",
-            }}
-            style={{ background: theme.primary, cornerRadius: 22 }}
-          >
-            <Text fontSize={16} fontWeight="semibold" color={theme.primaryForeground}>
-              {props.action.label}
-            </Text>
-          </Pressable>
+        {props.actions.length === 0 ? null : (
+          <View layout={{ marginTop: 20, gap: 8, alignItems: "center" }}>
+            {props.actions.map((action, index) => (
+              <Button
+                key={action.label}
+                label={action.label}
+                tone={index === 0 ? "primary" : "text"}
+                onPress={action.onPress}
+              />
+            ))}
+          </View>
         )}
       </View>
     </View>

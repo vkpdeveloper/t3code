@@ -65,6 +65,12 @@ const selectedSplitDetailsAtom = Atom.make<
   Readonly<Partial<Record<keyof TabRoutes, SelectedSplitDetail>>>
 >({}).pipe(Atom.keepAlive, Atom.withLabel("nitro:selected-split-details"));
 
+/** Whether another tab than the one the app opens on is selected. */
+export const awayFromStartTabAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("nitro:away-from-start-tab"),
+);
+
 const NULL_DETAIL_ATOM = Atom.make<SelectedSplitDetail | null>(null).pipe(Atom.keepAlive);
 
 function sameSelectedDetail(
@@ -130,6 +136,18 @@ function hasTab(tab: keyof TabRoutes): boolean {
   return tabsState()?.routes.some((route) => route.name === tab) === true;
 }
 
+function startTab(): keyof TabRoutes | undefined {
+  const routes = tabsState()?.routes;
+  const tab = routes?.find((route) => route.name === "Chats") ?? routes?.[0];
+  return tab?.name as keyof TabRoutes | undefined;
+}
+
+/** Android's Back on another tab's root: the app is left only from the tab it opens on. */
+export function returnToStartTab(): void {
+  const tab = startTab();
+  if (tab !== undefined) container?.navigate("Tabs", { screen: tab });
+}
+
 function stackOf(tab: keyof TabRoutes): NavState | undefined {
   const stack = tabsState()?.routes.find((route) => route.name === tab)?.state;
   // A partial state (no key) belongs to a tab that has not mounted yet.
@@ -151,6 +169,14 @@ function topOf(stack: NavState): NavRoute | undefined {
   return stack.routes[stack.index] ?? stack.routes.at(-1);
 }
 
+let selectingThreads = false;
+
+/** While threads are selected, Android's selection bar takes the place of the tab bar and New chat. */
+export function setSelectingThreads(selecting: boolean): void {
+  selectingThreads = selecting;
+  syncComposeTabVisibility();
+}
+
 /** Synchronizes the native floating/bottom tab bar visibility with stack depth & split layout. */
 export function syncComposeTabVisibility(): void {
   const tabs = tabsState();
@@ -161,7 +187,14 @@ export function syncComposeTabVisibility(): void {
   const splitLayout =
     selected === undefined ? null : getTabSplitLayout(selected.name as keyof TabRoutes);
   const platform = Platform.OS === "android" ? "android" : "ios";
-  setComposeTabHidden(shouldHideComposeTabBar({ platform, splitLayout, visibleBaseRouteCount }));
+  const behindSelectionBar =
+    selectingThreads &&
+    platform === "android" &&
+    selected?.name === "Chats" &&
+    splitLayout?.isCollapsed !== false;
+  setComposeTabHidden(
+    behindSelectionBar || shouldHideComposeTabBar({ platform, splitLayout, visibleBaseRouteCount }),
+  );
 }
 
 /** Whether the active tab stack has a poppable screen (respecting expanded split root depth). */
@@ -708,6 +741,7 @@ export function recordRootNavigationState(): void {
   // Record each tab's root detail route (route index 1) for expanded split sidebar highlighting.
   const tabs = tabsState();
   if (tabs !== undefined) {
+    appAtomRegistry.set(awayFromStartTabAtom, tabs.routes[tabs.index ?? 0]?.name !== startTab());
     const prevMap = appAtomRegistry.get(selectedSplitDetailsAtom);
     let changed = false;
     const nextMap: Partial<Record<keyof TabRoutes, SelectedSplitDetail>> = {};

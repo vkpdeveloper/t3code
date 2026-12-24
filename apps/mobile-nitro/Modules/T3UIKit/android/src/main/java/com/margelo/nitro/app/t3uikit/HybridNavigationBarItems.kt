@@ -3,11 +3,9 @@ package com.margelo.nitro.app.t3uikit
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
@@ -172,6 +170,8 @@ private constructor(
         if (toolbar.subtitle?.toString() != expectedSub) {
           toolbar.subtitle = expectedSub
         }
+        // The navigation library restyles its title in the system font on every header update.
+        styleTitleText(toolbar)
       }
     }
     true
@@ -320,8 +320,7 @@ private constructor(
     val codeLabel = TextView(context).apply {
       text = "Code"
       setTextColor(palette.headerMuted)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
-      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      styleHeaderText(21f, medium = true)
       letterSpacing = -0.024f
       maxLines = 1
     }
@@ -335,8 +334,7 @@ private constructor(
     val badge = TextView(context).apply {
       text = "BETA"
       setTextColor(palette.headerMuted)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-      typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+      styleHeaderText(9f, medium = true)
       letterSpacing = 0.1f
       maxLines = 1
       setPadding(dp(context, 5.25f), dp(context, 1.75f), dp(context, 5.25f), dp(context, 1.75f))
@@ -378,8 +376,7 @@ private constructor(
     val text = TextView(context).apply {
       this.text = label
       setTextColor(palette.headerMuted)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-      typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+      styleHeaderText(16f, medium = true)
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
     }
@@ -408,7 +405,8 @@ private constructor(
         "" -> label
         else -> "$label, $subtitle"
       }
-      setPadding(0, dp(context, 6f), dp(context, 8f), dp(context, 6f))
+      minimumHeight = dp(context, 48f)
+      setPadding(0, 0, dp(context, 8f), 0)
       setOnClickListener { anchor ->
         T3Menu.show(anchor, filterMenuSections(titleMenu.toList())) { id ->
           onTitleMenuSelected?.callAndForget(id)
@@ -418,17 +416,13 @@ private constructor(
     val text = TextView(context).apply {
       this.text = label
       setTextColor(palette.headerFg)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-      typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-      letterSpacing = -0.02f
+      styleHeaderText(TITLE_SP, medium = true, titleMaxScale(subtitle))
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
     }
     if (subtitle == null) {
       row.addView(text)
     } else {
-      text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-      text.letterSpacing = 0f
       val titles = if (subtitle.isEmpty()) text else LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         addView(text)
@@ -436,7 +430,7 @@ private constructor(
           TextView(context).apply {
             this.text = subtitle
             setTextColor(palette.headerMuted)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            styleHeaderText(SUBTITLE_SP, medium = false, titleMaxScale(subtitle))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
           },
@@ -471,21 +465,24 @@ private constructor(
     toolbar.navigationIcon?.mutate()?.setTint(palette.headerFg)
     toolbar.overflowIcon = tintedIcon(toolbar.context, "ic_t3_more", palette.headerFg) ?: toolbar.overflowIcon
     (toolbar.parent as? View)?.setBackgroundColor(headerBg)
+    styleTitleText(toolbar)
+  }
+
+  private fun styleTitleText(toolbar: Toolbar) {
+    val subtitle = toolbar.subtitle
     for (i in 0 until toolbar.childCount) {
       val child = toolbar.getChildAt(i)
-      if (child is TextView && child.tag != CUSTOM_TITLE_TAG) {
-        if (!toolbar.subtitle.isNullOrEmpty() && child.text == toolbar.subtitle) {
-          child.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-          child.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-          child.setTextColor(palette.headerMuted)
-        } else if (child.text == toolbar.title) {
-          child.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-          child.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-          child.setTextColor(palette.headerFg)
-        }
+      if (child !is TextView || child.tag == CUSTOM_TITLE_TAG) continue
+      if (!subtitle.isNullOrEmpty() && child.text == subtitle) {
+        child.styleHeaderText(SUBTITLE_SP, medium = false, titleMaxScale(subtitle))
+      } else if (child.text == toolbar.title) {
+        child.styleHeaderText(TITLE_SP, medium = true, titleMaxScale(subtitle))
       }
     }
   }
+
+  // Two lines at 1.25 fill the 56dp header.
+  private fun titleMaxScale(subtitle: CharSequence?): Float = if (subtitle.isNullOrEmpty()) 1.4f else 1.25f
 
   private fun openSearch(toolbar: Toolbar, segment: View, palette: AndroidNavigationChrome.Palette) {
     if (searchByToolbar[toolbar]?.isOpen == true) return
@@ -768,6 +765,8 @@ private constructor(
     private val activeOwnerByToolbar = WeakHashMap<Toolbar, HybridNavigationBarItems>()
     private const val CUSTOM_TITLE_TAG = "t3_custom_title"
     private const val ID_GROUP = 1001
+    private const val TITLE_SP = 20f
+    private const val SUBTITLE_SP = 13f
     // One open search per toolbar, which several screens' items can share.
     private val searchByToolbar = WeakHashMap<Toolbar, ToolbarSearch>()
     // NavigationBar.tsx's id for a menu's own header button; its rows are `<that id>:<row id>`.
