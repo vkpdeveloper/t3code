@@ -54,6 +54,37 @@ export function recordProjectionArrayReplacement(
   replacements.set(next, index);
 }
 
+/**
+ * The first of `items` whose run attempt may resolve differently with the `next` nodes, or
+ * `items.length`. Attempts resolve through node links only, while most node updates change
+ * a status or add a tool's node before its item.
+ */
+export function firstRelinkedItemIndex(
+  items: OrchestrationV2ThreadProjection["visibleTurnItems"],
+  previous: OrchestrationV2ThreadProjection["nodes"] = [],
+  next: OrchestrationV2ThreadProjection["nodes"] = [],
+): number {
+  if (previous === next) return items.length;
+  if (next.length < previous.length) return 0;
+  for (let index = 0; index < previous.length; index += 1) {
+    const before = previous[index]!;
+    const node = next[index]!;
+    if (
+      node !== before &&
+      (node.id !== before.id ||
+        node.rootNodeId !== before.rootNodeId ||
+        node.parentNodeId !== before.parentNodeId)
+    ) {
+      return 0;
+    }
+  }
+  if (next.length === previous.length) return items.length;
+  const added = new Set(next.slice(previous.length).map((node) => node.id));
+  if (previous.some((node) => node.parentNodeId !== null && added.has(node.parentNodeId))) return 0;
+  const index = items.findIndex(({ item }) => item.nodeId !== null && added.has(item.nodeId));
+  return index === -1 ? items.length : index;
+}
+
 export function replaceProjectionArrayItem<T>(
   items: ReadonlyArray<T>,
   index: number,

@@ -4,7 +4,6 @@ import {
   decodeMarkdownString,
   extractInlineCodeSpans,
   extractMarkdownLinkHrefs,
-  INLINE_CODE_FILE_LINK_REGEX,
   inlineCodeFileLinkRegexFor,
   isInlineCodeFileLink,
   maskMultilineCodeSpans,
@@ -201,7 +200,7 @@ function linkTargets(prepared: string) {
     hrefs: prepared.includes("](") ? extractMarkdownLinkHrefs(prepared) : [],
     codeSpans: prepared.includes("`")
       ? extractInlineCodeSpans(prepared).filter((span) =>
-          isInlineCodeFileLink(span, INLINE_CODE_FILE_LINK_REGEX),
+          isInlineCodeFileLink(span, inlineCodeFileLinkRegexFor(true)),
         )
       : [],
   };
@@ -210,7 +209,7 @@ function linkTargets(prepared: string) {
 // The document's destinations come before its code spans, whichever block holds them.
 const foldLinkTargets = createMarkdownBlockFold(
   (block) => {
-    const prepared = multilineFileLinks(block, INLINE_CODE_FILE_LINK_REGEX);
+    const prepared = multilineFileLinks(block, inlineCodeFileLinkRegexFor(true));
     return prepared.closed ? linkTargets(prepared.markdown) : null;
   },
   (blocks) => {
@@ -226,7 +225,7 @@ const foldLinkTargets = createMarkdownBlockFold(
 function linkUrls(markdown: string): ReadonlySet<string> {
   const blocks = foldLinkTargets(markdown);
   const tail = linkTargets(
-    multilineFileLinks(blocks?.tail ?? markdown, INLINE_CODE_FILE_LINK_REGEX).markdown,
+    multilineFileLinks(blocks?.tail ?? markdown, inlineCodeFileLinkRegexFor(true)).markdown,
   );
   if (blocks === null) return new Set([...tail.hrefs, ...tail.codeSpans]);
   const { hrefs, urls } = blocks.finished;

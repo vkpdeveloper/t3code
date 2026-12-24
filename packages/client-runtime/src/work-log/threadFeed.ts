@@ -1,5 +1,8 @@
 import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/threadRequests.ts";
-import { getProjectionArrayReplacementIndex } from "../state/orchestrationV2Projection.ts";
+import {
+  firstRelinkedItemIndex,
+  getProjectionArrayReplacementIndex,
+} from "../state/orchestrationV2Projection.ts";
 import type { ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
 import { linkRequestTargetName } from "../linkRequest.ts";
 import {
@@ -3456,15 +3459,18 @@ export function buildThreadFeed(
   const locale = options?.locale;
   const cache = options?.cache;
   const previous = cache?.feedBuild ?? null;
+  const relinkedRow =
+    previous === null ? 0 : firstRelinkedItemIndex(previous.rows, previous.nodes, options?.nodes);
   if (
     previous !== null &&
     previous.rows === visibleTurnItems &&
     anchoredMessages.length === 0 &&
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
-    previous.nodes === options?.nodes &&
+    relinkedRow === visibleTurnItems.length &&
     previous.restarts.length > 0
   ) {
+    cache!.feedBuild = { ...previous, nodes: options?.nodes };
     return previous.feed;
   }
   const hasAttempts = (options?.attempts?.length ?? 0) > 0;
@@ -3540,20 +3546,19 @@ export function buildThreadFeed(
     anchoredMessages.length === 0 &&
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
-    previous.nodes === options?.nodes &&
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
     setMapsEqual(previous.delegatedChildrenByRun, delegatedChildrenByRun)
   ) {
-    const firstChanged =
+    const firstChanged = Math.min(
+      relinkedRow,
       getProjectionArrayReplacementIndex(previous.rows, visibleTurnItems) ??
-      firstChangedIndex(previous.rows, visibleTurnItems);
+        firstChangedIndex(previous.rows, visibleTurnItems),
+    );
     restartIndex = previous.restarts.length - 1;
     while (restartIndex >= 0 && previous.restarts[restartIndex]!.row > firstChanged) {
       restartIndex -= 1;
     }
   }
-  // Unchanged rows rebuild the same feed; returning it keeps the screen's props equal.
-  if (restartIndex !== -1 && previous!.rows === visibleTurnItems) return previous!.feed;
   const restart = restartIndex === -1 ? null : previous!.restarts[restartIndex]!;
   const prefix = restart === null ? [] : previous!.feed.slice(0, restart.feedLength);
   const restarts = restart === null ? [] : previous!.restarts.slice(0, restartIndex + 1);

@@ -311,7 +311,29 @@ private const val HEADER_ICON_SCALE = 1.08f
 private const val COPIED_MS = 1200L
 
 /** `missingImages`: drawn with a placeholder for an image that was not loaded yet. */
-internal class RenderedDocument(val segments: List<MarkdownSegment>, val missingImages: Boolean)
+internal class RenderedDocument(
+  val segments: List<MarkdownSegment>,
+  val missingImages: Boolean,
+  val checkpoint: StreamCheckpoint? = null,
+)
+
+/**
+ * Where the next render of a streaming text goes on: `source` up to `end`, a blank line, reads the
+ * same whatever is added, so its first `segmentCount` segments are kept as they are.
+ */
+internal class StreamCheckpoint(
+  val source: String,
+  val end: Int,
+  val segments: List<MarkdownSegment>,
+  val segmentCount: Int,
+  val style: MarkdownStyle,
+  /** Tells screen densities apart: every size in the segments was made for one. */
+  val lineHeightPx: Int,
+  val softBreaks: Boolean,
+  val marginBottom: Float,
+  val afterList: Boolean,
+  val taskCount: Int,
+)
 
 /** What a document's views tell the hybrid view; one instance per document view. */
 internal class MarkdownCallbacks {
@@ -821,6 +843,8 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
       }
       if (part.isEmpty()) return@forEachIndexed
       if (isNotEmpty()) append('\n')
+      // A streaming document cuts its text at a blank line.
+      if (segment is TextSegment && segments.getOrNull(index - 1) is TextSegment) append('\n')
       if (active != null) {
         val start = Selection.getSelectionStart(part).takeIf { it >= 0 } ?: active.selectionStart
         val end = Selection.getSelectionEnd(part).takeIf { it >= 0 } ?: active.selectionEnd

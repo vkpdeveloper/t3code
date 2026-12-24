@@ -476,7 +476,8 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
       }
     | undefined;
   let nextRequestId = 0;
-  // Materialize nested savepoints with the next statement; empty jobs need no worker round trip.
+  // Materialize nested savepoints, and a reader's BEGIN, with the next statement; empty jobs need
+  // no worker round trip. A deferred BEGIN takes its snapshot at the first read either way.
   const pendingSavepoints: string[] = [];
   // A replacement writer would lose the pragmas callers set on it, such as foreign_keys.
   let writerStopped: string | undefined;
@@ -613,6 +614,26 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         return options.role === "writer" ? Effect.uninterruptible(reply) : reply;
       });
 
+    const postReadCommit = () => {
+      const id = nextRequestId++;
+      const received = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+      pending.set(id, {
+        endsTransaction: true,
+        received,
+        rows: [],
+        resume: (reply) => {
+          // A reader left inside its transaction would serve every later read an old snapshot.
+          if ("error" in reply) {
+            stop(`${label} failed to end a read: ${reply.error.message}`);
+            void worker.terminate();
+          }
+        },
+      });
+      worker.ref();
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
+      worker.postMessage({ id, sql: "COMMIT", params: [], received, savepoints: [] });
+    };
+
     const connection = Function.identity<SqlConnection.Connection>({
       execute(sql, params, rowTransform) {
         const effect = request({ sql, params, cached: true, values: false, raw: false });
@@ -660,6 +681,22 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         // Read snapshots need deferred BEGIN; readonly connections reject IMMEDIATE and EXCLUSIVE.
         const statement = readOnly && /^\s*BEGIN\b/i.test(sql) ? "BEGIN" : sql;
         const effect = Effect.suspend(() => {
+          if (options.role === "reader") {
+            if (statement === "BEGIN") {
+              pendingSavepoints.push(statement);
+              return Effect.succeed([]);
+            }
+            if (endsReadTransaction(statement) && pendingSavepoints[0] === "BEGIN") {
+              pendingSavepoints.length = 0;
+              return Effect.succeed([]);
+            }
+            // The rows are already here, and the worker ends this read before it starts the next.
+            // A canceled scan can still be running, so its transaction waits for the reply.
+            if (statement === "COMMIT" && pending.size === 0 && stoppedMessage === undefined) {
+              postReadCommit();
+              return Effect.succeed([]);
+            }
+          }
           if (!readOnly && /^SAVEPOINT effect_sql_\d+$/.test(statement)) {
             pendingSavepoints.push(statement);
             return Effect.succeed([]);
