@@ -19,6 +19,8 @@ function updateAnimation(animation: ObservedAnimation) {
     "--visible-animation-will-change",
     running ? "transform" : "auto",
   );
+  // Lets a class drop its animation offscreen. Pausing cannot stop one whose startTime was set.
+  animation.element.toggleAttribute("data-animation-visible", running);
 }
 
 function updateAnimations() {
@@ -72,6 +74,7 @@ export function observeVisibleAnimation(element: HTMLElement | SVGElement | null
     animations.delete(element);
     releaseVisibility(animation.document);
     observer?.unobserve(element);
+    element.removeAttribute("data-animation-visible");
     element.style.setProperty("--visible-animation-state", "paused");
     element.style.setProperty("--visible-animation-will-change", "auto");
     if (animations.size === 0) {

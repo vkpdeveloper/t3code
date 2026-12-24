@@ -54,6 +54,7 @@ import {
   type ReactElement,
 } from "react";
 import { cn } from "../lib/utils";
+import { observeVisibleAnimation } from "../lib/visibleAnimation";
 import { textDirection } from "../textDirection";
 import {
   preloadPullRequestDetailPanel,
@@ -1167,7 +1168,8 @@ export function ThreadTerminalStatusButton({
       label={label}
     >
       <TerminalIcon
-        className="size-3.5 motion-safe:animate-status-pulse"
+        ref={observeVisibleAnimation}
+        className="size-3.5 motion-safe:data-animation-visible:animate-status-pulse"
         onAnimationStart={synchronizeTerminalPulse}
       />
     </SharedTooltipTrigger>
@@ -1223,8 +1225,9 @@ function ThreadStatusLabel({ status }: { status: ThreadStatusPill }) {
       label={label}
     >
       <span
+        ref={status.pulse ? observeVisibleAnimation : undefined}
         className={`h-1.5 w-1.5 rounded-full ${status.dotClass} ${
-          status.pulse ? "motion-safe:animate-status-pulse" : ""
+          status.pulse ? "motion-safe:data-animation-visible:animate-status-pulse" : ""
         }`}
       />
       <span className="hidden md:inline">{label}</span>
@@ -1379,7 +1382,8 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
           label={terminalStatus.label}
         >
           <TerminalIcon
-            className={`size-3 ${terminalStatus.pulse ? "motion-safe:animate-status-pulse" : ""}`}
+            ref={terminalStatus.pulse ? observeVisibleAnimation : undefined}
+            className={`size-3 ${terminalStatus.pulse ? "motion-safe:data-animation-visible:animate-status-pulse" : ""}`}
             onAnimationStart={synchronizeTerminalPulse}
           />
         </SharedTooltipTrigger>
