@@ -372,6 +372,22 @@ describe("inlineCodeFileLinkRegexFor", () => {
       ].filter((span) => !inlineCodeFileLinkRegexFor(true).test(span)),
     ).toEqual([]);
   });
+
+  it.each(["anthropic/claude-3.5-sonnet", "v1.2.3:10"])(
+    "leaves version-like inline code %s unlinked",
+    (text) => {
+      expect(inlineCodeFileLinkRegexFor(true).test(text)).toBe(false);
+      expect(isInlineCodeFileLink(text, inlineCodeFileLinkRegexFor(true))).toBe(false);
+    },
+  );
+
+  it.each(["src/v1.2.ts", "./release/1.2.0", "/usr/bin/python3.12", "docker/3.12/Dockerfile#L4"])(
+    "keeps explicit real path %s linkable",
+    (text) => {
+      expect(inlineCodeFileLinkRegexFor(true).test(text)).toBe(true);
+      expect(isInlineCodeFileLink(text, inlineCodeFileLinkRegexFor(true))).toBe(true);
+    },
+  );
 });
 
 describe("absoluteFilePathMatches", () => {
