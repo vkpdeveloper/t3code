@@ -1,5 +1,5 @@
 import * as Haptics from "../../lib/haptics";
-import { useEffectEvent, useState, type ReactNode } from "react";
+import { createContext, useEffectEvent, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -21,6 +21,9 @@ const FAIL_Y = 12;
 // Starts at the screen's leading edge belong to the system back gesture.
 const EDGE = 28;
 const SETTLE = { damping: 22, stiffness: 260 };
+
+/** Takes the press for a menu; false when a swipe already has it. Null outside a swipeable message. */
+export const HoldSwipeContext = createContext<(() => boolean) | null>(null);
 
 function pullOffset(translationX: number) {
   "worklet";
@@ -59,9 +62,15 @@ function SwipeToReplyFor(props: {
 }) {
   const offset = useSharedValue(0);
   const armed = useSharedValue(false);
+  const held = useSharedValue(false);
   const reply = useEffectEvent(() => props.onReply());
   const tick = useEffectEvent(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  });
+  const [hold] = useState(() => () => {
+    if (offset.get() !== 0) return false;
+    held.set(true);
+    return true;
   });
   const [gesture] = useState(() =>
     Gesture.Pan()
@@ -69,7 +78,9 @@ function SwipeToReplyFor(props: {
       .failOffsetX(FAIL_X)
       .failOffsetY([-FAIL_Y, FAIL_Y])
       .hitSlop({ left: -EDGE })
+      .onBegin(() => held.set(false))
       .onUpdate((event) => {
+        if (held.get()) return;
         offset.set(pullOffset(event.translationX));
         const crossed = event.translationX >= REPLY_DISTANCE;
         if (crossed === armed.get()) return;
@@ -109,7 +120,7 @@ function SwipeToReplyFor(props: {
           </View>
         </Animated.View>
         <Animated.View style={messageStyle} className={props.alignEnd ? "items-end" : undefined}>
-          {props.children}
+          <HoldSwipeContext value={hold}>{props.children}</HoldSwipeContext>
         </Animated.View>
       </View>
     </GestureDetector>

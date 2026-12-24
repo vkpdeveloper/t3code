@@ -1,7 +1,7 @@
 import { BOT_REACTION_QUICK_EMOJIS } from "@t3tools/client-runtime/state/bot-message-reactions";
 import * as Haptics from "../../lib/haptics";
 import { useGT } from "gt-react-native";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   type LayoutRectangle,
   Pressable,
@@ -35,6 +35,7 @@ import { cn } from "../../lib/cn";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
+import { HoldSwipeContext } from "./SwipeToReply";
 
 const SCREEN_MARGIN = 12;
 const GAP = 8;
@@ -83,7 +84,9 @@ export function useMessageMenu(options: MessageMenuOptions) {
     readonly plainText: string;
   } | null>(null);
   const [selecting, setSelecting] = useState<string | null>(null);
+  const holdSwipe = use(HoldSwipeContext);
   const open = () => {
+    if (holdSwipe !== null && !holdSwipe()) return;
     bubble?.measureInWindow((x, y, width, height) => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setOpened({ anchor: { x, y, width, height }, plainText: options.plainText() });

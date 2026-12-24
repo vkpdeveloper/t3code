@@ -4,12 +4,18 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -20,11 +26,16 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.graphics.Insets
+import androidx.core.view.ScrollingView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -63,6 +74,7 @@ internal class T3Menu private constructor(
   private val anchor: View,
   private val title: String?,
   private val gravity: Int,
+  private val press: Point?,
   private val onSelect: (String) -> Unit,
   private val onDismiss: (() -> Unit)?,
 ) {
@@ -71,20 +83,36 @@ internal class T3Menu private constructor(
   private val density = context.resources.displayMetrics.density
   private fun dp(value: Float) = (value * density).roundToInt()
 
-  private val shadowMargin = dp(14f)
   private val card = FrameLayout(context)
+  private var scrim: View? = null
   private val root = object : FrameLayout(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-      // The window is larger than the card so its shadow shows; a touch on that margin is outside.
       if (event.actionMasked == MotionEvent.ACTION_DOWN) dismiss()
       return true
     }
+
+    // In split screen the system keeps a popup off the bars, so it can start lower than the app's window.
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+      super.onLayout(changed, left, top, right, bottom)
+      val own = IntArray(2).also(this::getLocationOnScreen)
+      val window = IntArray(2).also(anchor.rootView::getLocationOnScreen)
+      scrollTo(own[0] - window[0], own[1] - window[1])
+    }
+
+    // The card is placed once, for the window it opened in.
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+      if (oldw != 0) post { popup.dismiss() }
+    }
   }
-  private val popup = PopupWindow(root, 0, 0, true)
+  private val popup: PopupWindow =
+    PopupWindow(root, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, true)
   private val levels = ArrayList<View>()
   private var cardWidth = 0
-  private var maxCardHeight = 0
+  /** Where the card may be, in the window. */
+  private val area = Rect()
+  /** The card's edge nearest what it opened from: its bottom when it grows up from there, else its top. */
+  private var rest = 0
   private var above = false
   private var dismissing = false
   private var heightAnimator: ValueAnimator? = null
@@ -95,17 +123,25 @@ internal class T3Menu private constructor(
   }
 
   private fun show(sections: List<T3MenuSection>) {
-    val display = Rect()
-    anchor.getWindowVisibleDisplayFrame(display)
-    val location = IntArray(2)
-    anchor.getLocationInWindow(location)
+    val window = anchor.rootView
+    val insets =
+      ViewCompat.getRootWindowInsets(anchor)
+        ?.getInsets(
+          WindowInsetsCompat.Type.systemBars() or
+            WindowInsetsCompat.Type.displayCutout() or
+            WindowInsetsCompat.Type.ime(),
+        ) ?: Insets.NONE
     val edge = dp(8f)
-    val gap = dp(4f)
-    val maxWidth = min(dp(300f), display.width() - 2 * edge)
+    area.set(
+      insets.left + edge,
+      insets.top + edge,
+      window.width - insets.right - edge,
+      window.height - insets.bottom - edge,
+    )
+    val maxWidth = min(dp(300f), area.width())
 
     val first = buildLevel(sections, header = title, submenu = false)
-    // Every level is measured up front so the window can hold the largest one: first at its natural
-    // width, so the card wraps its rows, then for its height at the width they share.
+    // Every level is measured up front, so the card is as wide as the widest one needs.
     val all = ArrayList<View>()
     fun collect(level: View, entries: List<T3MenuSection>) {
       all += level
@@ -117,20 +153,37 @@ internal class T3Menu private constructor(
     val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
     cardWidth = all.maxOf { it.measure(unspecified, unspecified); it.measuredWidth }
       .coerceIn(min(dp(180f), maxWidth), maxWidth)
-    val heights = all.map { measuredHeight(it) }
-    val contentHeight = heights.max()
-    val firstHeight = heights.first()
+    val firstHeight = measuredHeight(first)
 
-    val anchorTop = location[1]
-    val anchorBottom = anchorTop + anchor.height
-    val spaceBelow = display.bottom - anchorBottom - gap - edge
-    val spaceAbove = anchorTop - display.top - gap - edge
+    val source = boundsInWindow(anchor)
+    val gap = dp(4f)
+    val clear = dp(FINGER_CLEARANCE_DP)
+    val near = dp(NEAR_FINGER_DP)
+    // Beside what it opened from, but a tall message's far end is no place for a menu: over the
+    // message then, clear of the finger.
+    val under = if (press != null && source.bottom - press.y > near) press.y + clear else source.bottom + gap
+    val over = if (press != null && press.y - source.top > near) press.y - clear else source.top - gap
+    val spaceBelow = area.bottom - under
+    val spaceAbove = over - area.top
     above = firstHeight > spaceBelow && spaceAbove > spaceBelow
-    maxCardHeight = min(contentHeight, if (above) spaceAbove else spaceBelow)
-
-    val anchorStart = location[0] + if (gravity == Gravity.START) 0 else anchor.width - cardWidth
-    val x = anchorStart.coerceIn(display.left + edge, display.right - edge - cardWidth)
-    val cardTop = if (above) anchorTop - gap - maxCardHeight else anchorBottom + gap
+    rest = if (above) over else under
+    var x: Int
+    if (press == null) {
+      x = if (gravity == Gravity.START) source.left else source.right - cardWidth
+      if (above) area.bottom = over else area.top = under
+    } else {
+      x = if (source.left - area.left <= area.right - source.right) source.left else source.right - cardWidth
+      // A row can be much wider than its menu.
+      x = x.coerceIn(press.x - cardWidth + clear, press.x - clear)
+      // Too low a window for the card over or under the finger, as in landscape: next to it.
+      if (firstHeight > maxOf(spaceAbove, spaceBelow)) {
+        if (press.x + clear + cardWidth <= area.right) x = press.x + clear
+        else if (press.x - clear - cardWidth >= area.left) x = press.x - clear - cardWidth
+      }
+    }
+    x = x.coerceIn(area.left, area.right - cardWidth)
+    val height = min(firstHeight, area.height())
+    val top = topFor(height)
 
     card.background = GradientDrawable().apply {
       cornerRadius = dp(20f).toFloat()
@@ -147,17 +200,21 @@ internal class T3Menu private constructor(
     card.outlineProvider = ViewOutlineProvider.BACKGROUND
     card.clipToOutline = true
     card.elevation = dp(8f).toFloat()
+    if (press != null) {
+      val dim = if (style.dark) 0x80 else 0x3D
+      // A card over the message has its color, so the message steps back a little too.
+      val covers = Rect.intersects(source, Rect(x, top, x + cardWidth, top + height))
+      scrim = MenuScrim(context, dim, shapeOnScreen(source, press), if (covers) dim / 2 else 0).also { root.addView(it) }
+    }
     root.addView(
       card,
-      FrameLayout.LayoutParams(cardWidth, min(firstHeight, maxCardHeight)).apply {
-        setMargins(shadowMargin, shadowMargin, shadowMargin, shadowMargin)
-        this.gravity = if (above) Gravity.BOTTOM else Gravity.TOP
+      FrameLayout.LayoutParams(cardWidth, height, Gravity.TOP or Gravity.LEFT).apply {
+        leftMargin = x
+        topMargin = top
       },
     )
     push(first, animate = false)
 
-    popup.width = cardWidth + 2 * shadowMargin
-    popup.height = maxCardHeight + 2 * shadowMargin
     popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     popup.isOutsideTouchable = true
     // As in the platform's own menus: an open keyboard stays up, so the anchor stays where it was.
@@ -170,20 +227,75 @@ internal class T3Menu private constructor(
       heightAnimator?.cancel()
       onDismiss?.invoke()
     }
-    popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x - shadowMargin, cardTop - shadowMargin)
+    popup.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
     page?.addObserver(pageObserver)
 
-    card.pivotX = if (gravity == Gravity.START) 0f else cardWidth.toFloat()
-    card.pivotY = if (above) min(firstHeight, maxCardHeight).toFloat() else 0f
+    val pivotX = press?.x ?: if (gravity == Gravity.START) x else x + cardWidth
+    val pivotY = press?.y ?: rest
+    card.pivotX = (pivotX - x).coerceIn(0, cardWidth).toFloat()
+    card.pivotY = (pivotY - top).coerceIn(0, height).toFloat()
     card.alpha = 0f
     card.scaleX = 0.88f
     card.scaleY = 0.88f
     card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(EMPHASIZED).start()
+    scrim?.let {
+      it.alpha = 0f
+      it.animate().alpha(1f).setDuration(160).start()
+    }
+  }
+
+  /** Where a card this tall goes: at [rest], or as far from it as it takes to fit. */
+  private fun topFor(height: Int): Int =
+    (if (above) rest - height else rest).coerceAtMost(area.bottom - height).coerceAtLeast(area.top)
+
+  private fun boundsInWindow(view: View): Rect {
+    val location = IntArray(2).also(view::getLocationInWindow)
+    return Rect(location[0], location[1], location[0] + view.width, location[1] + view.height)
+  }
+
+  /** The pressed view's outline, without what its list has scrolled away or a bar covers. */
+  private fun shapeOnScreen(bounds: Rect, press: Point): Path {
+    val shown = Rect(bounds)
+    val floating = Path()
+    fun cutUnder(view: View) {
+      if (view.visibility != View.VISIBLE || view.alpha == 0f) return
+      val cover = boundsInWindow(view)
+      if (!Rect.intersects(cover, shown)) return
+      if (cover.contains(press.x, press.y)) {
+        // The touch went through it, so it only holds what may cover the rest.
+        if (view is ViewGroup) for (index in 0 until view.childCount) cutUnder(view.getChildAt(index))
+      } else if (min(cover.right, shown.right) - maxOf(cover.left, shown.left) > shown.width() / 2) {
+        if (cover.top > press.y) shown.bottom = min(shown.bottom, cover.top)
+        else if (cover.bottom <= press.y) shown.top = maxOf(shown.top, cover.bottom)
+      } else {
+        val round = cornerRadius(view.background)
+        if (round != null) floating.addRoundRect(RectF(cover), round, round, Path.Direction.CW)
+        else if (view is ViewGroup) for (index in 0 until view.childCount) cutUnder(view.getChildAt(index))
+      }
+    }
+    var child = anchor
+    var scrolls = false
+    while (true) {
+      val parent = child.parent as? ViewGroup ?: break
+      if (parent is ScrollingView || parent is HorizontalScrollView || parent is ScrollView) {
+        scrolls = true
+        shown.intersect(boundsInWindow(parent))
+      } else if (scrolls) {
+        for (index in parent.indexOfChild(child) + 1 until parent.childCount) cutUnder(parent.getChildAt(index))
+      }
+      child = parent
+    }
+    val radius = cornerRadius(anchor.background)?.takeIf { it > 0f } ?: dp(12f).toFloat()
+    val shape = Path().apply { addRoundRect(RectF(bounds), radius, radius, Path.Direction.CW) }
+    shape.op(Path().apply { addRect(RectF(shown), Path.Direction.CW) }, Path.Op.INTERSECT)
+    shape.op(floating, Path.Op.DIFFERENCE)
+    return shape
   }
 
   fun dismiss() {
     if (dismissing) return
     dismissing = true
+    scrim?.animate()?.alpha(0f)?.setDuration(120)?.start()
     card.animate().cancel()
     card.animate()
       .alpha(0f)
@@ -242,14 +354,15 @@ internal class T3Menu private constructor(
   }
 
   private fun resizeCard(level: View) {
-    val target = min(measuredHeight(level), maxCardHeight)
-    val params = card.layoutParams
+    val target = min(measuredHeight(level), area.height())
+    val params = card.layoutParams as FrameLayout.LayoutParams
     heightAnimator?.cancel()
     heightAnimator = ValueAnimator.ofInt(params.height, target).apply {
       duration = 260
       interpolator = EMPHASIZED
       addUpdateListener {
         params.height = it.animatedValue as Int
+        params.topMargin = topFor(params.height)
         card.layoutParams = params
       }
       start()
@@ -304,7 +417,11 @@ internal class T3Menu private constructor(
             setPadding(dp(7f), dp(9f), dp(7f), dp(9f))
           }
         } else {
-          text(choice.title, 22f, style.foreground, medium = false).apply { gravity = Gravity.CENTER }
+          text(choice.title, 22f, style.foreground, medium = false).apply {
+            gravity = Gravity.CENTER
+            // The largest that fits its cell, whatever the text size.
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, min(textSize, 28f * density))
+          }
         }
       view.background = rowBackground(choice.checked)
       view.isSelected = choice.checked
@@ -481,18 +598,27 @@ internal class T3Menu private constructor(
     /** scripts/pierre-symbols.ts's PAD: the viewport margin around each Pierre icon's 24 grid. */
     private const val ICON_PAD = 3f
     private val EMPHASIZED_ACCELERATE = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
+    /** Kept free around the finger, which hides what is under it. */
+    private const val FINGER_CLEARANCE_DP = 36f
+    /** How far from the finger a long press menu may open to sit beside its message. */
+    private const val NEAR_FINGER_DP = 120f
 
-    /** Opens [sections] under [anchor], or over it when there is more room above. */
+    /**
+     * Opens [sections] under [anchor], or over it when there is more room above. A long press gives
+     * the [press] point in the window: the menu then opens whole and near it, over the anchor when
+     * there is no room beside it, and dims everything but the anchor.
+     */
     fun show(
       anchor: View,
       sections: List<T3MenuSection>,
       title: String? = null,
       gravity: Int = Gravity.START,
+      press: Point? = null,
       onDismiss: (() -> Unit)? = null,
       onSelect: (String) -> Unit,
     ): T3Menu? {
       if (sections.all { it.items.isEmpty() } || anchor.windowToken == null) return null
-      val menu = T3Menu(anchor, title?.takeIf { it.isNotEmpty() }, gravity, onSelect, onDismiss)
+      val menu = T3Menu(anchor, title?.takeIf { it.isNotEmpty() }, gravity, press, onSelect, onDismiss)
       menu.show(sections)
       return menu
     }
@@ -540,6 +666,29 @@ internal class T3Menu private constructor(
       return PIERRE_SYMBOLS[name] ?: PIERRE_SYMBOLS[name.removeSuffix(".fill")]
     }
   }
+}
+
+/** Dims the window behind a long press menu, the pressed view less than the rest. */
+private class MenuScrim(context: Context, dim: Int, private val pressed: Path, pressedDim: Int) : View(context) {
+  private val paint = Paint().apply { alpha = dim }
+  private val pressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = pressedDim }
+
+  override fun onDraw(canvas: Canvas) {
+    canvas.drawPath(pressed, pressedPaint)
+    canvas.clipOutPath(pressed)
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+  }
+
+  // Fades without a layer the size of the window.
+  override fun hasOverlappingRendering() = false
+}
+
+// Nitro UI draws a view's rounded corners with a GradientDrawable background, possibly layered.
+private fun cornerRadius(drawable: Drawable?): Float? = when (drawable) {
+  is GradientDrawable -> drawable.cornerRadius
+  is LayerDrawable ->
+    (0 until drawable.numberOfLayers).firstNotNullOfOrNull { cornerRadius(drawable.getDrawable(it)) }
+  else -> null
 }
 
 /** Menu colors and fonts from the theme's chrome config, with the navigation palette as fallback. */
@@ -666,17 +815,10 @@ internal class MenuTriggerFeedback(private val view: View) {
     paint()
   }
 
-  // Nitro UI draws a view's rounded corners with a GradientDrawable background, possibly layered.
   private fun parentCornerRadius(target: View): Float {
-    fun radius(drawable: Drawable?): Float? = when (drawable) {
-      is GradientDrawable -> drawable.cornerRadius
-      is android.graphics.drawable.LayerDrawable ->
-        (0 until drawable.numberOfLayers).firstNotNullOfOrNull { radius(drawable.getDrawable(it)) }
-      else -> null
-    }
     val round = minOf(target.width, target.height) / 2f
     val parent = target.parent as? View ?: return 0f
-    val radius = radius(parent.background) ?: 0f
+    val radius = cornerRadius(parent.background) ?: 0f
     // A square trigger over an unfilled view is an icon button, whose press is a circle.
     if (radius == 0f && abs(target.width - target.height) <= 2) return round
     return radius.coerceAtMost(round)
