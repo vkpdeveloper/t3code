@@ -40,8 +40,8 @@ import {
   type T3ToolSummaryCall,
 } from "@t3tools/client-runtime/t3ToolSummary";
 import { mSource, msg, plural, part } from "gt-i18n";
-import { t3ToolSentence } from "./t3ToolSentences.ts";
-import type { M } from "gt-i18n";
+import { t3ToolSentence, type T3ToolSentence } from "./t3ToolSentences.ts";
+import type { M, Msg } from "gt-i18n";
 
 export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle";
 
@@ -266,6 +266,24 @@ function t3ToolStatusKey(status: string | undefined) {
     : "other";
 }
 
+// Hermes gives all templates with the same text one strings object, so gt-i18n's cache per call
+// site never holds these `${select(...)}` messages: each call would build and hash its message.
+const toolDetailMessages = new Map<T3ToolSentence, Map<string, string | Msg>>();
+
+function toolDetailMessage(sentence: T3ToolSentence, status: string): string | Msg {
+  let messages = toolDetailMessages.get(sentence);
+  if (messages === undefined) {
+    messages = new Map();
+    toolDetailMessages.set(sentence, messages);
+  }
+  let message = messages.get(status);
+  if (message === undefined) {
+    message = sentence.detail({ status });
+    messages.set(status, message);
+  }
+  return message;
+}
+
 function resolveT3McpToolPresentation(
   definition: T3McpToolDefinition | null,
   status: string | undefined,
@@ -326,7 +344,7 @@ function resolveT3McpToolPresentation(
               number: String(pullRequestNumber),
             }),
           )
-        : resolve(sentence.detail({ status: statusKey }));
+        : resolve(toolDetailMessage(sentence, statusKey));
   return {
     displayName,
     icon: definition.icon,

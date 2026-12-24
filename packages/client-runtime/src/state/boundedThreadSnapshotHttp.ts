@@ -1,13 +1,20 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { OrchestrationV2ThreadBoundedSnapshot } from "@t3tools/contracts/orchestrationV2";
+import { expandRecordIdTable } from "@t3tools/contracts/orchestrationV2IdTable";
 import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";
+import { isJsonRecord, readProjectionRows } from "../platform/threadRowReader.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
 import {
   executeAuthenticatedEnvironmentHttpRequest,
@@ -16,6 +23,25 @@ import {
 import * as ThreadSnapshotLoader from "./threadSnapshotHttp.ts";
 
 const DEFAULT_BOUNDED_THREAD_SNAPSHOT_TIMEOUT_MS = 6_000;
+
+const decodeSnapshot = Schema.decodeUnknownEffect(OrchestrationV2ThreadBoundedSnapshot);
+
+/** Decodes like the endpoint's codec, which alone would hold a phone's only thread for too long. */
+const decodeBoundedSnapshot = Effect.fnUntraced(function* (body: unknown) {
+  expandRecordIdTable(body, () => "projection");
+  if (!isJsonRecord(body) || !isJsonRecord(body.projection)) return yield* decodeSnapshot(body);
+  const { rest, rows } = yield* readProjectionRows(body.projection);
+  const snapshot = yield* decodeSnapshot({ ...body, projection: rest });
+  return { ...snapshot, projection: { ...snapshot.projection, ...rows } };
+});
+
+const decodeResponse = (response: HttpClientResponse.HttpClientResponse) =>
+  response.status === 200
+    ? Effect.flatMap(response.json, decodeBoundedSnapshot)
+    : HttpApiClient.decodeResponse(EnvironmentHttpApi, {
+        group: "orchestration",
+        endpoint: "threadBoundedSnapshot",
+      })(response);
 
 export const fetchEnvironmentBoundedThreadSnapshot = Effect.fn(
   "clientRuntime.state.fetchEnvironmentBoundedThreadSnapshot",
@@ -50,10 +76,13 @@ export const fetchEnvironmentBoundedThreadSnapshot = Effect.fn(
     url: (urls) => urls.threadBoundedSnapshot(endpoint),
     timeoutMs: input.timeoutMs ?? DEFAULT_BOUNDED_THREAD_SNAPSHOT_TIMEOUT_MS,
     request: ({ client, headers }) =>
-      client.threadBoundedSnapshot({
-        ...endpoint,
-        headers: withOrchestrationProtocolHeader(headers),
-      }),
+      client
+        .threadBoundedSnapshot({
+          ...endpoint,
+          headers: withOrchestrationProtocolHeader(headers),
+          responseMode: "response-only",
+        })
+        .pipe(Effect.flatMap(decodeResponse)),
   }).pipe(
     Effect.map(({ turnItemsOmitLocalVisible, ...snapshot }) => ({
       ...snapshot,

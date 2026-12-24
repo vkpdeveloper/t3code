@@ -148,24 +148,46 @@ function supportsSteering(turns: OrchestrationV2ProviderCapabilities["turns"]): 
   );
 }
 
-/** The server rejects a steer into a run that Stop has reached, though the run still reads as running. */
+type InterruptItem = Extract<
+  Projection["turnItems"][number],
+  { type: "run_interrupt_request" | "run_interrupt_result" }
+>;
+const interruptItemsByRows = new WeakMap<Projection["turnItems"], ReadonlyArray<InterruptItem>>();
+
+/** A thread's few Stops. Several readers ask on each tool call, and share one pass over the rows. */
+export function interruptItems(turnItems: Projection["turnItems"]): ReadonlyArray<InterruptItem> {
+  let interrupts = interruptItemsByRows.get(turnItems);
+  if (interrupts === undefined) {
+    const found: InterruptItem[] = [];
+    for (const item of turnItems) {
+      if (item.type === "run_interrupt_request" || item.type === "run_interrupt_result") {
+        found.push(item);
+      }
+    }
+    interrupts = found;
+    interruptItemsByRows.set(turnItems, interrupts);
+  }
+  return interrupts;
+}
+
 /** Every run Stop has reached, for a reader that holds the result instead of the rows. */
 export function stopRequestedRunIds(
   projection: Pick<Projection, "turnItems"> | null | undefined,
 ): ReadonlyArray<Run["id"]> {
-  return (projection?.turnItems ?? []).flatMap((item) =>
+  return interruptItems(projection?.turnItems ?? []).flatMap((item) =>
     item.runId !== null && item.type === "run_interrupt_request" && item.status !== "cancelled"
       ? [item.runId]
       : [],
   );
 }
 
+/** The server rejects a steer into a run that Stop has reached, though the run still reads as running. */
 export function runStopRequested(
   projection: Pick<Projection, "turnItems"> | null | undefined,
   runId: Run["id"] | null | undefined,
 ): boolean {
   if (projection == null || runId == null) return false;
-  return projection.turnItems.some(
+  return interruptItems(projection.turnItems).some(
     (item) =>
       item.runId === runId && item.type === "run_interrupt_request" && item.status !== "cancelled",
   );

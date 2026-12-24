@@ -763,11 +763,9 @@ interface CompactionMessageFields {
 
 /** A prompt that only asks the provider to compact, so its turn is the compaction itself. */
 export function isCompactionCommandMessage(message: CompactionMessageFields): boolean {
-  return (
-    message.role === "user" &&
-    message.text.trim().toLowerCase() === IDLE_COMPACTION_TEXT &&
-    (message.attachments?.length ?? 0) === 0
-  );
+  if (message.role !== "user" || (message.attachments?.length ?? 0) > 0) return false;
+  const text = message.text.trim();
+  return text.length === IDLE_COMPACTION_TEXT.length && text.toLowerCase() === IDLE_COMPACTION_TEXT;
 }
 
 const LEADING_COMMAND = /^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;

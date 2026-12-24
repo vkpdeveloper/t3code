@@ -49,6 +49,8 @@ import {
 } from "./threadRequests.ts";
 import { arrayElementsEqual, parseThreadKey, threadKey } from "./entities.ts";
 import {
+  extendProjectionArray,
+  firstChangedIndex,
   getProjectionArrayReplacementIndex,
   replaceProjectionArrayItem,
 } from "./orchestrationV2Projection.ts";
@@ -212,9 +214,12 @@ function toStructureArray<T, S>(
   if (previousSource === undefined || held === undefined) return source.map(convert);
   if (source === previousSource) return held;
   const index = getProjectionArrayReplacementIndex(previousSource, source);
-  return index === undefined
-    ? source.map(convert)
-    : replaceProjectionArrayItem(held, index, convert(source[index]!));
+  if (index !== undefined) return replaceProjectionArrayItem(held, index, convert(source[index]!));
+  const from = firstChangedIndex(previousSource, source);
+  const changed = source.slice(from).map(convert);
+  return from === held.length
+    ? extendProjectionArray(held, changed)
+    : [...held.slice(0, from), ...changed];
 }
 
 function toThreadStructure(
@@ -1110,14 +1115,20 @@ export function createEnvironmentThreadDetailAtoms<E>(
     ),
   );
 
-  const workspaceMutationIdAtomFamily = Atom.family((key: string) =>
-    Atom.make((get) =>
+  const workspaceMutationIdAtomFamily = Atom.family((key: string) => {
+    // An atom of its own holds the rows through updates that keep them, which are half of all.
+    const rowsAtom = Atom.make(
+      (get) =>
+        get(quietThreadAtomFamily(key))?.projection.visibleTurnItems ??
+        EMPTY_THREAD_STRUCTURE_TURN_ITEMS,
+    ).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-structure-rows:${key}`));
+    return Atom.make((get) =>
       deriveWorkspaceMutationId(
-        get(quietVisibleTurnItemsAtomFamily(key)),
+        get(rowsAtom),
         get(checkpointSummariesAtomFamily(key)).at(-1)?.completedAt ?? null,
       ),
-    ).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-workspace-mutation-id:${key}`)),
-  );
+    ).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-workspace-mutation-id:${key}`));
+  });
 
   return {
     worktreePathAtom: (ref: ScopedThreadRef) => worktreePathAtomFamily(threadKey(ref)),

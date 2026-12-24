@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as SchemaAST from "effect/SchemaAST";
 
@@ -28,10 +29,17 @@ const readInt =
     Number.isSafeInteger(value) && Number(value) >= minimum ? value : undefined;
 
 const EncodedUtc = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
+// The dates of a finished row are mostly one instant, and a date is immutable.
+let lastUtc: { readonly encoded: string; readonly decoded: DateTime.Utc } | undefined;
 const readUtc: Read = (value) => {
-  if (typeof value !== "string" || !EncodedUtc.test(value)) return undefined;
+  if (typeof value !== "string") return undefined;
+  if (value === lastUtc?.encoded) return lastUtc.decoded;
+  if (!EncodedUtc.test(value)) return undefined;
   const epochMillis = Date.parse(value);
-  return Number.isNaN(epochMillis) ? undefined : DateTime.makeUnsafe(epochMillis);
+  if (Number.isNaN(epochMillis)) return undefined;
+  const decoded = DateTime.makeUnsafe(epochMillis);
+  lastUtc = { encoded: value, decoded };
+  return decoded;
 };
 
 // Rows of a thread mostly repeat one driver, so only a change of driver needs the schema's check.
@@ -45,7 +53,7 @@ const readDriver: Read = (value) => {
 };
 
 // Starts with the leaves whose check or transformation the AST alone does not describe.
-const readers = new Map<SchemaAST.AST, Read | undefined>([
+const readers = new Map<SchemaAST.AST, Read>([
   // A brand keeps its schema's AST, so this also reads every entity id.
   [TrimmedNonEmptyString.ast, readTrimmed],
   [NonBlankString.ast, readTrimmed],
@@ -81,8 +89,7 @@ function structReader(
   return (value) => {
     if (!isRecord(value)) return undefined;
     fields ??= readFields();
-    // Cloning keeps the row's shape; adding each key to an empty object costs more than reading it.
-    const decoded: Record<string, unknown> = { ...value };
+    let decoded: Record<string, unknown> | undefined;
     let count = 0;
     for (const { name, optional, read } of fields) {
       const encoded = value[name];
@@ -90,13 +97,17 @@ function structReader(
         if (optional) continue;
         return undefined;
       }
-      const field = read?.(encoded);
+      const field = read(encoded);
       if (field === undefined) return undefined;
-      if (field !== encoded) decoded[name] = field;
+      if (field !== encoded) {
+        // Cloning keeps the row's shape; adding each key to an empty object costs more than reading it.
+        decoded ??= { ...value };
+        decoded[name] = field;
+      }
       count++;
     }
     // The codec decides what to do with keys the schema does not name.
-    return count === Object.keys(value).length ? decoded : undefined;
+    return count === Object.keys(value).length ? (decoded ?? value) : undefined;
   };
 }
 
@@ -108,7 +119,7 @@ function arrayReader(ast: SchemaAST.Arrays): Read | undefined {
     if (!Array.isArray(value)) return undefined;
     const decoded: Array<unknown> = [];
     for (const encoded of value) {
-      const item = read?.(encoded);
+      const item = read(encoded);
       if (item === undefined) return undefined;
       decoded.push(item);
     }
@@ -131,10 +142,10 @@ function unionReader(ast: SchemaAST.Union): Read | undefined {
   if (other === undefined) return (value) => (literals.has(value) ? value : undefined);
   if (others.length === 1) {
     const read = readerFor(other);
-    return read && ((value) => (literals.has(value) ? value : read(value)));
+    return (value) => (literals.has(value) ? value : read(value));
   }
   if (literals.size > 0) return undefined;
-  const byType = new Map<unknown, Read | undefined>();
+  const byType = new Map<unknown, Read>();
   for (const member of others) {
     if (member._tag !== "Objects" || member.encoding !== undefined) return undefined;
     const tag = member.propertySignatures.find(({ name }) => name === "type")?.type;
@@ -146,9 +157,19 @@ function unionReader(ast: SchemaAST.Union): Read | undefined {
   return (value) => (isRecord(value) ? byType.get(value.type)?.(value) : undefined);
 }
 
-function readerFor(ast: SchemaAST.AST): Read | undefined {
-  if (!readers.has(ast)) readers.set(ast, buildReader(ast));
-  return readers.get(ast);
+function readerFor(ast: SchemaAST.AST): Read {
+  let read = readers.get(ast);
+  if (read === undefined) {
+    read = buildReader(ast) ?? codecReader(ast);
+    readers.set(ast, read);
+  }
+  return read;
+}
+
+/** Runs the codec of one field, so that field does not send its whole row through the codec. */
+function codecReader(ast: SchemaAST.AST): Read {
+  const decode = Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(ast));
+  return (value) => Option.getOrUndefined(decode(value));
 }
 
 function buildReader(ast: SchemaAST.AST): Read | undefined {
@@ -185,6 +206,6 @@ export function makeJsonRowReader<S extends Schema.Top>(
 ): (row: unknown) => S["Type"] | undefined {
   const { ast } = schema;
   const read =
-    fieldReaders && ast._tag === "Objects" ? structReader(ast, fieldReaders) : readerFor(ast);
-  return (row) => read?.(row) as S["Type"] | undefined;
+    (fieldReaders && ast._tag === "Objects" && structReader(ast, fieldReaders)) || readerFor(ast);
+  return (row) => read(row) as S["Type"] | undefined;
 }

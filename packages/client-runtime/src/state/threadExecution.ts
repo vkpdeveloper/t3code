@@ -54,6 +54,7 @@ import {
 } from "./models.ts";
 import { commandDisplayText } from "../work-log/commandLabel.ts";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
+import { interruptItems } from "./threadWorkflows.ts";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
 import type { M } from "gt-i18n";
@@ -831,10 +832,10 @@ export function presentRunStop(
   let request:
     | Extract<ThreadStructure["turnItems"][number], { type: "run_interrupt_request" }>
     | undefined;
-  for (const item of projection.turnItems) {
+  for (const item of interruptItems(projection.turnItems)) {
     if (item.runId !== run.id || item.status === "cancelled") continue;
     if (item.type === "run_interrupt_result") return null;
-    if (item.type === "run_interrupt_request") request = item;
+    request = item;
   }
   if (request === undefined || (active === null && request.unresponsiveAt === undefined))
     return null;

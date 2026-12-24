@@ -16,7 +16,9 @@ import type {
 import * as Atom from "effect/reactivity/Atom";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import {
+  firstChangedIndex,
   getProjectionArrayReplacementIndex,
+  recordProjectionArrayReplacement,
   replaceProjectionArrayItem,
 } from "./orchestrationV2Projection.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -647,9 +649,11 @@ export function createQuestionHistoryProjector<
     cache.set(row, { request, row: next });
     return next;
   };
-  const projectRows = (rows: Rows): Rows => {
-    let result: Row[] | undefined;
-    for (const [index, row] of rows.entries()) {
+  // The rows before `from` are the ones `held` was projected from.
+  const projectRows = (rows: Rows, from: number, held: Rows | undefined): Rows => {
+    let result = held?.slice(0, from);
+    for (let index = from; index < rows.length; index += 1) {
+      const row = rows[index]!;
       const next = projectRow(row);
       if (next !== row) result ??= rows.slice(0, index);
       result?.push(next);
@@ -684,10 +688,15 @@ export function createQuestionHistoryProjector<
       previousResult = result;
       return result;
     }
+    const from =
+      sameRequests && previousRows !== undefined ? firstChangedIndex(previousRows, rows) : 0;
+    const held = from > 0 && previousResult !== previousRows ? previousResult : undefined;
+    const result = projectRows(rows, from, held);
+    if (held?.length === from) recordProjectionArrayReplacement(held, result, from);
     previousRows = rows;
     previousRequests = requests;
-    previousResult = projectRows(rows);
-    return previousResult;
+    previousResult = result;
+    return result;
   };
 }
 

@@ -26,8 +26,9 @@ export type ApplyOrchestrationV2ProjectionEventOptions = {
   readonly latestLocalTurnOrdinal?: number | null;
 };
 
-// Only this exact pair differs at one index. Both keys are weak so hints
-// neither retain streaming history nor apply to replacement snapshots.
+// Only this exact pair differs at one index, or only past the end of the first when the index is
+// its length. Both keys are weak so hints neither retain streaming history nor apply to
+// replacement snapshots.
 const arrayReplacements = new WeakMap<
   ReadonlyArray<unknown>,
   WeakMap<ReadonlyArray<unknown>, number>
@@ -37,7 +38,32 @@ export function getProjectionArrayReplacementIndex(
   previous: ReadonlyArray<unknown>,
   next: ReadonlyArray<unknown>,
 ): number | undefined {
-  return arrayReplacements.get(previous)?.get(next);
+  const index = arrayReplacements.get(previous)?.get(next);
+  return index === previous.length ? undefined : index;
+}
+
+/** Index of the first entry that differs, or the shorter length when one extends the other. */
+export function firstChangedIndex(
+  previous: ReadonlyArray<unknown>,
+  next: ReadonlyArray<unknown>,
+): number {
+  const hint = arrayReplacements.get(previous)?.get(next);
+  if (hint !== undefined) return hint;
+  const limit = Math.min(previous.length, next.length);
+  let index = 0;
+  while (index < limit && previous[index] === next[index]) index += 1;
+  return index;
+}
+
+/** `items` followed by `added`, so readers of `items` only look at the new entries. */
+export function extendProjectionArray<T>(
+  items: ReadonlyArray<T>,
+  added: ReadonlyArray<T>,
+): ReadonlyArray<T> {
+  const next = items.slice();
+  for (const item of added) next.push(item);
+  recordProjectionArrayReplacement(items, next, items.length);
+  return next;
 }
 
 export function recordProjectionArrayReplacement(
@@ -66,7 +92,7 @@ export function firstRelinkedItemIndex(
 ): number {
   if (previous === next) return items.length;
   if (next.length < previous.length) return 0;
-  for (let index = 0; index < previous.length; index += 1) {
+  for (let index = firstChangedIndex(previous, next); index < previous.length; index += 1) {
     const before = previous[index]!;
     const node = next[index]!;
     if (
@@ -80,9 +106,14 @@ export function firstRelinkedItemIndex(
   }
   if (next.length === previous.length) return items.length;
   const added = new Set(next.slice(previous.length).map((node) => node.id));
-  if (previous.some((node) => node.parentNodeId !== null && added.has(node.parentNodeId))) return 0;
-  const index = items.findIndex(({ item }) => item.nodeId !== null && added.has(item.nodeId));
-  return index === -1 ? items.length : index;
+  for (const node of previous) {
+    if (node.parentNodeId !== null && added.has(node.parentNodeId)) return 0;
+  }
+  for (let index = 0; index < items.length; index += 1) {
+    const { nodeId } = items[index]!.item;
+    if (nodeId !== null && added.has(nodeId)) return index;
+  }
+  return items.length;
 }
 
 export function replaceProjectionArrayItem<T>(
@@ -161,7 +192,7 @@ function shareIdPrefixes(items: ReadonlyArray<Identified>, next: ReadonlyArray<I
 }
 
 function appendById<T extends Identified>(items: ReadonlyArray<T>, item: T): ReadonlyArray<T> {
-  const next = [...items, item];
+  const next = extendProjectionArray(items, [item]);
   shareIdPrefixes(items, next);
   return next;
 }
@@ -413,7 +444,9 @@ function upsertVisibleTurnItem(
   ) {
     return rows;
   }
-  if (index === -1 && canAppend) return [...rows, { ...next, position: rows.length }];
+  if (index === -1 && canAppend) {
+    return extendProjectionArray(rows, [{ ...next, position: rows.length }]);
+  }
   // The item goes before the first later local row, as if its old row were
   // removed first. Inserts, reorders, and inherited-to-local changes need
   // this ordering pass; replacements above preserve every other row.

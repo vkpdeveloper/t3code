@@ -13,11 +13,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { yieldToHostTimer } from "./hostYield.ts";
-import { makeJsonRowReader } from "./jsonRowReader.ts";
 import {
   ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
   StoredOrchestrationThreadSnapshot,
 } from "./orchestrationCache.ts";
+import { readProjectionRows } from "./threadRowReader.ts";
 
 // Keep the full format for web/desktop; older clients discard compact records. 8 can hold
 // deferred-turn folds, which a client that reads only 6 would open as work-only folds.
@@ -62,94 +62,24 @@ const hasReadableRows = Schema.is(
       COMPACT_THREAD_CACHE_SCHEMA_VERSION,
     ]),
     snapshot: Schema.Struct({
-      projection: Schema.Struct({
-        turnItems: Schema.Array(Schema.Unknown),
-        visibleTurnItems: Schema.Array(Schema.Unknown),
-        attempts: Schema.Unknown,
-        nodes: Schema.Unknown,
-        providerTurns: Schema.Unknown,
-        messages: Schema.Unknown,
-        checkpoints: Schema.Unknown,
-      }),
+      projection: Schema.Record(Schema.String, Schema.Unknown),
     }),
   }),
 );
-const readTurnItem = makeJsonRowReader(OrchestrationV2TurnItemJson);
-const readVisibleRow = makeJsonRowReader(OrchestrationV2ProjectedTurnItemJson);
-const decodeTurnItems = Schema.decodeUnknownOption(
-  OrchestrationV2ThreadProjectionJson.fields.turnItems,
-);
-const decodeVisibleRows = Schema.decodeUnknownOption(
-  OrchestrationV2ThreadProjectionJson.fields.visibleTurnItems,
-);
-// The other tables that grow with a thread's turns. A run's model selection needs the codec.
-const { attempts, nodes, providerTurns, messages, checkpoints } =
-  OrchestrationV2ThreadProjectionJson.fields;
-const readTurnTables = makeJsonRowReader(
-  Schema.Struct({ attempts, nodes, providerTurns, messages, checkpoints }),
-);
-const NO_TURN_TABLES = {
-  attempts: [],
-  nodes: [],
-  providerTurns: [],
-  messages: [],
-  checkpoints: [],
-};
-
-function decodeRows<Row>(
-  rows: ReadonlyArray<unknown>,
-  read: (row: unknown) => Row | undefined,
-  decode: (rows: ReadonlyArray<unknown>) => Option.Option<ReadonlyArray<Row>>,
-) {
-  const decoded: Array<Row> = [];
-  for (const row of rows) {
-    const known = read(row);
-    if (known !== undefined) {
-      decoded.push(known);
-      continue;
-    }
-    const compatible = decode([row]);
-    if (Option.isNone(compatible)) return undefined;
-    decoded.push(...compatible.value);
-  }
-  return decoded;
-}
-
-// Rows are most of a record, and the codec visits every field of each. Rows this app encoded
-// skip it; the rest of the record, and any row not in that form, still go through it.
+// Rows this app encoded skip most of the codec; the rest of the record still goes through it.
 const decodeRecord = Effect.fnUntraced(function* (record: unknown) {
   if (!hasReadableRows(record)) return yield* decodeCompatible(record);
   const { snapshot } = record;
-  const { projection } = snapshot;
-  const turnItems = decodeRows(projection.turnItems, readTurnItem, decodeTurnItems);
-  const visibleTurnItems = decodeRows(
-    projection.visibleTurnItems,
-    readVisibleRow,
-    decodeVisibleRows,
-  );
-  // The codec reports what is wrong with the record.
-  if (turnItems === undefined || visibleTurnItems === undefined) {
-    return yield* decodeCompatible(record);
-  }
-  const { attempts, nodes, providerTurns, messages, checkpoints } = projection;
-  const tables = readTurnTables({ attempts, nodes, providerTurns, messages, checkpoints });
+  const { rest, rows } = yield* readProjectionRows(snapshot.projection);
   const stored = yield* decodeCompatible({
     ...record,
-    snapshot: {
-      ...snapshot,
-      projection: {
-        ...projection,
-        ...(tables && NO_TURN_TABLES),
-        turnItems: [],
-        visibleTurnItems: [],
-      },
-    },
+    snapshot: { ...snapshot, projection: rest },
   });
   return {
     ...stored,
     snapshot: {
       ...stored.snapshot,
-      projection: { ...stored.snapshot.projection, ...tables, turnItems, visibleTurnItems },
+      projection: { ...stored.snapshot.projection, ...rows },
     },
   };
 });
@@ -158,6 +88,7 @@ const EncodedRows = Schema.Array(Schema.Unknown);
 const ProjectionWithEncodedRows = OrchestrationV2ThreadProjectionJson.mapFields((fields) => ({
   ...fields,
   messages: EncodedRows,
+  nodes: EncodedRows,
   runs: EncodedRows,
   turnItems: EncodedRows,
   visibleTurnItems: EncodedRows,
@@ -185,6 +116,7 @@ const encodeCompactEnvelope = Schema.encodeEffect(
   ),
 );
 const encodeMessageChunk = Schema.encodeEffect(OrchestrationV2ThreadProjectionJson.fields.messages);
+const encodeNodeChunk = Schema.encodeEffect(OrchestrationV2ThreadProjectionJson.fields.nodes);
 const encodeRunChunk = Schema.encodeEffect(OrchestrationV2ThreadProjectionJson.fields.runs);
 // Projection array codecs also filter unknown union members on decode; encode known rows directly.
 const encodeTurnItemChunk = Schema.encodeEffect(Schema.Array(OrchestrationV2TurnItemJson));
@@ -270,7 +202,7 @@ export function makeThreadCacheWriteOrder() {
 }
 
 /**
- * Turn items, messages, and runs are immutable and the projection reducer keeps
+ * Turn items, messages, nodes, and runs are immutable and the projection reducer keeps
  * unchanged ones by reference, so each encoder caches encoded rows and checks
  * the time slice budget before yielding to the host between chunks.
  * Encodes to none once the rows exceed `maxJsonLength`, before the envelope.
@@ -283,6 +215,7 @@ export function makeStoredThreadSnapshotEncoder(options: {
   const yieldToHost = options.yieldToHost ?? yieldToHostTimer;
   const maxJsonLength = options.maxJsonLength ?? THREAD_CACHE_MAX_JSON_LENGTH;
   const encodedMessages = new WeakMap<object, EncodedRow>();
+  const encodedNodes = new WeakMap<object, EncodedRow>();
   const encodedRuns = new WeakMap<object, EncodedRow>();
   const encodedTurnItems = new WeakMap<object, EncodedRow>();
   const encodedVisibleRows = new WeakMap<object, EncodedRow>();
@@ -384,10 +317,12 @@ export function makeStoredThreadSnapshotEncoder(options: {
           encodeMessageChunk,
         );
         if (messages === undefined) return undefined;
+        const nodes = yield* encodeRows(projection.nodes, encodedNodes, encodeNodeChunk);
+        if (nodes === undefined) return undefined;
         const runs = yield* encodeRows(projection.runs, encodedRuns, encodeRunChunk);
         if (runs === undefined) return undefined;
         if (hasWorked) yield* yieldToHost;
-        return { ...projection, turnItems, visibleTurnItems, messages, runs };
+        return { ...projection, turnItems, visibleTurnItems, messages, nodes, runs };
       });
 
     const { snapshot } = stored;

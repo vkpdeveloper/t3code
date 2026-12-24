@@ -57,6 +57,7 @@
     "./orchestrationDispatch": "./src/orchestrationDispatch.ts",
     "./orchestrationProject": "./src/orchestrationProject.ts",
     "./orchestrationV2": "./src/orchestrationV2.ts",
+    "./orchestrationV2IdTable": "./src/orchestrationV2IdTable.ts",
     "./orchestratorMcp": "./src/orchestratorMcp.ts",
     "./peerLink": "./src/peerLink.ts",
     "./preview": "./src/preview.ts",

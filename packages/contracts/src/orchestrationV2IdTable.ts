@@ -81,6 +81,22 @@ function expandRecordIds(container: JsonObject, ids: ReadonlyArray<unknown>): vo
   }
 }
 
+/**
+ * Swaps the references in parsed JSON for their ids, in place. The table goes with it, so a
+ * second call changes nothing. `container` is as in `withRecordIdTable`.
+ */
+export function expandRecordIdTable(
+  raw: unknown,
+  container: (value: JsonObject) => string | null | undefined,
+): void {
+  if (!isObject(raw) || !Array.isArray(raw.ids)) return;
+  const ids: ReadonlyArray<unknown> = raw.ids;
+  delete raw.ids;
+  const key = container(raw);
+  const target = key === null ? raw : key === undefined ? undefined : raw[key];
+  if (isObject(target)) expandRecordIds(target, ids);
+}
+
 // `toCodecJson` turns `Schema.Unknown` into a recursive JSON check of the whole
 // tree. The input is parsed JSON and the inner codec validates it anyway.
 const ParsedJson = Schema.declare((_: unknown): _ is unknown => true, {
@@ -101,13 +117,7 @@ export const withRecordIdTable = <S extends Schema.Top>(
   return ParsedJson.pipe(
     Schema.decodeTo(codec, {
       decode: SchemaGetter.transform((raw: unknown): Encoded => {
-        if (!isObject(raw) || !Array.isArray(raw.ids)) return raw as Encoded;
-        // Consumed on the parsed object itself, so decoding it again is a no-op.
-        const ids: ReadonlyArray<unknown> = raw.ids;
-        delete raw.ids;
-        const key = container(raw);
-        const target = key === null ? raw : key === undefined ? undefined : raw[key];
-        if (isObject(target)) expandRecordIds(target, ids);
+        expandRecordIdTable(raw, container);
         return raw as Encoded;
       }),
       encode: SchemaGetter.transform((encoded: Encoded): unknown => {
