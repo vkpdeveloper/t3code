@@ -1,4 +1,8 @@
-import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
+import { runFoldsAfterLatestRunChange } from "@t3tools/client-runtime/work-log/run-folds";
+import type {
+  ThreadFeedEntry,
+  ThreadFeedLatestRun,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 
 export interface RunFoldExpansionState {
@@ -31,6 +35,14 @@ export function isRunFoldLoadFailed(
 export interface RunFoldExpansionController {
   readonly getState: () => RunFoldExpansionState;
   readonly toggle: (runId: RunId, deferredWorkItemIds?: ReadonlyArray<string>) => void;
+  /**
+   * Returns the folds to build the rows from when they changed, so that a fold which should stay
+   * open does not close for a frame.
+   */
+  readonly syncLatestRun: (
+    latest: ThreadFeedLatestRun | null,
+    foldingMovesText: () => boolean,
+  ) => RunFoldExpansionState | null;
   readonly syncPresentedFolds: (presented: ReadonlyArray<ThreadFeedEntry>) => void;
   readonly activate: () => void;
   readonly dispose: () => void;
@@ -43,6 +55,8 @@ export function createRunFoldExpansionController(input: {
   let state: RunFoldExpansionState = INITIAL_RUN_FOLD_EXPANSION_STATE;
   const inFlight = new Map<RunId, { readonly anchorsKey: string; readonly token: number }>();
   const attemptedByRun = new Map<RunId, string>();
+  let latestRun: ThreadFeedLatestRun | null = null;
+  let autoExpandedRunId: RunId | null = null;
   let nextToken = 0;
   let disposed = false;
 
@@ -94,6 +108,7 @@ export function createRunFoldExpansionController(input: {
           loadAnchors(runId, anchors, true);
           return;
         }
+        if (autoExpandedRunId === runId) autoExpandedRunId = null;
         const expandedRuns = new Set(state.expandedRuns);
         expandedRuns.delete(runId);
         const failedAnchorsByRun = new Map(state.failedAnchorsByRun);
@@ -111,6 +126,23 @@ export function createRunFoldExpansionController(input: {
       if (anchorsKey.length > 0) {
         loadAnchors(runId, anchors, true);
       }
+    },
+    syncLatestRun: (latest, foldingMovesText) => {
+      const previous = latestRun;
+      if (disposed || latest === previous) return null;
+      latestRun = latest;
+      if (latest === null || previous === null) return null;
+      if (latest.runId === previous.runId && latest.status === previous.status) return null;
+      const folds = runFoldsAfterLatestRunChange(
+        { expandedRunIds: state.expandedRuns, autoExpandedRunId },
+        previous,
+        latest,
+        foldingMovesText(),
+      );
+      autoExpandedRunId = folds.autoExpandedRunId;
+      if (folds.expandedRunIds === state.expandedRuns) return null;
+      setState({ ...state, expandedRuns: folds.expandedRunIds });
+      return state;
     },
     syncPresentedFolds: (presented) => {
       if (disposed) return;

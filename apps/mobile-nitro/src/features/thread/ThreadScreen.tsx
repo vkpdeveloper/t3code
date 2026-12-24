@@ -49,9 +49,11 @@ import {
   deriveThreadFeedPresentation,
   failedFeedRunIds,
   isContextCompactionActivityGroup,
+  type ThreadFeedActivity,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
+  feedHasEarlierTurn,
   threadFeedRunIsUnsettled,
   feedReplyIsInProgress,
   terminalAnswerIds,
@@ -302,11 +304,32 @@ const renderEntry = ({ item }: { readonly item: { readonly data: TimelineRow } }
   <TimelineEntry row={item.data} />
 );
 
+const sameActivity = (left: ThreadFeedActivity, right: ThreadFeedActivity) => {
+  const keys = Object.keys(left) as Array<keyof ThreadFeedActivity>;
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+};
+
+// The feed copies every call of an open group when one of them changes.
+const sameEntry = (left: ThreadFeedEntry, right: ThreadFeedEntry) => {
+  if (left === right) return true;
+  if (left.type !== "activity-group" || right.type !== "activity-group") return false;
+  const [before] = left.activities;
+  const [after] = right.activities;
+  return (
+    before?.groupedToolDetail === true &&
+    after !== undefined &&
+    left.activities.length === 1 &&
+    right.activities.length === 1 &&
+    left.continuesWorkLog === right.continuesWorkLog &&
+    sameActivity(before, after)
+  );
+};
+
 const sameEntryRow = (
   left: { readonly data: TimelineRow },
   right: { readonly data: TimelineRow },
 ) =>
-  left.data.entry === right.data.entry &&
+  sameEntry(left.data.entry, right.data.entry) &&
   left.data.showAssistantMeta === right.data.showAssistantMeta &&
   left.data.compactionActive === right.data.compactionActive &&
   left.data.continuesSteer === right.data.continuesSteer &&
@@ -570,6 +593,23 @@ function expandedIdsForEntry(
   return matchingIds ?? NO_EXPANDED_ROWS;
 }
 
+/** An open tool group as one list row per call, because a list cell mounts all it holds at once. */
+function listedEntries(entry: ThreadFeedEntry): ReadonlyArray<ThreadFeedEntry> {
+  if (
+    entry.type !== "activity-group" ||
+    entry.activities.length < 2 ||
+    !entry.activities[0]?.groupedToolDetail
+  ) {
+    return [entry];
+  }
+  return entry.activities.map((activity, index) => ({
+    ...entry,
+    id: `${entry.id}:${activity.id}`,
+    activities: [activity],
+    ...(index < entry.activities.length - 1 ? { continuesWorkLog: true } : {}),
+  }));
+}
+
 function toggled<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   const next = new Set(set);
   if (next.has(value)) next.delete(value);
@@ -653,6 +693,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const [replyTo, setReplyTo] = useState<ResponseContextRecord | null>(null);
   const clearReply = useCallback(() => setReplyTo(null), []);
   const showEnd = useCallback(() => insetRef.current?.scrollToEnd(), []);
+  const restsAtEnd = useCallback(() => insetRef.current?.restsAtEnd() ?? true, []);
   const replyToMessage = useCallback(
     (record: ResponseContextRecord) => {
       setReplyTo(record);
@@ -1369,6 +1410,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                   title: m(msg({ context: "screen title" })`Git`),
                   systemImage: "arrow.triangle.branch",
                 },
+              ]
+            : []),
+          // A phone's title needs the width, so there the terminals stay in the thread's menu.
+          ...(Platform.OS === "android" && canUseInspectorColumn
+            ? [
                 {
                   id: "terminal",
                   title: m(msg({ context: "screen title" })`Terminal`),
@@ -1438,7 +1484,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           title,
           subtitle,
           contentSides.contentWidth,
-          headerActions.length + 1 + Number(terminalMenuItems.length > 0),
+          headerActions.length + 1 + Number(canUseInspectorColumn && terminalMenuItems.length > 0),
         )
       : { title, subtitle };
 
@@ -1458,8 +1504,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       if (canUseInspector) toggleInspectorMode("git");
       else navigation.push("GitOverview", { environmentId, threadId });
     } else if (id === "terminal") {
-      if (canUseInspectorColumn) toggleInspectorMode("terminal");
-      else navigation.push("ThreadTerminal", { environmentId, threadId });
+      toggleInspectorMode("terminal");
     } else if (id === "inspector") {
       toggleInspectorMode(activeInspectorMode);
     } else if (id === "files") {
@@ -1599,6 +1644,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       <KeyboardInset
         ref={bindInset}
         anchorsToEnd
+        endButtonLabel={m(msg("Scroll to end"))}
         layout={{ flex: 1 }}
         style={{ background: theme.screen }}
       >
@@ -1626,9 +1672,13 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                       id: "git",
                       title: gitMenu.title,
                       icon: "point.topleft.down.curvedto.point.bottomright.up",
-                      items: [...gitMenu.items, ...threadMenuItems],
+                      items: [
+                        ...gitMenu.items,
+                        ...threadMenuItems,
+                        ...(canUseInspectorColumn ? [] : terminalMenuItems),
+                      ],
                     },
-                    ...(terminalMenuItems.length === 0
+                    ...(!canUseInspectorColumn || terminalMenuItems.length === 0
                       ? []
                       : [
                           {
@@ -1669,6 +1719,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           bot={bot}
           showsBotChat={showsBotChat}
           awayFromEnd={awayFromEnd}
+          restsAtEnd={restsAtEnd}
           onNewReplies={showNewReplies}
           onReply={hasComposer && canOperate ? replyToMessage : undefined}
           onRetry={canOperate ? retryBotMessage : undefined}
@@ -1778,6 +1829,7 @@ interface ThreadTimelinePaneProps {
   readonly showsBotChat: boolean;
   /** The reader has scrolled up, so a bot's new replies are counted for the way back down. */
   readonly awayFromEnd: boolean;
+  readonly restsAtEnd: () => boolean;
   readonly onNewReplies: (count: number) => void;
   readonly onReply: BotChat["onReply"];
   readonly onRetry: BotChat["onRetry"];
@@ -1811,6 +1863,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     contentSidesRight,
     bot,
     awayFromEnd,
+    restsAtEnd,
     onNewReplies,
     onReply,
     onRetry,
@@ -1897,7 +1950,6 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const knownRowsRef = useRef(new Set<string>());
   const openedRef = useRef(false);
   const leftEndAtRef = useRef<string | null>(null);
-  const { expandedRuns, failedAnchorsByRun } = foldExpansionState;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   // Latched from the first rows: the user message the thread opens at, or null for its end.
@@ -1928,20 +1980,17 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     () => (pendingMessage === null ? null : pendingMessageEntry(pendingMessage)),
     [pendingMessage],
   );
-  const userMessages = useMemo(
-    () =>
-      items.flatMap((row) =>
-        row.item.type === "user_message"
-          ? [
-              {
-                id: row.item.messageId,
-                createdAt: DateTime.formatIso(row.item.startedAt ?? row.item.updatedAt),
-              },
-            ]
-          : [],
-      ),
-    [items],
-  );
+  const userMessages = useMemo(() => {
+    const sent: Array<{ readonly id: MessageId; readonly createdAt: string }> = [];
+    for (const { item } of items) {
+      if (item.type !== "user_message") continue;
+      sent.push({
+        id: item.messageId,
+        createdAt: DateTime.formatIso(item.startedAt ?? item.updatedAt),
+      });
+    }
+    return sent;
+  }, [items]);
   const lastSentId = userMessages.at(-1)?.id;
   const jump = chosenJump?.lastSentId === lastSentId ? chosenJump : null;
   // The outbox retires its stand-in once the thread list counts the message, which lands before
@@ -2006,300 +2055,305 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
 
   // The native List owns its rows outside React; the feed builder reuses its unchanged prefix.
   useEffect(() => {
-    const feed = buildThreadFeed(items, {
-      ...(projection ? { attempts: projection.attempts, nodes: projection.nodes } : {}),
-      cache: feedCache,
-      resolve: m,
-      locale,
-    });
-    const runlessWorkActive = runlessWorkStartedAt !== null;
-    const chatRows =
-      chatBot === null
-        ? null
-        : withBotNotes(
-            deriveBotChatRows({
+    let cancelled = false;
+    let prewarmTimer: ReturnType<typeof setTimeout> | undefined;
+    const updateRows = () => {
+      const feed = buildThreadFeed(items, {
+        ...(projection ? { attempts: projection.attempts, nodes: projection.nodes } : {}),
+        cache: feedCache,
+        resolve: m,
+        locale,
+      });
+      const runlessWorkActive = runlessWorkStartedAt !== null;
+      const chatRows =
+        chatBot === null
+          ? null
+          : withBotNotes(
+              deriveBotChatRows({
+                feed,
+                latestRun,
+                okCards,
+                sessions: sessionStarts,
+                environmentId,
+              }),
+              botNotes,
+            );
+      // A thread's first turn has nothing above to fill the screen with once its work folds away.
+      const { expandedRuns, failedAnchorsByRun } =
+        foldExpansion.syncLatestRun(
+          latestRun,
+          () => !restsAtEnd() || !(hasMoreHistory || feedHasEarlierTurn(feed, latestRun)),
+        ) ?? foldExpansionState;
+      const presented =
+        chatRows !== null
+          ? NO_FEED_ENTRIES
+          : deriveThreadFeedPresentation(
               feed,
               latestRun,
-              okCards,
-              sessions: sessionStarts,
-              environmentId,
-            }),
-            botNotes,
-          );
-    const presented =
-      chatRows !== null
-        ? NO_FEED_ENTRIES
-        : deriveThreadFeedPresentation(
-            feed,
-            latestRun,
-            expandedRuns,
-            expandedGroups,
-            worktreeSetupProps !== null && !setupTurnStarted ? null : activeWorkStartedAt,
-            runlessWorkActive,
-            feedCache,
-            {
-              toolCallVisibility,
-              revealedMessageId: null,
-              windowsHost,
-              hasSubagents,
-              environmentId,
-              childThreadInputs,
-            },
-            m,
-            locale,
-          );
-    foldExpansion.syncPresentedFolds(presented);
-    const unsettledRunId = threadFeedRunIsUnsettled(latestRun) ? latestRun.runId : null;
-    const failedRunIds = failedFeedRunIds(feed, latestRun, feedCache);
-    const terminalAnswers = terminalAnswerIds(feed);
-    const showSetupFoldChip =
-      worktreeSetupProps !== null &&
-      worktreeSetupHandedOff(worktreeSetupProps) &&
-      worktreeSetupProps.snapshot.phase === "running";
-    const setupFoldRowId = showSetupFoldChip
-      ? presented.find((entry) => entry.type === "run-fold" && entry.workingSince !== undefined)?.id
-      : undefined;
-    const setupAnchorIndex = resolveWorktreeSetupAnchorIndex(
-      presented,
-      worktreeSetupProps !== null && worktreeSetupHandedOff(worktreeSetupProps)
-        ? worktreeSetupProps.snapshot
-        : null,
-    );
+              expandedRuns,
+              expandedGroups,
+              worktreeSetupProps !== null && !setupTurnStarted ? null : activeWorkStartedAt,
+              runlessWorkActive,
+              feedCache,
+              {
+                toolCallVisibility,
+                revealedMessageId: null,
+                windowsHost,
+                hasSubagents,
+                environmentId,
+                childThreadInputs,
+              },
+              m,
+              locale,
+            );
+      foldExpansion.syncPresentedFolds(presented);
+      const unsettledRunId = threadFeedRunIsUnsettled(latestRun) ? latestRun.runId : null;
+      const failedRunIds = failedFeedRunIds(feed, latestRun, feedCache);
+      const terminalAnswers = terminalAnswerIds(feed);
+      const showSetupFoldChip =
+        worktreeSetupProps !== null &&
+        worktreeSetupHandedOff(worktreeSetupProps) &&
+        worktreeSetupProps.snapshot.phase === "running";
+      const setupFoldRowId = showSetupFoldChip
+        ? presented.find((entry) => entry.type === "run-fold" && entry.workingSince !== undefined)
+            ?.id
+        : undefined;
+      const setupAnchorIndex = resolveWorktreeSetupAnchorIndex(
+        presented,
+        worktreeSetupProps !== null && worktreeSetupHandedOff(worktreeSetupProps)
+          ? worktreeSetupProps.snapshot
+          : null,
+      );
 
-    const toRow = (
-      entry: ThreadFeedEntry,
-      previous: ThreadFeedEntry | undefined,
-    ): ListItem<Rows> => {
-      const message = entry.type === "message" ? entry.message : null;
-      const continuesSteer =
-        message !== null &&
-        message.role === "user" &&
-        previous?.type === "message" &&
-        resolveUserMessageGrouping(message, previous.message, undefined).continuesSteer;
-      const showAssistantMeta =
-        message !== null &&
-        message.role === "assistant" &&
-        terminalAnswers.has(message.id) &&
-        !feedReplyIsInProgress(message, { unsettledRunId, runlessWorkActive }) &&
-        !(message.runId !== null && failedRunIds.has(message.runId));
-      const compactionActive =
-        entry.type === "activity-group" &&
-        isContextCompactionActivityGroup(entry) &&
-        unsettledRunId !== null &&
-        entry.runId === unsettledRunId &&
-        entry.activities[0]?.projectedItem.item.status === "running";
-      return {
-        type: entryCellType(entry),
-        key: entry.id,
-        data: {
-          entry,
-          expandedRowIds: expandedIdsForEntry(entry, expandedRows),
-          showAssistantMeta,
-          compactionActive,
-          ...(continuesSteer ? { continuesSteer } : {}),
-          foldLoadFailed: isRunFoldLoadFailed(entry, failedAnchorsByRun),
-          dimmed: syncingMessages,
-          ...(entry.id === setupFoldRowId ? { worktreeSetupFold: worktreeSetupProps } : {}),
-        },
+      const toRow = (
+        entry: ThreadFeedEntry,
+        previous: ThreadFeedEntry | undefined,
+      ): ListItem<Rows> => {
+        const message = entry.type === "message" ? entry.message : null;
+        const continuesSteer =
+          message !== null &&
+          message.role === "user" &&
+          previous?.type === "message" &&
+          resolveUserMessageGrouping(message, previous.message, undefined).continuesSteer;
+        const showAssistantMeta =
+          message !== null &&
+          message.role === "assistant" &&
+          terminalAnswers.has(message.id) &&
+          !feedReplyIsInProgress(message, { unsettledRunId, runlessWorkActive }) &&
+          !(message.runId !== null && failedRunIds.has(message.runId));
+        const compactionActive =
+          entry.type === "activity-group" &&
+          isContextCompactionActivityGroup(entry) &&
+          unsettledRunId !== null &&
+          entry.runId === unsettledRunId &&
+          entry.activities[0]?.projectedItem.item.status === "running";
+        return {
+          type: entryCellType(entry),
+          key: entry.id,
+          data: {
+            entry,
+            expandedRowIds: expandedIdsForEntry(entry, expandedRows),
+            showAssistantMeta,
+            compactionActive,
+            ...(continuesSteer ? { continuesSteer } : {}),
+            foldLoadFailed: isRunFoldLoadFailed(entry, failedAnchorsByRun),
+            dimmed: syncingMessages,
+            ...(entry.id === setupFoldRowId ? { worktreeSetupFold: worktreeSetupProps } : {}),
+          },
+        };
       };
-    };
 
-    const listed: Array<ListItem<Rows>> =
-      chatRows === null
-        ? []
-        : botChatItems(chatRows, {
-            toRow: (entry) => toRow(entry, undefined),
-            expandedRows,
-            jump,
+      const listed: Array<ListItem<Rows>> =
+        chatRows === null
+          ? []
+          : botChatItems(chatRows, {
+              toRow: (entry) => toRow(entry, undefined),
+              expandedRows,
+              jump,
+            });
+      if (chatRows !== null) {
+        const known = knownRowsRef.current;
+        const lately = Date.now() - ARRIVED_WITHIN_MS;
+        for (const row of chatRows) {
+          if (known.has(row.id)) continue;
+          known.add(row.id);
+          if (
+            openedRef.current &&
+            (row.type === "message" || row.type === "sent-message") &&
+            Date.parse(row.createdAt) > lately
+          ) {
+            markRowEntering(row.id);
+          }
+        }
+        if (projection !== null) openedRef.current = true;
+        const newest = chatRows.reduce(
+          (latest, row) => (row.createdAt > latest ? row.createdAt : latest),
+          "",
+        );
+        leftEndAtRef.current = awayFromEnd ? (leftEndAtRef.current ?? newest) : null;
+        onNewReplies(
+          leftEndAtRef.current === null ? 0 : newBotReplyCount(chatRows, leftEndAtRef.current),
+        );
+      }
+      let nextNote = 0;
+      const pushNotesUntil = (createdAt: string | null) => {
+        if (chatRows !== null) return;
+        for (let note = botNotes[nextNote]; note !== undefined; note = botNotes[nextNote]) {
+          if (createdAt !== null && note.createdAt > createdAt) return;
+          const id = `bot-note:${note.id}`;
+          listed.push({
+            type: "botExtra",
+            key: id,
+            data: { type: "bot-note", id, createdAt: note.createdAt, note },
           });
-    if (chatRows !== null) {
-      const known = knownRowsRef.current;
-      const lately = Date.now() - ARRIVED_WITHIN_MS;
-      for (const row of chatRows) {
-        if (known.has(row.id)) continue;
-        known.add(row.id);
-        if (
-          openedRef.current &&
-          (row.type === "message" || row.type === "sent-message") &&
-          Date.parse(row.createdAt) > lately
-        ) {
-          markRowEntering(row.id);
+          nextNote += 1;
+        }
+      };
+      for (let index = 0; index < presented.length; index += 1) {
+        const entry = presented[index]!;
+        if (entry.createdAt !== "") pushNotesUntil(entry.createdAt);
+        for (const row of listedEntries(entry)) listed.push(toRow(row, presented[index - 1]));
+        if (index === setupAnchorIndex && (worktreeSetupProps !== null || preparingWorktree)) {
+          listed.push({
+            type: "worktreeSetup",
+            key: `worktree-setup:${threadId}`,
+            data: { setup: worktreeSetupProps, chipCarried: setupFoldRowId !== undefined },
+          });
         }
       }
-      if (projection !== null) openedRef.current = true;
-      const newest = chatRows.reduce(
-        (latest, row) => (row.createdAt > latest ? row.createdAt : latest),
-        "",
-      );
-      leftEndAtRef.current = awayFromEnd ? (leftEndAtRef.current ?? newest) : null;
-      onNewReplies(
-        leftEndAtRef.current === null ? 0 : newBotReplyCount(chatRows, leftEndAtRef.current),
-      );
-    }
-    let nextNote = 0;
-    const pushNotesUntil = (createdAt: string | null) => {
-      if (chatRows !== null) return;
-      for (let note = botNotes[nextNote]; note !== undefined; note = botNotes[nextNote]) {
-        if (createdAt !== null && note.createdAt > createdAt) return;
-        const id = `bot-note:${note.id}`;
-        listed.push({
-          type: "botExtra",
-          key: id,
-          data: { type: "bot-note", id, createdAt: note.createdAt, note },
-        });
-        nextNote += 1;
-      }
-    };
-    for (let index = 0; index < presented.length; index += 1) {
-      const entry = presented[index]!;
-      if (entry.createdAt !== "") pushNotesUntil(entry.createdAt);
-      listed.push(toRow(entry, presented[index - 1]));
-      if (index === setupAnchorIndex && (worktreeSetupProps !== null || preparingWorktree)) {
+      pushNotesUntil(null);
+      if (setupAnchorIndex < 0 && (worktreeSetupProps !== null || preparingWorktree)) {
         listed.push({
           type: "worktreeSetup",
           key: `worktree-setup:${threadId}`,
           data: { setup: worktreeSetupProps, chipCarried: setupFoldRowId !== undefined },
         });
       }
-    }
-    pushNotesUntil(null);
-    if (setupAnchorIndex < 0 && (worktreeSetupProps !== null || preparingWorktree)) {
-      listed.push({
-        type: "worktreeSetup",
-        key: `worktree-setup:${threadId}`,
-        data: { setup: worktreeSetupProps, chipCarried: setupFoldRowId !== undefined },
-      });
-    }
-    if (pendingEntry !== null && presented.length === 0 && listed.length === 0) {
-      listed.unshift({
-        type: "user-message",
-        key: pendingEntry.id,
-        data: {
-          entry: pendingEntry,
-          expandedRowIds: NO_EXPANDED_ROWS,
-          showAssistantMeta: false,
-          compactionActive: false,
-        },
-      });
-    }
-    if (hasMoreHistory || historyError !== null) {
-      listed.unshift({
-        type: "history",
-        key: "history",
-        data: {
-          loading: historyLoading,
-          error: historyError === null ? null : threadErrorText(historyError, m),
-          hasMore: hasMoreHistory,
-          messagesOnly: chatRows !== null,
-        },
-      });
-    }
-    if (mergeBackPending) {
-      listed.push({ type: "mergeBack", key: `merge-back:${threadId}`, data: null });
-    }
-    for (const pending of pendingGuestMessages) {
-      listed.push({
-        type: "pendingGuest",
-        key: `pending-guest:${pending.id}`,
-        data: {
-          guestName: guestShare?.guestName ?? m(msg("Guest")),
-          message: pending,
-        },
-      });
-    }
-
-    const lastUserMessage = listed.findLast((item) => item.type === "user-message");
-    // Setup and pending rows can arrive before the feed; only its own rows decide the anchor.
-    if (openAnchorKey === undefined && presented.length > 0) {
-      const anchor = openAtLastUserMessage ? lastUserMessage : undefined;
-      // oxlint-disable-next-line react/set-state-in-effect -- The feed is built here for the native List; its first rows decide the opening anchor once.
-      setOpenAnchorKey(anchor?.key ?? null);
-      // The anchor reaches the list before its first rows, so it never paints the end first.
-      if (anchor) return;
-    } else if (
-      typeof openAnchorKey === "string" &&
-      lastUserMessage !== undefined &&
-      lastUserMessage.key !== openAnchorKey
-    ) {
-      // A message sent after opening takes the anchor, so its turn comes into view.
-      setOpenAnchorKey(lastUserMessage.key);
-    }
-    // Retaining row versions alone still queues a UIKit snapshot.
-    let cancelled = false;
-    let prewarmTimer: ReturnType<typeof setTimeout> | undefined;
-    const schedulePrewarm = () => {
-      if (embedWidth <= 0) return;
-      // Defer markdown prewarm past the push animation so JS link scans don't compete with open.
-      prewarmTimer = setTimeout(() => {
-        if (cancelled) return;
-        const typographyKey = appAtomRegistry.get(appearanceTypographyAtom).key;
-        const previous = prewarmedEntriesRef.current;
-        const previousEntries =
-          previous !== null &&
-          previous.environmentId === environmentId &&
-          previous.threadId === threadId &&
-          previous.embedWidth === embedWidth &&
-          previous.theme === theme &&
-          previous.m === m &&
-          previous.typographyKey === typographyKey &&
-          previous.windowsDrivePaths === windowsDrivePaths
-            ? previous.entries
-            : null;
-        const nextEntries = new Map<string, string>();
-        let prewarmed = 0;
-        const drawn = chatRows ?? presented;
-        for (let index = drawn.length - 1; index >= 0 && prewarmed < 32; index -= 1) {
-          const entry = drawn[index]!;
-          const text =
-            entry.type === "message" &&
-            entry.message.role === "assistant" &&
-            !entry.message.streaming
-              ? entry.message.text
-              : entry.type === "sent-message"
-                ? entry.text
-                : null;
-          if (text === null || text.trim().length === 0) continue;
-          nextEntries.set(entry.id, text);
-          prewarmed += 1;
-          if (previousEntries?.get(entry.id) !== text) {
-            prewarmMarkdown(text, theme, m, {
-              splitImages: true,
-              width: embedWidth,
-              windowsDrivePaths,
-            });
-          }
-        }
-        prewarmedEntriesRef.current = {
-          environmentId,
-          threadId,
-          embedWidth,
-          theme,
-          m,
-          typographyKey,
-          windowsDrivePaths,
-          entries: nextEntries,
-        };
-      }, 450);
-    };
-    if (
-      rows.itemCount !== listed.length ||
-      listed.some((item, index) => !sameRow(rows.getItem(index), item))
-    ) {
-      if (rows.itemCount > 0 && isListScrolling()) {
-        void waitForScrollIdle().then(() => {
-          if (!cancelled) {
-            rows.replaceData(listed);
-            schedulePrewarm();
-          }
+      if (pendingEntry !== null && presented.length === 0 && listed.length === 0) {
+        listed.unshift({
+          type: "user-message",
+          key: pendingEntry.id,
+          data: {
+            entry: pendingEntry,
+            expandedRowIds: NO_EXPANDED_ROWS,
+            showAssistantMeta: false,
+            compactionActive: false,
+          },
         });
-        return () => {
-          cancelled = true;
-          if (prewarmTimer !== undefined) clearTimeout(prewarmTimer);
-        };
       }
-      rows.replaceData(listed);
+      if (hasMoreHistory || historyError !== null) {
+        listed.unshift({
+          type: "history",
+          key: "history",
+          data: {
+            loading: historyLoading,
+            error: historyError === null ? null : threadErrorText(historyError, m),
+            hasMore: hasMoreHistory,
+            messagesOnly: chatRows !== null,
+          },
+        });
+      }
+      if (mergeBackPending) {
+        listed.push({ type: "mergeBack", key: `merge-back:${threadId}`, data: null });
+      }
+      for (const pending of pendingGuestMessages) {
+        listed.push({
+          type: "pendingGuest",
+          key: `pending-guest:${pending.id}`,
+          data: {
+            guestName: guestShare?.guestName ?? m(msg("Guest")),
+            message: pending,
+          },
+        });
+      }
+
+      const lastUserMessage = listed.findLast((item) => item.type === "user-message");
+      // Setup and pending rows can arrive before the feed; only its own rows decide the anchor.
+      if (openAnchorKey === undefined && presented.length > 0) {
+        const anchor = openAtLastUserMessage ? lastUserMessage : undefined;
+        // The first rows decide the opening anchor once.
+        setOpenAnchorKey(anchor?.key ?? null);
+        // The anchor reaches the list before its first rows, so it never paints the end first.
+        if (anchor) return;
+      } else if (
+        typeof openAnchorKey === "string" &&
+        lastUserMessage !== undefined &&
+        lastUserMessage.key !== openAnchorKey
+      ) {
+        // A message sent after opening takes the anchor, so its turn comes into view.
+        setOpenAnchorKey(lastUserMessage.key);
+      }
+      const schedulePrewarm = () => {
+        if (embedWidth <= 0) return;
+        // Defer markdown prewarm past the push animation so JS link scans don't compete with open.
+        prewarmTimer = setTimeout(() => {
+          if (cancelled) return;
+          const typographyKey = appAtomRegistry.get(appearanceTypographyAtom).key;
+          const previous = prewarmedEntriesRef.current;
+          const previousEntries =
+            previous !== null &&
+            previous.environmentId === environmentId &&
+            previous.threadId === threadId &&
+            previous.embedWidth === embedWidth &&
+            previous.theme === theme &&
+            previous.m === m &&
+            previous.typographyKey === typographyKey &&
+            previous.windowsDrivePaths === windowsDrivePaths
+              ? previous.entries
+              : null;
+          const nextEntries = new Map<string, string>();
+          let prewarmed = 0;
+          const drawn = chatRows ?? presented;
+          for (let index = drawn.length - 1; index >= 0 && prewarmed < 32; index -= 1) {
+            const entry = drawn[index]!;
+            const text =
+              entry.type === "message" &&
+              entry.message.role === "assistant" &&
+              !entry.message.streaming
+                ? entry.message.text
+                : entry.type === "sent-message"
+                  ? entry.text
+                  : null;
+            if (text === null || text.trim().length === 0) continue;
+            nextEntries.set(entry.id, text);
+            prewarmed += 1;
+            if (previousEntries?.get(entry.id) !== text) {
+              prewarmMarkdown(text, theme, m, {
+                splitImages: true,
+                width: embedWidth,
+                windowsDrivePaths,
+              });
+            }
+          }
+          prewarmedEntriesRef.current = {
+            environmentId,
+            threadId,
+            embedWidth,
+            theme,
+            m,
+            typographyKey,
+            windowsDrivePaths,
+            entries: nextEntries,
+          };
+        }, 450);
+      };
+      // Retaining row versions alone still queues a UIKit snapshot.
+      if (
+        rows.itemCount !== listed.length ||
+        listed.some((item, index) => !sameRow(rows.getItem(index), item))
+      ) {
+        rows.replaceData(listed);
+      }
+      schedulePrewarm();
+    };
+    // Rows wait for a scroll to end, so building them waits too.
+    if (rows.itemCount > 0 && isListScrolling()) {
+      void waitForScrollIdle().then(() => {
+        if (!cancelled) updateRows();
+      });
+    } else {
+      updateRows();
     }
-    schedulePrewarm();
     return () => {
       cancelled = true;
       if (prewarmTimer !== undefined) clearTimeout(prewarmTimer);
@@ -2317,10 +2371,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     environmentId,
     expandedGroups,
     expandedRows,
-    expandedRuns,
-    failedAnchorsByRun,
     feedCache,
     foldExpansion,
+    foldExpansionState,
     guestShare?.guestName,
     hasMoreHistory,
     childThreadInputs,
@@ -2338,6 +2391,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     pendingGuestMessages,
     preparingWorktree,
     projection,
+    restsAtEnd,
     rows,
     runlessWorkStartedAt,
     setupTurnStarted,

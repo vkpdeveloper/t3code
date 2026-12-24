@@ -371,6 +371,16 @@ vi.mock("../features/threads/ZoomableImagePressable", async () => {
   const { Pressable } = await import("react-native");
   return { ZoomableImagePressable: Pressable };
 });
+vi.mock("../state/bots", () => ({ useBotForThread: () => null }));
+vi.mock("../state/botTags", () => ({ useBotThreadNotes: () => ({ notes: [] }) }));
+vi.mock("../features/bots/BotNoteBubble", () => ({ BotNoteBubble: () => null }));
+vi.mock("../features/bots/botChat", () => ({ useBotOkCards: () => [] }));
+vi.mock("../features/bots/BotSendFlight", async () => {
+  const { createContext } = await import("react");
+  return { SendFlightFeedContext: createContext(null), useSendFlightList: () => null };
+});
+vi.mock("../features/bots/BotSessionPills", () => ({ useBotSessionStarts: () => [] }));
+vi.mock("../features/bots/BotMessageReactions", () => ({ BotMessageTapback: () => null }));
 vi.mock("../features/review/ReviewCommentCard", () => ({ useReviewCommentColors: () => ({}) }));
 vi.mock("../features/prompt-links/prompt-link-actions", () => ({}));
 vi.mock("@react-navigation/elements", async () => {
@@ -665,6 +675,7 @@ describe("ThreadFeed previews", () => {
               typeof ThreadFeed
             >[0]["contentInsetEndAdjustment"],
             anchorMessageId: null,
+            isAtEnd: true,
             keyboardOffset: 0,
           }),
         ),

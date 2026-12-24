@@ -21,6 +21,7 @@ import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/provi
 import { v2Projection } from "../state/orchestrationV2TestFixtures.ts";
 import { mergeOlderHistoryIntoProjection } from "../state/threadHistoryMerge.ts";
 import { summarizeToolGroup } from "./presentation.ts";
+import { INITIAL_RUN_FOLDS, runFoldsAfterLatestRunChange } from "./runFolds.ts";
 import { getQuestionAnswerHistory } from "./userInput.ts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -1993,7 +1994,10 @@ describe("buildThreadFeed", () => {
         { toolCallVisibility, revealedMessageId: null },
       );
     const thinkingLabel = (rows: ReadonlyArray<ThreadFeedEntry>) => {
-      const row = rows.find((entry) => entry.type === "thinking");
+      const last = rows.at(-1);
+      const row =
+        (last?.type === "message" ? last.liveFooter?.thinking : null) ??
+        rows.find((entry) => entry.type === "thinking");
       return row?.type === "thinking" && row.waitingOnSubagents ? row.label : undefined;
     };
     expect(present([]).map((row) => row.type)).toEqual(["message", "activity-group", "run-fold"]);
@@ -2047,6 +2051,66 @@ describe("buildThreadFeed", () => {
       ),
     ).toEqual(["message", "run-fold", "message"]);
   });
+  it("keeps one footer place under the reply until its turn settles", () => {
+    const startedAt = "2026-04-01T00:00:01.000Z";
+    const run = { runId, status: "running" as const, startedAt, completedAt: null };
+    const reply = (
+      streaming: boolean,
+      latestRun: ThreadFeedLatestRun,
+      workStartedAt: string | null,
+    ) => {
+      const last = deriveThreadFeedPresentation(
+        buildThreadFeed([
+          projected(userMessage(), 0),
+          projected({ ...assistantMessage(), streaming }, 1),
+        ]),
+        latestRun,
+        new Set(),
+        new Set(),
+        workStartedAt,
+      ).at(-1);
+      return last?.type === "message" ? last.liveFooter : "not the last row";
+    };
+    expect(reply(true, run, startedAt)).toEqual({ thinking: null });
+    expect(reply(false, run, startedAt)).toMatchObject({ thinking: { type: "thinking" } });
+    expect(reply(false, { ...run, turnEnded: true }, startedAt)).toEqual({ thinking: null });
+    const completedAt = "2026-04-01T00:00:05.000Z";
+    expect(reply(false, { ...run, status: "completed", completedAt }, null)).toBeUndefined();
+  });
+  it("keeps the rows of an ended turn when folding its work would move the reply", () => {
+    const startedAt = "2026-04-01T00:00:01.000Z";
+    const running = { runId, status: "running" as const, startedAt, completedAt: null };
+    const completed = {
+      ...running,
+      status: "completed" as const,
+      completedAt: "2026-04-01T00:00:05.000Z",
+    };
+    const feed = buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(command(), 1),
+      projected(assistantMessage(), 2),
+    ]);
+    const rows = (latestRun: ThreadFeedLatestRun, foldingMovesText: boolean) => {
+      const { expandedRunIds } = runFoldsAfterLatestRunChange(
+        INITIAL_RUN_FOLDS,
+        running,
+        latestRun,
+        foldingMovesText,
+      );
+      const workStartedAt = latestRun.completedAt === null ? startedAt : null;
+      return deriveThreadFeedPresentation(
+        feed,
+        latestRun,
+        expandedRunIds,
+        new Set(),
+        workStartedAt,
+      ).map((row) => row.type);
+    };
+    const live = rows(running, false);
+    expect(live).toEqual(["message", "run-fold", "activity-group", "message"]);
+    expect(rows(completed, true)).toEqual(live);
+    expect(rows(completed, false)).toEqual(["message", "run-fold", "message"]);
+  });
   it("hides tool calls or everything but the final answer", () => {
     const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
     const say = (name: string, second: number, user = false, steer = false) => ({
@@ -2090,7 +2154,9 @@ describe("buildThreadFeed", () => {
             ? `thinking:${row.label ?? ""}`
             : row.type === "run-fold"
               ? "fold"
-              : row.id,
+              : row.type === "message" && row.liveFooter?.thinking
+                ? `${row.id}+thinking:${row.liveFooter.thinking.label ?? ""}`
+                : row.id,
       );
 
     const turn = [user, step, passed, failed, final];
@@ -2129,8 +2195,7 @@ describe("buildThreadFeed", () => {
     expect(rows([user, steer, answer, step], "zen", running)).toEqual([
       "user",
       "steer",
-      "answer",
-      "thinking:step",
+      "answer+thinking:step",
     ]);
     expect(rows([user, step, passed], "zen", running)).toEqual(["user", "thinking:step"]);
     const commandNotice: OrchestrationV2TurnItem = {

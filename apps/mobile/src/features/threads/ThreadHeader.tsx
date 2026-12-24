@@ -66,7 +66,7 @@ export function ThreadHeader(props: {
   const gt = useGT();
   const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
-  const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
+  const { layout, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
@@ -168,13 +168,32 @@ export function ThreadHeader(props: {
     });
   }
   const repositoryGitMenu = repositoryControls ? gitMenu : null;
-  const threadMenu =
+  const gitAndActivityMenu =
     repositoryGitMenu && props.activityMenu
       ? { ...repositoryGitMenu, items: [...props.activityMenu.items, ...repositoryGitMenu.items] }
       : (repositoryGitMenu ?? props.activityMenu);
-  const menus = [...(props.leadingMenus ?? []), threadMenu, terminalMenu].filter(
-    (menu): menu is AppBarMenu => menu != null,
-  );
+  // A phone's title needs the width, so there the terminals are a submenu of the thread's menu.
+  const nestsTerminal =
+    !layout.usesSplitView && gitAndActivityMenu != null && terminalMenu !== null;
+  const threadMenu = nestsTerminal
+    ? {
+        ...gitAndActivityMenu,
+        items: [
+          ...gitAndActivityMenu.items,
+          {
+            id: "terminal",
+            title: terminalMenu.title,
+            icon: "terminal",
+            items: terminalMenu.items,
+          },
+        ],
+      }
+    : gitAndActivityMenu;
+  const menus = [
+    ...(props.leadingMenus ?? []),
+    threadMenu,
+    nestsTerminal ? null : terminalMenu,
+  ].filter((menu): menu is AppBarMenu => menu != null);
 
   const bar = (
     <AppBar

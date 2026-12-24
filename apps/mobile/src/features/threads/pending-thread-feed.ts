@@ -325,6 +325,7 @@ export function createPendingTurnAppender() {
       feed.some(
         (entry) =>
           (entry.type === "run-fold" && entry.workingSince !== undefined) ||
+          (entry.type === "message" && entry.liveFooter !== undefined) ||
           entry.type === "thinking",
       )
     ) {

@@ -3,7 +3,7 @@ import type { OrchestrationV2RunStatus } from "@t3tools/contracts/orchestrationV
 
 export interface RunFolds {
   readonly expandedRunIds: ReadonlySet<RunId>;
-  /** The interrupted run the timeline opened by itself, so only that one closes by itself. */
+  /** The ended run the timeline opened by itself, so only that one closes by itself. */
   readonly autoExpandedRunId: RunId | null;
 }
 
@@ -37,23 +37,33 @@ export function toggleRunFold(folds: RunFolds, runId: RunId): RunFolds {
     : expandRunFold(folds, runId);
 }
 
-/** An interrupted run opens its fold, and the next run closes it again. Folds the reader opened stay. */
+const WORKING_STATUSES = new Set<OrchestrationV2RunStatus>([
+  "preparing",
+  "starting",
+  "running",
+  "waiting",
+]);
+
+/**
+ * An interrupted run opens its fold, and the next run closes it again. Folds the reader opened stay.
+ * `foldingMovesText`: the text on screen would jump if the ended run's work folded away, so its
+ * fold opens as well.
+ */
 export function runFoldsAfterLatestRunChange(
   folds: RunFolds,
   previous: LatestRun,
   latest: LatestRun,
+  foldingMovesText = false,
 ): RunFolds {
-  if (latest.runId !== previous.runId) {
+  const sameRun = latest.runId === previous.runId;
+  if (!sameRun && !foldingMovesText) {
     return folds.autoExpandedRunId === previous.runId
       ? collapseRunFold(folds, previous.runId)
       : folds;
   }
-  if (
-    previous.status !== "running" ||
-    latest.status !== "interrupted" ||
-    folds.expandedRunIds.has(latest.runId)
-  ) {
-    return folds;
-  }
-  return { ...expandRunFold(folds, latest.runId), autoExpandedRunId: latest.runId };
+  const opens = foldingMovesText
+    ? WORKING_STATUSES.has(previous.status) && !(sameRun && WORKING_STATUSES.has(latest.status))
+    : previous.status === "running" && latest.status === "interrupted";
+  if (!opens || folds.expandedRunIds.has(previous.runId)) return folds;
+  return { ...expandRunFold(folds, previous.runId), autoExpandedRunId: previous.runId };
 }

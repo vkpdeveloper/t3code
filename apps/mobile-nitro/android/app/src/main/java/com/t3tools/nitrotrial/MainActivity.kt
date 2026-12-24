@@ -1,19 +1,29 @@
 package com.t3tools.nitrotrial
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.widget.EditText
+import android.widget.TextView
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.app.t3platform.HybridT3Platform
 import com.margelo.nitro.app.t3platform.T3BackgroundConnection
 import com.margelo.nitro.app.t3uikit.HybridT3UIKit
 import com.margelo.nitro.navigation.AndroidNavigationChrome
 import com.margelo.nitroui.runtime.NitroActivity
+import kotlin.math.hypot
 import org.json.JSONObject
 
 class MainActivity : NitroActivity() {
+  private var tapX = 0f
+  private var tapY = 0f
+  private var isTap = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Preload libghostty-vt.so before NitroUIRuntime loads so Android's linker satisfies its SONAME.
     System.loadLibrary("ghostty-vt")
@@ -51,6 +61,32 @@ class MainActivity : NitroActivity() {
     super.onDestroy()
     // Its runtime closed with it; the background connection, when on, keeps watching without one.
     if (!changingConfigurations) T3BackgroundConnection.onActivityDestroyed(applicationContext)
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        tapX = event.x
+        tapY = event.y
+        isTap = true
+      }
+      MotionEvent.ACTION_POINTER_DOWN -> isTap = false
+      MotionEvent.ACTION_MOVE ->
+        if (hypot(event.x - tapX, event.y - tapY) > ViewConfiguration.get(this).scaledTouchSlop) {
+          isTap = false
+        }
+      MotionEvent.ACTION_UP -> if (isTap) endSelectionOutside(event)
+    }
+    return super.dispatchTouchEvent(event)
+  }
+
+  /** Text keeps its selection until it loses the focus, which a tap on a view that takes none leaves alone. */
+  private fun endSelectionOutside(event: MotionEvent) {
+    val selected = currentFocus as? TextView ?: return
+    if (selected is EditText || !selected.hasSelection()) return
+    val bounds = Rect()
+    if (selected.getGlobalVisibleRect(bounds) && bounds.contains(event.x.toInt(), event.y.toInt())) return
+    selected.clearFocus()
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {

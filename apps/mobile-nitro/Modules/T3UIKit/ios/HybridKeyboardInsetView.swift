@@ -14,6 +14,10 @@ final class HybridKeyboardInsetView: HybridKeyboardInsetViewSpec {
     didSet { view.anchorsToEnd = anchorsToEnd }
   }
 
+  var endButtonLabel: String = "" {
+    didSet { view.endButtonLabel = endButtonLabel }
+  }
+
   var contentRise: Double = 0 {
     didSet { view.contentRise = CGFloat(contentRise) }
   }
@@ -30,6 +34,10 @@ final class HybridKeyboardInsetView: HybridKeyboardInsetViewSpec {
 
   func scrollToEnd() throws {
     MainActor.assumeIsolated { view.scrollToNewest() }
+  }
+
+  func restsAtEnd() throws -> Bool {
+    MainActor.assumeIsolated { view.restsAtEnd }
   }
 }
 
@@ -66,6 +74,19 @@ final class KeyboardInsetHostView: UIView {
 
   var anchorsToEnd = false {
     didSet { applyAnchoring() }
+  }
+
+  var endButtonLabel = "" {
+    didSet { scrollToEnd.accessibilityLabel = endButtonLabel }
+  }
+
+  /// Rows folding away above the last one leave it in place only while more sits above than fits.
+  var restsAtEnd: Bool {
+    guard let list = insetScrollView as? UIScrollView & EndAnchoredList else { return true }
+    let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+    // A row the list is anchored to can hold it far from its end; on its way there it still scrolls.
+    let isNearEnd = end - list.contentOffset.y <= 24 || list.isDecelerating
+    return list.isPinnedToEnd && isNearEnd && end > -list.adjustedContentInset.top
   }
 
   var contentRise: CGFloat = 0 {
@@ -331,9 +352,7 @@ final class KeyboardInsetHostView: UIView {
       withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
     configuration.baseForegroundColor = .label
     configuration.cornerStyle = .capsule
-    let button = UIButton(configuration: configuration)
-    button.accessibilityLabel = "Scroll to latest"
-    return button
+    return UIButton(configuration: configuration)
   }
 
   private func updateScrollToEnd() {

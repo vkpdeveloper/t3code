@@ -17,6 +17,8 @@ export declare class KeyboardInsetView extends View {
    * resting there, and shows a scroll-to-latest button once scrolled away.
    */
   anchorsToEnd: boolean;
+  /** What a screen reader says for the scroll-to-latest button. */
+  endButtonLabel: string;
   /**
    * Raises the other children by this fraction of what the last child and the keyboard cover, so
    * content placed part-way down the full height keeps that place in the space left. 0 leaves them.
@@ -31,4 +33,9 @@ export declare class KeyboardInsetView extends View {
   setOnEndButtonShown(listener: ((shown: boolean) => void) | undefined): void;
   /** Goes back to the end, as the scroll-to-latest button does, and follows new content again. */
   scrollToEnd(): void;
+  /**
+   * Whether the list rests at its end with more above than fits, so that rows folding away above its
+   * last row leave that row in place.
+   */
+  restsAtEnd(): boolean;
 }

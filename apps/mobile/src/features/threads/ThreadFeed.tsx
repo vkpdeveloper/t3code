@@ -315,6 +315,7 @@ import {
   failedFeedRunIds,
   deriveThreadFeedPresentation,
   feedReplyIsInProgress,
+  feedHasEarlierTurn,
   threadFeedRunIsUnsettled,
   isContextCompactionActivityGroup,
   isContextHandoffActivityGroup,
@@ -599,6 +600,7 @@ export interface ThreadFeedProps {
   readonly layoutVariant?: LayoutVariant;
   readonly usesAutomaticContentInsets?: boolean;
   readonly onHeaderMaterialVisibilityChange?: (visible: boolean) => void;
+  readonly isAtEnd: boolean;
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
@@ -2268,6 +2270,8 @@ type AssistantMessageRowProps = {
   readonly threadTitle: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly showAssistantMeta: boolean;
+  readonly liveFooter: Extract<ThreadFeedRow, { type: "message" }>["liveFooter"];
+  readonly workRowSizing: ReturnType<typeof deriveThreadWorkLogSizing>;
   readonly failedRun: boolean;
   readonly markdownContentWidth: number;
   readonly markdownStyles: MarkdownStyleSet;
@@ -2292,6 +2296,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   const m = useMessages();
   const parentGallery = useContext(FilePreviewGallery);
   const { message, detailRef, attachments, showAssistantMeta, failedRun, iconSubtleColor } = props;
+  const thinking = props.liveFooter?.thinking;
   const itemId = message.projectedItem?.item.id;
   const liveText = useAtomValue(
     message.streaming && detailRef !== null && itemId !== undefined
@@ -2312,7 +2317,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   const content = (
     <Animated.View
       className={cn(
-        showAssistantMeta && !failedRun ? "mb-5 px-1" : "mb-1 px-1",
+        (showAssistantMeta && !failedRun) || props.liveFooter ? "mb-5 px-1" : "mb-1 px-1",
         hasWideBlock && "w-full",
       )}
       {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
@@ -2382,6 +2387,24 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.formatMessageTime(message.updatedAt)}
           </Text>
+        </View>
+      ) : props.liveFooter ? (
+        <View
+          className="-mx-1 mt-1 justify-center"
+          style={{ height: props.replyActionSize.button }}
+        >
+          {thinking ? (
+            <ThreadThinkingRow
+              detailRef={detailRef}
+              rowSizing={props.workRowSizing}
+              iconSubtleColor={iconSubtleColor}
+              label={thinking.label}
+              waitingOnSubagents={thinking.waitingOnSubagents}
+              providerStartingLabel={thinking.providerStartingLabel}
+              providerStartingDriver={thinking.providerStartingDriver}
+              streamingSource={thinking.streamingSource}
+            />
+          ) : null}
         </View>
       ) : null}
     </Animated.View>
@@ -3519,6 +3542,8 @@ function renderFeedEntry(
         threadTitle={props.threadTitle}
         attachments={attachments}
         showAssistantMeta={showAssistantMeta}
+        liveFooter={entry.liveFooter}
+        workRowSizing={props.workRowSizing}
         failedRun={entry.failedRun}
         markdownContentWidth={props.markdownContentWidth}
         markdownStyles={styles}
@@ -5495,7 +5520,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const previous = previousLatestRun;
     if (latest && previous) {
       setInteractionState((current) => {
-        const next = runFoldsAfterLatestRunChange(current.runFolds, previous, latest);
+        const next = runFoldsAfterLatestRunChange(
+          current.runFolds,
+          previous,
+          latest,
+          // A thread's first turn has nothing above to fill the screen with once its work folds away.
+          !props.isAtEnd ||
+            !(props.historyControls?.hasMoreHistory || feedHasEarlierTurn(props.feed, latest)),
+        );
         return next === current.runFolds ? current : { ...current, runFolds: next };
       });
     }

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -35,6 +36,7 @@ import {
   isContextHandoffActivityGroup,
   type ThreadFeedActivity,
   type ThreadFeedEntry,
+  type ThreadFeedThinkingEntry,
   type WorkRowCopyRequest,
   workEntryRowLabel,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -355,10 +357,14 @@ const USER_META_ACTIONS_LAYOUT = {
   marginRight: -ACTION_INSET,
 } as const;
 const USER_INTENT_BADGE_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 4 } as const;
-const ASSISTANT_META_LAYOUT = {
+const ASSISTANT_FOOTER_LAYOUT = {
+  height: MIN_TOUCH_TARGET,
   flexDirection: "row",
   alignItems: "center",
   marginTop: -8,
+} as const;
+const ASSISTANT_META_LAYOUT = {
+  ...ASSISTANT_FOOTER_LAYOUT,
   marginLeft: -ACTION_INSET,
 } as const;
 const ASSISTANT_OUTER_META = {
@@ -401,6 +407,7 @@ const WORK_TOGGLE_OUTER = { paddingLeft: 16, paddingRight: 16, gap: 2 } as const
 const WORK_TOGGLE_THOUGHT = { flexDirection: "row", alignItems: "flex-start", gap: 6 } as const;
 // Rows of a work log touch each other across the full width, so they stay denser than a lone button.
 const WORK_ROW = { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6 } as const;
+const THINKING_ROW = { ...WORK_ROW, paddingLeft: 16, paddingRight: 16 } as const;
 const WORK_TOGGLE_ROW = { ...WORK_ROW, minHeight: MIN_TOUCH_TARGET } as const;
 const WORK_READ_OUTER = { flexDirection: "row", alignItems: "center", marginRight: -16 } as const;
 const WORK_READ_ROW = { ...WORK_ROW, flex: 1 } as const;
@@ -934,7 +941,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
   const theme = useTheme();
   const m = useMessages();
   const { threadRef, canQuote, onQuote, onUseArtifactTemplate } = useTimelineActions();
-  const { message } = props.entry;
+  const { message, liveFooter } = props.entry;
   const embedWidth = useTimelineEmbedWidth();
   const views = useState(() => new Map<string, NativeView>())[0];
   const itemId = message.projectedItem?.item.id;
@@ -949,7 +956,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
   const hasText = text.trim().length > 0;
   if (!hasText && attachments.length === 0) return null;
   return (
-    <View layout={props.showMeta ? ASSISTANT_OUTER_META : ASSISTANT_OUTER_COMPACT}>
+    <View layout={props.showMeta || liveFooter ? ASSISTANT_OUTER_META : ASSISTANT_OUTER_COMPACT}>
       {hasText ? (
         <AssistantMarkdown
           text={text}
@@ -1007,6 +1014,10 @@ const AssistantMessage = memo(function AssistantMessage(props: {
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.updatedAt)}
           </Text>
+        </View>
+      ) : liveFooter ? (
+        <View layout={ASSISTANT_FOOTER_LAYOUT}>
+          {liveFooter.thinking ? <ThinkingLabel entry={liveFooter.thinking} /> : null}
         </View>
       ) : null}
     </View>
@@ -1163,7 +1174,7 @@ const RunFold = memo(function RunFold(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { toggleFold, openAgents } = useTimelineActions();
+  const { toggleFold, openAgents, threadRef } = useTimelineActions();
   const { entry } = props;
   const active = !entry.expanded && entry.agents?.active;
   const count = !entry.expanded && (active || entry.agents?.total);
@@ -1180,7 +1191,8 @@ const RunFold = memo(function RunFold(props: {
           );
   const workingSince = entry.workingSince;
   const working = workingSince !== undefined;
-  const nowMs = useSecondClock(working);
+  const nowMs = toServerClock(threadRef.environmentId, useSecondClock(working));
+  const workingSeconds = working ? Math.floor((nowMs - Date.parse(workingSince)) / 1_000) : 0;
   const hasDeferredWork = (entry.deferredWorkItemIds?.length ?? 0) > 0;
   const error =
     !working && hasDeferredWork && props.foldLoadFailed === true
@@ -1189,7 +1201,12 @@ const RunFold = memo(function RunFold(props: {
   const loading = !working && entry.expanded && hasDeferredWork && error === null;
   const label = working
     ? m(
-        msg`Working for ${{ duration: formatDuration(Math.max(0, nowMs - Date.parse(workingSince)), m) }}`,
+        msg`Working for ${{
+          duration:
+            workingSeconds > 0
+              ? formatDuration(workingSeconds * 1_000, m)
+              : m(msg`${{ seconds: 0 }}s`),
+        }}`,
       )
     : error === null
       ? entry.label
@@ -1322,8 +1339,8 @@ function ShimmerWorkContent(props: {
   );
 }
 
-const ThinkingRow = memo(function ThinkingRow(props: {
-  readonly entry: Extract<ThreadFeedEntry, { type: "thinking" }>;
+const ThinkingLabel = memo(function ThinkingLabel(props: {
+  readonly entry: ThreadFeedThinkingEntry;
 }) {
   const m = useMessages();
   const { threadRef } = useTimelineActions();
@@ -1339,22 +1356,11 @@ const ThinkingRow = memo(function ThinkingRow(props: {
   const label =
     props.entry.providerStartingLabel ?? liveLabel ?? props.entry.label ?? m(msg("Thinking"));
   return (
-    <View
-      layout={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        minHeight: 40,
-        paddingLeft: 16,
-        paddingRight: 16,
-      }}
-    >
-      <ShimmerWorkContent
-        active
-        label={label}
-        icon={props.entry.waitingOnSubagents ? "robot" : "brain"}
-      />
-    </View>
+    <ShimmerWorkContent
+      active
+      label={label}
+      icon={props.entry.waitingOnSubagents ? "robot" : "brain"}
+    />
   );
 });
 
@@ -1914,9 +1920,14 @@ const WorkRow = memo(function WorkRow(props: {
         header
       )}
       {!expanded ? null : row.fetchesDetail ? (
-        <FetchedWorkRowDetail row={row} />
+        <FetchedWorkRowDetail key={row.id} row={row} />
       ) : (
-        <WorkRowDetail row={row} fetched={null} liveReasoningText={liveReasoningText} />
+        <WorkRowDetail
+          key={row.id}
+          row={row}
+          fetched={null}
+          liveReasoningText={liveReasoningText}
+        />
       )}
     </View>
   );
@@ -2186,8 +2197,9 @@ const ActivityGroup = memo(function ActivityGroup(props: {
   }
   return (
     <View layout={entry.continuesWorkLog ? ACTIVITY_GROUP_CONT : ACTIVITY_GROUP_END}>
-      {entry.activities.map((activity) => (
-        <WorkRow key={activity.id} row={activity} expanded={expanded.has(activity.id)} />
+      {entry.activities.map((activity, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- By position, so a recycled cell updates its views instead of building new ones.
+        <WorkRow key={index} row={activity} expanded={expanded.has(activity.id)} />
       ))}
     </View>
   );
@@ -2231,7 +2243,11 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
         />
       );
     case "thinking":
-      return <ThinkingRow entry={entry} />;
+      return (
+        <View layout={THINKING_ROW}>
+          <ThinkingLabel entry={entry} />
+        </View>
+      );
     case "work-toggle":
       return <WorkToggle entry={entry} />;
     case "activity-group":

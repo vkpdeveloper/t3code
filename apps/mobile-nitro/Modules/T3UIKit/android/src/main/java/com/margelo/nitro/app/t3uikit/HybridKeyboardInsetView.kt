@@ -56,6 +56,12 @@ private constructor(
       host.anchorsToEnd = value
     }
 
+  override var endButtonLabel: String
+    get() = host.endButtonLabel
+    set(value) {
+      host.endButtonLabel = value
+    }
+
   override var contentRise: Double
     get() = host.contentRise.toDouble()
     set(value) {
@@ -77,6 +83,8 @@ private constructor(
   override fun scrollToEnd() {
     host.scrollToEnd()
   }
+
+  override fun restsAtEnd(): Boolean = host.restsAtEnd()
 
   init {
     nativeState.bind(this)
@@ -179,6 +187,12 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
       applyInsetsToChildren()
     }
 
+  var endButtonLabel: String
+    get() = scrollToEndButton.contentDescription?.toString().orEmpty()
+    set(value) {
+      scrollToEndButton.contentDescription = value
+    }
+
   var contentRise: Float = 0f
     set(value) {
       if (field == value) return
@@ -225,7 +239,6 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
       elevation = 6f * density
       alpha = 0f
       visibility = View.GONE
-      contentDescription = "Scroll to bottom"
       val iconRes = context.resources.getIdentifier("ic_t3_arrow_down", "drawable", context.packageName)
       if (iconRes != 0) {
         val drawable = context.resources.getDrawable(iconRes, context.theme)?.mutate()
@@ -243,6 +256,14 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     val animated = distanceFromEndPx < 4 * height
     if (!animated) boundList?.anchorsToEnd = anchorsToEnd
     boundList?.scrollToEnd(animated)
+  }
+
+  /** A row the list is anchored to can hold it far from its end, on its way there it still scrolls. */
+  fun restsAtEnd(): Boolean {
+    val list = boundList ?: return true
+    return list.isPinnedToEnd &&
+      (distanceFromEndPx <= endSlopPx || ListScrollActivity.isScrolling) &&
+      rows?.canScrollVertically(-1) == true
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
