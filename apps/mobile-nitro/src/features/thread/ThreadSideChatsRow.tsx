@@ -10,6 +10,7 @@ import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { confirmDeleteThread } from "../home/threadListActions.ts";
 import { useThreadInspectorPreviewOpener } from "./threadInspectorContext.ts";
 
@@ -34,8 +35,7 @@ export function ThreadSideChatsRow(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        paddingTop: 4,
-        paddingBottom: 4,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: 4,
       }}
     >
@@ -46,7 +46,7 @@ export function ThreadSideChatsRow(props: {
       <ScrollView
         showsHorizontalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
-        layout={{ flex: 1, flexDirection: "row", height: 28 }}
+        layout={{ flex: 1, flexDirection: "row", height: 32 }}
       >
         <ScrollViewContent
           layout={{
@@ -94,14 +94,14 @@ export function ThreadSideChatsRow(props: {
                   }}
                   layout={{
                     maxWidth: 192,
-                    height: 26,
+                    height: 32,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 6,
                     paddingLeft: 10,
                     paddingRight: 10,
                   }}
-                  style={{ background: theme.subtle, cornerRadius: 13 }}
+                  style={{ background: theme.subtle, cornerRadius: 16 }}
                 >
                   {needs === null ? null : (
                     <View
@@ -130,7 +130,12 @@ export function ThreadSideChatsRow(props: {
       {props.onClose ? (
         <Pressable
           onPress={props.onClose}
-          layout={{ width: 32, height: 32, justifyContent: "center", alignItems: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
         >
           <Icon name="xmark" size={11} color={theme.secondary} />
         </Pressable>

@@ -23,6 +23,8 @@ export function GlobalVoiceInputControl(props: { readonly children: ReactNode })
   const resolveMessage = useMessages();
   const visible =
     resolveVoiceComposerPresentation(voice.state, resolveMessage).statusLabel !== null &&
+    // Nothing was recorded, so there is nothing to go back for.
+    voice.state.errorCode !== "microphone-blocked" &&
     !voice.ownerFocused;
   const pill = visible ? <EdgeDictationPill /> : null;
   return (

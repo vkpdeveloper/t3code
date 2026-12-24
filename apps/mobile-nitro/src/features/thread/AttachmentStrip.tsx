@@ -18,12 +18,15 @@ import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { formatVoiceElapsed } from "../voice/voiceInputPresentation.ts";
 
 // apps/mobile's ComposerAttachmentStrip: 72 pt tiles, 16 pt corners, a 22 pt remove button.
 const TILE = 72;
 const RADIUS = 16;
 const REMOVE = 22;
+// Ends at the tile's middle, so a tap on the picture opens it instead of removing it.
+const REMOVE_TARGET = TILE / 2;
 const OVERLAY = "rgba(0, 0, 0, 0.55)";
 const BADGE = "rgba(0, 0, 0, 0.7)";
 const ON_OVERLAY = "#ffffff";
@@ -115,10 +118,11 @@ function RemoveButton(props: { readonly onPress: () => void }) {
         position: "absolute",
         top: 0,
         right: 0,
-        width: REMOVE + 8,
-        height: REMOVE + 8,
-        justifyContent: "center",
-        alignItems: "center",
+        width: REMOVE_TARGET,
+        height: REMOVE_TARGET,
+        alignItems: "flex-end",
+        paddingTop: 4,
+        paddingRight: 4,
       }}
     >
       <View
@@ -206,6 +210,30 @@ function UploadBadge(props: {
   if (status === undefined || status.status === "ready") return null;
   const failed = status.status === "failed";
   const voice = voiceMessageDuration(props.attachment) !== null;
+  const badge = (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 2,
+        paddingLeft: 4,
+        paddingRight: 4,
+        paddingTop: 2,
+        paddingBottom: 2,
+      }}
+      style={{ background: BADGE, cornerRadius: 9 }}
+    >
+      <Icon name={failed ? "arrow.clockwise" : "arrow.up"} size={10} color={ON_OVERLAY} />
+      <Text fontSize={10} color={ON_OVERLAY}>
+        {failed ? m(msg("Retry")) : `${wholeUploadPercent(status.progress)}%`}
+      </Text>
+    </View>
+  );
+  const corner = {
+    position: "absolute",
+    left: voice ? 54 : 2,
+    bottom: voice ? 14 : 2,
+  } as const;
   return (
     <>
       {failed ? (
@@ -215,29 +243,25 @@ function UploadBadge(props: {
           style={{ borderColor: theme.danger, cornerRadius: RADIUS }}
         />
       ) : null}
-      <Pressable
-        onPress={() => {
-          if (failed) retryAttachmentUpload(props.environmentId, props.attachment.id);
-        }}
-        layout={{
-          position: "absolute",
-          left: voice ? 54 : 2,
-          bottom: voice ? 14 : 2,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 2,
-          paddingLeft: 4,
-          paddingRight: 4,
-          paddingTop: 2,
-          paddingBottom: 2,
-        }}
-        style={{ background: BADGE, cornerRadius: 9 }}
-      >
-        <Icon name={failed ? "arrow.clockwise" : "arrow.up"} size={10} color={ON_OVERLAY} />
-        <Text fontSize={10} color={ON_OVERLAY}>
-          {failed ? m(msg("Retry")) : `${wholeUploadPercent(status.progress)}%`}
-        </Text>
-      </Pressable>
+      {failed ? (
+        // The tile's lower half retries, not just the small badge.
+        <Pressable
+          onPress={() => retryAttachmentUpload(props.environmentId, props.attachment.id)}
+          layout={{
+            ...corner,
+            minWidth: TILE / 2,
+            minHeight: TILE / 2,
+            justifyContent: "flex-end",
+            alignItems: "flex-start",
+          }}
+        >
+          {badge}
+        </Pressable>
+      ) : (
+        <View isUserInteractionEnabled={false} layout={corner}>
+          {badge}
+        </View>
+      )}
     </>
   );
 }
@@ -420,7 +444,13 @@ export function CompactAttachments(props: {
   const rest = props.attachments.length - props.limit;
   return (
     <View
-      layout={{ height: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 4 }}
+      layout={{
+        height: MIN_TOUCH_TARGET,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingLeft: 4,
+      }}
     >
       {props.attachments.slice(0, props.limit).map((attachment) => {
         const preview =

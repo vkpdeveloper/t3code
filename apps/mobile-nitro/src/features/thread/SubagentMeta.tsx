@@ -384,7 +384,7 @@ function ResolvedSubagentMetadataSegments(props: {
     <>
       <SubagentProviderSegment
         provider={subagentProvider}
-        labels={[modelLabel, ...(effort ? [effort] : [])]}
+        labels={[...(modelSlug === null ? [] : [modelLabel]), ...(effort ? [effort] : [])]}
       />
       {workspace.map(({ label, value }) => (
         <View key={label} layout={SEGMENT_LAYOUT}>

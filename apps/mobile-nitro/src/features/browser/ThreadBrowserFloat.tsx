@@ -127,16 +127,20 @@ function FloatingBrowserPlayer(props: {
         onPress={props.onClose}
         layout={{
           position: "absolute",
-          top: 6,
-          right: 6,
-          width: 24,
-          height: 24,
-          alignItems: "center",
-          justifyContent: "center",
+          top: 0,
+          right: 0,
+          width: 44,
+          height: 44,
+          alignItems: "flex-end",
+          padding: 6,
         }}
-        style={{ background: "rgba(0,0,0,0.55)", cornerRadius: 12 }}
       >
-        <Icon name="xmark" size={11} color="#ffffff" />
+        <View
+          layout={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}
+          style={{ background: "rgba(0,0,0,0.55)", cornerRadius: 12 }}
+        >
+          <Icon name="xmark" size={11} color="#ffffff" />
+        </View>
       </Pressable>
     </View>
   );

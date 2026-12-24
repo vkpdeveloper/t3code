@@ -329,15 +329,14 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                           importantForAccessibility="no-hide-descendants"
                           className="size-6 items-center justify-center"
                         >
-                          {selected ? (
-                            <SymbolView
-                              name="checkmark"
-                              size={18}
-                              tintColorClassName="accent-primary-text"
-                              type="monochrome"
-                              weight="semibold"
-                            />
-                          ) : null}
+                          <SymbolView
+                            name={selected ? "checkmark.circle.fill" : "circle"}
+                            size={20}
+                            tintColorClassName={
+                              selected ? "accent-primary-text" : "accent-icon-subtle"
+                            }
+                            type="monochrome"
+                          />
                         </View>
                       </Pressable>
                       {option.preview ? (

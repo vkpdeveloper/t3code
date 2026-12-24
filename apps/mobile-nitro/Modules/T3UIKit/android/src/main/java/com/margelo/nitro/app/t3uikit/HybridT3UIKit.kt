@@ -222,6 +222,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
           background = GradientDrawable().apply {
             cornerRadius = dp(28).toFloat()
             setColor(palette.subtleBg)
+            setStroke(dp(1), palette.borderColor)
           }
           minHeight = dp(48)
           setPadding(dp(16), 0, dp(16), 0)

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import {
+  APPROVAL_LABELS,
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
@@ -40,8 +41,10 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
+import { MONO_FONT_ASSETS, useAppearanceTypography } from "../../ui/fonts.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { useScreenSize } from "./embedWidth.ts";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 
@@ -63,15 +66,6 @@ export function Card(props: { readonly children: React.ReactNode }) {
   );
 }
 
-export function Eyebrow(props: { readonly children: string }) {
-  const theme = useTheme();
-  return (
-    <Text fontSize={11} fontWeight="bold" color={theme.secondary}>
-      {props.children.toUpperCase()}
-    </Text>
-  );
-}
-
 /** An answered request: a glyph and its one-line outcome. */
 export function RequestOutcome(props: {
   readonly icon: string;
@@ -82,7 +76,7 @@ export function RequestOutcome(props: {
   const row = (
     <View
       layout={{
-        minHeight: 36,
+        minHeight: props.onPress === undefined ? 36 : MIN_TOUCH_TARGET,
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
@@ -189,7 +183,7 @@ export function PendingApprovalCard(props: {
   const [explanationOpen, setExplanationOpen] = useState(false);
   const options: ReadonlyArray<ProviderApprovalOption> = approval.options ?? [
     { decision: "accept", label: m(msg("Allow once")) },
-    { decision: "acceptForSession", label: m(msg("Allow session")) },
+    { decision: "acceptForSession", label: m(msg("Always allow this session")) },
     {
       decision: "decline",
       label: m(msg({ context: "verb, rejects the approval request" })`Decline`),
@@ -198,15 +192,16 @@ export function PendingApprovalCard(props: {
   const warning = options.find((option) => option.warning)?.warning;
   const canRespond = approval.responseCapability === "live";
   const { pushHooks } = approval;
+  const isCommand = approval.requestKind === "command";
   const detail = !pushHooks && approval.detail ? approvalTextParts(approval.detail) : null;
   const detailText = (parts: ReadonlyArray<{ readonly text: string }>) =>
     parts.map((part) => part.text).join("");
   return (
     <Card>
-      <Eyebrow>{m(msg("Approval needed"))}</Eyebrow>
-      <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
-        {pushHooks ? m(PUSH_HOOKS_APPROVAL_QUESTION) : (approval.appName ?? approval.requestKind)}
-      </Text>
+      <RequestTitle
+        title={m(pushHooks ? PUSH_HOOKS_APPROVAL_QUESTION : APPROVAL_LABELS[approval.requestKind])}
+        {...(pushHooks || !approval.appName ? {} : { detail: approval.appName })}
+      />
       {pushHooks ? (
         <View layout={{ gap: 6 }}>
           {pushHooksApprovalRows(pushHooks, m).map((row) => (
@@ -222,7 +217,7 @@ export function PendingApprovalCard(props: {
         </View>
       ) : detail ? (
         <>
-          <ApprovalTextScroll text={detailText(detail.parts)} />
+          <ApprovalTextScroll text={detailText(detail.parts)} code={isCommand} />
           {detail.hiddenLength > 0 ? (
             <>
               <Text fontSize={12} lineHeight={18} color={theme.warningForeground}>
@@ -230,7 +225,7 @@ export function PendingApprovalCard(props: {
                   msg`${plural({ count: detail.hiddenLength }, { one: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString(locale) }} character in the middle is not shown.`, other: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString(locale) }} characters in the middle are not shown.` })} The text ends with:`,
                 )}
               </Text>
-              <ApprovalTextScroll text={detailText(detail.tail)} />
+              <ApprovalTextScroll text={detailText(detail.tail)} code={isCommand} />
             </>
           ) : null}
         </>
@@ -262,7 +257,7 @@ export function PendingApprovalCard(props: {
           {warning}
         </Text>
       ) : null}
-      <View layout={{ gap: 8 }}>
+      <View layout={{ gap: 8, paddingTop: 6 }}>
         {options
           .filter((option) => option.scope !== "project" || canRememberApproval)
           .map((option) => (
@@ -293,8 +288,10 @@ export function PendingApprovalCard(props: {
   );
 }
 
-function ApprovalTextScroll(props: { readonly text: string }) {
+function ApprovalTextScroll(props: { readonly text: string; readonly code: boolean }) {
   const theme = useTheme();
+  // Text draws only bundled fonts, so the system code font falls back to the bundled one.
+  const monoFont = useAppearanceTypography().monoFont ?? MONO_FONT_ASSETS.meslo;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="never"
@@ -302,7 +299,12 @@ function ApprovalTextScroll(props: { readonly text: string }) {
       layout={{ flex: undefined, maxHeight: 160 }}
     >
       <ScrollViewContent>
-        <Text fontSize={14} lineHeight={20} color={theme.secondary}>
+        <Text
+          fontSize={14}
+          lineHeight={20}
+          color={theme.foreground}
+          {...(props.code && monoFont !== undefined ? { font: monoFont } : {})}
+        >
           {props.text}
         </Text>
       </ScrollViewContent>
@@ -321,6 +323,13 @@ export function StopOverlay(props: { readonly onStop: () => void }) {
     />
   );
 }
+
+const ROUND_BUTTON_LAYOUT = {
+  width: MIN_TOUCH_TARGET,
+  height: MIN_TOUCH_TARGET,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 /**
  * apps/mobile's PendingUserInputCard: the agent's questions with their options and a written
@@ -342,15 +351,21 @@ export function PendingUserInputCard(props: {
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
   const disabled = !canRespond || responding;
-  const stop = props.onStop ? (
-    <View
-      layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-      style={collapsed ? undefined : { background: theme.dangerBackground, cornerRadius: 22 }}
-    >
-      <Icon name="stop.fill" size={13} color={theme.danger} />
-      {props.canOperate ? <StopOverlay onStop={props.onStop} /> : null}
-    </View>
-  ) : null;
+  // The composer below has its own Stop; two of them a thumb apart read as two different actions.
+  const stop =
+    props.onStop && !props.composerShowsStop ? (
+      <View
+        layout={ROUND_BUTTON_LAYOUT}
+        style={
+          collapsed
+            ? undefined
+            : { background: theme.dangerBackground, cornerRadius: MIN_TOUCH_TARGET / 2 }
+        }
+      >
+        <Icon name="stop.fill" size={13} color={theme.danger} />
+        {props.canOperate ? <StopOverlay onStop={props.onStop} /> : null}
+      </View>
+    ) : null;
 
   if (collapsed) {
     const count = request.questions.length;
@@ -397,7 +412,7 @@ export function PendingUserInputCard(props: {
             onPress={() => setCollapsed(false)}
           />
         </View>
-        {props.composerShowsStop ? null : stop}
+        {stop}
       </View>
     );
   }
@@ -431,7 +446,7 @@ export function PendingUserInputCard(props: {
                     {hint}
                   </Text>
                 ) : null}
-                <GroupedSection>
+                <GroupedSection separated>
                   {question.options.map((option) => {
                     const value = option.value ?? option.label.trim();
                     const selected = isPendingUserInputOptionSelected(question, draft, value);
@@ -472,9 +487,11 @@ export function PendingUserInputCard(props: {
                             ) : null}
                           </View>
                           <View layout={{ width: 24, alignItems: "center" }}>
-                            {selected ? (
-                              <Icon name="checkmark" size={18} color={theme.primaryText} />
-                            ) : null}
+                            <Icon
+                              name={selected ? "checkmark.circle.fill" : "circle"}
+                              size={20}
+                              color={selected ? theme.primaryText : theme.iconSubtle}
+                            />
                           </View>
                           {disabled ? null : (
                             <MenuOverlay
@@ -528,8 +545,8 @@ export function PendingUserInputCard(props: {
       </ScrollView>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View
-          layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-          style={{ background: theme.subtle, cornerRadius: 22 }}
+          layout={ROUND_BUTTON_LAYOUT}
+          style={{ background: theme.subtle, cornerRadius: MIN_TOUCH_TARGET / 2 }}
         >
           <Icon name="chevron.down" size={16} color={theme.icon} />
           <MenuOverlay

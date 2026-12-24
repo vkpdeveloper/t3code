@@ -26,6 +26,8 @@ import {
   PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES,
 } from "@t3tools/client-runtime/text-paste";
 import { botTagPlan } from "@t3tools/client-runtime/bot-mentions";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   type AssistantCitation,
@@ -72,6 +74,7 @@ import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { trimMessageText } from "@t3tools/shared/model";
 import { msg } from "gt-i18n";
 import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 import {
   memo,
@@ -91,6 +94,7 @@ import { Text, View, type ViewRef } from "nitro-ui-renderer";
 
 import { useIsSplitExpanded } from "../../navigation/splitView.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
+import { t3Platform } from "../../platform/native.ts";
 import { useIOSChromePosture, usesLargeIOSComposerControls } from "../../ui/chromePosture.ts";
 
 import { openModelPicker, useModelSummary, useThreadPicks } from "../modelPicker/ModelPicker.tsx";
@@ -159,6 +163,7 @@ import {
   useQueuedRunEditSaving,
 } from "../../state/threadRun.ts";
 import { pendingReviewCommentsAtom, takeReviewComments } from "../../state/reviewComments.ts";
+import { offlineEnvironmentIdsAtom } from "../../state/threadList.ts";
 import { sendMessage } from "../../state/threads.ts";
 import {
   ComposerEditor,
@@ -171,6 +176,7 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { openAttachment } from "../files/openAttachment.ts";
 import { AttachButton, AttachmentStrip, CompactAttachments } from "./AttachmentStrip.tsx";
@@ -218,11 +224,13 @@ import { useThreadContentInsets } from "./embedWidth.ts";
 import { PendingUserInputCard, StopOverlay } from "./RequestCards.tsx";
 import { useBarLineBeside } from "../../ui/bottomInsets.ts";
 
-// apps/mobile's composer: a 44 pt row in a pill (48 pt on phone, 62 pt / r31 on iPad split).
-const BUTTON = 44;
+const isEnvironmentRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
+
+// apps/mobile's composer: a row of buttons in a pill (48 on phone, 62 pt / r31 on iPad split).
+const BUTTON = MIN_TOUCH_TARGET;
 // About six lines before the draft scrolls inside the composer.
 const MAX_INPUT_HEIGHT = 140;
-// apps/mobile's body role; the inset centres one line on the 44 pt buttons.
+// apps/mobile's body role; the inset centres one line on the buttons.
 const FONT_SIZE = 16;
 const LINE_HEIGHT = 23;
 const TEXT_INSET = (BUTTON - LINE_HEIGHT) / 2;
@@ -366,6 +374,44 @@ function SendButton(props: {
   );
 }
 
+const BACKDROP_FADE = 16;
+
+/**
+ * Fades the conversation out behind a bar `bottom` above the screen's edge, so no text shows through
+ * or below it. Its fade covers only the space the list keeps clear at its end. iOS has the glass and
+ * the system's own scroll edge.
+ */
+export function ComposerBackdrop(props: { readonly bottom: number }) {
+  const theme = useTheme();
+  if (Platform.OS !== "android") return null;
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      layout={{
+        position: "absolute",
+        top: -BACKDROP_FADE,
+        left: -12,
+        right: -12,
+        bottom: -props.bottom,
+      }}
+    >
+      <View
+        layout={{ height: BACKDROP_FADE }}
+        style={{
+          background: {
+            type: "linear-gradient",
+            colors: [theme.screenClear, theme.screen],
+            locations: [0, 1],
+            start: { x: 0.5, y: 0 },
+            end: { x: 0.5, y: 1 },
+          },
+        }}
+      />
+      <View layout={{ flex: 1 }} style={{ background: theme.screen }} />
+    </View>
+  );
+}
+
 /** apps/mobile's surface: untinted glass on iOS; elevated card surface + border on Android. */
 function ComposerSurface(props: {
   readonly radius: number;
@@ -469,6 +515,7 @@ function ComposerNotice(props: {
   readonly text: string;
   readonly detail?: string;
   readonly tone?: "danger";
+  readonly action?: { readonly label: string; readonly onPress: () => void };
   readonly onDismiss?: () => void;
 }) {
   const theme = useTheme();
@@ -480,7 +527,7 @@ function ComposerNotice(props: {
         alignItems: "center",
         gap: 8,
         paddingLeft: 16,
-        paddingRight: props.onDismiss ? 4 : 16,
+        paddingRight: props.onDismiss ? 0 : 16,
       }}
     >
       <Icon name={props.icon} size={12} color={color} />
@@ -494,10 +541,25 @@ function ComposerNotice(props: {
           </Text>
         ) : null}
       </View>
+      {props.action ? (
+        <Pressable
+          onPress={props.action.onPress}
+          layout={{ height: BUTTON, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}
+        >
+          <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
+            {props.action.label}
+          </Text>
+        </Pressable>
+      ) : null}
       {props.onDismiss ? (
         <Pressable
           onPress={props.onDismiss}
-          layout={{ width: 32, height: 32, justifyContent: "center", alignItems: "center" }}
+          layout={{
+            width: BUTTON,
+            height: BUTTON,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
         >
           <Icon name="xmark" size={11} color={theme.secondary} />
         </Pressable>
@@ -676,10 +738,10 @@ export const Composer = memo(function Composer(props: {
   const chromePosture = useIOSChromePosture();
   const usesLargeControls =
     Platform.OS === "ios" && usesLargeIOSComposerControls(chromePosture, splitExpanded);
-  // apps/mobile's useComposerChrome: 9 pt around the large row, 2 pt above and below the regular one.
+  // apps/mobile's useComposerChrome: 9 pt around the large row; the regular pill is 48 tall.
   const minHeight = usesLargeControls ? 62 : 48;
   const rowPadding = usesLargeControls ? 9 : 0;
-  const rowPaddingVertical = usesLargeControls ? 9 : 2;
+  const rowPaddingVertical = usesLargeControls ? 9 : (minHeight - BUTTON) / 2;
   const pillRadius = minHeight / 2;
   // Matches apps/mobile's ComposerSurface: align large controls with iPad/Duo portrait sidebar picker.
   const duoPortraitOffset = chromePosture === "duo-unfolded-portrait" ? -3 : 0;
@@ -898,6 +960,7 @@ export const Composer = memo(function Composer(props: {
     environmentPresentations.presentationAtom(environmentId),
     (presentation) => presentation?.connection.phase === "connected",
   );
+  const offline = useAtomValue(offlineEnvironmentIdsAtom, (ids) => ids.has(environmentId));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const operateDenied = connected && !canOperate;
   const modelUnavailable =
@@ -1168,6 +1231,10 @@ export const Composer = memo(function Composer(props: {
       showingAudioHint.current = false;
     }
   };
+  const openMicrophoneSettings = () => {
+    dictation.cancel();
+    t3Platform().openAppSettings();
+  };
   const phase = dictation.state.phase;
   const recording = phase === "recording";
   const transcribing = phase === "transcribing" || phase === "post-processing";
@@ -1233,7 +1300,19 @@ export const Composer = memo(function Composer(props: {
     config: picks.config,
     idle: controls?.busy !== true && (controls?.queuedCount ?? 0) === 0,
   });
-  const failureText = (cause: Cause.Cause<unknown>) => Cause.pretty(cause).split("\n")[0] ?? null;
+  const offlineText = () => {
+    const host = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId))
+      ?.entry.target.label;
+    return host === undefined
+      ? m(msg("This environment is not connected."))
+      : m(msg`${{ host }} is offline. Your message was not sent.`);
+  };
+  const failureText = (cause: Cause.Cause<unknown>) => {
+    const error = Cause.squash(cause);
+    return isEnvironmentRpcUnavailable(error)
+      ? offlineText()
+      : (errorDisplayMessage(error, m) ?? Cause.pretty(cause));
+  };
 
   // Attachments upload with their progress in the strip, then leave the draft with the text.
   const performSend = async (
@@ -1355,6 +1434,11 @@ export const Composer = memo(function Composer(props: {
       if (!isCurrentQueuedRunEdit(props.threadRef, queuedEdit)) return;
       const failure = await saveQueuedRunEdit(props.threadRef, text, sending, records);
       if (failure !== null) setError(failure);
+      return;
+    }
+    // A quick reconnect still delivers a message; a machine known to be away would only hold it.
+    if (offline && props.onSend === undefined) {
+      setError(offlineText());
       return;
     }
     let references: ReadonlyArray<ChatAttachment> = [];
@@ -1618,9 +1702,7 @@ export const Composer = memo(function Composer(props: {
   };
 
   const placeholder = redirectsApproval
-    ? props.run?.approvals[0]?.supportsFeedback
-      ? m(msg("Send feedback to decline this request"))
-      : m(msg("Send a message to decline and redirect the agent"))
+    ? m(msg("Decline with a message"))
     : props.botChat !== undefined
       ? props.botChat.reply !== null
         ? m(msg("Reply to this message"))
@@ -1959,6 +2041,7 @@ export const Composer = memo(function Composer(props: {
       }}
       layout={outerLayout}
     >
+      <ComposerBackdrop bottom={composerBottom} />
       <ComposerCommandMenu
         threadRef={props.threadRef}
         draftKey={draftKey}
@@ -2012,7 +2095,7 @@ export const Composer = memo(function Composer(props: {
               dictation.cancel();
               endQueuedRunEdit(props.threadRef);
             }}
-            layout={{ height: 36, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}
+            layout={{ height: BUTTON, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}
           >
             <Text
               fontSize={15}
@@ -2036,7 +2119,12 @@ export const Composer = memo(function Composer(props: {
       {modelUnavailable ? (
         <Pressable
           onPress={() => openModelPicker(props.threadRef)}
-          layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 4, paddingBottom: 4 }}
+          layout={{
+            minHeight: BUTTON,
+            justifyContent: "center",
+            paddingLeft: 16,
+            paddingRight: 16,
+          }}
         >
           <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
             {m(msg("Model unavailable. Open model settings."))}
@@ -2071,6 +2159,9 @@ export const Composer = memo(function Composer(props: {
             icon="exclamationmark.circle"
             text={dictation.state.error}
             tone="danger"
+            {...(dictation.state.errorAction === "settings"
+              ? { action: { label: m(msg("Open Settings")), onPress: openMicrophoneSettings } }
+              : {})}
             onDismiss={dictation.cancel}
           />
         )

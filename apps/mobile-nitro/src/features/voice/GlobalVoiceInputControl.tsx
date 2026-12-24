@@ -19,6 +19,8 @@ export function GlobalVoiceInputControl() {
   const presentation = resolveVoiceComposerPresentation(voice.state, m);
   const visible =
     presentation.statusLabel !== null &&
+    // Nothing was recorded, so there is nothing to go back for.
+    voice.state.errorCode !== "microphone-blocked" &&
     !(voice.ownerKey !== null && voice.focusedOwners.has(voice.ownerKey));
 
   const phase = voice.state.phase;

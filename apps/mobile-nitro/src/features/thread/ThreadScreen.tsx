@@ -157,6 +157,7 @@ import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
 import {
   applyArtifactTemplateToComposer,
   Composer,
+  ComposerBackdrop,
   focusComposer,
   insertComposerCitation,
   useComposerQuoteLocked,
@@ -1672,6 +1673,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               gap: 6,
             }}
           >
+            <ComposerBackdrop bottom={bottomInset + 8} />
             <ThreadHandoffCard thread={shell} />
             <ChildThreadApprovals threadRef={threadRef} />
             <ProviderSubagentBar
@@ -1717,6 +1719,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               gap: 6,
             }}
           >
+            <ComposerBackdrop bottom={bottomInset + 8} />
             <ThreadHandoffCard thread={shell} />
           </View>
         ) : (
@@ -2441,7 +2444,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           left: contentSidesLeft,
           right: contentSidesRight,
           top: 8,
-          bottom: 12,
+          bottom: 16,
         }}
         layout={{ flex: 1 }}
       />

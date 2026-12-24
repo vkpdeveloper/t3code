@@ -25,6 +25,7 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { impactHaptic, showAlert } from "../../ui/uikit.ts";
 
 const SHELL_WAIT_MS = 2_000;
@@ -46,9 +47,10 @@ function waitForThreadShell(ref: ScopedThreadRef): Promise<boolean> {
   });
 }
 
-const FORK_BUTTON_LAYOUT = {
-  width: 30,
-  height: 30,
+/** The box of every action under a message; `Timeline` lines the glyphs up with the text. */
+export const MESSAGE_ACTION_LAYOUT = {
+  width: MIN_TOUCH_TARGET,
+  height: MIN_TOUCH_TARGET,
   alignItems: "center",
   justifyContent: "center",
 } as const;
@@ -110,7 +112,7 @@ function ForkButtonAction(props: {
         void fork({ sourceThreadId: projectedItem.sourceThreadId, runId });
       }}
       disabled={busy}
-      layout={FORK_BUTTON_LAYOUT}
+      layout={MESSAGE_ACTION_LAYOUT}
     >
       {busy ? (
         <ActivityIndicator layout={SPINNER_LAYOUT} />

@@ -345,6 +345,37 @@ function compactWorkEntryText(value: string): string {
   return truncate(value.replace(/\s+/gu, " "), WORK_LOG_LABEL_MAX_LENGTH);
 }
 
+const ROW_PATH_MAX_LENGTH = 32;
+
+/** A phone cuts a row at its end, so a long path gives up leading folders to keep its file name. */
+function compactRowPath(path: string): string {
+  let rest = path;
+  while (rest.length > ROW_PATH_MAX_LENGTH) {
+    const separator = rest.search(/[\\/]/u);
+    if (separator === -1 || separator === rest.length - 1) break;
+    rest = rest.slice(separator + 1);
+  }
+  return rest === path ? path : `…/${rest}`;
+}
+
+function rowFileLabel(entry: WorkLogPresentationEntry, resolve: M): string | undefined {
+  const path = entry.changedFiles?.[0];
+  const label = path && workEntryFileLabel(entry, resolve, compactRowPath(path));
+  return label ? compactWorkEntryText(label) : undefined;
+}
+
+function rowReadLabel(entry: WorkLogPresentationEntry, resolve: M): string | undefined {
+  if (entry.itemType !== "dynamic_tool" || toolGroupAction(entry) !== "read") return undefined;
+  const [path] = entry.changedFiles ?? collectToolFilePaths(entry.toolData);
+  return path
+    ? formatReadToolLabel(
+        compactRowPath(path),
+        Math.max(0, (entry.changedFiles?.length ?? 1) - 1),
+        resolve,
+      )
+    : undefined;
+}
+
 export function formatLiveThoughtPreview(markdown: string): string {
   return compactWorkEntryText(liveThoughtLine(markdown));
 }
@@ -378,8 +409,8 @@ export function workEntryRowLabel(
     resolve,
   );
   if (commandless) return commandless;
-  const fileLabel = workEntryFileLabel(entry, resolve);
-  if (fileLabel) return compactWorkEntryText(fileLabel);
+  const fileLabel = rowFileLabel(entry, resolve);
+  if (fileLabel) return fileLabel;
   const action = toolGroupAction(entry);
   const isToolRead = action === "read" && entry.itemType === "dynamic_tool";
   const isSearch = action === "file-search" || action === "code-search" || action === "search";
@@ -394,25 +425,17 @@ export function workEntryRowLabel(
       entry.itemType === "file_search" ? entry.label : formatSearchToolLabel(toolData, resolve);
     if (searchLabel) return searchLabel;
   }
-  if (isToolRead) {
-    const [firstPath] = entry.changedFiles ?? collectToolFilePaths(entry.toolData);
-    if (firstPath) {
-      return formatReadToolLabel(
-        firstPath,
-        Math.max(0, (entry.changedFiles?.length ?? 1) - 1),
-        resolve,
-      );
-    }
-    if (!expanded) return resolve(msg("Read file"));
-  }
+  const readLabel = rowReadLabel(entry, resolve);
+  if (readLabel) return readLabel;
+  if (isToolRead && !expanded) return resolve(msg("Read file"));
   const preview =
     entry.command ??
     (isToolRead || (!expanded && isSearch) ? null : entry.detail) ??
     (entry.changedFiles?.length
       ? entry.changedFiles.length === 1
-        ? entry.changedFiles[0]!
+        ? compactRowPath(entry.changedFiles[0]!)
         : resolve(
-            msg`${{ path: entry.changedFiles[0]! }} +${{ count: String(entry.changedFiles.length - 1) }} more`,
+            msg`${{ path: compactRowPath(entry.changedFiles[0]!) }} +${{ count: String(entry.changedFiles.length - 1) }} more`,
           )
       : null);
   if (expanded) return preview?.trim() ? truncate(preview, WORK_LOG_LABEL_MAX_LENGTH) : entry.label;
@@ -1228,14 +1251,16 @@ function singleToolCallLabel(activity: ThreadFeedActivity, expanded: boolean, re
     return expanded
       ? resolve(msg("Thought"))
       : compactWorkEntryText(activity.workEntry.detail ?? "") || resolve(msg("Thought"));
-  const fileLabel = workEntryFileLabel(activity.workEntry, resolve);
-  if (fileLabel) return compactWorkEntryText(fileLabel);
+  const fileLabel = rowFileLabel(activity.workEntry, resolve);
+  if (fileLabel) return fileLabel;
   const presentation = resolveWorkEntryToolPresentation(activity.workEntry, "completed", resolve);
   if (presentation) return presentation.displayName;
   const description = workEntryCommandDescription(activity.workEntry, resolve);
   if (description) return compactWorkEntryText(description);
   const command = activity.workEntry.command?.trim();
-  return command ? truncate(command, WORK_LOG_LABEL_MAX_LENGTH) : activity.summary;
+  return command
+    ? truncate(command, WORK_LOG_LABEL_MAX_LENGTH)
+    : (rowReadLabel(activity.workEntry, resolve) ?? activity.summary);
 }
 
 function isEmptyMessage(entry: RawThreadFeedEntry): boolean {
@@ -3292,8 +3317,8 @@ function liveToolActivitySummary(
         (status === "inProgress" ? resolve(msg("Thinking")) : resolve(msg("Thought"))),
     );
   }
-  const fileLabel = workEntryFileLabel(activity.workEntry, resolve);
-  if (fileLabel) return compactWorkEntryText(fileLabel);
+  const fileLabel = rowFileLabel(activity.workEntry, resolve);
+  if (fileLabel) return fileLabel;
   const presentation = resolveWorkEntryToolPresentation(
     { ...activity.workEntry, toolLifecycleStatus: status },
     undefined,
@@ -3328,6 +3353,7 @@ function liveToolActivitySummary(
   }
   return (
     commandlessCommandLabel(activity.workEntry, status, resolve) ??
+    rowReadLabel(activity.workEntry, resolve) ??
     compactWorkEntryText(activity.detail ?? activity.summary)
   );
 }

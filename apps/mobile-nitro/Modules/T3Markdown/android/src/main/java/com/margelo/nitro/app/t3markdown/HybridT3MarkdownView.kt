@@ -63,6 +63,7 @@ import java.util.concurrent.Executors
 import java.util.regex.Pattern
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import okhttp3.OkHttpClient
@@ -188,7 +189,7 @@ private constructor(
         val style = parseStyle(styleJson)
         val links = parseLinkVariants(linksJson)
         val document = renderCached(markdown, styleJson, linksJson, style, links, density, false, null)
-        val textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.bodyFontSize, metrics)
+        val textSizePx = spToPx(style.bodyFontSize)
         val quoteIndent = (QUOTE_INDENT_DP * density).roundToInt()
         for (segment in document.segments) {
           when (segment) {
@@ -353,7 +354,7 @@ private constructor(
       return HybridT3MarkdownView(container, ViewState(container, measure))
     }
 
-    // The same text renders differently with its soft breaks kept, so that is part of the key.
+    // The same text renders differently with its soft breaks kept or in another system text size.
     private fun cacheKey(
       styleJson: String,
       linksJson: String,
@@ -361,7 +362,8 @@ private constructor(
       softBreaks: Boolean,
       markdown: String,
     ): String =
-      "${styleJson.hashCode()}:${linksJson.hashCode()}:${density.toRawBits()}:${if (softBreaks) 1 else 0}:$markdown"
+      "${styleJson.hashCode()}:${linksJson.hashCode()}:${density.toRawBits()}:" +
+        "${AndroidHost.context.resources.configuration.fontScale.toRawBits()}:${if (softBreaks) 1 else 0}:$markdown"
 
     private val linkMenuCache = LruCache<String, Map<String, List<LinkMenuItem>>>(16)
 
@@ -538,6 +540,10 @@ private constructor(
           inlineImageSize = obj.optDouble("inlineImageSize", 20.0).toFloat(),
           copyLabel = labels?.optString("copy").orEmpty().ifEmpty { "Copy" },
           copiedLabel = labels?.optString("copied").orEmpty().ifEmpty { "Copied" },
+          typeface = loadFontFamily(
+            listOf(obj.optString("regularFontAsset"), obj.optString("mediumFontAsset"), obj.optString("boldFontAsset")),
+          ) ?: Typeface.DEFAULT,
+          codeTypeface = loadFontFamily(listOf(obj.optString("codeFontAsset"))) ?: Typeface.MONOSPACE,
         )
       } catch (_: Throwable) {
         MarkdownStyle.DEFAULT
@@ -762,7 +768,7 @@ private constructor(
       /** Link reference definitions by their label, lower case with single spaces. */
       val references: Map<String, String>,
     ) {
-      val lineHeightPx = ceil(style.bodyLineHeight * density).toInt()
+      val lineHeightPx = ceil(spToPx(style.bodyLineHeight)).toInt()
       var taskCount = 0
       var missingImages = false
 
@@ -771,6 +777,13 @@ private constructor(
       val awaited = HashSet<String>()
 
       fun dp(value: Float): Int = (value * density).roundToInt()
+
+      fun textWidth(text: String): Int {
+        val paint = TextPaint()
+        paint.typeface = style.typeface
+        paint.textSize = spToPx(style.bodyFontSize)
+        return ceil(paint.measureText(text)).toInt()
+      }
 
       /** The document's own variant for `url`, else the first of the style's that matches it. */
       fun variantFor(url: String): LinkVariant? {
@@ -908,7 +921,7 @@ private constructor(
               image.leadingPx = margin
             }
           }
-          emit(TextSegment(SpannedString(sb), blockImages))
+          emit(TextSegment(SpannedString(sb), blockImages, context.style.typeface))
         }
         pendingTop = carriedTop
         pendingBars = carriedBars
@@ -1005,7 +1018,7 @@ private constructor(
       val body = SpannableStringBuilder(code.ifEmpty { " " })
       if (style.codeBlockLineHeight > 0f) {
         body.setSpan(
-          SimpleLineHeightSpan(ceil(style.codeBlockLineHeight * context.density).toInt()),
+          SimpleLineHeightSpan(ceil(spToPx(style.codeBlockLineHeight)).toInt()),
           0,
           body.length,
           EXCLUSIVE,
@@ -1017,8 +1030,9 @@ private constructor(
         languageName(langHint),
         SpannedString(body),
         quoteDepth,
-        style.codeBlockFontSize * context.density,
+        spToPx(style.codeBlockFontSize),
         style.codeBlockColor,
+        style.codeTypeface,
       )
     }
 
@@ -1212,6 +1226,14 @@ private constructor(
         if (UL_RE.matches(line) || OL_RE.matches(line)) {
           beginText()
           val listStart = sb.length
+          val textIndent = context.dp(LIST_INDENT_DP)
+          // As wide as the list's longest number, so that the text of all its items lines up.
+          val longestNumber = lines.subList(i, lines.size)
+            .takeWhile { it.isNotBlank() }
+            .mapNotNull { OL_RE.matchEntire(it)?.groupValues?.get(2) }
+            .maxByOrNull { it.length }
+          val numberIndent =
+            if (longestNumber == null) textIndent else max(textIndent, context.textWidth("$longestNumber. "))
           var itemStart = -1
           var itemIndent = 0
           var itemMargin = 0
@@ -1263,11 +1285,15 @@ private constructor(
               u != null -> if (indentDepth > 0) "◦ " else "• "
               else -> "${o!!.groupValues[2]}. "
             }
-            itemIndent = context.dp((indentDepth * 14).toFloat())
-            itemMargin = itemIndent + context.dp(if (task != null) TASK_MARKER_DP else 16f)
+            itemIndent = indentDepth * textIndent
+            val markerWidth = when {
+              task != null -> ceil(TASK_MARKER_DP * density).toInt()
+              u != null -> textIndent
+              else -> numberIndent
+            }
+            itemMargin = itemIndent + markerWidth
             val body = task?.groupValues?.get(2) ?: bodyRaw
             sb.append(marker)
-            sb.setSpan(ListMarkerSpan(), itemStart, sb.length, EXCLUSIVE)
             sb.setSpan(
               if (task != null) {
                 TaskCheckboxSpan(
@@ -1280,7 +1306,7 @@ private constructor(
                   density,
                 )
               } else {
-                ForegroundColorSpan(style.bulletColor)
+                TextMarkerSpan(style.bulletColor, markerWidth)
               },
               itemStart,
               itemStart + marker.length,
@@ -1361,7 +1387,7 @@ private constructor(
     private fun styleHeading(sb: SpannableStringBuilder, start: Int, level: Int, context: RenderContext) {
       val style = context.style
       val end = sb.length
-      val sizePx = (style.headingSizes[level - 1] * context.density).roundToInt()
+      val sizePx = spToPx(style.headingSizes[level - 1]).roundToInt()
       sb.setSpan(AbsoluteSizeSpan(sizePx, false), start, end, EXCLUSIVE)
       sb.setSpan(StyleSpan(Typeface.BOLD), start, end, EXCLUSIVE)
       setBaseColor(sb, start, end, style.strongColor)
@@ -1509,14 +1535,17 @@ private constructor(
      * How much of a link's text its icon span covers, from `start`: up to where a line may first
      * break, so the icon stays with its first word, but no more than fits ICON_RUN_EMS.
      */
-    private fun iconRunEnd(label: String, start: Int, fontSizePx: Float): Int {
+    private fun iconRunEnd(label: String, start: Int, fontSizePx: Float, typeface: Typeface): Int {
       val breaks = BreakIterator.getLineInstance()
       breaks.setText(label)
       var end = breaks.following(start).let { if (it == BreakIterator.DONE) label.length else it }
       while (end > start + 1 && label[end - 1].isWhitespace()) end--
       // Short words are the common case and need no measuring.
       if (end - start > 12) {
-        val paint = TextPaint().apply { textSize = fontSizePx }
+        val paint = TextPaint().apply {
+          textSize = fontSizePx
+          this.typeface = typeface
+        }
         val budget = fontSizePx * (ICON_RUN_EMS - ICON_SLOT_RATIO)
         end = start + paint.breakText(label, start, end, true, budget, null).coerceAtLeast(1)
       }
@@ -1567,7 +1596,7 @@ private constructor(
         sb.setSpan(
           MarkdownLinkIconSpan(icon, variant?.iconTint, color, underline),
           start + iconStart,
-          start + iconRunEnd(label, iconStart, style.bodyFontSize * context.density),
+          start + iconRunEnd(label, iconStart, spToPx(style.bodyFontSize), style.typeface),
           EXCLUSIVE,
         )
       }
@@ -1662,9 +1691,18 @@ private constructor(
               sb.append(codeText)
               if (padded) sb.append(' ')
               val end = sb.length
-              sb.setSpan(TypefaceSpan("monospace"), start, end, EXCLUSIVE)
               sb.setSpan(
-                AbsoluteSizeSpan((style.inlineCodeFontSize * density).roundToInt(), false),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                  TypefaceSpan(style.codeTypeface)
+                } else {
+                  TypefaceSpan("monospace")
+                },
+                start,
+                end,
+                EXCLUSIVE,
+              )
+              sb.setSpan(
+                AbsoluteSizeSpan(spToPx(style.inlineCodeFontSize).roundToInt(), false),
                 start,
                 end,
                 EXCLUSIVE,
@@ -1997,6 +2035,8 @@ internal data class MarkdownStyle(
   val inlineImageSize: Float = 20f,
   val copyLabel: String = "Copy",
   val copiedLabel: String = "Copied",
+  val typeface: Typeface = Typeface.DEFAULT,
+  val codeTypeface: Typeface = Typeface.MONOSPACE,
 ) {
   companion object {
     val DEFAULT = MarkdownStyle()
@@ -2022,6 +2062,8 @@ private const val ICON_SLOT_RATIO = 1.25f
 // The blockquote's BorderWidth and GapWidth.
 internal const val QUOTE_BAR_DP = 2f
 internal const val QUOTE_INDENT_DP = 14f
+// From a list item's marker to its text, and from an item to the items nested in it.
+private const val LIST_INDENT_DP = 18f
 // A task item's 14 dp checkbox and the gap after it.
 private const val TASK_BOX_DP = 14f
 private const val TASK_MARKER_DP = 22f
@@ -2048,20 +2090,11 @@ private fun drawLinkIcon(
   canvas.drawBitmap(icon, null, iconRect, iconPaint)
 }
 
-private var mediumRegular: Typeface? = null
-private var mediumItalic: Typeface? = null
-
-/** The medium weight of the system face; made once, as every chip on the main thread asks for it. */
-private fun mediumTypeface(run: Typeface?): Typeface {
-  val italic = run != null && run.isItalic
-  (if (italic) mediumItalic else mediumRegular)?.let { return it }
-  val made = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-    Typeface.create(Typeface.DEFAULT, 500, italic)
-  } else {
-    Typeface.create("sans-serif-medium", if (italic) Typeface.ITALIC else Typeface.NORMAL)
-  }
-  if (italic) mediumItalic = made else mediumRegular = made
-  return made
+/** The medium weight of `run`, which Android keeps once made. */
+internal fun mediumTypeface(run: Typeface?): Typeface {
+  val family = run ?: Typeface.DEFAULT
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return family
+  return Typeface.create(family, 500, family.isItalic)
 }
 
 /** A link as one unbreakable box: its icon, then `label` in place of the link's text. */
@@ -2164,6 +2197,43 @@ private class MarkdownLinkIconSpan(
   }
 }
 
+/** Whether the text a list marker opens, at `at`, runs from right to left. */
+private fun opensRightToLeft(text: CharSequence?, at: Int): Boolean =
+  text != null && at < text.length &&
+    Character.getDirectionality(text[at]).let {
+      it == Character.DIRECTIONALITY_RIGHT_TO_LEFT || it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+    }
+
+/** A bullet or a number, as wide as the item's indent, so that the first line starts where the others do. */
+private class TextMarkerSpan(private val color: Int, private val widthPx: Int) : ReplacementSpan(), ListMarkerSpan {
+  override fun getSize(
+    paint: Paint,
+    text: CharSequence?,
+    start: Int,
+    end: Int,
+    fm: Paint.FontMetricsInt?,
+  ): Int = widthPx
+
+  override fun draw(
+    canvas: Canvas,
+    text: CharSequence?,
+    start: Int,
+    end: Int,
+    x: Float,
+    top: Int,
+    y: Int,
+    bottom: Int,
+    paint: Paint,
+  ) {
+    if (text == null) return
+    val left = if (opensRightToLeft(text, end)) x + widthPx - paint.measureText(text, start, end) else x
+    val textColor = paint.color
+    paint.color = color
+    canvas.drawText(text, start, end, left, y.toFloat(), paint)
+    paint.color = textColor
+  }
+}
+
 /** A task item's checkbox, drawn over its marker. */
 internal class TaskCheckboxSpan(
   val index: Int,
@@ -2174,7 +2244,7 @@ internal class TaskCheckboxSpan(
   private val borderColor: Int,
   private val checkmarkColor: Int,
   private val density: Float,
-) : ReplacementSpan() {
+) : ReplacementSpan(), ListMarkerSpan {
   private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
   private val checkmark = Path()
@@ -2203,11 +2273,7 @@ internal class TaskCheckboxSpan(
     val stroke = 1.5f * density
     val boxTop = y + (paint.ascent() + paint.descent() - size) / 2f
     // In a right-to-left item the text is on the left, so the gap is too.
-    val rtl = text != null && end < text.length &&
-      Character.getDirectionality(text[end]).let {
-        it == Character.DIRECTIONALITY_RIGHT_TO_LEFT || it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
-      }
-    val left = if (rtl) x + (TASK_MARKER_DP - TASK_BOX_DP) * density else x
+    val left = if (opensRightToLeft(text, end)) x + (TASK_MARKER_DP - TASK_BOX_DP) * density else x
     if (!checked) {
       boxPaint.style = Paint.Style.STROKE
       boxPaint.strokeWidth = stroke
@@ -2402,6 +2468,10 @@ private class BlockGapSpan(val heightPx: Int, val depth: Int) : LineHeightSpan {
     fm.bottom = 0
   }
 }
+
+/** Every text size and line height goes through this, so all of a document follows the system text size. */
+internal fun spToPx(sp: Float): Float =
+  TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, AndroidHost.context.resources.displayMetrics)
 
 private class SimpleLineHeightSpan(private val targetHeight: Int) : LineHeightSpan {
   override fun chooseHeight(
