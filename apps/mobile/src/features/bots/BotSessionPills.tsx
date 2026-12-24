@@ -1,14 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type BotChatSessionStart,
-  botSessionPillsShown,
-  botSessionStatus,
-} from "@t3tools/client-runtime/bots";
+import { type BotChatSessionStart, botSessionPillsShown } from "@t3tools/client-runtime/bots";
+import type { BotSessionState } from "@t3tools/client-runtime/state/bot-status";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { BotSession } from "@t3tools/contracts/bot";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { botSessionStep } from "@t3tools/shared/botChatActivity";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable, View } from "react-native";
@@ -19,8 +16,10 @@ import { iosPressedClassName, useAndroidRipple } from "../../components/ui/useAn
 import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { environmentBots } from "../../state/bots";
+import { botStatuses } from "../../state/botStatus";
 import { environmentThreadShells } from "../../state/threads";
 import { useDrillIntoBotThread } from "./botRoutes";
+import { useBotStepLabel } from "./useBotStepLabel";
 
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
@@ -38,41 +37,13 @@ const PILL_ENTERING = Array.from({ length: PILLS_SHOWN }, (_, index) =>
 );
 const WORDS_ENTERING = FadeIn.delay(60).duration(140).reduceMotion(ReduceMotion.System);
 
-type SessionStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
-
-interface SessionPillState {
-  readonly session: BotSession;
-  readonly ref: ScopedThreadRef;
-  readonly title: string;
-  readonly status: SessionStatus;
-  readonly runStartedAt: string | null;
-}
-
-// Each of the bot's sessions with how it is going; one atom per bot.
-const sessionPillStatesAtom = Atom.family((key: string) =>
-  Atom.make((get): ReadonlyArray<SessionPillState> => {
-    const entry = get(environmentBots.botAtom(key));
-    if (entry === null) return [];
-    return (entry.bot.sessions ?? []).map((session) => {
-      const ref = {
-        environmentId: session.environmentId ?? entry.environmentId,
-        threadId: session.threadId,
-      };
-      const shell = get(environmentThreadShells.quietThreadShellAtom(ref));
-      const status = shell === null ? null : botSessionStatus(shell);
-      return {
-        session,
-        ref,
-        title: shell?.title ?? session.title,
-        status: status === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : status,
-        runStartedAt: shell?.runtime?.activityStartedAt ?? shell?.latestRun?.startedAt ?? null,
-      };
-    });
-  }),
-);
-
-function usePhrase(state: SessionPillState): string {
+function usePhrase(state: BotSessionState): string {
   const gt = useGT();
+  const activity = state.session.activity;
+  const working = useBotStepLabel(
+    state.ref.environmentId,
+    activity === undefined ? null : botSessionStep(activity),
+  );
   switch (state.status) {
     case "needs-input":
       return gt({ context: "what a session a bot started is doing" })`Needs you`;
@@ -85,26 +56,11 @@ function usePhrase(state: SessionPillState): string {
     case null:
       return gt({ context: "what a session a bot started is doing" })`Starting`;
     case "working":
-      switch (state.session.activity) {
-        case "running":
-          return gt({ context: "what a session a bot started is doing" })`Running a command`;
-        case "building":
-          return gt({ context: "what a session a bot started is doing" })`Editing files`;
-        case "exploring":
-          return gt({ context: "what a session a bot started is doing" })`Reading files`;
-        case "browsing":
-          return gt({ context: "what a session a bot started is doing" })`Browsing`;
-        case "thinking":
-          return gt({ context: "what a session a bot started is doing" })`Thinking`;
-        case "waiting":
-          return gt({ context: "what a session a bot started is doing" })`Waiting`;
-        case undefined:
-          return gt({ context: "what a session a bot started is doing" })`Working`;
-      }
+      return working;
   }
 }
 
-const DOT_CLASS: Record<NonNullable<SessionStatus> | "starting", string> = {
+const DOT_CLASS: Record<NonNullable<BotSessionState["status"]> | "starting", string> = {
   "needs-input": "bg-warning",
   failed: "bg-destructive",
   working: "bg-primary",
@@ -113,7 +69,7 @@ const DOT_CLASS: Record<NonNullable<SessionStatus> | "starting", string> = {
   done: "bg-success",
 };
 
-function SessionPill(props: { readonly state: SessionPillState; readonly index: number }) {
+function SessionPill(props: { readonly state: BotSessionState; readonly index: number }) {
   const { state } = props;
   const resolve = useMessages();
   const phrase = usePhrase(state);
@@ -142,7 +98,7 @@ function SessionPill(props: { readonly state: SessionPillState; readonly index: 
         android_ripple={ripple}
         unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
         className={cn(
-          "min-h-9 max-w-full flex-row items-center gap-2 self-start rounded-full border border-border px-3 android:overflow-hidden",
+          "min-h-11 max-w-full flex-row items-center gap-2 self-start rounded-full border border-border px-3 android:overflow-hidden",
           iosPressedClassName,
         )}
       >
@@ -174,7 +130,7 @@ export function BotSessionPills(props: {
   const gt = useGT();
   const ripple = useAndroidRipple();
   const all = useAtomValue(
-    sessionPillStatesAtom(environmentBotKey(props.environmentId, props.botId)),
+    botStatuses.sessionStatesAtom(environmentBotKey(props.environmentId, props.botId)),
   );
   const states = botSessionPillsShown(
     all.filter((state) =>
@@ -202,7 +158,7 @@ export function BotSessionPills(props: {
           android_ripple={ripple}
           unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
           className={cn(
-            "min-h-9 justify-center self-start px-3 android:overflow-hidden android:rounded-full",
+            "min-h-11 justify-center self-start px-3 android:overflow-hidden android:rounded-full",
             iosPressedClassName,
           )}
         >

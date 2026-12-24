@@ -1,8 +1,9 @@
 import { groupBotArtifacts } from "@t3tools/client-runtime/bots";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import type { BotArtifactEntry } from "@t3tools/contracts/bot";
 import { Image } from "expo-image";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -12,11 +13,14 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { ListSection } from "../../components/ui/ListSection";
 import { Menu } from "../../components/ui/Menu";
 import { assetImageSource } from "../../lib/assetImageSource";
+import { useNowMinuteMs } from "../../lib/clock";
+import { mediaLibraryKind } from "../../lib/saveToMediaLibrary";
 import { useAssetUrlState } from "../../state/assets";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { fileRoutePathSegments } from "../files/filePath";
+import { fileChipShareSource } from "../threads/fileChipMenu";
 import { useFileChipShare } from "../threads/useFileChipShare";
 import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
@@ -63,6 +67,7 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
   const { entry } = props;
   const artifacts = useEnvironmentQuery(artifactsAtom(entry));
   const run = useFileActions(entry);
+  const nowMs = useNowMinuteMs();
   // Sized from the grid's own width, so a split-view column or tablet pane fits three a row.
   const [gridWidth, setGridWidth] = useState(0);
   const tile = Math.floor((gridWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS);
@@ -118,7 +123,14 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
           {folder.files.length > 0 ? (
             <ListSection>
               {folder.files.map((file, index) => (
-                <FileRow key={file.path} file={file} first={index === 0} onAction={run} />
+                <FileRow
+                  key={file.path}
+                  entry={entry}
+                  file={file}
+                  nowMs={nowMs}
+                  first={index === 0}
+                  onAction={run}
+                />
               ))}
             </ListSection>
           ) : null}
@@ -131,19 +143,20 @@ function BotFilesBody(props: { readonly entry: EnvironmentBot }) {
   );
 }
 
-function useFileMenu(image: boolean) {
+function useFileMenu(entry: EnvironmentBot, file: BotArtifactEntry) {
   const gt = useGT();
+  const source = fileChipShareSource({ fullPath: file.absolutePath }, entry.bot.threadId);
   return [
     { id: "open", title: gt({ context: "verb, opens a file" })`Open` },
     { id: "share", title: gt({ context: "verb, shares a file" })`Share` },
     // Only photos and videos have somewhere on the phone to be saved to.
-    ...(image
+    ...(source !== null && mediaLibraryKind(source.mimeType) !== null
       ? [{ id: "save", title: gt({ context: "verb, saves an image to the phone" })`Save` }]
       : []),
   ];
 }
 
-const fileName = (file: BotArtifactEntry) => file.path.split("/").at(-1) ?? file.path;
+export const botFileName = (file: BotArtifactEntry) => file.path.split("/").at(-1) ?? file.path;
 
 function isFileAction(id: string): id is FileAction {
   return id === "open" || id === "share" || id === "save";
@@ -155,7 +168,7 @@ function ImageTile(props: {
   readonly size: number;
   readonly onAction: (action: FileAction, file: BotArtifactEntry) => void;
 }) {
-  const menu = useFileMenu(true);
+  const menu = useFileMenu(props.entry, props.file);
   const resource = {
     _tag: "media-file" as const,
     threadId: props.entry.bot.threadId,
@@ -174,7 +187,7 @@ function ImageTile(props: {
     >
       <Pressable
         accessibilityRole="imagebutton"
-        accessibilityLabel={fileName(props.file)}
+        accessibilityLabel={botFileName(props.file)}
         onPress={() => props.onAction("open", props.file)}
         className="items-center justify-center overflow-hidden rounded-xl bg-grouped-card"
         style={{ width: props.size, height: props.size }}
@@ -207,13 +220,16 @@ function ImageTile(props: {
 }
 
 function FileRow(props: {
+  readonly entry: EnvironmentBot;
   readonly file: BotArtifactEntry;
+  readonly nowMs: number;
   readonly first: boolean;
   readonly onAction: (action: FileAction, file: BotArtifactEntry) => void;
 }) {
   const gt = useGT();
-  const menu = useFileMenu(false);
-  const name = fileName(props.file);
+  const m = useMessages();
+  const menu = useFileMenu(props.entry, props.file);
+  const name = botFileName(props.file);
   return (
     <View
       className={
@@ -234,9 +250,16 @@ function FileRow(props: {
           tintColorClassName="accent-foreground-muted"
           type="monochrome"
         />
-        <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
-          {name}
-        </Text>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-base text-foreground" numberOfLines={1}>
+            {name}
+          </Text>
+          {props.file.modifiedAt === null ? null : (
+            <Text className="text-xs text-foreground-muted">
+              {formatRelativeTimeLabel(props.file.modifiedAt, m, props.nowMs)}
+            </Text>
+          )}
+        </View>
       </Pressable>
       <Menu
         actions={menu}

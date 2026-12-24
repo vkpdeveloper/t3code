@@ -76,6 +76,7 @@ import {
 import {
   type DraftComposerImageAttachment,
   isFileBackedComposerAttachment,
+  sentAttachmentDrafts,
 } from "../lib/composerImages";
 import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
 import { scopedThreadKey } from "../lib/scopedEntities";
@@ -84,7 +85,11 @@ import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
 } from "./acknowledged-thread-messages";
-import { selectPendingAcknowledgedMessages } from "../features/threads/pending-thread-feed";
+import {
+  type BotRetryMessage,
+  selectPendingAcknowledgedMessages,
+} from "../features/threads/pending-thread-feed";
+import type { QueuedThreadMessage } from "./thread-outbox-model";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { appAtomRegistry } from "./atom-registry";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
@@ -1088,8 +1093,11 @@ export function useThreadComposerState(input: {
   const onSendMessage = async (...args: Parameters<typeof sendMessage>) =>
     readSelectedThreadKey() === sendingThreadKey ? await sendSelected(...args) : null;
 
-  /** Queues a standalone text command such as `/goal clear` and leaves the composer draft alone. */
-  const onSendCommand = async (text: string) => {
+  /** Queues words that are not in the composer, and leaves its draft alone. */
+  const sendStandalone = async (
+    message: Pick<QueuedThreadMessage, "text" | "attachments" | "context">,
+    picks?: Pick<QueuedThreadMessage, "modelSelection" | "runtimeMode">,
+  ) => {
     if (
       input.workspaceMissing ||
       !selectedThreadShell ||
@@ -1100,9 +1108,9 @@ export function useThreadComposerState(input: {
       return null;
     }
     const thread = selectedThreadShell;
-    // Goal commands belong to the thread itself, not the model or modes picked in the draft.
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    const modelSelection = resolveThreadModelSelection(serverConfig, thread);
+    const modelSelection =
+      picks?.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
     if (
       selectedEnvironmentRuntime?.connectionState === "connected" &&
       isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)
@@ -1123,15 +1131,31 @@ export function useThreadComposerState(input: {
       threadId: thread.id,
       messageId,
       commandId: CommandId.make(metadata.commandId),
-      text,
+      ...message,
       restoreToDraft: false,
-      attachments: [],
       modelSelection,
-      runtimeMode: thread.runtimeMode,
+      runtimeMode: picks?.runtimeMode ?? thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       createdAt: metadata.createdAt,
     });
     return messageId;
+  };
+
+  /** A command such as `/goal clear` belongs to the thread, not the model picked in the draft. */
+  const onSendCommand = (text: string) => sendStandalone({ text, attachments: [] });
+
+  /** Sends words a bot's chat offers, or a failed message again, with the composer's picks. */
+  const onSendBotMessage = (message: BotRetryMessage) => {
+    if (!selectedThreadShell) return Promise.resolve(null);
+    const { environmentId, id } = selectedThreadShell;
+    return sendStandalone(
+      {
+        text: message.text,
+        attachments: sentAttachmentDrafts(environmentId, message.attachments),
+        ...(message.context === undefined ? {} : { context: message.context }),
+      },
+      getComposerDraftSnapshot(scopedThreadKey(environmentId, id)),
+    );
   };
 
   const onChangeDraftMessage = (value: string) => {
@@ -1222,6 +1246,7 @@ export function useThreadComposerState(input: {
     onRemoveDraftImage,
     onSendMessage,
     onSendCommand,
+    onSendBotMessage,
     sideChatUnavailableReason,
   };
 }

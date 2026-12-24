@@ -1,4 +1,6 @@
+import { BotPendingAnswer } from "@t3tools/client-runtime/bot-notices";
 import { botUnreadCount } from "@t3tools/client-runtime/bots";
+import type { EnvironmentBot } from "@t3tools/client-runtime/state/bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -25,19 +27,23 @@ import { serverEnvironment } from "../../state/server";
 import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { enqueueThreadOutboxMessage, threadOutboxManager } from "../../state/thread-outbox";
 import { environmentThreadShells } from "../../state/threads";
+import { botNotices } from "../bots/botInAppNotices";
 import { BUILT_IN_SHEETS } from "../bots/petSprites";
 import {
   type AndroidBotReplyStatus,
   cacheAndroidBotPetStill,
   hasAndroidBotPetStill,
+  markAndroidBotAnswerDone,
   markAndroidBotMuteDone,
   markAndroidBotReplyQueued,
+  pendingAndroidBotAnswers,
   pendingAndroidBotMutes,
   publishAndroidBots,
   showAndroidBotReplyStatus,
   supportsAndroidBots,
   pendingAndroidBotReplies,
 } from "./androidNotifications";
+import { threadDeepLink } from "./notificationPayload";
 
 /** A bot as native code keeps it for pushes, replies and the Bots widget. */
 interface AndroidBot {
@@ -64,7 +70,10 @@ interface AndroidBotPet {
 }
 
 interface AndroidBotRow {
+  readonly entry: EnvironmentBot;
   readonly bot: AndroidBot;
+  /** Null while its machine is out of reach; native code then keeps what it knew. */
+  readonly asks: ReturnType<typeof botNotices.openAsks>;
   /** Null for a custom pet whose list has not loaded. */
   readonly pet: AndroidBotPet | null;
 }
@@ -96,8 +105,11 @@ const poseStills = (revision: string, states: ReadonlyArray<string>, pose: Andro
     };
   });
 
-const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
-  get(environmentBots.environmentBotsAtom).map(({ environmentId, bot }): AndroidBotRow => {
+const androidBotRowAtom = Atom.family((key: string) =>
+  Atom.make((get): AndroidBotRow | null => {
+    const entry = get(environmentBots.botAtom(key));
+    if (entry === null) return null;
+    const { environmentId, bot } = entry;
     const shell = get(
       environmentThreadShells.quietThreadShellAtom({ environmentId, threadId: bot.threadId }),
     );
@@ -108,6 +120,7 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
             recentRuns: bot.recentRuns,
             lastVisitedAt: shell.lastVisitedAt,
             latestRun: shell.latestRun,
+            threadUpdatedAt: shell.updatedAt,
           });
     const pose = botPose(bot, shell === null ? null : resolveThreadListRowStatus(shell));
     let pet: AndroidBotPet | null = null;
@@ -141,15 +154,21 @@ const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
       }
     }
     return {
+      entry,
       bot: {
         name: bot.name,
         path: `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(bot.threadId)}`,
         muted: bot.muted,
         unread,
       },
+      asks: botNotices.openAsks(get, entry),
       pet,
     };
-  }),
+  }).pipe(Atom.withLabel(`android-bot:${key}`)),
+);
+
+const androidBotRowsAtom = Atom.make((get): ReadonlyArray<AndroidBotRow> =>
+  get(environmentBots.botKeysAtom).flatMap((key) => get(androidBotRowAtom(key)) ?? []),
 ).pipe(Atom.withLabel("android-bots"));
 
 // Native code shows this copy while JS is not running, so it follows the language of the last publish.
@@ -162,6 +181,7 @@ const botCopy = (m: M) => ({
   reply: m(msg({ context: "verb, answers a message" })`Reply`),
   notSent: m(msg("Not sent yet")),
   failed: m(msg("Couldn't send")),
+  locked: m(msg("Unlock your phone first")),
   empty: m(msg("No bots yet")),
   create: m(msg("Create a bot")),
 });
@@ -204,12 +224,14 @@ const shownStill = (pet: AndroidBotPet) =>
   pet.stills.find((still) => hasAndroidBotPetStill(still.key)) ?? pet.stills[0];
 
 async function publish(current: ReadonlyArray<AndroidBotRow>): Promise<void> {
+  const m = await getMessages();
   const published = {
-    bots: current.map(({ bot, pet }) => {
-      const still = pet === null ? undefined : shownStill(pet);
-      return still === undefined ? bot : { ...bot, petKey: still.key };
-    }),
-    copy: botCopy(await getMessages()),
+    bots: current.map(({ entry, bot, asks, pet }) => ({
+      ...bot,
+      asks: asks === null ? undefined : botNotices.askAlerts(entry, asks, m),
+      petKey: pet === null ? undefined : shownStill(pet)?.key,
+    })),
+    copy: botCopy(m),
   };
   const json = JSON.stringify(published);
   if (json === publishedJson) return;
@@ -261,8 +283,8 @@ const decodePendingReplies = Schema.decodeUnknownSync(Schema.fromJsonString(Pend
 const REPLY_WAIT_MS = 40_000;
 
 /**
- * Settles once the send queue delivered the message, restored it to the composer after the
- * server refused it, or still holds it at the deadline because the server is out of reach.
+ * Settles once the send queue delivered the message, the server refused it, or the queue still
+ * holds it at the deadline because the server is out of reach.
  */
 function replyOutcome(
   environmentId: EnvironmentId,
@@ -280,14 +302,17 @@ function replyOutcome(
       for (const stop of stops) stop();
       resolve(status);
     };
-    // A refused message gets its error before it leaves the queue.
+    // A refused message stays in the queue with its reason. Refused before the bots have loaded, it
+    // goes back to the composer instead, and gets its error before it leaves the queue.
     const check = () => {
-      if (appAtomRegistry.get(threadComposerErrorsAtom)[key]?.messageId === messageId) {
+      const queue = appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom)[key];
+      const queued = queue?.find((message) => message.messageId === messageId);
+      if (
+        queued?.failure !== undefined ||
+        appAtomRegistry.get(threadComposerErrorsAtom)[key]?.messageId === messageId
+      ) {
         finish("failed");
-        return;
-      }
-      const queued = appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom)[key];
-      if (!queued?.some((message) => message.messageId === messageId)) finish("sent");
+      } else if (queued === undefined) finish("sent");
     };
     const timer = setTimeout(() => finish("queued"), REPLY_WAIT_MS);
     stops.push(
@@ -394,22 +419,83 @@ const sendPendingBotMutes = coalescedRun(async () => {
   }
 });
 
-/** Queues pending replies and mutes, then waits until the notification shows how each went. */
-async function sendPendingBotReplies(): Promise<void> {
-  await Promise.all([queuePendingBotReplies(), sendPendingBotMutes()]);
+const decodePendingAnswers = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(BotPendingAnswer)),
+);
+const sendingAnswers = new Map<string, Promise<void>>();
+
+/** Sends the buttons tapped on notifications; one that did not go through gets them back. */
+async function sendPendingBotAnswers(): Promise<void> {
+  let answers: ReturnType<typeof decodePendingAnswers>;
+  try {
+    answers = decodePendingAnswers(pendingAndroidBotAnswers());
+  } catch (error) {
+    console.warn("[bots] could not read notification answers", error);
+    return;
+  }
+  for (const { id, ask, answer } of answers) {
+    if (sendingAnswers.has(id)) continue;
+    const sending = botNotices
+      .answerAsk(ask, answer)
+      .then((sent) => markAndroidBotAnswerDone(id, sent))
+      .finally(() => sendingAnswers.delete(id));
+    sendingAnswers.set(id, sending);
+  }
+  await Promise.all(sendingAnswers.values());
+}
+
+/** Queues what waits, then stays until the notifications show how each went. */
+async function sendPendingBotActions(): Promise<void> {
+  await Promise.all([queuePendingBotReplies(), sendPendingBotMutes(), sendPendingBotAnswers()]);
   await Promise.all(watchedReplies);
 }
 
-// The native reply and mute actions start this task, launching JS without a screen if the app was killed.
-// App startup has already connected to every saved environment by the time it runs.
+// Also how long the task stays for a request without buttons, such as a long command.
+const ASK_WAIT_MS = 25_000;
+
+/** Hands native code the buttons for an alert it posted without them, once its server says. */
+async function publishAskFor(path: string): Promise<void> {
+  const known = () =>
+    appAtomRegistry
+      .get(androidBotRowsAtom)
+      .some(({ asks }) =>
+        asks?.some(({ ask: { ref } }) => threadDeepLink(ref.environmentId, ref.threadId) === path),
+      );
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      stop();
+      resolve();
+    };
+    const timer = setTimeout(finish, ASK_WAIT_MS);
+    const stop = appAtomRegistry.subscribe(androidBotRowsAtom, () => {
+      if (known()) finish();
+    });
+    if (known()) finish();
+  });
+  await syncNative();
+}
+
+// Native code starts this task for a reply, a mute, an answer, or an alert that lacks its buttons,
+// launching JS without a screen if the app was killed. App startup has already connected to every
+// saved environment by the time it runs.
 if (supportsAndroidBots()) {
-  AppRegistry.registerHeadlessTask("T3BotReply", () => () => sendPendingBotReplies());
+  AppRegistry.registerHeadlessTask(
+    "T3BotReply",
+    () =>
+      async ({ alertPath }: { readonly alertPath?: string } = {}) => {
+        await Promise.all([
+          sendPendingBotActions(),
+          alertPath === undefined ? undefined : publishAskFor(alertPath),
+        ]);
+      },
+  );
 }
 
 /** App-lifetime: keeps native code's bot list current and sends replies left from before. */
 export function installAndroidBots(): () => void {
   if (!supportsAndroidBots()) return () => {};
-  void sendPendingBotReplies();
+  void sendPendingBotActions();
   return appAtomRegistry.subscribe(
     androidBotRowsAtom,
     (next) => {

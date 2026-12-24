@@ -9,14 +9,12 @@ import { View } from "react-native";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Chip } from "../../components/ui/Chip";
-import { cn } from "../../lib/cn";
 
 /** How the bot talks: a preset, the user's own words, or both. Tapping the chosen preset clears it. */
 export function BotVoiceField(props: {
   readonly value: BotVoice | null;
   readonly onChange: (value: BotVoice | null) => void;
   readonly disabled?: boolean;
-  readonly borderTop?: boolean;
 }) {
   const gt = useGT();
   const labels: Record<BotVoicePreset, string> = {
@@ -38,7 +36,7 @@ export function BotVoiceField(props: {
   const preset = props.value?.preset;
   const custom = props.value?.custom ?? "";
   return (
-    <View className={cn("gap-2 px-4 py-3", props.borderTop && "border-t border-border-subtle")}>
+    <View className="gap-2 px-4 py-3">
       <Text className="text-sm text-foreground-muted">{gt`How it talks`}</Text>
       <View className="flex-row flex-wrap gap-2">
         {BOT_VOICE_PRESETS.map((option) => (

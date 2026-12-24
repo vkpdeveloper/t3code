@@ -1,17 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import { botSessionStatus } from "@t3tools/client-runtime/bots";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import type { BotSessionState } from "@t3tools/client-runtime/state/bot-status";
+import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { BotSession } from "@t3tools/contracts/bot";
 import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { plural, part, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
-import { RelativeTime } from "../../components/RelativeTime";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -19,17 +16,22 @@ import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListSection } from "../../components/ui/ListSection";
 import { Menu } from "../../components/ui/Menu";
+import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
-import type { EnvironmentBot } from "../../state/bots";
-import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentBotKey, type EnvironmentBot } from "../../state/bots";
+import { botStatuses } from "../../state/botStatus";
+import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { appendComposerDraftText } from "../../state/use-composer-drafts";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { alertBotFailure } from "./botFailureAlert";
 import { BotPage } from "./BotPage";
-import { useDrillIntoBotThread, type BotRouteParams } from "./botRoutes";
+import { useDrillIntoBotThread, useOpenBotThread, type BotRouteParams } from "./botRoutes";
 
 export function BotSessionsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -41,46 +43,84 @@ export function BotSessionsScreen(props: StaticScreenProps<BotRouteParams>) {
 }
 
 // The newest few; the bot's chat shows every one.
-const SUBAGENTS_LISTED = 10;
-const ACTIVE_SUBAGENT_STATUSES: ReadonlySet<string> = new Set(["pending", "running", "waiting"]);
+const HELPERS_LISTED = 10;
+const ACTIVE_HELPER_STATUSES: ReadonlySet<string> = new Set(["pending", "running", "waiting"]);
+
+type WorkStatus = NonNullable<BotSessionState["status"]>;
+
+const STATUS_ORDER: ReadonlyArray<WorkStatus | null> = [
+  "needs-input",
+  "working",
+  "failed",
+  "done",
+  "stopped",
+  null,
+];
+/** What needs the user first; the newest first among equals, as they come. */
+const byStatus = (
+  left: { readonly status: WorkStatus | null },
+  right: { readonly status: WorkStatus | null },
+) => STATUS_ORDER.indexOf(left.status) - STATUS_ORDER.indexOf(right.status);
 
 function BotSessionsBody(props: { readonly entry: EnvironmentBot }) {
   const gt = useGT();
-  const { entry } = props;
-  const sessions = entry.bot.sessions ?? [];
-  const structure = useQuietThreadStructure(
-    scopeThreadRef(entry.environmentId, entry.bot.threadId),
+  const { bot, environmentId } = props.entry;
+  const openThread = useOpenBotThread();
+  const sessions = useAtomValue(
+    botStatuses.sessionStatesAtom(environmentBotKey(environmentId, bot.id)),
   );
-  const subagents = [...(structure?.projection.subagents ?? [])]
+  const projects = useProjects();
+  const nowMs = useNowMinuteMs();
+  const structure = useQuietThreadStructure({ environmentId, threadId: bot.threadId });
+  const helpers = [...(structure?.projection.subagents ?? [])]
     .sort((left, right) => right.updatedAt.epochMilliseconds - left.updatedAt.epochMilliseconds)
-    .slice(0, SUBAGENTS_LISTED);
-  const watchAll = entry.bot.watchAll !== "off";
-  if (sessions.length === 0 && subagents.length === 0 && !watchAll) {
+    .slice(0, HELPERS_LISTED)
+    .map((helper) => ({ helper, status: helperStatus(helper) }))
+    .sort(byStatus);
+  const watchAll = bot.watchAll !== "off";
+  if (sessions.length === 0 && helpers.length === 0 && !watchAll) {
     return (
       <EmptyState
         variant="plain"
         title={gt`No sessions yet`}
-        detail={gt`Ask the bot to start one in a project, and it shows up here.`}
+        actionLabel={gt`Start a session`}
+        onAction={() => {
+          appendComposerDraftText(
+            scopedThreadKey(environmentId, bot.threadId),
+            gt({
+              context: "start of a message to a bot; a project's name follows",
+            })`Start a session in `,
+          );
+          openThread({ environmentId, threadId: bot.threadId });
+        }}
       />
     );
   }
   return (
-    <ListSection>
-      {watchAll ? <WatchAllRow entry={entry} /> : null}
-      {sessions.map((session, index) => (
+    <ListSection separated>
+      {watchAll ? <WatchAllRow entry={props.entry} /> : null}
+      {[...sessions].sort(byStatus).map((state) => (
         <SessionRow
-          key={session.threadId}
-          entry={entry}
-          session={session}
-          first={!watchAll && index === 0}
+          key={state.session.threadId}
+          entry={props.entry}
+          state={state}
+          nowMs={nowMs}
+          project={
+            projects.find(
+              (project) =>
+                project.environmentId === state.ref.environmentId &&
+                project.id === state.session.projectId,
+            )?.title ?? null
+          }
         />
       ))}
-      {subagents.map((subagent, index) => (
-        <SubagentRow
-          key={subagent.id}
-          entry={entry}
-          subagent={subagent}
-          first={!watchAll && sessions.length === 0 && index === 0}
+      {helpers.map(({ helper, status }) => (
+        <HelperRow
+          key={helper.id}
+          entry={props.entry}
+          helper={helper}
+          status={status}
+          nowMs={nowMs}
         />
       ))}
     </ListSection>
@@ -97,7 +137,7 @@ function WatchAllRow(props: { readonly entry: EnvironmentBot }) {
   return (
     <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
       <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={2}>
-        {gt`Watching all sessions on this machine`}
+        {gt`Follows every session on this machine`}
       </Text>
       <Button
         label={gt({ context: "verb, stops a bot watching every session" })`Turn off`}
@@ -115,16 +155,15 @@ function WatchAllRow(props: { readonly entry: EnvironmentBot }) {
   );
 }
 
+interface SessionWatch {
+  readonly onStop: () => void;
+  readonly onEditGoal: () => void;
+  readonly disabled: boolean;
+  readonly editDisabled: boolean;
+}
+
 /** A watched session's moves behind one button, so the title keeps the row's width. */
-function WatchMenu(props: {
-  readonly title: string;
-  readonly watch: {
-    readonly onStop: () => void;
-    readonly onEditGoal: () => void;
-    readonly disabled: boolean;
-    readonly editDisabled: boolean;
-  };
-}) {
+function WatchMenu(props: { readonly title: string; readonly watch: SessionWatch }) {
   const gt = useGT();
   const { watch } = props;
   return (
@@ -164,100 +203,83 @@ function WatchMenu(props: {
   );
 }
 
-type WorkStatus = "needs-input" | "working" | "done" | "failed" | "stopped";
-
-function useWorkStatusLabel() {
+function useWorkStatusLabel(status: WorkStatus | null): string | null {
   const gt = useGT();
-  return (status: WorkStatus | null) =>
-    status === "needs-input"
-      ? gt({ context: "status of a session a bot started" })`Needs you`
-      : status === "working"
-        ? gt({ context: "status of a session a bot started" })`Working`
-        : status === "done"
-          ? gt({ context: "status of a session a bot started" })`Done`
-          : status === "failed"
-            ? gt({ context: "status of a session a bot started" })`Failed`
-            : status === "stopped"
-              ? gt({ context: "status of a session a bot started" })`Stopped`
-              : null;
+  switch (status) {
+    case "needs-input":
+      return gt({ context: "status of a session a bot started" })`Needs you`;
+    case "working":
+      return gt({ context: "status of a session a bot started" })`Working`;
+    case "done":
+      return gt({ context: "status of a session a bot started" })`Done`;
+    case "failed":
+      return gt({ context: "status of a session a bot started" })`Failed`;
+    case "stopped":
+      return gt({ context: "status of a session a bot started" })`Stopped`;
+    case null:
+      return null;
+  }
 }
 
 function SessionRow(props: {
   readonly entry: EnvironmentBot;
-  readonly session: BotSession;
-  readonly first: boolean;
+  readonly state: BotSessionState;
+  readonly project: string | null;
+  readonly nowMs: number;
 }) {
   const gt = useGT();
-  const { entry, session } = props;
-  // A session on a linked machine opens there, when this app is connected to it.
-  const sessionEnvironmentId = session.environmentId ?? entry.environmentId;
-  const ref = scopeThreadRef(sessionEnvironmentId, session.threadId);
-  const shell = useQuietThreadShell(ref);
-  const projects = useProjects();
-  const openThread = useDrillIntoBotThread();
   const m = useMessages();
+  const { entry, project, state } = props;
+  const { ref, session, title } = state;
+  const openThread = useDrillIntoBotThread();
+  const navigation = useNavigation();
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot session stop");
   const stopWatching = useAtomCommand(serverEnvironment.stopBotWatching, "bot stop watching");
+  const canStop = useEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope);
   const canStopWatching = useAtomValue(
     serverEnvironment.stopBotWatching.permissionAtom(entry.environmentId),
   );
   const canEditGoal = useAtomValue(
     serverEnvironment.watchBotThread.permissionAtom(entry.environmentId),
   );
-  const navigation = useNavigation();
-  const project = projects.find(
-    (candidate) =>
-      candidate.environmentId === entry.environmentId && candidate.id === session.projectId,
-  );
-  const baseStatus = shell === null ? null : botSessionStatus(shell);
-  const status: WorkStatus | null =
-    baseStatus === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : baseStatus;
-  const helpers = shell?.runningSubagentCount ?? 0;
-  const model = useModelLabel(
-    entry.environmentId,
-    shell === null
-      ? null
-      : { slug: shell.modelSelection.model, instanceId: shell.modelSelection.instanceId },
-  );
-  const activeRunId = shell?.runtime?.activeRunId ?? null;
+  const machine = session.machine ?? null;
+  // Without that machine here, only the bot's own machine says that the session is at work.
+  const outOfReach = state.status === null && session.activity != null && machine !== null;
+  const watch = session.watching
+    ? [
+        gt({ context: "a bot is woken when this session changes" })`Watching`,
+        session.goal,
+        session.followUpsToday > 0
+          ? gt`${plural({ count: session.followUpsToday }, { one: part`${{ count: session.followUpsToday }} follow-up today`, other: part`${{ count: session.followUpsToday }} follow-ups today` })}`
+          : null,
+      ]
+        .filter((line) => line !== null)
+        .join(" · ")
+    : null;
+  const stop = async () => {
+    const runId = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref))?.runtime
+      ?.activeRunId;
+    if (runId == null) return;
+    const result = await interrupt({
+      environmentId: ref.environmentId,
+      input: { threadId: ref.threadId, runId },
+    });
+    alertBotFailure(gt`Could not stop it`, result, m);
+  };
   return (
     <WorkRow
-      entry={entry}
-      first={props.first}
-      kind={gt({ context: "a thread a bot started in a project" })`Session`}
-      title={shell?.title ?? session.title}
-      status={status}
-      details={[
-        session.machine,
-        project?.title,
-        model,
-        helpers > 0
-          ? gt`${plural({ count: helpers }, { one: part`${{ count: helpers }} helper`, other: part`${{ count: helpers }} helpers` })}`
-          : null,
-      ]}
-      goalLine={
-        session.watching
-          ? [
-              session.goal,
-              session.followUpsToday > 0
-                ? gt`${plural({ count: session.followUpsToday }, { one: part`${{ count: session.followUpsToday }} follow-up today`, other: part`${{ count: session.followUpsToday }} follow-ups today` })}`
-                : null,
-            ]
-              .filter((line): line is string => typeof line === "string" && line.length > 0)
-              .join(" · ")
-          : ""
+      title={title}
+      status={outOfReach ? "working" : state.status}
+      since={state.status === "working" ? state.runStartedAt : state.runEndedAt}
+      nowMs={props.nowMs}
+      place={
+        project !== null && machine !== null
+          ? gt`${{ project }} on ${{ machine }}`
+          : (project ?? machine)
       }
-      startedAt={session.startedAt}
-      onOpen={() => openThread({ environmentId: sessionEnvironmentId, threadId: session.threadId })}
-      onStop={
-        status === "working" && activeRunId !== null && session.environmentId === undefined
-          ? () =>
-              void interrupt({
-                environmentId: entry.environmentId,
-                input: { threadId: session.threadId, runId: activeRunId },
-              }).then((result) => alertBotFailure(gt`Could not stop it`, result, m))
-          : null
-      }
+      watchLine={outOfReach ? gt`Stop it on ${{ machine }}` : watch}
+      onOpen={() => openThread(ref)}
+      onStop={state.status === "working" && canStop ? () => void stop() : null}
       watch={
         session.watching
           ? {
@@ -265,8 +287,8 @@ function SessionRow(props: {
               editDisabled: !canEditGoal,
               onEditGoal: () =>
                 navigation.navigate("BotWatch", {
-                  environmentId: sessionEnvironmentId,
-                  threadId: session.threadId,
+                  environmentId: ref.environmentId,
+                  threadId: ref.threadId,
                   botId: entry.bot.id,
                 }),
               onStop: () =>
@@ -281,69 +303,49 @@ function SessionRow(props: {
   );
 }
 
-/** A model as the model picker names it; its id when its provider does not list it. */
-function useModelLabel(
-  environmentId: EnvironmentId,
-  model: { readonly slug: string; readonly instanceId: string } | null,
-) {
-  const providers = useEnvironmentServerConfig(environmentId)?.providers ?? [];
-  if (model === null) return null;
-  const provider = providers.find((candidate) => candidate.instanceId === model.instanceId);
-  const listed = provider?.models.find((candidate) => candidate.slug === model.slug);
-  return listed === undefined
-    ? model.slug
-    : (resolveModelShortName(listed, provider?.driver) ?? listed.name);
+function helperStatus(helper: OrchestrationV2Subagent): WorkStatus | null {
+  if (ACTIVE_HELPER_STATUSES.has(helper.status)) return "working";
+  if (helper.status === "completed") return "done";
+  if (helper.status === "failed") return "failed";
+  return helper.status === "idle" ? null : "stopped";
 }
 
-function SubagentRow(props: {
+function HelperRow(props: {
   readonly entry: EnvironmentBot;
-  readonly subagent: OrchestrationV2Subagent;
-  readonly first: boolean;
+  readonly helper: OrchestrationV2Subagent;
+  readonly status: WorkStatus | null;
+  readonly nowMs: number;
 }) {
   const gt = useGT();
-  const { entry, subagent } = props;
-  const openThread = useDrillIntoBotThread();
   const m = useMessages();
-  const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot subagent stop");
-  const active = ACTIVE_SUBAGENT_STATUSES.has(subagent.status);
-  const slug = subagent.executedModel ?? subagent.model;
-  const model = useModelLabel(
-    entry.environmentId,
-    slug === null ? null : { slug, instanceId: subagent.providerInstanceId },
-  );
-  const status: WorkStatus | null = active
-    ? "working"
-    : subagent.status === "completed"
-      ? "done"
-      : subagent.status === "failed"
-        ? "failed"
-        : subagent.status === "idle"
-          ? null
-          : "stopped";
-  // A provider's own subagent lives inside the bot's chat, so its row does not open anything; a
+  const { helper, status } = props;
+  const { environmentId } = props.entry;
+  const openThread = useDrillIntoBotThread();
+  const interrupt = useAtomCommand(threadEnvironment.interruptTurn, "bot helper stop");
+  const canStop = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  // A provider's own helper lives inside the bot's chat, so its row does not open anything; a
   // delegate has a thread of its own.
-  const childThreadId = subagent.childThreadId;
+  const childThreadId = helper.childThreadId;
+  const kind = gt({ context: "a child agent a bot handed work to" })`Helper`;
+  const title = helper.title ?? kind;
+  const since = status === "working" ? helper.startedAt : helper.updatedAt;
   return (
     <WorkRow
-      entry={entry}
-      first={props.first}
-      kind={gt({ context: "a child agent a bot handed work to" })`Subagent`}
-      title={subagent.title ?? gt({ context: "a child agent with no title" })`Subagent`}
+      title={title}
       status={status}
-      details={[model]}
-      goalLine=""
-      startedAt={subagent.startedAt === null ? null : DateTime.formatIso(subagent.startedAt)}
+      since={since === null ? null : DateTime.formatIso(since)}
+      nowMs={props.nowMs}
+      place={title === kind ? null : kind}
+      watchLine={null}
       onOpen={
-        childThreadId === null
-          ? null
-          : () => openThread({ environmentId: entry.environmentId, threadId: childThreadId })
+        childThreadId === null ? null : () => openThread({ environmentId, threadId: childThreadId })
       }
       onStop={
-        active
+        status === "working" && canStop
           ? () =>
               void interrupt({
-                environmentId: entry.environmentId,
-                input: { threadId: subagent.threadId, subagentId: subagent.id },
+                environmentId,
+                input: { threadId: helper.threadId, subagentId: helper.id },
               }).then((result) => alertBotFailure(gt`Could not stop it`, result, m))
           : null
       }
@@ -353,80 +355,70 @@ function SubagentRow(props: {
 }
 
 function WorkRow(props: {
-  readonly entry: EnvironmentBot;
-  readonly first: boolean;
-  readonly kind: string;
   readonly title: string;
   readonly status: WorkStatus | null;
-  readonly details: ReadonlyArray<string | null | undefined>;
-  /** A watch's goal and follow-ups; empty for none. */
-  readonly goalLine: string;
-  readonly startedAt: string | null;
+  /** When its work started, or ended. */
+  readonly since: string | null;
+  readonly nowMs: number;
+  readonly place: string | null;
+  readonly watchLine: string | null;
   /** Null for work with no page of its own. */
   readonly onOpen: (() => void) | null;
   readonly onStop: (() => void) | null;
-  readonly watch: {
-    readonly onStop: () => void;
-    readonly onEditGoal: () => void;
-    readonly disabled: boolean;
-    readonly editDisabled: boolean;
-  } | null;
+  readonly watch: SessionWatch | null;
 }) {
   const gt = useGT();
-  const statusLabel = useWorkStatusLabel()(props.status);
-  const canStop = useEnvironmentScope(props.entry.environmentId, AuthOrchestrationOperateScope);
-  const { status, title, onStop } = props;
-  const details = [
-    props.kind,
-    props.watch === null
+  const m = useMessages();
+  const statusLabel = useWorkStatusLabel(props.status);
+  const { title, since, status, onOpen, onStop } = props;
+  const workedMs = since === null ? 0 : props.nowMs - Date.parse(since);
+  const time =
+    since === null || status === "needs-input"
       ? null
-      : gt({ context: "a bot is woken when this session changes" })`Watching`,
-    ...props.details,
-  ].filter((part): part is string => typeof part === "string" && part.length > 0);
+      : status !== "working"
+        ? formatCompactRelativeTime(since, m, props.nowMs)
+        : workedMs >= 60_000
+          ? formatWorkingDurationLabel(workedMs, m)
+          : null;
+  const statusLine = [statusLabel, time].filter((line) => line !== null).join(" · ");
   return (
-    <View className={cn("flex-row items-center", !props.first && "border-t border-border-subtle")}>
+    <View className="flex-row items-center">
       <Pressable
-        accessibilityRole={props.onOpen === null ? undefined : "button"}
-        accessibilityLabel={[title, props.kind, statusLabel].filter(Boolean).join(", ")}
-        onPress={props.onOpen ?? undefined}
-        className={cn(
-          "min-w-0 flex-1 gap-1 px-4 py-3",
-          props.onOpen !== null && "active:opacity-70",
-        )}
+        accessibilityRole={onOpen === null ? undefined : "button"}
+        accessibilityLabel={[title, statusLine, props.place, props.watchLine]
+          .filter(Boolean)
+          .join(", ")}
+        disabled={onOpen === null}
+        onPress={onOpen ?? undefined}
+        className={cn("min-w-0 flex-1 gap-1 px-4 py-3", onOpen !== null && "active:opacity-70")}
       >
-        <View className="flex-row items-baseline gap-2">
-          <Text className="min-w-0 flex-1 text-base text-foreground" numberOfLines={1}>
-            {title}
-          </Text>
-          {statusLabel === null ? null : (
-            <Text
-              className={cn(
-                "text-xs font-t3-medium",
-                status === "needs-input"
-                  ? "text-warning-foreground"
-                  : status === "working"
-                    ? "text-primary"
-                    : status === "failed"
-                      ? "text-danger-foreground"
-                      : "text-foreground-muted",
-              )}
-            >
-              {statusLabel}
-            </Text>
-          )}
-        </View>
-        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-          {details.join(" · ")}
-          {props.startedAt === null ? null : (
-            <>
-              {" · "}
-              <RelativeTime timestamp={props.startedAt} />
-            </>
-          )}
+        <Text className="text-base text-foreground" numberOfLines={1}>
+          {title}
         </Text>
-        {props.goalLine === "" ? null : (
+        {statusLine === "" ? null : (
+          <Text
+            className={cn(
+              "text-sm",
+              status === "needs-input"
+                ? "text-warning-foreground"
+                : status === "working"
+                  ? "text-primary-text"
+                  : status === "failed"
+                    ? "text-danger-foreground"
+                    : "text-foreground-muted",
+            )}
+          >
+            {statusLine}
+          </Text>
+        )}
+        {props.place === null ? null : (
           <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-            {props.goalLine}
+            {props.place}
+          </Text>
+        )}
+        {props.watchLine === null ? null : (
+          <Text className="text-xs text-foreground-muted" numberOfLines={2}>
+            {props.watchLine}
           </Text>
         )}
       </Pressable>
@@ -437,7 +429,6 @@ function WorkRow(props: {
             label={gt({ context: "verb, stops a running session" })`Stop`}
             tone="secondary"
             size="compact"
-            disabled={!canStop}
             onPress={() =>
               Dialog.confirm({
                 title: gt`Stop this session?`,

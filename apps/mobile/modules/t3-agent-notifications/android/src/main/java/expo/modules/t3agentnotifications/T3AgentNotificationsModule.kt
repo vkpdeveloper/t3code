@@ -75,7 +75,7 @@ class T3AgentNotificationsModule : Module() {
     }
 
     Function("setThreadOnScreen") { path: String? ->
-      AgentNotifications.setThreadOnScreen(path)
+      appContext.reactContext?.let { AgentNotifications.setThreadOnScreen(it, path) }
     }
 
     AsyncFunction("publishBots") { json: String ->
@@ -108,6 +108,14 @@ class T3AgentNotificationsModule : Module() {
 
     Function("botMuteDone") { id: String ->
       appContext.reactContext?.let { Bots.muteDone(it, id) }
+    }
+
+    Function("pendingBotAnswers") {
+      appContext.reactContext?.let { Bots.pendingAnswersJson(it) } ?: "[]"
+    }
+
+    Function("botAnswerDone") { id: String, sent: Boolean ->
+      appContext.reactContext?.let { Bots.answerDone(it, id, sent) }
     }
 
     Function("openLiveUpdateSettings") {

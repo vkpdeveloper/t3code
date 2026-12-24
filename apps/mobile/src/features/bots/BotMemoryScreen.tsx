@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { BOT_MEMORY_NOTE_MAX_LENGTH, type BotMemoryNote } from "@t3tools/contracts/bot";
-import * as Haptics from "../../lib/haptics";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -20,8 +20,9 @@ import { ListSection } from "../../components/ui/ListSection";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { Sheet } from "../../components/ui/Sheet";
-import { Toast } from "../../components/ui/Toast";
+import * as Haptics from "../../lib/haptics";
 import type { EnvironmentBot } from "../../state/bots";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -31,8 +32,7 @@ import { BotTextField } from "./BotFormFields";
 import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
-
-const UNDO_MS = 5_000;
+import { showBotToast } from "./BotToast";
 
 export function BotMemoryScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -60,9 +60,12 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
   const addNote = useAtomCommand(serverEnvironment.addBotMemory, "bot memory add");
   const updateNote = useAtomCommand(serverEnvironment.updateBotMemory, "bot memory edit");
   const deleteNote = useAtomCommand(serverEnvironment.deleteBotMemory, "bot memory delete");
-  const [removed, setRemoved] = useState<{ readonly text: string; readonly at: number } | null>(
-    null,
-  );
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const hintsSwipe =
+    canOperate &&
+    AsyncResult.isSuccess(preferences) &&
+    preferences.value.botNoteSwipeLearned !== true;
   // The open note sheet, for a new note when `note` is null.
   const [sheet, setSheet] = useState<{ readonly note: BotMemoryNote | null } | null>(null);
 
@@ -96,9 +99,8 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
       return;
     }
     memory.refresh();
-    const at = Date.now();
-    setRemoved({ text: note.text, at });
-    setTimeout(() => setRemoved((current) => (current?.at === at ? null : current)), UNDO_MS);
+    if (hintsSwipe) void savePreferences({ botNoteSwipeLearned: true });
+    showBotToast({ message: gt`Note deleted`, undo: () => void add(note.text) });
   };
 
   const notes = memory.data?.notes ?? [];
@@ -118,10 +120,13 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
             variant="plain"
             title={gt`No notes yet`}
             detail={gt`What the bot remembers between chats shows up here.`}
+            {...(canOperate
+              ? { actionLabel: gt`Add note`, onAction: () => setSheet({ note: null }) }
+              : {})}
           />
         ) : null}
         {notes.length > 0 ? (
-          <ListSection footer={canOperate ? gt`Swipe a note left to delete it.` : undefined}>
+          <ListSection footer={hintsSwipe ? gt`Swipe a note left to delete it.` : undefined}>
             {notes.map((note, index) => (
               <MemoryNoteRow
                 key={note.id}
@@ -135,7 +140,7 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
           </ListSection>
         ) : null}
       </ScreenScrollView>
-      {canOperate ? (
+      {canOperate && notes.length > 0 ? (
         <FloatingActionButton
           label={gt`Add note`}
           icon="plus"
@@ -146,22 +151,6 @@ function BotMemoryBody(props: { readonly entry: EnvironmentBot }) {
           onPress={() => setSheet({ note: null })}
         />
       ) : null}
-      {removed === null ? null : (
-        <View className="absolute inset-x-4" style={{ bottom: insets.bottom + 92 }}>
-          <Toast
-            message={gt`Note deleted`}
-            singleLine
-            action={{
-              label: gt`Undo`,
-              onPress: () => {
-                setRemoved(null);
-                void add(removed.text);
-              },
-            }}
-            onDismiss={() => setRemoved(null)}
-          />
-        </View>
-      )}
       {sheet === null ? null : (
         <MemoryNoteSheet
           note={sheet.note}

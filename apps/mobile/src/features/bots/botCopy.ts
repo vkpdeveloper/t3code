@@ -16,7 +16,7 @@ export function botStatusText(
     case "needs-you":
       return resolve(msg({ context: "status of a bot" })`Needs you`);
     case "oops":
-      return resolve(msg({ context: "status of a bot" })`Something went wrong`);
+      return resolve(msg({ context: "status of a bot" })`Failed`);
     case "sleeping":
       return resolve(msg({ context: "status of a bot" })`Sleeping`);
     case "idle":
@@ -26,7 +26,7 @@ export function botStatusText(
     case "working":
       return resolve(msg({ context: "status of a bot" })`Working`);
     case "searching":
-      return resolve(msg({ context: "status of a bot" })`Looking things up`);
+      return resolve(msg({ context: "status of a bot" })`Searching the web`);
     case "talking":
       return resolve(msg({ context: "status of a bot" })`Writing`);
     case "new-messages": {
@@ -49,11 +49,11 @@ export function botStatusText(
 
 export const BOT_RUN_TRIGGER_LABELS: Readonly<Record<BotActivityEntry["trigger"], string | Msg>> = {
   routine: msg({ context: "what started a bot's run" })`Routine`,
-  webhook: msg({ context: "what started a bot's run" })`Webhook`,
+  webhook: msg({ context: "what started a bot's run" })`From another app`,
   bot_message: msg({ context: "what started a bot's run" })`Another bot asked`,
   session: msg({ context: "what started a bot's run" })`A session it watches`,
   pr: msg({ context: "what started a bot's run" })`A pull request`,
-  task: msg({ context: "what started a bot's run" })`A helper finished`,
+  task: msg({ context: "what started a bot's run" })`Helper`,
   reaction: msg({ context: "what started a bot's run" })`Your reaction`,
   brief: msg({ context: "what started a bot's run" })`Morning brief`,
   tag: msg({ context: "what started a bot's run" })`You tagged it`,
@@ -64,8 +64,8 @@ export const BOT_RUN_OUTCOME_LABELS: Readonly<Record<BotActivityEntry["outcome"]
   running: msg({ context: "bot run outcome" })`Running`,
   replied: msg({ context: "bot run outcome" })`Replied`,
   answered: msg({ context: "bot run outcome, a reply sent to another bot" })`Answered a bot`,
-  acted: msg({ context: "something a bot did to a session it manages" })`Managed a session`,
-  stayed_quiet: msg({ context: "bot run outcome" })`Stayed quiet`,
+  acted: msg({ context: "something a bot did to a session it manages" })`Worked on a session`,
+  stayed_quiet: msg({ context: "bot run outcome" })`Nothing to report`,
   failed: msg({ context: "bot run outcome" })`Failed`,
   skipped: msg({ context: "bot run outcome" })`Skipped`,
 };

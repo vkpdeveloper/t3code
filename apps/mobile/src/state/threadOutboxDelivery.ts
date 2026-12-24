@@ -49,6 +49,7 @@ import {
   forgetAcknowledgedThreadMessage,
 } from "./acknowledged-thread-messages";
 import { appAtomRegistry } from "./atom-registry";
+import { environmentBots } from "./bots";
 import { restoredNewTaskDraftKey } from "./new-task-draft-key";
 import {
   clearPendingThreadCreationOutcome,
@@ -63,6 +64,7 @@ import { gitEnvironment } from "./git";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
 import {
   confirmThreadOutboxMessageQueued,
+  modifyThreadOutboxMessage,
   threadOutboxManager,
   threadOutboxRevision,
   updateThreadOutboxMessage,
@@ -229,6 +231,7 @@ class ThreadOutboxStorageError extends Schema.TaggedError<ThreadOutboxStorageErr
       "flush-drafts",
       "remove-recovered",
       "remove-restored",
+      "mark-refused",
     ]),
     messageId: Schema.String,
     cause: Schema.Defect(),
@@ -840,6 +843,24 @@ export function createThreadOutboxDelivery(): {
     queuedMessage: QueuedThreadMessage,
     message: string,
   ) {
+    const threadKey = scopedThreadKey(queuedMessage.environmentId, queuedMessage.threadId);
+    if (appAtomRegistry.get(environmentBots.botForThreadAtom(threadKey)) !== null) {
+      // A bot's chat keeps the message in its place with the reason, and sends what follows it.
+      const { messageId } = queuedMessage;
+      yield* storage("mark-refused", messageId, () =>
+        modifyThreadOutboxMessage(messageId, (current) =>
+          isEditingQueuedMessage(messageId) ? null : { ...current, failure: message },
+        ),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("[thread-outbox] could not mark a refused message", {
+            messageId,
+            error: error.cause,
+          }).pipe(Effect.andThen(retryDelivery)),
+        ),
+      );
+      return;
+    }
     const result = yield* restoreRejectedQueuedMessage(queuedMessage, message);
     if (result === "retry") return yield* retryDelivery;
     if (result !== "blocked" || disposed || blockedRecoveries.has(queuedMessage.messageId)) {
@@ -1279,7 +1300,7 @@ export function createThreadOutboxDelivery(): {
     if (outcome !== "removed") return yield* retryDelivery;
   });
 
-  /** The head of one thread's queue, as the inputs stand now. */
+  /** The head of one thread's queue, past what was refused, as the inputs stand now. */
   function nextStep(
     threadKey: string,
     queuedMessages: ReadonlyArray<QueuedThreadMessage>,
@@ -1294,7 +1315,7 @@ export function createThreadOutboxDelivery(): {
       connectedEnvironments,
       operableEnvironments,
     } = inputs;
-    const nextQueuedMessage = queuedMessages[0];
+    const nextQueuedMessage = queuedMessages.find((message) => message.failure === undefined);
     if (!nextQueuedMessage) {
       return { _tag: "Wait" };
     }

@@ -34,7 +34,7 @@ function OwnerPet(props: {
       accessibilityRole="image"
       accessibilityLabel={
         props.watching
-          ? gt`Watched by ${{ name: props.owner.bot.name }}`
+          ? gt`${{ name: props.owner.bot.name }} is watching`
           : gt`Started by ${{ name: props.owner.bot.name }}`
       }
       style={{ width: props.size + 4, height: props.size }}

@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
+import { nextBotReadyName } from "@t3tools/client-runtime/bots";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_ANTI_JOBS_MAX_LENGTH,
@@ -10,29 +12,35 @@ import {
   type BotVoice,
 } from "@t3tools/contracts/bot";
 import type { BotPetId } from "@t3tools/contracts/botPets";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppBar } from "../../components/ui/AppBar";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import * as Dialog from "../../components/ui/Dialog";
-import { EmptyState } from "../../components/ui/EmptyState";
-import { ListActionRow } from "../../components/ui/ListActionRow";
+import { ListRow } from "../../components/ui/ListRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { useHardwareBack } from "../../lib/backHandler";
 import { cn } from "../../lib/cn";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentBotKey } from "../../state/bots";
+import { environmentBotKey, useEnvironmentBots } from "../../state/bots";
 import { useEnvironmentServerConfig } from "../../state/entities";
+import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
+import { pushSettingsPage } from "../settings/settings-navigation";
+import { alertBotFailure } from "./botFailureAlert";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotVoiceField } from "./BotVoiceField";
 import {
@@ -41,18 +49,19 @@ import {
   BotPetGrid,
   BotTextField,
   useBotModelDraft,
+  useBotModelLabel,
   useBotPetIds,
 } from "./BotFormFields";
 import { justCreatedBotKeyAtom, useBotEnvironments, type BotEnvironment } from "./botPresence";
 import { useOpenBotThread } from "./botRoutes";
 import { useBotPet, usePickStartedPet } from "./petSprites";
 
-const STEPS = ["pet", "about", "where"] as const;
+const STEPS = ["job", "who"] as const;
 type Step = (typeof STEPS)[number];
 
 const MODEL_DRAFT_KEY = "create";
 
-// Tapping one fills an empty "What it does" field; the user edits it from there.
+// Tapping one fills "What it does", after anything the user wrote there; they edit it from there.
 const INSTRUCTION_EXAMPLES = [
   {
     label: msg("Watch my pull requests"),
@@ -70,12 +79,12 @@ const INSTRUCTION_EXAMPLES = [
   },
 ];
 
-/** Making a bot: its pet first, then who it is, then where it runs. */
+/** Making a bot: what it does first, then who it is. */
 export function BotCreateScreen() {
   const gt = useGT();
   const navigation = useNavigation();
   const environments = useBotEnvironments();
-  const [step, setStep] = useState<Step>("pet");
+  const [step, setStep] = useState<Step>("job");
   const [environmentId, setEnvironmentId] = useState<EnvironmentId | null>(null);
   const environment =
     environments.find((candidate) => candidate.environmentId === environmentId) ?? environments[0];
@@ -95,11 +104,7 @@ export function BotCreateScreen() {
         }}
       />
       {environment === undefined ? (
-        <EmptyState
-          variant="plain"
-          title={gt`No machine is ready for bots`}
-          detail={gt`Connect a machine and turn on Bots in its Labs settings.`}
-        />
+        <NoBotMachine />
       ) : (
         <BotCreateFlow
           step={step}
@@ -110,6 +115,85 @@ export function BotCreateScreen() {
         />
       )}
     </KeyboardAvoidingView>
+  );
+}
+
+/** Why no machine can take a bot, with the button that changes it. */
+function NoBotMachine() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const machines = [...presentations].map(([environmentId, presentation]) => ({
+    environmentId,
+    label: presentation.serverConfig?.environment.label ?? presentation.entry.target.label,
+    phase: presentation.connection.phase,
+  }));
+  const connected = machines.filter((machine) => machine.phase === "connected");
+  const away = machines.filter(
+    (machine) => machine.phase === "offline" || machine.phase === "error",
+  );
+  return (
+    <View className="flex-1 items-center justify-center gap-3 px-8">
+      <SymbolView
+        name="desktopcomputer"
+        size={32}
+        tintColorClassName="accent-icon-muted"
+        type="monochrome"
+      />
+      <Text textRole="headline" className="text-center font-t3-semibold text-foreground">
+        {gt`No machine is ready for bots`}
+      </Text>
+      {away.map((machine) => (
+        <Text key={machine.environmentId} className="text-center text-sm text-foreground-muted">
+          {gt`${{ machine: machine.label }} is offline`}
+        </Text>
+      ))}
+      {connected.map((machine) => (
+        <TurnOnBots
+          key={machine.environmentId}
+          environmentId={machine.environmentId}
+          machine={connected.length > 1 ? machine.label : null}
+        />
+      ))}
+      {connected.length > 0 ? null : (
+        <Button
+          label={gt`Connect a machine`}
+          tone="primary"
+          onPress={() => pushSettingsPage(navigation, "SettingsEnvironmentNew")}
+        />
+      )}
+    </View>
+  );
+}
+
+function TurnOnBots(props: {
+  readonly environmentId: EnvironmentId;
+  /** Named when more than one machine offers this. */
+  readonly machine: string | null;
+}) {
+  const { environmentId, machine } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const [saving, setSaving] = useState(false);
+  const writable = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, "bots turn on");
+  const turnOn = async () => {
+    setSaving(true);
+    const result = await updateSettings({
+      environmentId,
+      input: { patch: { botsEnabled: true } },
+    });
+    setSaving(false);
+    alertBotFailure(gt`Could not save settings`, result, m);
+  };
+  return (
+    <Button
+      label={machine === null ? gt`Turn on Bots` : gt`Turn on Bots on ${{ machine }}`}
+      tone="primary"
+      disabled={!writable}
+      loading={saving}
+      onPress={() => void turnOn()}
+    />
   );
 }
 
@@ -124,31 +208,66 @@ function BotCreateFlow(props: {
   const m = useMessages();
   const navigation = useNavigation();
   const openThread = useOpenBotThread();
-  const { environmentId } = props.environment;
+  const { environmentId, label: machine } = props.environment;
   const config = useEnvironmentServerConfig(environmentId);
   const petIds = useBotPetIds(environmentId);
+  const bots = useEnvironmentBots();
   const [pet, setPet] = useState<BotPetId | null>(null);
   usePickStartedPet(environmentId, setPet);
-  const [name, setName] = useState("");
+  /** Null until the user types one: the name is a ready one that fits the pet. */
+  const [typedName, setTypedName] = useState<string | null>(null);
+  /** A ready name the user went on to; it holds for the pet it was for. */
+  const [shuffled, setShuffled] = useState<{
+    readonly pet: BotPetId;
+    readonly name: string;
+  } | null>(null);
   const [instructions, setInstructions] = useState("");
   const [antiJobs, setAntiJobs] = useState("");
-  const [antiJobsOpen, setAntiJobsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [placeOpen, setPlaceOpen] = useState(false);
   const [voice, setVoice] = useState<BotVoice | null>(null);
   const [saving, setSaving] = useState(false);
-  const { value: model, reset: resetModel } = useBotModelDraft(
-    MODEL_DRAFT_KEY,
-    scheduledTaskDefaultModel(config, null),
-  );
+  const {
+    value: model,
+    set: setModel,
+    reset: resetModel,
+  } = useBotModelDraft(MODEL_DRAFT_KEY, scheduledTaskDefaultModel(config, null));
+  const modelLabel = useBotModelLabel(environmentId, null, model).label;
   const createBot = useAtomCommand(serverEnvironment.createBot, "bot create");
   const startMaker = useAtomCommand(serverEnvironment.startBotMaker, "bot maker");
   const canCreate = useAtomValue(serverEnvironment.createBot.permissionAtom(environmentId));
   // A pet made from a photo lives on one machine; another machine falls back to the first pet.
   const chosenPet = pet !== null && petIds.includes(pet) ? pet : (petIds[0] ?? null);
+  const taken = bots
+    .filter((entry) => entry.environmentId === environmentId)
+    .map((entry) => entry.bot.name);
+  const readyName =
+    chosenPet === null
+      ? ""
+      : shuffled?.pet === chosenPet
+        ? shuffled.name
+        : nextBotReadyName(chosenPet, taken);
+  const name = typedName ?? readyName;
   const trimmedName = name.trim();
 
   // The screen stays as it was, so the user can fix what the server refused and try again.
-  const alertFailure = (title: string, failure: Parameters<typeof squashAtomCommandFailure>[0]) =>
-    Dialog.alert(title, errorDisplayMessage(squashAtomCommandFailure(failure), m) ?? undefined);
+  const offerRetry = (
+    title: string,
+    failure: Parameters<typeof squashAtomCommandFailure>[0],
+    retry: () => Promise<void>,
+  ) =>
+    Dialog.alert(title, undefined, [
+      { text: gt`Cancel`, style: "cancel" },
+      {
+        text: gt`Details`,
+        onPress: () =>
+          Dialog.alert(
+            title,
+            errorDisplayMessage(squashAtomCommandFailure(failure), m) ?? undefined,
+          ),
+      },
+      { text: gt`Try again`, onPress: () => void retry() },
+    ]);
   const finish = (threadId: string, botKey: string | null) => {
     if (botKey !== null) {
       appAtomRegistry.set(justCreatedBotKeyAtom, botKey);
@@ -178,97 +297,62 @@ function BotCreateFlow(props: {
     });
     setSaving(false);
     if (result._tag !== "Success") {
-      alertFailure(gt`Could not create the bot`, result);
+      offerRetry(gt`Could not create ${{ name: trimmedName }}.`, result, create);
       return;
     }
     finish(result.value.bot.threadId, environmentBotKey(environmentId, result.value.bot.id));
   };
-  const createWithChat = async () => {
-    if (model === null) {
-      Dialog.alert(gt`No model is ready`, gt`Set up a provider on this machine first.`);
-      return;
-    }
+  const createByChatting = async () => {
+    if (model === null || saving) return;
     setSaving(true);
     const result = await startMaker({ environmentId, input: { modelSelection: model } });
     setSaving(false);
     if (result._tag === "Success") finish(result.value.threadId, null);
-    else alertFailure(gt`Could not start the bot maker`, result);
+    else offerRetry(gt`Could not start the chat.`, result, createByChatting);
   };
+  const addExample = (text: string) => {
+    const written = instructions.trim();
+    if (written.includes(text)) return;
+    const replaces =
+      written === "" || INSTRUCTION_EXAMPLES.some((example) => m(example.text) === written);
+    const next = replaces ? text : `${written}\n${text}`;
+    if (next.length <= BOT_INSTRUCTIONS_MAX_LENGTH) setInstructions(next);
+  };
+  const signIn =
+    model !== null ? null : (
+      <View className="gap-2">
+        <Text className="text-sm text-foreground-muted">
+          {gt`Sign in to Claude, Codex or another agent on ${{ machine }} first.`}
+        </Text>
+        <Button
+          label={gt`Sign in`}
+          fullWidth
+          onPress={() => pushSettingsPage(navigation, "SettingsProviderAccounts")}
+        />
+      </View>
+    );
 
-  if (props.step === "pet") {
+  if (props.step === "job") {
     return (
       <StepPage
-        step="pet"
-        title={gt`Pick a pet`}
+        key="job"
+        step="job"
+        title={gt`What should it do?`}
         footer={
           <>
+            <Button label={gt`Next`} tone="primary" fullWidth onPress={() => props.onStep("who")} />
             <Button
-              label={gt`Next`}
-              tone="primary"
-              fullWidth
-              disabled={chosenPet === null}
-              onPress={() => props.onStep("about")}
-            />
-            <Button
-              label={gt`Create with chat`}
+              label={gt`Make it by chatting`}
               icon="text.bubble"
-              tone="text"
               fullWidth
-              disabled={!canCreate || saving}
+              disabled={!canCreate || model === null}
               loading={saving}
-              onPress={() => void createWithChat()}
+              onPress={() => void createByChatting()}
             />
           </>
         }
       >
-        <View className="-mx-1.5">
-          <BotPetGrid
-            large
-            environmentId={environmentId}
-            value={chosenPet ?? ""}
-            onChange={setPet}
-            onAdd={() => navigation.navigate("BotAddPet", { environmentId: String(environmentId) })}
-          />
-        </View>
-      </StepPage>
-    );
-  }
-
-  if (props.step === "about") {
-    return (
-      <StepPage
-        step="about"
-        title={gt`Who is it?`}
-        footer={
-          <Button
-            label={gt`Next`}
-            tone="primary"
-            fullWidth
-            disabled={trimmedName === ""}
-            onPress={() => props.onStep("where")}
-          />
-        }
-      >
-        <ListSection>
-          <View className="flex-row items-center gap-3 px-4 py-3">
-            {chosenPet === null ? null : (
-              <SmallPet environmentId={environmentId} petId={chosenPet} size={56} />
-            )}
-            <View className="min-w-0 flex-1 gap-1">
-              <Text className="text-sm text-foreground-muted">{gt`Name`}</Text>
-              <TextInput
-                accessibilityLabel={gt`Name`}
-                value={name}
-                onChangeText={setName}
-                maxLength={BOT_NAME_MAX_LENGTH}
-                placeholder={gt`Scout`}
-                autoCapitalize="words"
-                returnKeyType="done"
-                className="min-h-9 font-sans text-lg text-foreground"
-              />
-            </View>
-          </View>
-        </ListSection>
+        {signIn}
         <View className="gap-3">
           <ListSection>
             <BotTextField
@@ -279,89 +363,151 @@ function BotCreateFlow(props: {
               placeholder={gt`Its one job`}
               multiline
             />
-            <BotVoiceField value={voice} onChange={setVoice} borderTop />
           </ListSection>
-          {instructions === "" ? (
-            <View className="flex-row flex-wrap gap-2">
-              {INSTRUCTION_EXAMPLES.map((example) => (
-                <Chip
-                  key={m(example.label)}
-                  label={m(example.label)}
-                  icon="plus"
-                  onPress={() => setInstructions(m(example.text))}
-                />
-              ))}
-            </View>
-          ) : null}
+          <View className="flex-row flex-wrap gap-2">
+            {INSTRUCTION_EXAMPLES.map((example) => (
+              <Chip
+                key={example.label}
+                label={m(example.label)}
+                icon="plus"
+                onPress={() => addExample(m(example.text))}
+              />
+            ))}
+          </View>
         </View>
-        <ListSection>
-          {antiJobsOpen || antiJobs !== "" ? (
-            <BotTextField
-              label={gt`Things it must not do`}
-              value={antiJobs}
-              onChange={setAntiJobs}
-              maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
-              placeholder={gt`Never push to main`}
-              multiline
-              autoFocus={antiJobs === ""}
-            />
-          ) : (
-            <ListActionRow
-              icon="plus"
-              label={gt`Things it must not do`}
-              detail={gt`Optional`}
-              onPress={() => setAntiJobsOpen(true)}
-            />
-          )}
-        </ListSection>
       </StepPage>
     );
   }
 
   return (
     <StepPage
-      step="where"
-      title={gt`Where ${{ name: trimmedName }} runs`}
-      leading={
-        chosenPet === null ? undefined : (
-          <SmallPet environmentId={environmentId} petId={chosenPet} size={48} />
-        )
-      }
+      key="who"
+      step="who"
+      title={gt`Who is it?`}
       footer={
-        <Button
-          label={gt`Create bot`}
-          tone="primary"
-          fullWidth
-          disabled={!canCreate || model === null || trimmedName === "" || saving}
-          loading={saving}
-          onPress={() => void create()}
-        />
+        <>
+          <Text className="text-center text-sm text-foreground-muted">
+            {gt`It can read and change files on ${{ machine }}.`}
+          </Text>
+          <Button
+            label={gt`Create bot`}
+            tone="primary"
+            fullWidth
+            disabled={!canCreate || model === null || trimmedName === ""}
+            loading={saving}
+            onPress={() => void create()}
+          />
+        </>
       }
     >
-      <ListSection
-        footer={model === null ? gt`Set up a provider on this machine first.` : undefined}
-      >
-        <BotMachineRow
-          value={props.environment}
-          choices={{
-            environments: props.environments,
-            onChange: (next) => {
-              if (next === environmentId) return;
-              // Models and their options belong to one machine's providers.
-              resetModel();
-              props.onEnvironmentChange(next);
-            },
-          }}
-        />
-        <BotModelRow
-          label={gt`Model`}
+      <ListSection>
+        <View className="flex-row items-center gap-3 py-3 ps-4 pe-2">
+          {chosenPet === null ? null : <SmallPet environmentId={environmentId} petId={chosenPet} />}
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-sm text-foreground-muted">{gt`Name`}</Text>
+            <TextInput
+              accessibilityLabel={gt`Name`}
+              value={name}
+              onChangeText={setTypedName}
+              maxLength={BOT_NAME_MAX_LENGTH}
+              autoCapitalize="words"
+              returnKeyType="done"
+              className="min-h-9 font-sans text-lg text-foreground"
+            />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Another name`}
+            onPress={() => {
+              if (chosenPet === null) return;
+              setTypedName(null);
+              setShuffled({ pet: chosenPet, name: nextBotReadyName(chosenPet, taken, readyName) });
+            }}
+            className="size-11 items-center justify-center active:opacity-60"
+          >
+            <SymbolView
+              name="arrow.triangle.2.circlepath"
+              size={20}
+              tintColorClassName="accent-icon"
+              type="monochrome"
+            />
+          </Pressable>
+        </View>
+      </ListSection>
+      <ListSection>
+        <BotPetGrid
           environmentId={environmentId}
-          projectId={null}
-          draftKey={MODEL_DRAFT_KEY}
-          value={model}
-          borderTop
+          value={chosenPet ?? ""}
+          onChange={setPet}
+          onAdd={() => navigation.navigate("BotAddPet", { environmentId: String(environmentId) })}
         />
       </ListSection>
+      {signIn}
+      {placeOpen || modelLabel === null ? (
+        <ListSection separated>
+          <BotMachineRow
+            value={props.environment}
+            choices={{
+              environments: props.environments,
+              onChange: (next) => {
+                if (next === environmentId) return;
+                // Models and their options belong to one machine's providers.
+                resetModel();
+                props.onEnvironmentChange(next);
+              },
+            }}
+          />
+          <BotModelRow
+            label={gt`Model`}
+            environmentId={environmentId}
+            projectId={null}
+            value={model}
+            onPress={() => {
+              setModel(model);
+              navigation.navigate("BotModel", {
+                environmentId: String(environmentId),
+                draftKey: MODEL_DRAFT_KEY,
+              });
+            }}
+          />
+        </ListSection>
+      ) : (
+        <ListSection>
+          <ListRow
+            leading={
+              <EnvironmentMachineSymbol
+                kind={resolveEnvironmentMachineKind(config)}
+                size={22}
+                tintColorClassName="accent-icon"
+              />
+            }
+            label={gt`Runs on ${{ machine }}`}
+            description={gt`With ${{ model: modelLabel }}`}
+            onPress={() => setPlaceOpen(true)}
+          />
+        </ListSection>
+      )}
+      {moreOpen ? (
+        <ListSection separated>
+          <BotVoiceField value={voice} onChange={setVoice} />
+          <BotTextField
+            label={gt`Things it must not do`}
+            value={antiJobs}
+            onChange={setAntiJobs}
+            maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
+            placeholder={gt`Never push to main`}
+            multiline
+          />
+        </ListSection>
+      ) : (
+        <ListSection>
+          <ListRow
+            label={gt`More`}
+            description={gt`How it talks, and things it must not do`}
+            onPress={() => setMoreOpen(true)}
+          />
+        </ListSection>
+      )}
     </StepPage>
   );
 }
@@ -370,7 +516,6 @@ function BotCreateFlow(props: {
 function StepPage(props: {
   readonly step: Step;
   readonly title: string;
-  readonly leading?: ReactNode;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }) {
@@ -402,20 +547,17 @@ function StepPage(props: {
         keyboardDismissMode="on-drag"
         contentContainerClassName="gap-5 px-4 pt-5 pb-6"
       >
-        <View className="flex-row items-center gap-3">
-          {props.leading}
-          <Text
-            accessibilityRole="header"
-            className="min-w-0 flex-1 font-t3-bold text-2xl text-foreground"
-            numberOfLines={2}
-          >
-            {props.title}
-          </Text>
-        </View>
+        <Text
+          accessibilityRole="header"
+          className="font-t3-bold text-2xl text-foreground"
+          numberOfLines={2}
+        >
+          {props.title}
+        </Text>
         {props.children}
       </ScreenScrollView>
       <View
-        className="w-full max-w-[720px] gap-1 self-center px-4 pt-3"
+        className="w-full max-w-[720px] gap-2 self-center px-4 pt-3"
         style={{ paddingBottom: keyboardVisible ? 12 : Math.max(insets.bottom, 12) + 4 }}
       >
         {props.footer}
@@ -424,11 +566,7 @@ function StepPage(props: {
   );
 }
 
-function SmallPet(props: {
-  readonly environmentId: EnvironmentId;
-  readonly petId: BotPetId;
-  readonly size: number;
-}) {
+function SmallPet(props: { readonly environmentId: EnvironmentId; readonly petId: BotPetId }) {
   const pet = useBotPet(props.environmentId, props.petId);
-  return <BotPetAvatar pet={pet} state="idle" size={props.size} motion="still" />;
+  return <BotPetAvatar pet={pet} state="idle" size={56} motion="still" />;
 }

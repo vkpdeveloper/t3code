@@ -84,7 +84,7 @@ function BotMessageTapbackFor(props: {
         accessibilityLabel={label(pills)}
         accessibilityHint={gt`Long press to see who reacted`}
         delayLongPress={350}
-        hitSlop={6}
+        hitSlop={10}
         onLongPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           setWhoOpen(true);
@@ -303,7 +303,7 @@ function BotReplyReactableFor(props: {
               ? gt`Opens reactions. Long press to see who reacted`
               : gt`Long press to see who reacted`
           }
-          hitSlop={6}
+          hitSlop={10}
           delayLongPress={350}
           onPress={canReact ? open : undefined}
           onLongPress={() => {

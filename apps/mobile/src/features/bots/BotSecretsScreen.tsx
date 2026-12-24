@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
+import { updatedAgo } from "@t3tools/client-runtime/relative-time";
 import type { BotSecretSummary } from "@t3tools/contracts/botSecrets";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { botSecretEnvironment } from "../../state/botSecrets";
 import type { EnvironmentBot } from "../../state/bots";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
 import type { BotRouteParams } from "./botRoutes";
 
@@ -43,9 +45,7 @@ function BotSecretsBody(props: { readonly entry: EnvironmentBot }) {
   const list = secrets.data?.secrets ?? [];
   return (
     <>
-      {secrets.error === null ? null : (
-        <Text className="px-1 text-sm text-danger-foreground">{secrets.error}</Text>
-      )}
+      {secrets.error !== null || secrets.data === null ? <BotLoadState query={secrets} /> : null}
       {list.length > 0 ? (
         <ListSection>
           {list.map((secret, index) => (
@@ -96,7 +96,7 @@ function AddSecretForm(props: { readonly entry: EnvironmentBot }) {
   return (
     <ListSection
       title={gt`Add a secret`}
-      footer={gt`The bot's commands get each secret as an environment variable. Nobody can read a value back, here or anywhere else.`}
+      footer={gt`Only its commands get these. The app never shows a saved value again.`}
     >
       <View className="gap-3 p-4">
         <TextInput
@@ -190,7 +190,7 @@ function SecretRow(props: {
             {secret.name}
           </Text>
           <Text className="text-xs text-foreground-muted">
-            <RelativeTime timestamp={secret.updatedAt} />
+            <RelativeTime timestamp={secret.updatedAt} sentence={updatedAgo} />
           </Text>
         </View>
         {props.canOperate && replacing === null ? (

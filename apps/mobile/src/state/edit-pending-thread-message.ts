@@ -77,3 +77,12 @@ export async function editPendingThreadMessage(message: QueuedThreadMessage): Pr
     }
   }
 }
+
+/** Deletes a message the user no longer wants sent; false when it is on its way. */
+export function deleteUnsentThreadMessage(message: QueuedThreadMessage): Promise<boolean> {
+  return removeThreadOutboxMessage(
+    message,
+    undefined,
+    () => !appAtomRegistry.get(dispatchingQueuedMessageIdsAtom)[message.messageId],
+  );
+}

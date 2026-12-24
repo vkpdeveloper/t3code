@@ -4,12 +4,13 @@ import {
   botChatTimeBreak,
   placeBotChatSessions,
 } from "@t3tools/client-runtime/bots";
-import { type BotChatActivity, botChatActivity } from "@t3tools/shared/botChatActivity";
 import {
-  leadingReply,
-  replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+  type BotChatExtra,
+  botChatExtras,
+  botRetryMessage,
+  placeBotChatExtras,
+} from "@t3tools/client-runtime/bot-chat";
+import { type BotStep, botStep } from "@t3tools/shared/botChatActivity";
 import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import {
   type ThreadFeedLatestRun,
@@ -18,36 +19,36 @@ import {
 import {
   type BotId,
   type EnvironmentId,
+  MessageId,
   type RunId,
-  ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { BotOkCard } from "@t3tools/contracts/bot";
 import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isCompactionCommandMessage } from "@t3tools/contracts/orchestrationV2";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import type { BotMessageReactionTarget } from "@t3tools/client-runtime/state/bot-message-reactions";
 import * as Haptics from "../../lib/haptics";
-import { useGT, useMessages } from "gt-react-native";
-import * as Option from "effect/Option";
+import { useGT } from "gt-react-native";
 import { type ReactNode, useEffect, useState } from "react";
-import { type ColorValue, Pressable, View, type ViewStyle } from "react-native";
+import { type ColorValue, Pressable, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
-import { useDeadlinePassed, useNowMinuteMs } from "../../lib/clock";
+import { useNowMinuteMs } from "../../lib/clock";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { type EnvironmentBot, environmentBots } from "../../state/bots";
-import { useQuietThreadShell } from "../../state/entities";
-import { serverEnvironment } from "../../state/server";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useSelectedThreadFeedTurnItems } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { Button } from "../../components/ui/Button";
-import { botChatSeenMessageId, type ThreadFeedRow } from "../threads/pending-thread-feed";
-import { alertBotFailure } from "./botFailureAlert";
+import { iosPressedClassName, useAndroidRipple } from "../../components/ui/useAndroidRipple";
+import { cn } from "../../lib/cn";
+import {
+  botChatSeenMessageId,
+  type BotRetryMessage,
+  type ThreadFeedRow,
+} from "../threads/pending-thread-feed";
 import { type MessageMenuOptions, MessageMenuPressable } from "../threads/MessageMenu";
 import { SentReplyQuote } from "../threads/ReplyQuote";
 import { SwipeToReply } from "../threads/SwipeToReply";
@@ -55,8 +56,11 @@ import { BOT_SENT_MESSAGE_LANDS_MS, BotSentBubbleTarget, BotSentBubbleText } fro
 import type { SendFlightCorners } from "./BotSendFlight.logic";
 import { BotReplyReactable } from "./BotMessageReactions";
 import { BotPetAvatar } from "./BotPetAvatar";
+import { useWorkingMinutesLabel } from "./botPresence";
+import { daysBefore, formatBotDate } from "./botTime";
 import { useBotScreenActive } from "./BotsStrip";
 import { useBotPet } from "./petSprites";
+import { useBotStepLabel } from "./useBotStepLabel";
 
 /** What a bot's chat needs beside its rows. */
 export interface BotChatOptions {
@@ -66,8 +70,46 @@ export interface BotChatOptions {
   readonly petId: string;
   /** Opens every session it started or watches. */
   readonly onShowSessions: () => void;
-  /** Sends the user's words again after a failed run; absent when they cannot operate the thread. */
-  readonly onRetry: ((text: string) => Promise<unknown>) | undefined;
+  /** Turns the chat into its full timeline. */
+  readonly onShowWork: () => void;
+  /** Stops the run at work; absent when there is none to stop or they cannot operate the thread. */
+  readonly onStop: (() => void) | undefined;
+  /** Sends words the chat offers, or a failed message again; absent when they cannot. */
+  readonly onSend: ((message: BotRetryMessage) => Promise<unknown>) | undefined;
+  /** Keeps a message in the bot's memory; absent when they cannot. */
+  readonly onRemember: ((text: string) => void) | undefined;
+  /** Asks in the composer to do this every day. */
+  readonly onMakeRoutine: () => void;
+  /** The visit before this one, as this chat opened; null for a chat never seen. */
+  readonly opened: { readonly lastVisitedAt: string; readonly at: string } | null;
+}
+
+/** What a bot's chat adds to a message's menu. */
+export function botMenuOptions(
+  chat: BotChatOptions,
+  message: {
+    readonly text: string;
+    readonly createdAt: string;
+    readonly onReply: (() => void) | undefined;
+  },
+): Pick<MessageMenuOptions, "sentAt" | "onReply" | "onRemember" | "onMakeRoutine"> {
+  const { onRemember, onMakeRoutine } = chat;
+  const { text, onReply } = message;
+  return {
+    sentAt: message.createdAt,
+    ...(onRemember === undefined || text.trim() === ""
+      ? {}
+      : { onRemember: () => onRemember(text) }),
+    ...(onReply === undefined
+      ? {}
+      : {
+          onReply,
+          onMakeRoutine: () => {
+            onReply();
+            onMakeRoutine();
+          },
+        }),
+  };
 }
 
 /**
@@ -129,6 +171,10 @@ export function deriveBotChatFeed(
   sessions: ReadonlyArray<BotChatSessionStart>,
   /** The bot's thread's, which a link naming no environment means. */
   environmentId: EnvironmentId,
+  /** What the chat tells beside its messages; null leaves it out. */
+  extras: BotChatExtrasInput | null,
+  /** Answers it offers to its latest message. */
+  choices: ReadonlyArray<string>,
 ): ReadonlyArray<ThreadFeedRow> {
   const rows: ThreadFeedRow[] = [];
   let previousMs: number | null = null;
@@ -186,11 +232,26 @@ export function deriveBotChatFeed(
   }
   pushCardsUntil(null);
   pushSessions(placed.trailing);
+  const chat =
+    extras === null
+      ? rows
+      : [
+          ...placeBotChatExtras(
+            rows,
+            botChatExtras({ ...extras, messages: shown.flatMap(extrasMessage) }),
+            (extra: BotChatExtra): ThreadFeedRow => ({
+              type: "bot-extra",
+              id: extra.id,
+              createdAt: extra.createdAt,
+              extra,
+            }),
+          ),
+        ];
   if (threadFeedRunIsUnsettled(latestRun)) {
-    rows.push({
+    chat.push({
       type: "bot-status",
       id: "bot-status",
-      createdAt: latestRun.startedAt ?? rows.at(-1)?.createdAt ?? "",
+      createdAt: latestRun.startedAt ?? chat.at(-1)?.createdAt ?? "",
       runId: latestRun.runId,
     });
   }
@@ -204,45 +265,61 @@ export function deriveBotChatFeed(
     lastUser.pendingMessage === undefined &&
     lastUser.message.runId === latestRun.runId
   ) {
-    rows.push({
+    chat.push({
       type: "bot-failed",
       id: `bot-failed:${latestRun.runId}`,
       createdAt: latestRun.completedAt ?? lastUser.createdAt,
-      retryText: botChatRetryText(lastUser.message),
+      runId: latestRun.runId,
+      retry: botRetryMessage(lastUser.message),
     });
   }
-  return rows;
-}
-
-/**
- * The user's own message as text to send again. Its context does not go with it, so a reply
- * leaves its quote behind and any other reference reads as its label.
- */
-function botChatRetryText(
-  message: Extract<ThreadFeedRow, { readonly type: "message" }>["message"],
-): string | null {
-  const { text, attribution } = resolveUserMessagePresentation(message);
-  if (attribution !== null) return null;
-  const body = leadingReply(text, message.context)?.text ?? text;
-  const plain = replaceComposerContextReferences(body, (ref) => ref.label).trim();
-  return plain === "" ? null : plain;
-}
-
-// One formatter per locale; Hermes pays tens of milliseconds to build one.
-const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
-const dateFormatters = new Map<string, Intl.DateTimeFormat>();
-const timeFormatters = new Map<string, Intl.DateTimeFormat>();
-function cachedFormatter(
-  cache: Map<string, Intl.DateTimeFormat>,
-  locale: string,
-  options: Intl.DateTimeFormatOptions,
-) {
-  let formatter = cache.get(locale);
-  if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat(locale, options);
-    cache.set(locale, formatter);
+  // An answer on its way hides them before its run starts.
+  if (choices.length > 0 && latestRun !== null && lastUser?.id !== shown.at(-1)?.id) {
+    chat.push({
+      type: "bot-choices",
+      id: `bot-choices:${latestRun.runId}`,
+      createdAt: chat.at(-1)?.createdAt ?? "",
+      choices,
+    });
   }
-  return formatter;
+  return chat;
+}
+
+/** The first message that came since the last visit, to open the chat at; null opens at its end. */
+export function botChatFirstNewId(
+  feed: ReadonlyArray<ThreadFeedRow>,
+  opened: BotChatOptions["opened"],
+): MessageId | null {
+  if (opened === null) return null;
+  const first = feed.find(
+    (entry) =>
+      chatEntry(entry) &&
+      entry.createdAt > opened.lastVisitedAt &&
+      entry.createdAt <= opened.at &&
+      (entry.type === "message" || entry.type === "sent-message"),
+  );
+  // Their own message from another device: they have read what came before it.
+  return first?.type === "sent-message"
+    ? MessageId.make(first.itemId)
+    : first?.type === "message" && first.message.role === "assistant"
+      ? first.message.id
+      : null;
+}
+
+export type BotChatExtrasInput = Omit<Parameters<typeof botChatExtras>[0], "messages">;
+
+function extrasMessage(entry: ThreadFeedRow): Parameters<typeof botChatExtras>[0]["messages"] {
+  return entry.type === "message"
+    ? [
+        {
+          createdAt: entry.createdAt,
+          role: entry.message.role,
+          runId: entry.message.runId,
+        },
+      ]
+    : entry.type === "sent-message"
+      ? [{ createdAt: entry.createdAt, role: "assistant", runId: null }]
+      : [];
 }
 
 export function BotChatTime(props: { readonly createdAt: string }) {
@@ -250,23 +327,16 @@ export function BotChatTime(props: { readonly createdAt: string }) {
   const locale = useFormattingLocale();
   const at = new Date(props.createdAt);
   // Read on the minute, so a time says Today until midnight and Yesterday after.
-  const today = new Date(useNowMinuteMs());
-  const dayMs = 24 * 60 * 60 * 1_000;
-  const startOf = (date: Date) =>
-    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / dayMs;
-  const days = startOf(today) - startOf(at);
-  const time = cachedFormatter(timeFormatters, locale, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(at);
+  const days = daysBefore(at, new Date(useNowMinuteMs()));
+  const time = formatBotDate("time", locale, at);
   const label =
     days <= 0
       ? gt({ context: "a chat's time, today" })`Today ${{ time }}`
       : days === 1
         ? gt`Yesterday ${{ time }}`
         : days < 7
-          ? `${cachedFormatter(weekdayFormatters, locale, { weekday: "long" }).format(at)} ${time}`
-          : `${cachedFormatter(dateFormatters, locale, { month: "short", day: "numeric" }).format(at)} ${time}`;
+          ? `${formatBotDate("weekday", locale, at)} ${time}`
+          : `${formatBotDate("date", locale, at)} ${time}`;
   return (
     <Text className="py-3 text-center text-xs font-t3-medium tabular-nums text-foreground-muted">
       {label}
@@ -286,75 +356,58 @@ export function BotChatSeen() {
   );
 }
 
-function useActivityLabel(environmentId: EnvironmentId, activity: BotChatActivity): string {
-  const gt = useGT();
-  // A session it waits on goes by its title, which the client knows.
-  const waitedOn = useQuietThreadShell(
-    activity.kind === "waiting" && activity.name === null && activity.threadId !== null
-      ? { environmentId, threadId: ThreadId.make(activity.threadId) }
-      : null,
-  );
-  switch (activity.kind) {
-    case "exploring":
-      return gt({ context: "what a bot is doing" })`Exploring`;
-    case "building":
-      return gt({ context: "what a bot is doing" })`Building`;
-    case "running":
-      return gt({ context: "what a bot is doing" })`Running`;
-    case "browsing":
-      return gt({ context: "what a bot is doing" })`Browsing`;
-    case "thinking":
-      return gt({ context: "what a bot is doing" })`Thinking`;
-    case "waiting": {
-      const name = activity.name ?? waitedOn?.title.trim();
-      return name
-        ? gt({ context: "what a bot is doing" })`Waiting on ${{ name }}`
-        : gt({ context: "what a bot is doing" })`Waiting`;
-    }
-  }
-}
-
 /**
- * One line while the bot works: its pet in motion and a word for what it does. It alone reads the
- * live thread, so streamed text re-renders this row and not the feed; it is empty while the
- * reply streams into its bubble.
+ * One line while the bot works: its pet in motion, what it does and for how long, and Stop, which
+ * is here even while the composer holds a draft. A tap shows the work. It alone reads the live
+ * thread, so a new step re-renders this row and not the feed.
  */
-export function BotChatStatus(props: { readonly runId: RunId; readonly chat: BotChatOptions }) {
-  const items = useSelectedThreadFeedTurnItems(true);
-  const activity = botChatActivity(items, props.runId);
-  if (activity === null) return null;
-  return <BotChatStatusLine chat={props.chat} activity={activity} />;
+export function BotChatStatus(props: {
+  readonly runId: RunId;
+  readonly startedAt: string;
+  readonly chat: BotChatOptions;
+}) {
+  const items = useSelectedThreadFeedTurnItems(false);
+  const step = botStep(items, props.runId);
+  if (step === null) return null;
+  return <BotChatStatusLine chat={props.chat} step={step} startedAt={props.startedAt} />;
 }
 
 function BotChatStatusLine(props: {
   readonly chat: BotChatOptions;
-  readonly activity: BotChatActivity;
+  readonly step: BotStep;
+  readonly startedAt: string;
 }) {
-  const pet = useBotPet(props.chat.environmentId, props.chat.petId);
-  const label = useActivityLabel(props.chat.environmentId, props.activity);
+  const { chat, step } = props;
+  const gt = useGT();
+  const pet = useBotPet(chat.environmentId, chat.petId);
+  const words = useBotStepLabel(chat.environmentId, step);
   const active = useBotScreenActive();
+  const startedMs = Date.parse(props.startedAt);
+  const minutes = useWorkingMinutesLabel(Number.isFinite(startedMs) ? startedMs : null, active);
+  const label = minutes === null ? words : `${words} · ${minutes}`;
   const reaction = useAtomValue(
-    environmentBots.botReactionAtom(environmentBotKey(props.chat.environmentId, props.chat.botId)),
+    environmentBots.botReactionAtom(environmentBotKey(chat.environmentId, chat.botId)),
   );
-  const state =
-    reaction ??
-    (props.activity.kind === "exploring" || props.activity.kind === "browsing"
-      ? "searching"
-      : props.activity.kind === "thinking" || props.activity.kind === "waiting"
-        ? "thinking"
-        : "working");
+  const state = reaction ?? STEP_PET_STATES[step.kind];
+  const ripple = useAndroidRipple();
   // The first words wait for the pill to grow; later ones replace them at once.
-  const [firstLabel] = useState(label);
+  const [firstWords] = useState(words);
   return (
     <Animated.View
       entering={BOT_PILL_ENTERING}
       style={LEFT_CENTER_ORIGIN}
-      className="mb-3 self-start"
+      className="mb-3 max-w-full flex-row items-center self-start overflow-hidden rounded-full border border-border"
     >
-      <View
-        accessibilityRole="text"
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel={label}
-        className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3"
+        accessibilityHint={gt`Shows the work`}
+        onPress={chat.onShowWork}
+        android_ripple={ripple}
+        className={cn(
+          "min-h-11 shrink flex-row items-center gap-1.5 ps-1.5 pe-3",
+          iosPressedClassName,
+        )}
       >
         <BotPetAvatar
           pet={pet}
@@ -364,96 +417,50 @@ function BotChatStatusLine(props: {
           loop={reaction !== null}
         />
         <Animated.View
-          key={label}
-          entering={label === firstLabel ? BOT_WORDS_ENTERING : BOT_WORDS_CHANGING}
+          key={words}
+          entering={words === firstWords ? BOT_WORDS_ENTERING : BOT_WORDS_CHANGING}
+          className="shrink"
         >
-          <Text className="text-sm text-foreground-secondary">{label}</Text>
+          <Text className="text-sm tabular-nums text-foreground-secondary" numberOfLines={1}>
+            {label}
+          </Text>
         </Animated.View>
-      </View>
+      </Pressable>
+      {chat.onStop === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Stop ${{ name: chat.name }}`}
+          onPress={chat.onStop}
+          android_ripple={ripple}
+          className={cn(
+            "min-h-11 min-w-11 items-center justify-center border-s border-border px-4",
+            iosPressedClassName,
+          )}
+        >
+          <Text className="text-sm font-t3-medium text-foreground">
+            {gt({ context: "verb, button" })`Stop`}
+          </Text>
+        </Pressable>
+      )}
     </Animated.View>
   );
 }
+
+const STEP_PET_STATES = {
+  thinking: "thinking",
+  waiting: "thinking",
+  reading: "searching",
+  searching: "searching",
+  browsing: "searching",
+  editing: "working",
+  running: "working",
+  writing: "talking",
+} as const satisfies Record<BotStep["kind"], string>;
 
 /** An empty chat's pet, waving once. */
 export function BotChatGreetingPet(props: { readonly chat: BotChatOptions }) {
   const pet = useBotPet(props.chat.environmentId, props.chat.petId);
   return <BotPetAvatar pet={pet} state="greeting" size={96} />;
-}
-
-const resetFormatters = new Map<string, Intl.DateTimeFormat>();
-
-// The viewer's local time; naming the zone keeps it unambiguous.
-function formatResetTime(locale: string, resetAt: string): string {
-  const formatter = cachedFormatter(resetFormatters, locale, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return `${formatter.format(new Date(resetAt))} (${formatter.resolvedOptions().timeZone})`;
-}
-
-/**
- * Where the status pill was when the run failed: the pet, that it could not answer and why when the
- * thread says, and the user's message sent again in one tap.
- */
-export function BotChatFailed(props: {
-  readonly chat: BotChatOptions;
-  readonly threadId: ThreadId;
-  readonly retryText: string | null;
-}) {
-  const { chat, retryText } = props;
-  const gt = useGT();
-  const locale = useFormattingLocale();
-  const pet = useBotPet(chat.environmentId, chat.petId);
-  const runtime = useQuietThreadShell({
-    environmentId: chat.environmentId,
-    threadId: props.threadId,
-  })?.runtime;
-  const limited = runtime?.lastErrorClass === "usage_limit";
-  const resetAt = limited ? (runtime.usageLimitResetAt ?? null) : null;
-  const resetPassed = useDeadlinePassed(resetAt === null ? null : Date.parse(resetAt));
-  const [retrying, setRetrying] = useState(false);
-  // Worded as the thread's timeline words the limit.
-  const reason = !limited
-    ? null
-    : resetAt === null
-      ? gt`Usage limit reached.`
-      : gt`Usage limit reached. Retry after ${{ resetTime: formatResetTime(locale, resetAt) }}.`;
-  // A limit that has not reset would fail the same way.
-  const onRetry = limited && !resetPassed ? undefined : chat.onRetry;
-  const retry = async (send: (text: string) => Promise<unknown>, text: string) => {
-    setRetrying(true);
-    await send(text);
-    setRetrying(false);
-  };
-  return (
-    <Animated.View
-      entering={BOT_PILL_ENTERING}
-      style={LEFT_CENTER_ORIGIN}
-      className="mb-3 items-start gap-2"
-    >
-      <View className="min-h-10 flex-row items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3">
-        <BotPetAvatar pet={pet} state="oops" size={26} />
-        <Text className="shrink text-sm text-foreground-secondary">
-          {gt`${{ name: chat.name }} could not answer`}
-        </Text>
-      </View>
-      {reason === null ? null : (
-        <Text className="px-1 text-xs text-foreground-muted">{reason}</Text>
-      )}
-      {onRetry === undefined || retryText === null ? null : (
-        <Button
-          label={gt`Try again`}
-          icon="arrow.clockwise"
-          size="compact"
-          loading={retrying}
-          disabled={retrying}
-          onPress={() => void retry(onRetry, retryText)}
-        />
-      )}
-    </Animated.View>
-  );
 }
 
 // The user's bubbles round at 20 too; messages in a run share tighter corners on their side.
@@ -463,7 +470,7 @@ export const GROUPED_CORNER_RADIUS = 6;
 // A status pill grows in from its pet and its words fade in after; a new reply grows out of the
 // corner where the pill sat; "Seen" lands after the bubble. All one-shot, and still with Reduce
 // Motion. Nothing animates out, since exits are unsafe in a recycling list.
-const BOT_PILL_ENTERING = new Keyframe({
+export const BOT_PILL_ENTERING = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
   100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
 })
@@ -492,7 +499,7 @@ const SENT_QUOTE_ENTERING = new Keyframe({
   .delay(BOT_SENT_MESSAGE_LANDS_MS)
   .duration(140)
   .reduceMotion(ReduceMotion.System);
-const LEFT_CENTER_ORIGIN = { transformOrigin: "left center" } as const;
+export const LEFT_CENTER_ORIGIN = { transformOrigin: "left center" } as const;
 const LEFT_BOTTOM_ORIGIN = { transformOrigin: "left bottom" } as const;
 
 export const MESSAGE_FLASH_MS = 600;
@@ -506,7 +513,7 @@ const MESSAGE_FLASH = new Keyframe({
   .reduceMotion(ReduceMotion.Never);
 
 /** One background flash behind a message a quote jumped to. */
-function MessageFlash() {
+export function MessageFlash() {
   return (
     <Animated.View
       pointerEvents="none"
@@ -589,6 +596,8 @@ export function BotUserBubble(props: {
   readonly corners: SendFlightCorners;
   /** The bot's reactions, on the bubble's corner so they move with it. */
   readonly tapback: ReactNode;
+  /** Its machine does not have it yet. */
+  readonly unsent: boolean;
   readonly children: ReactNode;
 }) {
   return (
@@ -608,6 +617,7 @@ export function BotUserBubble(props: {
           className={props.bubbleClassName}
           style={{
             backgroundColor: props.bubbleColor,
+            opacity: props.unsent ? 0.6 : 1,
             borderTopRightRadius: props.corners.topRight,
             borderBottomRightRadius: props.corners.bottomRight,
           }}
@@ -617,138 +627,5 @@ export function BotUserBubble(props: {
       </BotSentBubbleTarget>
       {props.tapback}
     </SwipeToReply>
-  );
-}
-
-const NO_CARDS: ReadonlyArray<BotOkCard> = [];
-const noCardsAtom = Atom.make(AsyncResult.success({ cards: NO_CARDS }));
-
-/** The bot thread's "needs your OK" cards, oldest first; none outside a bot's chat. */
-export function useBotOkCards(
-  environmentId: EnvironmentId,
-  threadId: ThreadId | null,
-): ReadonlyArray<BotOkCard> {
-  const result = useAtomValue(
-    threadId === null
-      ? noCardsAtom
-      : serverEnvironment.botOkCards({ environmentId, input: { threadId } }),
-  );
-  return Option.match(AsyncResult.value(result), {
-    onNone: () => NO_CARDS,
-    onSome: (value) => value.cards,
-  });
-}
-
-const shortWeekdayFormatters = new Map<string, Intl.DateTimeFormat>();
-
-// A stored wall time names no date or zone, so it is formatted in UTC where nothing shifts it.
-function useRoutineLabel(routine: NonNullable<BotOkCard["routine"]>): string {
-  const gt = useGT();
-  const locale = useFormattingLocale();
-  const [hours, minutes] = routine.timeOfDay.split(":").map(Number);
-  const time = cachedFormatter(timeFormatters, `${locale}:utc`, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(2000, 0, 1, hours ?? 9, minutes ?? 0)));
-  const weekdays = [...new Set(routine.weekdays ?? [])].sort((a, b) => a - b);
-  if (weekdays.length === 0 || weekdays.length === 7) return gt`Every day at ${{ time }}`;
-  const weekday = cachedFormatter(shortWeekdayFormatters, locale, {
-    weekday: "short",
-    timeZone: "UTC",
-  });
-  // 2024-01-07 was a Sunday.
-  const days = weekdays.map((day) => weekday.format(new Date(Date.UTC(2024, 0, 7 + day))));
-  return gt`${{ days: days.join(", ") }} at ${{ time }}`;
-}
-
-function BotOkRoutineLine(props: { readonly routine: NonNullable<BotOkCard["routine"]> }) {
-  const label = useRoutineLabel(props.routine);
-  return <Text className="mt-0.5 text-sm text-foreground-secondary">{label}</Text>;
-}
-
-/** An action the bot prepared: one tap to do it or not, then how the user answered. */
-export function BotOkCardBubble(props: {
-  readonly environmentId: EnvironmentId;
-  readonly card: BotOkCard;
-  readonly onOpenLink: (href: string) => void;
-}) {
-  const { card, environmentId } = props;
-  const gt = useGT();
-  const m = useMessages();
-  const locale = useFormattingLocale();
-  const canAnswer = useAtomValue(serverEnvironment.answerBotOk.permissionAtom(environmentId));
-  const answerOk = useAtomCommand(serverEnvironment.answerBotOk, "bot answer ok");
-  // The answer on its way, so its button spins and the other waits.
-  const [answering, setAnswering] = useState<"approve" | "decline" | null>(null);
-  const answer = async (approve: boolean) => {
-    void Haptics.impactAsync(
-      approve ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light,
-    );
-    setAnswering(approve ? "approve" : "decline");
-    const result = await answerOk({
-      environmentId,
-      input: { botId: card.botId, cardId: card.id, approve },
-    });
-    setAnswering(null);
-    alertBotFailure(approve ? gt`Could not do it` : gt`Could not answer`, result, m);
-  };
-  const time =
-    card.answeredAt === null
-      ? ""
-      : cachedFormatter(timeFormatters, locale, { hour: "numeric", minute: "2-digit" }).format(
-          new Date(card.answeredAt),
-        );
-  const outcome =
-    card.status === "approved"
-      ? card.routine === undefined
-        ? gt`You approved · ${{ time }}`
-        : gt`Routine made · ${{ time }}`
-      : card.status === "declined"
-        ? gt`You said not now · ${{ time }}`
-        : null;
-  return (
-    <View className="mb-5 px-1">
-      <View className="max-w-[85%] self-start rounded-[20px] border-continuous border border-border bg-card px-4 py-3.5">
-        <Text className="text-base font-t3-semibold text-foreground">{card.title}</Text>
-        {card.routine === undefined ? null : <BotOkRoutineLine routine={card.routine} />}
-        {card.detail === undefined ? null : (
-          <Text className="mt-1 text-sm text-foreground">{card.detail}</Text>
-        )}
-        {card.link === undefined ? null : (
-          <Pressable
-            accessibilityRole="link"
-            hitSlop={8}
-            onPress={() => props.onOpenLink(card.link!)}
-            className="mt-1 self-start py-1 active:opacity-60"
-          >
-            <Text className="text-sm text-primary-text">{gt({
-              context: "verb, opens a link",
-            })`Open`}</Text>
-          </Pressable>
-        )}
-        {outcome !== null ? (
-          <Text className="mt-2 text-xs tabular-nums text-foreground-secondary">{outcome}</Text>
-        ) : canAnswer ? (
-          <View className="mt-3.5 flex-row flex-wrap gap-2">
-            <Button
-              label={gt`Do it`}
-              tone="primary"
-              loading={answering === "approve"}
-              disabled={answering !== null}
-              onPress={() => void answer(true)}
-            />
-            <Button
-              label={gt`Not now`}
-              loading={answering === "decline"}
-              disabled={answering !== null}
-              onPress={() => void answer(false)}
-            />
-          </View>
-        ) : (
-          <Text className="mt-2 text-xs text-foreground-secondary">{gt`Waiting for an OK`}</Text>
-        )}
-      </View>
-    </View>
   );
 }

@@ -30,11 +30,13 @@ import { BackdropBlur } from "../../components/ui/BackdropBlur";
 import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { SelectableTextBlock } from "../../components/ui/SelectableTextBlock";
 import { Sheet } from "../../components/ui/Sheet";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useHardwareBack } from "../../lib/backHandler";
 import { cn } from "../../lib/cn";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
+import { formatBotDate } from "../bots/botTime";
 import { HoldSwipeContext } from "./SwipeToReply";
 
 const SCREEN_MARGIN = 12;
@@ -63,6 +65,15 @@ export type MessageMenuOptions = {
   /** The bubble's own text style, so the lifted message wraps as its bubble does. */
   readonly textStyle: NativeMarkdownTextStyle;
   readonly onReply?: () => void;
+  /** When it was sent, shown in full over the actions. */
+  readonly sentAt?: string;
+  readonly onRemember?: () => void;
+  readonly onMakeRoutine?: () => void;
+  /** A message its machine does not have yet: Copy, and these unless it is on its way. */
+  readonly unsent?: {
+    readonly onEdit?: (() => void) | undefined;
+    readonly onDelete?: (() => void) | undefined;
+  };
   /** A bot's quick emoji, in a bar above the lifted message. */
   readonly reactions?: {
     readonly chosen: ReadonlySet<string>;
@@ -151,6 +162,7 @@ type MenuAction = {
   readonly key: string;
   readonly label: string;
   readonly icon: AppSymbolName;
+  readonly destructive?: boolean;
   readonly onPress: () => void;
 };
 
@@ -174,13 +186,40 @@ function MessageMenuOverlay(props: {
     props.onClose();
     return true;
   });
+  const locale = useFormattingLocale();
   const { options, onClose } = props;
   const run = (action: () => void) => () => {
     onClose();
     action();
   };
-  const onReply = options.onReply;
-  const actions: MenuAction[] = [
+  const { onReply, onRemember, onMakeRoutine } = options;
+  const copy: MenuAction = {
+    key: "copy",
+    label: gt`Copy`,
+    icon: "doc.on.doc",
+    onPress: run(() => void tryCopyTextWithHaptic(options.text)),
+  };
+  const unsentActions = ({
+    onEdit,
+    onDelete,
+  }: NonNullable<MessageMenuOptions["unsent"]>): MenuAction[] => [
+    copy,
+    ...(onEdit
+      ? [{ key: "edit", label: gt`Edit`, icon: "pencil" as const, onPress: run(onEdit) }]
+      : []),
+    ...(onDelete
+      ? [
+          {
+            key: "delete",
+            label: gt`Delete`,
+            icon: "trash" as const,
+            destructive: true,
+            onPress: run(onDelete),
+          },
+        ]
+      : []),
+  ];
+  const sentActions = (): MenuAction[] => [
     ...(onReply
       ? [
           {
@@ -191,12 +230,7 @@ function MessageMenuOverlay(props: {
           },
         ]
       : []),
-    {
-      key: "copy",
-      label: gt`Copy`,
-      icon: "doc.on.doc",
-      onPress: run(() => void tryCopyTextWithHaptic(options.text)),
-    },
+    copy,
     {
       key: "select",
       label: gt`Select text`,
@@ -209,7 +243,28 @@ function MessageMenuOverlay(props: {
       icon: "square.and.arrow.up",
       onPress: run(() => void Share.share({ message: props.plainText }).catch(() => undefined)),
     },
+    ...(onRemember
+      ? [
+          {
+            key: "remember",
+            label: gt`Remember this`,
+            icon: "brain" as const,
+            onPress: run(onRemember),
+          },
+        ]
+      : []),
+    ...(onMakeRoutine
+      ? [
+          {
+            key: "routine",
+            label: gt`Make it a routine`,
+            icon: "calendar.badge.clock" as const,
+            onPress: run(onMakeRoutine),
+          },
+        ]
+      : []),
   ];
+  const actions = options.unsent ? unsentActions(options.unsent) : sentActions();
   const { reactions } = options;
   const hasHeader = reactions !== undefined;
 
@@ -331,6 +386,11 @@ function MessageMenuOverlay(props: {
         ]}
         className="absolute overflow-hidden rounded-2xl bg-grouped-card py-1 shadow-lg shadow-black/25"
       >
+        {options.sentAt === undefined ? null : (
+          <Text className="px-4 pt-2 pb-1 text-xs text-foreground-muted">
+            {formatBotDate("exact", locale, new Date(options.sentAt))}
+          </Text>
+        )}
         {actions.map((action) => (
           <Pressable
             key={action.key}
@@ -338,8 +398,16 @@ function MessageMenuOverlay(props: {
             onPress={action.onPress}
             className="min-h-11 flex-row items-center justify-between gap-3 px-4 active:bg-subtle"
           >
-            <Text className="text-base">{action.label}</Text>
-            <SymbolView name={action.icon} size={17} tintColorClassName="accent-icon-muted" />
+            <Text className={cn("text-base", action.destructive && "text-danger-foreground")}>
+              {action.label}
+            </Text>
+            <SymbolView
+              name={action.icon}
+              size={17}
+              tintColorClassName={
+                action.destructive ? "accent-danger-foreground" : "accent-icon-muted"
+              }
+            />
           </Pressable>
         ))}
       </Animated.View>

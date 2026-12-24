@@ -11,7 +11,7 @@ import { useBotThreadNotes } from "../../state/botTags";
 import { alertBotFailure } from "./botFailureAlert";
 import { useOpenBotThread } from "./botRoutes";
 
-/** "Watched by <bot>" in a watched thread's bar: its goal, opening the bot, and the way out. */
+/** "<bot> is watching" in a watched thread's bar: its goal, opening the bot, and the way out. */
 export function useBotWatchMenu(threadRef: ScopedThreadRef): AppBarMenu | null {
   const gt = useGT();
   const m = useMessages();
@@ -34,9 +34,9 @@ export function useBotWatchMenu(threadRef: ScopedThreadRef): AppBarMenu | null {
   if (watcher === null && linkedWatcher !== undefined) {
     const name = linkedWatcher.bot.name;
     return {
-      title: gt`${{ name }} is here`,
+      title: gt`${{ name }} is watching`,
       icon: "eye",
-      status: gt`${{ name }} is here`,
+      status: gt`${{ name }} is watching`,
       separateBackground: false,
       items: [
         {
@@ -58,9 +58,9 @@ export function useBotWatchMenu(threadRef: ScopedThreadRef): AppBarMenu | null {
   if (watcher === null) return null;
   const goal = botSessionFor(watcher, threadRef.threadId)?.goal ?? null;
   return {
-    title: gt`Watched by ${{ name: watcher.bot.name }}`,
+    title: gt`${{ name: watcher.bot.name }} is watching`,
     icon: "eye",
-    status: gt`Watched by ${{ name: watcher.bot.name }}`,
+    status: gt`${{ name: watcher.bot.name }} is watching`,
     separateBackground: false,
     items: [
       {

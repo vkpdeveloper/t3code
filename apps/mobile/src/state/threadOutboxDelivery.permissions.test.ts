@@ -49,6 +49,7 @@ const state = vi.hoisted(() => ({
   modelUnavailable: vi.fn(() => false),
   familyMount: vi.fn(() => () => {}),
   threadShells: null as unknown as Atom.Writable<ReadonlyArray<unknown>>,
+  botForThread: null as unknown as Atom.Writable<unknown>,
   manager: null as unknown as ReturnType<
     typeof import("./thread-outbox-manager").createThreadOutboxManager
   >,
@@ -106,6 +107,7 @@ vi.mock("./threads", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
   const Effect = await import("effect/Effect");
   state.threadShells = Atom.make<ReadonlyArray<unknown>>([state.thread]).pipe(Atom.keepAlive);
+  state.botForThread = Atom.make<unknown>(null).pipe(Atom.keepAlive);
   return {
     threadEnvironment: {
       startTurn: state.command(Effect, state.start),
@@ -122,6 +124,7 @@ vi.mock("./threads", async () => {
     environmentThreadDetails: { stateAtom: () => Atom.make(null) },
   };
 });
+vi.mock("./bots", () => ({ environmentBots: { botForThreadAtom: () => state.botForThread } }));
 vi.mock("./git", async () => ({
   gitEnvironment: {
     preparePullRequestThread: state.command(await import("effect/Effect"), state.checkout),
@@ -150,6 +153,8 @@ vi.mock("./thread-outbox", async () => {
       state.manager.confirmQueued(message),
     updateThreadOutboxMessage: (message: QueuedThreadMessage, revision?: number) =>
       state.manager.update(message, revision),
+    modifyThreadOutboxMessage: (...args: Parameters<typeof state.manager.modify>) =>
+      state.manager.modify(...args),
   };
 });
 vi.mock("./use-thread-outbox", async (importOriginal) => {
@@ -269,6 +274,7 @@ beforeEach(() => {
   state.modelUnavailable.mockReset().mockReturnValue(false);
   state.familyMount.mockReset().mockReturnValue(() => {});
   appAtomRegistry.set(state.threadShells, [state.thread]);
+  appAtomRegistry.set(state.botForThread, null);
   appAtomRegistry.set(state.manager.queuedMessagesByThreadKeyAtom, {});
   appAtomRegistry.set(dispatchingQueuedMessageIdsAtom, {});
   appAtomRegistry.set(editingQueuedMessageIdsAtom, {});
@@ -580,6 +586,32 @@ describe("compaction before a queued send", () => {
       expect.objectContaining({ commandId: "command", dispatchMode: "queue" }),
     ]);
     expect(remaining()).toEqual([]);
+  });
+});
+
+describe("a message refused in a bot's chat", () => {
+  it("stays queued with the reason, leaves the draft alone and lets the next one through", async () => {
+    setOperateGrant("secondary", true);
+    appAtomRegistry.set(state.botForThread, {});
+    const refused = message();
+    await state.manager.enqueue(refused);
+    await state.manager.enqueue(
+      message({
+        messageId: MessageId.make("next"),
+        commandId: CommandId.make("next-command"),
+        createdAt: "2026-09-05T00:00:01.000Z",
+      }),
+    );
+    state.start.mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Not allowed"))));
+    const nextSent = Promise.withResolvers<void>();
+    const release = appAtomRegistry.subscribe(state.manager.queuedMessagesByThreadKeyAtom, () => {
+      if (!remaining().some((queued) => queued.messageId === "next")) nextSent.resolve();
+    });
+    startDelivery();
+    await nextSent.promise.finally(release);
+    expect(remaining()).toEqual([{ ...refused, failure: "Not allowed" }]);
+    expect(state.draftText).toBe("Keep this draft separate");
+    expect(state.start).toHaveBeenCalledTimes(2);
   });
 });
 

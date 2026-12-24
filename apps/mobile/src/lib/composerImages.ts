@@ -5,6 +5,9 @@ import {
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  type ChatAttachment,
+  ChatFileAttachment,
+  ChatImageAttachment,
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
@@ -118,6 +121,22 @@ export async function createGeneratedComposerAttachment(input: {
 }
 
 export type DraftComposerAttachment = DraftComposerImageAttachment | DraftComposerFileAttachment;
+
+const isChatImageAttachment = Schema.is(ChatImageAttachment);
+const isChatFileAttachment = Schema.is(ChatFileAttachment);
+
+/** Attachments the server already holds, to send again. This phone has no file of its own for them. */
+export function sentAttachmentDrafts(
+  environmentId: EnvironmentId,
+  attachments: ReadonlyArray<ChatAttachment>,
+): ReadonlyArray<DraftComposerAttachment> {
+  return attachments.flatMap((attachment): ReadonlyArray<DraftComposerAttachment> => {
+    const uploaded = { uploadedAttachmentId: attachment.id, uploadEnvironmentId: environmentId };
+    if (isChatImageAttachment(attachment)) return [{ ...attachment, previewUri: "", ...uploaded }];
+    if (isChatFileAttachment(attachment)) return [{ ...attachment, fileUri: "", ...uploaded }];
+    return [];
+  });
+}
 
 /**
  * Non-media attachments require chip references; missing references mean lost draft files.

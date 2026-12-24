@@ -135,10 +135,16 @@ object AgentNotifications {
   private var shownActivity: Map<String, String>? = null
   @Volatile private var watchingLifecycle = false
 
-  fun setThreadOnScreen(path: String?) {
+  fun setThreadOnScreen(context: Context, path: String?) {
     if (path == threadOnScreen) return
     threadOnScreen = path
+    watchLifecycle(context)
+    if (inForeground()) clearThreadOnScreen(context)
     refreshActivity()
+  }
+
+  private fun clearThreadOnScreen(context: Context) {
+    threadOnScreen?.let { Bots.clearShown(context, it) }
   }
 
   private fun inForeground() =
@@ -430,7 +436,7 @@ object AgentNotifications {
     data: Map<String, String>,
     expiresAt: Long
   ) {
-    watchLifecycle()
+    watchLifecycle(context)
     delivered = DeliveredActivity(context.applicationContext, scheme, data, expiresAt)
     val remainingMs = expiresAt - System.currentTimeMillis()
     if (remainingMs <= 0) {
@@ -448,13 +454,16 @@ object AgentNotifications {
     }
   }
 
-  private fun watchLifecycle() {
+  private fun watchLifecycle(context: Context) {
     if (watchingLifecycle) return
+    val app = context.applicationContext
     Handler(Looper.getMainLooper()).post {
       if (watchingLifecycle) return@post
       watchingLifecycle = true
       ProcessLifecycleOwner.get().lifecycle.addObserver(
         LifecycleEventObserver { _, event ->
+          // What came for the open chat while the app was away.
+          if (event == Lifecycle.Event.ON_RESUME) clearThreadOnScreen(app)
           if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_PAUSE) {
             refreshActivity()
           }

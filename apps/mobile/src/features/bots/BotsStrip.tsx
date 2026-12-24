@@ -1,13 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import * as Haptics from "../../lib/haptics";
-import { useGT } from "gt-react-native";
+import { type BotStatus, holdBotOrder } from "@t3tools/client-runtime/bot-status";
+import { BUILT_IN_BOT_PET_IDS } from "@t3tools/contracts/botPets";
+import { part, plural, useGT } from "gt-react-native";
 import * as Atom from "effect/reactivity/Atom";
 import { useState, type ReactNode } from "react";
 import {
   Platform,
   Pressable,
   ScrollView,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -20,24 +23,24 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { useAndroidRipple } from "../../components/ui/useAndroidRipple";
 import { useAppActive } from "../../lib/appState";
 import { cn } from "../../lib/cn";
-import { useBot, useBotKeys, type EnvironmentBot } from "../../state/bots";
+import { DEFAULT_BASE_FONT_SIZE } from "../../lib/appearancePreferences";
+import { useBot, type EnvironmentBot } from "../../state/bots";
+import { botStatuses } from "../../state/botStatus";
 import { serverEnvironment } from "../../state/server";
 import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import { BotPetAvatar } from "./BotPetAvatar";
-import {
-  botsUnreadTotalAtom,
-  useBotEnvironments,
-  useBotMachineLabel,
-  useBotPresence,
-} from "./botPresence";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useBotEnvironments, useBotMachineLabel, useBotPresence } from "./botPresence";
 import { botRouteParams, useOpenBotThread } from "./botRoutes";
 import { useBotPet } from "./petSprites";
 
 // Stored with the project folders' collapsed keys, under a key no project folder can take.
 const BOTS_SECTION_KEY = "section:bots";
 const ITEM_WIDTH = 76;
+const MAX_ITEM_WIDTH = 104;
 const AVATAR_SIZE = 64;
 const COLLAPSED_AVATARS = 4;
+const OFFLINE_OPACITY = 0.5;
 const NO_PERMISSION_ATOM = Atom.make(false);
 const PRESS_DELAY = Platform.OS === "android" ? 50 : undefined;
 
@@ -60,6 +63,43 @@ export function UnreadBadge(props: { readonly count: number; readonly className?
   );
 }
 
+/** The bot waits for the user, which matters more than how much is new. */
+function NeedsYouBadge(props: { readonly className?: string }) {
+  return (
+    <View
+      className={cn(
+        "min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning-foreground px-1 py-px",
+        props.className,
+      )}
+    >
+      <Text
+        className="text-[11px] font-t3-bold leading-[14px] text-warning"
+        maxFontSizeMultiplier={1.3}
+      >
+        !
+      </Text>
+    </View>
+  );
+}
+
+/** An item grows with the text size, so a name keeps about as many letters. */
+function useItemWidth(): number {
+  const { fontScale } = useWindowDimensions();
+  const { appearance } = useAppearancePreferences();
+  const scale = (fontScale * appearance.baseFontSize) / DEFAULT_BASE_FONT_SIZE;
+  return Math.round(Math.min(MAX_ITEM_WIDTH, ITEM_WIDTH * Math.max(1, scale)));
+}
+
+/** Who needs the user first. Holds while the strip is in front, so no pet moves under a finger. */
+function useBotOrder(): ReadonlyArray<string> {
+  const active = useBotScreenActive();
+  const live = useAtomValue(botStatuses.orderedKeysAtom);
+  const [held, setHeld] = useState(live);
+  const order = holdBotOrder(active ? held : null, live);
+  if (order !== held) setHeld(order);
+  return order;
+}
+
 /** Pets move only while their screen is the one in front and the app is open. */
 export function useBotScreenActive(): boolean {
   const focused = useIsFocused();
@@ -77,7 +117,8 @@ export function BotsStrip(props: {
   readonly onBottomChange?: (bottom: number) => void;
 }) {
   const gt = useGT();
-  const keys = useBotKeys();
+  const keys = useBotOrder();
+  const itemWidth = useItemWidth();
   const environments = useBotEnvironments();
   const { loaded, collapsedProjectFolderKeys, toggleProjectFolder } =
     useThreadListShelfPreferences();
@@ -93,13 +134,17 @@ export function BotsStrip(props: {
   if (keys.length === 0 && !offersCreate) return null;
   const collapsed = loaded && collapsedProjectFolderKeys.has(BOTS_SECTION_KEY);
   const sidebarPane = props.pane === "sidebar";
+  const reportBottom = (event: LayoutChangeEvent) =>
+    props.onBottomChange?.(event.nativeEvent.layout.y + event.nativeEvent.layout.height);
+  if (keys.length === 0) {
+    return (
+      <View className="pb-1" onLayout={reportBottom}>
+        <FirstBotRow pane={props.pane} />
+      </View>
+    );
+  }
   return (
-    <View
-      className="pb-1"
-      onLayout={(event) =>
-        props.onBottomChange?.(event.nativeEvent.layout.y + event.nativeEvent.layout.height)
-      }
-    >
+    <View className="pb-1" onLayout={reportBottom}>
       <BotsHeader
         pane={props.pane}
         keys={keys}
@@ -110,6 +155,7 @@ export function BotsStrip(props: {
         <BotsScroller
           keys={keys}
           pane={props.pane}
+          itemWidth={itemWidth}
           scrolledAway={props.scrolledAway === true}
           trailing={
             offersCreate ? (
@@ -121,7 +167,7 @@ export function BotsStrip(props: {
                 unstable_pressDelay={PRESS_DELAY}
                 className="items-center gap-1.5"
                 style={({ pressed }) => ({
-                  width: ITEM_WIDTH,
+                  width: itemWidth,
                   opacity: pressed && Platform.OS !== "android" ? 0.6 : 1,
                 })}
               >
@@ -151,6 +197,44 @@ export function BotsStrip(props: {
   );
 }
 
+/** In place of the strip while there is no bot. */
+function FirstBotRow(props: { readonly pane: "screen" | "sidebar" }) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const pet = useBotPet(null, BUILT_IN_BOT_PET_IDS[0]);
+  const active = useBotScreenActive();
+  const ripple = useAndroidRipple();
+  const sidebarPane = props.pane === "sidebar";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => navigation.navigate("BotCreate")}
+      android_ripple={ripple}
+      unstable_pressDelay={PRESS_DELAY}
+      className={cn("min-h-14 flex-row items-center gap-3", sidebarPane ? "px-3" : "px-5")}
+      style={({ pressed }) => ({ opacity: pressed && Platform.OS !== "android" ? 0.6 : 1 })}
+    >
+      <BotPetAvatar pet={pet} state="idle" size={44} motion={active ? "auto" : "still"} />
+      <Text
+        className={cn(
+          "min-w-0 flex-1 font-t3-medium text-base",
+          sidebarPane ? "text-drawer-foreground" : "text-foreground",
+        )}
+      >
+        {gt`Make your first bot`}
+      </Text>
+      <SymbolView
+        name="plus"
+        size={18}
+        tintColorClassName={
+          sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
+        }
+        type="monochrome"
+      />
+    </Pressable>
+  );
+}
+
 function BotsHeader(props: {
   readonly pane: "screen" | "sidebar";
   readonly keys: ReadonlyArray<string>;
@@ -158,14 +242,27 @@ function BotsHeader(props: {
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
-  const total = useAtomValue(botsUnreadTotalAtom);
+  const { needsYou, unread } = useAtomValue(botStatuses.totalsAtom);
   const sidebarPane = props.pane === "sidebar";
   const muted = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
   const ripple = useAndroidRipple();
+  const waiting = gt`${plural(
+    { count: needsYou },
+    {
+      one: part`${{ count: needsYou }} needs you`,
+      other: part`${{ count: needsYou }} need you`,
+    },
+  )}`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={total > 0 ? gt`Bots, ${{ count: total }} new` : gt`Bots`}
+      accessibilityLabel={
+        needsYou > 0
+          ? gt`Bots, ${{ waiting }}`
+          : unread > 0
+            ? gt`Bots, ${{ count: unread }} new`
+            : gt`Bots`
+      }
       accessibilityState={{ expanded: !props.collapsed }}
       onPress={props.onToggle}
       android_ripple={ripple}
@@ -183,7 +280,11 @@ function BotsHeader(props: {
               ))
           : null}
       </View>
-      {props.collapsed ? <UnreadBadge count={total} /> : null}
+      {!props.collapsed ? null : needsYou > 0 ? (
+        <Text className="text-xs font-t3-medium text-warning-foreground">{waiting}</Text>
+      ) : (
+        <UnreadBadge count={unread} />
+      )}
       <SymbolView
         name="chevron.down"
         size={12}
@@ -203,6 +304,7 @@ function CollapsedAvatar(props: {
   readonly pane: "screen" | "sidebar";
 }) {
   const entry = useBot(props.botKey);
+  const { kind } = useAtomValue(botStatuses.statusAtom(props.botKey));
   const pet = useBotPet(entry?.environmentId ?? null, entry?.bot.pet ?? "");
   if (entry === null) return null;
   return (
@@ -213,12 +315,14 @@ function CollapsedAvatar(props: {
       )}
       style={{ marginLeft: props.first ? 0 : -8 }}
     >
-      <BotPetAvatar
-        pet={pet}
-        state={entry.bot.paused ? "sleeping" : "idle"}
-        size={22}
-        motion="still"
-      />
+      <View style={{ opacity: kind === "offline" ? OFFLINE_OPACITY : 1 }}>
+        <BotPetAvatar
+          pet={pet}
+          state={kind === "needs-you" ? "needs-you" : entry.bot.paused ? "sleeping" : "idle"}
+          size={22}
+          motion="still"
+        />
+      </View>
     </View>
   );
 }
@@ -226,17 +330,19 @@ function CollapsedAvatar(props: {
 function BotsScroller(props: {
   readonly keys: ReadonlyArray<string>;
   readonly pane: "screen" | "sidebar";
+  readonly itemWidth: number;
   readonly scrolledAway: boolean;
   readonly trailing: ReactNode;
 }) {
+  const { itemWidth } = props;
   const screenActive = useBotScreenActive() && !props.scrolledAway;
   // The items in view, so pets scrolled out of sight hold still.
   const [range, setRange] = useState({ first: 0, last: 5 });
   const [viewport, setViewport] = useState(0);
   const updateRange = (offset: number, width: number) => {
     if (width === 0) return;
-    const first = Math.max(0, Math.floor((offset - 16) / ITEM_WIDTH));
-    const last = Math.ceil((offset + width) / ITEM_WIDTH);
+    const first = Math.max(0, Math.floor((offset - 16) / itemWidth));
+    const last = Math.ceil((offset + width) / itemWidth);
     if (first !== range.first || last !== range.last) setRange({ first, last });
   };
   return (
@@ -259,6 +365,7 @@ function BotsScroller(props: {
           botKey={key}
           active={screenActive && index >= range.first && index <= range.last}
           pane={props.pane}
+          width={itemWidth}
         />
       ))}
       {props.trailing}
@@ -270,31 +377,60 @@ function BotStripItem(props: {
   readonly botKey: string;
   readonly active: boolean;
   readonly pane: "screen" | "sidebar";
+  readonly width: number;
 }) {
   const entry = useBot(props.botKey);
   if (entry === null) return null;
-  return <BotStripPet entry={entry} active={props.active} pane={props.pane} />;
+  return <BotStripPet entry={entry} {...props} />;
+}
+
+/** What a screen reader hears for a pet: its name, then the one thing that matters now. */
+function useStripLabel(name: string, status: BotStatus, unreadCount: number): string {
+  const gt = useGT();
+  if (status.kind === "needs-you") {
+    return status.oks > 0 ? gt`${{ name }}, needs your OK` : gt`${{ name }}, needs you`;
+  }
+  if (status.kind === "offline") return gt`${{ name }}, offline`;
+  if (unreadCount > 0) {
+    return gt`${plural(
+      { count: unreadCount },
+      {
+        one: part`${{ name }}, ${{ count: unreadCount }} new message`,
+        other: part`${{ name }}, ${{ count: unreadCount }} new messages`,
+      },
+    )}`;
+  }
+  if (status.kind === "working") return gt`${{ name }}, working`;
+  if (status.kind === "paused") return gt`${{ name }}, paused`;
+  return name;
 }
 
 function BotStripPet(props: {
   readonly entry: EnvironmentBot;
+  readonly botKey: string;
   readonly active: boolean;
   readonly pane: "screen" | "sidebar";
+  readonly width: number;
 }) {
   const gt = useGT();
   const { entry } = props;
   const navigation = useNavigation();
   const openThread = useOpenBotThread();
   const { state, reacting, unreadCount, celebrating } = useBotPresence(entry);
+  const status = useAtomValue(botStatuses.statusAtom(props.botKey));
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const machine = useBotMachineLabel(entry);
   const name = entry.bot.name;
+  const label = useStripLabel(name, status, unreadCount);
+  const offline = status.kind === "offline";
+  const line = offline ? gt({ context: "status of a bot" })`Offline` : machine;
+  const moving = props.active && !offline;
   // Unclipped, so a celebrating pet's confetti can still fly past the item.
   const ripple = useAndroidRipple();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={unreadCount > 0 ? gt`${{ name }}, ${{ count: unreadCount }} new` : name}
+      accessibilityLabel={label}
       accessibilityHint={gt`Long press for a quick look.`}
       onPress={() =>
         openThread({ environmentId: entry.environmentId, threadId: entry.bot.threadId })
@@ -308,20 +444,26 @@ function BotStripPet(props: {
       unstable_pressDelay={PRESS_DELAY}
       className="items-center gap-1"
       style={({ pressed }) => ({
-        width: ITEM_WIDTH,
+        width: props.width,
         opacity: pressed && Platform.OS !== "android" ? 0.7 : 1,
       })}
     >
       <View>
-        <BotPetAvatar
-          pet={pet}
-          state={state}
-          size={AVATAR_SIZE}
-          motion={props.active ? "auto" : "still"}
-          loop={reacting}
-          confetti={props.active && celebrating}
-        />
-        <UnreadBadge count={unreadCount} className="absolute -right-0.5 -top-0.5" />
+        <View style={{ opacity: offline ? OFFLINE_OPACITY : 1 }}>
+          <BotPetAvatar
+            pet={pet}
+            state={state}
+            size={AVATAR_SIZE}
+            motion={moving ? "auto" : "still"}
+            loop={reacting}
+            confetti={moving && celebrating}
+          />
+        </View>
+        {status.kind === "needs-you" ? (
+          <NeedsYouBadge className="absolute -right-0.5 -top-0.5" />
+        ) : (
+          <UnreadBadge count={unreadCount} className="absolute -right-0.5 -top-0.5" />
+        )}
       </View>
       <Text
         className={cn(
@@ -333,15 +475,15 @@ function BotStripPet(props: {
       >
         {name}
       </Text>
-      {machine === null ? null : (
+      {line === null ? null : (
         <Text
           className={cn(
-            "-mt-1 max-w-full text-[10px]",
+            "-mt-1 max-w-full text-3xs",
             props.pane === "sidebar" ? "text-drawer-foreground-muted" : "text-foreground-muted",
           )}
           numberOfLines={1}
         >
-          {machine}
+          {line}
         </Text>
       )}
     </Pressable>

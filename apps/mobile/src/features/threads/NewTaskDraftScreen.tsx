@@ -1140,6 +1140,7 @@ export function NewTaskDraftScreen(props: {
         onSendMessage={handleStart}
         offersSideChat={false}
         onSendCommand={async () => null}
+        onSendBotMessage={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
         canSwitchThreadProvider
         onRespondToApproval={async () => {}}

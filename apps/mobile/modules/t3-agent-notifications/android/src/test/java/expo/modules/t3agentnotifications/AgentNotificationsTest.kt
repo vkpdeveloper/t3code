@@ -3,6 +3,7 @@ package expo.modules.t3agentnotifications
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.Application
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.Notification
 import android.app.NotificationManager
@@ -15,6 +16,9 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
+import java.time.Duration
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,7 +53,7 @@ abstract class AgentNotificationsFixture {
     )
     AgentNotifications.clear(context)
     AgentNotifications.configure(context, "device", "user", "t3code-dev", true)
-    AgentNotifications.setThreadOnScreen("/threads/environment/thread")
+    AgentNotifications.setThreadOnScreen(context, "/threads/environment/thread")
   }
 
   protected fun update(alertId: String, active: Boolean) = mapOf(
@@ -119,7 +123,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
   @Test
   fun foregroundAlertsForThreadsThatAreNotOnScreen() {
     lifecycle.currentState = Lifecycle.State.RESUMED
-    AgentNotifications.setThreadOnScreen("/threads/environment/other")
+    AgentNotifications.setThreadOnScreen(context, "/threads/environment/other")
     AgentNotifications.receive(context, update("elsewhere", false))
     assertTrue(manager.activeNotifications.single().tag.startsWith("t3-agent-alert"))
   }
@@ -544,7 +548,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     )
 
     // A live row comes back once the user looks elsewhere.
-    AgentNotifications.setThreadOnScreen("/threads/environment/elsewhere")
+    AgentNotifications.setThreadOnScreen(context, "/threads/environment/elsewhere")
     assertEquals(
       "Working Bot chat\nDone Other thread",
       manager.activeNotifications.single().notification.extras
@@ -552,7 +556,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     )
 
     // It finishes while open, so leaving the thread or the app does not bring it back.
-    AgentNotifications.setThreadOnScreen("/threads/environment/thread")
+    AgentNotifications.setThreadOnScreen(context, "/threads/environment/thread")
     val finished = rows + mapOf(
       "updated_at" to (System.currentTimeMillis() + 1).toString(),
       "active" to "false",
@@ -561,7 +565,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
       "activity_active_count" to "0",
     )
     AgentNotifications.receive(context, finished.filterKeys { !it.startsWith("alert_") })
-    AgentNotifications.setThreadOnScreen("/threads/environment/elsewhere")
+    AgentNotifications.setThreadOnScreen(context, "/threads/environment/elsewhere")
     lifecycle.currentState = Lifecycle.State.CREATED
     assertEquals(
       "Other thread",
@@ -571,7 +575,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
 
     // With only the open thread on it, there is no card while the app is in front.
     lifecycle.currentState = Lifecycle.State.RESUMED
-    AgentNotifications.setThreadOnScreen("/threads/environment/thread")
+    AgentNotifications.setThreadOnScreen(context, "/threads/environment/thread")
     AgentNotifications.receive(
       context,
       rows.filterKeys { !it.startsWith("alert_") && !it.endsWith("_1") } +
@@ -918,5 +922,68 @@ class AgentNotificationsCompletionTest : AgentNotificationsFixture() {
     shadowOf(manager).setNotificationsEnabled(false)
     AgentNotifications.receive(context, update("revoked-permission", true))
     assertEquals(1, manager.activeNotifications.size)
+  }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24, 33, 36], manifest = Config.NONE)
+class BotApprovalTest : AgentNotificationsFixture() {
+  private val session = "/threads/env/session"
+  private val command = "git push --force && ${"x".repeat(200)}"
+
+  private fun publish(command: String) {
+    val alert = "Needs you: \"Fix login\": $command"
+    val approval = JSONObject().put("id", command).put("path", session).put("kind", "approval")
+      .put("at", System.currentTimeMillis()).put("alert", alert).put("text", command)
+      .put("ask", JSONObject()).put(
+        "actions",
+        JSONArray(listOf("Approve", "Deny").map { JSONObject().put("label", it).put("answer", it) })
+      )
+    val bot = JSONObject().put("name", "Mail").put("path", "/threads/env/bot")
+      .put("asks", JSONArray().put(approval))
+    Bots.publish(context, JSONObject().put("bots", JSONArray().put(bot)).toString())
+  }
+
+  // The relay cuts a long text.
+  private fun alert(command: String) = AgentNotifications.receive(
+    context,
+    update("alert", false) + mapOf(
+      "alert_group" to """["env","bot"]""",
+      "alert_path" to session,
+      "alert_body" to "Done: Needs you: \"Fix login\": ${command.take(80)}..."
+    )
+  )
+
+  private fun shown() = manager.activeNotifications.single().notification
+  private fun buttons() = shown().actions.map { it.title.toString() } - "Open"
+
+  @Test
+  fun approveWaitsForTheWholeCommandAndAnUnlockedPhone() {
+    publish(command)
+    alert(command)
+    // A banner cuts the command short.
+    assertTrue(buttons().isEmpty())
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
+    assertEquals(listOf("Approve", "Deny"), buttons())
+    assertEquals(command, shown().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+
+    val approve = shadowOf(shown().actions[0].actionIntent).savedIntent
+    val keyguard = shadowOf(context.getSystemService(KeyguardManager::class.java))
+    keyguard.setIsDeviceLocked(true)
+    BotAnswerReceiver().onReceive(context, approve)
+    assertEquals("[]", Bots.pendingAnswersJson(context))
+    keyguard.setIsDeviceLocked(false)
+    BotAnswerReceiver().onReceive(context, approve)
+    val sent = JSONArray(Bots.pendingAnswersJson(context)).getJSONObject(0)
+    assertEquals("Approve", sent.getString("answer"))
+    assertTrue(buttons().isEmpty())
+  }
+
+  @Test
+  fun anotherCommandsButtonsNeverShow() {
+    publish("ls")
+    alert(command)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
+    assertTrue(buttons().isEmpty())
   }
 }

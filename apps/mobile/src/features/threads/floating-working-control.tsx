@@ -80,6 +80,8 @@ interface FloatingWorkingControlProps {
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly showScrollToEnd: boolean;
+  /** A bot's chat reads as messages, so its scroll button names the newest one. */
+  readonly botChat: boolean;
   /** Replies that arrived below while the reader is scrolled up, as a badge on the scroll button. */
   readonly newMessageCount: number;
   readonly onScrollToEnd: () => void;
@@ -153,7 +155,9 @@ function VisibleFloatingWorkingControl(props: FloatingWorkingControlProps) {
             other: part`Scroll to end, ${{ count: newMessageCount }} new messages`,
           },
         )}`
-      : gt`Scroll to end`;
+      : props.botChat
+        ? gt`Jump to newest`
+        : gt`Scroll to end`;
   const newMessageBadge = newMessageCount > 0 ? <NewMessageBadge count={newMessageCount} /> : null;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animates the Reanimated separation value when scroll-to-end visibility changes

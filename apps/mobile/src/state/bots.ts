@@ -28,10 +28,6 @@ export const botPetEnvironment = createBotPetEnvironmentAtoms(connectionAtomRunt
 
 const NO_BOT_ATOM = Atom.make<EnvironmentBot | null>(null);
 
-export function useBotKeys(): ReadonlyArray<string> {
-  return useAtomValue(environmentBots.botKeysAtom);
-}
-
 export function useEnvironmentBots(): ReadonlyArray<EnvironmentBot> {
   return useAtomValue(environmentBots.environmentBotsAtom);
 }

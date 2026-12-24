@@ -1,5 +1,4 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
 import {
   buildTraitsTriggerDisplay,
@@ -49,13 +48,12 @@ export function BotTextField(props: {
   readonly placeholder?: string;
   readonly multiline?: boolean;
   readonly disabled?: boolean;
-  readonly borderTop?: boolean;
   readonly autoFocus?: boolean;
 }) {
   const gt = useGT();
   const count = props.maxLength - props.value.length;
   return (
-    <View className={cn("gap-1.5 px-4 py-3", props.borderTop && "border-t border-border-subtle")}>
+    <View className="gap-1.5 px-4 py-3">
       <Text className="text-sm text-foreground-muted">{props.label}</Text>
       <TextInput
         accessibilityLabel={props.label}
@@ -103,7 +101,7 @@ export function useBotModelDraft(key: string, initial: ModelSelection | null) {
 }
 
 /** The model and its reasoning, such as "Claude Opus 4.5 · High". */
-function useBotModelLabel(
+export function useBotModelLabel(
   environmentId: EnvironmentId,
   projectId: ProjectId | null,
   value: ModelSelection | null,
@@ -134,50 +132,37 @@ function useBotModelLabel(
   return { option, label: traits === "" ? model : `${model} · ${traits}` };
 }
 
-/** A row showing the model and its reasoning; it opens the model picker threads use. */
+/** A row showing the model and its reasoning, over what opens to change it. */
 export function BotModelRow(props: {
   readonly label: string;
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId | null;
-  /** The `useBotModelDraft` key the picker writes to. */
-  readonly draftKey: string;
   readonly value: ModelSelection | null;
   /** What a null value means, such as using the chat's model. */
   readonly noneLabel?: string;
   readonly disabled?: boolean;
-  readonly borderTop?: boolean;
+  readonly onPress: () => void;
 }) {
   const gt = useGT();
-  const navigation = useNavigation();
-  const setDraft = useAtomSet(botModelDraftAtom(props.draftKey));
   const { option, label } = useBotModelLabel(props.environmentId, props.projectId, props.value);
   return (
-    <View className={cn(props.borderTop && "border-t border-border-subtle")}>
-      <ListRow
-        label={props.label}
-        description={label ?? props.noneLabel ?? gt`Choose model`}
-        leading={
-          option === undefined ? (
-            <SymbolView name="brain" size={22} tintColorClassName="accent-icon" type="monochrome" />
-          ) : (
-            <ProviderIcon
-              provider={option.providerDriver}
-              iconUrl={option.providerIconUrl}
-              size={22}
-            />
-          )
-        }
-        disabled={props.disabled}
-        onPress={() => {
-          setDraft({ value: props.value });
-          navigation.navigate("BotModel", {
-            environmentId: String(props.environmentId),
-            draftKey: props.draftKey,
-            ...(props.projectId === null ? {} : { projectId: String(props.projectId) }),
-          });
-        }}
-      />
-    </View>
+    <ListRow
+      label={props.label}
+      description={label ?? props.noneLabel ?? gt`Choose model`}
+      leading={
+        option === undefined ? (
+          <SymbolView name="brain" size={22} tintColorClassName="accent-icon" type="monochrome" />
+        ) : (
+          <ProviderIcon
+            provider={option.providerDriver}
+            iconUrl={option.providerIconUrl}
+            size={22}
+          />
+        )
+      }
+      disabled={props.disabled}
+      onPress={props.onPress}
+    />
   );
 }
 
@@ -188,7 +173,6 @@ export function BotMachineRow(props: {
     readonly environments: ReadonlyArray<BotEnvironment>;
     readonly onChange: (environmentId: EnvironmentId) => void;
   };
-  readonly borderTop?: boolean;
 }) {
   const gt = useGT();
   const config = useEnvironmentServerConfig(props.value.environmentId);
@@ -202,7 +186,7 @@ export function BotMachineRow(props: {
   );
   const choices = props.choices;
   return (
-    <View className={cn(props.borderTop && "border-t border-border-subtle")}>
+    <View>
       {choices === undefined ? (
         <ListRowLayout
           label={gt({ context: "the computer a bot runs on" })`Machine`}
@@ -322,34 +306,31 @@ export function useBotPetIds(environmentId: EnvironmentId | null): ReadonlyArray
   return [...BUILT_IN_PET_IDS, ...(list?.custom.map((pet) => pet.id) ?? [])];
 }
 
+const GRID_PET_SIZE = 56;
+
 /** A grid of pets; the chosen one waves, and a tap plays its hello again. */
 export function BotPetGrid(props: {
   readonly environmentId: EnvironmentId;
   readonly value: string;
   readonly onChange: (pet: BotPetId) => void;
   readonly disabled?: boolean;
-  /** Three bigger pets a row, for a page that is only the grid. */
-  readonly large?: boolean;
   /** Ends the grid with a tile for making a pet from a photo. */
   readonly onAdd?: () => void;
 }) {
   const gt = useGT();
   const petIds = useBotPetIds(props.environmentId);
   const [tapped, setTapped] = useState(0);
-  const cell = props.large ? "w-1/3 p-1.5" : "w-1/4 p-1";
-  const avatarSize = props.large ? 88 : 56;
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={gt`Pet`}
-      className={cn("flex-row flex-wrap", props.large ? "" : "px-2 py-2")}
+      className="flex-row flex-wrap px-2 py-2"
     >
       {petIds.map((petId) => (
-        <View key={petId} className={cell}>
+        <View key={petId} className="w-1/4 p-1">
           <BotPetOption
             environmentId={props.environmentId}
             petId={petId}
-            size={avatarSize}
             selected={petId === props.value}
             replayKey={petId === props.value ? tapped : 0}
             disabled={props.disabled}
@@ -361,7 +342,7 @@ export function BotPetGrid(props: {
         </View>
       ))}
       {props.onAdd === undefined ? null : (
-        <View className={cell}>
+        <View className="w-1/4 p-1">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Add your own pet`}
@@ -371,22 +352,16 @@ export function BotPetGrid(props: {
           >
             <View
               className="items-center justify-center rounded-full border border-dashed border-border"
-              style={{ width: avatarSize, height: avatarSize }}
+              style={{ width: GRID_PET_SIZE, height: GRID_PET_SIZE }}
             >
               <SymbolView
                 name="photo"
-                size={props.large ? 28 : 20}
+                size={20}
                 tintColorClassName="accent-foreground-muted"
                 type="monochrome"
               />
             </View>
-            <Text
-              className={cn(
-                "max-w-full text-foreground-muted",
-                props.large ? "text-sm" : "text-xs",
-              )}
-              numberOfLines={1}
-            >
+            <Text className="max-w-full text-xs text-foreground-muted" numberOfLines={1}>
               {gt({ context: "tile that makes a bot pet from a photo" })`Your own`}
             </Text>
           </Pressable>
@@ -399,7 +374,6 @@ export function BotPetGrid(props: {
 function BotPetOption(props: {
   readonly environmentId: EnvironmentId;
   readonly petId: BotPetId;
-  readonly size: number;
   readonly selected: boolean;
   readonly replayKey: number;
   readonly disabled?: boolean;
@@ -428,14 +402,13 @@ function BotPetOption(props: {
       <BotPetAvatar
         pet={pet}
         state={props.selected ? "greeting" : "idle"}
-        size={props.size}
+        size={GRID_PET_SIZE}
         replayKey={props.replayKey}
         motion={props.selected ? "auto" : "still"}
       />
       <Text
         className={cn(
-          "max-w-full",
-          props.size > 56 ? "text-sm" : "text-xs",
+          "max-w-full text-xs",
           props.selected ? "text-foreground" : "text-foreground-muted",
         )}
         numberOfLines={1}

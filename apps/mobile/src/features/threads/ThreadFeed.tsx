@@ -367,19 +367,29 @@ import {
 } from "./thread-work-log";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
-  BotChatFailed,
+  BotChatExtraRow,
+  BotChatStarters,
+  BotReplyChoices,
+  BotRefusedMessage,
+  BotWaitingLabel,
+  useBotChatExtrasInput,
+  useBotReplyChoices,
+} from "../bots/BotChatExtras";
+import { BotReplyFailedRow } from "../bots/BotChatFailures";
+import { BotOkCardBubble, useBotOkCards } from "../bots/BotOkCards";
+import {
+  botChatFirstNewId,
   BotChatGreetingPet,
   BotChatSeen,
   BotChatStatus,
   BotChatTime,
-  BotOkCardBubble,
   BotReplyBubble,
   BotUserBubble,
+  botMenuOptions,
   BUBBLE_RADIUS,
   MESSAGE_FLASH_MS,
   GROUPED_CORNER_RADIUS,
   deriveBotChatFeed,
-  useBotOkCards,
   type BotChatOptions,
 } from "../bots/botChat";
 import {
@@ -395,12 +405,14 @@ import {
   appendPendingThreadMessages,
   createPendingTurnAppender,
   createThreadFeedGrouping,
+  isBotFeedRow,
   isCompactionCommandFeedEntry,
   type GroupedThreadFeedRow,
   type ThreadFeedRow,
   withBotNoteFeedRows,
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
+import { deleteUnsentThreadMessage } from "../../state/edit-pending-thread-message";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
@@ -532,6 +544,9 @@ function isFreshTimestamp(input: string): boolean {
 }
 
 // A row the list mounts again later, scrolled back to, does not flash again.
+const feedRowMatches = (row: ThreadFeedRow, sourceId: string) =>
+  row.type === "bot-ok" ? row.id === sourceId : threadFeedEntryMatchesSource(row, sourceId);
+
 function isFreshFlash(at: number): boolean {
   return Date.now() - at < MESSAGE_FLASH_MS;
 }
@@ -2520,18 +2535,34 @@ function renderFeedEntry(
       <BotOkCardBubble
         environmentId={props.environmentId}
         card={entry.card}
+        flashing={props.flashMessageId === entry.id}
         onOpenLink={(href) => props.markdownLinkHandlers.onLinkPress(href)}
       />
     );
   }
   if (entry.type === "bot-status") {
     return props.botChat === undefined ? null : (
-      <BotChatStatus runId={entry.runId} chat={props.botChat} />
+      <BotChatStatus runId={entry.runId} startedAt={entry.createdAt} chat={props.botChat} />
     );
   }
   if (entry.type === "bot-failed") {
     return props.botChat === undefined ? null : (
-      <BotChatFailed chat={props.botChat} threadId={props.threadId} retryText={entry.retryText} />
+      <BotReplyFailedRow
+        chat={props.botChat}
+        threadId={props.threadId}
+        runId={entry.runId}
+        retry={entry.retry}
+      />
+    );
+  }
+  if (entry.type === "bot-extra") {
+    return props.botChat === undefined ? null : (
+      <BotChatExtraRow chat={props.botChat} threadId={props.threadId} extra={entry.extra} />
+    );
+  }
+  if (entry.type === "bot-choices") {
+    return props.botChat === undefined ? null : (
+      <BotReplyChoices chat={props.botChat} choices={entry.choices} />
     );
   }
   if (entry.type === "bot-sessions") {
@@ -2680,6 +2711,11 @@ function renderFeedEntry(
           plainText: () => assistantMessagePlainText(entry.text),
           tone: "assistant",
           textStyle: markdownStyles.assistant.nativeTextStyle,
+          ...botMenuOptions(props.botChat, {
+            text: entry.text,
+            createdAt: entry.createdAt,
+            onReply: undefined,
+          }),
         }}
         groupedWithPrevious={props.groupedWithPreviousReply}
         groupedWithNext={props.groupedWithNextReply}
@@ -3201,10 +3237,14 @@ function renderFeedEntry(
         entry.pendingMessage !== undefined &&
         !entry.acknowledged &&
         entry.id !== props.pendingFoldMessageId;
-      // A bot's chat marks time where the talk pauses, so a message only says what is still to come.
+      // A bot's chat marks time where the talk pauses. An unsent bubble there has Edit in its menu;
+      // media or files sent without one keep the pencil here.
+      const unsent = showPending ? entry.pendingMessage : undefined;
       const showMeta =
         bubbleBodyVisible &&
-        (props.botChat === undefined || showPending || (foldRowId !== null && senderRef !== null));
+        (props.botChat === undefined ||
+          (unsent !== undefined && !hasBubble) ||
+          (foldRowId !== null && senderRef !== null));
       const { groupedWithPrevious, groupedWithNext } = entry.userMessageGrouping;
       // A bot's reactions sit on the bubble's corner, or on the media or files sent without one.
       const botTapback =
@@ -3262,7 +3302,7 @@ function renderFeedEntry(
           )}
         </>
       );
-      const { onReplyToMessage } = props;
+      const { onEditPendingMessage, onReplyToMessage } = props;
       // The server's acknowledgement gives the message the item id a reply points at.
       const replyItemId = message.projectedItem?.sourceItemId;
       const replyToOwn =
@@ -3361,7 +3401,28 @@ function renderFeedEntry(
                     ),
                   tone: "user",
                   textStyle: markdownStyles.user.nativeTextStyle,
-                  ...(replyToOwn ? { onReply: replyToOwn } : {}),
+                  ...botMenuOptions(props.botChat, {
+                    text: bodyText,
+                    createdAt: message.createdAt,
+                    onReply: replyToOwn,
+                  }),
+                  ...(unsent === undefined
+                    ? {}
+                    : {
+                        unsent:
+                          unsent.messageId === props.dispatchingMessageId
+                            ? {}
+                            : {
+                                onEdit: onEditPendingMessage
+                                  ? () => onEditPendingMessage(unsent)
+                                  : undefined,
+                                onDelete: () => {
+                                  deleteUnsentThreadMessage(unsent).catch(() =>
+                                    Dialog.alert(m(msg("Could not delete message"))),
+                                  );
+                                },
+                              },
+                      }),
                 }}
                 quote={replyLead?.reply ?? null}
                 quoteEnterAnimated={enterAnimated}
@@ -3371,6 +3432,7 @@ function renderFeedEntry(
                 bubbleColor={voiceOnly ? "transparent" : userBubbleColor}
                 corners={botBubbleCorners}
                 tapback={botTapback}
+                unsent={unsent !== undefined}
               >
                 {userBubbleContent}
               </BotUserBubble>
@@ -3378,6 +3440,11 @@ function renderFeedEntry(
           ) : null}
           {bubbleBodyVisible ? null : collapsedProblem}
           {modelSwitchNote}
+          {unsent === undefined ? null : unsent.failure !== undefined ? (
+            <BotRefusedMessage message={unsent} />
+          ) : props.botChat === undefined ? null : (
+            <BotWaitingLabel chat={props.botChat} />
+          )}
           {showMeta ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (
@@ -3399,11 +3466,11 @@ function renderFeedEntry(
                 </Text>
               ) : null}
               <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-                {showPending
-                  ? props.botChat === undefined
+                {unsent === undefined
+                  ? props.formatMessageTime(message.createdAt)
+                  : props.botChat === undefined && unsent.failure === undefined
                     ? m(msg({ context: "message not yet sent" })`Pending`)
-                    : m(msg("Sending…"))
-                  : props.formatMessageTime(message.createdAt)}
+                    : null}
               </Text>
               {props.onEditPendingMessage !== null &&
               entry.pendingMessage &&
@@ -3489,7 +3556,11 @@ function renderFeedEntry(
         plainText: () => assistantMessagePlainText(renderedText),
         tone: "assistant" as const,
         textStyle: markdownStyles.assistant.nativeTextStyle,
-        ...(reply ? { onReply: reply } : {}),
+        ...botMenuOptions(props.botChat, {
+          text: renderedText,
+          createdAt: message.createdAt,
+          onReply: reply,
+        }),
       };
       return (
         <BotReplyBubble
@@ -3892,9 +3963,12 @@ function ThreadFeedPlaceholder(props: {
   readonly topInset: number;
   /** Drawn above the title. */
   readonly children?: ReactNode;
+  /** Drawn under the words; it alone takes touches. */
+  readonly below?: ReactNode;
 }) {
   return (
     <View
+      pointerEvents="box-none"
       style={{
         flex: 1,
         flexGrow: 1,
@@ -3905,7 +3979,7 @@ function ThreadFeedPlaceholder(props: {
         paddingHorizontal: props.horizontalPadding + 24,
       }}
     >
-      <View className="max-w-[320px] items-center gap-2">
+      <View pointerEvents="box-none" className="max-w-[320px] items-center gap-2">
         {props.children}
         <Text className="text-center font-t3-bold text-lg text-foreground">{props.title}</Text>
         {props.detail === undefined ? null : (
@@ -3913,6 +3987,7 @@ function ThreadFeedPlaceholder(props: {
             {props.detail}
           </Text>
         )}
+        {props.below}
       </View>
     </View>
   );
@@ -4983,6 +5058,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     skills: props.skills,
     workflowOpening,
     flash,
+    botChat: props.botChat,
   };
   const reportHeaderMaterialVisibility = (visible: boolean) => {
     if (headerMaterialVisibleRef.current === visible) {
@@ -5051,11 +5127,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // Opening at the last user message rides the same path once, from the first rows the feed shows.
   const [openAnchorMessageId, setOpenAnchorMessageId] = useState<MessageId | null | undefined>();
   if (openAnchorMessageId === undefined && props.feed.length > 0) {
+    const firstNewId =
+      props.botChat === undefined || props.jumpToMessageId
+        ? null
+        : botChatFirstNewId(props.feed, props.botChat.opened);
     const lastUserMessage =
       props.openAtLastUserMessage && !props.jumpToMessageId
         ? props.feed.findLast((entry) => entry.type === "message" && entry.message.role === "user")
         : undefined;
-    setOpenAnchorMessageId(lastUserMessage?.type === "message" ? lastUserMessage.message.id : null);
+    setOpenAnchorMessageId(
+      firstNewId ?? (lastUserMessage?.type === "message" ? lastUserMessage.message.id : null),
+    );
   }
   // An explicit jump owns the opening; the feed must not return to the anchor after it lands.
   if (props.jumpToMessageId && openAnchorMessageId) setOpenAnchorMessageId(null);
@@ -5093,6 +5175,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     props.botChat?.environmentId ?? null,
     props.botChat?.botId ?? null,
   );
+  const botExtras = useBotChatExtrasInput(
+    props.botChat,
+    props.threadId,
+    props.historyControls?.hasMoreHistory ? (props.feed[0]?.createdAt ?? null) : null,
+  );
+  const replyChoices = useBotReplyChoices(props.botChat, props.latestRun);
   const botNotes = useBotThreadNotes({
     environmentId: props.environmentId,
     threadId: props.threadId,
@@ -5100,14 +5188,21 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const presentedFeed = withBotNoteFeedRows(
     props.botChat === undefined
       ? fullFeed
-      : deriveBotChatFeed(fullFeed, props.latestRun, okCards, sessionStarts, props.environmentId),
+      : deriveBotChatFeed(
+          fullFeed,
+          props.latestRun,
+          okCards,
+          sessionStarts,
+          props.environmentId,
+          botExtras,
+          replyChoices,
+        ),
     botNotes,
   );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
-    jumpReady &&
-    !presentedFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
+    jumpReady && !presentedFeed.some((entry) => feedRowMatches(entry, jumpToMessageId))
       ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun)
       : null;
   if (jumpRunId && !expandedTurnIds.has(jumpRunId)) {
@@ -5180,15 +5275,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         props.historyControls?.gaps,
         groupedFeed,
         (row) =>
-          row.type === "guest-pending" ||
-          row.type === "pending-fold" ||
-          row.type === "bot-time" ||
-          row.type === "bot-seen" ||
-          row.type === "bot-status" ||
-          row.type === "bot-failed" ||
-          row.type === "bot-ok" ||
-          row.type === "bot-sessions" ||
-          row.type === "bot-note"
+          row.type === "guest-pending" || row.type === "pending-fold" || isBotFeedRow(row)
             ? undefined
             : feedEntryHistoryEndOrdinal(row),
         (row) => (row.type === "run-fold" && !row.expanded ? row.runId : undefined),
@@ -5236,9 +5323,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const bottom = contentInsetEndAdjustment.get();
     if (list && bottom > 0) list.reportContentInset({ bottom });
   };
-  const jumpIndex = jumpReady
-    ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
+  const jumpRowIndex = jumpReady
+    ? presentedFeed.findIndex((entry) => feedRowMatches(entry, jumpToMessageId))
     : null;
+  // "New" opens at its divider, not under it.
+  const aboveJump = jumpRowIndex === null ? undefined : presentedFeed[jumpRowIndex - 1];
+  const jumpIndex =
+    jumpRowIndex !== null &&
+    jumpsToOpenAnchor &&
+    aboveJump?.type === "bot-extra" &&
+    aboveJump.extra.kind === "new"
+      ? jumpRowIndex - 1
+      : jumpRowIndex;
   const landJump = useEffectEvent((index: number) => {
     const list = listRef.current;
     if (!list) return;
@@ -5903,13 +5999,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         props.syncing === true &&
         info.item.type !== "guest-pending" &&
         info.item.type !== "pending-fold" &&
-        info.item.type !== "bot-time" &&
-        info.item.type !== "bot-seen" &&
-        info.item.type !== "bot-status" &&
-        info.item.type !== "bot-failed" &&
-        info.item.type !== "bot-ok" &&
-        info.item.type !== "bot-sessions" &&
-        info.item.type !== "bot-note" &&
+        !isBotFeedRow(info.item) &&
         info.item.pendingMessage === undefined
       }
     >
@@ -6207,7 +6297,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         props.activeWorkStartedAt === null &&
         props.contentPresentation.kind === "ready" ? (
           <View
-            pointerEvents="none"
+            pointerEvents={props.botChat === undefined ? "none" : "box-none"}
             style={[StyleSheet.absoluteFill, { left: contentLeftInset, right: contentRightInset }]}
           >
             {props.botChat === undefined ? (
@@ -6224,6 +6314,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 topInset={topContentInset}
                 bottomInset={bottomContentInset}
                 horizontalPadding={horizontalPadding}
+                below={<BotChatStarters chat={props.botChat} />}
               >
                 <BotChatGreetingPet chat={props.botChat} />
               </ThreadFeedPlaceholder>

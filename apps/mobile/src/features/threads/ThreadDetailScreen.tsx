@@ -189,6 +189,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
+  requestThreadMessageJump,
   subscribeThreadMessageJump,
 } from "./threadMessageJump";
 import {
@@ -226,6 +227,7 @@ import {
 } from "../../state/use-thread-detail";
 import {
   appendAcceptedThreadMessages,
+  type BotRetryMessage,
   selectPendingAcknowledgedMessages,
 } from "./pending-thread-feed";
 import { PendingApprovalCard } from "./PendingApprovalCard";
@@ -277,6 +279,14 @@ import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { useBotShowWork } from "../bots/botChat";
+import { useBotChatOpened } from "../bots/BotChatExtras";
+import { useRememberMessage } from "../bots/useBotMessageActions";
+import {
+  botOkRowId,
+  isBotOkRowId,
+  useBotOkCards,
+  useWaitingCardOffScreen,
+} from "../bots/BotOkCards";
 import { BotSendFlightOverlay } from "../bots/BotSendFlight";
 import { useBotForThread } from "../../state/bots";
 import { useOpenBotPage } from "../bots/botRoutes";
@@ -383,6 +393,7 @@ export interface ThreadDetailScreenProps {
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
+  readonly onSendBotMessage: (message: BotRetryMessage) => Promise<MessageId | null>;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
   readonly onRespondToApproval: ApprovalResponder;
@@ -710,10 +721,21 @@ function ThreadDetailBody(
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
   });
-  const [botShowWork] = useBotShowWork(bot);
+  const [botShowWork, setBotShowWork] = useBotShowWork(bot);
+  const botOpened = useBotChatOpened(selectedThreadKey, props.selectedThread.lastVisitedAt);
   const openBotPage = useOpenBotPage();
   // Stable, so a changed send path does not re-render the memoized feed.
-  const retryBotMessage = useStableCallback(props.onSendCommand);
+  const sendBotMessage = useStableCallback(props.onSendBotMessage);
+  const showBotWork = useStableCallback(() => setBotShowWork(true));
+  const stopBot = useStableCallback(props.onStopThread);
+  const remember = useRememberMessage(bot);
+  const rememberMessage = useStableCallback((text: string) => void remember?.(text));
+  const askForRoutine = useStableCallback(() => {
+    if (props.composerDraftKey === null) return;
+    const { text } = getComposerDraftSnapshot(props.composerDraftKey);
+    const ask = gt`Do this every day at 9:00.`;
+    props.onChangeDraftMessage(text.trim() === "" ? ask : `${text.trimEnd()} ${ask}`);
+  });
   // A bot's thread reads as a chat unless the user asked to see its work.
   const botChat =
     bot === null || botShowWork
@@ -724,8 +746,16 @@ function ThreadDetailBody(
           name: bot.bot.name,
           petId: bot.bot.pet,
           onShowSessions: () => openBotPage("BotSessions", bot),
-          onRetry: props.canOperateThread ? retryBotMessage : undefined,
+          onShowWork: showBotWork,
+          onStop: props.canStopThread && props.canOperateThread ? stopBot : undefined,
+          onSend: props.canOperateThread ? sendBotMessage : undefined,
+          onRemember: remember === undefined ? undefined : rememberMessage,
+          onMakeRoutine: askForRoutine,
+          opened: botOpened,
         };
+  const waitingCard = useWaitingCardOffScreen(
+    useBotOkCards(props.environmentId, botChat === undefined ? null : props.selectedThread.id),
+  );
   const childThreadInputs = useChildThreadInputs(
     props.draftMode
       ? null
@@ -1128,6 +1158,14 @@ function ThreadDetailBody(
     if (props.creationState?.kind === "failed") {
       return null;
     }
+    if (waitingCard !== null && contentPresentationKind === "ready") {
+      return {
+        kind: "child-input",
+        label: gt`Needs your OK`,
+        accessibilityLabel: gt`Needs your OK: ${{ title: waitingCard.title }}`,
+        onPress: () => requestThreadMessageJump(selectedThreadKey, botOkRowId(waitingCard.id)),
+      };
+    }
     const childInput = childThreadInputs[0];
     if (childInput && contentPresentationKind === "ready") {
       return {
@@ -1208,9 +1246,10 @@ function ThreadDetailBody(
   );
   const jumpMessageLoaded =
     jumpMessageId !== null &&
-    (selectedThreadFeed !== undefined
-      ? selectedThreadFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpMessageId))
-      : props.pendingCreationMessage?.messageId === jumpMessageId || jumpMessageInRows);
+    (isBotOkRowId(jumpMessageId) ||
+      (selectedThreadFeed !== undefined
+        ? selectedThreadFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpMessageId))
+        : props.pendingCreationMessage?.messageId === jumpMessageId || jumpMessageInRows));
   const historyForJump = props.historyControls;
   // History down to the message in one request; another page if it is not
   // there yet.
@@ -2162,6 +2201,7 @@ function ThreadDetailBody(
                         : null
                     }
                     showScrollToEnd={showScrollToEndButton}
+                    botChat={botChat !== undefined}
                     newMessageCount={newReplyCount}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
@@ -2218,11 +2258,14 @@ function ThreadDetailBody(
                     </View>
                     {props.draftMode ? null : (
                       <>
-                        <UsageLimitRecoveryCard
-                          key={props.selectedThread.latestRun?.runId}
-                          thread={props.selectedThread}
-                          environmentId={props.environmentId}
-                        />
+                        {/* A bot's chat says this in its failed reply. */}
+                        {botChat !== undefined ? null : (
+                          <UsageLimitRecoveryCard
+                            key={props.selectedThread.latestRun?.runId}
+                            thread={props.selectedThread}
+                            environmentId={props.environmentId}
+                          />
+                        )}
                         <ChildThreadApprovals
                           threadRef={props.selectedThreadDetailRef}
                           maxHeight={pendingUserInputMaxHeight}

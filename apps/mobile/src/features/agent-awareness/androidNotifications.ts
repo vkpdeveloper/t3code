@@ -27,6 +27,8 @@ interface AndroidAgentNotifications {
   botReplyStatus?(path: string, status: AndroidBotReplyStatus): void;
   pendingBotMutes?(): string;
   botMuteDone?(id: string): void;
+  pendingBotAnswers?(): string;
+  botAnswerDone?(id: string, sent: boolean): void;
 }
 
 export type AndroidBotReplyStatus = "sent" | "queued" | "failed";
@@ -181,4 +183,13 @@ export function pendingAndroidBotMutes(): string {
 
 export function markAndroidBotMuteDone(id: string): void {
   native?.botMuteDone?.(id);
+}
+
+/** Buttons tapped on bot notifications whose server has not heard of them yet, as a JSON array. */
+export function pendingAndroidBotAnswers(): string {
+  return native?.pendingBotAnswers?.() ?? "[]";
+}
+
+export function markAndroidBotAnswerDone(id: string, sent: boolean): void {
+  native?.botAnswerDone?.(id, sent);
 }

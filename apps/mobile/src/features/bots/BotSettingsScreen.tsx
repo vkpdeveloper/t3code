@@ -1,478 +1,352 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  DEFAULT_MORNING_BRIEF_TIME,
-  localMorningBrief,
-  parseBotDailyRunCap,
-} from "@t3tools/client-runtime/bots";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  StackActions,
-  useNavigation,
-  usePreventRemove,
-  type StaticScreenProps,
-} from "@react-navigation/native";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { parseBotDailyRunCap } from "@t3tools/client-runtime/bots";
 import {
   BOT_ANTI_JOBS_MAX_LENGTH,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   BOT_REASONING_LEVELS,
   type BotReasoningLevel,
-  type BotVoice,
 } from "@t3tools/contracts/bot";
-import type { BotPetId } from "@t3tools/contracts/botPets";
-import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { NavigationRow } from "../../components/ui/NavigationRow";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useBotCare } from "../../state/botStatus";
 import { botPetEnvironment, type EnvironmentBot } from "../../state/bots";
+import { useQuietThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  BotMachineRow,
-  BotModelRow,
-  BotPetGrid,
-  BotTextField,
-  useBotModelDraft,
-} from "./BotFormFields";
+import { useComposerDraftSettings } from "../../state/use-composer-drafts";
+import type { ExistingThreadSettingsRouteParams } from "../threads/ThreadSettingsSheet";
 import { alertBotFailure } from "./botFailureAlert";
-import { BotVoiceField } from "./BotVoiceField";
+import { BotMachineRow, BotModelRow, BotPetGrid, BotTextField } from "./BotFormFields";
 import { BotPage } from "./BotPage";
 import { useBotEnvironments } from "./botPresence";
-import { useRouteBot, type BotRouteParams } from "./botRoutes";
+import { botRouteParams, type BotRouteParams } from "./botRoutes";
+import { BotTimeRow } from "./BotTimeRow";
+import { BotVoiceField } from "./BotVoiceField";
 import { usePickStartedPet } from "./petSprites";
+import { useBotChanges, useTypedSetting } from "./useBotChanges";
+
+type BotSettings = ReturnType<typeof useBotChanges>;
 
 export function BotSettingsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
-  const entry = useRouteBot(props.route.params);
-  // The form draws the page, so its Save can sit in the bar too.
-  return entry === null ? (
+  return (
     <BotPage params={props.route.params} title={() => gt`Settings`}>
-      {() => null}
+      {(entry) => <BotSettingsBody key={`${entry.environmentId}:${entry.bot.id}`} entry={entry} />}
     </BotPage>
-  ) : (
-    <BotSettingsForm
-      key={`${entry.environmentId}:${entry.bot.id}`}
-      params={props.route.params}
-      entry={entry}
-    />
   );
 }
 
-function BotSettingsForm(props: {
-  readonly params: BotRouteParams;
-  readonly entry: EnvironmentBot;
-}) {
+function BotSettingsBody(props: { readonly entry: EnvironmentBot }) {
+  const { entry } = props;
+  const { environmentId } = entry;
   const gt = useGT();
   const navigation = useNavigation();
-  const { bot, environmentId } = props.entry;
-  const [name, setName] = useState(bot.name);
-  const [pet, setPet] = useState<BotPetId>(bot.pet);
-  usePickStartedPet(environmentId, setPet);
-  const [instructions, setInstructions] = useState(bot.instructions);
-  const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
-  const [voice, setVoice] = useState<BotVoice | null>(bot.voice);
-  const [reasoningLimit, setReasoningLimit] = useState<BotReasoningLevel>(bot.reasoningLimit);
-  const { value: routineModel, set: setRoutineModel } = useBotModelDraft(
-    `settings:${environmentId}:${bot.id}`,
-    bot.routineModelSelection,
-  );
+  const settings = useBotChanges(entry);
+  const { bot, save } = settings;
+  usePickStartedPet(environmentId, (pet) => void save({ pet }));
   const machine = useBotEnvironments().find(
     (environment) => environment.environmentId === environmentId,
   );
-  const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
-  const [rememberWholeConversation, setRememberWholeConversation] = useState(
-    bot.rememberWholeConversation,
-  );
-  const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
-  const [briefTime, setBriefTime] = useState(bot.morningBrief?.time ?? null);
-  const [briefPickerOpen, setBriefPickerOpen] = useState(false);
-  const brief = briefTime === null ? null : localMorningBrief(briefTime);
-  const briefChanged =
-    (briefTime === null ? null : (brief?.time ?? briefTime)) !== (bot.morningBrief?.time ?? null);
-  const [deleteFiles, setDeleteFiles] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [clearing, setClearing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const busy = saving || clearing || deleting;
-  const leaving = useRef(false);
-  const m = useMessages();
-  const updateBot = useAtomCommand(serverEnvironment.updateBot, "bot settings save");
-  const deleteBot = useAtomCommand(serverEnvironment.deleteBot, "bot delete");
-  const clearChat = useAtomCommand(serverEnvironment.clearBotChat, "bot clear chat");
-  const canClearChat = useAtomValue(serverEnvironment.clearBotChat.permissionAtom(environmentId));
-  const canOperate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
+  const care = useBotCare(environmentId);
+  const canChange = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
   const canAddPet = useAtomValue(botPetEnvironment.create.permissionAtom(environmentId));
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
-  const cap = parseBotDailyRunCap(dailyCap);
-  const dirty =
-    name.trim() !== bot.name ||
-    pet !== bot.pet ||
-    instructions.trim() !== bot.instructions ||
-    antiJobs.trim() !== bot.antiJobs ||
-    JSON.stringify(voice) !== JSON.stringify(bot.voice) ||
-    reasoningLimit !== bot.reasoningLimit ||
-    JSON.stringify(routineModel) !== JSON.stringify(bot.routineModelSelection) ||
-    (cap.valid ? cap.value : NaN) !== bot.dailyRunCap ||
-    rememberWholeConversation !== bot.rememberWholeConversation ||
-    watchAll !== (bot.watchAll !== "off") ||
-    briefChanged;
-  const canSave = canOperate && dirty && !busy && name.trim() !== "" && cap.valid;
-
-  usePreventRemove(dirty, ({ data }) => {
-    if (leaving.current) {
-      navigation.dispatch(data.action);
-      return;
-    }
-    Dialog.alert(gt`Discard changes?`, gt`Your changes to this bot are not saved.`, [
-      { text: gt`Keep editing`, style: "cancel" },
-      {
-        text: gt`Discard changes`,
-        style: "destructive",
-        onPress: () => {
-          leaving.current = true;
-          navigation.dispatch(data.action);
-        },
-      },
-    ]);
-  });
-
-  const save = async () => {
-    if (!canSave || !cap.valid) return;
-    setSaving(true);
-    const result = await updateBot({
-      environmentId,
-      input: {
-        botId: bot.id,
-        name: name.trim(),
-        pet,
-        instructions: instructions.trim(),
-        antiJobs: antiJobs.trim(),
-        voice,
-        reasoningLimit,
-        routineModelSelection: routineModel,
-        dailyRunCap: cap.value,
-        rememberWholeConversation,
-        watchAll: watchAll ? "machine" : "off",
-        // Sent only when changed, so saving keeps the time zone it was set in.
-        ...(briefChanged ? { morningBrief: brief } : {}),
-      },
-    });
-    setSaving(false);
-    if (result._tag !== "Success") {
-      // Such as a name another bot already has; the form keeps the edits.
-      Dialog.alert(
-        gt`Could not save the bot`,
-        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? undefined,
-      );
-      return;
-    }
-    leaving.current = true;
-    if (navigation.canGoBack()) navigation.goBack();
-  };
-
-  // Back to the bot's chat when it is underneath, so the fresh start is what the user sees.
-  const leaveAfterClear = () => {
-    const state = navigation.getState();
-    if (state === undefined || !navigation.isFocused()) return;
-    const { index, routes } = state;
-    const chat = routes.findLastIndex(
-      (route) =>
-        route.name === "Thread" &&
-        route.params !== undefined &&
-        "threadId" in route.params &&
-        route.params.threadId === bot.threadId,
-    );
-    if (chat >= 0 && chat < index) navigation.dispatch(StackActions.pop(index - chat));
-    else if (navigation.canGoBack()) navigation.goBack();
-  };
-
-  const clear = () =>
-    Dialog.confirm({
-      title: gt`Clear ${{ name: bot.name }}'s chat?`,
-      message: gt`The whole conversation is deleted and it starts fresh. Its settings, routines, files and memory stay.`,
-      confirmText: gt`Clear chat`,
-      destructive: true,
-      onConfirm: () => {
-        void (async () => {
-          setClearing(true);
-          const result = await clearChat({ environmentId, input: { botId: bot.id } });
-          setClearing(false);
-          if (result._tag !== "Success") {
-            alertBotFailure(gt`Could not clear the chat`, result, m);
-            return;
-          }
-          leaveAfterClear();
-        })();
-      },
-    });
-
-  const remove = () =>
-    Dialog.confirm({
-      title: gt`Delete ${{ name: bot.name }}?`,
-      message: deleteFiles
-        ? gt`Its routines go too, and its files and memory are deleted. Its chat is archived.`
-        : gt`Its routines go too. Its files and memory stay on the machine. Its chat is archived.`,
-      confirmText: gt`Delete bot`,
-      destructive: true,
-      onConfirm: () => {
-        void (async () => {
-          setDeleting(true);
-          const result = await deleteBot({ environmentId, input: { botId: bot.id, deleteFiles } });
-          setDeleting(false);
-          if (result._tag !== "Success") {
-            alertBotFailure(gt`Could not delete the bot`, result, m);
-            return;
-          }
-          leaving.current = true;
-          navigation.dispatch(StackActions.popToTop());
-        })();
-      },
-    });
-
-  const fields = (
+  return (
     <>
-      <ListSection>
-        <BotTextField
-          label={gt`Name`}
-          value={name}
-          onChange={setName}
-          maxLength={BOT_NAME_MAX_LENGTH}
-          disabled={!canOperate}
-        />
-        {machine === undefined ? null : <BotMachineRow value={machine} borderTop />}
-      </ListSection>
-      <ListSection title={gt`Pet`}>
+      <IdentityFields settings={settings} disabled={!canChange} />
+      <ListSection title={gt`Pet`} separated>
         <BotPetGrid
           environmentId={environmentId}
-          value={pet}
-          onChange={setPet}
-          disabled={!canOperate}
+          value={bot.pet}
+          onChange={(pet) => {
+            if (pet !== bot.pet) void save({ pet });
+          }}
+          disabled={!canChange}
         />
         <NavigationRow
           title={gt`Add your own pet`}
-          className="border-t border-border-subtle bg-grouped-card"
+          className="bg-grouped-card"
           disabled={!canAddPet}
           onPress={() => navigation.navigate("BotAddPet", { environmentId: String(environmentId) })}
         />
         <NavigationRow
           title={gt`Teach a motion`}
-          className="border-t border-border-subtle bg-grouped-card"
+          className="bg-grouped-card"
           disabled={!canTeach}
           onPress={() =>
             navigation.navigate("BotTeachMotion", {
               environmentId: String(environmentId),
-              petId: String(pet),
+              petId: String(bot.pet),
             })
           }
         />
       </ListSection>
-      <ListSection>
-        <BotTextField
-          label={gt`Instructions`}
-          value={instructions}
-          onChange={setInstructions}
-          maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-          placeholder={gt`Its one job`}
-          multiline
-          disabled={!canOperate}
-        />
-        <BotVoiceField value={voice} onChange={setVoice} disabled={!canOperate} borderTop />
-        <BotTextField
-          label={gt`Things it must not do`}
-          value={antiJobs}
-          onChange={setAntiJobs}
-          maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
-          multiline
-          disabled={!canOperate}
-          borderTop
-        />
-        <ReasoningLimitField
-          value={reasoningLimit}
-          onChange={setReasoningLimit}
-          disabled={!canOperate}
-        />
+      <ListSection title={gt`Chat`}>
+        <ChatModelRow entry={entry} disabled={!canChange} />
       </ListSection>
-      <ListSection
-        title={gt`When nobody is watching`}
-        footer={cap.valid ? undefined : gt`Use a whole number from 1 to 1000, or leave it empty.`}
-      >
-        <BotModelRow
-          label={gt`Model`}
-          environmentId={environmentId}
-          projectId={bot.projectId}
-          draftKey={`settings:${environmentId}:${bot.id}`}
-          value={routineModel}
-          noneLabel={gt`Same as the chat`}
-          disabled={!canOperate}
-        />
-        {routineModel === null ? null : (
-          <View className="border-t border-border-subtle">
-            <ListActionRow
-              label={gt`Use the chat's model`}
-              disabled={!canOperate}
-              onPress={() => setRoutineModel(null)}
-            />
-          </View>
-        )}
-        <View className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3">
-          <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Runs per day`}</Text>
-          <TextInput
-            accessibilityLabel={gt`Runs per day`}
-            value={dailyCap}
-            onChangeText={setDailyCap}
-            keyboardType="number-pad"
-            placeholder={gt`No limit`}
-            readOnly={!canOperate}
-            className="min-w-20 text-right font-sans text-base text-foreground"
-          />
-        </View>
-        <View className="border-t border-border-subtle">
-          <ListToggleRow
-            label={gt`Remember the whole conversation on its own runs`}
-            value={rememberWholeConversation}
-            onValueChange={setRememberWholeConversation}
-            disabled={!canOperate}
-          />
-        </View>
-        <View className="border-t border-border-subtle">
-          <ListToggleRow
-            label={gt`Watch all sessions on this machine`}
-            value={watchAll}
-            onValueChange={setWatchAll}
-            disabled={!canOperate}
-          />
-        </View>
-      </ListSection>
-      <ListSection>
+      <AloneFields entry={entry} settings={settings} disabled={!canChange} />
+      <ListSection title={gt({ context: "a bot following sessions" })`Watching`}>
         <ListToggleRow
-          label={gt`Morning brief`}
-          value={briefTime !== null}
-          onValueChange={(on) => {
-            setBriefPickerOpen(false);
-            setBriefTime(on ? DEFAULT_MORNING_BRIEF_TIME : null);
-          }}
-          disabled={!canOperate}
-        />
-        {briefTime === null ? null : (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Morning brief time, ${{ time: formatBriefTime(briefTime) }}`}
-              disabled={!canOperate}
-              onPress={() => setBriefPickerOpen((open) => !open)}
-              className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-4 py-3 active:opacity-70"
-            >
-              <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Time`}</Text>
-              <Text className="text-base text-foreground-muted">{formatBriefTime(briefTime)}</Text>
-              <SymbolView
-                name="chevron.right"
-                size={14}
-                tintColorClassName="accent-chevron"
-                type="monochrome"
-              />
-            </Pressable>
-            {briefPickerOpen ? (
-              <DateTimePicker
-                value={briefPickerValue(briefTime)}
-                mode="time"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
-                onDismiss={() => setBriefPickerOpen(false)}
-                onValueChange={(_, selected) => {
-                  // Android shows a dialog that closes on pick; iOS stays inline.
-                  if (Platform.OS === "android") setBriefPickerOpen(false);
-                  setBriefTime(
-                    `${String(selected.getHours()).padStart(2, "0")}:${String(selected.getMinutes()).padStart(2, "0")}`,
-                  );
-                }}
-              />
-            ) : null}
-          </>
-        )}
-      </ListSection>
-      <Button
-        label={gt`Save`}
-        tone="primary"
-        fullWidth
-        disabled={!canSave}
-        loading={saving}
-        onPress={() => void save()}
-      />
-      <ListSection>
-        <ListActionRow
-          label={gt`Clear chat`}
-          tone="danger"
-          disabled={!canClearChat || busy}
-          loading={clearing}
-          onPress={clear}
+          label={gt`Follow every session on this machine`}
+          value={bot.watchAll !== "off"}
+          onValueChange={(on) => void save({ watchAll: on ? "machine" : "off" })}
+          disabled={!canChange}
         />
       </ListSection>
-      <ListSection title={gt`Delete`}>
-        <ListToggleRow
-          label={gt`Also delete its files and memory`}
-          value={deleteFiles}
-          onValueChange={setDeleteFiles}
-          disabled={!canOperate}
-        />
-        <View className="border-t border-border-subtle">
-          <ListActionRow
-            icon="trash"
-            label={gt`Delete bot`}
-            tone="danger"
-            disabled={!canOperate || busy}
-            loading={deleting}
-            onPress={remove}
-          />
-        </View>
+      {care ? <QuietHours settings={settings} disabled={!canChange} /> : null}
+      <ListSection separated>
+        {machine === undefined ? null : <BotMachineRow value={machine} />}
+        <DeleteRow entry={entry} disabled={!canChange} />
       </ListSection>
     </>
   );
+}
 
+function IdentityFields(props: { readonly settings: BotSettings; readonly disabled: boolean }) {
+  const { bot, send } = props.settings;
+  const gt = useGT();
+  const name = useTypedSetting(bot.name, async (text) => {
+    const next = text.trim();
+    if (next === "") return gt`A bot needs a name.`;
+    return next === bot.name ? null : send({ name: next });
+  });
+  const instructions = useTypedSetting(bot.instructions, async (text) =>
+    text.trim() === bot.instructions ? null : send({ instructions: text.trim() }),
+  );
+  const voice = useTypedSetting(bot.voice, (next) => send({ voice: next }));
+  const antiJobs = useTypedSetting(bot.antiJobs, async (text) =>
+    text.trim() === bot.antiJobs ? null : send({ antiJobs: text.trim() }),
+  );
+  const problem = name.problem ?? instructions.problem ?? voice.problem ?? antiJobs.problem;
   return (
-    <BotPage
-      params={props.params}
-      title={() => gt`Settings`}
-      confirm={{
-        label: gt`Save`,
-        onPress: () => void save(),
-        disabled: !canSave,
-        loading: saving,
-      }}
-    >
-      {() => fields}
-    </BotPage>
+    <ListSection separated problem={problem ?? undefined}>
+      <BotTextField
+        label={gt`Name`}
+        value={name.value}
+        onChange={name.change}
+        maxLength={BOT_NAME_MAX_LENGTH}
+        disabled={props.disabled}
+      />
+      <BotTextField
+        label={gt`What it does`}
+        value={instructions.value}
+        onChange={instructions.change}
+        maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
+        multiline
+        disabled={props.disabled}
+      />
+      <BotVoiceField value={voice.value} onChange={voice.change} disabled={props.disabled} />
+      <BotTextField
+        label={gt`Things it must not do`}
+        value={antiJobs.value}
+        onChange={antiJobs.change}
+        maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
+        multiline
+        disabled={props.disabled}
+      />
+    </ListSection>
   );
 }
 
-function briefTimeParts(time: string) {
-  const [hours = 8, minutes = 0] = time.split(":").map(Number);
-  return { hours, minutes };
+function ChatModelRow(props: { readonly entry: EnvironmentBot; readonly disabled: boolean }) {
+  const { bot, environmentId } = props.entry;
+  const gt = useGT();
+  const navigation = useNavigation();
+  const thread = { environmentId, threadId: bot.threadId };
+  const draftKey = scopedThreadKey(environmentId, bot.threadId);
+  // A pick on another provider waits in the composer for the next message.
+  const picked = useComposerDraftSettings(draftKey).modelSelection;
+  const current = useQuietThreadShell(thread)?.modelSelection;
+  return (
+    <BotModelRow
+      label={gt`Model`}
+      environmentId={environmentId}
+      projectId={bot.projectId}
+      value={picked ?? current ?? bot.modelSelection}
+      disabled={props.disabled}
+      onPress={() =>
+        navigation.dispatch(
+          StackActions.push("ThreadSettingsSheet", {
+            ...thread,
+            draftKey,
+          } satisfies ExistingThreadSettingsRouteParams),
+        )
+      }
+    />
+  );
 }
 
-// A stored brief time names no date or zone, so format it in UTC where nothing can shift it.
-function formatBriefTime(time: string) {
-  const { hours, minutes } = briefTimeParts(time);
-  return new Date(Date.UTC(2000, 0, 1, hours, minutes)).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "UTC",
-  });
+function AloneFields(props: {
+  readonly entry: EnvironmentBot;
+  readonly settings: BotSettings;
+  readonly disabled: boolean;
+}) {
+  const { bot, send, save } = props.settings;
+  const gt = useGT();
+  const navigation = useNavigation();
+  const cap = useTypedSetting(
+    bot.dailyRunCap === null ? "" : String(bot.dailyRunCap),
+    async (text) => {
+      const parsed = parseBotDailyRunCap(text);
+      if (!parsed.valid) return gt`Use a whole number from 1 to 1000, or leave it empty.`;
+      return parsed.value === bot.dailyRunCap ? null : send({ dailyRunCap: parsed.value });
+    },
+  );
+  return (
+    <ListSection title={gt`When it works alone`} separated problem={cap.problem ?? undefined}>
+      <BotModelRow
+        label={gt`Model`}
+        environmentId={props.entry.environmentId}
+        projectId={bot.projectId}
+        value={bot.routineModelSelection}
+        noneLabel={gt`Same as chat`}
+        disabled={props.disabled}
+        onPress={() => navigation.navigate("BotModel", botRouteParams(props.entry))}
+      />
+      {bot.routineModelSelection === null ? null : (
+        <ListActionRow
+          label={gt`Use the chat's model`}
+          disabled={props.disabled}
+          onPress={() => void save({ routineModelSelection: null })}
+        />
+      )}
+      <ReasoningLimitField
+        value={bot.reasoningLimit}
+        onChange={(reasoningLimit) => void save({ reasoningLimit })}
+        disabled={props.disabled}
+      />
+      <DailyCapField value={cap.value} onChange={cap.change} disabled={props.disabled} />
+      <ListToggleRow
+        label={gt`Keeps the whole chat in mind`}
+        value={bot.rememberWholeConversation}
+        onValueChange={(on) => void save({ rememberWholeConversation: on })}
+        disabled={props.disabled}
+      />
+    </ListSection>
+  );
 }
 
-// Native pickers read local hours, and 2000-01-01 has no DST change in any zone, unlike today.
-function briefPickerValue(time: string) {
-  const { hours, minutes } = briefTimeParts(time);
-  return new Date(2000, 0, 1, hours, minutes);
+const DEFAULT_QUIET_HOURS = { from: "22:00", to: "07:00" };
+
+function QuietHours(props: { readonly settings: BotSettings; readonly disabled: boolean }) {
+  const { bot, save } = props.settings;
+  const gt = useGT();
+  const quiet = bot.quietHours ?? null;
+  const set = (hours: { readonly from: string; readonly to: string }) =>
+    void save({
+      quietHours: {
+        from: hours.from,
+        to: hours.to,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      },
+    });
+  return (
+    <ListSection separated footer={gt`Only what needs you notifies you then.`}>
+      <ListToggleRow
+        label={gt`Quiet hours`}
+        value={quiet !== null}
+        onValueChange={(on) => (on ? set(DEFAULT_QUIET_HOURS) : void save({ quietHours: null }))}
+        disabled={props.disabled}
+      />
+      {quiet === null ? null : (
+        <BotTimeRow
+          key="from"
+          label={gt({ context: "start of a time span" })`From`}
+          value={quiet.from}
+          disabled={props.disabled}
+          onChange={(from) => set({ ...quiet, from })}
+        />
+      )}
+      {quiet === null ? null : (
+        <BotTimeRow
+          key="to"
+          label={gt({ context: "end of a time span" })`To`}
+          value={quiet.to}
+          disabled={props.disabled}
+          onChange={(to) => set({ ...quiet, to })}
+        />
+      )}
+    </ListSection>
+  );
+}
+
+function DeleteRow(props: { readonly entry: EnvironmentBot; readonly disabled: boolean }) {
+  const { bot, environmentId } = props.entry;
+  const gt = useGT();
+  const m = useMessages();
+  const navigation = useNavigation();
+  const deleteBot = useAtomCommand(serverEnvironment.deleteBot, "bot delete");
+  const [deleting, setDeleting] = useState(false);
+  const remove = async (deleteFiles: boolean) => {
+    setDeleting(true);
+    const result = await deleteBot({ environmentId, input: { botId: bot.id, deleteFiles } });
+    setDeleting(false);
+    if (result._tag === "Success") navigation.dispatch(StackActions.popToTop());
+    else alertBotFailure(gt`Could not delete the bot`, result, m);
+  };
+  return (
+    <ListActionRow
+      icon="trash"
+      label={gt`Delete bot`}
+      tone="danger"
+      disabled={props.disabled}
+      loading={deleting}
+      onPress={() =>
+        Dialog.alert(
+          gt`Delete ${{ name: bot.name }}?`,
+          gt`Its routines go too, and its chat is archived.`,
+          [
+            { text: gt`Cancel`, style: "cancel" },
+            {
+              text: gt`Delete, keep its files and memory`,
+              style: "destructive",
+              onPress: () => void remove(false),
+            },
+            {
+              text: gt`Delete with its files and memory`,
+              style: "destructive",
+              onPress: () => void remove(true),
+            },
+          ],
+        )
+      }
+    />
+  );
+}
+
+/** How many runs a day the bot may start itself, typed at the end of its row. */
+function DailyCapField(props: {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly disabled: boolean;
+}) {
+  const gt = useGT();
+  return (
+    <View className="min-h-14 flex-row items-center gap-3 px-4 py-1.5">
+      <Text className="min-w-0 flex-1 text-base text-foreground">{gt`Most runs per day`}</Text>
+      <TextInput
+        accessibilityLabel={gt`Most runs per day`}
+        value={props.value}
+        onChangeText={props.onChange}
+        keyboardType="number-pad"
+        placeholder={gt`No limit`}
+        readOnly={props.disabled}
+        className="min-h-11 min-w-20 text-right font-sans text-base text-foreground"
+      />
+    </View>
+  );
 }
 
 /** The highest reasoning the bot may switch itself to; it starts at the model's default. */
@@ -489,8 +363,8 @@ function ReasoningLimitField(props: {
     xhigh: gt({ context: "reasoning effort" })`Extra High`,
   };
   return (
-    <View className="gap-2 border-t border-border-subtle px-4 py-3">
-      <Text className="text-sm text-foreground-muted">{gt`Reasoning limit`}</Text>
+    <View className="gap-2 px-4 py-3">
+      <Text className="text-sm text-foreground-muted">{gt`How hard it thinks`}</Text>
       <View className="flex-row flex-wrap gap-2">
         {BOT_REASONING_LEVELS.map((level) => (
           <Chip

@@ -47,6 +47,7 @@ import { installAndroidBackgroundConnection } from "./features/agent-awareness/a
 import { installAndroidBots, republishAndroidBots } from "./features/agent-awareness/androidBots";
 import { publishAndroidAgentActivityCopy } from "./features/agent-awareness/androidNotifications";
 import { BotNotificationHost } from "./features/bots/BotNotificationCard";
+import { BotToastHost } from "./features/bots/BotToast";
 import { botThreadDeepLinks, installBotInAppNotices } from "./features/bots/botInAppNotices";
 import {
   installAppShortcuts,
@@ -480,6 +481,7 @@ function AppContent() {
             </GlobalVoiceInputControl>
             <OverlayPortalHost />
             <BotNotificationHost onOpen={linkToAppPath} />
+            <BotToastHost />
             {hasCloudPublicConfig() ? <WelcomeAfterSignOut /> : null}
           </SafeAreaProvider>
         </KeyboardProvider>

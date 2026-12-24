@@ -12,21 +12,25 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListSection } from "../../components/ui/ListSection";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import type { EnvironmentBot } from "../../state/bots";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { appendComposerDraftText } from "../../state/use-composer-drafts";
 import { usePullToRefresh } from "../../state/use-pull-to-refresh";
 import { fileRoutePathSegments } from "../files/filePath";
 import { alertBotFailure } from "./botFailureAlert";
 import { BotLoadState } from "./BotLoadState";
 import { BotPage } from "./BotPage";
-import type { BotRouteParams } from "./botRoutes";
+import { useOpenBotThread, type BotRouteParams } from "./botRoutes";
 
 export function BotSkillsScreen(props: StaticScreenProps<BotRouteParams>) {
   const gt = useGT();
@@ -63,7 +67,8 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
   const confirmDelete = (skill: BotSkill) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Dialog.confirm({
-      title: gt`Delete the skill "${{ name: skill.name }}"? Its saved data stays.`,
+      title: gt`Delete the skill "${{ name: skill.name }}"?`,
+      message: gt`${{ name: entry.bot.name }} will not be able to do this any more. The skill's saved data stays.`,
       confirmText: gt`Delete`,
       destructive: true,
       onConfirm: () => {
@@ -89,13 +94,7 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
       }
     >
       <BotLoadState query={skills} />
-      {skills.data !== null && list.length === 0 ? (
-        <EmptyState
-          variant="plain"
-          title={gt`No skills yet`}
-          detail={gt`Ask the bot to build one, or to install one from skills.sh.`}
-        />
-      ) : null}
+      {skills.data !== null && list.length === 0 ? <NoSkills entry={entry} /> : null}
       {list.length > 0 ? (
         <ListSection footer={canDelete ? gt`Swipe a skill left to delete it.` : undefined}>
           {list.map((skill, index) => (
@@ -111,6 +110,30 @@ function BotSkillsBody(props: { readonly entry: EnvironmentBot }) {
         </ListSection>
       ) : null}
     </ScreenScrollView>
+  );
+}
+
+function NoSkills(props: { readonly entry: EnvironmentBot }) {
+  const gt = useGT();
+  const { bot, environmentId } = props.entry;
+  const openThread = useOpenBotThread();
+  const teach = () => {
+    appendComposerDraftText(
+      scopedThreadKey(environmentId, bot.threadId),
+      gt({ context: "start of a message to a bot; what it should learn follows" })`Learn how to `,
+    );
+    openThread({ environmentId, threadId: bot.threadId });
+  };
+  return (
+    <View className="gap-3">
+      <EmptyState variant="plain" title={gt`No skills yet`} />
+      <Button label={gt`Teach it something`} tone="primary" fullWidth onPress={teach} />
+      <Button
+        label={gt`Browse skills`}
+        fullWidth
+        onPress={() => void tryOpenExternalUrl("https://skills.sh")}
+      />
+    </View>
   );
 }
 

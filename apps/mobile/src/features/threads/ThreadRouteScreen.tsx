@@ -1465,9 +1465,11 @@ function ThreadRouteContent(
       composer.interruptibleRunId,
     );
   });
+  const selectedBot = useBotForThread(selectedThreadDetailRef);
   const handleRequestStopThread = () => {
     if (!selectedThread || stopTarget === null) return;
-    if (confirmedStopTargetsRef.current.has(stopTarget)) {
+    // A bot's chat stops at once: writing to it again is all it takes to go on.
+    if (selectedBot !== null || confirmedStopTargetsRef.current.has(stopTarget)) {
       void stopConfirmedRun(stopTarget);
       return;
     }
@@ -1825,6 +1827,7 @@ function ThreadRouteContent(
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
+        onSendBotMessage={composer.onSendBotMessage}
         onReconnectEnvironment={handleReconnectEnvironment}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}
         onRespondToApproval={requests.onRespondToApproval}

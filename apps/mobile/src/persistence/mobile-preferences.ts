@@ -167,6 +167,8 @@ export interface Preferences {
   readonly collapsedProjectGroups?: readonly string[];
   /** Bot threads, by scoped thread key, showing their full timeline instead of their chat. */
   readonly botShowWorkThreads?: readonly string[];
+  /** Set once a bot's note was swiped away, so the memory page stops saying how. */
+  readonly botNoteSwipeLearned?: boolean;
   /** Per host, when the newest T3 Connect device this phone has announced first signed in. */
   readonly connectDevicesSeenThrough?: Readonly<Record<string, number>>;
   readonly hostPressureDismissals?: HostPressureDismissals;
@@ -299,6 +301,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
     collapsedProjectGroups?: readonly string[];
     botShowWorkThreads?: readonly string[];
+    botNoteSwipeLearned?: boolean;
     connectDevicesSeenThrough?: Readonly<Record<string, number>>;
     hostPressureDismissals?: HostPressureDismissals;
     dismissedStoreUpdate?: string;
@@ -448,6 +451,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.collapsedProjectGroups = parsed.collapsedProjectGroups.filter(
       (key): key is string => typeof key === "string",
     );
+  }
+  if (typeof parsed.botNoteSwipeLearned === "boolean") {
+    preferences.botNoteSwipeLearned = parsed.botNoteSwipeLearned;
   }
   if (Array.isArray(parsed.botShowWorkThreads)) {
     preferences.botShowWorkThreads = parsed.botShowWorkThreads.filter(

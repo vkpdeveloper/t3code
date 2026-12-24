@@ -9,6 +9,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { cn } from "../../lib/cn";
 import type { EnvironmentBot } from "../../state/bots";
+import { botStatuses } from "../../state/botStatus";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { useBotShowWork } from "./botChat";
 import { useBotPetJobs } from "./BotPetJobs";
@@ -16,7 +17,7 @@ import { petJobSummary } from "./petCopy";
 import {
   botEntryKey,
   justCreatedBotKeyAtom,
-  useBotLiveActivity,
+  useBotLive,
   useBotPresence,
   useBotStatusText,
   useOpenGreeting,
@@ -24,6 +25,7 @@ import {
 import { useOpenBotPage } from "./botRoutes";
 import { useBotScreenActive } from "./BotsStrip";
 import { useBotPet } from "./petSprites";
+import { useBotMute, useBotPause } from "./useBotSwitches";
 import { useClearBotChat } from "./useClearBotChat";
 
 const SETTLED_STATES: ReadonlySet<string> = new Set(["idle", "happy", "sleeping"]);
@@ -45,22 +47,25 @@ export function useBotThreadHeader(
   const gt = useGT();
   const openPage = useOpenBotPage();
   const active = useBotScreenActive();
-  const live = useBotLiveActivity(entry);
+  const live = useBotLive(entry);
   const opening = useOpenGreeting(entry);
   const { state, reacting, statusLine, celebrating } = useBotPresence(entry, {
-    live,
+    live: live.activity,
     greeting: opening,
   });
-  const botStatus = useBotStatusText(entry, statusLine);
+  const botStatus = useBotStatusText(entry, statusLine, live.step);
   const m = useMessages();
   // One job fits here; the bot's profile lists them all.
   const petJob = leadBotPetJob(useBotPetJobs(entry.environmentId, entry.bot.pet));
   // The job leads, so a long status cannot push it out of the one-line subtitle.
   const ownStatus = petJob === undefined ? botStatus : `${m(petJobSummary(petJob))} · ${botStatus}`;
-  const status = connection.statusLabel ?? ownStatus;
-  const statusAccent = connection.statusLabel !== null && connection.statusAccent;
-  const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const key = botEntryKey(entry);
+  // Names the machine that is away, which says more than the connection's own words.
+  const offline = useAtomValue(botStatuses.statusAtom(key)).kind === "offline";
+  const connectionStatus = offline ? null : connection.statusLabel;
+  const status = connectionStatus ?? ownStatus;
+  const statusAccent = connectionStatus !== null && connection.statusAccent;
+  const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const justCreated = useAtomValue(justCreatedBotKeyAtom) === key;
   // Derived from the previous state in render, so a finished reply plays "happy" once.
   const [seen, setSeen] = useState({ state, celebrate: 0 });
@@ -74,6 +79,22 @@ export function useBotThreadHeader(
       : seen.celebrate > 0 && seen.state === state
         ? "happy"
         : state;
+  const pause = useBotPause(entry);
+  const pauseAction: AppBarAction = {
+    accessibilityLabel: pause.on ? gt`Resume` : gt`Pause`,
+    icon: pause.on ? "play" : "pause",
+    onPress: pause.toggle,
+    disabled: !pause.canChange || pause.pending,
+    overflowOnly: true,
+  };
+  const mute = useBotMute(entry);
+  const muteAction: AppBarAction = {
+    accessibilityLabel: mute.on ? gt`Unmute` : gt`Mute`,
+    icon: mute.on ? "bell" : "bell.slash",
+    onPress: mute.toggle,
+    disabled: !mute.canChange || mute.pending,
+    overflowOnly: true,
+  };
   const [showWork, setShowWork] = useBotShowWork(entry);
   const workAction: AppBarAction = {
     accessibilityLabel: showWork ? gt`Show chat` : gt`Show work`,
@@ -98,7 +119,7 @@ export function useBotThreadHeader(
   };
   const openProfile = () => openPage("BotProfile", entry);
   const profileAction: AppBarAction = {
-    accessibilityLabel: gt`Open bot`,
+    accessibilityLabel: gt`Profile`,
     icon: "robot",
     onPress: openProfile,
   };
@@ -109,7 +130,7 @@ export function useBotThreadHeader(
     titleContent: (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt`${{ name: entry.bot.name }}, ${{ status }}. Open bot`}
+        accessibilityLabel={gt`${{ name: entry.bot.name }}, ${{ status }}. Opens its profile`}
         onPress={openProfile}
         className="min-h-11 flex-row items-center gap-2.5 active:opacity-70"
       >
@@ -136,6 +157,6 @@ export function useBotThreadHeader(
         </View>
       </Pressable>
     ),
-    actions: [profileAction, settingsAction, workAction, clearAction],
+    actions: [profileAction, pauseAction, muteAction, workAction, settingsAction, clearAction],
   };
 }

@@ -78,6 +78,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
   creation: Schema.optional(QueuedThreadCreationSchema),
+  failure: Schema.optional(Schema.String),
   createdAt: IsoDateTime,
 });
 
@@ -118,6 +119,8 @@ export interface QueuedThreadMessage {
   /** Starts a new provider session (`/clear`). */
   readonly freshContext?: boolean;
   readonly creation?: QueuedThreadCreation;
+  /** Why a message in a bot's chat was refused; it then waits for Try again, Edit or Delete. */
+  readonly failure?: string;
   readonly createdAt: string;
 }
 

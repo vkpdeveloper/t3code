@@ -23,6 +23,7 @@ export function SentReplyQuote(props: { readonly reply: ResponseContextRecord })
           citation.messageId,
         )
       }
+      hitSlop={{ top: 8 }}
       className="rounded-2xl bg-subtle px-3 py-1.5 active:opacity-70"
     >
       <Text numberOfLines={2} className="text-sm text-foreground-secondary">
@@ -56,9 +57,8 @@ export function ComposerReplyCard(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={gt`Cancel reply`}
-        hitSlop={6}
         onPress={props.onCancel}
-        className="size-8 items-center justify-center rounded-full active:bg-subtle"
+        className="-my-1 size-11 items-center justify-center rounded-full active:bg-subtle"
       >
         <SymbolView name="xmark" size={14} tintColorClassName="accent-icon-muted" />
       </Pressable>

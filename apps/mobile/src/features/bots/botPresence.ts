@@ -9,22 +9,24 @@ import {
   botLiveActivity,
   botShellIsReplying,
   botsNeedingMachineLabel,
-  botUnreadCount,
-  botWorkingSinceMs,
   resolveBotPetSheets,
   resolveBotPresence,
   resolveBotStatusLine,
 } from "@t3tools/client-runtime/bots";
+import { botWorkingMinutes } from "@t3tools/client-runtime/bot-status";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type BotStep, botStep } from "@t3tools/shared/botChatActivity";
 import * as Atom from "effect/reactivity/Atom";
-import { useMessages } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 
 import { useAppActive } from "../../lib/appState";
 import { useDeadlinePassed, useNowMinuteMs } from "../../lib/clock";
 import { environmentBotKey, environmentBots, type EnvironmentBot } from "../../state/bots";
+import { botStatuses } from "../../state/botStatus";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
@@ -35,6 +37,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { botStatusText } from "./botCopy";
 import { botPetMoments } from "./petMoments";
 import { useBotPetList } from "./petSprites";
+import { useBotStepLabel } from "./useBotStepLabel";
 
 export const botEntryKey = (entry: EnvironmentBot) =>
   environmentBotKey(entry.environmentId, entry.bot.id);
@@ -51,30 +54,6 @@ const botReplyingAtom = Atom.family((key: string) =>
     const shell = get(environmentThreadShells.threadShellAtom(parseThreadKey(key)));
     return shell !== null && botShellIsReplying(shell.source);
   }).pipe(Atom.withLabel(`mobile-bot-replying:${key}`)),
-);
-
-// When the bot's run or its earliest still-running watched session started; null when none runs.
-const botWorkingSinceAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const entry = get(environmentBots.environmentBotsAtom).find(
-      (candidate) => botEntryKey(candidate) === key,
-    );
-    if (entry === undefined) return null;
-    const threadIds = [
-      entry.bot.threadId,
-      ...(entry.bot.sessions ?? []).filter((session) => session.watching).map((s) => s.threadId),
-    ];
-    return botWorkingSinceMs(
-      threadIds.map((threadId) =>
-        get(
-          environmentThreadShells.quietThreadShellAtom({
-            environmentId: entry.environmentId,
-            threadId,
-          }),
-        ),
-      ),
-    );
-  }).pipe(Atom.withLabel(`mobile-bot-working-since:${key}`)),
 );
 
 const EMPTY_PET_EVENTS: ReadonlyArray<BotPetEvent> = [];
@@ -127,7 +106,8 @@ export function useBotPresence(
   const nowMs = useNowMinuteMs();
   const reaction = useAtomValue(environmentBots.botReactionAtom(botEntryKey(entry)));
   const replying = useAtomValue(botReplyingAtom(threadKey(ref)));
-  const workingSinceMs = useAtomValue(botWorkingSinceAtom(botEntryKey(entry)));
+  const workingSinceMs = useAtomValue(botStatuses.workingSinceAtom(botEntryKey(entry)));
+  const sessionsNeedYou = useAtomValue(botStatuses.sessionsNeedYouAtom(botEntryKey(entry)));
   const sheets = resolveBotPetSheets(useBotPetList(entry.environmentId), entry.bot.pet);
   const foreground = useAppActive();
   const momentKey = botEntryKey(entry);
@@ -151,6 +131,7 @@ export function useBotPresence(
     live: options?.live ?? null,
     greeting: options?.greeting === true,
     nowMs,
+    sessionsNeedYou,
     workingSinceMs,
     pet: {
       learned: sheets.learned,
@@ -190,28 +171,19 @@ export function useOpenGreeting(entry: EnvironmentBot): boolean {
   return !useDeadlinePassed(opened.atMs + BOT_AMBIENT_MOTION_MS);
 }
 
-/** What the bot's running turn is doing, for its own screen, where the thread is loaded. */
-export function useBotLiveActivity(entry: EnvironmentBot): BotLiveActivity | null {
+/** What the bot's running turn is doing, for its own screens, where the thread is loaded. */
+export function useBotLive(entry: EnvironmentBot): {
+  readonly activity: BotLiveActivity | null;
+  readonly step: BotStep | null;
+} {
   const ref = botThreadRef(entry);
   const shell = useQuietThreadShell(ref);
   const items = useQuietVisibleTurnItems(ref);
-  return botLiveActivity(items, shell?.runtime?.activeRunId ?? null);
+  const runId = shell?.runtime?.activeRunId ?? null;
+  const activity = botLiveActivity(items, runId);
+  // These rows leave a streaming reply's text out, without which its step reads as thinking.
+  return { activity, step: activity === "reply" ? { kind: "writing" } : botStep(items, runId) };
 }
-
-/** New bot messages across every bot, for the collapsed Bots header. */
-export const botsUnreadTotalAtom = Atom.make((get) => {
-  let total = 0;
-  for (const entry of get(environmentBots.environmentBotsAtom)) {
-    const shell = get(environmentThreadShells.quietThreadShellAtom(botThreadRef(entry)));
-    if (shell === null) continue;
-    total += botUnreadCount({
-      recentRuns: entry.bot.recentRuns,
-      lastVisitedAt: shell.lastVisitedAt,
-      latestRun: shell.latestRun,
-    });
-  }
-  return total;
-}).pipe(Atom.withLabel("mobile-bots-unread-total"));
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
 let previousLabelKeys = EMPTY_KEYS;
@@ -260,27 +232,57 @@ export function useBotEnvironments(): ReadonlyArray<BotEnvironment> {
   return useAtomValue(botEnvironmentsAtom);
 }
 
+/** A machine's name, also while it is away. */
+export function useEnvironmentLabel(environmentId: EnvironmentId): string | null {
+  const labels = useAtomValue(savedEnvironmentLabelsAtom);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  return config?.environment.label ?? labels.get(environmentId) ?? null;
+}
+
 /** The machine's name, for a bot whose name another machine's bot shares; null otherwise. */
 export function useBotMachineLabel(entry: EnvironmentBot): string | null {
   const keys = useAtomValue(botMachineLabelKeysAtom);
-  const labels = useAtomValue(savedEnvironmentLabelsAtom);
-  const config = useAtomValue(serverEnvironment.configValueAtom(entry.environmentId));
-  if (!keys.has(botEntryKey(entry))) return null;
-  return config?.environment.label ?? labels.get(entry.environmentId) ?? null;
+  const label = useEnvironmentLabel(entry.environmentId);
+  return keys.has(botEntryKey(entry)) ? label : null;
 }
 
-/** The bot's status line in words, naming the project of a session it just started. */
-export function useBotStatusText(entry: EnvironmentBot, line: BotStatusLine): string {
-  const resolve = useMessages();
+/** How long work that began at `sinceMs` has gone, once it passes a minute. */
+export function useWorkingMinutesLabel(sinceMs: number | null, live = true): string | null {
+  const m = useMessages();
+  const minutes = botWorkingMinutes(sinceMs, useNowMinuteMs(live && sinceMs !== null));
+  return minutes === null ? null : formatWorkingDurationLabel(minutes * 60_000, m);
+}
+
+/** The bot's one status in words. `step` is what it does now, where its thread is loaded. */
+export function useBotStatusText(
+  entry: EnvironmentBot,
+  line: BotStatusLine,
+  step: BotStep | null = null,
+): string {
+  const gt = useGT();
+  const m = useMessages();
   const projects = useProjects();
-  return botStatusText(
-    line,
-    resolve,
-    (projectId) =>
-      projects.find(
-        (project) => project.environmentId === entry.environmentId && project.id === projectId,
-      )?.title ?? null,
-  );
+  const status = useAtomValue(botStatuses.statusAtom(botEntryKey(entry)));
+  const machine = useEnvironmentLabel(entry.environmentId);
+  const doing = useBotStepLabel(entry.environmentId, step);
+  const minutes = useWorkingMinutesLabel(status.kind === "working" ? status.sinceMs : null);
+  switch (status.kind) {
+    case "offline":
+      return machine === null
+        ? gt({ context: "status of a bot" })`Offline`
+        : gt`${{ machine }} is offline`;
+    case "working":
+      return minutes === null ? doing : `${doing} · ${minutes}`;
+    default:
+      return botStatusText(
+        status.kind === "needs-you" ? { kind: "needs-you" } : line,
+        m,
+        (projectId) =>
+          projects.find(
+            (project) => project.environmentId === entry.environmentId && project.id === projectId,
+          )?.title ?? null,
+      );
+  }
 }
 
 /** A bot just made on this phone, whose pet says hello when its chat first opens. */

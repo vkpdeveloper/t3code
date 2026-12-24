@@ -47,7 +47,7 @@ export function BotNoteBubble(props: {
       <BotGuestAvatar environmentId={petEnvironment} pet={note.bot.pet} size={26} />
       <View className="max-w-[85%] shrink rounded-[20px] border-continuous border border-border bg-card px-4 py-3">
         <Text className="pb-1 text-xs font-t3-medium text-foreground-secondary">
-          {gt`${{ where }} · not sent to the agent`}
+          {gt`${{ where }} · Only you can see this`}
         </Text>
         {props.body}
       </View>

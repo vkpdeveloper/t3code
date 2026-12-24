@@ -374,7 +374,14 @@ vi.mock("../features/threads/ZoomableImagePressable", async () => {
 vi.mock("../state/bots", () => ({ useBotForThread: () => null }));
 vi.mock("../state/botTags", () => ({ useBotThreadNotes: () => ({ notes: [] }) }));
 vi.mock("../features/bots/BotNoteBubble", () => ({ BotNoteBubble: () => null }));
-vi.mock("../features/bots/botChat", () => ({ useBotOkCards: () => [] }));
+vi.mock("../features/bots/botChat", () => ({}));
+vi.mock("../features/bots/BotOkCards", () => ({ useBotOkCards: () => [] }));
+vi.mock("../features/bots/BotChatFailures", () => ({}));
+vi.mock("../state/edit-pending-thread-message", () => ({}));
+vi.mock("../features/bots/BotChatExtras", () => ({
+  useBotChatExtrasInput: () => null,
+  useBotReplyChoices: () => [],
+}));
 vi.mock("../features/bots/BotSendFlight", async () => {
   const { createContext } = await import("react");
   return { SendFlightFeedContext: createContext(null), useSendFlightList: () => null };

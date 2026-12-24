@@ -120,7 +120,7 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
       ) : (
         <>
           {editing === undefined ? (
-            <ListSection title={gt`Bot`}>
+            <ListSection>
               {local.map((entry, index) => (
                 <BotChoice
                   key={entry.bot.id}
@@ -138,7 +138,7 @@ export function BotWatchSheet({ route }: StaticScreenProps<BotWatchParams>) {
               value={goal}
               onChange={setGoal}
               maxLength={BOT_WATCH_GOAL_MAX_LENGTH}
-              placeholder={gt`Keep going until the tests pass`}
+              placeholder={gt`Until when? (optional)`}
               multiline
               disabled={saving}
             />
@@ -172,10 +172,14 @@ function BotChoice(props: {
   readonly selected: boolean;
   readonly onPress: () => void;
 }) {
+  const gt = useGT();
   const pet = useBotPet(props.entry.environmentId, props.entry.bot.pet);
   return (
     <ListChoiceRow
       label={props.entry.bot.name}
+      {...(props.entry.bot.paused
+        ? { description: gt({ context: "status of a bot" })`Paused` }
+        : {})}
       leading={<BotPetAvatar pet={pet} state="idle" size={28} motion="still" />}
       selected={props.selected}
       separated={props.separated}

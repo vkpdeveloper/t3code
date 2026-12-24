@@ -1,3 +1,4 @@
+import type { BotChatExtra, botRetryMessage } from "@t3tools/client-runtime/bot-chat";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { BotOkCard, BotThreadNote } from "@t3tools/contracts/bot";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -116,8 +117,27 @@ export interface BotChatFailedFeedEntry {
   readonly type: "bot-failed";
   readonly id: string;
   readonly createdAt: string;
-  /** That message as plain text to send again; null when it was not the user's own words. */
-  readonly retryText: string | null;
+  readonly runId: RunId;
+  /** That message to send again as it was; null when it was not the user's own words. */
+  readonly retry: BotRetryMessage | null;
+}
+
+export type BotRetryMessage = NonNullable<ReturnType<typeof botRetryMessage>>;
+
+/** A bot's chat: something that happened beside its messages, such as a run of its own that failed. */
+export interface BotChatExtraFeedEntry {
+  readonly type: "bot-extra";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly extra: BotChatExtra;
+}
+
+/** A bot's chat: answers to pick under its latest message. */
+export interface BotChatChoicesFeedEntry {
+  readonly type: "bot-choices";
+  readonly id: string;
+  readonly createdAt: string;
+  readonly choices: ReadonlyArray<string>;
 }
 
 /** A bot's chat: the sessions it started or watches, under the reply that says so. */
@@ -153,9 +173,18 @@ export type ThreadFeedRow =
   | BotChatSeenFeedEntry
   | BotChatStatusFeedEntry
   | BotChatFailedFeedEntry
+  | BotChatExtraFeedEntry
+  | BotChatChoicesFeedEntry
   | BotOkFeedEntry
   | BotSessionsFeedEntry
   | BotNoteFeedEntry;
+
+/** A row only a bot draws, which no history position or pending message stands behind. */
+export function isBotFeedRow<Row extends { readonly type: string }>(
+  row: Row,
+): row is Extract<Row, { readonly type: `bot-${string}` }> {
+  return row.type.startsWith("bot-");
+}
 
 export type GroupedThreadFeedRow = ThreadFeedRow & {
   readonly terminalAssistant: boolean;
@@ -321,6 +350,7 @@ export function createPendingTurnAppender() {
       last.message.role !== "user" ||
       last.pendingMessage === undefined ||
       last.pendingMessage.creation !== undefined ||
+      last.pendingMessage.failure !== undefined ||
       isCompactionCommandMessage(last.message) ||
       feed.some(
         (entry) =>

@@ -24,6 +24,7 @@
     <receiver android:name=".AgentActivityExpiryReceiver" android:exported="false" />
     <receiver android:name=".BotReplyReceiver" android:exported="false" />
     <receiver android:name=".BotMuteReceiver" android:exported="false" />
+    <receiver android:name=".BotAnswerReceiver" android:exported="false" />
     <service android:name=".BotReplyTaskService" android:exported="false" />
     <receiver
       android:name=".BotsWidgetProvider"
