@@ -26,3 +26,20 @@ export function toastBotFailure(
     }),
   );
 }
+
+/** Says what was done, with a way back. */
+export function toastBotUndo(title: string, undoLabel: string, onUndo: () => void): void {
+  const id = toastManager.add(
+    stackedThreadToast({
+      type: "success",
+      title,
+      actionProps: {
+        children: undoLabel,
+        onClick: () => {
+          toastManager.close(id);
+          onUndo();
+        },
+      },
+    }),
+  );
+}

@@ -1,7 +1,7 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
-import { setTimelineRowRevealer } from "./timelineRowReveal";
+import { flashTimelineRow, setTimelineRowRevealer } from "./timelineRowReveal";
 import { glideListTo } from "./glideListTo";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
@@ -171,14 +171,12 @@ import {
   McpAppTimelineRow,
 } from "./TimelineAssistantRows";
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
+import { BotChatRowContent, isBotChatRow } from "./BotChatTimelineRows";
+import { BotChatCtx, type BotChatTimelineOptions } from "./botChatContext";
+import { BotChatGreeting } from "./BotChatEventRows";
 import {
-  BotChatCtx,
-  BotChatRowContent,
-  type BotChatTimelineOptions,
-  isBotChatRow,
-} from "./BotChatTimelineRows";
-import {
-  lastUserMessageRowIndex,
+  newMarkerRowIndex,
+  openingAnchorRowIndex,
   resolveTimelineOpeningTarget,
   holdTimelineRowTarget,
   startTimelinePositionRestore,
@@ -557,7 +555,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // A list that opens on a thread with find open takes the opening step below,
   // so the restore runs and releases follow once for find.
   const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(() =>
-    listState.rememberedPosition?.atEnd === false || openAtLastUserMessage || findOpen
+    listState.rememberedPosition?.atEnd === false ||
+    openAtLastUserMessage ||
+    findOpen ||
+    botChat !== undefined
       ? null
       : listIdentityKey,
   );
@@ -792,18 +793,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? undefined
       : {
           environmentId: botChat.environmentId,
-          activity: botChat.activity,
+          step: botChat.step,
           okCards: botChat.okCards,
           sessions: botChat.sessions,
+          extras: botChat.extras,
+          choices: botChat.choices,
         },
   );
   const botNotes = useBotThreadNotes(citationThreadRef).notes;
   const rows = useStableRows(withBotNoteRows(rawRows, botNotes), listIdentityKey);
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
-    openAtLastUserMessage &&
     rememberedPosition?.atEnd !== false &&
-    lastUserMessageRowIndex(rows) >= 0;
+    (openAtLastUserMessage
+      ? openingAnchorRowIndex(rows) >= 0
+      : botChat !== undefined && newMarkerRowIndex(rows) >= 0);
   const opensAwayFromEnd = rememberedPosition?.atEnd === false || anchorLastUserMessage;
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
@@ -896,11 +900,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
   useEffect(
     () =>
       setTimelineRowRevealer((rowId) => {
-        const index = rows.findIndex((row) => row.id === rowId);
-        if (index === -1) return false;
+        // `bot-run:` names what a bot said in one run.
+        const index = rows.findIndex(
+          (row) =>
+            row.id === rowId ||
+            (row.kind === "message" && `bot-run:${row.message.runId}` === rowId),
+        );
+        const row = rows[index];
+        if (row === undefined) return false;
         viewportRef.current?.navigate({ releasesFollow: true });
         const list = listRef.current;
-        if (list) void glideListTo(list, { index, viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET });
+        if (list) {
+          void glideListTo(list, { index, viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET }).then(() =>
+            flashTimelineRow(list.getScrollableNode(), row.id),
+          );
+        }
         return true;
       }),
     [rows, listRef],
@@ -1906,7 +1920,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
               {footerStatus}
             </div>
           )}
-          {hideEmptyPlaceholder ? null : (
+          {hideEmptyPlaceholder ? null : botChatContext !== null && botChat !== undefined ? (
+            <BotChatCtx value={botChatContext}>
+              <BotChatGreeting starters={botChat.starters} />
+            </BotChatCtx>
+          ) : (
             <Empty size="compact">
               <EmptyMedia variant="icon">
                 <MessageSquareIcon />

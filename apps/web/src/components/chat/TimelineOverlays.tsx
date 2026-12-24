@@ -1,6 +1,8 @@
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T } from "gt-react";
 import { ChevronDownIcon, PaperclipIcon } from "~/lib/icons";
 
+import { useOffscreenBotOk, useRevealInBotChat } from "../bots/BotOkCard";
 import { Button } from "../ui/button";
 
 export function WorkspaceFileDropOverlay() {
@@ -16,6 +18,41 @@ export function WorkspaceFileDropOverlay() {
         <PaperclipIcon className="size-4 text-primary" aria-hidden="true" />
         <T>Drop files to attach</T>
       </div>
+    </div>
+  );
+}
+
+/** Goes to the bot's card that waits for an answer, while it is out of view. */
+export function BotOkJumpButton({
+  threadRef,
+  bottom,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly bottom: number;
+}) {
+  const card = useOffscreenBotOk(threadRef);
+  const reveal = useRevealInBotChat(threadRef);
+  if (card === null) return null;
+  return (
+    <div
+      className="chat-scroll-to-bottom pointer-events-none absolute z-30 flex justify-center px-3 py-1.5"
+      style={{ bottom }}
+    >
+      <Button
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => reveal(`bot-ok:${card.id}`)}
+        className="pointer-events-auto max-w-full"
+        size="xs"
+        variant="glass"
+      >
+        <span className="shrink-0">
+          <T>Needs your OK</T>
+        </span>
+        <span className="min-w-0 truncate text-muted-foreground">
+          <span aria-hidden>· </span>
+          {card.title}
+        </span>
+      </Button>
     </div>
   );
 }

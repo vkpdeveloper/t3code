@@ -1,15 +1,7 @@
-import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
-import {
-  type BotId,
-  type EnvironmentId,
-  type MessageId,
-  ThreadId,
-  type TurnItemId,
-} from "@t3tools/contracts/baseSchemas";
+import type { MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { BotOkCard } from "@t3tools/contracts/bot";
 import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import {
   leadingReply,
@@ -18,15 +10,16 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { createContext, memo, use, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, use, useRef, type ReactNode, type RefObject } from "react";
 
-import { type BotSessionStart, useBotReaction } from "../../state/bots";
-import type { ChatMessage } from "../../types";
-import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
-import { formatChatSeparatorTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
-import { useDeadlinePassed } from "../../hooks/useDeadline";
+import { useAssistantMessageText } from "../../state/entities";
+import {
+  formatChatSeparatorTimestamp,
+  formatChatTimestampTooltip,
+  formatShortTimestamp,
+} from "../../timestampFormat";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
-import { ReplyIcon, RotateCcwIcon } from "~/lib/icons";
+import { ReplyIcon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import ChatMarkdown from "../ChatMarkdown";
@@ -36,14 +29,14 @@ import {
   BotReplyTapback,
 } from "../bots/BotMessageReactions";
 import { BotOkCardView } from "../bots/BotOkCard";
-import { BotPetAvatar } from "../bots/BotPetAvatar";
-import { BotChatWords, BotSessionPills } from "../bots/BotSessionPill";
+import { BotSessionPills } from "../bots/BotSessionPill";
 import { replyBubbleEntrance, sentBubbleRef } from "../bots/botChatMotion";
-import { useBotPet } from "../bots/petRegistry";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useCitationSourceLinkProps } from "./AssistantCitationChip";
 import { AssistantCitationSource } from "./AssistantCitationSource";
+import { BotChatCtx } from "./botChatContext";
+import { BotChatChoices, BotChatExtraRow, BotChatStatus, BotReplyFailed } from "./BotChatEventRows";
 import { MessageCopyButton } from "./MessageCopyButton";
 import {
   TimelineRowCtx,
@@ -53,35 +46,14 @@ import {
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { RevertUserMessageButton, UserMessageContent } from "./TimelineUserMessageRow";
 
-/** What a bot's chat needs beside its rows. */
-export interface BotChatTimelineOptions {
-  readonly environmentId: EnvironmentId;
-  readonly botId: BotId;
-  readonly botName: string;
-  readonly petId: string;
-  /** What the bot is doing now; null while idle or while its reply streams into a bubble. */
-  readonly activity: BotChatActivity | null;
-  /** Its "needs your OK" cards, oldest first. */
-  readonly okCards: ReadonlyArray<BotOkCard>;
-  /** Where the sessions it started or watches sit among its messages. */
-  readonly sessions: ReadonlyArray<BotSessionStart>;
-  /**
-   * Sends words as their own message, replying to a selected passage when given, settling on
-   * whether it went. False when it can't go.
-   */
-  readonly onSendReply?:
-    | ((input: {
-        readonly reply?: ResponseContextRecord | undefined;
-        readonly text: string;
-      }) => false | Promise<boolean>)
-    | undefined;
-}
-
-type BotChatContext = Omit<BotChatTimelineOptions, "activity" | "okCards" | "sessions">;
-
-export const BotChatCtx = createContext<BotChatContext | null>(null);
-
-type BotChatRowKind = "message" | "bot-time" | "bot-status" | "bot-ok" | "bot-sessions";
+type BotChatRowKind =
+  | "message"
+  | "bot-time"
+  | "bot-status"
+  | "bot-ok"
+  | "bot-sessions"
+  | "bot-extra"
+  | "bot-choices";
 
 /** The rows a bot's chat draws itself; the rest (published pages, apps) draw as in any thread. */
 export function isBotChatRow(
@@ -92,7 +64,9 @@ export function isBotChatRow(
     row.kind === "bot-time" ||
     row.kind === "bot-status" ||
     row.kind === "bot-ok" ||
-    row.kind === "bot-sessions"
+    row.kind === "bot-sessions" ||
+    row.kind === "bot-extra" ||
+    row.kind === "bot-choices"
   );
 }
 
@@ -113,6 +87,30 @@ function BotBubbleActions({
     >
       {children}
     </div>
+  );
+}
+
+/** When a message was sent, its day in the tooltip. Shows with the hover actions, where there is room. */
+function BotBubbleTime({
+  at,
+  timestampFormat,
+}: {
+  readonly at: string;
+  readonly timestampFormat: TimelineRowSharedState["timestampFormat"];
+}) {
+  const m = useMessages();
+  return (
+    <SharedTooltipTrigger
+      render={
+        <time
+          dateTime={at}
+          className="px-1.5 text-2xs whitespace-nowrap text-muted-foreground tabular-nums max-sm:hidden pointer-coarse:hidden"
+        />
+      }
+      label={formatChatTimestampTooltip(at, timestampFormat, m)}
+    >
+      {formatShortTimestamp(at, timestampFormat)}
+    </SharedTooltipTrigger>
   );
 }
 
@@ -227,6 +225,7 @@ function BotUserMessage({ row }: { row: Extract<TimelineRow, { kind: "message" }
         }
         actions={
           <BotBubbleActions className="absolute end-full bottom-0 me-1.5">
+            <BotBubbleTime at={row.message.createdAt} timestampFormat={ctx.timestampFormat} />
             <BotReplyButton
               ctx={ctx}
               messageId={row.message.id}
@@ -257,6 +256,7 @@ export const BotChatRowContent = memo(function BotChatRowContent({
 }: {
   row: Extract<TimelineRow, { kind: BotChatRowKind }>;
 }) {
+  const gt = useGT();
   return (
     <div
       data-timeline-row-id={row.id}
@@ -267,16 +267,23 @@ export const BotChatRowContent = memo(function BotChatRowContent({
       {row.kind === "bot-time" ? <BotChatTime createdAt={row.createdAt} /> : null}
       {row.kind === "bot-status" ? (
         row.failed === undefined ? (
-          <BotChatStatus activity={row.activity} streamingReply={row.streamingReply} />
+          <BotChatStatus step={row.step} streamingReply={row.streamingReply} />
         ) : (
-          <BotChatFailed message={row.failed.message} />
+          <BotReplyFailed runId={row.failed.runId} message={row.failed.message} />
         )
       ) : null}
       {row.kind === "bot-ok" ? <BotOkCardRow card={row.card} /> : null}
       {row.kind === "bot-sessions" ? <BotSessionsRow refs={row.refs} /> : null}
+      {row.kind === "bot-extra" ? <BotChatExtraRow extra={row.extra} /> : null}
+      {row.kind === "bot-choices" ? <BotChatChoices choices={row.choices} /> : null}
       {row.kind === "message" && row.message.role === "user" ? (
         <div className={row.groupedWithNext ? "pb-1" : "pb-3"}>
           <BotUserMessage row={row} />
+          {row.seen === true ? (
+            <p className="pt-1 pe-1 text-end text-muted-foreground text-xs">
+              {gt({ context: "the bot has read the user's message" })`Seen`}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
@@ -346,171 +353,6 @@ function BotChatTime({ createdAt }: { readonly createdAt: string }) {
     <p className="pt-2 pb-3 text-center text-muted-foreground text-xs tabular-nums">
       {formatChatSeparatorTimestamp(createdAt, ctx.timestampFormat, undefined, m)}
     </p>
-  );
-}
-
-export function useBotChatActivityLabel(
-  environmentId: EnvironmentId,
-  activity: BotChatActivity,
-): string {
-  const gt = useGT();
-  // A session it waits on goes by its title, which the client knows.
-  const waitedOn = useQuietThreadShell(
-    activity.kind === "waiting" && activity.name === null && activity.threadId !== null
-      ? { environmentId, threadId: ThreadId.make(activity.threadId) }
-      : null,
-  );
-  switch (activity.kind) {
-    case "exploring":
-      return gt({ context: "what a bot is doing" })`Exploring`;
-    case "building":
-      return gt({ context: "what a bot is doing" })`Building`;
-    case "running":
-      return gt({ context: "what a bot is doing" })`Running`;
-    case "browsing":
-      return gt({ context: "what a bot is doing" })`Browsing`;
-    case "thinking":
-      return gt({ context: "what a bot is doing" })`Thinking`;
-    case "waiting": {
-      const name = activity.name ?? waitedOn?.title.trim();
-      return name
-        ? gt({ context: "what a bot is doing" })`Waiting on ${{ name }}`
-        : gt({ context: "what a bot is doing" })`Waiting`;
-    }
-  }
-}
-
-/** One line while the bot works: its pet in motion and a word for what it does. */
-function BotChatStatus({
-  activity,
-  streamingReply,
-}: {
-  readonly activity: BotChatActivity | null;
-  readonly streamingReply: Extract<TimelineRow, { kind: "bot-status" }>["streamingReply"];
-}) {
-  const ctx = use(TimelineRowCtx);
-  const bot = use(BotChatCtx)!;
-  // Once the bot stops, the line fades out what it last said, in the place it keeps.
-  const [said, setSaid] = useState(activity);
-  if (activity !== null && !sameBotChatActivity(activity, said)) setSaid(activity);
-  const line = activity ?? said;
-  // Reads the reply's text as its bubble does, so the two swap in one render.
-  const liveText = useAssistantMessageText(
-    streamingReply === undefined ? null : ctx.threadRef,
-    streamingReply?.itemId,
-  );
-  const pet = useBotPet(bot.environmentId, bot.petId);
-  const label = useBotChatActivityLabel(bot.environmentId, line ?? { kind: "thinking" });
-  const reaction = useBotReaction(bot.environmentId, bot.botId);
-  const state =
-    reaction ??
-    (line?.kind === "exploring" || line?.kind === "browsing"
-      ? "searching"
-      : line?.kind === "thinking" || line?.kind === "waiting"
-        ? "thinking"
-        : "working");
-  if (streamingReply !== undefined && (liveText ?? streamingReply.text).trim() !== "") return null;
-  return (
-    <div className="pb-3">
-      {line === null ? (
-        <div className="h-8" />
-      ) : (
-        <div
-          role={activity === null ? undefined : "status"}
-          aria-label={activity === null ? undefined : label}
-          aria-hidden={activity === null || undefined}
-          className={cn(
-            "t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm",
-            activity === null && "t3-bot-pill-out",
-          )}
-          data-bot-chat-status={activity === null ? undefined : ""}
-        >
-          <BotPetAvatar pet={pet} state={state} size={22} animate={reaction !== null} />
-          <BotChatWords text={label} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The user's message as words to send again: its reply quote goes with it, any other reference
- * reads as its label. None for a message that was not the user's own words, or carried files.
- */
-function botChatRetryInput(
-  message: ChatMessage,
-): { readonly text: string; readonly reply?: ResponseContextRecord } | null {
-  const { text, attribution } = resolveUserMessagePresentation(message);
-  if (attribution !== null || (message.attachments?.length ?? 0) > 0) return null;
-  const replied = leadingReply(text, message.context);
-  const words = replaceComposerContextReferences(replied?.text ?? text, (ref) => ref.label).trim();
-  if (words === "") return null;
-  return replied === null ? { text: words } : { text: words, reply: replied.reply };
-}
-
-/**
- * Where the status line was when the run failed: the pet, that the bot could not answer, why
- * when the thread says, and the user's message sent again in one click.
- */
-function BotChatFailed({ message }: { readonly message: ChatMessage }) {
-  const gt = useGT();
-  const m = useMessages();
-  const ctx = use(TimelineRowCtx);
-  const bot = use(BotChatCtx)!;
-  const pet = useBotPet(bot.environmentId, bot.petId);
-  const runtime = useQuietThreadShell(ctx.threadRef)?.runtime;
-  const limited = runtime?.lastErrorClass === "usage_limit";
-  const resetAt = limited ? (runtime.usageLimitResetAt ?? null) : null;
-  const resetPassed = useDeadlinePassed(resetAt === null ? null : Date.parse(resetAt));
-  const [retrying, setRetrying] = useState(false);
-  // Worded as the thread's timeline words the limit, in the viewer's zone.
-  const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const resetTime =
-    resetAt === null
-      ? null
-      : `${formatUpcomingTimestamp(resetAt, ctx.timestampFormat, undefined, timeZone, m)} (${timeZone})`;
-  const reason = !limited
-    ? null
-    : resetTime === null
-      ? gt`Usage limit reached.`
-      : gt`Usage limit reached. Retry after ${{ resetTime }}.`;
-  const retryInput = botChatRetryInput(message);
-  const send = bot.onSendReply;
-  // A limit that has not reset would fail the same way.
-  const canRetry =
-    ctx.canOperateThread &&
-    send !== undefined &&
-    retryInput !== null &&
-    !(limited && resetAt !== null && !resetPassed);
-  const retry = async () => {
-    if (send === undefined || retryInput === null) return;
-    setRetrying(true);
-    await send(retryInput);
-    setRetrying(false);
-  };
-  return (
-    <div className="flex flex-col items-start gap-2 pb-3">
-      <div
-        role="status"
-        className="t3-bot-pill-in flex h-8 w-fit items-center gap-1.5 rounded-full border border-border ps-1.5 pe-3 text-muted-foreground text-sm"
-      >
-        <BotPetAvatar pet={pet} state="oops" size={22} animate={false} />
-        <span>{gt`${{ name: bot.botName }} could not answer`}</span>
-      </div>
-      {reason === null ? null : <p className="px-1 text-muted-foreground text-xs">{reason}</p>}
-      {canRetry ? (
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          disabled={retrying}
-          onClick={() => void retry()}
-        >
-          <RotateCcwIcon />
-          {gt`Try again`}
-        </Button>
-      ) : null}
-    </div>
   );
 }
 
@@ -603,6 +445,7 @@ function BotReplyBubble({ row }: { row: Extract<TimelineRow, { kind: "message" }
             text={text}
           />
           <MessageCopyButton text={text} size="icon-xs-pill" variant="ghost" />
+          <BotBubbleTime at={row.message.updatedAt} timestampFormat={ctx.timestampFormat} />
         </BotBubbleActions>
       )}
     </div>

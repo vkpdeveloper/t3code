@@ -1,6 +1,12 @@
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
+  type BotAnnouncement,
+  type BotNoticeMemory,
+  observeBotForNotice,
+} from "@t3tools/client-runtime/bot-notices";
+import { createBotAsks } from "@t3tools/client-runtime/state/bot-notices";
+import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
   presentThreadShell,
@@ -17,6 +23,7 @@ import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2Pendi
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   CircleAlertIcon,
@@ -30,7 +37,8 @@ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isWindowsPlatform, newMessageId } from "../lib/utils";
 import { environmentBotsAtom } from "../state/botEntries";
-import { environmentSummaries } from "../state/presentation";
+import { environmentPresentations, environmentSummaries } from "../state/presentation";
+import { serverEnvironment } from "../state/server";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
@@ -54,15 +62,11 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import {
-  type BotNotification,
   botMessagePreview,
-  botNotificationThreadIds,
-  botRunOutcomes,
-  type BotRunOutcomes,
+  botReplyNotifies,
   isUnattendedBotRun,
-  newBotNotification,
 } from "@t3tools/shared/botNotifications";
-import { botNotificationText, botWaitingText } from "@t3tools/shared/botNotificationsCopy";
+import { botWaitingText } from "@t3tools/shared/botNotificationsCopy";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { BotNotificationCard } from "./bots/BotNotificationCard";
 import { botNotificationIcon } from "./bots/botNotificationIcon";
@@ -73,6 +77,7 @@ import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
+import { formatUpcomingTimestamp } from "../timestampFormat";
 import { useUiStateStore } from "../uiStateStore";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { environmentProjects } from "../state/projects";
@@ -88,24 +93,19 @@ interface NotificationState extends ThreadNotificationObservation {
 type ToastId = ReturnType<typeof toastManager.add>;
 
 /** A bot's notification: under its name and pet, replying into its chat. */
-interface BotMessage {
+interface BotMessage extends Omit<BotAnnouncement, "openThreadId"> {
   readonly title: string;
   readonly body: string;
   /** The pet's still frame as a data URL, for the system notification. */
   readonly icon: string | null;
-  readonly tone: "success" | "warning" | "error";
   readonly replyThreadId: ThreadId;
   readonly petId: string;
-  /** Fixed text for the in-app card; null follows what the bot last said. */
-  readonly notice: string | null;
   readonly sinceMs: number;
-  readonly needsYou: boolean;
-  /** Its chat and any session the news is about; with one of them open, no toast shows. */
-  readonly threadIds: ReadonlyArray<ThreadId>;
 }
 
 const BOT_BODY_MAX_LENGTH = 140;
-// Long enough to read a few lines and start a reply; hovering or typing holds it open.
+// Long enough to read a few lines and start a reply; hovering or typing holds it open. One that
+// asks something stays until it is answered.
 const BOT_TOAST_TIMEOUT_MS = 12_000;
 
 const RESTING_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new Set([
@@ -233,12 +233,52 @@ export function startThreadNotifications(
     if (remaining.length === 0) openToasts.delete(key);
     else openToasts.set(key, remaining);
   };
-  const closeToasts = (shouldClose: (key: string) => boolean) => {
+  const closeToasts = (shouldClose: (key: string, toastId: ToastId) => boolean) => {
     for (const [key, toastIds] of openToasts) {
-      if (!shouldClose(key)) continue;
-      for (const toastId of toastIds) toastManager.close(toastId);
-      openToasts.delete(key);
+      for (const toastId of toastIds) {
+        if (!shouldClose(key, toastId)) continue;
+        toastManager.close(toastId);
+        forgetToast(key, toastId);
+      }
     }
+  };
+  const askingToasts = new Map<
+    ToastId,
+    { readonly message: BotMessage; readonly stop: () => void }
+  >();
+  const botAsks = createBotAsks({
+    registry,
+    environmentBotsAtom,
+    threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+    serverConfigAtom: serverEnvironment.configValueAtom,
+    connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
+    commands: {
+      answerBotOk: serverEnvironment.answerBotOk,
+      retryBotRun: serverEnvironment.retryBotRun,
+      respondToApproval: threadEnvironment.respondToApproval,
+      respondToUserInput: threadEnvironment.respondToUserInput,
+    },
+    formatTime: (at, resolve) =>
+      formatUpcomingTimestamp(
+        at,
+        getClientSettings().timestampFormat,
+        undefined,
+        undefined,
+        resolve,
+      ),
+  });
+  /** Whether a new notice takes the place of one still showing. */
+  const givesWay = (toastId: ToastId, next: BotMessage | undefined) => {
+    const asked = askingToasts.get(toastId)?.message;
+    // A session asks one thing at a time; a bot's own chat can hold several cards.
+    return (
+      asked === undefined ||
+      (asked.askedIn !== null &&
+        next?.askedIn != null &&
+        asked.ask?.kind !== "card" &&
+        next.ask?.kind !== "card" &&
+        threadKey(asked.askedIn) === threadKey(next.askedIn))
+    );
   };
   const closeMatchingNotifications = (shouldClose: (key: string) => boolean) => {
     closeToasts(shouldClose);
@@ -392,11 +432,13 @@ export function startThreadNotifications(
         (shown) => shown.environmentId === environmentId && aboutThreadIds.includes(shown.threadId),
       )
     ) {
-      // One notice at a time: the newest replaces any still showing.
-      closeToasts(() => true);
+      // News gives way to the newest; what asks something waits for its answer.
+      closeToasts((_key, toastId) => givesWay(toastId, message));
       const toastKeys = aboutThreadIds.map((threadId) => threadKey({ environmentId, threadId }));
       const forget = (toastId: ToastId) => {
         for (const key of toastKeys) forgetToast(key, toastId);
+        askingToasts.get(toastId)?.stop();
+        askingToasts.delete(toastId);
       };
       const openFromToast = (toastId: ToastId) => {
         toastManager.close(toastId);
@@ -407,10 +449,10 @@ export function startThreadNotifications(
         message !== undefined
           ? toastManager.add({
               onRemove: (): void => forget(toastId),
-              type: message.tone,
+              type: message.needsYou ? "warning" : "success",
               title,
               description: body,
-              timeout: BOT_TOAST_TIMEOUT_MS,
+              timeout: message.needsYou ? 0 : BOT_TOAST_TIMEOUT_MS,
               data: {
                 content: (
                   <BotNotificationCard
@@ -419,8 +461,23 @@ export function startThreadNotifications(
                     name={message.title}
                     petId={message.petId}
                     notice={message.notice}
+                    detail={message.detail}
+                    ask={message.ask}
                     sinceMs={message.sinceMs}
                     needsYou={message.needsYou}
+                    onAnswer={async (ask, answer) => {
+                      if (await botAsks.answerAsk(ask, answer)) {
+                        toastManager.close(toastId);
+                        return;
+                      }
+                      toastManager.add({
+                        type: "error",
+                        title:
+                          ask.kind === "retry"
+                            ? m(msg("Could not run it again"))
+                            : m(msg("Could not answer")),
+                      });
+                    }}
                     onOpen={() => openFromToast(toastId)}
                     onReply={(text) => {
                       toastManager.close(toastId);
@@ -460,6 +517,22 @@ export function startThreadNotifications(
             });
       // Opening any thread the toast is about closes it.
       for (const key of toastKeys) openToasts.set(key, [...(openToasts.get(key) ?? []), toastId]);
+      if (message?.needsYou === true) {
+        const asked = {
+          environmentId,
+          botThreadId: message.replyThreadId,
+          askedIn: message.askedIn,
+        };
+        askingToasts.set(toastId, {
+          message,
+          stop: registry.subscribe(
+            Atom.make((get) => botAsks.stillAsks(get, asked)),
+            (waits) => {
+              if (!waits) toastManager.close(toastId);
+            },
+          ),
+        });
+      }
       return;
     }
     if (
@@ -537,29 +610,24 @@ export function startThreadNotifications(
     target: NotificationState,
     kind: ThreadNotificationKind,
     m: MessageResolver,
-    text: {
-      readonly notice: string | null;
-      readonly fallback: string;
-      readonly tone: BotMessage["tone"];
-      /** What its unattended run reported; absent for its own chat's request or reply. */
-      readonly notification?: BotNotification;
-    },
+    news: Omit<BotAnnouncement, "openThreadId">,
   ) => {
     const own = watched.get(environmentId)?.previous.get(bot.threadId) ?? target;
     const requestedAt = own.raw.latestRunRequestedAt;
     const sinceMs = requestedAt == null ? 0 : DateTime.toEpochMillis(requestedAt);
     const icon = await botNotificationIcon(bot.pet);
+    const said = news.notice ?? latestReply(bot, sinceMs) ?? own.thread.title;
     present(environmentId, target, kind, m, {
+      ...news,
       title: bot.name,
-      body: text.notice ?? latestReply(bot, sinceMs) ?? text.fallback,
+      body:
+        news.detail === null
+          ? said
+          : `${said}\n${botMessagePreview(news.detail, BOT_BODY_MAX_LENGTH)}`,
       icon,
-      tone: text.tone,
       replyThreadId: bot.threadId,
       petId: bot.pet,
-      notice: text.notice,
       sinceMs,
-      needsYou: kind !== "completion",
-      threadIds: botNotificationThreadIds(bot.threadId, text.notification ?? null),
     });
   };
 
@@ -569,40 +637,43 @@ export function startThreadNotifications(
       ? botMessagePreview(bot.lastReply.text, BOT_BODY_MAX_LENGTH)
       : null;
 
-  const presentBotNotification = (
+  const presentBotNews = (
     environmentId: EnvironmentId,
     bot: Bot,
-    notification: BotNotification,
+    { openThreadId, ...news }: BotAnnouncement,
+    m: MessageResolver,
   ) => {
     const states = watched.get(environmentId)?.previous;
     const own = states?.get(bot.threadId);
     if (own === undefined || own.thread.archivedAt !== null) return;
-    const needsYou = notification.kind === "needs_you";
-    if (!needsYou && isSnoozedForNotification(own.thread, own.completedAt, Date.now())) return;
+    if (!news.needsYou && isSnoozedForNotification(own.thread, own.completedAt, Date.now())) return;
     // The waiting session opens, and its tag replaces the session's own alert for the request.
-    const target = needsYou ? (states?.get(notification.threadId) ?? own) : own;
-    void getMessages().then((m) =>
-      presentBot(environmentId, bot, target, needsYou ? "input" : "completion", m, {
-        notice: botNotificationText(notification, m),
-        fallback: own.thread.title,
-        tone: needsYou ? "warning" : notification.kind === "stopped" ? "error" : "success",
-        notification,
-      }),
-    );
+    const target = states?.get(openThreadId) ?? own;
+    void presentBot(environmentId, bot, target, news.needsYou ? "input" : "completion", m, news);
   };
 
-  // Each bot's unattended runs as last seen, by `environmentId:botId`.
-  const botRuns = new Map<string, BotRunOutcomes>();
-  const observeBots = () => {
-    const seen = new Set<string>();
-    for (const { environmentId, bot } of registry.get(environmentBotsAtom)) {
+  // Each bot as last seen, by `environmentId:botId`.
+  const seenBots = new Map<string, { readonly bot: Bot; readonly memory: BotNoticeMemory }>();
+  const observeBots = (entries: Atom.Type<typeof environmentBotsAtom>, m: MessageResolver) => {
+    const now = DateTime.formatIso(DateTime.nowUnsafe());
+    const listed = new Set<string>();
+    for (const entry of entries) {
+      const { environmentId, bot } = entry;
       const key = `${environmentId}:${bot.id}`;
-      seen.add(key);
-      const found = newBotNotification(botRuns.get(key), bot);
-      botRuns.set(key, botRunOutcomes(bot));
-      if (found !== null) presentBotNotification(environmentId, bot, found.notification);
+      listed.add(key);
+      const last = seenBots.get(key);
+      if (last?.bot === bot) continue;
+      // Without its shell: `observeThreads` announces what happens in its own chat.
+      const { memory, announcement } = observeBotForNotice(last?.memory, environmentId, bot, null, {
+        now,
+        permissions: botAsks.permissions((atom) => registry.get(atom), environmentId),
+        failureWords: (failure) => botAsks.failureWords(entry, failure, m),
+        resolve: m,
+      });
+      seenBots.set(key, { bot, memory });
+      if (announcement !== null) presentBotNews(environmentId, bot, announcement, m);
     }
-    for (const key of botRuns.keys()) if (!seen.has(key)) botRuns.delete(key);
+    for (const key of seenBots.keys()) if (!listed.has(key)) seenBots.delete(key);
   };
 
   const observeThreads = (
@@ -697,7 +768,11 @@ export function startThreadNotifications(
           state.raw.latestRunStopRequested === true ||
           state.raw.latestRunQuiet === true ||
           !inProjectScope(environmentId, state.thread) ||
-          (bot !== undefined && (bot.muted || isUnattendedBotRun(bot, state.raw.latestRunId))),
+          (bot !== undefined &&
+            !botReplyNotifies(bot, {
+              runId: state.raw.latestRunId,
+              completedAtMs: state.completedAt,
+            })),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
@@ -731,8 +806,11 @@ export function startThreadNotifications(
           }
           void presentBot(environmentId, bot, state, kind, m, {
             notice,
-            fallback: state.thread.title,
-            tone: kind === "completion" ? "success" : "warning",
+            detail: null,
+            ask: null,
+            needsYou: kind !== "completion",
+            askedIn: kind === "completion" ? null : { environmentId, threadId },
+            threadIds: [threadId],
           });
         });
       }),
@@ -884,7 +962,15 @@ export function startThreadNotifications(
   const unsubscribeRightPanel = useRightPanelStore.subscribe((state, previous) => {
     if (state.byThreadKey !== previous.byThreadKey) closeOpenedThreadNotifications();
   });
-  const unsubscribeBots = registry.subscribe(environmentBotsAtom, observeBots, { immediate: true });
+  let stopped = false;
+  const unsubscribeBots = registry.subscribe(
+    environmentBotsAtom,
+    (entries) =>
+      void getMessages().then((m) => {
+        if (!stopped) observeBots(entries, m);
+      }),
+    { immediate: true },
+  );
   const unsubscribeNativeActions = nativeBotNotifications?.onNotificationAction?.((action) => {
     const target = nativeTargets.get(action.id);
     nativeTargets.delete(action.id);
@@ -903,6 +989,7 @@ export function startThreadNotifications(
   onSettings();
 
   return () => {
+    stopped = true;
     unsubscribeSettings();
     unsubscribeProjectScope();
     for (const unsubscribe of unsubscribeProjects) unsubscribe();

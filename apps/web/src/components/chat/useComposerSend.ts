@@ -1,3 +1,4 @@
+import type { BotChatReply } from "./botChatContext";
 import * as Equal from "effect/Equal";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -2053,17 +2054,16 @@ export function useComposerSend(input: ComposerSendInput) {
 
   /**
    * Sends text from outside the composer, such as a bot chat's selection popover or its "Try
-   * again", replying to a passage when given. The draft, and any reply waiting in the composer's
-   * bar, stay as they are. False when it can't go, else settles on whether the server took it.
+   * again", replying to a passage when given. An earlier message goes again with its attachments
+   * and context as they were. The draft, and any reply waiting in the composer's bar, stay as they
+   * are. False when it can't go, else settles on whether the server took it.
    */
-  const sendReply = (input: {
-    readonly reply?: ResponseContextRecord | undefined;
-    readonly text: string;
-  }): false | Promise<boolean> => {
+  const sendReply = (input: BotChatReply): false | Promise<boolean> => {
     const sendCtx = composerRef.current?.getSendContext();
     const text = input.text.trim();
+    const attachments = input.attachments ?? [];
     if (
-      text === "" ||
+      (text === "" && attachments.length === 0) ||
       !activeThread ||
       !isServerThread ||
       !sendCtx?.providerAvailable ||
@@ -2076,19 +2076,24 @@ export function useComposerSend(input: ComposerSendInput) {
       return false;
     }
     const threadId = activeThread.id;
-    const context = buildMessageContext({
-      terminalContexts: [],
-      reviewComments: [],
-      previewAnnotations: [],
-      replyTo: input.reply ?? null,
-    });
-    const messageText = formatOutgoingPrompt({
-      provider: sendCtx.selectedProvider,
-      model: sendCtx.selectedModel,
-      models: sendCtx.selectedProviderModels,
-      effort: sendCtx.selectedPromptEffort,
-      text: withReplyReference(text, input.reply ?? null),
-    });
+    const sentAgain = input.attachments !== undefined || input.context !== undefined;
+    const context =
+      input.context ??
+      buildMessageContext({
+        terminalContexts: [],
+        reviewComments: [],
+        previewAnnotations: [],
+        replyTo: input.reply ?? null,
+      });
+    const messageText = sentAgain
+      ? input.text
+      : formatOutgoingPrompt({
+          provider: sendCtx.selectedProvider,
+          model: sendCtx.selectedModel,
+          models: sendCtx.selectedProviderModels,
+          effort: sendCtx.selectedPromptEffort,
+          text: withReplyReference(text, input.reply ?? null),
+        });
     const messageId = newMessageId();
     const createdAt = new Date().toISOString();
     // Queued behind a running turn rather than steering it, as the composer's queue does.
@@ -2105,6 +2110,7 @@ export function useComposerSend(input: ComposerSendInput) {
         id: messageId,
         role: "user",
         text: messageText,
+        ...(attachments.length === 0 ? {} : { attachments }),
         ...(context === undefined ? {} : { context }),
         runId: null,
         createdAt,
@@ -2121,7 +2127,7 @@ export function useComposerSend(input: ComposerSendInput) {
         message: {
           messageId,
           role: "user",
-          attachments: [],
+          attachments,
           ...withMessageContext({ text: messageText, context }),
         },
         modelSelection: sendCtx.selectedModelSelection,

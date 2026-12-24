@@ -73,12 +73,21 @@ function rowTargetOffset(
   );
 }
 
-export const lastUserMessageRowIndex = (rows: ReadonlyArray<MessagesTimelineRow>) =>
-  rows.findLastIndex((row) => row.kind === "message" && row.message.role === "user");
+/** A bot chat's "New", over what came in since the last visit. */
+export const newMarkerRowIndex = (rows: ReadonlyArray<MessagesTimelineRow>) =>
+  rows.findLastIndex((row) => row.kind === "bot-extra" && row.extra.kind === "new");
+
+/** The row a thread opens at instead of its end: "New", else the last user message. */
+export function openingAnchorRowIndex(rows: ReadonlyArray<MessagesTimelineRow>): number {
+  const newIndex = newMarkerRowIndex(rows);
+  return newIndex >= 0
+    ? newIndex
+    : rows.findLastIndex((row) => row.kind === "message" && row.message.role === "user");
+}
 
 /**
  * Where a thread opens: the remembered reading position, else (when enabled)
- * the last user message at the top, else the end.
+ * "New" or the last user message at the top, else the end.
  */
 export function resolveTimelineOpeningTarget(
   rows: ReadonlyArray<MessagesTimelineRow>,
@@ -92,7 +101,7 @@ export function resolveTimelineOpeningTarget(
       offsetWithinRow: position.offsetWithinRow,
     };
   }
-  const index = anchorLastUserMessage ? lastUserMessageRowIndex(rows) : -1;
+  const index = anchorLastUserMessage ? openingAnchorRowIndex(rows) : -1;
   const row = rows[index];
   return row ? { index, rowId: row.id, offsetWithinRow: -CHAT_LIST_ANCHOR_OFFSET } : null;
 }
@@ -124,7 +133,7 @@ export function startTimelinePositionRestore({
   readonly listOpenedOn: string | null;
   readonly rememberedPosition: RememberedTimelinePosition | undefined;
   /**
-   * Open at the last user message instead of the end. Follow lets go: content
+   * Open at "New" or the last user message instead of the end. Follow lets go: content
    * that grows later (an image loading, a stream) must not carry it off the top.
    */
   readonly anchorLastUserMessage: boolean;

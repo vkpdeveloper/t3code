@@ -28,7 +28,7 @@ const TAG_CLASS =
   "inline-flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground hover:text-foreground";
 
 /**
- * "Watched by <bot>" in a thread's header while a bot watches it, else "Started by <bot>" for a
+ * "<bot> is watching" in a thread's header while a bot watches it, else "Started by <bot>" for a
  * session a bot started. Either links to the bot.
  */
 export function BotStartedByTag({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
@@ -95,7 +95,7 @@ function BotWatchedByTag({
         >
           <OwnerAvatar owner={owner} size={16} />
           <T>
-            Watched by <Var>{owner.bot.name}</Var>
+            <Var>{owner.bot.name}</Var> is watching
           </T>
         </TooltipTrigger>
         <TooltipPopup side="bottom" className="max-w-80 whitespace-pre-wrap">
@@ -139,7 +139,7 @@ export function BotStartedByMark({ threadRef }: { readonly threadRef: ScopedThre
   if (owner === null) return null;
   const label =
     botSessionFor(owner, threadRef.threadId)?.watching === true
-      ? gt`Watched by ${{ name: owner.bot.name }}`
+      ? gt`${{ name: owner.bot.name }} is watching`
       : gt`Started by ${{ name: owner.bot.name }}`;
   return (
     <Tooltip>

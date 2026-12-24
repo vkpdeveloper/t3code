@@ -5,7 +5,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 
 import type { EnvironmentBot } from "../../state/botEntries";
-import { botSessionFor, useEnvironmentBots } from "../../state/bots";
+import { botSessionFor, openBotDialog, useEnvironmentBots } from "../../state/bots";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -59,6 +59,10 @@ export function BotWatchDialog({
     ),
   );
 
+  const canCreate = useAtomValue(
+    serverEnvironment.createBot.permissionAtom(threadRef.environmentId),
+  );
+
   const submit = async () => {
     if (chosen === undefined) return;
     setSaving(true);
@@ -97,9 +101,16 @@ export function BotWatchDialog({
         </DialogHeader>
         <DialogPanel>
           {chosen === undefined ? (
-            <p className="text-sm text-muted-foreground">
-              <T>No bots yet.</T>
-            </p>
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                <T>No bots yet.</T>
+              </p>
+              {canCreate ? (
+                <Button size="sm" onClick={() => openBotDialog({ kind: "create" })}>
+                  <T>Make a bot</T>
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <div className="space-y-4">
               {editing === undefined ? (
@@ -121,7 +132,7 @@ export function BotWatchDialog({
                   id={`${id}-goal`}
                   value={goal}
                   maxLength={BOT_WATCH_GOAL_MAX_LENGTH}
-                  placeholder={gt`Keep going until every source is at 99%`}
+                  placeholder={gt`Until when? (optional)`}
                   onChange={(event) => setGoal(event.target.value)}
                 />
               </div>
@@ -155,7 +166,12 @@ function BotOption({ entry }: { readonly entry: EnvironmentBot }) {
     <label className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm">
       <Radio value={entry.bot.id} />
       <BotPetAvatar pet={pet} state="idle" size={24} />
-      <span className="min-w-0 truncate font-medium">{entry.bot.name}</span>
+      <span className="min-w-0 flex-1 truncate font-medium">{entry.bot.name}</span>
+      {entry.bot.paused ? (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          <T context="status of a bot">Paused</T>
+        </span>
+      ) : null}
     </label>
   );
 }

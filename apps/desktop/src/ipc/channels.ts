@@ -20,6 +20,7 @@ export const PET_OVERLAY_DRAG_CHANNEL = "pet-overlay:drag";
 export const PET_OVERLAY_ROAM_CHANNEL = "pet-overlay:roam";
 export const PET_OVERLAY_VISIT_CHANNEL = "pet-overlay:visit";
 export const PET_OVERLAY_ROOM_CHANNEL = "pet-overlay:room";
+export const PET_OVERLAY_TYPING_CHANNEL = "pet-overlay:typing";
 export const PET_OVERLAY_CARE_CHANNEL = "pet-overlay:care";
 export const PET_OVERLAY_FOLLOW_CHANNEL = "pet-overlay:follow";
 export const PET_OVERLAY_LOOK_FAILED_CHANNEL = "pet-overlay:look-failed";

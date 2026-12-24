@@ -12,7 +12,11 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
-import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
+import {
+  BotOkJumpButton,
+  ScrollToEndButton,
+  WorkspaceFileDropOverlay,
+} from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import {
@@ -45,7 +49,7 @@ import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
-import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
+import { isChatGptLimit, useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
@@ -3157,8 +3161,11 @@ export default function ChatView(props: ChatViewProps) {
     );
     return item ? [item] : [];
   });
+  // A bot's chat says a limit in its failed row, but for the notice OpenAI's guidelines ask for.
+  const limitShownInBotChat =
+    botChatActive && !isChatGptLimit(serverRuntime?.lastErrorCode ?? null);
   const limitRecoveryBanner = useUsageLimitRecoveryBannerItem(
-    limitRecoveryRun !== null && activeThreadShell !== null
+    limitRecoveryRun !== null && activeThreadShell !== null && !limitShownInBotChat
       ? {
           runId: limitRecoveryRun.runId,
           errorCode: serverRuntime?.lastErrorCode ?? null,
@@ -4333,9 +4340,7 @@ export default function ChatView(props: ChatViewProps) {
                     : {
                         botChat: {
                           environmentId: activeBot.environmentId,
-                          botId: activeBot.bot.id,
-                          botName: activeBot.bot.name,
-                          petId: activeBot.bot.pet,
+                          bot: activeBot.bot,
                           onSendReply: sendReplyStable,
                         },
                       })}
@@ -4454,6 +4459,12 @@ export default function ChatView(props: ChatViewProps) {
                   bottom={scrollToEndClearance + 4}
                   summary={scrollToEndSummary}
                   onScrollToEnd={() => scrollToEnd(true)}
+                />
+              )}
+              {activeBot === null || activeThreadRef === null || isThreadFindActive ? null : (
+                <BotOkJumpButton
+                  threadRef={activeThreadRef}
+                  bottom={scrollToEndClearance + (showScrollToBottom ? 36 : 4)}
                 />
               )}
             </div>

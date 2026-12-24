@@ -126,23 +126,24 @@ function BotHereRow({ bot }: { readonly bot: BotHere }) {
   const gt = useGT();
   const [busy, setBusy] = useState(false);
   const name = bot.name;
-  const detail = [
-    bot.doing === "watching"
-      ? gt({ context: "what a bot does in a thread" })`Watching`
-      : gt({ context: "what a bot does in a thread" })`Answering`,
-    bot.machine,
-    bot.goal,
-  ]
+  const detail = [bot.machine, bot.goal]
     .filter((part): part is string => typeof part === "string" && part.length > 0)
     .join(" · ");
   return (
-    <li className={cn(THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS, "flex items-center gap-2")}>
+    <li
+      className={cn(
+        THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+        "flex h-auto min-h-8 items-center gap-2 py-1 sm:h-auto",
+      )}
+    >
       <BotGuestAvatar environmentId={bot.petEnvironmentId} pet={bot.pet} size={18} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
-          {gt`${{ name }} is here`}
+          {bot.doing === "watching" ? gt`${{ name }} is watching` : gt`${{ name }} is answering`}
         </span>
-        <span className="truncate text-muted-foreground text-xs">{detail}</span>
+        {detail === "" ? null : (
+          <span className="truncate text-muted-foreground text-xs">{detail}</span>
+        )}
       </span>
       {bot.dismiss === undefined ? null : (
         <Button

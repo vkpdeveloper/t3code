@@ -24,7 +24,8 @@ import {
   IDLE_COMPACTION_TITLES,
 } from "@t3tools/client-runtime/user-message";
 import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
-import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
+import type { BotChatExtra } from "@t3tools/client-runtime/bot-chat";
+import { type BotStep, sameBotStep } from "@t3tools/shared/botChatActivity";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
   commandDisplayText,
@@ -723,6 +724,8 @@ type MessagesTimelineRowContent =
       groupedWithPrevious?: boolean;
       /** Set when the message above is a steer too, so the label shows once. */
       continuesSteer?: boolean;
+      /** A bot's chat: the bot reads this message now, and has not answered. */
+      seen?: boolean;
     }
   | {
       kind: "assistant-meta";
@@ -789,7 +792,7 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: null;
       /** Null keeps the line's place, empty, until the bot answers. */
-      activity: BotChatActivity | null;
+      step: BotStep | null;
       /** The reply streaming above it, whose first words take this line's place. */
       streamingReply?: { readonly itemId: TurnItemId | undefined; readonly text: string };
       /** The run the user's last message started failed; the line says so in its place. */
@@ -801,6 +804,20 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: null;
       refs: ReadonlyArray<ScopedThreadRef>;
+    }
+  | {
+      /** A bot's chat: what happened between its messages, such as a run of its own that failed. */
+      kind: "bot-extra";
+      id: string;
+      createdAt: string;
+      extra: BotChatExtra;
+    }
+  | {
+      /** A bot's chat: answers it offers under its latest message. */
+      kind: "bot-choices";
+      id: string;
+      createdAt: null;
+      choices: ReadonlyArray<string>;
     }
   | {
       /** A bot's chat: an action it asks the user to approve, and how they answered. */
@@ -3791,7 +3808,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     case "bot-status": {
       const bs = b as typeof a;
       return (
-        sameBotChatActivity(a.activity, bs.activity) &&
+        sameBotStep(a.step, bs.step) &&
         a.streamingReply?.itemId === bs.streamingReply?.itemId &&
         a.streamingReply?.text === bs.streamingReply?.text &&
         a.failed?.runId === bs.failed?.runId &&
@@ -3810,6 +3827,12 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         )
       );
     }
+
+    case "bot-extra":
+      return Equal.equals(a.extra, (b as typeof a).extra);
+
+    case "bot-choices":
+      return shallow(a.choices, (b as typeof a).choices);
 
     case "bot-ok": {
       const bo = b as typeof a;
@@ -3880,7 +3903,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.revertTurnCount === bm.revertTurnCount &&
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
-        a.continuesSteer === bm.continuesSteer
+        a.continuesSteer === bm.continuesSteer &&
+        a.seen === bm.seen
       );
     }
   }

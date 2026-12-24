@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  botLiveActivity,
-  type BotLiveActivity,
-  botPetCareMotion,
-} from "@t3tools/client-runtime/bots";
-import type { BotPetBaseState, BotPetCare } from "@t3tools/contracts/botPets";
+import { withBotStep } from "@t3tools/client-runtime/bot-status";
+import { botLiveActivity, botPetCareMotion } from "@t3tools/client-runtime/bots";
+import type { BotPetCare } from "@t3tools/contracts/botPets";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { botStep } from "@t3tools/shared/botChatActivity";
 import { useGT, useMessages } from "gt-react";
 import {
+  BellIcon,
+  BellOffIcon,
   BoneIcon,
   EllipsisIcon,
   MonitorIcon,
@@ -15,11 +15,11 @@ import {
   HandHeartIcon,
   ListTreeIcon,
   MessagesSquareIcon,
-  PanelBottomIcon,
   PanelRightIcon,
   PauseIcon,
   PlayIcon,
   SettingsIcon,
+  SquareIcon,
   PawPrintIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -28,7 +28,7 @@ import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import type { EnvironmentBot } from "../../state/botEntries";
-import { openBotDialog } from "../../state/bots";
+import { openBotDialog, useBotStatus } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
 import { useQuietThreadShell, useQuietThreadVisibleTurnItems } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -40,26 +40,24 @@ import { openGuestShareDialog } from "../chat/guestShareDialogState";
 import { PanelLayoutControls, type PanelLayoutControlsProps } from "../chat/PanelLayoutControls";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuShortcut, MenuTrigger } from "../ui/menu";
+import { PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { toastBotFailure } from "./botFailureToast";
+import { toastBotFailure, toastBotUndo } from "./botFailureToast";
 import { BotPetAvatar } from "./BotPetAvatar";
 import { BotPetJobLine } from "./pets/PetJobStatus";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
+import { useBotStatusLabel } from "./botStatusCopy";
 import { useBotPresence, useOpenGreeting } from "./useBotPresence";
+import { useStopTurn } from "./useStopTurn";
 import { putBotOnDesktop } from "./desktopPets/putBotOnDesktop";
 import { useBotShowWork } from "./botShowWork";
 
-function useLiveActivity(entry: EnvironmentBot): BotLiveActivity | null {
-  const presenceRef = { environmentId: entry.environmentId, threadId: entry.bot.threadId };
-  const shell = useQuietThreadShell(presenceRef);
-  const items = useQuietThreadVisibleTurnItems(presenceRef);
-  return botLiveActivity(items, shell?.runtime?.activeRunId ?? null);
-}
-
-const WORKING_STATES = new Set<BotPetBaseState>(["thinking", "working", "talking", "searching"]);
 const CARE_MS = 2_400;
 
-/** A bot thread's header, in place of the normal thread header: its pet, name, status and controls. */
+/**
+ * A bot thread's header, in place of the normal thread header: its pet and name, which open its
+ * details, then its status and controls.
+ */
 export function BotThreadHeader({
   entry,
   panelControls,
@@ -71,9 +69,12 @@ export function BotThreadHeader({
 }) {
   const gt = useGT();
   const [hovered, setHovered] = useState(false);
-  const live = useLiveActivity(entry);
+  const presenceRef = { environmentId: entry.environmentId, threadId: entry.bot.threadId };
+  const items = useQuietThreadVisibleTurnItems(presenceRef);
+  const activeRunId = useQuietThreadShell(presenceRef)?.runtime?.activeRunId ?? null;
+  const live = botLiveActivity(items, activeRunId);
   const opening = useOpenGreeting(entry);
-  const { ref, pet, status, state, reacting, celebrating } = useBotPresence(entry, {
+  const { ref, pet, state, reacting, celebrating } = useBotPresence(entry, {
     hovered: hovered || opening,
     live,
   });
@@ -94,10 +95,15 @@ export function BotThreadHeader({
   });
   const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(entry.environmentId));
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(entry.environmentId));
-  const setPaused = useAtomCommand(serverEnvironment.setBotPaused);
-  const canOperate = useAtomValue(
-    serverEnvironment.setBotPaused.permissionAtom(entry.environmentId),
+  const statusLabel = useBotStatusLabel(
+    entry,
+    withBotStep(useBotStatus(entry), botStep(items, activeRunId)),
   );
+  const { stop, disabled: stopDisabled } = useStopTurn(entry.environmentId);
+  const pauseBot = useAtomCommand(serverEnvironment.setBotPaused);
+  const canPause = useAtomValue(serverEnvironment.setBotPaused.permissionAtom(entry.environmentId));
+  const updateBot = useAtomCommand(serverEnvironment.updateBot);
+  const canMute = useAtomValue(serverEnvironment.updateBot.permissionAtom(entry.environmentId));
   const m = useMessages();
   const clearChat = useAtomCommand(serverEnvironment.clearBotChat);
   const canClearChat = useAtomValue(
@@ -116,54 +122,102 @@ export function BotThreadHeader({
     });
     toastBotFailure(gt`Could not clear the chat`, result, m);
   };
-  const statusLabel =
-    status === "needs-you"
-      ? gt({ context: "a bot's status" })`Needs you`
-      : WORKING_STATES.has(status)
-        ? gt({ context: "a bot's status" })`Working`
-        : entry.bot.paused
-          ? gt({ context: "a bot's status" })`Paused`
-          : null;
+  const undoLabel = gt({ context: "brings back what was deleted" })`Undo`;
+  const setPaused = async (paused: boolean) => {
+    const result = await pauseBot({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, paused },
+    });
+    toastBotFailure(paused ? gt`Could not pause the bot` : gt`Could not resume the bot`, result, m);
+    if (paused && result._tag === "Success") {
+      toastBotUndo(
+        gt`Paused. It won't start anything until you resume.`,
+        undoLabel,
+        () => void setPaused(false),
+      );
+    }
+  };
+  const setMuted = async (muted: boolean) => {
+    const result = await updateBot({
+      environmentId: entry.environmentId,
+      input: { botId: entry.bot.id, muted },
+    });
+    toastBotFailure(muted ? gt`Could not mute the bot` : gt`Could not unmute the bot`, result, m);
+    if (muted && result._tag === "Success") {
+      toastBotUndo(gt`Muted. It can still ask for your OK.`, undoLabel, () => void setMuted(false));
+    }
+  };
   const pauseLabel = entry.bot.paused ? gt`Resume bot` : gt`Pause bot`;
-  const { terminalAvailable, terminalShortcutLabel, rightPanelAvailable, rightPanelShortcutLabel } =
-    panelControls;
+  const muteLabel = entry.bot.muted
+    ? gt({ context: "turns a bot's notifications back on" })`Unmute`
+    : gt({ context: "turns a bot's notifications off" })`Mute`;
+  // Its state in words, since each button shows what it does next.
+  const stateLabel = [
+    statusLabel,
+    entry.bot.muted ? gt({ context: "a bot's notifications are off" })`Muted` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+  const stopLabel = gt`Stop ${{ name: entry.bot.name }}`;
+  const { rightPanelAvailable, rightPanelShortcutLabel } = panelControls;
+  const detailsInPopover = panelControls.threadPanelPresentation === "popover";
+  const nameButton = (
+    <button
+      type="button"
+      className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      {...(detailsInPopover
+        ? {}
+        : {
+            "aria-expanded": panelControls.threadPanelOpen,
+            onClick: panelControls.onToggleThreadPanel,
+          })}
+    >
+      <BotPetAvatar
+        key={cared?.key ?? 0}
+        pet={pet}
+        state={cared?.state ?? state}
+        size={28}
+        animate={hovered || opening || reacting || cared !== null}
+        confetti={celebrating && cared === null}
+      />
+      <span className="min-w-0 truncate" dir={textDirection(entry.bot.name)}>
+        {entry.bot.name}
+      </span>
+    </button>
+  );
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <Menu>
-        <MenuTrigger
-          render={<button type="button" className="flex shrink-0 cursor-pointer" />}
-          aria-label={entry.bot.name}
-          onPointerEnter={() => setHovered(true)}
-          onPointerLeave={() => setHovered(false)}
-        >
-          <BotPetAvatar
-            key={cared?.key ?? 0}
-            pet={pet}
-            state={cared?.state ?? state}
-            size={28}
-            animate={hovered || opening || reacting || cared !== null}
-            confetti={celebrating && cared === null}
-          />
-        </MenuTrigger>
-        <MenuPopup align="start">
-          <MenuItem onClick={() => care("feed")}>
-            <BoneIcon />
-            {gt({ context: "give a bot's pet a treat" })`Feed`}
-          </MenuItem>
-          <MenuItem onClick={() => care("pet")}>
-            <HandHeartIcon />
-            {gt({ context: "stroke a bot's pet" })`Pet`}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
-      <div className="flex min-w-0 items-baseline gap-2">
-        <h2 className="min-w-0 truncate text-sm font-medium" dir={textDirection(entry.bot.name)}>
-          {entry.bot.name}
+      <div className="flex min-w-0 items-center gap-2">
+        <h2 className="flex min-w-0 text-sm font-medium">
+          {detailsInPopover ? (
+            <PopoverTrigger handle={panelControls.threadPanelPopoverHandle} render={nameButton} />
+          ) : (
+            nameButton
+          )}
         </h2>
-        {statusLabel === null ? null : (
-          <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-            {statusLabel}
+        {stateLabel === "" ? null : (
+          <span className="min-w-0 shrink-2 truncate text-xs tabular-nums text-muted-foreground">
+            {stateLabel}
           </span>
+        )}
+        {activeRunId === null ? null : (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={stopLabel}
+                disabled={stopDisabled}
+                onClick={() => void stop({ threadId: entry.bot.threadId })}
+              />
+            }
+            label={stopLabel}
+            side="bottom"
+          >
+            <SquareIcon className="size-3 fill-current" />
+          </SharedTooltipTrigger>
         )}
         <BotPetJobLine
           environmentId={entry.environmentId}
@@ -175,19 +229,34 @@ export function BotThreadHeader({
       </div>
       <div className="ms-auto flex shrink-0 items-center gap-0.5">
         <GuestShareIndicator threadRef={ref} />
+        {showWork ? (
+          <Button size="xs" variant="outline" onClick={() => setShowWork(false)}>
+            {gt`Show chat`}
+          </Button>
+        ) : null}
         <SharedTooltipTrigger
           render={
             <Button
               size="icon-sm"
               variant="ghost-muted"
-              disabled={!canOperate}
+              disabled={!canMute}
+              aria-label={muteLabel}
+              onClick={() => void setMuted(!entry.bot.muted)}
+            />
+          }
+          label={muteLabel}
+          side="bottom"
+        >
+          {entry.bot.muted ? <BellIcon /> : <BellOffIcon />}
+        </SharedTooltipTrigger>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              disabled={!canPause}
               aria-label={pauseLabel}
-              onClick={() =>
-                void setPaused({
-                  environmentId: entry.environmentId,
-                  input: { botId: entry.bot.id, paused: !entry.bot.paused },
-                })
-              }
+              onClick={() => void setPaused(!entry.bot.paused)}
             />
           }
           label={pauseLabel}
@@ -213,10 +282,19 @@ export function BotThreadHeader({
             <EllipsisIcon />
           </SharedTooltipTrigger>
           <MenuPopup align="end">
+            <MenuItem onClick={() => care("feed")}>
+              <BoneIcon />
+              {gt({ context: "give a bot's pet a treat" })`Feed`}
+            </MenuItem>
+            <MenuItem onClick={() => care("pet")}>
+              <HandHeartIcon />
+              {gt({ context: "stroke a bot's pet" })`Pet`}
+            </MenuItem>
             <MenuItem disabled={!canTeach} onClick={() => setTeaching(true)}>
               <PawPrintIcon />
               {gt`Teach a motion`}
             </MenuItem>
+            <MenuSeparator />
             <MenuItem
               onClick={() =>
                 openBotDialog({
@@ -244,14 +322,9 @@ export function BotThreadHeader({
               </MenuItem>
             )}
             <MenuSeparator />
-            <MenuItem disabled={!terminalAvailable} onClick={panelControls.onToggleTerminal}>
-              <PanelBottomIcon />
-              {gt`Toggle terminal drawer`}
-              {terminalShortcutLabel ? <MenuShortcut>{terminalShortcutLabel}</MenuShortcut> : null}
-            </MenuItem>
             <MenuItem disabled={!rightPanelAvailable} onClick={panelControls.onToggleRightPanel}>
               <PanelRightIcon />
-              {gt`Toggle right panel`}
+              {panelControls.rightPanelOpen ? gt`Hide side panel` : gt`Show side panel`}
               {rightPanelShortcutLabel ? (
                 <MenuShortcut>{rightPanelShortcutLabel}</MenuShortcut>
               ) : null}

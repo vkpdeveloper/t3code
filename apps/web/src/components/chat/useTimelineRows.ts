@@ -1,4 +1,4 @@
-import { type BotChatActivity, sameBotChatActivity } from "@t3tools/shared/botChatActivity";
+import { type BotStep, sameBotStep } from "@t3tools/shared/botChatActivity";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { BotOkCard } from "@t3tools/contracts/bot";
 import { useLocale, useMessages } from "gt-react";
@@ -15,7 +15,7 @@ import {
 } from "./MessagesTimeline.logic";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import type { BotSessionStart } from "../../state/bots";
-import { cachedBotChatRow, deriveBotChatRows } from "./botChatRows";
+import { type BotChatExtrasSource, cachedBotChatRow, deriveBotChatRows } from "./botChatRows";
 import type { TimelineEntry } from "../../session-logic";
 
 const EMPTY_TIMELINE_RUNS: ReadonlyArray<HandoffTimelineRun> = [];
@@ -85,7 +85,7 @@ function createRowsProjector() {
 type BotChatRowsInput = Parameters<typeof deriveBotChatRows>[0];
 
 /**
- * A bot chat's rows, derived again only when the entries it shows, its working state or activity
+ * A bot chat's rows, derived again only when the entries it shows, its working state or step
  * change. Its run's work steps change the entries but none of the rows, so they cost no rows.
  */
 function createBotChatRowsProjector() {
@@ -103,7 +103,9 @@ function createBotChatRowsProjector() {
       previous.input.environmentId === input.environmentId &&
       previous.input.okCards === input.okCards &&
       previous.input.sessions === input.sessions &&
-      sameBotChatActivity(previous.input.activity, input.activity);
+      previous.input.extras === input.extras &&
+      previous.input.choices === input.choices &&
+      sameBotStep(previous.input.step, input.step);
     if (sameOptions && previous!.input.timelineEntries === input.timelineEntries) {
       return previous!.rows;
     }
@@ -131,9 +133,11 @@ export function useIncrementalTimelineRows(
   input: MessagesTimelineRowsInput,
   botChat?: {
     readonly environmentId: EnvironmentId;
-    readonly activity: BotChatActivity | null;
+    readonly step: BotStep | null;
     readonly okCards: ReadonlyArray<BotOkCard>;
     readonly sessions: ReadonlyArray<BotSessionStart>;
+    readonly extras: BotChatExtrasSource | undefined;
+    readonly choices: ReadonlyArray<string> | undefined;
   },
 ): MessagesTimelineRow[] {
   // Keyed on the locale: without a GTProvider, useMessages() returns a new function every render.
@@ -146,9 +150,11 @@ export function useIncrementalTimelineRows(
       timelineEntries: input.timelineEntries,
       isWorking: input.isWorking,
       latestRun: input.latestRun ?? null,
-      activity: botChat.activity,
+      step: botChat.step,
       okCards: botChat.okCards,
       sessions: botChat.sessions,
+      extras: botChat.extras,
+      choices: botChat.choices,
       environmentId: botChat.environmentId,
     });
   }

@@ -1,7 +1,7 @@
 import { RunId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
-import { bubbleTier, callPhase, unseenBrief } from "./desktopPetsLogic";
+import { bubbleTier, callPhase, petSpeaksUp, unseenBrief } from "./desktopPetsLogic";
 
 describe("bubbleTier", () => {
   it("keeps a short answer whole in a small bubble, longer reading time for longer text", () => {
@@ -30,6 +30,21 @@ describe("callPhase", () => {
     expect(callPhase({ phase: "answering", since }, start + 46_000)).toBe("slow");
     expect(callPhase({ phase: "answering", since }, start + 11 * 60_000)).toBeNull();
     expect(callPhase({ phase: "failed", since }, start + 1_000)).toBe("failed");
+  });
+});
+
+describe("petSpeaksUp", () => {
+  it("keeps a muted bot and quiet hours silent, but for the morning brief", () => {
+    const at = Date.parse("2026-01-15T07:00:00.000Z");
+    const run = { runId: RunId.make("run"), outcome: "replied" as const, at: "" };
+    const routine = { ...run, trigger: "routine" as const };
+    const brief = { ...run, trigger: "brief" as const };
+    const quietHours = { from: "22:00", to: "08:00", timeZone: "UTC" };
+    const bot = { muted: false, quietHours: null, recentRuns: [routine] };
+    expect(petSpeaksUp(bot, "run", at)).toBe(true);
+    expect(petSpeaksUp({ ...bot, muted: true }, "run", at)).toBe(false);
+    expect(petSpeaksUp({ ...bot, quietHours }, "run", at)).toBe(false);
+    expect(petSpeaksUp({ ...bot, quietHours, recentRuns: [brief] }, "run", at)).toBe(true);
   });
 });
 

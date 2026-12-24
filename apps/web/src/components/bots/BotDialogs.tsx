@@ -1,11 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
-import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-runtime/bots";
+import { botReadyNames, nextBotReadyName } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  type Bot,
   BOT_ANTI_JOBS_MAX_LENGTH,
   BOT_DAILY_RUN_CAP_MAX,
   BOT_INSTRUCTIONS_MAX_LENGTH,
@@ -14,22 +15,30 @@ import {
   type BotReasoningLevel,
   type BotVoice,
 } from "@t3tools/contracts/bot";
-import type { BotPetId } from "@t3tools/contracts/botPets";
+import { type BotPetId, isBuiltInBotPetId } from "@t3tools/contracts/botPets";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages } from "gt-react";
-import { PlusIcon, PawPrintIcon } from "~/lib/icons";
+import { Link, useNavigate } from "@tanstack/react-router";
+import * as Atom from "effect/reactivity/Atom";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { ChevronDownIcon, PawPrintIcon, PlusIcon, ShuffleIcon, Trash2Icon } from "~/lib/icons";
 import { useId, useState } from "react";
 
+import { requestConfirmDialog } from "../../confirmDialog";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
+import {
+  useEnvironmentLabel,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../../state/environments";
 import type { EnvironmentBot } from "../../state/botEntries";
-import { botDialogAtom, openBotDialog, useEnvironmentBots } from "../../state/bots";
+import { botDialogAtom, openBotDialog, useBotCare, useEnvironmentBots } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
 import { serverEnvironment } from "../../state/server";
+import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import {
   Dialog,
   DialogFooter,
@@ -38,11 +47,15 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { DraftInput, DraftTextarea } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { toastBotFailure } from "./botFailureToast";
 import { BotMachinesNotReady } from "./BotMachinesNotReady";
 import { BotModelPicker, useBotModelChoices } from "./BotModelField";
 import { BotPetAvatar } from "./BotPetAvatar";
@@ -52,6 +65,7 @@ import { BUILT_IN_PET_IDS, useBotPet, useBotPetList } from "./petRegistry";
 import { AddPetDialog } from "./pets/AddPetDialog";
 import { useAllPetJobs } from "./pets/usePetJobs";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
+import { useStartBotMaker } from "./useStartBotMaker";
 
 export function BotDialogHost() {
   const dialog = useAtomValue(botDialogAtom);
@@ -134,7 +148,7 @@ function PetPicker({
   const petIds = [...BUILT_IN_PET_IDS, ...(list?.custom.map((pet) => pet.id) ?? [])];
   return (
     <div className="space-y-2">
-      <div role="radiogroup" aria-label={gt`Pet`} className="grid grid-cols-4 gap-2">
+      <div role="radiogroup" aria-label={gt`Pet`} className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {petIds.map((petId) => (
           <PetOption
             key={petId}
@@ -211,44 +225,155 @@ function PetOption({
   );
 }
 
+interface BotCreateDraft {
+  readonly environmentId: EnvironmentId | null;
+  /** Null shows a ready name that fits the pet. */
+  readonly name: string | null;
+  readonly pet: BotPetId;
+  readonly model: ModelSelection | null;
+  readonly instructions: string;
+  readonly antiJobs: string;
+  readonly voice: BotVoice | null;
+}
+
+const EMPTY_BOT_DRAFT: BotCreateDraft = {
+  environmentId: null,
+  name: null,
+  pet: BUILT_IN_PET_IDS[0]!,
+  model: null,
+  instructions: "",
+  antiJobs: "",
+  voice: null,
+};
+
+/** The bot being made. Closing the dialog keeps it until the bot is made or the app closes. */
+const botCreateDraftAtom = Atom.make(EMPTY_BOT_DRAFT).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-bot-create-draft"),
+);
+
+const JOB_EXAMPLES = [
+  {
+    label: msg("Watch my pull requests"),
+    text: msg(
+      "Keep an eye on my open pull requests. Tell me when one needs a review or a fix, in a line or two.",
+    ),
+  },
+  {
+    label: msg("Morning summary"),
+    text: msg("Each morning, sum up what changed in my projects yesterday in a few bullet points."),
+  },
+  {
+    label: msg("Fix failing tests"),
+    text: msg("When tests fail, find out why and suggest a fix. Ask before changing any code."),
+  },
+];
+
+/** Fields save when they lose focus, which closing the dialog does not make them do. */
+function commitFocusedField() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
+  const environments = useBotEnvironments();
+  const { environments: allEnvironments } = useEnvironments();
+  const [draft, setDraft] = useAtom(botCreateDraftAtom);
+  const chosen =
+    environments.find((environment) => environment.environmentId === draft.environmentId) ??
+    environments[0];
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (open) return;
+        commitFocusedField();
+        onClose();
+      }}
+    >
+      <DialogPopup className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            <T>New bot</T>
+          </DialogTitle>
+        </DialogHeader>
+        {chosen !== undefined ? (
+          <BotCreateForm
+            environments={environments}
+            environmentId={chosen.environmentId}
+            machine={chosen.label}
+            draft={draft}
+            onChange={(change) => setDraft((current) => ({ ...current, ...change }))}
+            onClose={onClose}
+          />
+        ) : (
+          <DialogPanel>
+            {allEnvironments.length > 0 ? (
+              <BotMachinesNotReady ready={environments} />
+            ) : (
+              <Button size="sm" render={<Link to="/settings/connections" />} onClick={onClose}>
+                <T>Connect a machine</T>
+              </Button>
+            )}
+          </DialogPanel>
+        )}
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function BotCreateForm({
+  environments,
+  environmentId,
+  machine,
+  draft,
+  onChange,
+  onClose,
+}: {
+  readonly environments: ReturnType<typeof useBotEnvironments>;
+  readonly environmentId: EnvironmentId;
+  readonly machine: string;
+  readonly draft: BotCreateDraft;
+  readonly onChange: (change: Partial<BotCreateDraft>) => void;
+  readonly onClose: () => void;
+}) {
   const gt = useGT();
+  const m = useMessages();
   const id = useId();
   const navigate = useNavigate();
-  const environments = useBotEnvironments();
-  const [environmentId, setEnvironmentId] = useState<EnvironmentId | null>(null);
-  const chosenEnvironment =
-    environments.find((environment) => environment.environmentId === environmentId) ??
-    environments[0];
-  const [name, setName] = useState("");
-  const [pet, setPet] = useState<BotPetId>(BUILT_IN_PET_IDS[0]!);
-  const [model, setModel] = useState<ModelSelection | null>(null);
-  const [instructions, setInstructions] = useState("");
-  const [antiJobs, setAntiJobs] = useState("");
-  const [voice, setVoice] = useState<BotVoice | null>(null);
+  const startMaker = useStartBotMaker();
+  const bots = useEnvironmentBots();
+  const { environments: allEnvironments } = useEnvironments();
+  const { defaultSelection } = useBotModelChoices(environmentId);
+  const createBot = useAtomCommand(serverEnvironment.createBot);
+  const canCreate = useAtomValue(serverEnvironment.createBot.permissionAtom(environmentId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const m = useMessages();
-  const createBot = useAtomCommand(serverEnvironment.createBot);
-  const canCreate = useAtomValue(
-    serverEnvironment.createBot.permissionAtom(
-      chosenEnvironment?.environmentId ?? ("" as EnvironmentId),
-    ),
-  );
+  const takenNames = bots.map((entry) => entry.bot.name);
+  const name = draft.name ?? nextBotReadyName(draft.pet, takenNames);
+  const selection = draft.model ?? defaultSelection;
+  const disabled = saving || !canCreate;
 
-  const submit = async (selection: ModelSelection | null) => {
-    if (chosenEnvironment === undefined || selection === null || name.trim() === "") return;
+  const addExample = (text: string) => {
+    const written = draft.instructions.trim();
+    if (written.includes(text)) return;
+    const replaces = written === "" || JOB_EXAMPLES.some((example) => m(example.text) === written);
+    const next = replaces ? text : `${written}\n${text}`;
+    if (next.length <= BOT_INSTRUCTIONS_MAX_LENGTH) onChange({ instructions: next });
+  };
+
+  const submit = async () => {
+    if (selection === null || name.trim() === "") return;
     setSaving(true);
     setError(null);
     const result = await createBot({
-      environmentId: chosenEnvironment.environmentId,
+      environmentId,
       input: {
         name: name.trim(),
-        pet,
-        instructions: instructions.trim(),
-        antiJobs: antiJobs.trim(),
+        pet: draft.pet,
+        instructions: draft.instructions.trim(),
+        antiJobs: draft.antiJobs.trim(),
         modelSelection: selection,
-        ...(voice === null ? {} : { voice }),
+        ...(draft.voice === null ? {} : { voice: draft.voice }),
       },
     });
     setSaving(false);
@@ -258,187 +383,188 @@ function BotCreateDialog({ onClose }: { readonly onClose: () => void }) {
       );
       return;
     }
+    onChange(EMPTY_BOT_DRAFT);
     onClose();
     void navigate({
       to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(
-        scopeThreadRef(chosenEnvironment.environmentId, result.value.bot.threadId),
-      ),
+      params: buildThreadRouteParams(scopeThreadRef(environmentId, result.value.bot.threadId)),
     });
   };
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogPopup className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            <T>New bot</T>
-          </DialogTitle>
-        </DialogHeader>
-        {chosenEnvironment === undefined ? (
-          <DialogPanel>
-            <p className="text-muted-foreground text-sm">
-              <T>Turn on Bots in Settings → Labs on a connected machine first.</T>
-            </p>
-          </DialogPanel>
-        ) : (
-          <BotCreateForm
-            id={id}
-            environments={environments}
-            environmentId={chosenEnvironment.environmentId}
-            onEnvironmentChange={(next) => {
-              setEnvironmentId(next);
-              setModel(null);
-              // A custom pet lives on one machine.
-              setPet(BUILT_IN_PET_IDS[0]!);
-            }}
-            name={name}
-            onNameChange={setName}
-            pet={pet}
-            onPetChange={setPet}
-            model={model}
-            onModelChange={setModel}
-            instructions={instructions}
-            onInstructionsChange={setInstructions}
-            antiJobs={antiJobs}
-            onAntiJobsChange={setAntiJobs}
-            voice={voice}
-            onVoiceChange={setVoice}
-            disabled={saving || !canCreate}
-            error={error}
-            onCancel={onClose}
-            onSubmit={submit}
-            submitLabel={gt`Create bot`}
-          />
-        )}
-      </DialogPopup>
-    </Dialog>
-  );
-}
-
-function BotCreateForm(props: {
-  readonly id: string;
-  readonly environments: ReturnType<typeof useBotEnvironments>;
-  readonly environmentId: EnvironmentId;
-  readonly onEnvironmentChange: (environmentId: EnvironmentId) => void;
-  readonly name: string;
-  readonly onNameChange: (name: string) => void;
-  readonly pet: BotPetId;
-  readonly onPetChange: (pet: BotPetId) => void;
-  readonly model: ModelSelection | null;
-  readonly onModelChange: (model: ModelSelection) => void;
-  readonly instructions: string;
-  readonly onInstructionsChange: (value: string) => void;
-  readonly antiJobs: string;
-  readonly onAntiJobsChange: (value: string) => void;
-  readonly voice: BotVoice | null;
-  readonly onVoiceChange: (value: BotVoice | null) => void;
-  readonly disabled: boolean;
-  readonly error: string | null;
-  readonly onCancel: () => void;
-  readonly onSubmit: (model: ModelSelection | null) => void;
-  readonly submitLabel: string;
-}) {
-  const gt = useGT();
-  const { defaultSelection } = useBotModelChoices(props.environmentId);
-  const { environments: allEnvironments } = useEnvironments();
-  const hasUnready = allEnvironments.length > props.environments.length;
-  const selection = props.model ?? defaultSelection;
-  return (
     <>
       <DialogPanel>
-        <div className="space-y-4">
-          <Field label={gt`Name`} htmlFor={`${props.id}-name`}>
-            <Input
-              id={`${props.id}-name`}
-              value={props.name}
-              maxLength={BOT_NAME_MAX_LENGTH}
-              onChange={(event) => props.onNameChange(event.target.value)}
-            />
-          </Field>
-          <Field label={gt`Pet`}>
-            <PetPicker
-              environmentId={props.environmentId}
-              value={props.pet}
-              onChange={props.onPetChange}
-            />
-          </Field>
-          {props.environments.length > 1 || hasUnready ? (
-            <Field label={gt`Machine`}>
-              <Select
-                value={props.environmentId}
-                items={Object.fromEntries(
-                  props.environments.map((environment) => [
-                    environment.environmentId,
-                    environment.label,
-                  ]),
-                )}
-                onValueChange={(value) => props.onEnvironmentChange(value as EnvironmentId)}
+        <Field label={gt`What it does`} htmlFor={`${id}-instructions`}>
+          <Textarea
+            id={`${id}-instructions`}
+            value={draft.instructions}
+            maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
+            placeholder={gt`Its one job`}
+            onChange={(event) => onChange({ instructions: event.target.value })}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {JOB_EXAMPLES.map((example) => (
+              <Button
+                key={example.label}
+                size="xs-pill"
+                variant="outline"
+                onClick={() => addExample(m(example.text))}
               >
-                <SelectTrigger aria-label={gt`Machine`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectPopup>
-                  {props.environments.map((environment) => (
-                    <SelectItem key={environment.environmentId} value={environment.environmentId}>
-                      {environment.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <BotMachinesNotReady ready={props.environments} />
-            </Field>
-          ) : null}
-          <Field label={gt`Model`}>
-            <BotModelPicker
-              environmentId={props.environmentId}
-              value={props.model}
-              onChange={props.onModelChange}
-              disabled={props.disabled}
+                {m(example.label)}
+              </Button>
+            ))}
+          </div>
+        </Field>
+        <Field label={gt`Pet`}>
+          <PetPicker
+            environmentId={environmentId}
+            value={draft.pet}
+            onChange={(pet) =>
+              onChange({
+                pet,
+                // A ready name follows the pet; a typed one stays.
+                ...(botReadyNames(draft.pet).includes(name) ? { name: null } : {}),
+              })
+            }
+          />
+        </Field>
+        <Field label={gt`Name`} htmlFor={`${id}-name`}>
+          <div className="flex gap-1.5">
+            <Input
+              id={`${id}-name`}
+              value={name}
+              maxLength={BOT_NAME_MAX_LENGTH}
+              onChange={(event) => onChange({ name: event.target.value })}
             />
-          </Field>
-          <Field label={gt`Instructions`} htmlFor={`${props.id}-instructions`}>
-            <Textarea
-              id={`${props.id}-instructions`}
-              value={props.instructions}
-              maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-              placeholder={gt`Its one job`}
-              onChange={(event) => props.onInstructionsChange(event.target.value)}
-            />
-          </Field>
-          <Field label={gt`How it talks`} htmlFor={`${props.id}-voice`}>
-            <BotVoiceField
-              id={`${props.id}-voice`}
-              value={props.voice}
-              onChange={props.onVoiceChange}
-              disabled={props.disabled}
-            />
-          </Field>
-          <Field label={gt`Things it must not do`} htmlFor={`${props.id}-anti-jobs`}>
-            <Textarea
-              id={`${props.id}-anti-jobs`}
-              value={props.antiJobs}
-              maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
-              onChange={(event) => props.onAntiJobsChange(event.target.value)}
-            />
-          </Field>
-          {props.error === null ? null : (
-            <p role="alert" className="text-sm text-destructive">
-              {props.error}
-            </p>
-          )}
-        </div>
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label={gt`Another name`}
+                  onClick={() => onChange({ name: nextBotReadyName(draft.pet, takenNames, name) })}
+                />
+              }
+              label={gt`Another name`}
+            >
+              <ShuffleIcon />
+            </SharedTooltipTrigger>
+          </div>
+        </Field>
+        <Collapsible>
+          <CollapsibleTrigger
+            render={<Button size="sm" variant="ghost-muted" className="group/more -ms-2.5" />}
+          >
+            <T context="opens the rest of a form">More</T>
+            <ChevronDownIcon className="transition-transform group-data-panel-open/more:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            <div className="space-y-4 pt-3">
+              <Field label={gt`How it talks`} htmlFor={`${id}-voice`}>
+                <BotVoiceField
+                  id={`${id}-voice`}
+                  value={draft.voice}
+                  onChange={(voice) => onChange({ voice })}
+                  disabled={disabled}
+                />
+              </Field>
+              <Field label={gt`Things it must not do`} htmlFor={`${id}-anti-jobs`}>
+                <Textarea
+                  id={`${id}-anti-jobs`}
+                  value={draft.antiJobs}
+                  maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
+                  onChange={(event) => onChange({ antiJobs: event.target.value })}
+                />
+              </Field>
+              {allEnvironments.length > 1 ? (
+                <Field label={gt`Machine`}>
+                  <Select
+                    value={environmentId}
+                    items={Object.fromEntries(
+                      environments.map((environment) => [
+                        environment.environmentId,
+                        environment.label,
+                      ]),
+                    )}
+                    onValueChange={(next) =>
+                      onChange({
+                        environmentId: next as EnvironmentId,
+                        model: null,
+                        // A pet of the user's own lives on one machine.
+                        ...(isBuiltInBotPetId(draft.pet) ? {} : { pet: EMPTY_BOT_DRAFT.pet }),
+                      })
+                    }
+                  >
+                    <SelectTrigger aria-label={gt`Machine`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {environments.map((environment) => (
+                        <SelectItem
+                          key={environment.environmentId}
+                          value={environment.environmentId}
+                        >
+                          {environment.label}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                  <BotMachinesNotReady ready={environments} />
+                </Field>
+              ) : null}
+              <Field label={gt`Model`}>
+                <BotModelPicker
+                  environmentId={environmentId}
+                  value={draft.model}
+                  onChange={(model) => onChange({ model })}
+                  disabled={disabled}
+                />
+              </Field>
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
+        {selection === null ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <p>{gt`Sign in to Claude, Codex or another agent on ${{ machine }} first.`}</p>
+            <Button
+              size="xs"
+              variant="outline"
+              render={<Link to="/settings/providers" />}
+              onClick={onClose}
+            >
+              <T>Sign in</T>
+            </Button>
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            {gt`It can read and change files on ${{ machine }}.`}
+          </p>
+        )}
+        {error === null ? null : (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        )}
       </DialogPanel>
       <DialogFooter>
-        <Button variant="outline" size="sm" onClick={props.onCancel}>
-          <T>Cancel</T>
+        <Button
+          variant="outline"
+          size="sm"
+          className="sm:me-auto"
+          disabled={disabled || selection === null}
+          onClick={() => {
+            onClose();
+            void startMaker(environmentId);
+          }}
+        >
+          <T>Create with chat</T>
         </Button>
         <Button
           size="sm"
-          disabled={props.disabled || props.name.trim() === "" || selection === null}
-          onClick={() => props.onSubmit(selection)}
+          disabled={disabled || name.trim() === "" || selection === null}
+          onClick={() => void submit()}
         >
-          {props.submitLabel}
+          <T>Create bot</T>
         </Button>
       </DialogFooter>
     </>
@@ -464,7 +590,7 @@ function BotReasoningLimitField({
   };
   return (
     <ToggleGroup
-      aria-label={gt`Reasoning limit`}
+      aria-label={gt`How hard it thinks`}
       className="flex-wrap"
       disabled={disabled}
       value={[value]}
@@ -482,6 +608,67 @@ function BotReasoningLimitField({
   );
 }
 
+type BotSettings = Pick<
+  Bot,
+  | "name"
+  | "pet"
+  | "instructions"
+  | "antiJobs"
+  | "voice"
+  | "modelSelection"
+  | "routineModelSelection"
+  | "reasoningLimit"
+  | "dailyRunCap"
+  | "rememberWholeConversation"
+  | "muted"
+  | "quietHours"
+  | "watchAll"
+>;
+
+const DEFAULT_QUIET_HOURS = { from: "22:00", to: "08:00" };
+
+function SettingsGroup({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="space-y-4 border-border border-t pt-4">
+      <h3 id={id} className="font-medium text-muted-foreground text-xs">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function SwitchRow({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  readonly label: string;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex min-h-8 items-center justify-between gap-3 text-sm">
+      {label}
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(Boolean(next))}
+      />
+    </label>
+  );
+}
+
+/** Every change saves as it is made, like the rest of the app's settings. */
 function BotSettingsDialog({
   entry,
   onClose,
@@ -490,83 +677,91 @@ function BotSettingsDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const id = useId();
   const navigate = useNavigate();
   const { bot, environmentId } = entry;
-  const [name, setName] = useState(bot.name);
-  const [pet, setPet] = useState<BotPetId>(bot.pet);
-  const [instructions, setInstructions] = useState(bot.instructions);
-  const [antiJobs, setAntiJobs] = useState(bot.antiJobs);
-  const [voice, setVoice] = useState<BotVoice | null>(bot.voice);
-  const [reasoningLimit, setReasoningLimit] = useState<BotReasoningLevel>(bot.reasoningLimit);
-  const [routineModel, setRoutineModel] = useState<ModelSelection | null>(
-    bot.routineModelSelection,
-  );
-  const [dailyCap, setDailyCap] = useState(bot.dailyRunCap === null ? "" : String(bot.dailyRunCap));
-  const [muted, setMuted] = useState(bot.muted);
-  const [rememberWholeConversation, setRememberWholeConversation] = useState(
-    bot.rememberWholeConversation,
-  );
-  const [watchAll, setWatchAll] = useState(bot.watchAll !== "off");
-  const [briefTime, setBriefTime] = useState(bot.morningBrief?.time ?? null);
-  const brief = briefTime === null ? null : localMorningBrief(briefTime);
-  const briefValid = briefTime === null || brief !== null;
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // What was changed here, shown before the server has it.
+  const [changed, setChanged] = useState<Partial<BotSettings>>({});
+  const shown: BotSettings = { ...bot, ...changed };
   const [teaching, setTeaching] = useState(false);
-  const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
-  const [deleteFiles, setDeleteFiles] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const m = useMessages();
+  const [deleting, setDeleting] = useState(false);
+  const machine = useEnvironmentLabel(environmentId);
+  const hasQuietHours = useBotCare(environmentId);
   const updateBot = useAtomCommand(serverEnvironment.updateBot);
+  const setChatModel = useAtomCommand(threadEnvironment.updateMetadata);
   const deleteBot = useAtomCommand(serverEnvironment.deleteBot);
-  const canOperate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
-  const parsedCap = dailyCap.trim() === "" ? null : Number.parseInt(dailyCap, 10);
-  const capValid =
-    parsedCap === null ||
-    (Number.isInteger(parsedCap) && parsedCap >= 1 && parsedCap <= BOT_DAILY_RUN_CAP_MAX);
+  const canTeach = useAtomValue(botPetEnvironment.learnMotion.permissionAtom(environmentId));
+  const canUpdate = useAtomValue(serverEnvironment.updateBot.permissionAtom(environmentId));
+  const canDelete = useAtomValue(serverEnvironment.deleteBot.permissionAtom(environmentId));
+  const disabled = !canUpdate;
 
-  const save = async () => {
-    if (name.trim() === "" || !capValid || !briefValid) return;
-    setSaving(true);
-    setError(null);
-    const result = await updateBot({
-      environmentId,
-      input: {
-        botId: bot.id,
-        // Sent only when changed, so saving elsewhere keeps the time zone it was set in.
-        ...(briefTime === (bot.morningBrief?.time ?? null) ? {} : { morningBrief: brief }),
-        name: name.trim(),
-        pet,
-        instructions: instructions.trim(),
-        antiJobs: antiJobs.trim(),
-        voice,
-        reasoningLimit,
-        routineModelSelection: routineModel,
-        dailyRunCap: parsedCap,
-        muted,
-        rememberWholeConversation,
-        watchAll: watchAll ? "machine" : "off",
-      },
-    });
-    setSaving(false);
-    if (result._tag === "Success") {
-      onClose();
-      return;
-    }
-    setError(
-      errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Could not save the bot.`,
+  const undoChange = (keys: ReadonlyArray<string>) =>
+    setChanged((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))),
     );
+  const save = async (change: Partial<Omit<BotSettings, "modelSelection">>) => {
+    setChanged((current) => ({ ...current, ...change }));
+    const result = await updateBot({ environmentId, input: { botId: bot.id, ...change } });
+    if (result._tag === "Success") return;
+    // Typed text stays, so it can be saved again or copied.
+    undoChange(Object.keys(change).filter((key) => key !== "instructions" && key !== "antiJobs"));
+    toastBotFailure(gt`Could not save it`, result, m);
+  };
+  const saveChatModel = async (modelSelection: ModelSelection) => {
+    setChanged((current) => ({ ...current, modelSelection }));
+    const result = await setChatModel({
+      environmentId,
+      input: { threadId: bot.threadId, modelSelection },
+    });
+    if (result._tag === "Success") return;
+    undoChange(["modelSelection"]);
+    toastBotFailure(gt`Could not save it`, result, m);
+  };
+  const saveCap = (text: string) => {
+    const value = text === "" ? null : Number.parseInt(text, 10);
+    void save({
+      dailyRunCap: value === null ? null : Math.min(Math.max(value, 1), BOT_DAILY_RUN_CAP_MAX),
+    });
+  };
+  const saveQuietHours = (hours: { readonly from: string; readonly to: string } | null) =>
+    void save({
+      quietHours:
+        hours === null
+          ? null
+          : { ...hours, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" },
+    });
+
+  const close = () => {
+    commitFocusedField();
+    onClose();
   };
 
   const remove = async () => {
-    setSaving(true);
+    let deleteFiles = false;
+    const confirmed = await requestConfirmDialog(
+      gt`Delete ${{ name: bot.name }}? Its routines go too. Its chat is archived.`,
+      {
+        variant: "destructive",
+        confirmLabel: gt`Delete bot`,
+        details: (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              onCheckedChange={(checked) => {
+                deleteFiles = checked === true;
+              }}
+            />
+            <T>Also delete its files and memory</T>
+          </label>
+        ),
+      },
+    );
+    if (confirmed !== true) return;
+    setDeleting(true);
     const result = await deleteBot({ environmentId, input: { botId: bot.id, deleteFiles } });
-    setSaving(false);
+    setDeleting(false);
     if (result._tag === "Failure") {
-      setError(
-        errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Could not delete the bot.`,
-      );
+      toastBotFailure(gt`Could not delete the bot.`, result, m);
       return;
     }
     onClose();
@@ -574,7 +769,7 @@ function BotSettingsDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
       <DialogPopup className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
@@ -582,182 +777,223 @@ function BotSettingsDialog({
           </DialogTitle>
         </DialogHeader>
         <DialogPanel>
-          <div className="space-y-4">
-            <Field label={gt`Name`} htmlFor={`${id}-name`}>
-              <Input
-                id={`${id}-name`}
-                value={name}
-                maxLength={BOT_NAME_MAX_LENGTH}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <Field label={gt`Pet`}>
-              <PetPicker environmentId={environmentId} value={pet} onChange={setPet} />
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost-muted"
-                disabled={!canTeach}
-                onClick={() => setTeaching(true)}
-              >
-                <PawPrintIcon />
-                <T>Teach a motion</T>
-              </Button>
-              <TeachMotionDialog
+          <Field label={gt`Name`} htmlFor={`${id}-name`}>
+            <DraftInput
+              id={`${id}-name`}
+              value={shown.name}
+              maxLength={BOT_NAME_MAX_LENGTH}
+              disabled={disabled}
+              onCommit={(name) => {
+                if (name.trim() !== "") void save({ name: name.trim() });
+              }}
+            />
+          </Field>
+          <Field label={gt`Pet`}>
+            <PetPicker
+              environmentId={environmentId}
+              value={shown.pet}
+              onChange={(pet) => void save({ pet })}
+            />
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost-muted"
+              disabled={!canTeach}
+              onClick={() => setTeaching(true)}
+            >
+              <PawPrintIcon />
+              <T>Teach a motion</T>
+            </Button>
+            <TeachMotionDialog
+              environmentId={environmentId}
+              petId={shown.pet}
+              open={teaching}
+              onOpenChange={setTeaching}
+            />
+          </Field>
+          <Field label={gt`What it does`} htmlFor={`${id}-instructions`}>
+            <DraftTextarea
+              id={`${id}-instructions`}
+              value={shown.instructions}
+              maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
+              disabled={disabled}
+              onCommit={(instructions) => void save({ instructions: instructions.trim() })}
+            />
+          </Field>
+          <Field label={gt`How it talks`} htmlFor={`${id}-voice`}>
+            <BotVoiceField
+              id={`${id}-voice`}
+              value={shown.voice}
+              disabled={disabled}
+              onChange={(voice) => void save({ voice })}
+            />
+          </Field>
+          <Field label={gt`Things it must not do`} htmlFor={`${id}-anti-jobs`}>
+            <DraftTextarea
+              id={`${id}-anti-jobs`}
+              value={shown.antiJobs}
+              maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
+              disabled={disabled}
+              onCommit={(antiJobs) => void save({ antiJobs: antiJobs.trim() })}
+            />
+          </Field>
+          <SettingsGroup title={gt({ context: "a bot's settings for its chat" })`Chat`}>
+            <Field label={gt`Model for chat`}>
+              <BotModelPicker
                 environmentId={environmentId}
-                petId={pet}
-                open={teaching}
-                onOpenChange={setTeaching}
+                value={shown.modelSelection}
+                onChange={(model) => void saveChatModel(model)}
+                disabled={disabled}
+                ariaLabel={gt`Model for chat`}
               />
             </Field>
-            <Field label={gt`Instructions`} htmlFor={`${id}-instructions`}>
-              <Textarea
-                id={`${id}-instructions`}
-                value={instructions}
-                maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-                onChange={(event) => setInstructions(event.target.value)}
-              />
-            </Field>
-            <Field label={gt`How it talks`} htmlFor={`${id}-voice`}>
-              <BotVoiceField id={`${id}-voice`} value={voice} onChange={setVoice} />
-            </Field>
-            <Field label={gt`Things it must not do`} htmlFor={`${id}-anti-jobs`}>
-              <Textarea
-                id={`${id}-anti-jobs`}
-                value={antiJobs}
-                maxLength={BOT_ANTI_JOBS_MAX_LENGTH}
-                onChange={(event) => setAntiJobs(event.target.value)}
-              />
-            </Field>
-            <Field label={gt`Reasoning limit`}>
-              <BotReasoningLimitField
-                value={reasoningLimit}
-                onChange={setReasoningLimit}
-                disabled={saving}
-              />
-            </Field>
-            <Field label={gt`Model for routines`}>
+          </SettingsGroup>
+          <SettingsGroup title={gt`When it works alone`}>
+            <Field label={gt`Model`}>
               <div className="flex flex-wrap items-center gap-2">
                 <BotModelPicker
                   environmentId={environmentId}
-                  value={routineModel ?? bot.modelSelection}
-                  onChange={setRoutineModel}
-                  disabled={saving}
+                  value={shown.routineModelSelection ?? shown.modelSelection}
+                  onChange={(routineModelSelection) => void save({ routineModelSelection })}
+                  disabled={disabled}
+                  ariaLabel={gt`Model when it works alone`}
                 />
-                {routineModel !== null ? (
-                  <Button variant="ghost-muted" size="sm" onClick={() => setRoutineModel(null)}>
-                    <T>Use the thread's model</T>
+                {shown.routineModelSelection === null ? null : (
+                  <Button
+                    variant="ghost-muted"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => void save({ routineModelSelection: null })}
+                  >
+                    <T>Same as chat</T>
                   </Button>
-                ) : null}
+                )}
               </div>
             </Field>
-            <Field label={gt`Unattended runs per day`} htmlFor={`${id}-cap`}>
-              <Input
-                id={`${id}-cap`}
-                inputMode="numeric"
-                value={dailyCap}
-                placeholder={gt`No limit`}
-                aria-invalid={!capValid}
-                onChange={(event) => setDailyCap(event.target.value)}
+            <Field label={gt`How hard it thinks`}>
+              <BotReasoningLimitField
+                value={shown.reasoningLimit}
+                onChange={(reasoningLimit) => void save({ reasoningLimit })}
+                disabled={disabled}
               />
             </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={muted} onCheckedChange={(checked) => setMuted(checked === true)} />
-              <T>Mute notifications for its messages</T>
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={rememberWholeConversation}
-                onCheckedChange={(checked) => setRememberWholeConversation(checked === true)}
-              />
-              <T>Remember the whole conversation on its own runs</T>
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={watchAll}
-                onCheckedChange={(checked) => setWatchAll(checked === true)}
-              />
-              <T>Watch all sessions on this machine</T>
-            </label>
-            <div className="flex min-h-8 items-center gap-3 text-sm">
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={briefTime !== null}
-                  onCheckedChange={(checked) =>
-                    setBriefTime(checked === true ? DEFAULT_MORNING_BRIEF_TIME : null)
-                  }
-                />
-                <T>Morning brief</T>
-              </label>
-              {briefTime === null ? null : (
-                <Input
-                  type="time"
+            <Field label={gt`Most runs per day`} htmlFor={`${id}-cap`}>
+              <div className="flex items-center gap-3">
+                <DraftInput
+                  id={`${id}-cap`}
                   className="w-32"
-                  value={briefTime}
-                  aria-label={gt`Morning brief time`}
-                  aria-invalid={!briefValid}
-                  onChange={(event) => setBriefTime(event.target.value)}
+                  inputMode="numeric"
+                  value={shown.dailyRunCap === null ? "" : String(shown.dailyRunCap)}
+                  placeholder={gt`No limit`}
+                  disabled={disabled}
+                  normalizeDraft={(_previous, next) => next.replace(/\D/gu, "")}
+                  onCommit={saveCap}
                 />
-              )}
-            </div>
-            {error === null ? null : (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            {confirmingDelete ? (
-              <div className="space-y-2 rounded-lg border border-destructive/30 p-3">
-                <p className="text-sm">
-                  <T>Delete this bot and its routines? Its thread is archived.</T>
-                </p>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={deleteFiles}
-                    onCheckedChange={(checked) => setDeleteFiles(checked === true)}
+                {bot.runsToday === undefined ? null : (
+                  <span className="text-muted-foreground text-sm tabular-nums">
+                    {gt`${{ count: bot.runsToday }} today`}
+                  </span>
+                )}
+              </div>
+            </Field>
+            <SwitchRow
+              label={gt`Keeps the whole chat in mind`}
+              checked={shown.rememberWholeConversation}
+              disabled={disabled}
+              onChange={(rememberWholeConversation) => void save({ rememberWholeConversation })}
+            />
+          </SettingsGroup>
+          <SettingsGroup title={gt`Notifications`}>
+            <SwitchRow
+              label={gt({ context: "turns a bot's notifications off" })`Mute`}
+              checked={shown.muted}
+              disabled={disabled}
+              onChange={(muted) => void save({ muted })}
+            />
+            {hasQuietHours ? (
+              <div className="space-y-2">
+                <SwitchRow
+                  label={gt`Quiet hours`}
+                  checked={shown.quietHours !== null}
+                  disabled={disabled}
+                  onChange={(on) => saveQuietHours(on ? DEFAULT_QUIET_HOURS : null)}
+                />
+                {shown.quietHours === null ? null : (
+                  <QuietHoursTimes
+                    hours={shown.quietHours}
+                    disabled={disabled}
+                    onChange={saveQuietHours}
                   />
-                  <T>Also delete its files and memory</T>
-                </label>
-                <div className="flex gap-2">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={saving || !canOperate}
-                    onClick={remove}
-                  >
-                    <T>Delete bot</T>
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)}>
-                    <T>Keep it</T>
-                  </Button>
-                </div>
+                )}
               </div>
             ) : null}
+          </SettingsGroup>
+          <SettingsGroup title={gt({ context: "which sessions a bot follows" })`Watching`}>
+            <SwitchRow
+              label={gt`Follow every session on this machine`}
+              checked={shown.watchAll !== "off"}
+              disabled={disabled}
+              onChange={(on) => void save({ watchAll: on ? "machine" : "off" })}
+            />
+          </SettingsGroup>
+          <div className="space-y-4 border-border border-t pt-4">
+            <div className="flex min-h-8 items-center justify-between gap-3 text-sm">
+              <T>Machine</T>
+              <span className="min-w-0 truncate text-muted-foreground">{machine}</span>
+            </div>
+            <Button
+              variant="ghost-destructive"
+              size="sm"
+              className="-ms-2.5"
+              disabled={deleting || !canDelete}
+              onClick={() => void remove()}
+            >
+              <Trash2Icon />
+              <T>Delete bot</T>
+            </Button>
           </div>
         </DialogPanel>
-        <DialogFooter>
-          {confirmingDelete ? null : (
-            <div className="me-auto">
-              <Button
-                variant="ghost-destructive"
-                size="sm"
-                onClick={() => setConfirmingDelete(true)}
-              >
-                <T>Delete…</T>
-              </Button>
-            </div>
-          )}
-          <Button variant="outline" size="sm" onClick={onClose}>
-            <T>Cancel</T>
-          </Button>
-          <Button
-            size="sm"
-            disabled={saving || !canOperate || name.trim() === "" || !capValid || !briefValid}
-            onClick={save}
-          >
-            <T>Save</T>
-          </Button>
-        </DialogFooter>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+function QuietHoursTimes({
+  hours,
+  disabled,
+  onChange,
+}: {
+  readonly hours: { readonly from: string; readonly to: string };
+  readonly disabled: boolean;
+  readonly onChange: (hours: { readonly from: string; readonly to: string }) => void;
+}) {
+  const gt = useGT();
+  const { from, to } = hours;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <DraftInput
+        type="time"
+        className="w-32"
+        value={from}
+        disabled={disabled}
+        aria-label={gt`Quiet hours start`}
+        onCommit={(next) => {
+          if (next !== "") onChange({ from: next, to });
+        }}
+      />
+      <span aria-hidden className="text-muted-foreground">
+        -
+      </span>
+      <DraftInput
+        type="time"
+        className="w-32"
+        value={to}
+        disabled={disabled}
+        aria-label={gt`Quiet hours end`}
+        onCommit={(next) => {
+          if (next !== "") onChange({ from, to: next });
+        }}
+      />
+    </div>
   );
 }

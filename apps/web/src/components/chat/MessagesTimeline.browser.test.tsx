@@ -2952,9 +2952,12 @@ describe("MessagesTimeline bot chat", () => {
       botId: BotId.make("bot-1"),
       botName: "Goldie",
       petId: "cat",
-      activity: { kind: "building" } as const,
+      step: { kind: "editing" } as const,
       okCards: [],
       sessions: [],
+      extras: undefined,
+      choices: [],
+      starters: [],
     };
     await using screen = await renderTimeline(entries, {
       isWorking: true,
@@ -2966,8 +2969,9 @@ describe("MessagesTimeline bot chat", () => {
     expect(screen.text()).not.toContain("deploy:status");
     expect(screen.text()).not.toContain("(empty response)");
     expect(screen.container.querySelectorAll("[data-bot-reply-bubble]")).toHaveLength(1);
-    // The status line says what the bot is doing; it is not a control.
-    expect(screen.container.querySelector("[data-bot-chat-status]")?.tagName).toBe("DIV");
+    // The status line says what the bot does, opens its work and stops it.
+    await expect.element(screen.getByRole("button", { name: "Editing files" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Stop Goldie" })).toBeInTheDocument();
 
     // The same thread without the chat keeps its work rows.
     await using normal = await renderTimeline(entries);
@@ -3012,9 +3016,12 @@ describe("MessagesTimeline bot chat", () => {
         botId: BotId.make("bot-1"),
         botName: "Goldie",
         petId: "cat",
-        activity: null,
+        step: null,
         okCards: [],
         sessions: [],
+        extras: undefined,
+        choices: [],
+        starters: [],
         onSendReply,
       },
     });
@@ -3092,9 +3099,12 @@ describe("MessagesTimeline bot chat", () => {
         botId: BotId.make("bot-1"),
         botName: "Goldie",
         petId: "cat",
-        activity: null,
+        step: null,
         okCards: [],
         sessions: [],
+        extras: undefined,
+        choices: [],
+        starters: [],
       },
     };
     const history = [

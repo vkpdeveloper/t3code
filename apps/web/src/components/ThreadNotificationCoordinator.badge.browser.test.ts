@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   onlyWhenNeeded: false,
   toast: vi.fn(),
   closeToast: vi.fn(),
+  bots: null as unknown as Atom.Writable<ReadonlyArray<unknown>>,
   shells: null as unknown as { set: (id: string, value: unknown) => void },
   navigate: vi.fn(),
   sound: vi.fn(),
@@ -70,6 +71,25 @@ vi.mock(import("../state/threads"), async (original) => {
     },
   };
 });
+vi.mock(import("../state/botEntries"), async (original) => {
+  const { make } = await import("effect/reactivity/Atom");
+  // Made here: the coordinator reads this atom while it loads, before this module's bindings exist.
+  state.bots = make<ReadonlyArray<unknown>>([]);
+  return { ...(await original()), environmentBotsAtom: state.bots as never };
+});
+vi.mock(import("../state/server"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      answerBotOk: {
+        ...actual.serverEnvironment.answerBotOk,
+        permissionAtom: () => allowedAtom,
+      },
+    },
+  };
+});
 vi.mock(import("../state/projects"), async (original) => {
   const actual = await original();
   return {
@@ -112,6 +132,7 @@ const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
 const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
 const noRequestsAtom = Atom.make<ReadonlyMap<string, "approval" | "user_input">>(new Map());
 const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
+const allowedAtom = Atom.make(true);
 const projectsAtom = Atom.make(
   ["project", "other"].map((id) => ({
     id,
@@ -238,6 +259,7 @@ function setup() {
   stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
   registry.set(environmentIdsAtom, ["one", "two"]);
   registry.set(noRequestsAtom, new Map());
+  registry.set(state.bots, []);
   state.shells.set("one", shell());
   state.shells.set("two", shell());
   focused = false;
@@ -687,4 +709,68 @@ it("notifies when a side chat finishes", async () => {
     to: "/$environmentId/$threadId",
     params: { environmentId: EnvironmentId.make("one"), threadId: "parent" },
   });
+});
+
+const bot = (overrides: object = {}) => ({
+  environmentId: "one",
+  bot: {
+    id: "bot-1",
+    name: "Mail",
+    pet: "custom-pet",
+    threadId: "thread",
+    modelSelection: { instanceId: "codex", model: "gpt-5.4" },
+    recentRuns: [],
+    muted: false,
+    quietHours: null,
+    pendingOks: 0,
+    ...overrides,
+  },
+});
+
+it("keeps a bot's card with its buttons up until it is answered somewhere", async () => {
+  await using app = setup();
+  state.inApp = true;
+  focused = true;
+  registry.set(state.bots, [bot()]);
+  app.start();
+  registry.set(state.bots, [
+    bot({
+      pendingOks: 1,
+      notice: {
+        at: "2026-09-13T07:00:01.000Z",
+        notice: {
+          _tag: "needs_you",
+          request: "card",
+          threadId: "thread",
+          title: "Send the reply",
+          detail: "To the landlord",
+          cardId: "ok-1",
+        },
+      },
+    }),
+  ]);
+  await vi.waitFor(() => expect(state.toast).toHaveBeenCalledOnce());
+  const toast = state.toast.mock.calls[0]![0];
+  expect(toast.timeout).toBe(0);
+  expect(toast.data.content.props).toMatchObject({
+    detail: "To the landlord",
+    ask: { kind: "card", cardId: "ok-1" },
+  });
+
+  registry.set(state.bots, [bot()]);
+  expect(state.closeToast).toHaveBeenCalledOnce();
+});
+
+it("holds back a bot's reply in its quiet hours, and says it outside them", async () => {
+  await using app = setup();
+  registry.set(state.bots, [bot({ quietHours: { from: "06:00", to: "08:00", timeZone: "UTC" } })]);
+  app.start();
+  const reply = (turnId: string, completedAt: string) => {
+    state.shells.set("one", shell({ latestTurn: { ...thread.latestTurn, turnId } }));
+    state.shells.set("one", shell({ latestTurn: { turnId, state: "completed", completedAt } }));
+  };
+  reply("quiet", "2026-09-13T07:59:00.000Z");
+  reply("loud", "2026-09-13T08:01:00.000Z");
+  await vi.waitFor(() => expect(TestNotification.sent).not.toHaveLength(0));
+  expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Mail"]);
 });

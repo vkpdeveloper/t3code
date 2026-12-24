@@ -1,21 +1,12 @@
-import { useAtomValue } from "@effect/atom-react";
-import { DEFAULT_MORNING_BRIEF_TIME, localMorningBrief } from "@t3tools/client-runtime/bots";
-import type { BotMorningBrief } from "@t3tools/contracts/bot";
 import type { DesktopPetPermission } from "@t3tools/contracts/ipc";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT } from "gt-react";
 import { MicIcon, MonitorIcon, TextCursorInputIcon } from "~/lib/icons";
-import { useState } from "react";
 
 import { isElectron } from "~/env";
-import type { EnvironmentBot } from "../../state/botEntries";
 import { useEnvironmentBots } from "../../state/bots";
 import { useEnvironments } from "../../state/environments";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { toastBotFailure } from "../bots/botFailureToast";
 import { PermissionChecklist, type PermissionItem } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
-import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import {
@@ -74,7 +65,7 @@ function PetPermissionsSection() {
             id: "screen-recording",
             icon: <MonitorIcon className={icon} aria-hidden />,
             title: gt`Screen recording`,
-            description: gt`Lets your pet look at your screen when you click it, and watch the window you're in when you ask.`,
+            description: gt`Lets your pet look at your screen, and watch the window you're in, when you ask.`,
             granted: permissions.status["screen-recording"],
             onAllow: allow("screen-recording"),
           },
@@ -103,7 +94,7 @@ function PetPermissionsSection() {
       title={gt`Permissions`}
       description={
         permissions.status.supported
-          ? gt`Your pet only looks at your screen when you click it or ask it to watch. Your system may ask you to reopen T3 Code after you allow screen recording.`
+          ? gt`Your system may ask you to reopen T3 Code after you allow screen recording.`
           : gt`Your pet can't look at your screen on Linux yet.`
       }
     >
@@ -144,7 +135,6 @@ function DesktopPetRow() {
     <SettingsRow
       {...searchableSetting("desktop-pet")}
       devicePreference
-      description={gt`One bot's pet stays on your desktop, wherever you drag it. Hold it to talk and right-click for more. With screen access, a click has it look at your screen and a double click has it watch.`}
       control={
         <Switch
           checked={settings.desktopPetsEnabled}
@@ -194,82 +184,23 @@ function DesktopPetRow() {
               />
             }
           />
-          <MorningBriefRows key={chosen.key} entry={chosen.entry} />
+          {chosen.entry.bot.morningBrief == null ? null : (
+            <SettingsRow
+              {...searchableSetting("pets-speak-brief")}
+              devicePreference
+              control={
+                <Switch
+                  checked={settings.petsSpeakBrief}
+                  onCheckedChange={(checked) =>
+                    updateSettings({ petsSpeakBrief: Boolean(checked) })
+                  }
+                  aria-label={gt`Read the brief aloud`}
+                />
+              }
+            />
+          )}
         </div>
       ) : null}
     </SettingsRow>
-  );
-}
-
-/** The desktop pet's bot hands the night over at a set time, and the pet can read it aloud. */
-function MorningBriefRows({ entry }: { readonly entry: EnvironmentBot }) {
-  const gt = useGT();
-  const m = useMessages();
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const updateBot = useAtomCommand(serverEnvironment.updateBot);
-  const canUpdate = useAtomValue(serverEnvironment.updateBot.permissionAtom(entry.environmentId));
-  const saved = entry.bot.morningBrief?.time ?? null;
-  const [draft, setDraft] = useState(saved ?? DEFAULT_MORNING_BRIEF_TIME);
-  const [lastSaved, setLastSaved] = useState(saved);
-  if (saved !== lastSaved) {
-    setLastSaved(saved);
-    if (saved !== null) setDraft(saved);
-  }
-  const save = async (morningBrief: BotMorningBrief | null) => {
-    const result = await updateBot({
-      environmentId: entry.environmentId,
-      input: { botId: entry.bot.id, morningBrief },
-    });
-    toastBotFailure(gt`Could not save the morning brief`, result, m);
-  };
-  const saveDraft = () => {
-    const brief = localMorningBrief(draft);
-    if (brief !== null && brief.time !== saved) void save(brief);
-  };
-  return (
-    <>
-      <SettingsRow
-        {...searchableSetting("desktop-pet-brief")}
-        control={
-          <div className="flex items-center gap-2">
-            {saved === null ? null : (
-              <Input
-                type="time"
-                className="w-32"
-                value={draft}
-                disabled={!canUpdate}
-                aria-label={gt`Morning brief time`}
-                onChange={(event) => setDraft(event.target.value)}
-                onBlur={saveDraft}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") saveDraft();
-                }}
-              />
-            )}
-            <Switch
-              checked={saved !== null}
-              disabled={!canUpdate}
-              onCheckedChange={(checked) => void save(checked ? localMorningBrief(draft) : null)}
-              aria-label={gt`Morning brief`}
-            />
-          </div>
-        }
-      />
-      {saved === null ? null : (
-        <SettingsRow
-          {...searchableSetting("pets-speak-brief")}
-          devicePreference
-          control={
-            <Switch
-              checked={settings.petsSpeakBrief}
-              onCheckedChange={(checked) => updateSettings({ petsSpeakBrief: Boolean(checked) })}
-              aria-label={gt`Read the brief aloud`}
-            />
-          }
-        />
-      )}
-    </>
   );
 }

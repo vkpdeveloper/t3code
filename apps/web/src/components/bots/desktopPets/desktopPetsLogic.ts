@@ -1,6 +1,7 @@
 import type { VoiceInputPhase } from "@t3tools/client-runtime/voice-input";
-import type { BotCalling, BotRecentRun } from "@t3tools/contracts/bot";
+import type { Bot, BotCalling, BotRecentRun } from "@t3tools/contracts/bot";
 import { type BuiltInBotPetId, isBuiltInBotPetId } from "@t3tools/contracts/botPets";
+import { inBotQuietHours } from "@t3tools/shared/botNotifications";
 
 /** What the pet's microphone is doing for the overlay, or null when it is not recording. */
 export function desktopPetVoice(phase: VoiceInputPhase): "listening" | "transcribing" | null {
@@ -154,6 +155,21 @@ export function callPhase(
   if (elapsedMs > CALL_FORGET_MS) return null;
   if (calling.phase === "calling") return "calling";
   return elapsedMs >= CALL_SLOW_MS ? "slow" : "answering";
+}
+
+/**
+ * Whether the pet says what its bot brought up on its own: not while the bot is muted or in its
+ * quiet hours, but always the morning brief, which has a time the user chose.
+ */
+export function petSpeaksUp(
+  bot: Pick<Bot, "muted" | "quietHours" | "recentRuns">,
+  latestRunId: string | null,
+  saidAtMs: number,
+): boolean {
+  const isBrief = bot.recentRuns.some(
+    (run) => run.runId === latestRunId && run.trigger === "brief",
+  );
+  return isBrief || !(bot.muted || inBotQuietHours(bot.quietHours, saidAtMs));
 }
 
 const BRIEF_FRESH_MS = 12 * 60 * 60_000;

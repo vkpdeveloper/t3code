@@ -36,6 +36,7 @@ import {
   roamDelayMs,
   roamMove,
 } from "./desktopPetsLogic";
+import { PetChatBubble } from "./PetChatBubble";
 
 const ANCHOR_KEY = "t3code:desktop-pet:anchor:v1";
 // A state change plays its motion this long, then the pet holds a still frame.
@@ -45,6 +46,8 @@ const ERROR_MS = 6_000;
 const TRANSCRIPT_MS = 2_000;
 const SWAP_MS = 700;
 const DOUBLE_CLICK_MS = 250;
+// The bubble a click opened folds away this long after the pointer left it.
+const CHAT_MS = 12_000;
 // Pressing the pet this long without moving talks to it; letting go sends.
 const HOLD_TO_TALK_MS = 400;
 // The pet looks around while it takes a look at the user's screen.
@@ -206,8 +209,36 @@ function DesktopPet({
   const [queue, setQueue] = useState<ReadonlyArray<DesktopPetBubble>>([]);
   const [showing, setShowing] = useState<Showing | null>(null);
   const [unread, setUnread] = useState<DesktopPetBubble | null>(null);
+  // A click opened its last message, the card that waits on the user, and a reply.
+  const [chatOpen, setChatOpen] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [chatKey, setChatKey] = useState(pet.key);
+  if (chatKey !== pet.key) {
+    setChatKey(pet.key);
+    setChatOpen(false);
+    setDraft("");
+  }
+  const [answeredCard, setAnsweredCard] = useState<string | null>(null);
+  if (answeredCard !== null && answeredCard !== pet.chat?.card?.id) setAnsweredCard(null);
+  const chat = chatOpen ? (pet.chat ?? null) : null;
+  if (typing && chat === null) setTyping(false);
+  const takesKeyboard = typing && chat !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pet's window takes the keyboard only while the reply field is open
+  useEffect(() => {
+    if (!takesKeyboard) return;
+    bridge.setTyping?.(true);
+    return () => bridge.setTyping?.(false);
+  }, [bridge, takesKeyboard]);
   const fresh = snapshot.bubbles.filter((bubble) => !seen.has(bubble.id));
-  if (fresh.length > 0) {
+  if (fresh.length > 0 && chat !== null) {
+    // The open chat shows a new message itself; anything else waits until it closes.
+    setSeen(new Set([...seen, ...fresh.map((bubble) => bubble.id)]));
+    setQueue([
+      ...queue,
+      ...fresh.filter((bubble) => bubble.messageId === null || bubble.brief === true),
+    ]);
+  } else if (fresh.length > 0) {
     setSeen(new Set([...seen, ...fresh.map((bubble) => bubble.id)]));
     const replies = fresh.filter((bubble) => bubble.reply || bubble.brief === true);
     const rest = fresh.filter((bubble) => !bubble.reply && bubble.brief !== true);
@@ -264,11 +295,35 @@ function DesktopPet({
     };
   }, [showing, hovered, expire]);
 
+  const openChat = () => {
+    if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
+    setShowing(null);
+    setUnread(null);
+    setErrorShown(null);
+    setChatOpen(true);
+  };
+  const closeChat = () => {
+    setChatOpen(false);
+    if (showing === null) next();
+  };
+  useTimeout(chat !== null && !hovered && !typing, CHAT_MS, closeChat);
+  // A reply that could not be sent goes back in its field.
+  const [sent, setSent] = useState("");
+  const [lastVoice, setLastVoice] = useState(snapshot.voice);
+  if (snapshot.voice !== lastVoice) {
+    setLastVoice(snapshot.voice);
+    if (lastVoice === "sending" && sent !== "") {
+      setSent("");
+      if (snapshot.voiceError !== null && draft === "") setDraft(sent);
+    }
+  }
+
   const [errorShown, setErrorShown] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   if (snapshot.voiceError !== lastError) {
     setLastError(snapshot.voiceError);
     setErrorShown(snapshot.voiceError);
+    setAnsweredCard(null);
   }
   const [transcriptShown, setTranscriptShown] = useState<string | null>(null);
   const [lastTranscript, setLastTranscript] = useState<string | null>(null);
@@ -377,7 +432,12 @@ function DesktopPet({
     setAsleep(!watching);
   }
   const dozing =
-    asleep && pet.status === "idle" && showing === null && !listening && !snapshot.speaking;
+    asleep &&
+    pet.status === "idle" &&
+    showing === null &&
+    chat === null &&
+    !listening &&
+    !snapshot.speaking;
   const [looking, setLooking] = useState(false);
   useTimeout(looking, LOOKING_MS, () => setLooking(false));
   const onLookFailed = useStableCallback((reason: string) => {
@@ -398,6 +458,7 @@ function DesktopPet({
     !hovered &&
     drag === null &&
     showing === null &&
+    chat === null &&
     snapshot.call === null &&
     leaving === null &&
     !walking &&
@@ -423,7 +484,8 @@ function DesktopPet({
 
   // While watching, the desktop sends the pet over to sit by the window the user moved to.
   const onFollow = useStableCallback((dx: number) => {
-    if (drag !== null || walking || visit !== null || showing !== null || dozing) return;
+    if (drag !== null || walking || visit !== null || dozing) return;
+    if (showing !== null || chat !== null) return;
     bridge.roam(followMove(roam, dx));
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow requests arrive from the desktop over IPC
@@ -517,15 +579,27 @@ function DesktopPet({
     [],
   );
 
-  // With screen access, a click looks at the user's screen and a double click starts or stops
-  // watching; without it, a click talks and a double click opens the chat. Holding the pet always
-  // talks, and a first click on a dozing pet only wakes it.
+  const look = () => {
+    closeChat();
+    setLooking(true);
+    bridge.act({ kind: "look" });
+  };
+  const sendReply = () => {
+    const text = draft.trim();
+    if (text === "") return;
+    bridge.act({ kind: "reply", key: pet.key, text });
+    setSent(text);
+    setDraft("");
+    closeChat();
+  };
+  // A click opens the pet's last message and closes it again, and a double click opens its chat in
+  // the app. Holding the pet talks, and a first click on a dozing pet only wakes it.
   const onClick = () => {
     if (clickTimer.current !== null) {
       window.clearTimeout(clickTimer.current);
       clickTimer.current = null;
       setAsleep(false);
-      bridge.act(layout.canSee ? { kind: "watch" } : { kind: "open", key: pet.key });
+      bridge.act({ kind: "open", key: pet.key });
       return;
     }
     clickTimer.current = window.setTimeout(() => {
@@ -536,20 +610,10 @@ function DesktopPet({
         bridge.act({ kind: "stop-speaking" });
       } else if (listening) {
         bridge.act({ kind: "voice" });
-      } else if (unread !== null) {
-        // A reply that folded away plays again first; the next click looks or listens.
-        setShowing({ bubble: unread, tier: bubbleTier(unread.text) });
-        setUnread(null);
+      } else if (chat !== null) {
+        closeChat();
       } else {
-        if (showing?.bubble.brief === true) bridge.act({ kind: "brief-seen" });
-        setShowing(null);
-        setErrorShown(null);
-        if (layout.canSee) {
-          setLooking(true);
-          bridge.act({ kind: "look" });
-        } else {
-          bridge.act({ kind: "voice" });
-        }
+        openChat();
       }
     }, DOUBLE_CLICK_MS);
   };
@@ -751,7 +815,7 @@ function DesktopPet({
         ) : null}
       </div>
       <div ref={mover} className="absolute" style={frameStyle}>
-        {transcriptShown !== null && bubbleText === null && showing === null ? (
+        {transcriptShown !== null && bubbleText === null && showing === null && chat === null ? (
           <p
             ref={bubbleRef}
             className="absolute w-max truncate rounded-full bg-popover/80 px-2 text-muted-foreground italic"
@@ -773,6 +837,41 @@ function DesktopPet({
           >
             {bubbleText}
           </div>
+        ) : chat !== null ? (
+          <PetChatBubble
+            ref={bubbleRef}
+            style={bubbleStyle(320)}
+            name={pet.name}
+            chat={chat}
+            answering={chat.card !== null && answeredCard === chat.card.id}
+            reply={
+              bridge.setTyping === undefined
+                ? null
+                : {
+                    open: typing,
+                    draft,
+                    onOpen: () => setTyping(true),
+                    onClose: () => setTyping(false),
+                    onDraftChange: setDraft,
+                    onSend: sendReply,
+                  }
+            }
+            onAnswer={(approve) => {
+              if (chat.card === null) return;
+              setAnsweredCard(chat.card.id);
+              bridge.act({ kind: "answer-ok", key: pet.key, cardId: chat.card.id, approve });
+            }}
+            onOpenChat={() => {
+              closeChat();
+              bridge.act({
+                kind: "open",
+                key: pet.key,
+                ...(chat.messageId === null ? {} : { messageId: chat.messageId }),
+              });
+            }}
+            onLook={layout.canSee ? look : undefined}
+            onHover={setHovered}
+          />
         ) : showing !== null ? (
           <div
             ref={bubbleRef}
@@ -917,6 +1016,7 @@ function DesktopPet({
                 holdTimer.current = null;
                 setHolding(true);
                 setAsleep(false);
+                setChatOpen(false);
                 if (!listening) bridge.act({ kind: "voice" });
               }, HOLD_TO_TALK_MS);
             }}

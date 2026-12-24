@@ -15,11 +15,12 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useQuietThreadShell } from "../../state/entities";
 import type { EnvironmentBot } from "../../state/botEntries";
 import {
+  botEntryKey,
   botPetMoments,
+  botStatuses,
   useBotPetEvents,
   useBotReaction,
   useBotReplying,
-  useBotSessionsNeedYou,
   useBotWorkingSinceMs,
 } from "../../state/bots";
 import { useUiStateStore } from "../../uiStateStore";
@@ -44,7 +45,7 @@ export function useBotPresence(
   const visible = useDocumentVisible();
   const reaction = useBotReaction(entry.environmentId, entry.bot.id);
   const replying = useBotReplying(ref);
-  const sessionsNeedYou = useBotSessionsNeedYou(entry);
+  const sessionsNeedYou = useAtomValue(botStatuses.sessionsNeedYouAtom(botEntryKey(entry)));
   const workingSinceMs = useBotWorkingSinceMs(entry);
   const pet = useBotPet(entry.environmentId, entry.bot.pet);
   const momentKey = `${entry.environmentId}:${entry.bot.id}`;

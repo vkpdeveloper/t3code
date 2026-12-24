@@ -5,21 +5,28 @@ import {
   botHiddenRunsFrom,
   type BotPetEvent,
   botPetEvents,
-  botSessionStatus,
   botShellIsReplying,
-  botWorkingSinceMs,
 } from "@t3tools/client-runtime/bots";
+import type { BotStatus } from "@t3tools/client-runtime/bot-status";
+import {
+  type BotSessionState,
+  createBotStatusAtoms,
+} from "@t3tools/client-runtime/state/bot-status";
 import { createBotPetMoments } from "@t3tools/client-runtime/state/botPetMoments";
+import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
+import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { Bot, BotReaction, BotSession, BotSessionActivity } from "@t3tools/contracts/bot";
+import type { Bot, BotReaction, BotSession } from "@t3tools/contracts/bot";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
 
+import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { type EnvironmentBot, environmentBotsAtom } from "./botEntries";
+import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
 import { environmentThreadShells } from "./threads";
 
@@ -154,91 +161,84 @@ export function useBotSessionOwner(ref: ScopedThreadRef | null): EnvironmentBot 
   return useAtomValue(ref === null ? NO_BOT_ATOM : botSessionOwnerAtom(threadKey(ref)));
 }
 
-// True while a session the bot started waits on an approval or a question from the user.
-const botSessionsNeedYouAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const entry = get(environmentBotsAtom).find(
-      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
-    );
-    return (entry?.bot.sessions ?? []).some((session) => {
-      const shell = get(
-        environmentThreadShells.quietThreadShellAtom({
-          environmentId: entry!.environmentId,
-          threadId: session.threadId,
-        }),
-      );
-      return shell !== null && (shell.hasPendingApprovals || shell.hasPendingUserInput);
-    });
-  }).pipe(Atom.withLabel(`web-bot-sessions-need-you:${key}`)),
-);
-
-export function useBotSessionsNeedYou(entry: EnvironmentBot): boolean {
-  return useAtomValue(botSessionsNeedYouAtom(`${entry.environmentId}:${entry.bot.id}`));
-}
-
-export interface BotSessionState {
-  readonly session: BotSession;
-  readonly ref: ScopedThreadRef;
-  readonly title: string;
-  /** Null before it has run, or while this client does not have its thread. */
-  readonly status: "needs-input" | "working" | "done" | "failed" | "stopped" | null;
-  /** What its run does now, while it works; null where the server does not say. */
-  readonly activity: BotSessionActivity | null;
-  /** When its current or latest run started. */
-  readonly runStartedAt: string | null;
-}
-
-const EMPTY_SESSION_STATES: ReadonlyArray<BotSessionState> = [];
-
-// Each session with how it is going, newest first; a new array only when a row changes.
-const botSessionStatesAtom = Atom.family((key: string) => {
-  let previous = EMPTY_SESSION_STATES;
-  return Atom.make((get) => {
-    const entry = get(environmentBotsAtom).find(
-      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
-    );
-    const next = (entry?.bot.sessions ?? []).map((session): BotSessionState => {
-      // A session on a linked machine lives in that machine's environment.
-      const ref = {
-        environmentId: session.environmentId ?? entry!.environmentId,
-        threadId: session.threadId,
-      };
-      const shell = get(environmentThreadShells.quietThreadShellAtom(ref));
-      const status = shell === null ? null : botSessionStatus(shell);
-      return {
-        session,
-        ref,
-        title: shell?.title ?? session.title,
-        status: status === "stopped" && shell?.latestRun?.status === "failed" ? "failed" : status,
-        activity: status === "working" ? (session.activity ?? null) : null,
-        runStartedAt: shell?.runtime?.activityStartedAt ?? shell?.latestRun?.startedAt ?? null,
-      };
-    });
-    if (
-      next.length !== previous.length ||
-      next.some(
-        (state, index) =>
-          state.session !== previous[index]?.session ||
-          state.status !== previous[index]?.status ||
-          state.title !== previous[index]?.title ||
-          state.runStartedAt !== previous[index]?.runStartedAt,
-      )
-    ) {
-      previous = next.length === 0 ? EMPTY_SESSION_STATES : next;
-    }
-    return previous;
-  }).pipe(Atom.withLabel(`web-bot-session-states:${key}`));
+export const botStatuses = createBotStatusAtoms({
+  environmentBotsAtom,
+  threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+  connectionStateAtom: environmentPresentations.connectionPhaseAtom,
 });
 
-export function useBotSessionStates(entry: EnvironmentBot): ReadonlyArray<BotSessionState> {
-  return useAtomValue(botSessionStatesAtom(`${entry.environmentId}:${entry.bot.id}`));
+export const botEntryKey = (entry: EnvironmentBot) =>
+  environmentBotKey(entry.environmentId, entry.bot.id);
+
+export function useBotStatus(entry: EnvironmentBot): BotStatus {
+  return useAtomValue(botStatuses.statusAtom(botEntryKey(entry)));
 }
 
+/** Every machine with bots on has sent its list, so an empty one means there are none. */
+export const botsListedAtom = Atom.make((get) =>
+  [...enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))].every(
+    (environmentId) =>
+      !get(serverEnvironment.botsEnabledAtom(environmentId)) ||
+      Option.isSome(
+        AsyncResult.value(get(serverEnvironment.botsLive({ environmentId, input: {} }))),
+      ),
+  ),
+).pipe(Atom.withLabel("web-bots-listed"));
+
+const NO_SESSION_STATES_ATOM = Atom.make((): ReadonlyArray<BotSessionState> => []).pipe(
+  Atom.withLabel("web-no-bot-session-states"),
+);
+
+export function useBotSessionStates(entry: EnvironmentBot): ReadonlyArray<BotSessionState> {
+  return useAtomValue(botStatuses.sessionStatesAtom(botEntryKey(entry)));
+}
+
+/** Null ids, outside a bot's chat, read none. */
 export function useBotSessionStatesOf(
-  environmentId: EnvironmentId,
-  botId: Bot["id"],
+  environmentId: EnvironmentId | null,
+  botId: Bot["id"] | null,
 ): ReadonlyArray<BotSessionState> {
-  return useAtomValue(botSessionStatesAtom(`${environmentId}:${botId}`));
+  return useAtomValue(
+    environmentId === null || botId === null
+      ? NO_SESSION_STATES_ATOM
+      : botStatuses.sessionStatesAtom(environmentBotKey(environmentId, botId)),
+  );
+}
+
+// Its server has Undo for an answered card, a second try for a bot's own run, and quiet hours.
+const botCareAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities.botCare ===
+      true,
+  ).pipe(Atom.withLabel(`web-bot-care:${environmentId}`)),
+);
+const canUndoBotOkAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(botCareAtom(environmentId)) &&
+      get(serverEnvironment.undoBotOk.permissionAtom(environmentId)),
+  ).pipe(Atom.withLabel(`web-can-undo-bot-ok:${environmentId}`)),
+);
+const canRetryBotRunAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(botCareAtom(environmentId)) &&
+      get(serverEnvironment.retryBotRun.permissionAtom(environmentId)),
+  ).pipe(Atom.withLabel(`web-can-retry-bot-run:${environmentId}`)),
+);
+const NO_ATOM = Atom.make(false).pipe(Atom.withLabel("web-bot-control:no"));
+
+export function useBotCare(environmentId: EnvironmentId): boolean {
+  return useAtomValue(botCareAtom(environmentId));
+}
+
+export function useCanUndoBotOk(environmentId: EnvironmentId): boolean {
+  return useAtomValue(canUndoBotOkAtom(environmentId));
+}
+
+export function useCanRetryBotRun(environmentId: EnvironmentId | null): boolean {
+  return useAtomValue(environmentId === null ? NO_ATOM : canRetryBotRunAtom(environmentId));
 }
 
 export interface BotSessionStart {
@@ -305,32 +305,8 @@ export function useBotSessionStarts(
   );
 }
 
-// When the bot's run or its earliest still-running watched session started; null when none runs.
-const botWorkingSinceAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const entry = get(environmentBotsAtom).find(
-      (candidate) => `${candidate.environmentId}:${candidate.bot.id}` === key,
-    );
-    if (entry === undefined) return null;
-    const threadIds = [
-      entry.bot.threadId,
-      ...(entry.bot.sessions ?? []).filter((session) => session.watching).map((s) => s.threadId),
-    ];
-    return botWorkingSinceMs(
-      threadIds.map((threadId) =>
-        get(
-          environmentThreadShells.quietThreadShellAtom({
-            environmentId: entry.environmentId,
-            threadId,
-          }),
-        ),
-      ),
-    );
-  }).pipe(Atom.withLabel(`web-bot-working-since:${key}`)),
-);
-
 export function useBotWorkingSinceMs(entry: EnvironmentBot): number | null {
-  return useAtomValue(botWorkingSinceAtom(`${entry.environmentId}:${entry.bot.id}`));
+  return useAtomValue(botStatuses.workingSinceAtom(botEntryKey(entry)));
 }
 
 const EMPTY_PET_EVENTS: ReadonlyArray<BotPetEvent> = [];

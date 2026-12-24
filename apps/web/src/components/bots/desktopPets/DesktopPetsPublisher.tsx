@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -25,7 +26,7 @@ import { updateClientSettings, useClientSettings } from "../../../hooks/useSetti
 import { readAloudController } from "../../../speech/readAloud";
 import { useEnvironmentSpeechInput } from "../../../speech/useEnvironmentSpeechInput";
 import type { EnvironmentBot } from "../../../state/botEntries";
-import { useBotSessionsNeedYou, useEnvironmentBots } from "../../../state/bots";
+import { botEntryKey, botStatuses, useEnvironmentBots } from "../../../state/bots";
 import { readThreadShell, useQuietThreadShell } from "../../../state/entities";
 import { serverEnvironment } from "../../../state/server";
 import { useAtomCommand } from "../../../state/use-atom-command";
@@ -34,6 +35,7 @@ import { threadEnvironment } from "../../../state/threads";
 import { useOrchestrationCommand } from "../../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../../../types";
+import { useBotOkCards } from "../BotOkCard";
 import { useBotPet } from "../petRegistry";
 import { useBotPresence } from "../useBotPresence";
 import {
@@ -44,6 +46,7 @@ import {
   callPhase,
   desktopPetVoice,
   firstParagraph,
+  petSpeaksUp,
   unseenBrief,
 } from "./desktopPetsLogic";
 
@@ -64,6 +67,8 @@ interface BotSummary {
   readonly latestRunId: string | null;
   /** Its newest finished reply; `read` once the user has seen it in its chat. */
   readonly line: { readonly id: string; readonly text: string; readonly read: boolean } | null;
+  /** Its newest finished message, whatever it answers: what a click on the pet shows. */
+  readonly said: { readonly text: string; readonly at: string } | null;
 }
 
 const petKey = (entry: EnvironmentBot) => `${entry.environmentId}:${entry.bot.id}`;
@@ -146,6 +151,11 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   // The brief the user was seen back at the computer for.
   const [briefPresent, setBriefPresent] = useState<string | null>(null);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const master =
+    bots.find((entry) => petKey(entry) === chosenKey) ??
+    bots.find((entry) => entry.environmentId === primaryEnvironmentId) ??
+    bots[0]!;
+  const masterKey = petKey(master);
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -163,6 +173,13 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const sendGlance = useAtomCommand(serverEnvironment.sendBotScreenGlance, {
     reportFailure: false,
   });
+  const answerOk = useAtomCommand(serverEnvironment.answerBotOk, { reportFailure: false });
+  const canAnswerOk = useAtomValue(
+    serverEnvironment.answerBotOk.permissionAtom(master.environmentId),
+  );
+  const waitingCard = useBotOkCards(
+    master.bot.pendingOks === 0 ? null : scopeThreadRef(master.environmentId, master.bot.threadId),
+  ).find((card) => card.answeredAt === null);
   const [summaries, setSummaries] = useState<ReadonlyMap<string, BotSummary>>(new Map());
   const [sending, setSending] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -180,11 +197,6 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const askedScreenRef = useRef<UploadChatAttachment | null>(null);
 
   for (const entry of bots) knownNames.set(petKey(entry), entry.bot.name);
-  const master =
-    bots.find((entry) => petKey(entry) === chosenKey) ??
-    bots.find((entry) => entry.environmentId === primaryEnvironmentId) ??
-    bots[0]!;
-  const masterKey = petKey(master);
   const missingName = chosenKey !== null && chosenKey !== masterKey ? chosenKey : null;
 
   const voice = useEnvironmentSpeechInput({
@@ -262,6 +274,20 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       setVoiceError(
         thrownErrorMessage(squashAtomCommandFailure(result), m) ??
           m(msg("Could not send your message.")),
+      );
+    }
+  };
+
+  const answerCard = async (cardId: string, approve: boolean) => {
+    setVoiceError(null);
+    const result = await answerOk({
+      environmentId: master.environmentId,
+      input: { botId: master.bot.id, cardId, approve },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      setVoiceError(
+        thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+          (approve ? m(msg("Could not do it")) : m(msg("Could not answer"))),
       );
     }
   };
@@ -637,6 +663,18 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
                       }),
             unreadCount: own.unreadCount,
             watching,
+            chat: {
+              text: own.said?.text ?? null,
+              messageId: own.said?.at ?? null,
+              card:
+                waitingCard === undefined || !canAnswerOk
+                  ? null
+                  : {
+                      id: waitingCard.id,
+                      title: waitingCard.title,
+                      detail: waitingCard.detail ?? null,
+                    },
+            },
           },
     visitor,
     scale,
@@ -725,6 +763,14 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       case "voice":
         void talk();
         return;
+      case "reply":
+        if (action.key !== masterKey) return;
+        setVoiceError(null);
+        void send(action.text);
+        return;
+      case "answer-ok":
+        if (action.key === masterKey) void answerCard(action.cardId, action.approve);
+        return;
       case "open": {
         const entry = bots.find((candidate) => petKey(candidate) === action.key);
         if (entry !== undefined) void openBot(entry);
@@ -783,9 +829,11 @@ function BotReport({
   const { ref, pet, state, status, reacting, unreadCount, celebrating, lastVisitedAt } =
     useBotPresence(entry, { hovered: false });
   const shell = useQuietThreadShell(ref);
-  const forSession = useBotSessionsNeedYou(entry);
+  const forSession = useAtomValue(botStatuses.sessionsNeedYouAtom(botEntryKey(entry)));
   const machine = useEnvironment(entry.environmentId)?.label ?? null;
-  const lastReply = entry.bot.lastReply;
+  const { lastReply } = entry.bot;
+  const latestRunId = shell?.latestRun?.runId ?? null;
+  const said = lastReply === undefined || status === "talking" ? null : lastReply;
   const summary = {
     key,
     machine,
@@ -804,18 +852,21 @@ function BotReport({
     celebrating,
     forSession,
     lastActiveAtMs: Date.parse(shell?.updatedAt ?? entry.bot.updatedAt),
-    latestRunId: shell?.latestRun?.runId ?? null,
+    latestRunId,
     // A reply still being written is not a line yet, so the pet is not resent every token. A
     // reply to something typed in a chat stays in that chat; the pet says what it was asked
     // through the pet, and what the bot brings up on its own.
     line:
-      lastReply === undefined || status === "talking" || lastReply.answers === "chat"
+      said === null ||
+      said.answers === "chat" ||
+      (said.answers === "self" && !petSpeaksUp(entry.bot, latestRunId, Date.parse(said.at)))
         ? null
         : {
-            id: lastReply.at,
-            text: lastReply.text,
-            read: lastVisitedAt != null && Date.parse(lastVisitedAt) >= Date.parse(lastReply.at),
+            id: said.at,
+            text: said.text,
+            read: lastVisitedAt != null && Date.parse(lastVisitedAt) >= Date.parse(said.at),
           },
+    said: said === null ? null : { text: said.text, at: said.at },
   };
   const serialized = JSON.stringify(summary);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands this bot's state to the desktop pet publisher

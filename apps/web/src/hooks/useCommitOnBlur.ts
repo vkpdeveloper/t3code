@@ -1,6 +1,8 @@
 import { type ChangeEvent, type KeyboardEvent, useRef, useState } from "react";
 
-export function useCommitOnBlur(
+export function useCommitOnBlur<
+  Field extends HTMLInputElement | HTMLTextAreaElement = HTMLInputElement,
+>(
   value: string,
   onCommit: (next: string) => void,
   normalizeDraft?: (previous: string, next: string) => string,
@@ -10,7 +12,7 @@ export function useCommitOnBlur(
 
   return {
     value: draft ?? value,
-    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+    onChange: (event: ChangeEvent<Field>) => {
       const next = event.target.value;
       setDraft(normalizeDraft ? normalizeDraft(draft ?? value, next) : next);
     },
@@ -25,11 +27,11 @@ export function useCommitOnBlur(
         onCommit(next);
       }
     },
-    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown: (event: KeyboardEvent<Field>) => {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === "Enter") {
         event.preventDefault();
-        (event.target as HTMLInputElement).blur();
+        event.currentTarget.blur();
       }
     },
   };

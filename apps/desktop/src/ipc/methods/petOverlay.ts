@@ -37,6 +37,7 @@ import {
   PET_OVERLAY_ROAM_CHANNEL,
   PET_OVERLAY_ROOM_CHANNEL,
   PET_OVERLAY_SNAPSHOT_CHANNEL,
+  PET_OVERLAY_TYPING_CHANNEL,
   PET_OVERLAY_VISIT_CHANNEL,
   REQUEST_PET_PERMISSION_CHANNEL,
   SET_PET_OVERLAY_CHANNEL,
@@ -72,6 +73,13 @@ const decodeAction = Schema.decodeUnknownOption(
       messageId: Schema.optionalKey(Schema.String),
     }),
     Schema.Struct({ kind: Schema.Literal("switch"), key: Schema.String }),
+    Schema.Struct({ kind: Schema.Literal("reply"), key: Schema.String, text: Schema.String }),
+    Schema.Struct({
+      kind: Schema.Literal("answer-ok"),
+      key: Schema.String,
+      cardId: Schema.String,
+      approve: Schema.Boolean,
+    }),
     Schema.Struct({ kind: Schema.Literal("scale"), scale: Schema.Finite }),
     Schema.Struct({
       kind: Schema.Literals([
@@ -442,7 +450,7 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
         maximizable: false,
         fullscreenable: false,
         skipTaskbar: true,
-        // The pet never takes focus from the app the user is in.
+        // The pet takes focus from the app the user is in only while its reply field is open.
         focusable: false,
         alwaysOnTop: true,
         ...(platform === "darwin" ? { type: "panel" as const } : {}),
@@ -749,6 +757,25 @@ export const installPetOverlay = Effect.fn("desktop.ipc.installPetOverlay")(func
         if (typeof raw !== "boolean" || raw === visiting) return;
         visiting = raw;
         place(true);
+      },
+    ],
+    [
+      PET_OVERLAY_TYPING_CHANNEL,
+      (raw) => {
+        const window = overlay;
+        if (window === null || window.isDestroyed() || typeof raw !== "boolean") return;
+        if (raw) {
+          window.setFocusable(true);
+          // On Windows a focusable window gets a taskbar button.
+          window.setSkipTaskbar(true);
+          window.focus();
+          window.webContents.focus();
+          return;
+        }
+        window.blur();
+        window.setFocusable(false);
+        // On macOS giving the keyboard back also sends the window behind the others.
+        if (platform === "darwin" && shown) window.showInactive();
       },
     ],
     [

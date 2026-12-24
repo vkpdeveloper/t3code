@@ -1,9 +1,10 @@
 import { botSessionPillsShown } from "@t3tools/client-runtime/bots";
-import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
+import type { BotSessionState } from "@t3tools/client-runtime/state/bot-status";
 import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { botSessionStep } from "@t3tools/shared/botChatActivity";
 import { Link } from "@tanstack/react-router";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import {
   CheckIcon,
   CircleAlertIcon,
@@ -19,10 +20,10 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { riseEntrance } from "./botChatMotion";
-import { useNowMinute } from "../../hooks/useNowMinute";
-import { type BotSessionState, useBotSessionStatesOf } from "../../state/bots";
+import { useBotSessionStatesOf } from "../../state/bots";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { useBotStepLabel, useWorkingMinutes } from "./botStatusCopy";
 
 /** At most this many pills under one message; the rest fold into "+N more". */
 const PILLS_SHOWN = 3;
@@ -30,6 +31,10 @@ const PILLS_SHOWN = 3;
 /** What a session a bot started is doing, in a few words. */
 export function useBotSessionPhrase(state: BotSessionState): string {
   const gt = useGT();
+  const step = useBotStepLabel(
+    state.ref.environmentId,
+    botSessionStep(state.activity ?? "thinking"),
+  );
   switch (state.status) {
     case "needs-input":
       return gt({ context: "what a session a bot started is doing" })`Needs you`;
@@ -42,22 +47,9 @@ export function useBotSessionPhrase(state: BotSessionState): string {
     case null:
       return gt({ context: "what a session a bot started is doing" })`Starting`;
     case "working":
-      switch (state.activity) {
-        case "running":
-          return gt({ context: "what a session a bot started is doing" })`Running a command`;
-        case "building":
-          return gt({ context: "what a session a bot started is doing" })`Editing files`;
-        case "exploring":
-          return gt({ context: "what a session a bot started is doing" })`Reading files`;
-        case "browsing":
-          return gt({ context: "what a session a bot started is doing" })`Browsing`;
-        case "thinking":
-          return gt({ context: "what a session a bot started is doing" })`Thinking`;
-        case "waiting":
-          return gt({ context: "what a session a bot started is doing" })`Waiting`;
-        case null:
-          return gt({ context: "what a session a bot started is doing" })`Working`;
-      }
+      return state.activity === null
+        ? gt({ context: "what a session a bot started is doing" })`Working`
+        : step;
   }
 }
 
@@ -112,16 +104,6 @@ export function BotChatWords({ text }: { readonly text: string }) {
   );
 }
 
-/** How long its run has gone, once it passes a minute; ticks once a minute. */
-function useRunMinutes(state: BotSessionState): string | null {
-  const now = useNowMinute();
-  const resolve = useMessages();
-  if (state.status !== "working" || state.runStartedAt === null) return null;
-  // The tick is a UTC minute without its zone, such as "2026-12-12T11:09".
-  const elapsedMs = Date.parse(`${now}:00Z`) - Date.parse(state.runStartedAt);
-  return elapsedMs >= 60_000 ? formatWorkingDurationLabel(elapsedMs, resolve) : null;
-}
-
 /** One session as a pill: what it is, what it does now, and a way into it. */
 function BotSessionPill({
   state,
@@ -131,7 +113,11 @@ function BotSessionPill({
   readonly index: number;
 }) {
   const phrase = useBotSessionPhrase(state);
-  const minutes = useRunMinutes(state);
+  const minutes = useWorkingMinutes(
+    state.status === "working" && state.runStartedAt !== null
+      ? Date.parse(state.runStartedAt)
+      : null,
+  );
   const detail = [phrase, minutes, state.session.machine]
     .filter((part): part is string => typeof part === "string" && part !== "")
     .join(" · ");

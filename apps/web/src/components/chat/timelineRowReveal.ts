@@ -17,3 +17,13 @@ export function revealTimelineRow(rowId: string): boolean {
   }
   return false;
 }
+
+/** Rings the row the timeline went to, once, so the eye finds it. */
+export function flashTimelineRow(scroller: HTMLElement | null, rowId: string) {
+  const row = scroller?.querySelector<HTMLElement>(`[data-timeline-row-id="${CSS.escape(rowId)}"]`);
+  const target = row?.querySelector<HTMLElement>("[data-bot-ok-card]") ?? row;
+  target?.animate(
+    [{ boxShadow: "0 0 0 2px var(--ring)" }, { boxShadow: "0 0 0 2px transparent" }],
+    { duration: 1_200, easing: "ease-in" },
+  );
+}

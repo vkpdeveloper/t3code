@@ -51,7 +51,7 @@ describe("deriveBotChatRows sessions", () => {
         ),
       ],
       isWorking: true,
-      activity: null,
+      step: null,
       sessions: [
         // Started before the user wrote: under the bot's first reply.
         session("early", "2026-12-12T09:59:00.000Z"),
@@ -73,10 +73,10 @@ describe("deriveBotChatRows status line", () => {
   const lineOf = (
     timelineEntries: TimelineEntry[],
     isWorking: boolean,
-    activity: Parameters<typeof deriveBotChatRows>[0]["activity"],
+    step: Parameters<typeof deriveBotChatRows>[0]["step"],
   ) =>
-    deriveBotChatRows({ environmentId, timelineEntries, isWorking, activity }).flatMap((row) =>
-      row.kind === "bot-status" ? [row.activity?.kind ?? "kept place"] : [],
+    deriveBotChatRows({ environmentId, timelineEntries, isWorking, step }).flatMap((row) =>
+      row.kind === "bot-status" ? [row.step?.kind ?? "kept place"] : [],
     );
   const ask = message("ask", "user", "2026-12-12T10:00:00.000Z");
   const reply = message("reply", "assistant", "2026-12-12T10:00:05.000Z");
@@ -100,7 +100,7 @@ describe("deriveBotChatRows status line", () => {
         environmentId,
         timelineEntries,
         isWorking: false,
-        activity: null,
+        step: null,
         latestRun: {
           runId: failedRunId,
           status: "failed",

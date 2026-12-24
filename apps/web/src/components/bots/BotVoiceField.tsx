@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts/bot";
 import { useGT } from "gt-react";
 
-import { Input } from "../ui/input";
+import { DraftInput } from "../ui/draft-input";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 
 const isPreset = (value: string | undefined): value is BotVoicePreset =>
@@ -59,13 +59,13 @@ export function BotVoiceField({
           </Toggle>
         ))}
       </ToggleGroup>
-      <Input
+      <DraftInput
         id={id}
         value={value?.custom ?? ""}
         maxLength={BOT_VOICE_CUSTOM_MAX_LENGTH}
         disabled={disabled}
         placeholder={gt`Or in your own words`}
-        onChange={(event) => update(value?.preset, event.target.value)}
+        onCommit={(custom) => update(value?.preset, custom)}
       />
     </div>
   );
