@@ -5,6 +5,7 @@ import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callAndForget
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -80,6 +81,7 @@ class HybridT3WebSocket private constructor(
         }
       },
     )
+    live.add(this)
   }
 
   override fun send(data: Variant_ArrayBuffer_String): Promise<Unit> {
@@ -195,6 +197,22 @@ class HybridT3WebSocket private constructor(
     listener.callAndForget(variant)
   }
 
+  /** Closes the socket without calling back into JavaScript, whose runtime is gone. */
+  private fun abandon() {
+    synchronized(lock) {
+      if (isClosed) return
+      isClosed = true
+      pendingMessages.clear()
+      pendingByteCount = 0
+      onOpened = null
+      onMessage = null
+      onError = null
+      onClosed = null
+    }
+    live.remove(this)
+    socket.close(1001, null)
+  }
+
   private fun finish(errorMessage: String?, cancelSocket: Boolean) {
     val errListener: Callback<(message: String) -> Unit>?
     val closeListener: Callback<() -> Unit>?
@@ -211,6 +229,7 @@ class HybridT3WebSocket private constructor(
       onError = null
       onClosed = null
     }
+    live.remove(this)
     if (cancelSocket) {
       socket.close(1000, null)
     }
@@ -223,6 +242,13 @@ class HybridT3WebSocket private constructor(
   companion object : HybridT3WebSocketSpec.Companion {
     private const val MAX_PENDING_MESSAGES = 64
     private const val MAX_PENDING_BYTES = 1_048_576
+
+    private val live: MutableSet<HybridT3WebSocket> = ConcurrentHashMap.newKeySet()
+
+    /** Closes the sockets of a runtime that closed without closing them. */
+    fun closeAll() {
+      for (socket in live.toList()) socket.abandon()
+    }
 
     private val sharedClient: OkHttpClient = OkHttpClient.Builder()
       .pingInterval(25, TimeUnit.SECONDS)

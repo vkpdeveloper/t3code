@@ -303,6 +303,8 @@ const Preferences = Schema.Struct({
   liveActivitiesEnabled: Schema.Boolean,
   /** Push only approvals, questions and failures; finished turns stay quiet. */
   notificationsOnlyWhenNeeded: Schema.Boolean,
+  /** Android: keep server connections open in the background to notify without T3 Connect. */
+  androidBackgroundConnectionEnabled: Schema.Boolean,
   /** Whether haptic ticks play while assistant replies stream in. */
   streamingHapticsEnabled: Schema.Boolean,
   /** Scale attached images down to 2000px on the longest edge. */
@@ -365,6 +367,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   rawAudioEnabled: null,
   liveActivitiesEnabled: true,
   notificationsOnlyWhenNeeded: false,
+  androidBackgroundConnectionEnabled: false,
   streamingHapticsEnabled: false,
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
@@ -603,6 +606,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
     notificationsOnlyWhenNeeded: boolOr(
       record.notificationsOnlyWhenNeeded,
       DEFAULT_PREFERENCES.notificationsOnlyWhenNeeded,
+    ),
+    androidBackgroundConnectionEnabled: boolOr(
+      record.androidBackgroundConnectionEnabled,
+      DEFAULT_PREFERENCES.androidBackgroundConnectionEnabled,
     ),
     streamingHapticsEnabled: boolOr(
       record.streamingHapticsEnabled,

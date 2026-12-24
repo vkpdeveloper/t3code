@@ -556,6 +556,31 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     T3AgentNotifications.clear(AndroidHost.context)
   }
 
+  override fun configureAndroidLocalAgentNotifications(scheme: String, ongoingEnabled: Boolean) {
+    T3AgentNotifications.configureLocal(AndroidHost.context, scheme, ongoingEnabled)
+  }
+
+  override fun presentAndroidLocalAgentActivity(data: Map<String, String>) {
+    T3AgentNotifications.presentLocal(AndroidHost.context, data)
+  }
+
+  override fun startAndroidBackgroundConnection(title: String, channelName: String): Boolean =
+    T3BackgroundConnection.start(AndroidHost.context.applicationContext, title, channelName)
+
+  override fun stopAndroidBackgroundConnection() {
+    T3BackgroundConnection.stop(AndroidHost.context.applicationContext)
+  }
+
+  override fun isAndroidBackgroundConnectionRunning(): Boolean = T3BackgroundConnection.running
+
+  override fun isAndroidBackgroundRuntime(): Boolean = !T3BackgroundConnection.activityAlive
+
+  override fun isIgnoringBatteryOptimizations(): Boolean =
+    T3BackgroundConnection.isIgnoringBatteryOptimizations(AndroidHost.context)
+
+  override fun requestIgnoreBatteryOptimizations(): Boolean =
+    T3BackgroundConnection.requestIgnoreBatteryOptimizations(AndroidHost.context)
+
   override fun openAndroidLiveUpdateSettings(): Boolean =
     T3AgentNotifications.openLiveUpdateSettings(AndroidHost.context)
 
@@ -683,6 +708,22 @@ class HybridT3Platform : HybridT3PlatformSpec() {
 
     fun startStartupPrefetch(appContext: Context) {
       AndroidStartupPrefetch.start(appContext.applicationContext)
+    }
+
+    /**
+     * Called when a JS runtime closes while the process lives on. A closed runtime drops what it is
+     * sent, so links and notification taps wait for the next runtime's listeners instead.
+     */
+    fun releaseRuntimeListeners() {
+      AndroidAppEvents.setOpenURLListener(null)
+      AndroidAppEvents.setNotificationResponseListener(null)
+      AndroidDeviceSignals.appStateListener = null
+      AndroidDeviceSignals.networkPathListener = null
+      AndroidAccelerometerSignal.setListener(null)
+      T3AndroidIncomingShareStore.setListener(null)
+      T3AndroidAppShortcutsStore.setListener(null)
+      T3AndroidIntentStore.setListener(null)
+      T3Bots.setActionListener(null)
     }
 
     fun handleOpenURL(url: String) {
@@ -1036,8 +1077,8 @@ private object AndroidAppEvents {
 private object AndroidDeviceSignals {
   private val lock = Any()
   private var initialized = false
-  private var startedActivities = 1
-  private var state = "active"
+  private var startedActivities = 0
+  private var state = "background"
   private var backgroundedAtMs: Long? = null
   private var completedBackgroundDurationMs: Double? = null
   private var path = NetworkPath("unknown", "none")
@@ -1062,9 +1103,15 @@ private object AndroidDeviceSignals {
     set(value) = synchronized(lock) { onNetworkPath = value }
 
   fun ensureInitialized() {
+    // The UI's runtime starts with its Activity attached; a background runtime starts without one.
+    val attached = runCatching { AndroidHost.activity }.isSuccess
     synchronized(lock) {
       if (initialized) return
       initialized = true
+      if (attached) {
+        startedActivities = 1
+        state = "active"
+      }
     }
     val app = AndroidHost.context.applicationContext as? Application ?: return
     app.registerActivityLifecycleCallbacks(

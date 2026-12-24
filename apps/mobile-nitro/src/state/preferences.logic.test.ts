@@ -139,6 +139,7 @@ describe("decodePreferences", () => {
       rawAudioEnabled: true,
       liveActivitiesEnabled: false,
       notificationsOnlyWhenNeeded: true,
+      androidBackgroundConnectionEnabled: true,
       streamingHapticsEnabled: true,
       resizeImageAttachments: false,
       openThreadsAtLastUserMessage: true,

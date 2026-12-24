@@ -17,6 +17,7 @@ import {
 import { appAtomRegistry } from "../../state/registry.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { showAlert } from "../../ui/uikit.ts";
+import { androidBackgroundConnectionEnabled } from "../notifications/androidBackgroundConnection.ts";
 import {
   applyLiveActivityUpdatesPreference,
   isLiveActivityEnvironmentUpdateError,
@@ -64,19 +65,26 @@ export function NotificationsScreen() {
   const [requesting, setRequesting] = useState(false);
   const [liveActivityUpdating, setLiveActivityUpdating] = useState(false);
   const [savingOnlyWhenNeeded, setSavingOnlyWhenNeeded] = useState(false);
+  const [batteryExempt, setBatteryExempt] = useState<boolean | null>(null);
   const liveActivityWriteInFlight = useRef(false);
 
   const isAndroid = Platform.OS === "android";
   const supportsAndroidLiveUpdateSettings = isAndroidLiveUpdateSettingsSupported();
   const isSignedIn = account !== null;
   const environmentCount = catalog.entries.size;
+  const backgroundConnectionEnabled = androidBackgroundConnectionEnabled(preferences);
+  // Android notifies over its own connections, so it needs no account.
+  const notifiesWithoutConnect = isAndroid && (!isSignedIn || backgroundConnectionEnabled);
 
   useEffect(() => {
     let current = true;
-    const read = () =>
+    const read = () => {
       void readNotificationPermission().then((next) => {
         if (current) setPermission(next);
       });
+      if (Platform.OS === "android")
+        setBatteryExempt(t3Platform().isIgnoringBatteryOptimizations());
+    };
     read();
     const stop = onAppStateChange((state) => {
       if (state === "active") read();
@@ -98,7 +106,59 @@ export function NotificationsScreen() {
     if (choice === 1) openAccount();
   };
 
+  /** Resolves true once notifications are allowed, and explains why when they are not. */
+  const allowNotifications = async () => {
+    if (permission === "denied") {
+      await alertOpenSettings(
+        mNow(msg("Notifications disabled")),
+        mNow(msg("Notifications were denied for this app. Open Settings to enable them.")),
+      );
+      return false;
+    }
+    setRequesting(true);
+    const next = await requestNotificationPermission().catch(() => null);
+    setRequesting(false);
+    if (next === null) {
+      void showAlert(
+        mNow(msg("Notifications unavailable")),
+        mNow(msg("Could not request notification permission.")),
+      );
+      return false;
+    }
+    setPermission(next);
+    if (next !== "granted") {
+      void showAlert(
+        mNow(msg("Notifications disabled")),
+        mNow(msg("Notifications were not enabled.")),
+      );
+      return false;
+    }
+    return true;
+  };
+
+  // The app-lifetime install starts and stops the service and listener from the saved preference.
+  const enableBackgroundConnection = async () => {
+    if (!(await allowNotifications())) return false;
+    await savePreferences({ androidBackgroundConnectionEnabled: true }).catch(() => undefined);
+    if (!t3Platform().isIgnoringBatteryOptimizations()) {
+      t3Platform().requestIgnoreBatteryOptimizations();
+    }
+    return true;
+  };
+
+  const onBackgroundConnectionChange = (enabled: boolean) => {
+    if (enabled) {
+      void enableBackgroundConnection();
+      return;
+    }
+    void savePreferences({ androidBackgroundConnectionEnabled: false }).catch(() => undefined);
+  };
+
   const enableNotifications = async () => {
+    if (notifiesWithoutConnect) {
+      await enableBackgroundConnection();
+      return;
+    }
     if (!isSignedIn) {
       const choice = await showAlert(
         mNow(msg`Sign in to ${{ product: "T3 Connect" }}`),
@@ -110,33 +170,9 @@ export function NotificationsScreen() {
       if (choice === 1) openAccount();
       return;
     }
-    if (permission === "denied") {
-      await alertOpenSettings(
-        mNow(msg("Notifications disabled")),
-        mNow(msg("Notifications were denied for this app. Open Settings to enable them.")),
-      );
-      return;
-    }
-    setRequesting(true);
-    const next = await requestNotificationPermission().catch(() => null);
-    setRequesting(false);
-    if (next === null) {
-      void showAlert(
-        mNow(msg("Notifications unavailable")),
-        mNow(msg("Could not request notification permission.")),
-      );
-      return;
-    }
-    setPermission(next);
-    if (next === "denied") {
-      void showAlert(
-        mNow(msg("Notifications disabled")),
-        mNow(msg("Notifications were not enabled.")),
-      );
-      return;
-    }
+    if (!(await allowNotifications())) return;
     const { status, withPushToken } = appAtomRegistry.get(pushRegistrationAtom);
-    if (next === "granted" && !(status === "registered" && withPushToken)) {
+    if (!(status === "registered" && withPushToken)) {
       void showAlert(
         mNow(msg("Couldn't finish enabling notifications")),
         mNow(
@@ -177,6 +213,12 @@ export function NotificationsScreen() {
 
   const onLiveActivitiesChange = async (enabled: boolean) => {
     if (liveActivityWriteInFlight.current) return;
+    // The background connection reads the saved preference; there is no registration to update.
+    if (isAndroid && !isSignedIn) {
+      if (enabled && !backgroundConnectionEnabled && !(await enableBackgroundConnection())) return;
+      await savePreferences({ liveActivitiesEnabled: enabled }).catch(() => undefined);
+      return;
+    }
     if (enabled && !isSignedIn) {
       await promptSignInForLiveActivities();
       return;
@@ -282,12 +324,19 @@ export function NotificationsScreen() {
   const liveActivityDescription = isAndroid
     ? m(msg("Show running agents and pending approvals in an ongoing notification"))
     : m(msg("Show running agents and pending approvals on the Lock Screen and Dynamic Island"));
-  const liveActivityChecked =
-    !accountLoaded || !preferencesLoaded
-      ? null
-      : isSignedIn &&
-        (preferences.liveActivitiesEnabled || liveActivityUpdating) &&
-        deviceRegistered;
+  const liveActivityChecked = !preferencesLoaded
+    ? null
+    : notifiesWithoutConnect
+      ? permission === "checking"
+        ? null
+        : backgroundConnectionEnabled &&
+          permission === "granted" &&
+          preferences.liveActivitiesEnabled
+      : !accountLoaded
+        ? null
+        : isSignedIn &&
+          (preferences.liveActivitiesEnabled || liveActivityUpdating) &&
+          deviceRegistered;
 
   return (
     <SettingsPage>
@@ -297,10 +346,38 @@ export function NotificationsScreen() {
           description={m(
             msg("Approvals, questions and finished work, from every environment on your account"),
           )}
-          value={permission === "checking" ? null : permission === "granted" && notificationsReady}
-          disabled={!accountLoaded || requesting}
+          value={
+            permission === "checking" || !preferencesLoaded
+              ? null
+              : permission === "granted" && (notificationsReady || backgroundConnectionEnabled)
+          }
+          disabled={(!accountLoaded && !isAndroid) || requesting}
           onChange={onNotificationsChange}
         />
+        {isAndroid ? (
+          <ToggleRow
+            title={m(msg("Background connection"))}
+            description={m(
+              msg`Get notifications straight from your machines, without ${{ product: "T3 Connect" }}`,
+            )}
+            value={
+              permission === "checking" || !preferencesLoaded
+                ? null
+                : backgroundConnectionEnabled && permission === "granted"
+            }
+            disabled={requesting}
+            onChange={onBackgroundConnectionChange}
+          />
+        ) : null}
+        {backgroundConnectionEnabled && batteryExempt === false ? (
+          <ActionRow
+            icon="bolt.circle"
+            title={m(msg("Allow background use"))}
+            onPress={() => {
+              t3Platform().requestIgnoreBatteryOptimizations();
+            }}
+          />
+        ) : null}
         <ToggleRow
           title={m(msg("Only when a thread needs you"))}
           description={m(msg("Approvals, questions and failures. Finished turns stay quiet."))}
@@ -312,11 +389,18 @@ export function NotificationsScreen() {
           title={liveActivityTitle}
           description={liveActivityDescription}
           value={liveActivityChecked}
-          disabled={!accountLoaded || !preferencesLoaded || liveActivityUpdating}
+          disabled={
+            (!accountLoaded && !notifiesWithoutConnect) ||
+            !preferencesLoaded ||
+            requesting ||
+            liveActivityUpdating
+          }
           onChange={(value) => void onLiveActivitiesChange(value)}
         />
-        {/* The switch reads off until this device registers, so it cannot turn a saved preference off. */}
-        {(!isSignedIn || !deviceRegistered) &&
+        {/* The switch reads off until this device registers, so it cannot turn a saved preference off.
+            A background connection reads the saved preference, so its switch can. */}
+        {!notifiesWithoutConnect &&
+        (!isSignedIn || !deviceRegistered) &&
         accountLoaded &&
         preferencesLoaded &&
         preferences.liveActivitiesEnabled ? (
@@ -344,7 +428,7 @@ export function NotificationsScreen() {
           />
         ) : null}
       </GroupedSection>
-      {!isSignedIn && accountLoaded ? (
+      {!isSignedIn && accountLoaded && !isAndroid ? (
         <Note>
           {m(msg`Sign in to ${{ product: "T3 Connect" }} to receive notifications on this device.`)}
         </Note>

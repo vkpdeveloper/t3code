@@ -333,16 +333,17 @@ function ConfiguredSettingsNotificationsRouteScreen() {
   };
 
   // The app-lifetime install starts and stops the service and listener from the saved preference.
-  const handleBackgroundConnectionChange = async (enabled: boolean) => {
+  /** Resolves true once the background connection is on. */
+  const handleBackgroundConnectionChange = async (enabled: boolean): Promise<boolean> => {
     if (!enabled) {
       await savePreferences({ androidBackgroundConnectionEnabled: false });
-      return;
+      return false;
     }
-    if (!(await requestNotifications(true))) return;
+    if (!(await requestNotifications(true))) return false;
     const saved = await savePreferences({ androidBackgroundConnectionEnabled: true });
-    if (AsyncResult.isSuccess(saved) && !isAndroidIgnoringBatteryOptimizations()) {
-      requestAndroidIgnoreBatteryOptimizations();
-    }
+    if (!AsyncResult.isSuccess(saved)) return false;
+    if (!isAndroidIgnoringBatteryOptimizations()) requestAndroidIgnoreBatteryOptimizations();
+    return true;
   };
 
   const handleOnlyWhenNeededChange = async (value: boolean) => {
@@ -492,7 +493,9 @@ function ConfiguredSettingsNotificationsRouteScreen() {
   const handleDeviceNotificationsChange = (enabled: boolean) => {
     if (enabled) {
       if (!isSignedIn && !backgroundConnectionEnabled) {
-        promptSignIn();
+        // Android notifies over its own connections, so it needs no account.
+        if (supportsAndroidBackgroundConnection()) void handleBackgroundConnectionChange(true);
+        else promptSignIn();
         return;
       }
       void requestNotifications(backgroundConnectionEnabled);
@@ -588,10 +591,12 @@ function ConfiguredSettingsNotificationsRouteScreen() {
     }
 
     if (!isSignedIn) {
-      if (backgroundConnectionEnabled) {
-        await savePreferences({ liveActivitiesEnabled: true });
-      } else {
+      if (!supportsAndroidBackgroundConnection()) {
         promptSignIn();
+        return;
+      }
+      if (backgroundConnectionEnabled || (await handleBackgroundConnectionChange(true))) {
+        await savePreferences({ liveActivitiesEnabled: true });
       }
       return;
     }
@@ -693,6 +698,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
               A background connection reads the saved preference, so its switch can. */}
           {canClearLiveActivitiesPreference &&
           !backgroundConnectionEnabled &&
+          (isSignedIn || !supportsAndroidBackgroundConnection()) &&
           (liveActivityStatus === "signed-out" ||
             (liveActivityStatus === "enabled" && !deviceRegistered)) ? (
             <SettingsRow

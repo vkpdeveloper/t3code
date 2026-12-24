@@ -33,6 +33,7 @@ class T3AgentActivityExpiryReceiver : BroadcastReceiver() {
 /** Handles relay `t3_kind=agent_activity` FCM data pushes natively, matching apps/mobile. */
 object T3AgentNotifications {
   private const val STORE = "t3-agent-notifications"
+  private const val LOCAL_STORE = "t3-agent-notifications-local"
   private const val ACTIVITY_CHANNEL = "agent-activity"
   private const val ALERT_CHANNEL = "agent-alerts"
   private const val ACTIVITY_TAG = "t3-agent-activity"
@@ -129,22 +130,68 @@ object T3AgentNotifications {
     }
   }
 
+  /**
+   * Settings for payloads the app builds from its own server connections. They live apart from
+   * the relay identity, so signing out of T3 Connect does not reset them.
+   */
+  @Synchronized
+  fun configureLocal(context: Context, scheme: String, ongoingEnabled: Boolean) {
+    val local = context.getSharedPreferences(LOCAL_STORE, Context.MODE_PRIVATE)
+    val wasEnabled = local.getBoolean("ongoing", false)
+    local.edit().putString("scheme", scheme).putBoolean("ongoing", ongoingEnabled).apply()
+    if (ongoingEnabled && !wasEnabled) {
+      context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit()
+        .putBoolean("dismissed", false).apply()
+    }
+    if (!ongoingEnabled) cancelActivity(context)
+    channels(context)
+  }
+
   @Synchronized
   fun receive(context: Context, data: Map<String, String>) {
     val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-    val updatedAt = data["updated_at"]?.toLongOrNull() ?: return
     val deviceId = prefs.getString("deviceId", null)
     val userId = prefs.getString("userId", null)
     val registered = prefs.getBoolean("enabled", false) &&
       deviceId != null && userId != null &&
       data["device_id"] == deviceId &&
       data["user_hash"] == userHash(userId, deviceId)
-    val fresh = System.currentTimeMillis() - updatedAt in -MAX_MESSAGE_AGE_MS..MAX_MESSAGE_AGE_MS
-    if (registered && fresh && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-      channels(context)
+    if (registered) {
       val scheme = prefs.getString("scheme", "t3nitro") ?: "t3nitro"
+      deliver(context, prefs, data, scheme, prefs.getBoolean("ongoing", false))
+    }
+  }
+
+  /**
+   * Presents a relay-shaped payload the app built from its own server connections, so it has no
+   * recipient to check. Dedupe and card state are shared with relay pushes, so both can run at once.
+   */
+  @Synchronized
+  fun presentLocal(context: Context, data: Map<String, String>) {
+    val local = context.getSharedPreferences(LOCAL_STORE, Context.MODE_PRIVATE)
+    val scheme = local.getString("scheme", "t3nitro") ?: "t3nitro"
+    deliver(
+      context,
+      context.getSharedPreferences(STORE, Context.MODE_PRIVATE),
+      data,
+      scheme,
+      local.getBoolean("ongoing", false),
+    )
+  }
+
+  private fun deliver(
+    context: Context,
+    prefs: SharedPreferences,
+    data: Map<String, String>,
+    scheme: String,
+    ongoingEnabled: Boolean,
+  ) {
+    val updatedAt = data["updated_at"]?.toLongOrNull() ?: return
+    val fresh = System.currentTimeMillis() - updatedAt in -MAX_MESSAGE_AGE_MS..MAX_MESSAGE_AGE_MS
+    if (fresh && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+      channels(context)
       val alerted = showAlert(context, prefs, scheme, data)
-      updateActivity(context, prefs, data, updatedAt, alerted)
+      updateActivity(context, prefs, data, updatedAt, alerted, scheme, ongoingEnabled)
     }
   }
 
@@ -270,6 +317,8 @@ object T3AgentNotifications {
     data: Map<String, String>,
     updatedAt: Long,
     alerted: Boolean,
+    scheme: String,
+    ongoingEnabled: Boolean,
   ) {
     val terminal = singleTerminal(data)
     val covered = terminal?.takeIf { alerted && data["alert_path"] == data["activity_path"] }
@@ -285,7 +334,7 @@ object T3AgentNotifications {
     val remainingMs = (expiresAt - System.currentTimeMillis()).coerceAtMost(MAX_LIFETIME_MS)
     val wasActive = prefs.getBoolean("lastActive", false)
     prefs.edit().putBoolean("lastActive", active).apply()
-    if (remainingMs <= 0 || !prefs.getBoolean("ongoing", false)) {
+    if (remainingMs <= 0 || !ongoingEnabled) {
       cancelActivity(context)
       prefs.edit().putBoolean("dismissed", false).apply()
       return
@@ -294,7 +343,6 @@ object T3AgentNotifications {
     if (prefs.getBoolean("dismissed", false) || isCovered(prefs, terminal)) {
       cancelActivity(context)
     } else {
-      val scheme = prefs.getString("scheme", "t3nitro") ?: "t3nitro"
       showActivity(context, scheme, data, active, remainingMs)
     }
   }

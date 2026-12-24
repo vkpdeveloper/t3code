@@ -182,6 +182,14 @@ const appLoad = import("./platform/intlPolyfills.ts")
         }
         // Before the first render, so Chats lays out its shelves and filters once.
         (await import("./state/preferences.ts")).loadPreferences();
+        // Here rather than in App, because Android's background connection runs this bundle
+        // without a window to keep notifying once the app is swiped away.
+        const backgroundConnection =
+          await import("./features/notifications/androidBackgroundConnection.ts");
+        backgroundConnection.installAndroidBackgroundConnection();
+        if (backgroundConnection.isAndroidBackgroundRuntime()) {
+          return { App: () => null, stopPrewarming };
+        }
         const { App } = await import("./App.tsx");
         markStartupPhase("App module evaluated");
         return { App, stopPrewarming };
