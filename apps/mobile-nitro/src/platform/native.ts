@@ -8,6 +8,11 @@ export function t3Platform(): T3Platform {
   return instance;
 }
 
+/** The URL scheme notifications open the app with. */
+export function appUrlScheme(bundleId: string): string {
+  return bundleId.endsWith(".dev") ? "t3nitro-dev" : "t3nitro";
+}
+
 export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.byteOffset === 0 &&
     bytes.byteLength === bytes.buffer.byteLength &&

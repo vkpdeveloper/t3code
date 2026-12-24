@@ -288,6 +288,30 @@ export declare class T3Platform extends HybridObject {
   /** Clears Android native agent-activity notifications and stored relay identity. */
   clearAndroidAgentNotifications(): void;
 
+  /** Android: settings for agent activity built from this app's own server connections. */
+  configureAndroidLocalAgentNotifications(scheme: string, ongoingEnabled: boolean): void;
+
+  /** Android: shows a relay-shaped agent activity payload built from this app's own connections. */
+  presentAndroidLocalAgentActivity(data: Record<string, string>): void;
+
+  /**
+   * Android: starts the foreground service that keeps server connections open in the background,
+   * with its notification copy. False when Android refuses, as it does from the background.
+   */
+  startAndroidBackgroundConnection(title: string, channelName: string): boolean;
+
+  stopAndroidBackgroundConnection(): void;
+
+  isAndroidBackgroundConnectionRunning(): boolean;
+
+  /** Android: true in the runtime the background connection starts without a window. */
+  isAndroidBackgroundRuntime(): boolean;
+
+  isIgnoringBatteryOptimizations(): boolean;
+
+  /** Asks Android to let the app run in the background; false when no screen for it opened. */
+  requestIgnoreBatteryOptimizations(): boolean;
+
   /** Opens Android 16+ Live Update / promoted notification settings; returns false when unsupported. */
   openAndroidLiveUpdateSettings(): boolean;
 

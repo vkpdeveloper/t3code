@@ -437,6 +437,23 @@ final class HybridT3Platform: HybridT3PlatformSpec {
 
   func clearAndroidAgentNotifications() throws {}
 
+  // iOS has no background connection: the relay delivers notifications.
+  func configureAndroidLocalAgentNotifications(scheme: String, ongoingEnabled: Bool) throws {}
+
+  func presentAndroidLocalAgentActivity(data: [String: String]) throws {}
+
+  func startAndroidBackgroundConnection(title: String, channelName: String) throws -> Bool { false }
+
+  func stopAndroidBackgroundConnection() throws {}
+
+  func isAndroidBackgroundConnectionRunning() throws -> Bool { false }
+
+  func isAndroidBackgroundRuntime() throws -> Bool { false }
+
+  func isIgnoringBatteryOptimizations() throws -> Bool { true }
+
+  func requestIgnoreBatteryOptimizations() throws -> Bool { false }
+
   func openAndroidLiveUpdateSettings() throws -> Bool { false }
 
   // iOS shows bot pushes as the relay sends them, so nothing is kept for them here.

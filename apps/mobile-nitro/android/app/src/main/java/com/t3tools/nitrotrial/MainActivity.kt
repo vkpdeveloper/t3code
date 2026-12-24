@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.app.t3platform.HybridT3Platform
+import com.margelo.nitro.app.t3platform.T3BackgroundConnection
 import com.margelo.nitro.app.t3uikit.HybridT3UIKit
 import com.margelo.nitro.navigation.AndroidNavigationChrome
 import com.margelo.nitroui.runtime.NitroActivity
@@ -16,6 +17,7 @@ class MainActivity : NitroActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // Preload libghostty-vt.so before NitroUIRuntime loads so Android's linker satisfies its SONAME.
     System.loadLibrary("ghostty-vt")
+    T3BackgroundConnection.onActivityCreated()
     HybridT3Platform.startStartupPrefetch(applicationContext)
     val launchedFromHistory = isLaunchedFromHistory(intent)
     if (savedInstanceState != null || launchedFromHistory) {
@@ -42,6 +44,13 @@ class MainActivity : NitroActivity() {
       return
     }
     forwardIntent(intent)
+  }
+
+  override fun onDestroy() {
+    val changingConfigurations = isChangingConfigurations
+    super.onDestroy()
+    // Its runtime closed with it; the background connection, when on, keeps watching without one.
+    if (!changingConfigurations) T3BackgroundConnection.onActivityDestroyed(applicationContext)
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
