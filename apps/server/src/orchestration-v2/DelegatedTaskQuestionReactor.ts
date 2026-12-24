@@ -9,9 +9,12 @@ import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
+import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
@@ -21,6 +24,11 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+
+const isApprovalKind = Schema.is(ProviderRequestKind);
+
+/** Only the user can approve, and one who is there answers within this, so the parent stays asleep. */
+const APPROVAL_NOTICE_DELAY = "30 seconds";
 
 export class DelegatedTaskQuestionReactor extends Context.Service<
   DelegatedTaskQuestionReactor,
@@ -33,6 +41,8 @@ export class DelegatedTaskQuestionReactor extends Context.Service<
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  // In memory only: a restart expires the live approvals these wait on.
+  const approvalNotices = yield* FiberMap.make<string>();
 
   const wakeParent = Effect.fnUntraced(function* (
     task: OrchestrationV2Subagent,
@@ -41,6 +51,8 @@ const make = Effect.gen(function* () {
     if (task.childThreadId === null) return;
     const key = `${task.threadId}:${request.id}`;
     const label = reportLabel(task.title?.trim() || task.prompt);
+    const quotedLabel = label === undefined ? "" : ` "${label}"`;
+    const approval = isApprovalKind(request.kind);
     const situation =
       request.responseCapability.type === "message"
         ? `Delegated task ${task.id} asked a question and is still working.`
@@ -50,11 +62,13 @@ const make = Effect.gen(function* () {
       commandId: CommandId.make(`server:delegated-task-question:${key}`),
       threadId: task.threadId,
       messageId: MessageId.make(`message:delegated-task-question:${key}`),
-      text: `${situation} Read it with t3_pending_request action read, threadId ${task.childThreadId}, and requestId ${request.id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed.`,
+      text: approval
+        ? `Delegated task ${task.id}${quotedLabel} is waiting for the user to approve or decline a request (${request.kind}) and cannot continue until they do. You cannot answer it for them. Read what it asks with t3_thread_read, threadId ${task.childThreadId}, and view activity, then tell the user which task is waiting and for what. If it is no longer pending, it was answered or withdrawn.`
+        : `${situation} Read it with t3_pending_request action read, threadId ${task.childThreadId}, and requestId ${request.id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed.`,
       notification: {
         source: { kind: "delegated_task", taskIds: [task.id], childThreadId: task.childThreadId },
         outcome: "updated",
-        summary: `Delegated task${label === undefined ? "" : ` "${label}"`} has a question`,
+        summary: `Delegated task${quotedLabel} ${approval ? "needs approval" : "has a question"}`,
       },
       attachments: [],
       dispatchMode: { type: "queue_after_active" },
@@ -62,6 +76,43 @@ const make = Effect.gen(function* () {
       creationSource: "server",
     });
   });
+
+  /**
+   * Sends one notice for all the approvals a turn waits on, once they have been left alone for a
+   * while. Each new or answered one restarts the wait; the oldest names the notice, so it is sent
+   * once. Approvals of other turns are kept apart, so one nobody answers cannot hide them.
+   */
+  const noticeApprovals = (
+    task: OrchestrationV2Subagent,
+    childThreadId: ThreadId,
+    providerTurnId: OrchestrationV2RuntimeRequest["providerTurnId"],
+  ) =>
+    FiberMap.run(
+      approvalNotices,
+      `${childThreadId}:${providerTurnId}`,
+      projections
+        .getThreadRecords(childThreadId, ["runtimeRequests"], {
+          runtimeRequestStatuses: ["pending"],
+        })
+        .pipe(
+          Effect.flatMap(({ runtimeRequests }) => {
+            const oldest = runtimeRequests.find(
+              (request) =>
+                isApprovalKind(request.kind) &&
+                request.responseCapability.type === "live" &&
+                request.providerTurnId === providerTurnId,
+            );
+            return oldest === undefined ? Effect.void : wakeParent(task, oldest);
+          }),
+          Effect.delay(APPROVAL_NOTICE_DELAY),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("waking the parent of a delegated task approval failed", {
+              taskId: task.id,
+              cause,
+            }),
+          ),
+        ),
+    );
 
   const cancelQueuedWakes = Effect.fnUntraced(function* (
     parentThreadId: ThreadId,
@@ -124,6 +175,10 @@ const make = Effect.gen(function* () {
             },
           );
           for (const request of child.runtimeRequests) {
+            if (isApprovalKind(request.kind)) {
+              yield* noticeApprovals(task, task.childThreadId, request.providerTurnId);
+              continue;
+            }
             if (request.kind !== "user_input" || request.responseCapability.type !== "live") {
               continue;
             }
@@ -185,16 +240,17 @@ const make = Effect.gen(function* () {
         );
         return;
       }
-      if (event.type !== "runtime-request.updated" || event.payload.kind !== "user_input") {
-        return;
-      }
+      if (event.type !== "runtime-request.updated") return;
+      const approval = isApprovalKind(event.payload.kind);
+      if (!approval && event.payload.kind !== "user_input") return;
       const child = yield* projections.getThread(event.threadId);
       const parentThreadId = child.lineage.parentThreadId;
       if (parentThreadId === null) return;
       const request = yield* projections.getRuntimeRequest(event.threadId, event.payload.id);
       if (event.payload.status !== "pending" || request?.status !== "pending") {
         yield* cancelQueuedWakes(parentThreadId, [event.payload.id]);
-        return;
+        // The turn may still wait on another approval, which that notice also covered.
+        if (!approval) return;
       }
       const {
         runs: [askingRun],
@@ -220,15 +276,19 @@ const make = Effect.gen(function* () {
       ) {
         return;
       }
-      // A blocking delegate_task wait delivers the question itself.
+      // A blocking delegate_task wait delivers the question or approval itself.
       if (
         task.completionWake === "settled_only" &&
-        event.payload.responseCapability.type === "live" &&
+        (approval || event.payload.responseCapability.type === "live") &&
         parent.runs.some((run) => run.id === task.runId)
       ) {
         return;
       }
-      yield* wakeParent(task, request);
+      if (approval) {
+        yield* noticeApprovals(task, child.id, event.payload.providerTurnId);
+      } else if (request !== undefined) {
+        yield* wakeParent(task, request);
+      }
     },
     (effect, event) =>
       effect.pipe(
@@ -250,7 +310,7 @@ const make = Effect.gen(function* () {
       case "subagent.updated":
         return Effect.succeed(event.payload.threadId);
       case "runtime-request.updated":
-        return event.payload.kind === "user_input"
+        return event.payload.kind === "user_input" || isApprovalKind(event.payload.kind)
           ? projections
               .getThread(event.threadId)
               .pipe(Effect.map((child) => child.lineage.parentThreadId))

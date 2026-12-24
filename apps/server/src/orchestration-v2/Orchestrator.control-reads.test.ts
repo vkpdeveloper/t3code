@@ -1578,7 +1578,7 @@ it.effect("wakes the parent once when its delegated task asks a question", () =>
     const question = requestEvent("event:question", "request:question", "live");
     const asyncQuestion = requestEvent("event:async-question", "request:async-question");
     const answered = requestEvent("event:answered", "request:answered", "live");
-    const approval = requestEvent("event:approval", "request:approval", "message", "command");
+    const approval = requestEvent("event:approval", "request:approval", "live", "command");
     const eventSink = yield* EventSink.EventSinkV2;
     yield* eventSink.write({
       events: [question, asyncQuestion, answered, approval],
@@ -1610,6 +1610,8 @@ it.effect("wakes the parent once when its delegated task asks a question", () =>
     });
     yield* reactor.handle(answered);
     yield* reactor.handle(approval);
+    // The parent's wait returns the approval, so no notice follows it.
+    yield* TestClock.adjust("30 seconds");
 
     const wakes = (yield* projections.getThreadProjection(parentThreadId)).messages.filter(
       (message) => message.notification !== undefined,
@@ -1833,6 +1835,140 @@ it.effect("wakes the parent once when its delegated task asks a question", () =>
       taskIds: [followup.delegatedTaskId],
       childThreadId: task.childThreadId!,
     });
+  }).pipe(Effect.provide(DelegatedTaskQuestionReactor.layer.pipe(Layer.provideMerge(layerTest)))),
+);
+
+it.effect("tells the parent once when its delegated task's approvals are left unanswered", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const reactor = yield* DelegatedTaskQuestionReactor.DelegatedTaskQuestionReactor;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const parentThreadId = ThreadId.make("thread:approval-parent");
+    yield* reactor.start();
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-approval-parent"),
+      threadId: parentThreadId,
+      projectId: ProjectId.make("project:approval"),
+      title: "Parent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-approval-parent"),
+      threadId: parentThreadId,
+      messageId: MessageId.make("message:approval-parent"),
+      text: "Delegate the edit",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const parentRun = (yield* projections.getThreadProjection(parentThreadId)).runs[0]!;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make("delegate-approval-task"),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task: "Edit the file",
+      completionWake: "always",
+      modelSelection,
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const task = (yield* projections.getThreadProjection(parentThreadId)).subagents[0]!;
+    const childRun = (yield* projections.getThreadRecords(task.childThreadId!, ["runs"])).runs[0]!;
+    const now = yield* DateTime.now;
+    const sequence = yield* orchestrator.getThreadEventSequence(parentThreadId);
+    const request = (
+      name: string,
+      kind: "command" | "user_input" = "command",
+      status: "pending" | "resolved" = "pending",
+    ) =>
+      ({
+        id: EventId.make(`event:${name}:${status}`),
+        type: "runtime-request.updated",
+        threadId: task.childThreadId!,
+        runId: childRun.id,
+        occurredAt: now,
+        payload: {
+          id: RuntimeRequestId.make(`request:${name}`),
+          nodeId: childRun.rootNodeId!,
+          providerTurnId: ProviderTurnId.make("turn:approval"),
+          nativeRequestRef: null,
+          kind,
+          status,
+          responseCapability:
+            kind === "command"
+              ? { type: "live", providerSessionId: ProviderSessionId.make("session:approval") }
+              : { type: "message" },
+          createdAt: now,
+          resolvedAt: status === "resolved" ? now : null,
+        },
+      }) satisfies OrchestrationV2DomainEvent;
+    const noticeId = (name: string) =>
+      MessageId.make(`message:delegated-task-question:${parentThreadId}:request:${name}`);
+    const noticed = (name: string) =>
+      orchestrator.streamDomainEventsFrom(sequence).pipe(
+        Stream.filter(
+          (event) => event.type === "message.updated" && event.payload.id === noticeId(name),
+        ),
+        Stream.take(1),
+        Stream.runDrain,
+      );
+    // One parent's reactions run in order, so the question's notice means the approvals before it
+    // were handled.
+    const settle = (question: string, ...approvals: ReadonlyArray<OrchestrationV2DomainEvent>) =>
+      eventSink
+        .write({ events: [...approvals, request(question, "user_input")] })
+        .pipe(Effect.andThen(noticed(question)));
+
+    yield* settle("q1", request("first"), request("second"));
+    yield* TestClock.adjust("30 seconds");
+    yield* noticed("first");
+
+    // Answering both withdraws the unread notice; the next approval is answered in time.
+    yield* settle(
+      "q2",
+      request("first", "command", "resolved"),
+      request("second", "command", "resolved"),
+      request("quick"),
+    );
+    assert.equal(
+      (yield* projections.getThreadRecords(parentThreadId, ["runs"])).runs.find(
+        (run) => run.userMessageId === noticeId("first"),
+      )?.status,
+      "cancelled",
+    );
+    yield* TestClock.adjust("20 seconds");
+    yield* settle("q3", request("quick", "command", "resolved"), request("ignored"));
+    yield* TestClock.adjust("30 seconds");
+    yield* noticed("ignored");
+
+    const notices = (yield* projections.getThreadRecords(parentThreadId, [
+      "messages",
+    ])).messages.filter((message) => message.notification?.summary.endsWith("needs approval"));
+    assert.deepEqual(
+      notices.map((message) => message.id),
+      [noticeId("first"), noticeId("ignored")],
+    );
+    assert.deepEqual(notices[0]?.notification, {
+      source: { kind: "delegated_task", taskIds: [task.id], childThreadId: task.childThreadId! },
+      outcome: "updated",
+      summary: 'Delegated task "Edit the file" needs approval',
+    });
+    assert.include(notices[0]?.text, "You cannot answer it");
+    assert.notInclude(notices[0]?.text, "respond");
   }).pipe(Effect.provide(DelegatedTaskQuestionReactor.layer.pipe(Layer.provideMerge(layerTest)))),
 );
 
