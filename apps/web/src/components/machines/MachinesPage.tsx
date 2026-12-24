@@ -105,7 +105,7 @@ export function MachinesPage() {
               </h1>
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
             {gt`${{ count: online }} online`}
           </span>
           <div className="min-w-0 flex-1" />
@@ -206,7 +206,7 @@ const MachineCard = memo(function MachineCard({
         <div className="flex min-w-0 items-center gap-1.5">
           <h3
             dir="auto"
-            className="line-clamp-2 min-w-0 text-13 font-semibold [overflow-wrap:anywhere]"
+            className="line-clamp-3 min-w-0 text-13 font-semibold [overflow-wrap:anywhere]"
           >
             {entry.label}
           </h3>

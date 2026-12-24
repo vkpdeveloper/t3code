@@ -80,7 +80,11 @@ function Section({
 }
 
 function Rows({ children }: { readonly children: ReactNode }) {
-  return <ul className="flex flex-col text-xs">{children}</ul>;
+  return (
+    <ul className="grid grid-cols-[minmax(0,1fr)_fit-content(60%)_auto] gap-x-3 text-xs">
+      {children}
+    </ul>
+  );
 }
 
 function Row({
@@ -100,8 +104,13 @@ function Row({
   readonly action?: ReactNode;
 }) {
   return (
-    <li className="flex min-h-8 min-w-0 items-center gap-3 border-t border-border/60 py-1">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <li
+      className={cn(
+        "col-span-full grid min-h-8 min-w-0 items-center gap-x-3 border-t border-border/60 py-1",
+        action === undefined ? "grid-cols-[minmax(0,1fr)_fit-content(60%)]" : "grid-cols-subgrid",
+      )}
+    >
+      <div className="flex min-w-0 flex-col">
         <SharedTooltipTrigger
           render={<span className="truncate">{name}</span>}
           label={tooltip}
@@ -111,14 +120,14 @@ function Row({
       </div>
       <span
         className={cn(
-          "flex max-w-3/5 shrink-0 items-center gap-1.5 text-end tabular-nums [overflow-wrap:anywhere]",
+          "flex items-center gap-1.5 justify-self-end text-end tabular-nums [overflow-wrap:anywhere]",
           level !== null && ["font-medium", LEVEL_TEXT_CLASS[level]],
         )}
       >
         {level === null ? null : <LevelIcon level={level} />}
         {value}
       </span>
-      {action === undefined ? null : <div className="flex w-16 shrink-0 justify-end">{action}</div>}
+      {action === undefined ? null : <div className="flex min-w-16 justify-end">{action}</div>}
     </li>
   );
 }
@@ -420,7 +429,7 @@ function MachineDetails({ entry }: { readonly entry: MachineListEntry }) {
           >
             <Rows>
               {worktrees.length === 0 ? (
-                <li className="border-t border-border/60 py-2 text-muted-foreground">
+                <li className="col-span-full border-t border-border/60 py-2 text-muted-foreground">
                   {scannedAt === null ? gt`Not measured yet` : gt`No worktrees`}
                 </li>
               ) : (
