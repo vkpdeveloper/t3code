@@ -185,7 +185,7 @@ export const makeAgentAwarenessPublishWorker = Effect.fnUntraced(function* <R>(
 function agentAwarenessPublishIdentity(
   state: RelayAgentActivityState | null,
   waitRequestId: string | null = null,
-  latestRunId: AgentAwarenessThread["latestRunId"] = null,
+  resultId: string | null = null,
 ): string {
   if (state === null) {
     return "null";
@@ -193,7 +193,7 @@ function agentAwarenessPublishIdentity(
   const { updatedAt: _updatedAt, ...meaningfulState } = state;
   // A publish pause can hide the running phase between two results, just as
   // a next request reads the same as the last one but is a new wait.
-  const id = state.phase === "completed" || state.phase === "failed" ? latestRunId : waitRequestId;
+  const id = state.phase === "completed" || state.phase === "failed" ? resultId : waitRequestId;
   return JSON.stringify(id === null ? meaningfulState : [meaningfulState, id]);
 }
 
@@ -836,10 +836,18 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     const mayHoldRow =
       hasLivePublishedState(announced.identities, threadId) ||
       (relayFeed && pendingRemovals.has(threadId));
+    const endedAt = Option.isSome(thread) ? thread.value.latestRunCompletedAt : null;
+    const laterNewsAt =
+      bot?.news != null &&
+      Date.parse(bot.news.at) > (endedAt == null ? 0 : DateTime.toEpochMillis(endedAt))
+        ? bot.news.at
+        : null;
+    // News after the run can read the same as the news before it and is still another alert.
+    const resultId = laterNewsAt ?? threadShell?.latestRunId ?? null;
     const publishIdentity = agentAwarenessPublishIdentity(
       snapshot.state,
       snapshot.waitRequestId,
-      threadShell?.latestRunId,
+      resultId,
     );
     if (
       (snapshot.state?.phase === "completed" || snapshot.state?.phase === "failed") &&
@@ -951,7 +959,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
         announced.confirmDeadlines.set(threadId, nowMs + 5_000);
         announced.identities.set(
           threadId,
-          agentAwarenessPublishIdentity(completion, null, threadShell?.latestRunId),
+          agentAwarenessPublishIdentity(completion, null, resultId),
         );
         yield* schedulePublishConfirm(threadId);
         return;
@@ -998,14 +1006,8 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     if (relayFeed && isTerminalOrRemoved && state !== null) {
       yield* setPendingRemoval(threadId, true);
     }
-    const endedAt = Option.isSome(thread) ? thread.value.latestRunCompletedAt : null;
     // Phones alert on a move into a result, and later news may find the last run's still there.
-    if (
-      bot?.news != null &&
-      state !== null &&
-      isTerminalOrRemoved &&
-      Date.parse(bot.news.at) > (endedAt == null ? 0 : DateTime.toEpochMillis(endedAt))
-    ) {
+    if (laterNewsAt !== null && state !== null && isTerminalOrRemoved) {
       yield* publish({ projectId: snapshot.projectId, state: null, reason: snapshot.reason });
     }
     yield* publish({

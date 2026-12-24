@@ -277,9 +277,14 @@ function jobExample(instructions: string): string | null {
       if (whole !== "") return whole;
       continue;
     }
-    // A clause still reads as a request where a cut word would not.
-    const clause = whole.split(/[,;:(]\s?|\s(?:and|then)\s/iu)[0]!.trim();
-    if (clause.length <= JOB_EXAMPLE_MAX_LENGTH && clause.includes(" ")) return clause;
+    // A clause still reads as a request where a cut word would not, but "Each morning" alone asks for nothing.
+    const [first = "", second = ""] = whole.split(/[,;:(]\s?|\s(?:and|then)\s/iu);
+    const clause = (
+      /^(?:each|every|when|whenever|if|once|after|before)\b/iu.test(first) ? second : first
+    ).trim();
+    if (clause.length <= JOB_EXAMPLE_MAX_LENGTH && clause.split(/\s+/u).length > 2) {
+      return clause.charAt(0).toUpperCase() + clause.slice(1);
+    }
   }
   return null;
 }

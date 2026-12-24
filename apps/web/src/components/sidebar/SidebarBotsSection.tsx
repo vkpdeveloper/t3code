@@ -247,8 +247,13 @@ function BotRow({ entry, showMachine }: BotEntryProps) {
   const label = statusLabel ?? (running > 0 ? gt`${{ count: running }} running` : null);
   const spoken = useSpokenBot(entry, label, machine, unreadCount);
   const { lastReply } = entry.bot;
-  const lastMessage =
-    lastReply === undefined ? null : botMessagePreview(lastReply.text, PREVIEW_MAX_LENGTH);
+  const waiting = sessions.find((session) => session.status === "needs-input");
+  const about =
+    waiting !== undefined
+      ? waiting.title
+      : lastReply === undefined
+        ? null
+        : botMessagePreview(lastReply.text, PREVIEW_MAX_LENGTH);
   return (
     <li>
       <div className="flex items-center gap-0.5">
@@ -292,15 +297,15 @@ function BotRow({ entry, showMachine }: BotEntryProps) {
                 </span>
               )}
             </span>
-            {label === null && lastMessage === null ? null : (
+            {label === null && about === null ? null : (
               <span className="truncate text-2xs tabular-nums text-sidebar-muted-foreground">
                 {label === null ? null : (
                   <span className={cn(status.kind === "needs-you" && "text-warning-foreground")}>
                     {label}
                   </span>
                 )}
-                {label === null || lastMessage === null ? null : " · "}
-                {lastMessage === null ? null : <bdi>{lastMessage}</bdi>}
+                {label === null || about === null ? null : " · "}
+                {about === null ? null : <bdi>{about}</bdi>}
               </span>
             )}
           </span>

@@ -3,6 +3,7 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import { createBrowserHistory, createHashHistory } from "@tanstack/react-router";
@@ -65,6 +66,7 @@ import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
 import { useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
+import { botThreadKeysAtom } from "./state/botEntries";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
 import { environmentShell } from "./state/shell";
@@ -174,6 +176,9 @@ function startDocumentTitle(router: AppRouter): void {
               scopeProjectRef(thread.environmentId, thread.projectId),
             ),
           );
+    const inBotChat =
+      openThreadRef !== null &&
+      appAtomRegistry.get(botThreadKeysAtom).has(threadKey(openThreadRef));
     const title = resolveWindowTitle({
       appDisplayName: resolveServerBackedAppDisplayName({
         baseName: APP_BASE_NAME,
@@ -182,7 +187,8 @@ function startDocumentTitle(router: AppRouter): void {
         primaryServerVersion:
           appAtomRegistry.get(primaryServerConfigAtom)?.environment.serverVersion ?? null,
       }),
-      projectTitle: project ? (scratchProjectDefaultLabel(project, m) ?? project.title) : null,
+      projectTitle:
+        project && !inBotChat ? (scratchProjectDefaultLabel(project, m) ?? project.title) : null,
       threadTitle: thread?.title ?? null,
       ...(getClientSettings().screenReaderWindowTitle && {
         screenReader: {
@@ -224,6 +230,7 @@ function startDocumentTitle(router: AppRouter): void {
   watchOpenThread();
   appAtomRegistry.subscribe(primaryServerConfigAtom, write, { immediate: true });
   appAtomRegistry.subscribe(environmentProjects.projectsAtom, write);
+  appAtomRegistry.subscribe(botThreadKeysAtom, write);
   subscribeClientSettings(write);
   subscribeClientSettingsHydration(write);
   onLocaleChange(write);

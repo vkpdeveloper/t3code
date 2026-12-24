@@ -1,9 +1,17 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { BotAnswerOkInput, BotRetryRunInput, BotRunFailure } from "@t3tools/contracts/bot";
+import type {
+  BotAnswerOkInput,
+  BotOkCardsInput,
+  BotOkCardsResult,
+  BotRetryRunInput,
+  BotRunFailure,
+} from "@t3tools/contracts/bot";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import type { BotFailureWords } from "@t3tools/shared/botNotificationsCopy";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { M } from "gt-i18n";
@@ -13,9 +21,11 @@ import {
   type BotAsk,
   type BotAskAnswer,
   type BotAskPermissions,
+  type BotCardStatusOf,
   type BotNoticeMemory,
   type BotOpenAsk,
   botAskAlert,
+  botChatRequest,
   botOpenAsks,
   botStillAsks,
   observeBotForNotice,
@@ -39,7 +49,10 @@ export interface BotInAppNotice extends BotAnnouncement {
   readonly petId: string;
   /** Its reply counts from this moment; an older one is not news. */
   readonly sinceMs: number;
-  /** No timer closes it: only an answer, here or elsewhere, or the user. */
+  /**
+   * No timer closes it: only an answer, here or elsewhere, or the user. Not for a session this
+   * client does not have, whose answer it would never hear of.
+   */
   readonly stays: boolean;
 }
 
@@ -53,6 +66,12 @@ type GuardedCommand<Input> = EnvironmentCommand<Input> & {
 };
 
 type ReadAtom = <A>(atom: Atom.Atom<A>) => A;
+
+/** The parts of a notice that say what it asks. */
+type AskingNotice = Pick<
+  BotInAppNotice,
+  "environmentId" | "botThreadId" | "askedIn" | "request" | "detail" | "ask"
+>;
 
 // Long enough for a cold start to connect, short of the minute Android gives a background task.
 const ANSWER_WAIT_MS = 40_000;
@@ -69,6 +88,10 @@ export function createBotAsks(input: {
   readonly environmentBotsAtom: Atom.Atom<ReadonlyArray<EnvironmentBot>>;
   /** The quiet shell: it changes with a run, not with each token. */
   readonly threadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
+  readonly okCardsAtom: (target: {
+    readonly environmentId: EnvironmentId;
+    readonly input: BotOkCardsInput;
+  }) => Atom.Atom<AsyncResult.AsyncResult<BotOkCardsResult, unknown>>;
   readonly serverConfigAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
   readonly connectionPhaseAtom: (
     environmentId: EnvironmentId,
@@ -164,26 +187,82 @@ export function createBotAsks(input: {
     return false;
   }
 
-  /** False once what it asked was answered, here or elsewhere. News asks nothing. */
-  const stillAsks = (
-    get: ReadAtom,
-    {
-      askedIn,
-      environmentId,
-      botThreadId,
-    }: Pick<BotInAppNotice, "askedIn" | "environmentId" | "botThreadId">,
-  ) => {
+  const cardStatusOf =
+    (get: ReadAtom): BotCardStatusOf =>
+    ({ ref: { environmentId, threadId }, cardId }) =>
+      Option.getOrUndefined(
+        AsyncResult.value(get(input.okCardsAtom({ environmentId, input: { threadId } }))),
+      )?.cards.find((card) => card.id === cardId)?.status;
+
+  const botOf = (get: ReadAtom, { environmentId, botThreadId }: AskingNotice) =>
+    get(input.environmentBotsAtom).find(
+      (entry) => entry.environmentId === environmentId && entry.bot.threadId === botThreadId,
+    )?.bot;
+
+  /**
+   * False once what it asked was answered, here or elsewhere, and null when this client cannot
+   * tell. News asks nothing.
+   */
+  const stillAsks = (get: ReadAtom, notice: AskingNotice) => {
+    const { askedIn, request, ask } = notice;
     if (askedIn === null) return true;
-    const entry = get(input.environmentBotsAtom).find(
-      (candidate) =>
-        candidate.environmentId === environmentId && candidate.bot.threadId === botThreadId,
-    );
+    const bot = botOf(get, notice);
     return (
-      entry !== undefined && botStillAsks(entry.bot, askedIn, get(input.threadShellAtom(askedIn)))
+      bot !== undefined &&
+      botStillAsks(
+        bot,
+        askedIn,
+        request,
+        ask,
+        (ref) => get(input.threadShellAtom(ref)),
+        cardStatusOf(get),
+      )
     );
   };
 
-  return { permissions, failureWords, answerAsk, stillAsks };
+  /**
+   * What a notice shows and lets the user answer now. After a reconnect, what its own chat asks
+   * and whether the user may answer can both arrive later than the notice.
+   */
+  const offered = (
+    get: ReadAtom,
+    notice: AskingNotice,
+  ): Pick<BotAnnouncement, "detail" | "ask"> => {
+    const { environmentId, botThreadId, request } = notice;
+    const bot =
+      (request === "approval" || request === "question") &&
+      sameThread(notice.askedIn, { environmentId, threadId: botThreadId })
+        ? botOf(get, notice)
+        : undefined;
+    const { detail, ask } =
+      (bot === undefined ? null : botChatRequest(environmentId, bot)) ?? notice;
+    const allowed = permissions(get, environmentId);
+    return {
+      detail,
+      ask: ask !== null && (ask.kind === "retry" ? allowed.retry : allowed.answer) ? ask : null,
+    };
+  };
+
+  /**
+   * Answers the question a notice asks with what the user typed. False when it asks none that
+   * takes their words, or it did not go through: the reply then belongs in the bot's chat.
+   */
+  async function answerInWords(notice: AskingNotice, text: string): Promise<boolean> {
+    const { ask } = offered((atom) => registry.get(atom), notice);
+    return (
+      ask?.kind === "question" && ask.freeText === true && (await answerAsk(ask, { choice: text }))
+    );
+  }
+
+  return {
+    permissions,
+    failureWords,
+    answerAsk,
+    answerInWords,
+    cardStatusOf,
+    offered,
+    stillAsks,
+  };
 }
 
 /**
@@ -202,7 +281,8 @@ export function createBotNotices(
   },
 ) {
   const { registry } = input;
-  const { permissions, failureWords, answerAsk, stillAsks } = createBotAsks(input);
+  const { permissions, failureWords, answerAsk, answerInWords, cardStatusOf, offered, stillAsks } =
+    createBotAsks(input);
 
   /**
    * What a bot's notifications can offer now, read through `get`, so an atom follows it. Null
@@ -214,7 +294,13 @@ export function createBotNotices(
       get(input.connectionPhaseAtom(environmentId)) === "connected" &&
       get(input.shellStatusAtom(environmentId)) === "live";
     return allowed.answer && current
-      ? botOpenAsks(environmentId, bot, (ref) => get(input.threadShellAtom(ref)), allowed)
+      ? botOpenAsks(
+          environmentId,
+          bot,
+          (ref) => get(input.threadShellAtom(ref)),
+          cardStatusOf(get),
+          allowed,
+        )
       : null;
   };
 
@@ -233,15 +319,27 @@ export function createBotNotices(
       ),
     );
 
-  const noticeAtom = Atom.make<BotInAppNotice | null>(null).pipe(
+  const raisedAtom = Atom.make<BotInAppNotice | null>(null).pipe(
     Atom.keepAlive,
-    Atom.withLabel("bot-in-app-notice"),
+    Atom.withLabel("bot-in-app-notice:raised"),
   );
+
+  /** The card to show. Its text and buttons follow what is known, under the same id. */
+  const noticeAtom = Atom.make((get): BotInAppNotice | null => {
+    const notice = get(raisedAtom);
+    if (notice === null) return null;
+    const { detail, ask } = offered(get, notice);
+    return detail === notice.detail && ask === notice.ask ? notice : { ...notice, detail, ask };
+  }).pipe(Atom.withLabel("bot-in-app-notice"));
+
+  /** One that stays goes with its session; any other has a timer. */
+  const isCurrent = (get: ReadAtom, notice: BotInAppNotice) =>
+    stillAsks(get, notice) ?? !notice.stays;
 
   /** The shown card's id once what it asks was answered elsewhere. */
   const answeredElsewhereAtom = Atom.make((get) => {
-    const notice = get(noticeAtom);
-    return notice === null || stillAsks(get, notice) ? null : notice.id;
+    const notice = get(raisedAtom);
+    return notice === null || isCurrent(get, notice) ? null : notice.id;
   }).pipe(Atom.withLabel("bot-in-app-notice:answered-elsewhere"));
 
   // Quiet shells change with a run's state, not with every streamed token.
@@ -254,7 +352,6 @@ export function createBotNotices(
           threadId: entry.bot.threadId,
         }),
       ),
-      permissions: permissions(get, entry.environmentId),
     })),
   ).pipe(Atom.withLabel("bot-in-app-notice:inputs"));
 
@@ -264,10 +361,7 @@ export function createBotNotices(
   let heldId: string | null = null;
   let waiting: ReadonlyArray<BotInAppNotice> = [];
 
-  const onScreen = (notice: BotInAppNotice) =>
-    notice.threadIds.some((threadId) =>
-      input.isOnScreen({ environmentId: notice.environmentId, threadId }),
-    );
+  const onScreen = (notice: BotInAppNotice) => notice.threads.some(input.isOnScreen);
 
   /** A card holds while its reply field is focused or has a draft. */
   function hold(id: string, held: boolean): void {
@@ -277,13 +371,13 @@ export function createBotNotices(
 
   /** Closes the card for `id`, then shows the next one that waited and is still news. */
   function close(id: string): void {
-    if (registry.get(noticeAtom)?.id !== id) return;
+    if (registry.get(raisedAtom)?.id !== id) return;
     if (heldId === id) heldId = null;
     const [next = null, ...rest] = waiting.filter(
-      (notice) => !onScreen(notice) && stillAsks((atom) => registry.get(atom), notice),
+      (notice) => !onScreen(notice) && isCurrent((atom) => registry.get(atom), notice),
     );
     waiting = rest;
-    registry.set(noticeAtom, next);
+    registry.set(raisedAtom, next);
   }
 
   function show(notice: BotInAppNotice): void {
@@ -294,9 +388,9 @@ export function createBotNotices(
         notice.ask?.kind !== "card" &&
         sameThread(older.askedIn, notice.askedIn));
     waiting = waiting.filter((older) => !replaces(older));
-    const current = registry.get(noticeAtom);
+    const current = registry.get(raisedAtom);
     if (current === null || (current.id !== heldId && replaces(current))) {
-      registry.set(noticeAtom, notice);
+      registry.set(raisedAtom, notice);
     } else {
       waiting = [...waiting, notice];
     }
@@ -320,7 +414,7 @@ export function createBotNotices(
     // Opening the chat or session another way answers the card too.
     const stopOnScreen = input.subscribeOnScreen(() => {
       waiting = waiting.filter((notice) => !onScreen(notice));
-      const current = registry.get(noticeAtom);
+      const current = registry.get(raisedAtom);
       if (current !== null && onScreen(current)) close(current.id);
     });
     const stopAnswered = registry.subscribe(answeredElsewhereAtom, (id) => {
@@ -331,7 +425,7 @@ export function createBotNotices(
       const now = DateTime.formatIso(DateTime.nowUnsafe());
       const listed = new Set<string>();
       for (const from of inputs) {
-        const { entry, shell, permissions } = from;
+        const { entry, shell } = from;
         const { environmentId, bot } = entry;
         const key = environmentBotKey(environmentId, bot.id);
         listed.add(key);
@@ -345,13 +439,18 @@ export function createBotNotices(
           shell,
           {
             now,
-            permissions,
             failureWords: (failure) => failureWords(entry, failure, resolve),
             resolve,
           },
         );
         seen.set(key, { memory, from });
         if (announcement === null || !input.isAppActive()) continue;
+        const asks = stillAsks((atom) => registry.get(atom), {
+          ...announcement,
+          environmentId,
+          botThreadId: bot.threadId,
+        });
+        if (asks === false) continue;
         const requestedAt = Date.parse(shell?.latestRun?.requestedAt ?? "");
         const notice: BotInAppNotice = {
           ...announcement,
@@ -361,9 +460,9 @@ export function createBotNotices(
           name: bot.name,
           petId: bot.pet,
           sinceMs: Number.isNaN(requestedAt) ? 0 : requestedAt,
-          stays: announcement.needsYou,
+          stays: announcement.needsYou && asks === true,
         };
-        if (!onScreen(notice) && stillAsks((atom) => registry.get(atom), notice)) show(notice);
+        if (!onScreen(notice)) show(notice);
       }
       for (const key of seen.keys()) if (!listed.has(key)) seen.delete(key);
     };
@@ -385,5 +484,15 @@ export function createBotNotices(
     };
   }
 
-  return { noticeAtom, hold, close, answer, install, openAsks, askAlerts, answerAsk };
+  return {
+    noticeAtom,
+    hold,
+    close,
+    answer,
+    answerInWords,
+    install,
+    openAsks,
+    askAlerts,
+    answerAsk,
+  };
 }

@@ -148,8 +148,10 @@ export const BotRunNotice = Schema.Union([
     requestId: Schema.optional(RuntimeRequestId),
     /** A question with one answer to pick, when it has few and short ones. */
     choices: Schema.optional(Schema.Array(Schema.String)),
-    /** Set with `choices`: the question they answer in the request. */
+    /** The one question in the request, when `choices` or `freeText` can answer it. */
     questionId: Schema.optional(TrimmedNonEmptyString),
+    /** With `questionId`: the question also takes an answer in the user's own words. */
+    freeText: Schema.optional(Schema.Boolean),
     /** The linked machine the session is on. Absent for one on the bot's machine. */
     environmentId: Schema.optional(EnvironmentId),
   }),
@@ -334,6 +336,11 @@ export const Bot = Schema.Struct({
   recentRuns: ForwardCompatibleArray(BotRecentRun),
   /** The latest; clients announce it once, when it changes. */
   notice: Schema.optional(BotNotice),
+  /**
+   * The approval or question its own chat waits on, as a notice says it of a session it watches.
+   * Not news: clients announce a waiting chat from the chat itself. Absent from older servers.
+   */
+  asking: Schema.optional(BotNotice),
   /** Threads the bot started in this environment, newest first. Absent from older servers. */
   sessions: Schema.optional(ForwardCompatibleArray(BotSession)),
   /** The chat its last clear replaced; a client still showing it moves to `threadId`. */

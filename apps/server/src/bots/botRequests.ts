@@ -4,6 +4,7 @@ import {
   BOT_REPLY_CHOICES_MAX,
   type Bot,
   BotError,
+  type BotNotice,
   type BotRunNotice,
 } from "@t3tools/contracts/bot";
 import type {
@@ -12,6 +13,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -138,7 +140,7 @@ const NOTICE_DETAIL_MAX_LENGTH = 2_000;
 /** The parts of a "needs you" notice that let the user answer it without opening the session. */
 export function requestNotice(
   item: OrchestrationV2TurnItem,
-): Pick<NeedsYouNotice, "detail" | "requestId" | "choices" | "questionId"> {
+): Pick<NeedsYouNotice, "detail" | "requestId" | "choices" | "questionId" | "freeText"> {
   if (item.type !== "approval_request" && item.type !== "user_input_request") return {};
   const text = requestCardText(item)?.trim() ?? "";
   const detail = text === "" ? {} : { detail: text.slice(0, NOTICE_DETAIL_MAX_LENGTH) };
@@ -159,16 +161,18 @@ export function requestNotice(
   const pickable =
     question.options.length > 0 &&
     question.options.length <= BOT_REPLY_CHOICES_MAX &&
+    // A notice answers with the label, which the provider must take as the option's value.
     question.options.every(
-      (option) => option.value === undefined && option.label.length <= BOT_REPLY_CHOICE_MAX_LENGTH,
+      ({ label, value = label }) => value === label && label.length <= BOT_REPLY_CHOICE_MAX_LENGTH,
     );
-  return pickable
-    ? {
-        ...asked,
-        questionId: question.id,
-        choices: question.options.map((option) => option.label),
-      }
-    : asked;
+  const freeText = question.allowCustomAnswer !== false;
+  if (!pickable && !freeText) return asked;
+  return {
+    ...asked,
+    questionId: question.id,
+    ...(pickable ? { choices: question.options.map((option) => option.label) } : {}),
+    ...(freeText ? { freeText } : {}),
+  };
 }
 
 /** Fills a "needs you" notice about a session here from its open request. */
@@ -181,6 +185,27 @@ export const withPendingRequest = Effect.fn("BotService.withPendingRequest")(fun
     .pipe(Effect.orElseSucceed(() => null));
   const item = shell === null ? undefined : yield* pendingRequestItem(threads, shell);
   return item === undefined ? notice : { ...notice, ...requestNotice(item) };
+});
+
+/** What a bot's own chat waits on, as a notice says it of a session the bot watches. */
+export const askingNotice = Effect.fn("BotService.askingNotice")(function* (
+  threads: ThreadManagementService.ThreadManagementService["Service"],
+  bot: Pick<Bot, "name">,
+  shell: Pick<OrchestrationV2ThreadShell, "id" | "pendingRuntimeRequest">,
+) {
+  const pending = shell.pendingRuntimeRequest;
+  const item = yield* pendingRequestItem(threads, shell);
+  if (pending === null || item === undefined) return undefined;
+  return {
+    at: DateTime.formatIso(pending.createdAt),
+    notice: {
+      _tag: "needs_you",
+      threadId: shell.id,
+      title: bot.name,
+      request: item.type === "user_input_request" ? "question" : "approval",
+      ...requestNotice(item),
+    },
+  } satisfies BotNotice;
 });
 
 export function makeBotRequests(services: {

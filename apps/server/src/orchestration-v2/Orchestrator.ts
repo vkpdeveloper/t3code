@@ -14586,6 +14586,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     // A steered command replaces the turn's task, so promoting one only moves it first.
     const isCommand = goalCommand !== null || isSlashCommand(queuedMessage);
+    // As when it is sent: a side conversation has not read the one the user talks to.
+    const besideTarget =
+      !isCommand &&
+      queuedMessage.createdBy === "user" &&
+      target?.sideConversation === true &&
+      isLiveRun(target);
     // The agent would decline this steer and queue it again, so it runs next like a command.
     const needsOwnTurn =
       !isCommand && target !== undefined && isLiveRun(target)
@@ -14602,7 +14608,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             Effect.orElseSucceed(() => false),
           )
         : false;
-    if (isCommand || needsOwnTurn) {
+    if (isCommand || besideTarget || needsOwnTurn) {
       if (command.unattended === true) return yield* unattendedRefusal;
       if (goalCommand !== null) {
         yield* ensureGoalCommandSupported(command, queuedMessage, modelSelection.instanceId);
@@ -14627,7 +14633,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandType: command.type,
           cause: isCommand
             ? "Commands can't be sent into a running turn; it will run next."
-            : "Skills can't join a running turn; this message will run when the turn ends.",
+            : besideTarget
+              ? "The bot is busy with something else; this message will run when that is done."
+              : "Skills can't join a running turn; this message will run when the turn ends.",
         });
       }
       yield* emitEvent({

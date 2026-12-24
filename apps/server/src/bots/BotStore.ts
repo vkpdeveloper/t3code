@@ -675,11 +675,15 @@ export class BotStore extends Context.Service<
       BotError
     >;
     readonly markQuietHoursTold: (botId: BotId, at: string) => Effect.Effect<void, BotError>;
-    /** Records patterns noticed across sessions as told to the bot; returns the keys new to it. */
-    readonly claimNotices: (
+    /** Which patterns noticed across sessions, by key, the bot was not told of yet. */
+    readonly untoldNotices: (
       botId: BotId,
       keys: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<string>, BotError>;
+    readonly markNoticesTold: (
+      botId: BotId,
+      keys: ReadonlyArray<string>,
+    ) => Effect.Effect<void, BotError>;
   } & ThreadNotesStore
 >()("t3/bots/BotStore") {}
 
@@ -2464,36 +2468,42 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const claimNotices: BotStore["Service"]["claimNotices"] = Effect.fn("BotStore.claimNotices")(
+  const untoldNotices: BotStore["Service"]["untoldNotices"] = Effect.fn("BotStore.untoldNotices")(
     function* (botId, keys) {
-      const now = yield* DateTime.now;
-      const at = DateTime.formatIso(now);
-      // A month covers every key's own day or update time; older rows only grow the table.
-      const expired = DateTime.formatIso(DateTime.subtract(now, { days: 30 }));
-      return yield* sql
-        .withTransaction(
-          Effect.gen(function* () {
-            yield* sql`DELETE FROM bot_notices WHERE bot_id = ${botId} AND noticed_at < ${expired}`;
-            const claimed: Array<string> = [];
-            for (const key of keys) {
-              const rows = yield* sql<{ notice_key: string }>`
+      const rows = yield* sql<{ notice_key: string }>`
+        SELECT notice_key FROM bot_notices
+        WHERE bot_id = ${botId} AND ${sql.in("notice_key", keys)}
+      `.pipe(
+        Effect.mapError((cause) => botError("Could not read what the bot noticed.", botId, cause)),
+      );
+      const told = new Set(rows.map((row) => row.notice_key));
+      return keys.filter((key) => !told.has(key));
+    },
+  );
+
+  const markNoticesTold: BotStore["Service"]["markNoticesTold"] = Effect.fn(
+    "BotStore.markNoticesTold",
+  )(function* (botId, keys) {
+    const now = yield* DateTime.now;
+    const at = DateTime.formatIso(now);
+    // A month covers every key's own day or update time; older rows only grow the table.
+    const expired = DateTime.formatIso(DateTime.subtract(now, { days: 30 }));
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`DELETE FROM bot_notices WHERE bot_id = ${botId} AND noticed_at < ${expired}`;
+          for (const key of keys)
+            yield* sql`
                 INSERT INTO bot_notices (bot_id, notice_key, noticed_at)
                 VALUES (${botId}, ${key}, ${at})
                 ON CONFLICT DO NOTHING
-                RETURNING notice_key
               `;
-              if (rows.length > 0) claimed.push(key);
-            }
-            return claimed;
-          }),
-        )
-        .pipe(
-          Effect.mapError((cause) =>
-            botError("Could not save what the bot noticed.", botId, cause),
-          ),
-        );
-    },
-  );
+        }),
+      )
+      .pipe(
+        Effect.mapError((cause) => botError("Could not save what the bot noticed.", botId, cause)),
+      );
+  });
 
   const threadNotes = yield* makeThreadNotesStore;
 
@@ -2572,7 +2582,8 @@ const make = Effect.gen(function* () {
     markMorningBriefSent,
     listQuietHours,
     markQuietHoursTold,
-    claimNotices,
+    untoldNotices,
+    markNoticesTold,
   });
 });
 

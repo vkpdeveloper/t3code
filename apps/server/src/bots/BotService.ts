@@ -164,6 +164,7 @@ import {
 import { BOT_PAIR_WINDOW_MS, botRequestRefusal } from "./botMessageLimits.ts";
 import { engagementNote, updateSource } from "./botEngagement.ts";
 import {
+  askingNotice,
   makeBotRequests,
   pendingRequestText,
   pendingSecretWakeNote,
@@ -879,14 +880,20 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  // The thread is the truth for the model a person picks mid-conversation.
-  const withThreadModel = (bot: Bot) =>
-    threads.getThreadShell(bot.threadId).pipe(
-      Effect.map((shell) =>
-        shell === null ? bot : { ...bot, modelSelection: shell.modelSelection },
-      ),
-      Effect.orElseSucceed(() => bot),
-    );
+  // The thread is the truth for the model a person picks mid-conversation, and for what it asks.
+  const withThreadState = Effect.fnUntraced(
+    function* (bot: Bot) {
+      const shell = yield* threads.getThreadShell(bot.threadId);
+      if (shell === null) return bot;
+      const asking = yield* askingNotice(threads, bot, shell);
+      return {
+        ...bot,
+        modelSelection: shell.modelSelection,
+        ...(asking === undefined ? {} : { asking }),
+      };
+    },
+    (effect, bot) => effect.pipe(Effect.orElseSucceed(() => bot)),
+  );
 
   const requirePet = Effect.fn("BotService.requirePet")(function* (petId: string) {
     const listed = yield* pets.list.pipe(
@@ -1058,7 +1065,11 @@ const make = Effect.gen(function* () {
     message: OrchestrationV2ConversationMessage,
   ) {
     const text = botReplyExcerpt(message.text, BOT_LAST_REPLY_MAX_LENGTH);
-    if (text === null || lastReplies.get(botId)?.text === text) return;
+    if (text === null) return;
+    const last = lastReplies.get(botId);
+    // The same message again. The same words in a later one are a new reply.
+    if (last?.text === text && Date.parse(last.at) >= DateTime.toEpochMillis(message.createdAt))
+      return;
     const answers =
       message.runId === null
         ? ("self" as const)
@@ -1087,15 +1098,18 @@ const make = Effect.gen(function* () {
     );
 
   const list: BotService["Service"]["list"] = Effect.fn("BotService.list")(function* () {
-    return { bots: yield* Effect.forEach(yield* store.list(), withThreadModel) };
+    return { bots: yield* Effect.forEach(yield* store.list(), withThreadState) };
   });
 
-  // Midnight starts every bot's count of today's runs over, with no change in the store.
-  const newDays = yield* PubSub.sliding<void>(1);
+  // What changes a bot with no change in the store: midnight starts its count of today's runs
+  // over, and its chat asks the user something or was answered.
+  const outsideChanges = yield* PubSub.sliding<void>(1);
   // Store changes that leave every bot as it was (a logged action, a skip) push nothing.
   const sharedList = yield* Stream.concat(
     Stream.fromEffect(list()),
-    Stream.merge(store.changes, Stream.fromPubSub(newDays)).pipe(Stream.mapEffect(() => list())),
+    Stream.merge(store.changes, Stream.fromPubSub(outsideChanges)).pipe(
+      Stream.mapEffect(() => list()),
+    ),
   ).pipe(
     Stream.map((result) => ({ result, json: JSON.stringify(result) })),
     Stream.changesWith((previous, next) => previous.json === next.json),
@@ -1269,14 +1283,14 @@ const make = Effect.gen(function* () {
           ),
         );
     }
-    return { bot: yield* withThreadModel(bot) };
+    return { bot: yield* withThreadState(bot) };
   });
 
   const setPaused: BotService["Service"]["setPaused"] = Effect.fn("BotService.setPaused")(
     function* (input) {
       yield* requireBot(input.botId);
       const bot = yield* store.update(input.botId, { paused: input.paused });
-      return { bot: yield* withThreadModel(bot) };
+      return { bot: yield* withThreadState(bot) };
     },
   );
 
@@ -1293,7 +1307,7 @@ const make = Effect.gen(function* () {
       next?.since === current.screenWatch?.since
         ? current
         : yield* store.setScreenWatch(current.id, next?.since ?? null);
-    return yield* withThreadModel(bot);
+    return yield* withThreadState(bot);
   });
 
   const remove: BotService["Service"]["delete"] = Effect.fn("BotService.delete")(function* (input) {
@@ -1335,7 +1349,7 @@ const make = Effect.gen(function* () {
     fromThreadId: ThreadId,
     origin: BotOrigin,
   ) {
-    const bot = yield* withThreadModel(yield* requireBot(botId));
+    const bot = yield* withThreadState(yield* requireBot(botId));
     if (bot.threadId !== fromThreadId) return { bot };
     const id = yield* random.uuidV4().pipe(Effect.orDie);
     const launched = yield* threadLaunch
@@ -1380,7 +1394,7 @@ const make = Effect.gen(function* () {
           Effect.logWarning("Could not delete the bot's old chat", { botId: bot.id, cause }),
         ),
       );
-    return { bot: yield* withThreadModel(moved) };
+    return { bot: yield* withThreadState(moved) };
   });
 
   const clearChat: BotService["Service"]["clearChat"] = Effect.fn("BotService.clearChat")(
@@ -1568,7 +1582,7 @@ const make = Effect.gen(function* () {
         : {
             routineModel: {
               used: to.routineModelSelection,
-              previous: (yield* withThreadModel(to)).modelSelection,
+              previous: (yield* withThreadState(to)).modelSelection,
             },
           }),
       ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, false) }),
@@ -1909,6 +1923,21 @@ const make = Effect.gen(function* () {
                 : `${tracker.receiver.name} had nothing to report${result.quietReason === null ? "." : `: ${result.quietReason}`}`;
         yield* finishAnswer(tracker, text);
       });
+
+  /** Sends the held answers of a bot that nothing will wake for them any more. */
+  const settleHeldAnswers = Effect.fn("BotService.settleHeldAnswers")(function* (botId: BotId) {
+    const refused = [...deferred].some((key) => key.startsWith(`${botId}:`));
+    for (const tracker of answerTrackers.values()) {
+      if (tracker.receiver.id !== botId || !tracker.held) continue;
+      if (yield* answerWorkPending(tracker)) continue;
+      yield* finishAnswer(
+        tracker,
+        refused || tracker.lastReply === ""
+          ? partialAnswer(tracker, "it could not look at the work it started")
+          : clipAnswer(tracker.lastReply),
+      );
+    }
+  });
 
   // Checked and set with no yield between, so a hold's timeout and a run's end send one answer.
   const finishAnswer = (tracker: AnswerTracker, text: string) =>
@@ -2293,7 +2322,7 @@ const make = Effect.gen(function* () {
         : {
             routineModel: {
               used: bot.routineModelSelection,
-              previous: (yield* withThreadModel(bot)).modelSelection,
+              previous: (yield* withThreadState(bot)).modelSelection,
             },
           }),
     }).pipe(Effect.forkIn(serviceScope));
@@ -2534,7 +2563,7 @@ const make = Effect.gen(function* () {
     seenBotSends.add(messageId);
     // A pull request's or a delegate's news is about work in the bot's own conversation.
     const inConversation = claim.trigger === "pr" || claim.trigger === "task";
-    const { modelSelection: previous } = yield* withThreadModel(bot);
+    const { modelSelection: previous } = yield* withThreadState(bot);
     const used = inConversation ? null : bot.routineModelSelection;
     const sent = yield* threads
       .sendToThread({
@@ -2593,6 +2622,7 @@ const make = Effect.gen(function* () {
       .pipe(Effect.orElseSucceed(() => null));
     if (shell?.limitRecovery?.autoResume === true && shell.limitRecovery.runId === input.runId)
       return yield* botError("It goes on by itself when your usage limit resets.", bot.id);
+    const claimedAt = yield* DateTime.now;
     const claim = yield* store.claimRetry(bot.id, input.runId);
     if (claim === null)
       return yield* botError("That run can't be run again, or it already was.", bot.id);
@@ -2600,8 +2630,20 @@ const make = Effect.gen(function* () {
       claim.trigger === "routine" && claim.scheduledTaskId !== null
         ? rerunRoutine(bot, claim.scheduledTaskId)
         : resendRun(bot, claim)
-    ).pipe(Effect.tapError(() => store.releaseRetry(claim.activityId).pipe(Effect.ignore)));
-    return { bot: yield* withThreadModel(yield* requireBot(bot.id)) };
+    ).pipe(
+      // It can fail after its message went out; giving the claim back would then repeat the work.
+      Effect.tapError(() =>
+        threads.getThreadRecords(bot.threadId, ["runs"]).pipe(
+          Effect.flatMap(({ runs }) =>
+            runs.some((run) => DateTime.isGreaterThanOrEqualTo(run.requestedAt, claimedAt))
+              ? Effect.void
+              : store.releaseRetry(claim.activityId),
+          ),
+          Effect.ignore({ log: true }),
+        ),
+      ),
+    );
+    return { bot: yield* withThreadState(yield* requireBot(bot.id)) };
   }, Effect.uninterruptible);
 
   const subscribeOkCards: BotService["Service"]["subscribeOkCards"] = (input) =>
@@ -2704,38 +2746,45 @@ const make = Effect.gen(function* () {
         creationSource: "server",
       })
       .pipe(Effect.mapError((cause) => botError("Could not wake the bot.", bot.id, cause)));
-    const startedAtMs = options.sessionStartedAtMs;
-    const tracker =
-      startedAtMs === undefined
-        ? undefined
-        : joinAnswer(bot.id, sent.run.id, (open) => startedAtMs >= open.startedAtMs);
-    const activityId = yield* store.startActivity({
-      botId: bot.id,
-      trigger: options.trigger ?? "session",
-      runId: sent.run.id,
-      source: options.source,
-      about: options.about,
-      ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
-      ...(options.notice === undefined ? {} : { notice: options.notice }),
-    });
-    tracker?.activityIds.push(activityId);
-    yield* watchUnattendedRun({
-      store,
-      threads,
-      bot,
-      activityId,
-      runId: sent.run.id,
-      ...(options.label === undefined ? {} : { label: options.label }),
-      ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, true) }),
-      ...(bot.routineModelSelection === null
-        ? {}
-        : {
-            routineModel: {
-              used: bot.routineModelSelection,
-              previous: (yield* withThreadModel(bot)).modelSelection,
-            },
-          }),
-    }).pipe(Effect.forkIn(serviceScope));
+    yield* Effect.gen(function* () {
+      const startedAtMs = options.sessionStartedAtMs;
+      const tracker =
+        startedAtMs === undefined
+          ? undefined
+          : joinAnswer(bot.id, sent.run.id, (open) => startedAtMs >= open.startedAtMs);
+      const activityId = yield* store.startActivity({
+        botId: bot.id,
+        trigger: options.trigger ?? "session",
+        runId: sent.run.id,
+        source: options.source,
+        about: options.about,
+        ...(typeof tracker?.asker === "string" ? { answerToBotId: tracker.asker } : {}),
+        ...(options.notice === undefined ? {} : { notice: options.notice }),
+      });
+      tracker?.activityIds.push(activityId);
+      yield* watchUnattendedRun({
+        store,
+        threads,
+        bot,
+        activityId,
+        runId: sent.run.id,
+        ...(options.label === undefined ? {} : { label: options.label }),
+        ...(tracker === undefined ? {} : { answer: settleAnswer(tracker, true) }),
+        ...(bot.routineModelSelection === null
+          ? {}
+          : {
+              routineModel: {
+                used: bot.routineModelSelection,
+                previous: (yield* withThreadState(bot)).modelSelection,
+              },
+            }),
+      }).pipe(Effect.forkIn(serviceScope));
+    }).pipe(
+      // The message is out, so a caller told of a failure would send it again.
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not follow a bot's wake", { botId: bot.id, cause }),
+      ),
+    );
   });
 
   // When each bot last took a glance, to drop the ones that come too soon after it.
@@ -2914,6 +2963,7 @@ const make = Effect.gen(function* () {
         Effect.catch((cause) =>
           Effect.logWarning("Could not wake a bot for sessions that ended", { botId, cause }),
         ),
+        Effect.andThen(settleHeldAnswers(botId)),
         Effect.forkIn(serviceScope),
       );
   });
@@ -3043,28 +3093,19 @@ const make = Effect.gen(function* () {
   const watchAllBatches = new Map<BotId, ReadonlyArray<WatchAllEntry>>();
   const watchAllSeen = new Map<BotId, Map<ThreadId, ReadonlyArray<string>>>();
   // Patterns noticed across sessions, waiting to join each such bot's next wake.
-  const watchAllNotices = new Map<BotId, ReadonlyArray<string>>();
+  const watchAllNotices = new Map<BotId, ReadonlyArray<WorkNotice>>();
   // Sessions that finished needing nothing, waiting to be mentioned at each such bot's next wake.
   const watchAllFinished = new Map<BotId, ReadonlyArray<WatchAllEntry>>();
 
   // Bots that cannot take what waits for them now; it goes out once they can.
   const watchAllHeld = new Set<BotId>();
 
-  const flushWatchAll = Effect.fn("BotService.flushWatchAll")(function* (botId: BotId) {
-    const bot = yield* store.get(botId);
-    const watching = bot !== null && bot.watchAll !== "off";
-    const refusal = watching ? yield* unattendedRunRefusal(store, serverSettings, bot) : null;
-    if (watching && refusal !== null) {
-      if (!watchAllHeld.has(botId)) yield* skipWake(bot, refusal);
-      watchAllHeld.add(botId);
-      return;
-    }
-    const gathered = watchAllBatches.get(botId) ?? [];
-    const notices = watchAllNotices.get(botId) ?? [];
-    watchAllBatches.delete(botId);
-    watchAllNotices.delete(botId);
-    watchAllHeld.delete(botId);
-    if (!watching) return;
+  const sendWatchAll = Effect.fn("BotService.sendWatchAll")(function* (
+    bot: Bot,
+    gathered: ReadonlyArray<WatchAllEntry>,
+  ) {
+    const noticed = watchAllNotices.get(bot.id) ?? [];
+    const notices = noticed.slice(-WATCH_ALL_NOTICES_KEPT).map((notice) => notice.text);
     // Only what still stands: a request answered or a session back at work has nothing to tell.
     const batch: Array<WatchAllEntry> = [];
     for (const entry of gathered) {
@@ -3088,10 +3129,9 @@ const make = Effect.gen(function* () {
     const finished =
       batch.length === 0
         ? []
-        : (watchAllFinished.get(botId) ?? []).filter(
+        : (watchAllFinished.get(bot.id) ?? []).filter(
             (entry) => !changed.has(entry.session.threadId),
           );
-    if (batch.length > 0) watchAllFinished.delete(botId);
     const text =
       batch.length === 0
         ? workNoticesText(notices, "alone")
@@ -3103,7 +3143,59 @@ const make = Effect.gen(function* () {
       ...(batch.length === 0 ? { label: "Noticed a pattern across sessions." } : {}),
       source: updateSource("session", "all"),
     });
+    if (batch.length > 0) watchAllFinished.delete(bot.id);
+    if (noticed.length === 0) return;
+    // Told only once sent: a restart finds the ones still waiting here again.
+    yield* store
+      .markNoticesTold(
+        bot.id,
+        noticed.flatMap((notice) => notice.keys),
+      )
+      .pipe(Effect.ignore({ log: true }));
+    const later = (watchAllNotices.get(bot.id) ?? []).filter((notice) => !noticed.includes(notice));
+    if (later.length === 0) {
+      watchAllNotices.delete(bot.id);
+      return;
+    }
+    watchAllNotices.set(bot.id, later);
+    watchAllHeld.add(bot.id);
   });
+
+  const flushWatchAll = Effect.fn("BotService.flushWatchAll")(
+    function* (botId: BotId) {
+      const bot = yield* store.get(botId);
+      if (bot === null || bot.watchAll === "off") {
+        watchAllBatches.delete(botId);
+        watchAllNotices.delete(botId);
+        watchAllHeld.delete(botId);
+        return;
+      }
+      const refusal = yield* unattendedRunRefusal(store, serverSettings, bot);
+      if (refusal !== null) {
+        if (!watchAllHeld.has(botId)) yield* skipWake(bot, refusal);
+        watchAllHeld.add(botId);
+        return;
+      }
+      const gathered = watchAllBatches.get(botId) ?? [];
+      watchAllBatches.delete(botId);
+      watchAllHeld.delete(botId);
+      yield* sendWatchAll(bot, gathered).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            const since = watchAllBatches.get(botId) ?? [];
+            watchAllBatches.set(botId, since.reduce(addToWatchAllBatch, gathered));
+          }),
+        ),
+      );
+    },
+    (effect, botId) =>
+      effect.pipe(
+        Effect.catch((cause) => {
+          watchAllHeld.add(botId);
+          return Effect.logWarning("Could not wake a bot watching every session", { botId, cause });
+        }),
+      ),
+  );
 
   /**
    * Queues a session's failure or request for every bot watching all sessions here, batched. A
@@ -3156,13 +3248,7 @@ const make = Effect.gen(function* () {
       );
       // The first transition opens the window; the rest join it.
       if (pending === undefined) {
-        yield* flushWatchAll(botId).pipe(
-          Effect.delay(WAKE_BATCH),
-          Effect.catch((cause) =>
-            Effect.logWarning("Could not wake a bot watching every session", { botId, cause }),
-          ),
-          Effect.forkIn(serviceScope),
-        );
+        yield* flushWatchAll(botId).pipe(Effect.delay(WAKE_BATCH), Effect.forkIn(serviceScope));
       }
     }
   });
@@ -3191,28 +3277,19 @@ const make = Effect.gen(function* () {
   ) {
     if (notices.length === 0) return;
     for (const botId of (yield* Ref.get(index)).watchAll) {
-      const claimed = new Set(
-        yield* store.claimNotices(
+      const untold = new Set(
+        yield* store.untoldNotices(
           botId,
           notices.flatMap((notice) => notice.keys),
         ),
       );
-      const fresh = notices.filter((notice) => notice.keys.some((key) => claimed.has(key)));
-      if (fresh.length === 0) continue;
       const pending = watchAllNotices.get(botId);
-      watchAllNotices.set(
-        botId,
-        [...(pending ?? []), ...fresh.map((notice) => notice.text)].slice(-WATCH_ALL_NOTICES_KEPT),
-      );
-      if (pending === undefined && !watchAllBatches.has(botId)) {
-        yield* flushWatchAll(botId).pipe(
-          Effect.delay(WAKE_BATCH),
-          Effect.catch((cause) =>
-            Effect.logWarning("Could not tell a bot what it noticed", { botId, cause }),
-          ),
-          Effect.forkIn(serviceScope),
-        );
-      }
+      for (const key of (pending ?? []).flatMap((notice) => notice.keys)) untold.delete(key);
+      const fresh = notices.filter((notice) => notice.keys.some((key) => untold.has(key)));
+      if (fresh.length === 0) continue;
+      watchAllNotices.set(botId, [...(pending ?? []), ...fresh]);
+      if (pending === undefined && !watchAllBatches.has(botId))
+        yield* flushWatchAll(botId).pipe(Effect.delay(WAKE_BATCH), Effect.forkIn(serviceScope));
     }
   });
 
@@ -3680,7 +3757,7 @@ const make = Effect.gen(function* () {
     function* (input) {
       const bot = yield* requireBot(input.botId);
       yield* applyWatch({ bot, ...input });
-      return { bot: yield* withThreadModel(yield* requireBot(bot.id)) };
+      return { bot: yield* withThreadState(yield* requireBot(bot.id)) };
     },
   );
 
@@ -3692,7 +3769,7 @@ const make = Effect.gen(function* () {
       yield* store.setWatching(bot.id, { ...session, watching: false }, null);
       yield* reloadIndex;
       const updated = yield* requireBot(bot.id);
-      return { bot: yield* withThreadModel(updated) };
+      return { bot: yield* withThreadState(updated) };
     },
   );
 
@@ -4249,6 +4326,8 @@ const make = Effect.gen(function* () {
         }
         return;
       }
+      if (event.type === "runtime-request.updated" && current.botThreads.has(event.threadId))
+        yield* PubSub.publish(outsideChanges, undefined);
       const opensRequest =
         (event.type === "runtime-request.updated" && event.payload.status === "pending") ||
         // A secret card is a turn item, not a runtime request.
@@ -4317,7 +4396,8 @@ const make = Effect.gen(function* () {
       if (watch.remote !== null || !deferred.has(watchKey(watch))) continue;
       if (yield* canWakeNow(watch)) yield* checkWatchedThread(watch.threadId);
     }
-    for (const botId of watchAllHeld) yield* flushWatchAll(botId);
+    // A copy: a flush that fails puts its bot back.
+    yield* Effect.forEach([...watchAllHeld], (botId) => flushWatchAll(botId), { discard: true });
   }).pipe(
     Effect.catch((cause) => Effect.logWarning("Could not retry held-back bot wakes", { cause })),
     Effect.repeat(Schedule.spaced(WATCH_RETRY)),
@@ -4800,7 +4880,7 @@ const make = Effect.gen(function* () {
       const today = yield* localDay;
       if (today === day) return;
       day = today;
-      yield* PubSub.publish(newDays, undefined);
+      yield* PubSub.publish(outsideChanges, undefined);
     }),
   );
 

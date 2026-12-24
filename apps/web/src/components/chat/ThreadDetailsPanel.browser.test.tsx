@@ -486,9 +486,7 @@ it("shows a bot where it runs, its sessions and routines, and none of the coding
 
   await expect.element(page.getByText("aws", { exact: true })).toBeVisible();
   // A bot with nothing going on still says so, rather than leaving the card bare.
-  await expect
-    .element(page.getByText("No sessions. Ask the bot to start one in a project."))
-    .toBeVisible();
+  await expect.element(page.getByText("No sessions yet")).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Routines" })).toBeVisible();
   const card = screen.container;
   expect(card.textContent).not.toMatch(/Changes|Version Control|feature|Add action/);

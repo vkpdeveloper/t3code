@@ -752,7 +752,7 @@ it("keeps a bot's card with its buttons up until it is answered somewhere", asyn
   await vi.waitFor(() => expect(state.toast).toHaveBeenCalledOnce());
   const toast = state.toast.mock.calls[0]![0];
   expect(toast.timeout).toBe(0);
-  expect(toast.data.content.props).toMatchObject({
+  expect(registry.get(toast.data.content.props.offeredAtom)).toMatchObject({
     detail: "To the landlord",
     ask: { kind: "card", cardId: "ok-1" },
   });

@@ -3,6 +3,7 @@ import { botPetTileProgress } from "@t3tools/client-runtime/botPetJobs";
 import { botReadyNames, nextBotReadyName } from "@t3tools/client-runtime/bots";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { environmentBotKey } from "@t3tools/client-runtime/state/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -24,6 +25,7 @@ import { ChevronDownIcon, PawPrintIcon, PlusIcon, ShuffleIcon, Trash2Icon } from
 import { useId, useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
   useEnvironmentLabel,
@@ -33,6 +35,7 @@ import {
 import type { EnvironmentBot } from "../../state/botEntries";
 import { botDialogAtom, openBotDialog, useBotCare, useEnvironmentBots } from "../../state/bots";
 import { botPetEnvironment } from "../../state/botPets";
+import { useQuietThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -625,6 +628,28 @@ type BotSettings = Pick<
   | "watchAll"
 >;
 
+type TypedBotSettings = Partial<Pick<BotSettings, "name" | "instructions" | "antiJobs" | "voice">>;
+
+/** Typed settings that failed to save, by bot. They outlive the dialog, which sends them again. */
+const unsavedBotSettingsAtom = Atom.family((key: string) =>
+  Atom.make<TypedBotSettings>({}).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`web-bot-unsaved-settings:${key}`),
+  ),
+);
+
+const typedSettings = ({
+  name,
+  instructions,
+  antiJobs,
+  voice,
+}: Partial<BotSettings>): TypedBotSettings => ({
+  ...(name === undefined ? {} : { name }),
+  ...(instructions === undefined ? {} : { instructions }),
+  ...(antiJobs === undefined ? {} : { antiJobs }),
+  ...(voice === undefined ? {} : { voice }),
+});
+
 const DEFAULT_QUIET_HOURS = { from: "22:00", to: "08:00" };
 
 function SettingsGroup({
@@ -681,9 +706,18 @@ function BotSettingsDialog({
   const id = useId();
   const navigate = useNavigate();
   const { bot, environmentId } = entry;
+  const unsavedAtom = unsavedBotSettingsAtom(environmentBotKey(environmentId, bot.id));
+  const [unsaved, setUnsaved] = useAtom(unsavedAtom);
   // What was changed here, shown before the server has it.
-  const [changed, setChanged] = useState<Partial<BotSettings>>({});
-  const shown: BotSettings = { ...bot, ...changed };
+  const [sending, setSending] = useState<ReadonlyArray<Partial<BotSettings>>>([]);
+  const [saved, setSaved] = useState(bot);
+  const chat = useQuietThreadShell(scopeThreadRef(environmentId, bot.threadId));
+  // A save's reply can come before the list of bots has the change.
+  const known = saved.updatedAt > bot.updatedAt ? saved : bot;
+  const shown: BotSettings = Object.assign(
+    { ...known, modelSelection: chat?.modelSelection ?? known.modelSelection, ...unsaved },
+    ...sending,
+  );
   const [teaching, setTeaching] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const machine = useEnvironmentLabel(environmentId);
@@ -696,26 +730,25 @@ function BotSettingsDialog({
   const canDelete = useAtomValue(serverEnvironment.deleteBot.permissionAtom(environmentId));
   const disabled = !canUpdate;
 
-  const undoChange = (keys: ReadonlyArray<string>) =>
-    setChanged((current) =>
-      Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))),
-    );
   const save = async (change: Partial<Omit<BotSettings, "modelSelection">>) => {
-    setChanged((current) => ({ ...current, ...change }));
+    setUnsaved((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => !(key in change))),
+    );
+    setSending((current) => [...current, change]);
     const result = await updateBot({ environmentId, input: { botId: bot.id, ...change } });
-    if (result._tag === "Success") return;
-    // Typed text stays, so it can be saved again or copied.
-    undoChange(Object.keys(change).filter((key) => key !== "instructions" && key !== "antiJobs"));
+    if (result._tag === "Success") setSaved(result.value.bot);
+    else setUnsaved((current) => ({ ...typedSettings(change), ...current }));
+    setSending((current) => current.filter((other) => other !== change));
     toastBotFailure(gt`Could not save it`, result, m);
   };
   const saveChatModel = async (modelSelection: ModelSelection) => {
-    setChanged((current) => ({ ...current, modelSelection }));
+    const change = { modelSelection };
+    setSending((current) => [...current, change]);
     const result = await setChatModel({
       environmentId,
-      input: { threadId: bot.threadId, modelSelection },
+      input: { threadId: bot.threadId, ...change },
     });
-    if (result._tag === "Success") return;
-    undoChange(["modelSelection"]);
+    setSending((current) => current.filter((other) => other !== change));
     toastBotFailure(gt`Could not save it`, result, m);
   };
   const saveCap = (text: string) => {
@@ -734,6 +767,9 @@ function BotSettingsDialog({
 
   const close = () => {
     commitFocusedField();
+    // Read here, since the field above may just have sent a newer text.
+    const left = appAtomRegistry.get(unsavedAtom);
+    if (Object.keys(left).length > 0) void save(left);
     onClose();
   };
 

@@ -1,10 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { BotChatExtra, BotStarter } from "@t3tools/client-runtime/bot-chat";
 import { botReplyFailure, botRetryMessage } from "@t3tools/client-runtime/bot-chat";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { BotRunFailure } from "@t3tools/contracts/bot";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { type BotStep, sameBotStep } from "@t3tools/shared/botChatActivity";
 import { botRunFailureText } from "@t3tools/shared/botNotificationsCopy";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -12,8 +15,14 @@ import { useGT, useMessages } from "gt-react";
 import { type ReactNode, use, useId, useState } from "react";
 
 import { useDeadlinePassed } from "../../hooks/useDeadline";
-import { openBotDialog, useBotReaction } from "../../state/bots";
-import { useAssistantMessageText, useQuietThreadShell } from "../../state/entities";
+import { useComposerDraftStore } from "../../composerDraftStore";
+import { draftModelSelectionApplies } from "../../lib/chatThreadActions";
+import { openBotDialog, useBotForThread, useBotReaction } from "../../state/bots";
+import {
+  useAssistantMessageText,
+  useQuietThreadShell,
+  useThreadStructureValue,
+} from "../../state/entities";
 import { useEnvironmentLabel } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
@@ -197,13 +206,25 @@ function BotFailureRow({
   );
 }
 
-/** Why a run failed in words, and whether what it waits for has passed. */
-function useFailureText(failure: BotRunFailure | null) {
+const selectRuns = (structure: ThreadStructure | null) => structure?.runs;
+
+/**
+ * Why a run failed in words, and whether what it waits for has passed. `usualModel` stands in for
+ * a run the chat has not loaded.
+ */
+function useFailureText(
+  failure: BotRunFailure | null,
+  runId: RunId,
+  usualModel: ModelSelection | undefined,
+) {
   const m = useMessages();
   const ctx = use(TimelineRowCtx);
   const bot = use(BotChatCtx)!;
   const machine = useEnvironmentLabel(bot.environmentId);
-  const instanceId = useQuietThreadShell(ctx.threadRef)?.modelSelection.instanceId;
+  const failedModel = useThreadStructureValue(ctx.threadRef, selectRuns)?.find(
+    (run) => run.id === runId,
+  )?.modelSelection;
+  const instanceId = (failedModel ?? usualModel)?.instanceId;
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(bot.environmentId)) ?? EMPTY_SERVER_PROVIDERS;
   const provider = providers.find((candidate) => candidate.instanceId === instanceId);
@@ -226,6 +247,7 @@ function useFailureText(failure: BotRunFailure | null) {
     text,
     details: failure?.reason === "provider" && details !== "" ? details : null,
     instanceId,
+    failedModel,
     resetPassed,
   };
 }
@@ -245,7 +267,20 @@ export function BotReplyFailed({
   const bot = use(BotChatCtx)!;
   const shell = useQuietThreadShell(ctx.threadRef);
   const failure = botReplyFailure(shell?.runtime ?? null);
-  const { text, details, instanceId, resetPassed } = useFailureText(failure);
+  const { text, details, instanceId, failedModel, resetPassed } = useFailureText(
+    failure,
+    runId,
+    shell?.modelSelection,
+  );
+  // Another provider picked in the composer waits there for the next message.
+  const picked = useComposerDraftStore(({ draftsByThreadKey }) => {
+    const draft =
+      ctx.threadRef === null ? undefined : draftsByThreadKey[scopedThreadKey(ctx.threadRef)];
+    return draft?.activeProvider && draftModelSelectionApplies(draft, true)
+      ? draft.modelSelectionByProvider[draft.activeProvider]
+      : undefined;
+  });
+  const nextModel = picked ?? shell?.modelSelection;
   const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata);
   const [busy, setBusy] = useState(false);
   const send = bot.onSendReply;
@@ -253,6 +288,11 @@ export function BotReplyFailed({
   const reason = failure?.reason ?? "provider";
   const resetsAt = failure?.resetsAt ?? null;
   const waitsForReset = reason === "usage_limit" && resetsAt !== null && !resetPassed;
+  // The same model fails the same way until its limit resets.
+  const otherModel =
+    failedModel !== undefined &&
+    nextModel !== undefined &&
+    (nextModel.instanceId !== failedModel.instanceId || nextModel.model !== failedModel.model);
   const recovery = shell?.limitRecovery;
   const scheduled =
     waitsForReset &&
@@ -328,7 +368,7 @@ export function BotReplyFailed({
                 {gt`Cancel`}
               </Button>
             </>
-          ) : waitsForReset ? (
+          ) : waitsForReset && !otherModel ? (
             <Button
               type="button"
               size="sm"
@@ -338,7 +378,8 @@ export function BotReplyFailed({
             >
               {gt`Try at ${{ time }}`}
             </Button>
-          ) : send !== undefined && retryMessage !== null ? (
+          ) : null}
+          {(!waitsForReset || otherModel) && send !== undefined && retryMessage !== null ? (
             <Button
               type="button"
               size="sm"
@@ -366,7 +407,12 @@ function BotRunFailed({
   const m = useMessages();
   const bot = use(BotChatCtx)!;
   const { failure } = extra;
-  const { text, details } = useFailureText(failure);
+  const own = useBotForThread(use(TimelineRowCtx).threadRef)?.bot;
+  const { text, details } = useFailureText(
+    failure,
+    extra.runId,
+    own?.routineModelSelection ?? own?.modelSelection,
+  );
   const retryRun = useAtomCommand(serverEnvironment.retryBotRun);
   const [running, setRunning] = useState(false);
   const runAgain = async () => {

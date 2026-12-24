@@ -863,6 +863,22 @@ describe("AgentAwarenessRelay", () => {
       yield* publish;
       current = bot("2026-09-04T13:00:00.000Z", { _tag: "waited" });
       yield* publish;
+      // The same routine missed twice reads the same, and is still two alerts.
+      for (const at of ["2026-09-04T14:00:00.000Z", "2026-09-04T15:00:00.000Z"]) {
+        current = {
+          ...current,
+          recentRuns: [
+            {
+              runId: RunId.make("missed"),
+              at,
+              trigger: "routine",
+              outcome: "failed",
+              failure: { reason: "missed", message: "", about: "Morning notes", retryable: true },
+            },
+          ],
+        };
+        yield* publish;
+      }
       assert.deepEqual(
         publications.map(
           ({ state }) => state && [state.phase, state.projectTitle, state.updatedAt],
@@ -870,13 +886,19 @@ describe("AgentAwarenessRelay", () => {
         [
           [
             "completed",
-            'Needs you: "Delete the old backups": 14 files from May',
+            'Needs you: "Delete the old backups" is waiting for you',
             "2026-09-04T12:10:00.000Z",
           ],
           null,
           ["completed", "Has news from your quiet hours", "2026-09-04T13:00:00.000Z"],
+          null,
+          ["failed", "Morning notes did not run", "2026-09-04T14:00:00.000Z"],
+          null,
+          ["failed", "Morning notes did not run", "2026-09-04T15:00:00.000Z"],
         ],
       );
+      // What is being asked can hold a command with a token in it, so it stays off the relay.
+      assert.notInclude(JSON.stringify(publications), "14 files");
     }),
   );
 

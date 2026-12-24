@@ -82,6 +82,6 @@ export function botNotificationText(
 /** The bot's own thread waits on the user: a request in its own chat. */
 export function botWaitingText(request: "approval" | "question", resolve: M = mSource): string {
   return request === "approval"
-    ? resolve(msg("Needs you: waiting for approval"))
-    : resolve(msg("Needs you: has a question"));
+    ? resolve(msg("Needs your approval"))
+    : resolve(msg("Has a question for you"));
 }

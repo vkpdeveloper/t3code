@@ -204,6 +204,9 @@ describe("Spec: Provider turn startup", () => {
       Story.turnStarts(thread, /wake$/),
       Story.when(Thread.send(thread, "user-second", { deliveryIntent: "auto" })),
       Story.runs(thread, ["completed", "running", "queued"]),
+      // Send now can't put it into the side run either.
+      Story.when(Thread.promoteQueued(thread)),
+      Story.rejected("OrchestratorDispatchError", /will run when that is done/),
       Story.emit(Provider.assistantMessage(thread, "Side reply about the build")),
       Story.emit(Provider.turnCompleted(thread)),
       Story.turnStarts(

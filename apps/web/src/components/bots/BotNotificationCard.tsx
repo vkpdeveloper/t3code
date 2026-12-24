@@ -1,5 +1,13 @@
-import { type BotAsk, type BotAskAnswer, botAskActions } from "@t3tools/client-runtime/bot-notices";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type BotAnnouncement,
+  type BotAsk,
+  type BotAskAnswer,
+  botAskActions,
+  botTakesReply,
+} from "@t3tools/client-runtime/bot-notices";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -22,9 +30,8 @@ export function BotNotificationCard(props: {
   readonly petId: string;
   /** What it waits on or reports; null shows what it last said. */
   readonly notice: string | null;
-  /** The command, the question, or what the provider said when a run failed. */
-  readonly detail: string | null;
-  readonly ask: BotAsk | null;
+  /** The command or question and what answers it; both can arrive after the card shows. */
+  readonly offeredAtom: Atom.Atom<Pick<BotAnnouncement, "detail" | "ask">>;
   /** Its reply counts from this moment; an older one is not news. */
   readonly sinceMs: number;
   readonly needsYou: boolean;
@@ -33,7 +40,7 @@ export function BotNotificationCard(props: {
   readonly onOpen: () => void;
   readonly onReply: (text: string) => void;
 }) {
-  const { ask, detail } = props;
+  const { ask, detail } = useAtomValue(props.offeredAtom);
   const gt = useGT();
   const m = useMessages();
   const entry = useBotForThread({
@@ -47,6 +54,7 @@ export function BotNotificationCard(props: {
   const reply =
     lastReply !== undefined && Date.parse(lastReply.at) >= props.sinceMs ? lastReply.text : null;
   const text = props.notice ?? reply;
+  const actions = ask === null ? [] : botAskActions(ask, m);
   const send = () => {
     const trimmed = draft.trim();
     if (trimmed === "") return;
@@ -89,9 +97,9 @@ export function BotNotificationCard(props: {
             </p>
           )}
         </div>
-        {ask === null ? null : (
+        {ask === null || actions.length === 0 ? null : (
           <div className="flex flex-wrap gap-1.5">
-            {botAskActions(ask, m).map(({ label, answer }, index) => (
+            {actions.map(({ label, answer }, index) => (
               <Button
                 key={label}
                 // A question's choices are the agent's own words, of any length.
@@ -111,19 +119,21 @@ export function BotNotificationCard(props: {
           </div>
         )}
         <div className="flex items-center gap-1.5">
-          <Input
-            size="sm"
-            className="flex-1"
-            value={draft}
-            placeholder={gt`Reply to ${{ name: props.name }}`}
-            aria-label={gt`Reply to ${{ name: props.name }}`}
-            onValueChange={setDraft}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              send();
-            }}
-          />
+          {botTakesReply(ask) ? (
+            <Input
+              size="sm"
+              className="flex-1"
+              value={draft}
+              placeholder={gt`Reply to ${{ name: props.name }}`}
+              aria-label={gt`Reply to ${{ name: props.name }}`}
+              onValueChange={setDraft}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                send();
+              }}
+            />
+          ) : null}
           <Button size="xs" variant="outline" onClick={props.onOpen}>
             {gt({ context: "verb, opens a bot's chat or the session it is about" })`Open`}
           </Button>

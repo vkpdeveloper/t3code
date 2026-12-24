@@ -111,19 +111,6 @@ export function botRunNotification(
   }
 }
 
-/**
- * The threads a bot's notification is about: its own chat, and the session it names. With
- * either one open in front of the user, the news is already on screen.
- */
-export function botNotificationThreadIds(
-  botThreadId: ThreadId,
-  notification: BotNotification | null,
-): ReadonlyArray<ThreadId> {
-  return notification !== null && "threadId" in notification
-    ? [botThreadId, notification.threadId]
-    : [botThreadId];
-}
-
 /** A routine, webhook, page press or other bot started the thread's latest run, not the user. */
 export function isUnattendedBotRun(bot: Pick<Bot, "recentRuns">, latestRunId: RunId | null) {
   return latestRunId !== null && bot.recentRuns.some((run) => run.runId === latestRunId);
@@ -219,14 +206,13 @@ export function botNotificationReason(notification: BotNotification): string | n
     case "spoke":
       return null;
     case "needs_you":
-      // Android tells what needs the user from an ordinary message by these first words.
-      return notification.detail !== undefined
-        ? `Needs you: "${notification.title}": ${notification.detail.replaceAll(/\s+/gu, " ")}`
-        : notification.request === "approval"
-          ? `Needs you: "${notification.title}" is waiting for approval`
-          : notification.request === "question"
-            ? `Needs you: "${notification.title}" has a question`
-            : `Needs you: "${notification.title}" is waiting for you`;
+      // Android tells what needs the user from an ordinary message by these first words. `detail`
+      // stays out: this text passes the relay, and a command can hold a token.
+      return notification.request === "approval"
+        ? `Needs you: "${notification.title}" is waiting for approval`
+        : notification.request === "question"
+          ? `Needs you: "${notification.title}" has a question`
+          : `Needs you: "${notification.title}" is waiting for you`;
     case "goal_met":
       return `Goal met in "${notification.title}"`;
     case "stopped":

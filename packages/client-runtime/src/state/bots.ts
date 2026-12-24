@@ -234,6 +234,22 @@ export function createEnvironmentBotAtoms<R, E>(
     ).pipe(Atom.withLabel(`environment-bot-for-former-thread:${key}`)),
   );
 
+  /**
+   * Where a message goes whose chat the server dropped, by that chat's `threadKey`: the bot's new
+   * chat after a clear, null when no bot has the thread, and "unknown" while the bots known here
+   * can be from before the clear.
+   */
+  const chatAfterClearAtom = Atom.family((key: string) =>
+    Atom.make((get): Bot["threadId"] | "unknown" | null => {
+      const cleared = get(botForFormerThreadAtom(key));
+      if (cleared !== null) return cleared.bot.threadId;
+      const { environmentId } = parseThreadKey(key);
+      if (!get(input.botsEnabledAtom(environmentId))) return null;
+      const live = AsyncResult.value(get(input.botsLive({ environmentId, input: {} })));
+      return Option.isSome(live) && get(botForThreadAtom(key)) === null ? null : "unknown";
+    }).pipe(Atom.withLabel(`environment-bot-chat-after-clear:${key}`)),
+  );
+
   /** The bot that started a thread, from the sessions its bot record lists, by `threadKey`. */
   const botSessionOwnerAtom = Atom.family((key: string) =>
     Atom.make(
@@ -294,6 +310,7 @@ export function createEnvironmentBotAtoms<R, E>(
     botThreadKeysAtom,
     botForThreadAtom,
     botForFormerThreadAtom,
+    chatAfterClearAtom,
     botSessionOwnerAtom,
     botReactionAtom,
   };

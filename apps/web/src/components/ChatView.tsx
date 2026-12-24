@@ -1291,8 +1291,11 @@ export default function ChatView(props: ChatViewProps) {
     recovery: activeThreadShell?.limitRecovery,
     snoozedUntil: activeThreadShell?.snoozedUntil,
   });
+  // A bot's chat says why under the message that failed.
+  const failureShownInBotChat = botChatActive && activeThreadShell?.latestRun?.status === "failed";
   const timelineThreadError =
-    limitRecoveryRun !== null && visibleThreadError === serverRuntime?.lastError
+    (limitRecoveryRun !== null || failureShownInBotChat) &&
+    visibleThreadError === serverRuntime?.lastError
       ? null
       : visibleThreadError;
 

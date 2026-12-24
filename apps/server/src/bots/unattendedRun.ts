@@ -112,10 +112,10 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
     yield* store.finishActivity({
       activityId: input.activityId,
       outcome: "failed",
-      // One still running after the wait would run twice, so it is not offered again.
+      // One that may still be running would run twice, so it is not offered again.
       failure:
         run === null || timedOut
-          ? { reason: "stopped", message: "", retryable: !timedOut }
+          ? { reason: "stopped", message: "", retryable: false }
           : runFailure(run, items),
       finishedAt: run?.completedAt == null ? null : DateTime.formatIso(run.completedAt),
       reason: labelled(

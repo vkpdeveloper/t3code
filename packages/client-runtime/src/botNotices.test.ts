@@ -18,6 +18,7 @@ import {
 
 const LAPTOP = EnvironmentId.make("laptop");
 const BOT_THREAD = ThreadId.make("bot-thread");
+const CHAT = { environmentId: LAPTOP, threadId: BOT_THREAD };
 const SESSION = ThreadId.make("session");
 const AT = "2026-12-12T11:59:30.000Z";
 const ALLOWED = { answer: true, retry: true };
@@ -68,7 +69,6 @@ function observe(
   return steps.map((step) => {
     const next = observeBotForNotice(memory, LAPTOP, step.bot, step.shell, {
       now: "2026-12-12T12:00:00.000Z",
-      permissions: ALLOWED,
     });
     memory = next.memory;
     return next.announcement;
@@ -86,7 +86,7 @@ describe("observeBotForNotice", () => {
       ]),
     ).toEqual([
       null,
-      expect.objectContaining({ notice: null, needsYou: false, threadIds: [BOT_THREAD] }),
+      expect.objectContaining({ notice: null, needsYou: false, threads: [CHAT] }),
       null,
     ]);
   });
@@ -116,7 +116,7 @@ describe("observeBotForNotice", () => {
     ]);
     expect(announcement).toMatchObject({
       openThreadId: BOT_THREAD,
-      threadIds: [BOT_THREAD, SESSION],
+      threads: [CHAT, { environmentId: LAPTOP, threadId: SESSION }],
     });
   });
 
@@ -163,6 +163,7 @@ describe("botOpenAsks", () => {
       LAPTOP,
       value,
       (ref) => (ref.threadId === SESSION ? shell(session) : shell()),
+      () => undefined,
       ALLOWED,
     ).map((ask) => botAskAlert(ask, {}));
 
@@ -195,6 +196,7 @@ describe("botOpenAsks", () => {
         LAPTOP,
         bot({ recentRuns: [missed] }),
         () => shell({ latestRun: { ...run("r1", "completed"), requestedAt } }),
+        () => undefined,
         ALLOWED,
       ).map(({ ask }) => ask.kind);
     expect(offered("2026-12-12T09:00:00.000Z")).toEqual(["retry"]);

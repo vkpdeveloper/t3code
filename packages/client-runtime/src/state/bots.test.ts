@@ -15,6 +15,7 @@ import { PrimaryConnectionTarget } from "../connection/model.ts";
 import { createEnvironmentBotAtoms, environmentBotKey, type EnvironmentBot } from "./bots.ts";
 import { createBotStatusAtoms } from "./botStatus.ts";
 import type { EnvironmentCatalogState } from "./connections.ts";
+import { threadKey } from "./entities.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { EnvironmentQueryStore } from "./queryPersistence.ts";
 
@@ -106,6 +107,27 @@ describe("bots across environments", () => {
     expect(after.map((entry) => entry.bot.name)).toEqual(["Scout", "Pip"]);
     // An unchanged bot keeps its entry, so only views of the bot that changed re-render.
     expect(after[0]).toBe(before);
+    release();
+  });
+
+  it("names the chat a waiting message follows once the live list has the clear", () => {
+    const scout = bot("a", "Scout");
+    const { atoms, live, registry } = setup({ bots: [scout] });
+    const target = atoms.chatAfterClearAtom(threadKey({ environmentId, threadId: scout.threadId }));
+    const release = registry.mount(target);
+    expect(registry.get(target)).toBe("unknown");
+
+    // The clear's new list can come after the thread is gone.
+    registry.set(live, AsyncResult.success({ bots: [scout] }));
+    expect(registry.get(target)).toBe("unknown");
+
+    const newChat = ThreadId.make("new-chat");
+    const cleared = { ...scout, threadId: newChat, formerThreadId: scout.threadId };
+    registry.set(live, AsyncResult.success({ bots: [cleared] }));
+    expect(registry.get(target)).toBe(newChat);
+
+    registry.set(live, AsyncResult.success({ bots: [] }));
+    expect(registry.get(target)).toBeNull();
     release();
   });
 

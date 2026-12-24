@@ -19,7 +19,6 @@ import {
   PauseIcon,
   PlayIcon,
   SettingsIcon,
-  SquareIcon,
   PawPrintIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -48,7 +47,6 @@ import { BotPetJobLine } from "./pets/PetJobStatus";
 import { TeachMotionDialog } from "./pets/TeachMotionDialog";
 import { useBotStatusLabel } from "./botStatusCopy";
 import { useBotPresence, useOpenGreeting } from "./useBotPresence";
-import { useStopTurn } from "./useStopTurn";
 import { putBotOnDesktop } from "./desktopPets/putBotOnDesktop";
 import { useBotShowWork } from "./botShowWork";
 
@@ -99,7 +97,6 @@ export function BotThreadHeader({
     entry,
     withBotStep(useBotStatus(entry), botStep(items, activeRunId)),
   );
-  const { stop, disabled: stopDisabled } = useStopTurn(entry.environmentId);
   const pauseBot = useAtomCommand(serverEnvironment.setBotPaused);
   const canPause = useAtomValue(serverEnvironment.setBotPaused.permissionAtom(entry.environmentId));
   const updateBot = useAtomCommand(serverEnvironment.updateBot);
@@ -158,7 +155,6 @@ export function BotThreadHeader({
   ]
     .filter((part) => part !== null)
     .join(" · ");
-  const stopLabel = gt`Stop ${{ name: entry.bot.name }}`;
   const { rightPanelAvailable, rightPanelShortcutLabel } = panelControls;
   const detailsInPopover = panelControls.threadPanelPresentation === "popover";
   const nameButton = (
@@ -201,23 +197,6 @@ export function BotThreadHeader({
           <span className="min-w-0 shrink-2 truncate text-xs tabular-nums text-muted-foreground">
             {stateLabel}
           </span>
-        )}
-        {activeRunId === null ? null : (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={stopLabel}
-                disabled={stopDisabled}
-                onClick={() => void stop({ threadId: entry.bot.threadId })}
-              />
-            }
-            label={stopLabel}
-            side="bottom"
-          >
-            <SquareIcon className="size-3 fill-current" />
-          </SharedTooltipTrigger>
         )}
         <BotPetJobLine
           environmentId={entry.environmentId}

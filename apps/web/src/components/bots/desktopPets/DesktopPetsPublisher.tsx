@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { botChatRequest } from "@t3tools/client-runtime/bot-notices";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -159,6 +160,15 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
+  const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
+    reportFailure: false,
+  });
+  // The question its chat waits on, when typing can answer it.
+  const chatRequest = botChatRequest(master.environmentId, master.bot);
+  const question =
+    chatRequest?.ask?.kind === "question" && chatRequest.ask.freeText === true
+      ? chatRequest.ask
+      : null;
   const watchThread = useAtomCommand(serverEnvironment.watchBotThread, { reportFailure: false });
   const [handedOver, setHandedOver] = useState<{
     readonly id: string;
@@ -184,11 +194,12 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   const [sending, setSending] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  // The master's newest reply when the user spoke to it; the next one answers them.
-  const [askedAloud, setAskedAloud] = useState<{
+  // The master's newest reply when the user wrote or spoke to it; the next one answers them.
+  const [asked, setAsked] = useState<{
     readonly key: string;
     readonly afterLineId: string | null;
     readonly atMs: number;
+    readonly spoken: boolean;
   } | null>(null);
   const [dismissedCall, setDismissedCall] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -238,7 +249,11 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       }),
     });
 
-  const send = async (text: string, attachments: ReadonlyArray<UploadChatAttachment> = []) => {
+  const send = async (
+    text: string,
+    attachments: ReadonlyArray<UploadChatAttachment> = [],
+    spoken = false,
+  ) => {
     const message = text.trim();
     if (message === "") {
       setVoiceError(m(msg("I didn't catch that. Hold me and try again.")));
@@ -247,28 +262,41 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
     const shell = readThreadShell(scopeThreadRef(master.environmentId, master.bot.threadId));
     const createdAt = new Date().toISOString();
     setTranscript(message);
-    setAskedAloud({
+    setAsked({
       key: masterKey,
       afterLineId: summaries.get(masterKey)?.line?.id ?? null,
       atMs: Date.parse(createdAt),
+      spoken,
     });
     setSending(true);
-    const result = await startThreadTurn({
-      environmentId: master.environmentId,
-      input: {
-        threadId: master.bot.threadId,
-        message: {
-          messageId: newMessageId(),
-          role: "user",
-          text: message,
-          attachments: [...attachments],
-          context: { version: 1, records: [], source: "desktop-pet" },
-        },
-        runtimeMode: shell?.runtimeMode ?? DEFAULT_RUNTIME_MODE,
-        interactionMode: shell?.interactionMode ?? DEFAULT_INTERACTION_MODE,
-        createdAt,
-      },
-    });
+    const { environmentId } = master;
+    const { threadId } = master.bot;
+    const result =
+      question !== null && attachments.length === 0
+        ? await respondToUserInput({
+            environmentId,
+            input: {
+              threadId,
+              requestId: question.requestId,
+              answers: { [question.questionId]: message },
+            },
+          })
+        : await startThreadTurn({
+            environmentId,
+            input: {
+              threadId,
+              message: {
+                messageId: newMessageId(),
+                role: "user",
+                text: message,
+                attachments: [...attachments],
+                context: { version: 1, records: [], source: "desktop-pet" },
+              },
+              runtimeMode: shell?.runtimeMode ?? DEFAULT_RUNTIME_MODE,
+              interactionMode: shell?.interactionMode ?? DEFAULT_INTERACTION_MODE,
+              createdAt,
+            },
+          });
     setSending(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       setVoiceError(
@@ -378,7 +406,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       voice.submitAfterDictation((text) => {
         const screen = askedScreenRef.current;
         askedScreenRef.current = null;
-        void send(text, screen === null ? [] : [screen]);
+        void send(text, screen === null ? [] : [screen], true);
       });
       return;
     }
@@ -529,8 +557,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       window.clearInterval(timer);
     };
   }, [awaitingPresence, readIdle]);
-  const answersVoice =
-    line !== null && askedAloud?.key === masterKey && line.id !== askedAloud.afterLineId;
+  const answersUser = line !== null && asked?.key === masterKey && line.id !== asked.afterLineId;
   const bubbles: Array<DesktopPetBubble> = [];
   if (handedOver !== null) {
     bubbles.push({
@@ -622,13 +649,13 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       ...(briefShown ? { brief: true } : {}),
       id: line.id,
       text: line.text,
-      reply: answersVoice,
+      reply: answersUser,
       // An answer it got from another bot carries that bot in its corner.
       from:
-        answersVoice &&
+        answersUser &&
         lastCall !== null &&
-        askedAloud !== null &&
-        Date.parse(lastCall.since) >= askedAloud.atMs - 1_000
+        asked !== null &&
+        Date.parse(lastCall.since) >= asked.atMs - 1_000
           ? calleeFrom
           : null,
       openKey: masterKey,
@@ -664,7 +691,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
             unreadCount: own.unreadCount,
             watching,
             chat: {
-              text: own.said?.text ?? null,
+              text: (question === null ? null : chatRequest?.detail) ?? own.said?.text ?? null,
               messageId: own.said?.at ?? null,
               card:
                 waitingCard === undefined || !canAnswerOk
@@ -780,7 +807,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop pet's clicks arrive over IPC
   useEffect(() => window.desktopBridge?.onPetOverlayAction?.(onAction), [onAction]);
 
-  const spokenReply = answersVoice && speakReplies ? line : null;
+  const spokenReply = answersUser && asked?.spoken === true && speakReplies ? line : null;
   const spokenId = spokenReply?.id ?? null;
   const spokenText = spokenReply === null ? null : firstParagraph(spokenReply.text);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the answer to a desktop voice message aloud when the user asked for that
