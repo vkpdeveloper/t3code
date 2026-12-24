@@ -721,6 +721,7 @@
   "1b71a62f4551088c": ["Zugangsdaten der Verbindung ", ["connectionId"], " sind nicht verfügbar."],
   "14c3786a3f156c23": ["Unter dieser Adresse läuft jetzt eine andere T3 Code-Installation (", ["actual"], ", nicht ", ["expected"], "). Entferne diese Verbindung und füge sie erneut hinzu."],
   "6a7eefcdebd51956": "Die Zugangsdaten der Umgebung sind ungültig.",
+  "b22f842407ee7ca7": "Der Rechner hat nicht geantwortet.",
   "0a923bdf389555ac": "Die Zugangsdaten der Umgebung gewähren nicht den erforderlichen Zugriff.",
   "b554ce38015db36b": "Die Umgebung hat die Authentifizierungsanfrage abgelehnt.",
   "db50d2b507e02eee": "Der Endpunkt der Umgebung wurde nicht gefunden.",

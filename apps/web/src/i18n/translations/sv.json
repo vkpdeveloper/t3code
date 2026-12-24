@@ -715,6 +715,7 @@
   "1b71a62f4551088c": ["Autentiseringsuppgiften för anslutningen ", ["connectionId"], " är inte tillgänglig."],
   "14c3786a3f156c23": ["Den här adressen kör nu en annan T3 Code-installation (", ["actual"], ", inte ", ["expected"], "). Ta bort anslutningen och lägg till den igen."],
   "6a7eefcdebd51956": "Miljöns autentiseringsuppgift är ogiltig.",
+  "b22f842407ee7ca7": "Datorn svarade inte.",
   "0a923bdf389555ac": "Miljöns autentiseringsuppgift ger inte den åtkomst som krävs.",
   "b554ce38015db36b": "Miljön avvisade autentiseringsbegäran.",
   "db50d2b507e02eee": "Miljöns slutpunkt hittades inte.",

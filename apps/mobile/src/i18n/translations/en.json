@@ -3871,6 +3871,7 @@
   "1b71a62f4551088c": ["Connection credential ", ["connectionId"], " is unavailable."],
   "14c3786a3f156c23": ["This address now runs a different T3 Code install (", ["actual"], ", not ", ["expected"], "). Remove this connection and add it again."],
   "6a7eefcdebd51956": "The environment credential is invalid.",
+  "b22f842407ee7ca7": "The machine did not answer.",
   "0a923bdf389555ac": "The environment credential does not grant the required access.",
   "b554ce38015db36b": "The environment rejected the authentication request.",
   "db50d2b507e02eee": "The environment endpoint could not be found.",

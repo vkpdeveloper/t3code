@@ -714,6 +714,7 @@
   "1b71a62f4551088c": ["Les identifiants de connexion ", ["connectionId"], " ne sont pas disponibles."],
   "14c3786a3f156c23": ["Cette adresse exécute désormais une autre installation de T3 Code (", ["actual"], ", et non ", ["expected"], "). Supprimez cette connexion et ajoutez-la à nouveau."],
   "6a7eefcdebd51956": "Les identifiants de l’environnement ne sont pas valides.",
+  "b22f842407ee7ca7": "La machine n’a pas répondu.",
   "0a923bdf389555ac": "Les identifiants de l’environnement n’accordent pas l’accès requis.",
   "b554ce38015db36b": "L’environnement a rejeté la demande d’authentification.",
   "db50d2b507e02eee": "Le point de terminaison de l’environnement est introuvable.",

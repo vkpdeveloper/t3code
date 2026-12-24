@@ -157,10 +157,14 @@ function StatusMenu(props: { readonly pr: PullRequestDetail }) {
   );
 }
 
-function BranchName(props: { readonly name: string }) {
+function BranchName(props: { readonly name: string; readonly base?: boolean }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={() => copyText(props.name)} layout={{ flexShrink: 1 }}>
+    <Pressable
+      onPress={() => copyText(props.name)}
+      // A long head branch wraps instead of squeezing a short base like "main" onto two lines.
+      layout={props.base ? { flexShrink: 0, maxWidth: "50%" } : { flexShrink: 1 }}
+    >
       <Text fontSize={11} color={theme.secondary} numberOfLines={0}>
         {props.name}
       </Text>
@@ -253,7 +257,7 @@ export const PullRequestHeader = memo(function PullRequestHeader(props: {
           ) : null}
         </View>
         <View layout={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-          <BranchName name={pr.baseBranch} />
+          <BranchName name={pr.baseBranch} base />
           <View layout={{ paddingTop: 2 }}>
             <Icon name="arrow.left" size={11} color={theme.iconMuted} />
           </View>

@@ -1018,6 +1018,7 @@
   "1b71a62f4551088c": ["Poświadczenie połączenia ", ["connectionId"], " jest niedostępne."],
   "14c3786a3f156c23": ["Ten adres prowadzi teraz do innej instalacji T3 Code (", ["actual"], ", nie ", ["expected"], "). Usuń to połączenie i dodaj je ponownie."],
   "6a7eefcdebd51956": "Poświadczenie środowiska jest nieprawidłowe.",
+  "b22f842407ee7ca7": "Komputer nie odpowiedział.",
   "0a923bdf389555ac": "Poświadczenie środowiska nie przyznaje wymaganego dostępu.",
   "b554ce38015db36b": "Środowisko odrzuciło żądanie uwierzytelnienia.",
   "db50d2b507e02eee": "Nie udało się znaleźć punktu końcowego środowiska.",

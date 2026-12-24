@@ -6,12 +6,7 @@ import { msg } from "gt-i18n";
 import { dpopFailureText, relayProtectedErrorText } from "../relay/errorPresentation.ts";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";
-import {
-  detailFromError,
-  errorI18nMessage,
-  markedTextEnglish,
-  translatableDetail,
-} from "../errors/translatable.ts";
+import { detailFromError, markedTextEnglish, translatableDetail } from "../errors/translatable.ts";
 import {
   ConnectionBlockedError,
   type ConnectionAttemptError,
@@ -291,12 +286,15 @@ export function mapRemoteEnvironmentError(
   error: RemoteEnvironmentAuthError,
   connectionMethod: ClientConnectionMethod = "direct",
 ): ConnectionAttemptError {
-  const withNetworkHint = (cause: { readonly message: string }) => {
-    if (connectionMethod !== "relay") return detailFromError(cause);
-    const text = errorI18nMessage(cause);
-    return text === undefined
-      ? { detail: `${cause.message} ${NETWORK_BLOCKING_HINT}` }
-      : translatableDetail(...text, NETWORK_BLOCKING_HINT);
+  // `detail` keeps the address and the transport error for logs and the diagnostics report.
+  const unanswered = (cause: { readonly message: string }) => {
+    const text = msg("The machine did not answer.");
+    return connectionMethod === "relay"
+      ? {
+          detail: `${cause.message} ${NETWORK_BLOCKING_HINT}`,
+          i18nMessage: [text, NETWORK_BLOCKING_HINT],
+        }
+      : { detail: cause.message, i18nMessage: [text] };
   };
   // Over T3 Connect the relay already reached the host, so a request that never
   // arrives was blocked between this device and the tunnel.
@@ -335,14 +333,14 @@ export function mapRemoteEnvironmentError(
     case "RemoteEnvironmentAuthTimeoutError":
       return new ConnectionTransientError({
         reason: "timeout",
-        ...withNetworkHint(error),
+        ...unanswered(error),
         hop: unreachableHop,
         via,
       });
     case "RemoteEnvironmentAuthFetchError":
       return new ConnectionTransientError({
         reason: "network",
-        ...withNetworkHint(error),
+        ...unanswered(error),
         hop: unreachableHop,
         via,
       });

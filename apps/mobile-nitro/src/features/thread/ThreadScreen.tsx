@@ -109,6 +109,7 @@ import {
   useEnvironmentScope,
 } from "../../state/server.ts";
 import { shellEnvironment } from "../../state/shell.ts";
+import { offlineEnvironmentIdsAtom } from "../../state/threadList.ts";
 import { resumeThreadRun, stopThread, useThreadRunControls } from "../../state/threadRun.ts";
 import { type PendingThreadMessage, threadPendingMessageAtom } from "../../state/threadOutbox.ts";
 import {
@@ -691,6 +692,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
 
   const thread = useAtomValue(environmentThreadDetails.threadOutlineAtom(threadRef));
   const syncingMessages = useSyncingMessages(threadRef, thread !== null);
+  const offline = useAtomValue(offlineEnvironmentIdsAtom, (ids) => ids.has(environmentId));
   const shell = useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef));
   const titleMenu = useThreadTitleMenu(environmentId, inspectorPreview ? null : shell);
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
@@ -1420,14 +1422,16 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       : null;
 
   const title = shell?.title ?? params.title;
+  const connectionStatus = offline
+    ? m(msg({ context: "connection status" })`Offline`)
+    : syncingMessages
+      ? m(msg("Syncing messages…"))
+      : null;
+  const place =
+    environmentLabel !== undefined ? `${projectTitle} · ${environmentLabel}` : projectTitle;
   // A running git action shows here, like apps/mobile's progress toast.
   const subtitle =
-    gitMenu.busy ??
-    (syncingMessages
-      ? m(msg("Syncing messages…"))
-      : environmentLabel !== undefined
-        ? `${projectTitle} · ${environmentLabel}`
-        : projectTitle);
+    gitMenu.busy ?? (offline ? `${connectionStatus} · ${place}` : (connectionStatus ?? place));
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")
       ? iosThreadMenuTitle(
@@ -1601,7 +1605,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         {bot !== null && inspectorPreview === undefined ? (
           <BotThreadBar
             entry={bot}
-            connectionStatus={syncingMessages ? m(msg("Syncing messages…")) : null}
+            connectionStatus={connectionStatus}
             actions={headerActions.filter((action) => BOT_BAR_ACTIONS.has(action.id))}
             onAction={onHeaderAction}
           />

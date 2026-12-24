@@ -890,6 +890,7 @@ function silenceReason({ reason }: MachineSilence, m: M) {
   const plain =
     error === null ? undefined : PLAIN_REASONS.find(([pattern]) => pattern.test(error))?.[1];
   return {
+    raw: error,
     original: reason === null ? null : connectionErrorText(reason, m),
     plain: plain === undefined ? null : m(plain),
   };
@@ -897,8 +898,8 @@ function silenceReason({ reason }: MachineSilence, m: M) {
 
 /** The error as ssh or the server worded it, when `machineSilenceLabel` says it more plainly. */
 export function machineSilenceDetail(silence: MachineSilence, m: M): string | null {
-  const { original, plain } = silenceReason(silence, m);
-  return plain === null ? null : original;
+  const { raw, plain } = silenceReason(silence, m);
+  return plain === null ? null : raw;
 }
 
 /** Why a machine shows no live numbers, in a few words. */

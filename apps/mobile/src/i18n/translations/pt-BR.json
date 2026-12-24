@@ -3880,6 +3880,7 @@
   "1b71a62f4551088c": ["A credencial de conexão ", ["connectionId"], " não está disponível."],
   "14c3786a3f156c23": ["Este endereço agora executa outra instalação do T3 Code (", ["actual"], ", não ", ["expected"], "). Remova esta conexão e adicione-a novamente."],
   "6a7eefcdebd51956": "A credencial do ambiente é inválida.",
+  "b22f842407ee7ca7": "A máquina não respondeu.",
   "0a923bdf389555ac": "A credencial do ambiente não concede o acesso necessário.",
   "b554ce38015db36b": "O ambiente rejeitou a solicitação de autenticação.",
   "db50d2b507e02eee": "Não foi possível encontrar o endpoint do ambiente.",

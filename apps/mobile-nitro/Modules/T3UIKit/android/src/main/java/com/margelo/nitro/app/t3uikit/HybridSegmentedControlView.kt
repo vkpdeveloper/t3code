@@ -140,6 +140,7 @@ private constructor(
         text = label
         gravity = Gravity.CENTER
         maxLines = 1
+        includeFontPadding = false
         ellipsize = TextUtils.TruncateAt.END
         setPadding(horizontalPadding, 0, horizontalPadding, 0)
       }
@@ -177,11 +178,17 @@ private constructor(
       cornerRadius = trackRadius
     }
     val active = selectedIndex.roundToInt()
-    val sizeSp = if (fontSize > 0) fontSize.toFloat() else 14f
+    val baseSize = if (fontSize > 0) fontSize.toFloat() else 14f
+    // The bar keeps its height, so large system text stops growing where it still fits.
+    val metrics = container.resources.displayMetrics
+    val sizePx = minOf(
+      TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, baseSize, metrics),
+      TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, baseSize * MAX_TEXT_SCALE, metrics),
+    )
     for (i in 0 until container.childCount) {
       val child = container.getChildAt(i) as? TextView ?: continue
       val isSelected = i == active
-      child.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+      child.setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx)
       child.setTextColor(if (isSelected) selectedFg else normalFg)
       child.setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
       child.background = if (isSelected) {
@@ -223,6 +230,8 @@ private constructor(
   }
 
   companion object : HybridSegmentedControlViewSpec.Companion {
+    private const val MAX_TEXT_SCALE = 1.35f
+
     override fun constructor(): HybridSegmentedControlView {
       val view = SegmentedLinearLayout()
       return HybridSegmentedControlView(ViewState(view), view)
