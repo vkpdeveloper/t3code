@@ -2075,7 +2075,10 @@ export const layer: Layer.Layer<
             : projection.runs,
         providerThreads: projection.providerThreads,
         slashCommandMessageIds,
-        contextBoundary,
+        contextBoundary: contextBoundaryOrdinal({
+          runs: projection.runs.filter((source) => source.recentContext !== true),
+          turnItems: projection.turnItems,
+        }),
       });
       // A read failure only costs the note; the turn still has its own conversation.
       const sideContext =

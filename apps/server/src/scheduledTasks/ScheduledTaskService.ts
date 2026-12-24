@@ -360,6 +360,10 @@ export class ScheduledTaskService extends Context.Service<
     /** The dispatched thread, or null if dispatch failed; leaves the task's binding unchanged. */
     readonly runNow: (
       input: ScheduledTaskRunNowInput,
+      options?: {
+        /** Runs a bot's failed routine again, which takes none of the bot's runs for the day. */
+        readonly retry?: boolean;
+      },
     ) => Effect.Effect<
       ScheduledTaskRunNowResult & { readonly threadId: ThreadId | null },
       ScheduledTaskError
@@ -1526,6 +1530,7 @@ export const layer = Layer.effect(
         readonly dispatched: Ref.Ref<boolean>;
       },
       slot?: DateTime.DateTime,
+      retry = false,
     ) {
       // Read before reserving: nothing between the reservation and its release may fail.
       const startedAt = yield* localNow;
@@ -1960,6 +1965,8 @@ export const layer = Layer.effect(
               trigger: webhook === undefined ? "routine" : "webhook",
               runId: botRunId,
               scheduledTaskId: active.id,
+              about: active.title,
+              askedByUser: retry,
               ...(botSource === undefined ? {} : { source: botSource }),
             })
             .pipe(
@@ -2060,6 +2067,19 @@ export const layer = Layer.effect(
         ),
       );
       if (updated.length > 0) yield* notifyChanged;
+      return updated.length > 0;
+    });
+
+    /** Tells the user of a bot's routine the server was off for; a paused bot had none to run. */
+    const noteMissedRoutine = Effect.fn("ScheduledTaskService.noteMissedRoutine")(function* (
+      task: ScheduledTask,
+    ) {
+      const bot = yield* botForThread(task.threadId);
+      if (bot === null || botStore._tag === "None" || serverSettings._tag === "None") return;
+      if ((yield* unattendedRunRefusal(botStore.value, serverSettings.value, bot)) !== null) return;
+      yield* botStore.value
+        .noteMissedRoutine({ botId: bot.id, scheduledTaskId: task.id, title: task.title })
+        .pipe(Effect.ignore({ log: true }));
     });
 
     // Saved slots are instants, so a zone change leaves them at the old zone's time of day.
@@ -2145,7 +2165,7 @@ export const layer = Layer.effect(
                     now,
                     "missed",
                     "Missed a scheduled run because the server was not running at that time.",
-                  )
+                  ).pipe(Effect.flatMap((moved) => (moved ? noteMissedRoutine(task) : Effect.void)))
                 : runTask(task, "scheduled", undefined, slot);
             }).pipe(
               Effect.catch((cause) =>
@@ -2738,14 +2758,14 @@ export const layer = Layer.effect(
 
     const runNow: ScheduledTaskService["Service"]["runNow"] = Effect.fn(
       "ScheduledTaskService.runNow",
-    )(function* (input: ScheduledTaskRunNowInput) {
+    )(function* (input: ScheduledTaskRunNowInput, options) {
       const task = yield* loadTask(input.id);
       if (task.schedule.type === "webhook") {
         return yield* taskError("Webhook tasks run when their URL receives a request.", {
           taskId: input.id,
         });
       }
-      return yield* runTask(task, "manual").pipe(
+      return yield* runTask(task, "manual", undefined, undefined, options?.retry).pipe(
         Effect.mapError((cause) =>
           isScheduledTaskError(cause)
             ? cause

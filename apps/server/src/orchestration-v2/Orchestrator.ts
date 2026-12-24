@@ -3788,6 +3788,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
         ...(freshContext ? { freshContext: true } : {}),
         ...(queuedRun.sideConversation === true ? { sideConversation: true as const } : {}),
+        ...(queuedRun.recentContext === true ? { recentContext: true as const } : {}),
         providerThreadId: queuedProviderThread.id,
         inputIntent: "queued_turn",
         status: "completed",
@@ -9192,6 +9193,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         dispatchMode = { type: "queue_after_active" };
       }
     }
+    // The user talks to the thread's own conversation. A side conversation (a bot's wake) has not
+    // read that one and ends with its run, so their message waits for the run to end.
+    if (
+      (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") &&
+      goalCommand === null &&
+      command.createdBy === "user" &&
+      askingProviderThreadId === undefined
+    ) {
+      const targetRunId = dispatchMode.targetRunId;
+      if (projection.runs.find((run) => run.id === targetRunId)?.sideConversation === true) {
+        dispatchMode = { type: "queue_after_active" };
+      }
+    }
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       const targetRunId = dispatchMode.targetRunId;
       const target = projection.runs.find((run) => run.id === targetRunId);
@@ -9998,6 +10012,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(freshContext && command.sideConversation === true
           ? { sideConversation: true as const }
           : {}),
+        ...(freshContext && command.recentContext === true ? { recentContext: true as const } : {}),
         ...output,
       };
       const attempt: OrchestrationV2RunAttempt = {
@@ -10472,6 +10487,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(freshContext && command.sideConversation === true
           ? { sideConversation: true as const }
           : {}),
+        ...(freshContext && command.recentContext === true ? { recentContext: true as const } : {}),
         ...output,
       };
       const attempt: OrchestrationV2RunAttempt = {
@@ -10560,6 +10576,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         attachments: command.attachments,
         ...(freshContext ? { freshContext: true } : {}),
         ...(run.sideConversation === true ? { sideConversation: true as const } : {}),
+        ...(run.recentContext === true ? { recentContext: true as const } : {}),
         ...(run.contextHandoffId === null ? modelSwitchSince(projection, modelSelection) : {}),
       };
       const preparationTurnItem: OrchestrationV2TurnItem | null =

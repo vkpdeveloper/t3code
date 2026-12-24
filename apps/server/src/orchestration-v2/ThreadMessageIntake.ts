@@ -2,15 +2,19 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { CommandId } from "@t3tools/contracts/baseSchemas";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { extractedTextPath } from "../attachmentPaths.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import { rpcAuthorizationError } from "../auth/RpcAuthorization.ts";
+import * as BotStore from "../bots/BotStore.ts";
+import { startsOverAfterPause } from "../bots/startOver.ts";
+import { isStopMessage } from "../bots/stopMessage.ts";
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
@@ -134,6 +138,79 @@ export const withQueuedAttachmentsOnSignOutText = Effect.fn(
 });
 
 /**
+ * "Stop" sent to a working bot presses its Stop button. The message is queued first and then
+ * taken out again, so the client that sent it sees it arrive like any other. Undefined when the
+ * message is an ordinary one.
+ */
+const stopBotByMessage = Effect.fn("ThreadMessageIntake.stopBotByMessage")(function* (
+  command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+) {
+  const { threadId, commandId } = command;
+  if (
+    command.guestMessageId !== undefined ||
+    command.context !== undefined ||
+    command.attachments.length > 0 ||
+    !isStopMessage(command.text)
+  )
+    return undefined;
+  const bots = yield* Effect.serviceOption(BotStore.BotStore);
+  if (Option.isNone(bots)) return undefined;
+  const bot = yield* bots.value.findByThreadId(threadId).pipe(Effect.orElseSucceed(() => null));
+  if (bot === null) return undefined;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  // A resend replays its receipt; it must not stop a run that started since.
+  if (yield* threads.hasReceipt(commandId)) return undefined;
+  const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+  if (!runs.some(ThreadManagement.isActiveRun)) return undefined;
+  const { deliveryIntent: _deliveryIntent, ...message } = command;
+  const sent = yield* threads.dispatch({
+    ...message,
+    explicitQueue: true,
+    dispatchMode: { type: "queue_after_active" },
+  });
+  const queued = sent.storedEvents.flatMap(({ event }) =>
+    event.type === "run.created" && event.payload.userMessageId === command.messageId
+      ? [event.payload.id]
+      : [],
+  )[0];
+  // Its run may have started by now, if the bot just finished; the stop then ends that one.
+  if (queued !== undefined) {
+    yield* threads
+      .dispatch({
+        type: "queued-run.cancel",
+        commandId: CommandId.make(`${commandId}:unqueue`),
+        threadId,
+        runId: queued,
+      })
+      .pipe(Effect.ignore);
+  }
+  yield* threads.dispatch({
+    type: "thread.stop",
+    commandId: CommandId.make(`${commandId}:stop`),
+    threadId,
+  });
+  return sent;
+});
+
+/** A bot's chat starts over from its latest exchanges when the user is back after a long pause. */
+const withBotStartOver = Effect.fn("ThreadMessageIntake.withBotStartOver")(function* (
+  command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+) {
+  const bots = yield* Effect.serviceOption(BotStore.BotStore);
+  if (Option.isNone(bots)) return command;
+  const bot = yield* bots.value
+    .findByThreadId(command.threadId)
+    .pipe(Effect.orElseSucceed(() => null));
+  if (bot === null || bot.rememberWholeConversation) return command;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  // Starting over only saves work, so a failed read leaves the message as it is.
+  const startsOver = yield* startsOverAfterPause(threads, command).pipe(
+    Effect.orElseSucceed(() => false),
+  );
+  return startsOver ? { ...command, freshContext: true, recentContext: true as const } : command;
+});
+
+/**
  * `sender.managesProviders` is whether the caller holds `providers:manage`. RPC authorization
  * has already checked every command whose payload shows a provider sign-out; a queued edit
  * that keeps its attachments is the one case decided here.
@@ -142,12 +219,18 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
   incoming: OrchestrationV2Command,
   sender: { readonly managesProviders: boolean },
 ) {
-  const command =
+  const received =
     incoming.type === "message.dispatch"
       ? yield* withGuestAttachments(incoming)
       : incoming.type === "queued-run.edit" && !sender.managesProviders
         ? yield* withQueuedAttachmentsOnSignOutText(incoming)
         : incoming;
+  if (received.type === "message.dispatch") {
+    const stopped = yield* stopBotByMessage(received);
+    if (stopped !== undefined) return stopped;
+  }
+  const command =
+    received.type === "message.dispatch" ? yield* withBotStartOver(received) : received;
   const threads = yield* ThreadManagement.ThreadManagementService;
   if (command.type === "runtime-request.respond" && command.attachmentsByQuestionId) {
     const config = yield* ServerConfig.ServerConfig;

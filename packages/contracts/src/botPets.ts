@@ -91,32 +91,32 @@ export interface BotPetBody {
 export const BUILT_IN_BOT_PET_BODIES: Readonly<Record<BuiltInBotPetId, BotPetBody>> = {
   cat: {
     cell: 192,
-    rest: { left: 39, top: 16, right: 153, bottom: 182, area: 11202 },
+    rest: { left: 40, top: 16, right: 153, bottom: 182, area: 11147 },
     reach: { left: 19, top: 10, right: 172, bottom: 182 },
   },
   dog: {
     cell: 192,
-    rest: { left: 32, top: 14, right: 159, bottom: 182, area: 12887 },
+    rest: { left: 33, top: 14, right: 159, bottom: 182, area: 12859 },
     reach: { left: 10, top: 11, right: 182, bottom: 182 },
   },
   "guinea-pig": {
     cell: 192,
-    rest: { left: 11, top: 46, right: 180, bottom: 182, area: 15982 },
-    reach: { left: 11, top: 31, right: 180, bottom: 182 },
+    rest: { left: 12, top: 46, right: 180, bottom: 182, area: 15907 },
+    reach: { left: 12, top: 31, right: 180, bottom: 182 },
   },
   rabbit: {
     cell: 192,
-    rest: { left: 27, top: 33, right: 164, bottom: 182, area: 13943 },
-    reach: { left: 14, top: 23, right: 177, bottom: 182 },
+    rest: { left: 27, top: 33, right: 164, bottom: 182, area: 13909 },
+    reach: { left: 15, top: 23, right: 177, bottom: 182 },
   },
   hamster: {
     cell: 192,
-    rest: { left: 27, top: 26, right: 164, bottom: 182, area: 14091 },
-    reach: { left: 22, top: 20, right: 170, bottom: 182 },
+    rest: { left: 28, top: 26, right: 164, bottom: 182, area: 14013 },
+    reach: { left: 23, top: 20, right: 170, bottom: 182 },
   },
   mouse: {
     cell: 192,
-    rest: { left: 20, top: 39, right: 171, bottom: 182, area: 10833 },
+    rest: { left: 21, top: 39, right: 171, bottom: 182, area: 10788 },
     reach: { left: 10, top: 25, right: 182, bottom: 182 },
   },
   parrot: {

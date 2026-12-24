@@ -209,6 +209,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { BOT_MEMORY_UNCHANGED, botMemoryChanges } from "../../bots/botInstructions.ts";
 import * as McpGateway from "../../mcp/McpGateway.ts";
 import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
@@ -3098,7 +3099,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.bot !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3119,6 +3123,7 @@ export function makeClaudeQueryOptions(input: {
                   ],
                 }
               : {}),
+            ...(input.bot === undefined ? {} : { PostToolUse: [endTurnOnStayQuiet] }),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
           },
         }
@@ -3207,6 +3212,13 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
 
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "t3-code";
+
+// A bot that stays quiet has nothing more to say, so the turn ends here, as completed, rather
+// than after one more model step. A refused call is a tool failure, which this event leaves out.
+const endTurnOnStayQuiet = {
+  matcher: `mcp__${CLAUDE_T3_MCP_SERVER}__bot_stay_quiet`,
+  hooks: [() => Promise.resolve({ continue: false, stopReason: "Stayed quiet." })],
+};
 
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_T3_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
@@ -3946,6 +3958,25 @@ const unseenClaudeAppContext = (
   return appContext.filter((entry) => seen?.get(entry.key) !== digests.get(entry.key));
 };
 
+const BOT_MEMORY_CONTEXT_KEY = "bot_memory_changes";
+
+/**
+ * A bot's memory sits in the system prompt, which is fixed when the process opens; what changed since
+ * rides with the message, so a new note needs no restart.
+ */
+const withBotMemoryChanges = (
+  appContext: ClaudeAppContext,
+  opened: ProviderAdapter.ProviderAdapterRuntimePolicy["bot"],
+  current: ProviderAdapter.ProviderAdapterRuntimePolicy["bot"],
+  seen: ReadonlyMap<string, string> | undefined,
+): ClaudeAppContext => {
+  if (opened === undefined || current === undefined) return appContext;
+  const text =
+    botMemoryChanges(opened.memory, current.memory) ??
+    (seen?.has(BOT_MEMORY_CONTEXT_KEY) ? BOT_MEMORY_UNCHANGED : undefined);
+  return text === undefined ? appContext : [...appContext, { key: BOT_MEMORY_CONTEXT_KEY, text }];
+};
+
 // MCP app notes are app-written, so they go as quoted user input like Codex's untrusted context.
 // A slash command runs only when it opens a plain-text prompt; its note waits for the next turn.
 // Returns `message` itself when it adds nothing.
@@ -3962,6 +3993,7 @@ const withClaudeAppContext = (
     return message;
   }
   const contextBlocks = appContext.map((entry) => {
+    if (entry.key === BOT_MEMORY_CONTEXT_KEY) return { type: "text" as const, text: entry.text };
     const updatedAt = entry.updatedAt === undefined ? "" : ` updated_at="${entry.updatedAt}"`;
     return {
       type: "text" as const,
@@ -17021,10 +17053,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               turnInput.message.text,
               compileClaudeModelSelection(turnInput.modelSelection, turnCatalog).promptEffort,
             );
-            const appContext = turnInput.appContext ?? [];
-            const delivered = deliveredAppContext.get(nativeThreadId);
-            let appContextSent = false;
-            const userMessage =
+            const promptMessage =
               promptUuid === null
                 ? null
                 : turnInput.resume
@@ -17055,15 +17084,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                       ...(skills === undefined ? {} : { skills }),
                       uuid: promptUuid,
                     }).pipe(
-                      Effect.map((message) => {
-                        const withContext = withClaudeAppContext(
-                          message,
-                          unseenClaudeAppContext(appContext, delivered),
-                          pdfReservation,
-                        );
-                        appContextSent = withContext !== message;
-                        return withContext;
-                      }),
                       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
                       Effect.provideService(Path.Path, path),
                     );
@@ -17074,6 +17094,22 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ],
               { concurrency: "unbounded" },
             );
+            const delivered = deliveredAppContext.get(nativeThreadId);
+            const appContext = withBotMemoryChanges(
+              turnInput.appContext ?? [],
+              querySession.runtimePolicy.bot,
+              turnInput.runtimePolicy.bot,
+              delivered,
+            );
+            const userMessage =
+              promptMessage === null || turnInput.resume
+                ? promptMessage
+                : withClaudeAppContext(
+                    promptMessage,
+                    unseenClaudeAppContext(appContext, delivered),
+                    pdfReservation,
+                  );
+            const appContextSent = userMessage !== promptMessage;
             yield* applySessionTitle(
               querySession.query,
               querySession.nativeThreadId,

@@ -156,6 +156,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsReactToMessage]: "bots",
   [WS_METHODS.botsSubscribeOkCards]: "bots",
   [WS_METHODS.botsAnswerOk]: "bots",
+  [WS_METHODS.botsUndoOk]: "bots",
+  [WS_METHODS.botsRetryRun]: "bots",
   [WS_METHODS.botsTag]: "bots",
   [WS_METHODS.botsSubscribeThreadNotes]: "bots",
   [WS_METHODS.botsLinkedList]: "bots",

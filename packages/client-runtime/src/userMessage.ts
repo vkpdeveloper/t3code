@@ -42,14 +42,17 @@ const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:schedu
 
 /**
  * Whether the timeline marks the message with a "New session" divider. A bot's side
- * conversation also starts a fresh session, but that is how its wakes stay cheap, not a
- * break the user made, so it gets none.
+ * conversation, or its chat after a long pause, also starts a fresh session, but that is how
+ * it stays cheap, not a break the user made, so it gets none.
  */
 export function showsNewSessionDivider(item: {
   readonly freshContext?: boolean | undefined;
   readonly sideConversation?: true | undefined;
+  readonly recentContext?: true | undefined;
 }): boolean {
-  return item.freshContext === true && item.sideConversation !== true;
+  return (
+    item.freshContext === true && item.sideConversation !== true && item.recentContext !== true
+  );
 }
 
 /** A recording shown as a player already has a visible attachment. Hide its inline file reference. */

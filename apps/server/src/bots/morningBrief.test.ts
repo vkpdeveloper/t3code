@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 
-import { dueMorningBriefAt, nextMorningBriefAt } from "./morningBrief.ts";
+import { dueMorningBriefAt, morningBriefSinceMs, nextMorningBriefAt } from "./morningBrief.ts";
 
 const at = (iso: string) => Date.parse(iso);
 const iso = (ms: number | null) =>
@@ -52,5 +52,15 @@ describe("morning brief schedule", () => {
       "2026-01-15T13:00:00.000Z",
     );
     expect(dueMorningBriefAt(newYork, lastAt, at("2026-01-15T17:30:00Z"))).toBeNull();
+  });
+
+  it("covers the night, or everything since the last brief when one was held back", () => {
+    const slot = at("2026-01-15T13:00:00Z");
+    expect(iso(morningBriefSinceMs(slot, at("2026-01-14T13:00:00Z")))).toBe(
+      "2026-01-15T01:00:00.000Z",
+    );
+    expect(iso(morningBriefSinceMs(slot, at("2026-01-12T13:00:00Z")))).toBe(
+      "2026-01-12T13:00:00.000Z",
+    );
   });
 });

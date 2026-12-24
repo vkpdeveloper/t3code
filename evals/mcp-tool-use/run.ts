@@ -14,6 +14,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotMemoryNote } from "@t3tools/contracts/bot";
 import * as SecretRequest from "@t3tools/contracts/secretRequest";
 import { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 import { DeviceOperationError, DeviceSummary } from "@t3tools/contracts/device";
@@ -76,7 +77,13 @@ import {
   scheduledResponseContext,
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import { buildBotMemory, buildBotPersona } from "../../apps/server/src/bots/botInstructions.ts";
+import { botSessionWakeText } from "../../apps/server/src/bots/sessionWatch.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
+import {
+  BOT_THREAD_LOADED_TOOLS,
+  BotToolkit,
+} from "../../apps/server/src/mcp/toolkits/bots/tools.ts";
 import { BrowserUseToolkit } from "../../apps/server/src/mcp/toolkits/browserUse/tools.ts";
 import { browserUseOffMessage } from "./browserUseOff.ts";
 import { CUA_DRIVER_PREFIX, readCuaDriverTools } from "./cuaDriverTools.ts";
@@ -444,6 +451,19 @@ export const McpToolUseCase = Schema.Struct({
     shellMocks: Schema.optional(
       Schema.Array(Schema.Struct({ match: Schema.String, output: Schema.String })),
     ),
+    /**
+     * The thread is a bot's, so it gets the bot's instructions, notes and tools. With `finished`,
+     * a session it watches ended with that reply, and T3's own wake text is the prompt.
+     */
+    bot: Schema.optional(
+      Schema.Struct({
+        job: Schema.String,
+        notes: Schema.optional(Schema.Array(BotMemoryNote)),
+        finished: Schema.optional(
+          Schema.Struct({ threadId: Schema.String, title: Schema.String, reply: Schema.String }),
+        ),
+      }),
+    ),
     /** The thread is a side chat's first turn: T3 puts the parent's digest ahead of `prompt`. */
     sideChat: Schema.optional(
       Schema.Struct({ parentThreadId: Schema.String, digest: Schema.Array(Schema.String) }),
@@ -467,6 +487,7 @@ export const McpToolUseCase = Schema.Struct({
   notes: Schema.optional(Schema.String),
 });
 export type McpToolUseCase = typeof McpToolUseCase.Type;
+type EvalBot = NonNullable<McpToolUseCase["setup"]["bot"]>;
 const AnyBlock = Schema.StructWithRest(
   Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
   Rest,
@@ -591,6 +612,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   MessageToolkit,
   BrowserUseToolkit,
   DriftToolkit,
+  BotToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
 const t3InputDecoders = new Map(
@@ -609,6 +631,9 @@ const t3Tools: ReadonlyArray<ApiTool> = t3SourceTools.map((tool) => ({
 // Drift's session lists these and no other T3 tool; no other session lists them.
 const driftToolNames = new Set(
   Object.values(DriftToolkit.tools).map((tool: Tool.Any) => `${T3_PREFIX}${tool.name}`),
+);
+const botToolNames = new Set(
+  Object.values(BotToolkit.tools).map((tool: Tool.Any) => `${T3_PREFIX}${tool.name}`),
 );
 // T3 gates these on the `preview` capability, which agent browser access decides.
 const PREVIEW_TOOLS = new Set(
@@ -653,6 +678,7 @@ const defaultAgentFeedback = DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+const linkedCallersOnly = enabledWhen(McpInvocationContext.linkedCallersOnly);
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
  * so the agent works the forge with CLIs alone, to measure what the tools save.
@@ -673,10 +699,13 @@ const visibleT3Tools = (options: {
   readonly agentFeedback?: AgentFeedbackMode;
   readonly arm?: Arm;
   readonly drift?: boolean;
+  readonly bot?: EvalBot;
 }) =>
   t3Tools.filter(
     (tool) =>
       (options.drift === true) === driftToolNames.has(tool.name) &&
+      (!botToolNames.has(tool.name) ||
+        (options.bot !== undefined && !linkedCallersOnly.has(tool.name))) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
@@ -694,6 +723,7 @@ const claudeQueryOptions = (
   device = true,
   browser = true,
   agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
+  bot?: EvalBot,
 ) => {
   // Refs whose text follows a capability read its flag; older ones ignore it.
   const input: Parameters<typeof makeClaudeQueryOptions>[0] & {
@@ -710,6 +740,21 @@ const claudeQueryOptions = (
     browserToolsAvailable: browser,
     // The evals serve every toolkit, the Home Screen widgets behind their flag included.
     homeWidgetsAvailable: true,
+    ...(bot === undefined
+      ? {}
+      : {
+          bot: {
+            persona: buildBotPersona({
+              name: "Scout",
+              instructions: bot.job,
+              antiJobs: "",
+              folder: "/home/user/bots/scout",
+              rememberWholeConversation: false,
+              reasoningLimit: "high",
+            }),
+            memory: buildBotMemory(bot.notes ?? []),
+          },
+        }),
   };
   return makeClaudeQueryOptions(input);
 };
@@ -720,8 +765,9 @@ export const t3SystemAppend = (
   device = true,
   browser = true,
   agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
+  bot?: EvalBot,
 ) => {
-  const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback);
+  const { systemPrompt } = claudeQueryOptions(model, device, browser, agentFeedback, bot);
   if (isRecord(systemPrompt) && systemPrompt.type === "preset" && systemPrompt.append) {
     return systemPrompt.append;
   }
@@ -817,9 +863,14 @@ export const buildBase = (
     readonly computerUseTools?: ReadonlyArray<ApiTool>;
     /** Drift's agent session, which lists only Drift's T3 tools. */
     readonly drift?: boolean;
+    /** The thread's bot, with its tools and instructions. */
+    readonly bot?: EvalBot;
   },
 ) => {
   const t3 = visibleT3Tools(options);
+  const upFront = (tool: ApiTool) =>
+    alwaysLoaded.has(tool.name) ||
+    (options.bot !== undefined && BOT_THREAD_LOADED_TOOLS.has(tool.name.slice(T3_PREFIX.length)));
   const mcp = options.computerUseTools ?? [];
   const firstAssistant = template.messages.findIndex((message) => message.role === "assistant");
   const head = template.messages.slice(0, firstAssistant === -1 ? undefined : firstAssistant);
@@ -836,7 +887,7 @@ export const buildBase = (
   const nativeDeferred = deferredList.split("\n").filter((name) => name && !isT3Name(name));
   const names = [
     ...nativeDeferred,
-    ...t3.filter((tool) => !alwaysLoaded.has(tool.name)).map((tool) => tool.name),
+    ...t3.filter((tool) => !upFront(tool)).map((tool) => tool.name),
     ...mcp.map((tool) => tool.name),
   ]
     .toSorted()
@@ -845,7 +896,13 @@ export const buildBase = (
   const append = options.nativeSubagent
     ? ""
     : forArm(
-        t3SystemAppend(model, options.deviceAccess, options.browserAccess, options.agentFeedback),
+        t3SystemAppend(
+          model,
+          options.deviceAccess,
+          options.browserAccess,
+          options.agentFeedback,
+          options.bot,
+        ),
         options.arm,
       );
   const modelLine = `You are powered by the model named ${MODELS[model]}. The exact model ID is ${model}.`;
@@ -887,10 +944,7 @@ export const buildBase = (
       platform: /Platform: (\w+)/.exec(joined)?.[1] ?? "linux",
       date: /Today's date is ([\d-]+)/.exec(reminders.join("\n"))?.[1],
     },
-    nativeTools: [
-      ...template.tools.filter((tool) => !isT3Name(tool.name)),
-      ...t3.filter((tool) => alwaysLoaded.has(tool.name)),
-    ],
+    nativeTools: [...template.tools.filter((tool) => !isT3Name(tool.name)), ...t3.filter(upFront)],
     /** Tools ToolSearch loads: T3 tools from source, and native tools the template only names. */
     t3,
     mcp,
@@ -3645,17 +3699,33 @@ const main = Effect.gen(function* () {
         }),
       );
       const question = testCase.setup.remoteQuestion;
+      const { finished } = testCase.setup.bot ?? {};
       return {
         ...testCase,
         prompt:
-          question === undefined
-            ? testCase.prompt
-            : remoteQuestionNotice(
-                question.taskId,
-                question.environmentId,
-                question.threadId,
-                question.requestId,
-              ),
+          finished !== undefined
+            ? botSessionWakeText([
+                {
+                  session: finished,
+                  wakes: [
+                    {
+                      key: "finished",
+                      kind: "finished",
+                      detail: "completed",
+                      excerpt: finished.reply,
+                    },
+                  ],
+                  goal: null,
+                },
+              ])
+            : question === undefined
+              ? testCase.prompt
+              : remoteQuestionNotice(
+                  question.taskId,
+                  question.environmentId,
+                  question.threadId,
+                  question.requestId,
+                ),
         expect: flags.arm === "raw" ? (testCase.expectRaw ?? testCase.expect) : testCase.expect,
         setup: {
           ...testCase.setup,
@@ -3686,6 +3756,7 @@ const main = Effect.gen(function* () {
     agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
     computerUse = false,
     drift = false,
+    bot?: EvalBot,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3719,6 +3790,7 @@ const main = Effect.gen(function* () {
               arm: flags.arm,
               computerUseTools: computerUse ? cuaDriverTools : [],
               drift,
+              ...(bot === undefined ? {} : { bot }),
             });
             return role === "native-subagent"
               ? Effect.promise(() =>
@@ -3729,7 +3801,8 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   // Drift's session holds only the `drift` capability, so it has no device or browser access.
-  const baseKey = ({ setup, promptSource }: McpToolUseCase) => {
+  const baseKey = ({ id, setup, promptSource }: McpToolUseCase) => {
+    if (setup.bot !== undefined) return `bot:${id}`;
     const drift = promptSource === "drift";
     return `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${!drift && setup.world?.deviceAgentAccess !== false}:${!drift && setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}:${setup.world?.computerUse === true}:${drift}`;
   };
@@ -3740,6 +3813,14 @@ const main = Effect.gen(function* () {
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
+    const { bot } = testCase.setup;
+    if (bot !== undefined) {
+      bases.set(
+        key,
+        yield* buildFor("top", true, true, true, defaultAgentFeedback, false, false, bot),
+      );
+      continue;
+    }
     const [role, device, browser, forge, feedback, computerUse, drift] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
       string,

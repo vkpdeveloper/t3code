@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import type * as ServerSettings from "../serverSettings.ts";
 import type * as BotStore from "./BotStore.ts";
+import { runFailure } from "./runFailure.ts";
 
 // A routine that runs longer than this is logged as failed; the run itself goes on.
 const UNATTENDED_RUN_WAIT_MS = 6 * 60 * 60 * 1_000;
@@ -93,9 +94,30 @@ export const watchUnattendedRun = Effect.fn("Bots.watchUnattendedRun")(function*
       finishedAt: completedAt == null ? null : DateTime.formatIso(completedAt),
     });
   } else {
+    const run = waited._tag === "Success" ? waited.success.run : null;
+    const timedOut = waited._tag === "Success" && waited.success.timedOut;
+    const items =
+      run === null || timedOut
+        ? []
+        : yield* threads
+            .getThreadRecords(bot.threadId, ["turnItems"], {
+              turnItemRunIds: [run.id],
+              turnItemTypes: ["error", "run_interrupt_request"],
+              messageRoles: [],
+            })
+            .pipe(
+              Effect.map((records) => records?.turnItems ?? []),
+              Effect.orElseSucceed(() => []),
+            );
     yield* store.finishActivity({
       activityId: input.activityId,
       outcome: "failed",
+      // One still running after the wait would run twice, so it is not offered again.
+      failure:
+        run === null || timedOut
+          ? { reason: "stopped", message: "", retryable: !timedOut }
+          : runFailure(run, items),
+      finishedAt: run?.completedAt == null ? null : DateTime.formatIso(run.completedAt),
       reason: labelled(
         waited._tag === "Failure"
           ? "The run could not be followed."

@@ -1023,6 +1023,11 @@ export const OrchestrationV2Run = Schema.Struct({
    * conversation continues past it instead of starting from it.
    */
   sideConversation: Schema.optional(Schema.Literal(true)),
+  /**
+   * A fresh run that still reads the thread's latest exchanges: a bot's conversation starting over
+   * after a long pause, not a break the user made.
+   */
+  recentContext: Schema.optional(Schema.Literal(true)),
   /** The JSON Schema of the result this run was asked to return as data. */
   outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   /**
@@ -2279,6 +2284,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
       freshContext: OrchestrationV2Run.fields.freshContext,
       sideConversation: OrchestrationV2Run.fields.sideConversation,
+      recentContext: OrchestrationV2Run.fields.recentContext,
       inputIntent: OrchestrationV2UserMessageInputIntent,
       text: Schema.String,
       /** Same as the text of message `messageId`. */
@@ -3980,6 +3986,8 @@ export const OrchestrationV2Command = Schema.Union([
     freshContext: Schema.optional(Schema.Boolean),
     /** With `freshContext`: the run is a side conversation, like a schedule's fresh run. */
     sideConversation: Schema.optional(Schema.Literal(true)),
+    /** With `freshContext`: the new session starts from the thread's latest exchanges. */
+    recentContext: OrchestrationV2Run.fields.recentContext,
     /** Asks the run for a result as data matching this JSON Schema. Never steers. */
     outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
     commandId: CommandId,

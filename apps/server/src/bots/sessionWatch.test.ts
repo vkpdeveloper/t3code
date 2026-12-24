@@ -6,13 +6,13 @@ import {
   addToWatchAllBatch,
   botSentKey,
   botSessionWake,
+  botSessionWakeText,
   freshWakes,
   goalWakeStep,
   letGoStep,
   rememberWakeKeys,
   remoteSessionWakes,
   remoteWatchEndReason,
-  runEndWake,
   userMessageWake,
   WATCH_IDLE_MS,
   wakesWatchAll,
@@ -55,6 +55,12 @@ describe("botSessionWake", () => {
     expect(botSessionWake(shell)?.kind ?? null).toBe(kind);
   });
 
+  it("tells a user's stop from a failure, and wakes nobody for an agent's", () => {
+    const stopped = { ...rest, status: "interrupted" as const };
+    expect(botSessionWake(stopped, "user")?.kind).toBe("stopped");
+    expect(botSessionWake(stopped, "agent")).toBeNull();
+  });
+
   it("wakes once per transition", () => {
     const finished = botSessionWake({ ...rest, status: "completed" });
     if (finished === null) throw new Error("expected a wake");
@@ -62,38 +68,6 @@ describe("botSessionWake", () => {
     expect(freshWakes([finished], [finished.key])).toEqual([]);
     const next = botSessionWake({ ...rest, latestRunId: RunId.make("run-2"), status: "completed" });
     expect(freshWakes(next === null ? [] : [next], [finished.key])).toHaveLength(1);
-  });
-});
-
-describe("runEndWake", () => {
-  const ended = (status: "completed" | "interrupted") => ({
-    id: run,
-    status,
-    startedAt: DateTime.makeUnsafe(1_000),
-  });
-  const busyAgain = {
-    status: "running" as const,
-    activeRunId: RunId.make("run-2"),
-    latestRunId: RunId.make("run-2"),
-    pendingRuntimeRequest: null,
-    latestVisibleMessage: null,
-    latestUserAuthoredMessageAt: DateTime.makeUnsafe(5_000),
-  };
-
-  // The user answering a finished run within seconds left a bot polling the thread seeing only
-  // "running"; the run's own end still wakes the bot, and says who started the next one.
-  it("wakes for a run the user followed up at once", () => {
-    expect(runEndWake(ended("completed"), busyAgain, undefined)).toMatchObject({
-      kind: "finished",
-      key: "run:run-1",
-      nextRun: "user",
-    });
-  });
-
-  it("tells a user's stop from a failure, and wakes nobody for an agent's", () => {
-    expect(runEndWake(ended("interrupted"), busyAgain, "user")?.kind).toBe("stopped");
-    expect(runEndWake(ended("interrupted"), busyAgain, undefined)?.kind).toBe("failed");
-    expect(runEndWake(ended("interrupted"), busyAgain, "agent")).toBeNull();
   });
 });
 
@@ -125,19 +99,48 @@ describe("remoteSessionWakes", () => {
     startedAt: "2026-12-11T03:00:00.000Z",
   });
 
-  it("wakes once for a run that ended between two reads while the next one runs", () => {
-    const read = {
-      thread,
-      recentRuns: [runOf("run-2", "running"), runOf("run-1", "completed")],
-      items: [],
-    };
-    const wakes = remoteSessionWakes(read);
-    expect(wakes).toMatchObject([{ kind: "finished", key: "run:run-1", nextRun: "run" }]);
-    const seen = rememberWakeKeys(
-      [],
-      wakes.map((wake) => wake.key),
-    );
-    expect(freshWakes(remoteSessionWakes(read), seen)).toEqual([]);
+  it("wakes for the last run's end with its reply, and not while the session works again", () => {
+    const items = [{ type: "assistant_message", text: "Fixed the login." }] as const;
+    const recentRuns = [runOf("run-2", "running"), runOf("run-1", "completed")];
+    expect(remoteSessionWakes({ thread, recentRuns, items })).toEqual([]);
+    expect(
+      remoteSessionWakes({
+        thread: { ...thread, activeRunId: null },
+        recentRuns: [runOf("run-2", "completed"), ...recentRuns.slice(1)],
+        items,
+      }),
+    ).toEqual([
+      { kind: "finished", key: "run:run-2", detail: "completed", excerpt: "Fixed the login." },
+    ]);
+  });
+});
+
+describe("botSessionWakeText", () => {
+  const entry = (title: string, excerpt?: string) => ({
+    session: { threadId: `thread-${title}`, title },
+    wakes: [
+      {
+        kind: "finished" as const,
+        key: `run:${title}`,
+        detail: "completed",
+        ...(excerpt === undefined ? {} : { excerpt }),
+      },
+    ],
+    goal: null,
+  });
+
+  it("asks for a read only when the wake does not carry the reply", () => {
+    const told = botSessionWakeText([entry("Fix login", "Fixed.")]);
+    expect(told).toContain("Fixed.");
+    expect(told).toContain("only if you need it");
+    expect(botSessionWakeText([entry("Fix login")])).toContain("Read it with `t3_thread_read`");
+  });
+
+  it("puts sessions that ended together in one wake", () => {
+    const text = botSessionWakeText([entry("Fix login", "Fixed."), entry("Docs", "Written.")]);
+    expect(text).toContain("Fixed.");
+    expect(text).toContain("Written.");
+    expect(text.match(/bot_stay_quiet/g)).toHaveLength(1);
   });
 });
 

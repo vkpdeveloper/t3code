@@ -62,7 +62,7 @@ it.layer(layer)("bot OK cards", (it) => {
       expect(yield* store.answerOkCard(bot.id, card.id, "declined")).toBeNull();
       expect((yield* store.get(bot.id))?.pendingOks).toBeUndefined();
 
-      yield* store.reopenOkCard(bot.id, card.id);
+      yield* store.reopenOkCard(bot.id, card.id, "approved");
       const [reopened] = yield* store.listOkCards(bot.threadId);
       expect(reopened?.status).toBe("pending");
       expect(reopened?.answeredAt).toBeNull();
@@ -84,7 +84,7 @@ it.layer(layer)("bot OK cards", (it) => {
 
       expect((yield* store.answerOkCard(bot.id, card.id, "declined"))?.status).toBe("declined");
       expect(yield* store.answerOkCard(bot.id, card.id, "approved")).toBeNull();
-      yield* store.reopenOkCard(bot.id, card.id);
+      yield* store.reopenOkCard(bot.id, card.id, "approved");
       expect((yield* store.listOkCards(bot.threadId))[0]?.status).toBe("declined");
 
       const declined = yield* store.declinedOkTitles(bot.id, "1970-01-01T00:00:00.000Z");

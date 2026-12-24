@@ -4,6 +4,8 @@ import {
   type BotSessionWake,
   describeWakes,
   isActionableWake,
+  isRunEnd,
+  thenNext,
   type WakeSession,
 } from "./sessionWatch.ts";
 
@@ -71,9 +73,8 @@ export function linkedWatchWakeText(input: {
   const next = !input.wakes.some(isActionableWake)
     ? "Tell the user only if they are waiting on it; otherwise call `bot_stay_quiet` and end the turn."
     : `You watch it for the user, but cannot read or act in it from your machine: tell them in a line or two what happened${input.goal === null ? "" : " and whether it meets their goal"}.${ended ? " This ends your watch of it." : ""}`;
-  return `${what} ${next}${input.goal === null ? "" : `\n\nTheir goal:\n${input.goal}`}`;
+  return `${thenNext(what, next)}${input.goal === null ? "" : `\n\nTheir goal:\n${input.goal}`}`;
 }
 
 /** A run that ended ends a linked machine's watch: that bot cannot follow it up from there. */
-export const endsLinkedWatch = (wake: BotSessionWake) =>
-  wake.kind === "finished" || wake.kind === "failed" || wake.kind === "stopped";
+export const endsLinkedWatch = isRunEnd;

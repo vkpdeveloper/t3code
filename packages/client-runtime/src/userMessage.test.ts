@@ -82,6 +82,7 @@ describe("showsNewSessionDivider", () => {
   it("marks a session the user cleared but not a bot's side conversation", () => {
     expect(showsNewSessionDivider({ freshContext: true })).toBe(true);
     expect(showsNewSessionDivider({ freshContext: true, sideConversation: true })).toBe(false);
+    expect(showsNewSessionDivider({ freshContext: true, recentContext: true })).toBe(false);
     expect(showsNewSessionDivider({})).toBe(false);
   });
 });

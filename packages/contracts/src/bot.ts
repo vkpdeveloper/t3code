@@ -12,6 +12,7 @@ import {
   PositiveInt,
   ProjectId,
   RunId,
+  RuntimeRequestId,
   ScheduledTaskId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -83,12 +84,25 @@ export const BOT_REASONING_LEVELS = ["low", "medium", "high", "xhigh"] as const;
 export const BotReasoningLevel = Schema.Literals(BOT_REASONING_LEVELS);
 export type BotReasoningLevel = typeof BotReasoningLevel.Type;
 
+const BotTimeOfDay = TrimmedNonEmptyString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/));
+
 /** When the bot hands the night over each day: a local time in the user's IANA time zone. */
 export const BotMorningBrief = Schema.Struct({
-  time: TrimmedNonEmptyString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  time: BotTimeOfDay,
   timeZone: TrimmedNonEmptyString,
 });
 export type BotMorningBrief = typeof BotMorningBrief.Type;
+
+/**
+ * Hours in which only a request that needs the user notifies; what it says meanwhile waits in its
+ * chat. `to` before `from` ends the next day.
+ */
+export const BotQuietHours = Schema.Struct({
+  from: BotTimeOfDay,
+  to: BotTimeOfDay,
+  timeZone: TrimmedNonEmptyString,
+});
+export type BotQuietHours = typeof BotQuietHours.Type;
 
 export const BotRunOutcome = Schema.Literals([
   "running",
@@ -126,6 +140,18 @@ export const BotRunNotice = Schema.Union([
     threadId: ThreadId,
     title: Schema.String,
     request: BotWaitingRequest,
+    /** What it asks, as the user reads it: the command, the question or the card's detail. */
+    detail: Schema.optional(Schema.String),
+    /** For `card`: the OK card `bots.answerOk` takes. */
+    cardId: Schema.optional(TrimmedNonEmptyString),
+    /** For `approval` and `question`: the request to answer in the session. */
+    requestId: Schema.optional(RuntimeRequestId),
+    /** A question with one answer to pick, when it has few and short ones. */
+    choices: Schema.optional(Schema.Array(Schema.String)),
+    /** Set with `choices`: the question they answer in the request. */
+    questionId: Schema.optional(TrimmedNonEmptyString),
+    /** The linked machine the session is on. Absent for one on the bot's machine. */
+    environmentId: Schema.optional(EnvironmentId),
   }),
   Schema.TaggedStruct("goal_met", { threadId: ThreadId, title: Schema.String }),
   /** Its last goal follow-up for the session today. */
@@ -134,6 +160,23 @@ export const BotRunNotice = Schema.Union([
   Schema.TaggedStruct("daily_limit", {}),
 ]);
 export type BotRunNotice = typeof BotRunNotice.Type;
+
+/** Why a run ended without an answer, for a client to word next to what the user can do. */
+export const BotRunFailure = Schema.Struct({
+  /** `missed`: a routine whose time passed while the machine was off. */
+  reason: Schema.Literals(["usage_limit", "sign_in", "stopped", "missed", "provider"]),
+  /** The provider's own words, cut short; empty when it gave none. */
+  message: Schema.String,
+  /** When a usage limit resets. */
+  resetsAt: Schema.optional(IsoDateTime),
+  /** What it was doing, such as a routine's or a session's title. */
+  about: Schema.optional(Schema.String),
+  /** `bots.retryRun` can run it again. */
+  retryable: Schema.Boolean,
+  /** The user stopped it, so there is nothing to tell them. */
+  byUser: Schema.optional(Schema.Boolean),
+});
+export type BotRunFailure = typeof BotRunFailure.Type;
 
 /**
  * An unattended run that left a run in the thread, newest first. `at` is when it finished, or
@@ -146,10 +189,24 @@ export const BotRecentRun = Schema.Struct({
   outcome: Schema.Literals(["running", "replied", "answered", "stayed_quiet", "failed"]),
   at: IsoDateTime,
   notice: Schema.optional(BotRunNotice),
+  /** Set with the outcome `failed`. Absent from older servers. */
+  failure: Schema.optional(BotRunFailure),
   /** The bot here that asked for this run, whose thread gets its answer. */
   askedBy: Schema.optional(BotId),
 });
 export type BotRecentRun = typeof BotRecentRun.Type;
+
+/**
+ * News about the bot that no unattended run in `recentRuns` carries: a request made in a run the
+ * user started, or (`waited`) that quiet hours ended with something in its chat for the user.
+ */
+export const BotNotice = Schema.Struct({
+  at: IsoDateTime,
+  /** The run the user started that asked. */
+  runId: Schema.optional(RunId),
+  notice: Schema.Union([BotRunNotice, Schema.TaggedStruct("waited", {})]),
+});
+export type BotNotice = typeof BotNotice.Type;
 
 /** The kind of step a session's run takes now, as a bot's chat words its own work. */
 export const BotSessionActivity = Schema.Literals([
@@ -210,7 +267,7 @@ export type BotCalling = typeof BotCalling.Type;
 
 /**
  * The start of a bot's latest finished message in its own chat, as plain text, for notifications
- * and the pet's speech. Absent until it replies after the server starts.
+ * and the pet's speech. Absent until it replies in this chat.
  */
 export const BotLastReply = Schema.Struct({
   text: Schema.String,
@@ -223,6 +280,17 @@ export const BotLastReply = Schema.Struct({
   answers: Schema.optional(Schema.Literals(["pet", "chat", "self"])),
 });
 export type BotLastReply = typeof BotLastReply.Type;
+
+export const BOT_REPLY_CHOICES_MAX = 3;
+export const BOT_REPLY_CHOICE_MAX_LENGTH = 40;
+
+/** Answers the bot offers to its latest message; gone once the user writes or it runs again. */
+export const BotReplyChoices = Schema.Struct({
+  /** The run whose message they answer. */
+  runId: RunId,
+  choices: Schema.Array(Schema.String),
+});
+export type BotReplyChoices = typeof BotReplyChoices.Type;
 
 export const Bot = Schema.Struct({
   id: BotId,
@@ -244,7 +312,8 @@ export const Bot = Schema.Struct({
   muted: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**
    * Its unattended runs continue its whole conversation. Off: each starts a fresh session from
-   * its memory and recent messages, so its cost does not grow with the bot's age.
+   * its memory and recent messages, so its cost does not grow with the bot's age. So does the
+   * user's own message to a large chat after a long pause.
    */
   rememberWholeConversation: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   watchAll: BotWatchAll.pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
@@ -254,6 +323,8 @@ export const Bot = Schema.Struct({
   morningBrief: Schema.NullOr(BotMorningBrief).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** Null: none. */
+  quietHours: Schema.NullOr(BotQuietHours).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   /** The highest reasoning it may switch itself to; it starts each chat at the model's default. */
   reasoningLimit: BotReasoningLevel.pipe(
     Schema.withDecodingDefault(Effect.succeed("xhigh" as const)),
@@ -261,6 +332,8 @@ export const Bot = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   recentRuns: ForwardCompatibleArray(BotRecentRun),
+  /** The latest; clients announce it once, when it changes. */
+  notice: Schema.optional(BotNotice),
   /** Threads the bot started in this environment, newest first. Absent from older servers. */
   sessions: Schema.optional(ForwardCompatibleArray(BotSession)),
   /** The chat its last clear replaced; a client still showing it moves to `threadId`. */
@@ -271,6 +344,9 @@ export const Bot = Schema.Struct({
   thanks: Schema.optional(NonNegativeInt),
   /** Its "needs your OK" cards still waiting on the user. Absent from older servers. */
   pendingOks: Schema.optional(NonNegativeInt),
+  /** Unattended runs it took today, against `dailyRunCap`. Absent from older servers. */
+  runsToday: Schema.optional(NonNegativeInt),
+  replyChoices: Schema.optional(BotReplyChoices),
   /** Servers send it on `bots.subscribeLive`; older ones send it here. */
   lastReply: Schema.optional(BotLastReply),
   /** Present while the user has it watching their screen, from its desktop pet. */
@@ -327,6 +403,14 @@ export const BotAnswerOkInput = Schema.Struct({
   approve: Schema.Boolean,
 });
 export type BotAnswerOkInput = typeof BotAnswerOkInput.Type;
+
+/** Puts a card the user declined back to waiting. */
+export const BotUndoOkInput = Schema.Struct({ botId: BotId, cardId: TrimmedNonEmptyString });
+export type BotUndoOkInput = typeof BotUndoOkInput.Type;
+
+/** Runs a failed unattended run again: the same routine, wake or message. */
+export const BotRetryRunInput = Schema.Struct({ botId: BotId, runId: RunId });
+export type BotRetryRunInput = typeof BotRetryRunInput.Type;
 
 export const BOT_TAG_TEXT_MAX_LENGTH = 8_000;
 
@@ -528,6 +612,8 @@ export const BotUpdateInput = Schema.Struct({
   voice: Schema.optional(Schema.NullOr(BotVoice)),
   /** Null turns it off. */
   morningBrief: Schema.optional(Schema.NullOr(BotMorningBrief)),
+  /** Null turns them off. */
+  quietHours: Schema.optional(Schema.NullOr(BotQuietHours)),
   reasoningLimit: Schema.optional(BotReasoningLevel),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;

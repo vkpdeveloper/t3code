@@ -243,9 +243,12 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
   bot_remember: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { bot, bots } = yield* callingBot;
-      return yield* bots
-        .addMemory({ botId: bot.id, text: input.text })
-        .pipe(Effect.mapError(botFailure));
+      const { noteId, text } = input;
+      return yield* (
+        noteId === undefined
+          ? bots.addMemory({ botId: bot.id, text })
+          : bots.updateMemory({ botId: bot.id, noteId, text })
+      ).pipe(Effect.mapError(botFailure));
     }),
   ),
   bot_forget: McpToolAccess.actsAsCaller((input) =>
@@ -305,6 +308,13 @@ export const layer = McpToolAccess.toLayer(BotToolkit, {
       const { bot, bots } = yield* callingBot;
       yield* bots.stayQuiet({ bot, reason: input.reason }).pipe(Effect.mapError(botFailure));
       return { quiet: true as const };
+    }),
+  ),
+  bot_offer_choices: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { bot, bots } = yield* callingBot;
+      yield* bots.offerChoices({ bot, choices: input.choices }).pipe(Effect.mapError(botFailure));
+      return { offered: input.choices };
     }),
   ),
   bot_message: McpToolAccess.actsAsCaller((input) =>

@@ -2,14 +2,19 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
+  BotId,
   CommandId,
   EventId,
   GuestMessageId,
   GuestShareId,
   MessageId,
+  NodeId,
+  ProviderThreadId,
+  ProviderTurnId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -19,6 +24,7 @@ import type {
   OrchestrationV2Command,
   OrchestrationV2ServerCommand,
 } from "@t3tools/contracts/orchestrationV2";
+import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,6 +34,7 @@ import {
   createPendingAttachmentId,
   resolveAttachmentPath,
 } from "../attachmentStore.ts";
+import * as BotStore from "../bots/BotStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
@@ -39,13 +46,17 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadMessageIntake from "./ThreadMessageIntake.ts";
 import {
   makeMessage,
+  makeProviderThread,
   makeRun,
   makeThread,
   messageUpdatedEvent,
   runEvent,
+  TEST_MODEL_SELECTION,
   threadCreatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import * as Calls from "../../testkit/story/Calls.ts";
+import * as StubAdapter from "../../testkit/story/StubAdapter.ts";
 
 const dispatchCommand = (command: OrchestrationV2Command, sender = { managesProviders: true }) =>
   ThreadMessageIntake.dispatchCommand(command, sender);
@@ -487,5 +498,221 @@ it.effect("replays an accepted queued-run.edit receipt even after its pending up
       EventId.make("intake:edit-replay:event"),
     ]);
     expect(missing._tag).toBe("AttachmentClaimError");
+  }).pipe(Effect.provide(layerIntakeTest)),
+);
+
+const layerWithBots = () => {
+  const databaseLayer = SqlitePersistence.layerMemory;
+  return BotStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerSecureRandom),
+    Layer.provideMerge(
+      Layer.merge(
+        databaseLayer,
+        ProviderReplayHarness.layerWithRegistry(
+          { name: "thread-message-intake-bots" },
+          ProviderAdapterRegistry.layerFromAdapters([
+            StubAdapter.make({
+              key: "codex",
+              config: { driver: "codex" },
+              calls: Calls.make(Quiescence.makeController().tracker),
+              turns: new Map(),
+            }),
+          ]),
+          { databaseLayer, runEffectWorker: false },
+        ),
+      ),
+    ),
+  );
+};
+
+it.effect("a bot's large chat starts over from its latest exchanges after a long pause", () =>
+  Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const sink = yield* EventSink.EventSinkV2;
+    const bots = yield* BotStore.BotStore;
+    const sentFresh = Effect.fnUntraced(function* (input: {
+      readonly id: string;
+      readonly idleHours: number;
+      readonly usedTokens: number;
+      readonly text?: string;
+      readonly whole?: true;
+      readonly bot?: false;
+    }) {
+      const threadId = ThreadId.make(`thread-${input.id}`);
+      const providerThreadId = ProviderThreadId.make(`${threadId}:provider`);
+      const ended = DateTime.subtract(now, { hours: input.idleHours });
+      yield* sink.write({
+        events: [
+          threadCreatedEvent(`intake:over:${threadId}`, makeThread(threadId, ended), ended),
+          {
+            id: EventId.make(`intake:over:provider:${threadId}`),
+            type: "provider-thread.updated",
+            threadId,
+            occurredAt: ended,
+            payload: makeProviderThread(threadId, providerThreadId, ended),
+          },
+          runEvent(
+            `intake:over:run:${threadId}`,
+            "run.created",
+            makeRun(threadId, RunId.make(`${threadId}:first`), ended, { providerThreadId }),
+            ended,
+          ),
+          {
+            id: EventId.make(`intake:over:turn:${threadId}`),
+            type: "provider-turn.updated",
+            threadId,
+            occurredAt: ended,
+            payload: {
+              id: ProviderTurnId.make(`${threadId}:turn`),
+              providerThreadId,
+              nodeId: NodeId.make(`${threadId}:node`),
+              runAttemptId: null,
+              nativeTurnRef: null,
+              ordinal: 1,
+              status: "completed",
+              startedAt: ended,
+              completedAt: ended,
+              tokenUsage: {
+                usedTokens: input.usedTokens,
+                updatedAt: DateTime.formatIso(ended),
+              },
+            },
+          },
+        ],
+      });
+      if (input.bot !== false) {
+        const bot = yield* bots.insert({
+          id: BotId.make(`bot-${input.id}`),
+          name: input.id,
+          pet: "cat",
+          instructions: "",
+          antiJobs: "",
+          threadId,
+          projectId: makeThread(threadId, now).projectId,
+          modelSelection: TEST_MODEL_SELECTION,
+          routineModelSelection: null,
+          dailyRunCap: null,
+        });
+        if (input.whole) yield* bots.update(bot.id, { rememberWholeConversation: true });
+      }
+      const { storedEvents } = yield* dispatchCommand({
+        type: "message.dispatch",
+        commandId: CommandId.make(`over:${input.id}`),
+        threadId,
+        messageId: MessageId.make(`over:${input.id}`),
+        text: input.text ?? "Any news?",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      return storedEvents.flatMap(({ event }) => {
+        if (event.type === "run.created")
+          return [[event.payload.freshContext, event.payload.recentContext]];
+        if (event.type === "turn-item.updated" && event.payload.type === "user_message")
+          return [[event.payload.freshContext, event.payload.recentContext]];
+        return [];
+      });
+    });
+    const kept = [
+      [undefined, undefined],
+      [undefined, undefined],
+    ];
+
+    expect(yield* sentFresh({ id: "back", idleHours: 9, usedTokens: 120_000 })).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+    expect(yield* sentFresh({ id: "soon", idleHours: 1, usedTokens: 120_000 })).toEqual(kept);
+    expect(yield* sentFresh({ id: "small", idleHours: 9, usedTokens: 60_000 })).toEqual(kept);
+    expect(
+      yield* sentFresh({ id: "slash", idleHours: 9, usedTokens: 120_000, text: "/compact" }),
+    ).toEqual(kept);
+    expect(
+      yield* sentFresh({ id: "whole", idleHours: 9, usedTokens: 120_000, whole: true }),
+    ).toEqual(kept);
+    expect(
+      yield* sentFresh({ id: "plain", idleHours: 9, usedTokens: 120_000, bot: false }),
+    ).toEqual(kept);
+  }).pipe(Effect.provide(layerWithBots().pipe(Layer.provideMerge(layerIntakeTest)))),
+);
+
+it.effect("only the word stop, sent to a working bot, stops it instead of queueing", () =>
+  Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const botThread = ThreadId.make("thread-bot");
+    const plainThread = ThreadId.make("thread-plain");
+    yield* Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const bots = yield* BotStore.BotStore;
+      for (const threadId of [botThread, plainThread]) {
+        const providerThreadId = ProviderThreadId.make(`${threadId}:provider`);
+        yield* sink.write({
+          events: [
+            threadCreatedEvent(`intake:stop:${threadId}`, makeThread(threadId, now), now),
+            {
+              id: EventId.make(`intake:stop:provider:${threadId}`),
+              type: "provider-thread.updated",
+              threadId,
+              occurredAt: now,
+              payload: makeProviderThread(threadId, providerThreadId, now),
+            },
+            runEvent(
+              `intake:stop:run:${threadId}`,
+              "run.created",
+              makeRun(threadId, RunId.make(`${threadId}:working`), now, {
+                status: "running",
+                providerThreadId,
+              }),
+              now,
+            ),
+          ],
+        });
+      }
+      yield* bots.insert({
+        id: BotId.make("bot-1"),
+        name: "Scout",
+        pet: "cat",
+        instructions: "",
+        antiJobs: "",
+        threadId: botThread,
+        projectId: makeThread(botThread, now).projectId,
+        modelSelection: TEST_MODEL_SELECTION,
+        routineModelSelection: null,
+        dailyRunCap: null,
+      });
+      const send = (threadId: ThreadId, id: string, text: string) =>
+        dispatchCommand({
+          type: "message.dispatch",
+          commandId: CommandId.make(id),
+          threadId,
+          messageId: MessageId.make(id),
+          text,
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      const queue = (threadId: ThreadId) =>
+        threads
+          .getThreadRecords(threadId, ["runs"])
+          .pipe(
+            Effect.map(({ runs }) =>
+              runs.flatMap((run) =>
+                run.id === `${threadId}:working` ? [] : [`${run.userMessageId} ${run.status}`],
+              ),
+            ),
+          );
+
+      yield* send(plainThread, "plain", "stop");
+      expect(yield* queue(plainThread)).toEqual(["plain queued"]);
+      expect(yield* threads.hasReceipt(CommandId.make("plain:stop"))).toBe(false);
+
+      yield* send(botThread, "longer", "stop when the tests pass");
+      yield* send(botThread, "word", " Stop! ");
+      expect(yield* queue(botThread)).toEqual(["longer queued", "word cancelled"]);
+      expect(yield* threads.hasReceipt(CommandId.make("word:stop"))).toBe(true);
+    }).pipe(Effect.provide(layerWithBots()));
   }).pipe(Effect.provide(layerIntakeTest)),
 );

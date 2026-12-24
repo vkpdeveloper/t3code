@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import { BotId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { Bot, BotListResult, BotLiveResult } from "@t3tools/contracts/bot";
 import { BotPetId } from "@t3tools/contracts/botPets";
@@ -12,8 +12,10 @@ import * as Option from "effect/Option";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { PrimaryConnectionTarget } from "../connection/model.ts";
-import { createEnvironmentBotAtoms } from "./bots.ts";
+import { createEnvironmentBotAtoms, environmentBotKey, type EnvironmentBot } from "./bots.ts";
+import { createBotStatusAtoms } from "./botStatus.ts";
 import type { EnvironmentCatalogState } from "./connections.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
 import { EnvironmentQueryStore } from "./queryPersistence.ts";
 
 const environmentId = EnvironmentId.make("laptop");
@@ -37,6 +39,7 @@ function bot(id: string, name: string): Bot {
     watchAll: "off",
     voice: null,
     morningBrief: null,
+    quietHours: null,
     reasoningLimit: "xhigh",
     createdAt: `2026-12-0${id.length}T10:00:00.000Z`,
     updatedAt: "2026-12-09T10:00:00.000Z",
@@ -155,5 +158,98 @@ describe("bots across environments", () => {
     registry.get(atoms.environmentBotsAtom);
     expect(records.get(`${environmentId}:bots:list`)).toContain("Scout");
     release();
+  });
+});
+
+describe("bot status across bots", () => {
+  const linked = EnvironmentId.make("desktop");
+  const idle = {
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    runtime: null,
+    latestRun: null,
+    lastVisitedAt: "2026-12-09T10:00:00.000Z",
+    updatedAt: "2026-12-09T10:00:00.000Z",
+    title: "Thread",
+  };
+  const setupStatus = (bots: ReadonlyArray<Bot>) => {
+    const entries = Atom.make<ReadonlyArray<EnvironmentBot>>(
+      bots.map((entry) => ({ environmentId, bot: entry })),
+    );
+    const shells = Atom.family((_key: string) =>
+      Atom.make(idle as never as EnvironmentThreadShell),
+    );
+    const shellAtom = (ref: { readonly environmentId: string; readonly threadId: string }) =>
+      shells(`${ref.environmentId}/${ref.threadId}`);
+    const phase = Atom.make<"connected" | "reconnecting">("connected");
+    const atoms = createBotStatusAtoms({
+      environmentBotsAtom: entries,
+      threadShellAtom: shellAtom,
+      connectionStateAtom: () => phase,
+    });
+    return { atoms, phase, shellAtom, registry: AtomRegistry.make() };
+  };
+  const key = (id: string) => environmentBotKey(environmentId, BotId.make(id));
+
+  it("puts a bot first when its session on a linked machine waits on the user", () => {
+    const pip: Bot = {
+      ...bot("bb", "Pip"),
+      sessions: [
+        {
+          threadId: ThreadId.make("remote"),
+          projectId: ProjectId.make("bots"),
+          title: "Remote",
+          startedAt: "2026-12-09T09:00:00.000Z",
+          watching: true,
+          startedByBot: true,
+          goal: null,
+          followUpsToday: 0,
+          environmentId: linked,
+        },
+      ],
+    };
+    const { atoms, shellAtom, registry } = setupStatus([bot("a", "Scout"), pip]);
+    const release = registry.mount(atoms.orderedKeysAtom);
+    const releaseTotals = registry.mount(atoms.totalsAtom);
+    expect(registry.get(atoms.orderedKeysAtom)).toEqual([key("a"), key("bb")]);
+    const scoutBefore = registry.get(atoms.statusAtom(key("a")));
+
+    registry.set(shellAtom({ environmentId: linked, threadId: "remote" }), {
+      ...idle,
+      hasPendingApprovals: true,
+    } as never);
+
+    expect(registry.get(atoms.statusAtom(key("bb")))).toEqual({
+      kind: "needs-you",
+      oks: 0,
+      sessions: [{ environmentId: linked, threadId: "remote" }],
+    });
+    expect(registry.get(atoms.orderedKeysAtom)).toEqual([key("bb"), key("a")]);
+    expect(registry.get(atoms.totalsAtom)).toEqual({ needsYou: 1, unread: 0 });
+    expect(registry.get(atoms.statusAtom(key("a")))).toBe(scoutBefore);
+    release();
+    releaseTotals();
+  });
+
+  it("calls a bot offline only once its machine stays away", () => {
+    vi.useFakeTimers();
+    try {
+      const { atoms, phase, registry } = setupStatus([bot("a", "Scout")]);
+      const release = registry.mount(atoms.statusAtom(key("a")));
+      const kind = () => registry.get(atoms.statusAtom(key("a"))).kind;
+      registry.set(phase, "reconnecting");
+      expect(kind()).toBe("ready");
+      registry.set(phase, "connected");
+      vi.advanceTimersByTime(60_000);
+      expect(kind()).toBe("ready");
+      registry.set(phase, "reconnecting");
+      vi.advanceTimersByTime(60_000);
+      expect(kind()).toBe("offline");
+      registry.set(phase, "connected");
+      expect(kind()).toBe("ready");
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

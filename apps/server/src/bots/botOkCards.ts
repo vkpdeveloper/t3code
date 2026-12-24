@@ -12,6 +12,24 @@ const sameAsk = (left: string, right: string) =>
 export const wasDeclined = (title: string, declinedTitles: ReadonlyArray<string>) =>
   declinedTitles.some((declined) => sameAsk(declined, title));
 
+/** Why a "Not now" can no longer be taken back, for the user; null when it can. */
+export function undoOkRefusal(
+  cards: ReadonlyArray<BotOkCard>,
+  cardId: string,
+  nowMs: number,
+): string | null {
+  const index = cards.findIndex((card) => card.id === cardId);
+  const card = cards[index];
+  if (card === undefined) return "That card is from a chat you cleared.";
+  if (card.status !== "declined") return "That card can no longer be undone.";
+  if (nowMs - Date.parse(card.answeredAt ?? "") > OK_DECLINE_QUIET_HOURS * 60 * 60 * 1_000)
+    return "That was more than a day ago. Ask the bot for it again.";
+  // The bot asked again since, so there would be two cards for one thing.
+  return cards.slice(index + 1).some((later) => sameAsk(later.title, card.title))
+    ? "The bot asked for this again. Answer the newer card."
+    : null;
+}
+
 /** The hidden prompt that wakes the bot once the user approves a card. */
 export const okApprovedWakeText = (card: Pick<BotOkCard, "title">) =>
   `approved: ${card.title}\nThe user approved this on your card. Do what you prepared, then tell them briefly.`;

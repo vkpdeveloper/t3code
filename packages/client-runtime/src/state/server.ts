@@ -2232,6 +2232,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:bots:answer-ok",
       tag: WS_METHODS.botsAnswerOk,
     }),
+    undoBotOk: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:undo-ok",
+      tag: WS_METHODS.botsUndoOk,
+    }),
+    retryBotRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:bots:retry-run",
+      tag: WS_METHODS.botsRetryRun,
+    }),
     tagBot: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:bots:tag",
       tag: WS_METHODS.botsTag,

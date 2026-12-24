@@ -562,6 +562,8 @@ import {
   BotMessageReactionsInput,
   BotMessageReactionsResult,
   BotAnswerOkInput,
+  BotRetryRunInput,
+  BotUndoOkInput,
   BotOkCardsInput,
   BotOkCardsResult,
   BotLinkedListResult,
@@ -868,6 +870,8 @@ export const WS_METHODS = {
   botsReactToMessage: "bots.reactToMessage",
   botsSubscribeOkCards: "bots.subscribeOkCards",
   botsAnswerOk: "bots.answerOk",
+  botsUndoOk: "bots.undoOk",
+  botsRetryRun: "bots.retryRun",
   botsTag: "bots.tag",
   botsSubscribeThreadNotes: "bots.subscribeThreadNotes",
   botsLinkedList: "bots.linkedList",
@@ -3108,6 +3112,16 @@ const WsBotsAnswerOkRpc = Rpc.make(WS_METHODS.botsAnswerOk, {
   success: BotOkCardsResult,
   error: botError,
 });
+const WsBotsUndoOkRpc = Rpc.make(WS_METHODS.botsUndoOk, {
+  payload: BotUndoOkInput,
+  success: BotOkCardsResult,
+  error: botError,
+});
+const WsBotsRetryRunRpc = Rpc.make(WS_METHODS.botsRetryRun, {
+  payload: BotRetryRunInput,
+  success: BotMutationResult,
+  error: botError,
+});
 const WsBotsTagRpc = Rpc.make(WS_METHODS.botsTag, {
   payload: BotTagInput,
   success: BotTagResult,
@@ -3359,6 +3373,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotSetScreenWatchRpc,
   WsBotScreenGlanceRpc,
   WsBotsAnswerOkRpc,
+  WsBotsUndoOkRpc,
+  WsBotsRetryRunRpc,
   WsScheduledTasksSubscribeRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,

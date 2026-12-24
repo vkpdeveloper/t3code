@@ -4,7 +4,7 @@ import {
   type EnvironmentId,
   BotMemoryNoteId,
   type MessageId,
-  type RunId,
+  RunId,
   type ScheduledTaskId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
@@ -17,6 +17,13 @@ import {
   BOT_HIDDEN_RUNS_LIMIT,
   BOT_RECENT_RUNS_LIMIT,
   type BotHiddenRunsResult,
+  BotLastReply,
+  BotNotice,
+  BotQuietHours,
+  BotReplyChoices,
+  BotRunFailure,
+  BOT_REPLY_CHOICES_MAX,
+  BOT_REPLY_CHOICE_MAX_LENGTH,
   type BotWatchAll,
   BOT_WATCH_DAILY_FOLLOW_UP_LIMIT,
   BotActivityEntry,
@@ -83,6 +90,9 @@ interface BotRow {
   readonly morning_brief_json: string | null;
   readonly morning_brief_last_at: string | null;
   readonly screen_watch_since: string | null;
+  readonly quiet_hours_json: string | null;
+  readonly notice_json: string | null;
+  readonly reply_choices_json: string | null;
   readonly reasoning_limit: string;
   readonly created_at: string;
   readonly updated_at: string;
@@ -100,6 +110,7 @@ interface ActivityRow {
   readonly scheduled_task_id: string | null;
   readonly from_bot_id: string | null;
   readonly answer_to_bot_id: string | null;
+  readonly tag_thread_id: string | null;
   readonly skip_count: number | null;
   readonly from_remote_bot: string | null;
   readonly from_remote_machine: string | null;
@@ -112,6 +123,22 @@ interface RecentRunRow {
   readonly at: string;
   readonly notice_json: string | null;
   readonly answer_to_bot_id: string | null;
+  readonly about: string | null;
+  readonly failure_json: string | null;
+  readonly retried: number | null;
+}
+
+/** A failed run taken to be run again, with what the new run copies from it. */
+export interface RetryClaim {
+  readonly activityId: string;
+  readonly runId: RunId;
+  readonly trigger: BotRunTrigger;
+  readonly scheduledTaskId: ScheduledTaskId | null;
+  readonly about: string | null;
+  readonly source: string | null;
+  readonly fromBotId: BotId | null;
+  readonly answerToBotId: BotId | null;
+  readonly startedAt: string;
 }
 
 interface SessionRow {
@@ -203,6 +230,7 @@ export type BotRecordPatch = Partial<
     | "watchAll"
     | "voice"
     | "morningBrief"
+    | "quietHours"
     | "reasoningLimit"
   >
 >;
@@ -240,16 +268,27 @@ export interface ActivityStart {
   /** What woke a run nobody asked for, as `updateSource` names it, to weigh the user's answers by. */
   readonly source?: string;
   /** Why the run matters beyond its reply. A run that uses the daily cap's last slot gets one. */
-  readonly notice?: BotRunNotice;
+  readonly notice?: BotRunNotice | undefined;
+  /** What it works on, such as a routine's or a session's title, for saying what failed. */
+  readonly about?: string | undefined;
+  /** The user asked for it again, so it takes none of the day's runs. */
+  readonly askedByUser?: boolean;
+  /** The thread on this machine a tag's answer goes to. */
+  readonly tagThreadId?: ThreadId | undefined;
 }
 
 const ACTIVITY_KEPT_PER_BOT = 500;
+/** Marks the stand-in id of a routine that never ran. */
+const MISSED_RUN_PREFIX = "missed:";
 const AnswerFilesJson = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeAnswerFiles = Schema.decodeUnknownOption(AnswerFilesJson);
 const encodeAnswerFiles = Schema.encodeUnknownEffect(AnswerFilesJson);
 const NoticeJson = Schema.fromJsonString(BotRunNotice);
 const decodeNotice = Schema.decodeUnknownOption(NoticeJson);
 const encodeNotice = Schema.encodeSync(NoticeJson);
+const FailureJson = Schema.fromJsonString(BotRunFailure);
+const decodeFailure = Schema.decodeUnknownOption(FailureJson);
+const encodeFailure = Schema.encodeSync(FailureJson);
 const readAnswerFiles = (json: string | null): ReadonlyArray<string> =>
   json === null ? [] : Option.getOrElse(decodeAnswerFiles(json), () => []);
 // Enough for "what are you running"; older sessions are still normal threads. Watched ones are
@@ -268,6 +307,20 @@ const decodeMorningBriefJson = Schema.decodeUnknownOption(MorningBriefJson);
 const encodeMorningBriefJson = Schema.encodeSync(MorningBriefJson);
 const readMorningBrief = (json: string | null) =>
   json === null ? null : Option.getOrNull(decodeMorningBriefJson(json));
+const QuietHoursJson = Schema.fromJsonString(BotQuietHours);
+const decodeQuietHoursJson = Schema.decodeUnknownOption(QuietHoursJson);
+const encodeQuietHoursJson = Schema.encodeSync(QuietHoursJson);
+const readQuietHours = (json: string | null) =>
+  json === null ? null : Option.getOrNull(decodeQuietHoursJson(json));
+const BotNoticeJson = Schema.fromJsonString(BotNotice);
+const decodeBotNoticeJson = Schema.decodeUnknownOption(BotNoticeJson);
+const encodeBotNoticeJson = Schema.encodeSync(BotNoticeJson);
+const ReplyChoicesJson = Schema.fromJsonString(BotReplyChoices);
+const decodeReplyChoicesJson = Schema.decodeUnknownOption(ReplyChoicesJson);
+const encodeReplyChoicesJson = Schema.encodeSync(ReplyChoicesJson);
+const LastReplyJson = Schema.fromJsonString(BotLastReply);
+const decodeLastReplyJson = Schema.decodeUnknownOption(LastReplyJson);
+const encodeLastReplyJson = Schema.encodeSync(LastReplyJson);
 // A bot thread with years of reactions still sends a small list.
 const MESSAGE_REACTIONS_LISTED_PER_THREAD = 1_000;
 const decodeBot = Schema.decodeUnknownEffect(Bot);
@@ -369,6 +422,8 @@ export class BotStore extends Context.Service<
     readonly setScreenWatch: (botId: BotId, since: string | null) => Effect.Effect<Bot, BotError>;
     /** Fires after any bot or activity change; subscribers re-read. */
     readonly changes: Stream.Stream<void>;
+    /** The thread of each bot with news no run of that thread carries. */
+    readonly newsChanges: Stream.Stream<ThreadId>;
     /** Runs the bot's chat leaves out, newest first, up to `BOT_HIDDEN_RUNS_LIMIT`. */
     readonly listHiddenRuns: (botId: BotId) => Effect.Effect<BotHiddenRunsResult, BotError>;
     /** The bot of each change to its hidden runs; subscribers re-read. */
@@ -418,7 +473,22 @@ export class BotStore extends Context.Service<
       readonly reason?: string | null;
       /** When the run ended, if known; otherwise now. */
       readonly finishedAt?: string | null;
+      /** With the outcome `failed`: why, for the user. */
+      readonly failure?: Omit<BotRunFailure, "about"> | undefined;
     }) => Effect.Effect<void, BotError>;
+    /**
+     * Records a routine whose time passed while the server was off. Another miss of the same
+     * routine with nothing run since moves that entry instead of adding one.
+     */
+    readonly noteMissedRoutine: (input: {
+      readonly botId: BotId;
+      readonly scheduledTaskId: ScheduledTaskId;
+      readonly title: string;
+    }) => Effect.Effect<void, BotError>;
+    /** Takes a failed run to run it again; null when it cannot be, or was already. */
+    readonly claimRetry: (botId: BotId, runId: RunId) => Effect.Effect<RetryClaim | null, BotError>;
+    /** Gives a claimed run back, for one that did not start. */
+    readonly releaseRetry: (activityId: string) => Effect.Effect<void, BotError>;
     /** Marks the unattended run as quiet; false when no unattended run of the bot has that id. */
     readonly markQuiet: (
       botId: BotId,
@@ -432,6 +502,26 @@ export class BotStore extends Context.Service<
       runId: RunId,
       notice: BotRunNotice,
     ) => Effect.Effect<boolean, BotError>;
+    /** News no unattended run carries; replaces the last. */
+    readonly setBotNotice: (
+      botId: BotId,
+      notice: Omit<BotNotice, "at">,
+    ) => Effect.Effect<void, BotError>;
+    /** Drops the notice about this card, its own and its run's, once the card is answered. */
+    readonly clearCardNotice: (botId: BotId, cardId: string) => Effect.Effect<void, BotError>;
+    /** Answers the bot offers to its run's message; an empty list takes them away. */
+    readonly setReplyChoices: (
+      botId: BotId,
+      choices: BotReplyChoices,
+    ) => Effect.Effect<void, BotError>;
+    /** Takes away the choices of any other run: the user wrote, or the bot runs again. */
+    readonly clearReplyChoices: (
+      botId: BotId,
+      exceptRunId?: RunId,
+    ) => Effect.Effect<void, BotError>;
+    /** Keeps the bot's latest reply over a restart. Fires no change: `bots.subscribeLive` has it. */
+    readonly setLastReply: (botId: BotId, reply: BotLastReply) => Effect.Effect<void, BotError>;
+    readonly listLastReplies: () => Effect.Effect<ReadonlyMap<BotId, BotLastReply>, BotError>;
     /** Whether `runId` is one of the bot's unattended runs, running or finished. */
     readonly isUnattendedRun: (botId: BotId, runId: RunId) => Effect.Effect<boolean, BotError>;
     /**
@@ -450,7 +540,11 @@ export class BotStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<BotActivityEntry>, BotError>;
     readonly listRunningActivity: () => Effect.Effect<
       ReadonlyArray<
-        BotActivityEntry & { readonly botId: BotId; readonly answerToBotId: BotId | null }
+        BotActivityEntry & {
+          readonly botId: BotId;
+          readonly answerToBotId: BotId | null;
+          readonly tagThreadId: ThreadId | null;
+        }
       >,
       BotError
     >;
@@ -544,8 +638,15 @@ export class BotStore extends Context.Service<
       cardId: string,
       status: Exclude<BotOkCard["status"], "pending">,
     ) => Effect.Effect<BotOkCard | null, BotError>;
-    /** Puts an approved card back to pending, for an approval that could not be carried out. */
-    readonly reopenOkCard: (botId: BotId, cardId: string) => Effect.Effect<void, BotError>;
+    /**
+     * Puts an answered card back to pending: an approval that could not be carried out, or a
+     * decline the user takes back. False when it is not in that state.
+     */
+    readonly reopenOkCard: (
+      botId: BotId,
+      cardId: string,
+      from: Exclude<BotOkCard["status"], "pending">,
+    ) => Effect.Effect<boolean, BotError>;
     readonly listOkCards: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<BotOkCard>, BotError>;
     /** Titles of the cards the user declined since `since`, newest first. */
     readonly declinedOkTitles: (
@@ -564,6 +665,16 @@ export class BotStore extends Context.Service<
       BotError
     >;
     readonly markMorningBriefSent: (botId: BotId, at: string) => Effect.Effect<void, BotError>;
+    /** Bots with quiet hours, and until when what they held back has been told. */
+    readonly listQuietHours: () => Effect.Effect<
+      ReadonlyArray<{
+        readonly botId: BotId;
+        readonly quietHours: BotQuietHours;
+        readonly toldAtMs: number;
+      }>,
+      BotError
+    >;
+    readonly markQuietHoursTold: (botId: BotId, at: string) => Effect.Effect<void, BotError>;
     /** Records patterns noticed across sessions as told to the bot; returns the keys new to it. */
     readonly claimNotices: (
       botId: BotId,
@@ -601,8 +712,21 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const config = yield* ServerConfig.ServerConfig;
   const botsRoot = path.join(config.baseDir, "bots");
-  const changesPubSub = yield* PubSub.sliding<void>(1);
+  // Replayed, so a change between a subscriber's first read and its subscription is not lost.
+  const changesPubSub = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
   const notify = PubSub.publish(changesPubSub, undefined).pipe(Effect.asVoid);
+  // Replayed, as a routine missed while the server was off is noted before the relay listens.
+  const newsPubSub = yield* PubSub.unbounded<ThreadId>({ replay: 16 });
+  const notifyNews = (botId: BotId) =>
+    sql<{ thread_id: string }>`SELECT thread_id FROM bots WHERE bot_id = ${botId}`.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.flatMap((rows) =>
+        Effect.forEach(rows, (row) => PubSub.publish(newsPubSub, row.thread_id as ThreadId), {
+          discard: true,
+        }),
+      ),
+      Effect.ignore({ log: true }),
+    );
   // One writer for every memory file: reads and writes are tiny, and this keeps a
   // read-modify-write from losing a concurrent note.
   const memoryLock = yield* Semaphore.make(1);
@@ -659,6 +783,13 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     );
   }
+  if (!botColumns.some((column) => column.name === "quiet_hours_json")) {
+    yield* sql`ALTER TABLE bots ADD COLUMN quiet_hours_json TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bots ADD COLUMN quiet_hours_told_at TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bots ADD COLUMN notice_json TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bots ADD COLUMN reply_choices_json TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bots ADD COLUMN last_reply_json TEXT`.pipe(Effect.orDie);
+  }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
       bot_id TEXT NOT NULL,
@@ -706,6 +837,9 @@ const make = Effect.gen(function* () {
   if (!activityColumns.some((column) => column.name === "answer_files_json")) {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN answer_files_json TEXT`.pipe(Effect.orDie);
   }
+  if (!activityColumns.some((column) => column.name === "tag_thread_id")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN tag_thread_id TEXT`.pipe(Effect.orDie);
+  }
   if (!activityColumns.some((column) => column.name === "skip_count")) {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN skip_count INTEGER`.pipe(Effect.orDie);
   }
@@ -720,6 +854,14 @@ const make = Effect.gen(function* () {
     yield* sql`ALTER TABLE bot_activity ADD COLUMN source TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bot_activity ADD COLUMN user_reaction TEXT`.pipe(Effect.orDie);
     yield* sql`ALTER TABLE bot_activity ADD COLUMN user_replied_at TEXT`.pipe(Effect.orDie);
+  }
+  if (!activityColumns.some((column) => column.name === "failure_json")) {
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN about TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN failure_json TEXT`.pipe(Effect.orDie);
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN retried INTEGER`.pipe(Effect.orDie);
+    // Set for a run the user asked for again and a routine that never ran: neither is one of the
+    // day's runs.
+    yield* sql`ALTER TABLE bot_activity ADD COLUMN uncounted INTEGER`.pipe(Effect.orDie);
   }
   yield* sql`
     CREATE TABLE IF NOT EXISTS bot_sessions (
@@ -863,12 +1005,22 @@ const make = Effect.gen(function* () {
 
   const recentRunOf = (run: RecentRunRow) => {
     const notice = run.notice_json === null ? Option.none() : decodeNotice(run.notice_json);
+    const failure = run.failure_json === null ? Option.none() : decodeFailure(run.failure_json);
     return {
       runId: run.run_id,
       trigger: run.trigger,
       outcome: run.outcome,
       at: run.at,
       ...(Option.isSome(notice) ? { notice: notice.value } : {}),
+      ...(Option.isSome(failure)
+        ? {
+            failure: {
+              ...failure.value,
+              ...(run.about === null ? {} : { about: run.about }),
+              retryable: failure.value.retryable && run.retried === null,
+            },
+          }
+        : {}),
       ...(run.answer_to_bot_id === null ? {} : { askedBy: run.answer_to_bot_id }),
     };
   };
@@ -878,9 +1030,11 @@ const make = Effect.gen(function* () {
     if (rows.length === 0) return [];
     const botIds = rows.map((row) => row.bot_id);
     const recent = yield* sql<RecentRunRow & { bot_id: string }>`
-      SELECT bot_id, run_id, trigger, outcome, at, notice_json, answer_to_bot_id FROM (
+      SELECT bot_id, run_id, trigger, outcome, at, notice_json, answer_to_bot_id, about,
+        failure_json, retried
+      FROM (
         SELECT bot_id, run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at,
-          notice_json, answer_to_bot_id,
+          notice_json, answer_to_bot_id, about, failure_json, retried,
           ROW_NUMBER() OVER (
             PARTITION BY bot_id ORDER BY COALESCE(finished_at, started_at) DESC
           ) AS position
@@ -918,6 +1072,13 @@ const make = Effect.gen(function* () {
       )} AND status = 'pending'
       GROUP BY thread_id
     `.pipe(NodeSqliteClient.readOnly);
+    const dayStart = yield* startOfLocalDay;
+    const runsToday = yield* sql<{ bot_id: string; count: number }>`
+      SELECT bot_id, COUNT(*) AS count FROM bot_activity
+      WHERE ${sql.in("bot_id", botIds)} AND started_at >= ${dayStart}
+        AND outcome NOT IN ('skipped', 'acted') AND uncounted IS NULL
+      GROUP BY bot_id
+    `.pipe(NodeSqliteClient.readOnly);
     const groupBy = <T>(items: ReadonlyArray<T>, key: (item: T) => string) => {
       const groups = new Map<string, Array<T>>();
       for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
@@ -932,11 +1093,20 @@ const make = Effect.gen(function* () {
     }
     const thankYousByBot = new Map(thankYous.map((row) => [row.bot_id, row.count]));
     const pendingOksByThread = new Map(pendingOks.map((row) => [row.thread_id, row.count]));
+    const runsTodayByBot = new Map(runsToday.map((row) => [row.bot_id, row.count]));
     const bots: Array<Bot> = [];
     for (const row of rows) {
       const thanks =
         (thanksEmojiByBot.get(row.bot_id) ?? 0) + (thankYousByBot.get(row.bot_id) ?? 0);
       const pending = pendingOksByThread.get(row.thread_id) ?? 0;
+      const notice =
+        row.notice_json === null
+          ? undefined
+          : Option.getOrUndefined(decodeBotNoticeJson(row.notice_json));
+      const replyChoices =
+        row.reply_choices_json === null
+          ? undefined
+          : Option.getOrUndefined(decodeReplyChoicesJson(row.reply_choices_json));
       const bot = yield* Effect.gen(function* () {
         return yield* decodeBot({
           id: row.bot_id,
@@ -959,6 +1129,7 @@ const make = Effect.gen(function* () {
           watchAll: row.watch_all,
           voice: row.voice_json === null ? null : Option.getOrNull(decodeVoiceJson(row.voice_json)),
           morningBrief: readMorningBrief(row.morning_brief_json),
+          quietHours: readQuietHours(row.quiet_hours_json),
           reasoningLimit: row.reasoning_limit,
           ...(row.screen_watch_since === null
             ? {}
@@ -968,6 +1139,9 @@ const make = Effect.gen(function* () {
           createdAt: row.created_at,
           updatedAt: row.updated_at,
           ...(pending === 0 ? {} : { pendingOks: pending }),
+          runsToday: runsTodayByBot.get(row.bot_id) ?? 0,
+          ...(notice === undefined ? {} : { notice }),
+          ...(replyChoices === undefined ? {} : { replyChoices }),
           recentRuns: (runsByBot.get(row.bot_id) ?? []).map(recentRunOf),
           sessions: (sessionsByBot.get(row.bot_id) ?? []).map((session) =>
             sessionOf(session, nowMs),
@@ -1042,7 +1216,7 @@ const make = Effect.gen(function* () {
     function* (botId, since) {
       const rows = yield* sql<RecentRunRow>`
         SELECT run_id, trigger, outcome, COALESCE(finished_at, started_at) AS at, notice_json,
-          answer_to_bot_id
+          answer_to_bot_id, about, failure_json, retried
         FROM bot_activity
         WHERE bot_id = ${botId} AND run_id IS NOT NULL
           AND outcome IN ('running', 'replied', 'answered', 'stayed_quiet', 'failed')
@@ -1133,6 +1307,9 @@ const make = Effect.gen(function* () {
           morning_brief_json = ${next.morningBrief === null ? null : encodeMorningBriefJson(next.morningBrief)},
           morning_brief_last_at = CASE WHEN ${patch.morningBrief === undefined ? 0 : 1} = 1
             THEN ${at} ELSE morning_brief_last_at END,
+          quiet_hours_json = ${next.quietHours === null ? null : encodeQuietHoursJson(next.quietHours)},
+          quiet_hours_told_at = CASE WHEN ${patch.quietHours === undefined ? 0 : 1} = 1
+            THEN ${at} ELSE quiet_hours_told_at END,
           reasoning_limit = ${next.reasoningLimit},
           updated_at = ${at}
         WHERE bot_id = ${botId}
@@ -1156,7 +1333,8 @@ const make = Effect.gen(function* () {
     function* (botId, threadId) {
       const at = yield* nowIso;
       yield* sql`
-        UPDATE bots SET former_thread_id = thread_id, thread_id = ${threadId}, updated_at = ${at}
+        UPDATE bots SET former_thread_id = thread_id, thread_id = ${threadId}, updated_at = ${at},
+          notice_json = NULL, reply_choices_json = NULL, last_reply_json = NULL
         WHERE bot_id = ${botId}
       `.pipe(Effect.mapError((cause) => botError("Could not save the bot.", botId, cause)));
       yield* notify;
@@ -1408,7 +1586,7 @@ const make = Effect.gen(function* () {
               INSERT INTO bot_activity (
                 activity_id, bot_id, trigger, outcome, started_at, finished_at, reason,
                 run_id, scheduled_task_id, from_bot_id, answer_to_bot_id, notice_json,
-                from_remote_bot, from_remote_machine, source
+                from_remote_bot, from_remote_machine, source, about, uncounted, tag_thread_id
               ) VALUES (
                 ${id}, ${input.botId}, ${input.trigger},
                 ${input.skipped === undefined ? "running" : "skipped"}, ${at},
@@ -1416,7 +1594,8 @@ const make = Effect.gen(function* () {
                 ${input.runId}, ${input.scheduledTaskId ?? null}, ${input.fromBotId ?? null},
                 ${input.answerToBotId ?? null}, ${notice === undefined ? null : encodeNotice(notice)},
                 ${input.fromRemoteBot?.name ?? null}, ${input.fromRemoteBot?.machine ?? null},
-                ${input.source ?? null}
+                ${input.source ?? null}, ${input.about ?? null}, ${input.askedByUser ? 1 : null},
+                ${input.tagThreadId ?? null}
               )
             `;
             // A tag's answer shows in the tagged thread; a delegated task's result is the bot's to read.
@@ -1456,12 +1635,12 @@ const make = Effect.gen(function* () {
 
   // The run that takes the daily cap's last slot, so the user hears the bot stops for the day.
   const lastRunOfDay = Effect.fnUntraced(function* (input: ActivityStart, since: string) {
-    if (input.skipped !== undefined || input.runId === null) return undefined;
+    if (input.skipped !== undefined || input.runId === null || input.askedByUser) return undefined;
     const [row] = yield* sql<{ cap: number | null; count: number }>`
       SELECT bots.daily_run_cap AS cap, (
         SELECT COUNT(*) FROM bot_activity
         WHERE bot_id = ${input.botId} AND outcome NOT IN ('skipped', 'acted')
-          AND started_at >= ${since}
+          AND uncounted IS NULL AND started_at >= ${since}
       ) AS count
       FROM bots WHERE bot_id = ${input.botId}
     `;
@@ -1513,6 +1692,7 @@ const make = Effect.gen(function* () {
     "BotStore.finishActivity",
   )(function* (input) {
     const at = input.finishedAt ?? (yield* nowIso);
+    const failure = input.failure === undefined ? null : encodeFailure(input.failure);
     const quiet = yield* sql
       .withTransaction(
         Effect.gen(function* () {
@@ -1520,7 +1700,12 @@ const make = Effect.gen(function* () {
             UPDATE bot_activity SET
               outcome = ${input.outcome},
               finished_at = ${at},
-              reason = COALESCE(${input.reason ?? null}, reason)
+              reason = COALESCE(${input.reason ?? null}, reason),
+              -- A tag, a glance and another machine's request have nobody left to answer.
+              failure_json = CASE
+                WHEN trigger IN ('tag', 'glance') OR from_remote_bot IS NOT NULL
+                THEN json_set(${failure}, '$.retryable', json('false'))
+                ELSE ${failure} END
             WHERE activity_id = ${input.activityId} AND outcome = 'running'
             RETURNING bot_id, run_id, started_at
           `;
@@ -1538,6 +1723,176 @@ const make = Effect.gen(function* () {
     if (quiet !== null) yield* PubSub.publish(hiddenRunChangesPubSub, quiet);
     yield* notify;
   });
+
+  const noteMissedRoutine: BotStore["Service"]["noteMissedRoutine"] = Effect.fn(
+    "BotStore.noteMissedRoutine",
+  )(
+    function* ({ botId, scheduledTaskId, title }) {
+      const id = yield* random.uuidV4().pipe(Effect.orDie);
+      const at = yield* nowIso;
+      // A new id each time, so clients that heard of the last miss hear of this one.
+      const runId = RunId.make(`${MISSED_RUN_PREFIX}${id}`);
+      const failure = encodeFailure({ reason: "missed", message: "", retryable: true });
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          const moved = yield* sql<{ activity_id: string }>`
+            UPDATE bot_activity SET run_id = ${runId}, finished_at = ${at}, about = ${title},
+              skip_count = COALESCE(skip_count, 1) + 1
+            WHERE activity_id = (
+              SELECT miss.activity_id FROM bot_activity AS miss
+              WHERE miss.bot_id = ${botId} AND miss.scheduled_task_id = ${scheduledTaskId}
+                AND miss.run_id LIKE ${`${MISSED_RUN_PREFIX}%`} AND miss.retried IS NULL
+                AND NOT EXISTS (
+                  SELECT 1 FROM bot_activity AS later
+                  WHERE later.bot_id = miss.bot_id AND later.outcome <> 'skipped'
+                    AND later.scheduled_task_id = miss.scheduled_task_id
+                    AND later.started_at > miss.started_at
+                )
+              ORDER BY miss.started_at DESC LIMIT 1
+            )
+            RETURNING activity_id
+          `;
+          if (moved.length > 0) return;
+          yield* sql`
+            INSERT INTO bot_activity (
+              activity_id, bot_id, trigger, outcome, started_at, finished_at, run_id,
+              scheduled_task_id, about, failure_json, uncounted
+            ) VALUES (
+              ${id}, ${botId}, 'routine', 'failed', ${at}, ${at}, ${runId}, ${scheduledTaskId},
+              ${title}, ${failure}, 1
+            )
+          `;
+        }),
+      );
+      yield* notify;
+      yield* notifyNews(botId);
+    },
+    (effect, { botId }) =>
+      effect.pipe(
+        Effect.mapError((cause) => botError("Could not log the bot's run.", botId, cause)),
+      ),
+  );
+
+  const claimRetry: BotStore["Service"]["claimRetry"] = Effect.fn("BotStore.claimRetry")(
+    function* (botId, runId) {
+      const [row] = yield* sql<
+        ActivityRow & { readonly about: string | null; readonly source: string | null }
+      >`
+        UPDATE bot_activity SET retried = 1
+        WHERE bot_id = ${botId} AND run_id = ${runId} AND outcome = 'failed' AND retried IS NULL
+          AND json_extract(failure_json, '$.retryable') = 1
+        RETURNING *
+      `.pipe(Effect.mapError((cause) => botError("Could not log the bot's run.", botId, cause)));
+      if (row === undefined || !isBotRunTrigger(row.trigger)) return null;
+      yield* notify;
+      return {
+        activityId: row.activity_id,
+        runId,
+        trigger: row.trigger,
+        scheduledTaskId: row.scheduled_task_id as ScheduledTaskId | null,
+        about: row.about,
+        source: row.source,
+        fromBotId: row.from_bot_id as BotId | null,
+        answerToBotId: row.answer_to_bot_id as BotId | null,
+        startedAt: row.started_at,
+      };
+    },
+  );
+
+  const releaseRetry: BotStore["Service"]["releaseRetry"] = Effect.fn("BotStore.releaseRetry")(
+    function* (activityId) {
+      yield* sql`UPDATE bot_activity SET retried = NULL WHERE activity_id = ${activityId}`.pipe(
+        Effect.mapError((cause) => botError("Could not log the bot's run.", undefined, cause)),
+      );
+      yield* notify;
+    },
+  );
+
+  const saveBotError = (botId: BotId) => (cause: unknown) =>
+    botError("Could not save the bot.", botId, cause);
+
+  const setBotNotice: BotStore["Service"]["setBotNotice"] = Effect.fn("BotStore.setBotNotice")(
+    function* (botId, notice) {
+      const stored = encodeBotNoticeJson({ at: yield* nowIso, ...notice });
+      yield* sql`UPDATE bots SET notice_json = ${stored} WHERE bot_id = ${botId}`.pipe(
+        Effect.mapError(saveBotError(botId)),
+      );
+      yield* notify;
+      yield* notifyNews(botId);
+    },
+  );
+
+  const clearCardNotice: BotStore["Service"]["clearCardNotice"] = Effect.fn(
+    "BotStore.clearCardNotice",
+  )(function* (botId, cardId) {
+    const cleared = yield* Effect.all([
+      sql<{ bot_id: string }>`
+        UPDATE bots SET notice_json = NULL
+        WHERE bot_id = ${botId} AND json_extract(notice_json, '$.notice.cardId') = ${cardId}
+        RETURNING bot_id
+      `,
+      sql<{ bot_id: string }>`
+        UPDATE bot_activity SET notice_json = NULL
+        WHERE bot_id = ${botId} AND json_extract(notice_json, '$.cardId') = ${cardId}
+        RETURNING bot_id
+      `,
+    ]).pipe(Effect.mapError(saveBotError(botId)));
+    if (cleared.flat().length > 0) yield* notify;
+  });
+
+  const setReplyChoices: BotStore["Service"]["setReplyChoices"] = Effect.fn(
+    "BotStore.setReplyChoices",
+  )(function* (botId, { runId, choices }) {
+    const kept = [
+      ...new Set(
+        choices
+          .map((choice) => choice.trim().slice(0, BOT_REPLY_CHOICE_MAX_LENGTH))
+          .filter(Boolean),
+      ),
+    ].slice(0, BOT_REPLY_CHOICES_MAX);
+    const stored = kept.length === 0 ? null : encodeReplyChoicesJson({ runId, choices: kept });
+    yield* sql`UPDATE bots SET reply_choices_json = ${stored} WHERE bot_id = ${botId}`.pipe(
+      Effect.mapError(saveBotError(botId)),
+    );
+    yield* notify;
+  });
+
+  const clearReplyChoices: BotStore["Service"]["clearReplyChoices"] = Effect.fn(
+    "BotStore.clearReplyChoices",
+  )(function* (botId, exceptRunId) {
+    const cleared = yield* sql<{ bot_id: string }>`
+      UPDATE bots SET reply_choices_json = NULL
+      WHERE bot_id = ${botId} AND reply_choices_json IS NOT NULL
+        AND json_extract(reply_choices_json, '$.runId') IS NOT ${exceptRunId ?? null}
+      RETURNING bot_id
+    `.pipe(Effect.mapError(saveBotError(botId)));
+    if (cleared.length > 0) yield* notify;
+  });
+
+  const setLastReply: BotStore["Service"]["setLastReply"] = Effect.fn("BotStore.setLastReply")(
+    function* (botId, reply) {
+      yield* sql`
+        UPDATE bots SET last_reply_json = ${encodeLastReplyJson(reply)} WHERE bot_id = ${botId}
+      `.pipe(Effect.mapError(saveBotError(botId)));
+    },
+  );
+
+  const listLastReplies: BotStore["Service"]["listLastReplies"] = Effect.fn(
+    "BotStore.listLastReplies",
+  )(
+    function* () {
+      const rows = yield* sql<{ bot_id: string; last_reply_json: string }>`
+        SELECT bot_id, last_reply_json FROM bots WHERE last_reply_json IS NOT NULL
+      `.pipe(NodeSqliteClient.readOnly);
+      const replies = new Map<BotId, BotLastReply>();
+      for (const row of rows) {
+        const reply = decodeLastReplyJson(row.last_reply_json);
+        if (Option.isSome(reply)) replies.set(row.bot_id as BotId, reply.value);
+      }
+      return replies;
+    },
+    Effect.mapError((cause) => botError("Could not list bots.", undefined, cause)),
+  );
 
   const markQuiet: BotStore["Service"]["markQuiet"] = Effect.fn("BotStore.markQuiet")(
     function* (botId, runId, reason) {
@@ -1639,6 +1994,7 @@ const make = Effect.gen(function* () {
             ...entry,
             botId: row.bot_id as BotId,
             answerToBotId: row.answer_to_bot_id as BotId | null,
+            tagThreadId: row.tag_thread_id as ThreadId | null,
           })),
         ),
       );
@@ -1652,7 +2008,8 @@ const make = Effect.gen(function* () {
     const since = yield* startOfLocalDay;
     const [row] = yield* sql<{ count: number }>`
       SELECT COUNT(*) AS count FROM bot_activity
-      WHERE bot_id = ${botId} AND outcome NOT IN ('skipped', 'acted') AND started_at >= ${since}
+      WHERE bot_id = ${botId} AND outcome NOT IN ('skipped', 'acted') AND uncounted IS NULL
+        AND started_at >= ${since}
     `.pipe(
       NodeSqliteClient.readOnly,
       Effect.mapError((cause) => botError("Could not read the bot's activity.", botId, cause)),
@@ -1991,13 +2348,14 @@ const make = Effect.gen(function* () {
   );
 
   const reopenOkCard: BotStore["Service"]["reopenOkCard"] = Effect.fn("BotStore.reopenOkCard")(
-    function* (botId, cardId) {
+    function* (botId, cardId, from) {
       const rows = yield* sql<{ thread_id: ThreadId }>`
         UPDATE bot_ok_cards SET status = 'pending', answered_at = NULL
-        WHERE card_id = ${cardId} AND bot_id = ${botId} AND status = 'approved'
+        WHERE card_id = ${cardId} AND bot_id = ${botId} AND status = ${from}
         RETURNING thread_id
       `.pipe(Effect.mapError(okCardError(botId)));
       for (const row of rows) yield* okCardChanged(row.thread_id);
+      return rows.length > 0;
     },
   );
 
@@ -2069,6 +2427,43 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const listQuietHours: BotStore["Service"]["listQuietHours"] = Effect.fn(
+    "BotStore.listQuietHours",
+  )(
+    function* () {
+      const rows = yield* sql<{
+        bot_id: string;
+        quiet_hours_json: string;
+        quiet_hours_told_at: string | null;
+        updated_at: string;
+      }>`
+        SELECT bot_id, quiet_hours_json, quiet_hours_told_at, updated_at FROM bots
+        WHERE quiet_hours_json IS NOT NULL
+      `.pipe(NodeSqliteClient.readOnly);
+      return rows.flatMap((row) => {
+        const quietHours = readQuietHours(row.quiet_hours_json);
+        return quietHours === null
+          ? []
+          : [
+              {
+                botId: row.bot_id as BotId,
+                quietHours,
+                toldAtMs: Date.parse(row.quiet_hours_told_at ?? row.updated_at),
+              },
+            ];
+      });
+    },
+    Effect.mapError((cause) => botError("Could not read the bots' quiet hours.", undefined, cause)),
+  );
+
+  const markQuietHoursTold: BotStore["Service"]["markQuietHoursTold"] = Effect.fn(
+    "BotStore.markQuietHoursTold",
+  )(function* (botId, at) {
+    yield* sql`UPDATE bots SET quiet_hours_told_at = ${at} WHERE bot_id = ${botId}`.pipe(
+      Effect.mapError(saveBotError(botId)),
+    );
+  });
+
   const claimNotices: BotStore["Service"]["claimNotices"] = Effect.fn("BotStore.claimNotices")(
     function* (botId, keys) {
       const now = yield* DateTime.now;
@@ -2116,6 +2511,7 @@ const make = Effect.gen(function* () {
     remove,
     moveThread,
     changes: Stream.fromPubSub(changesPubSub),
+    newsChanges: Stream.fromPubSub(newsPubSub),
     listIndex,
     listHiddenRuns,
     hiddenRunChanges: Stream.fromPubSub(hiddenRunChangesPubSub),
@@ -2131,6 +2527,15 @@ const make = Effect.gen(function* () {
     isUnattendedRun,
     logAction,
     finishActivity,
+    noteMissedRoutine,
+    claimRetry,
+    releaseRetry,
+    setBotNotice,
+    clearCardNotice,
+    setReplyChoices,
+    clearReplyChoices,
+    setLastReply,
+    listLastReplies,
     markQuiet,
     quietReason,
     setNotice,
@@ -2165,6 +2570,8 @@ const make = Effect.gen(function* () {
     okCardChanges: Stream.fromPubSub(okCardChangesPubSub),
     listMorningBriefs,
     markMorningBriefSent,
+    listQuietHours,
+    markQuietHoursTold,
     claimNotices,
   });
 });

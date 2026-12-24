@@ -199,6 +199,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as BotSecrets from "./bots/BotSecrets.ts";
 import * as BotService from "./bots/BotService.ts";
+import type * as BotStore from "./bots/BotStore.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -3285,6 +3286,8 @@ export const layerOrchestrationDispatchWsRpc = (options: {
         | ServerConfig.ServerConfig
         | ServerSettings.ServerSettingsService
         | DocumentText.DocumentText
+        // Optional in the intake, so named here to be sure it arrives.
+        | BotStore.BotStore
       >();
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
@@ -4198,6 +4201,8 @@ const layerWsRpc = (
           [WS_METHODS.botsReactToMessage]: (input) => bots.reactToMessage(input),
           [WS_METHODS.botsSubscribeOkCards]: (input) => bots.subscribeOkCards(input),
           [WS_METHODS.botsAnswerOk]: (input) => bots.answerOk(input),
+          [WS_METHODS.botsUndoOk]: (input) => bots.undoOk(input),
+          [WS_METHODS.botsRetryRun]: (input) => bots.retryRun(input),
           [WS_METHODS.botsTag]: Effect.fn("ws.botsTag")(function* (input) {
             const here = yield* serverEnvironment.getEnvironmentId;
             const elsewhere = (environmentId: EnvironmentId | undefined) =>

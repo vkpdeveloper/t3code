@@ -12,6 +12,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { Bot } from "@t3tools/contracts/bot";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ThreadShell,
@@ -23,6 +24,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -32,6 +34,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as BotStore from "../bots/BotStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as EnvironmentKeys from "../cloud/environmentKeys.ts";
 import {
@@ -171,6 +174,8 @@ const makeTestRelay = Effect.fnUntraced(function* (
     readonly domainEvents?: Stream.Stream<OrchestrationV2DomainEvent>;
     readonly catchUpThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
     readonly sharedSecrets?: ServerSecretStore.ServerSecretStore["Service"];
+    /** The bot whose chat every thread is. */
+    readonly bot?: () => Bot;
   } = {},
 ) {
   const layerPlatform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
@@ -277,7 +282,14 @@ const makeTestRelay = Effect.fnUntraced(function* (
     getById: () => Ref.get(currentProject).pipe(Effect.asSome),
   };
   const layerSecrets = Layer.succeed(ServerSecretStore.ServerSecretStore, secrets);
+  const { bot } = options;
   const relay = yield* AgentAwarenessRelay.makeWithSource({ threads, projects }).pipe(
+    bot === undefined
+      ? Function.identity
+      : Effect.provideService(BotStore.BotStore, {
+          findByThreadId: () => Effect.sync(bot),
+          newsChanges: Stream.empty,
+        } as unknown as BotStore.BotStore["Service"]),
     Effect.provide(
       Layer.mergeAll(
         EnvironmentKeys.layer,
@@ -811,6 +823,59 @@ describe("AgentAwarenessRelay", () => {
       assert.deepEqual(
         publications.map((publication) => publication.state?.phase),
         ["running", "completed"],
+      );
+    }),
+  );
+
+  it.effect("a bot's news alerts beside a run that said nothing or already showed its result", () =>
+    Effect.gen(function* () {
+      const bot = (at: string, notice: NonNullable<Bot["notice"]>["notice"]) =>
+        ({
+          name: "Scout",
+          muted: false,
+          quietHours: null,
+          recentRuns: [],
+          notice: { at, notice },
+        }) as unknown as Bot;
+      let current = bot("2026-09-04T12:00:00.000Z", {
+        _tag: "needs_you",
+        threadId: THREAD_ID,
+        title: "Delete the old backups",
+        request: "card",
+        detail: "14 files\nfrom May",
+      });
+      const { relay, currentShell, publications } = yield* makeTestRelay({ bot: () => current });
+      const publish = Effect.gen(function* () {
+        yield* relay.publishThread(THREAD_ID);
+        yield* TestClock.adjust("5 seconds");
+        yield* relay.drain;
+      });
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe(NOW)));
+      // Asked in a run that ended ten minutes later without a word.
+      yield* Ref.set(
+        currentShell,
+        shell({
+          status: "completed",
+          latestRunQuiet: true,
+          latestRunCompletedAt: DateTime.makeUnsafe("2026-09-04T12:10:00.000Z"),
+        }),
+      );
+      yield* publish;
+      current = bot("2026-09-04T13:00:00.000Z", { _tag: "waited" });
+      yield* publish;
+      assert.deepEqual(
+        publications.map(
+          ({ state }) => state && [state.phase, state.projectTitle, state.updatedAt],
+        ),
+        [
+          [
+            "completed",
+            'Needs you: "Delete the old backups": 14 files from May',
+            "2026-09-04T12:10:00.000Z",
+          ],
+          null,
+          ["completed", "Has news from your quiet hours", "2026-09-04T13:00:00.000Z"],
+        ],
       );
     }),
   );

@@ -1,16 +1,25 @@
 import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { BotSessionActivity } from "@t3tools/contracts/bot";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 
 /**
- * The one line a bot's chat shows while the bot works, in place of its work log: what it is doing
- * in a word. `waiting` names the subagent or session it waits on when it can: by its title, or by
- * the thread the client looks up.
+ * What a working bot does now. `waiting` names the subagent or session it waits on when it can: by
+ * its title, or by the thread the client looks up.
  */
-export type BotChatActivity =
-  | { readonly kind: "exploring" | "building" | "running" | "browsing" | "thinking" }
+export type BotStep =
+  | {
+      readonly kind:
+        | "thinking"
+        | "reading"
+        | "searching"
+        | "editing"
+        | "running"
+        | "browsing"
+        | "writing";
+    }
   | {
       readonly kind: "waiting";
       readonly name: string | null;
@@ -18,15 +27,43 @@ export type BotChatActivity =
     };
 
 // One object per kind, so a caller's memoized props hold while the bot keeps doing the same thing.
-const BOT_CHAT_ACTIVITY = {
-  exploring: { kind: "exploring" },
-  building: { kind: "building" },
+const BOT_STEP = {
+  thinking: { kind: "thinking" },
+  reading: { kind: "reading" },
+  searching: { kind: "searching" },
+  editing: { kind: "editing" },
   running: { kind: "running" },
   browsing: { kind: "browsing" },
+  writing: { kind: "writing" },
+} as const satisfies Record<string, BotStep>;
+
+/** A step in the kinds a server sends for a session (`BotSessionActivity`). */
+export type BotChatActivity =
+  | { readonly kind: "exploring" | "building" | "running" | "browsing" | "thinking" }
+  | Extract<BotStep, { readonly kind: "waiting" }>;
+
+const BOT_CHAT_ACTIVITY = {
   thinking: { kind: "thinking" },
+  reading: { kind: "exploring" },
+  searching: { kind: "browsing" },
+  editing: { kind: "building" },
+  running: { kind: "running" },
+  browsing: { kind: "browsing" },
 } as const satisfies Record<string, BotChatActivity>;
 
-type BotChatActivityItem = Pick<
+const SESSION_STEP = {
+  thinking: BOT_STEP.thinking,
+  exploring: BOT_STEP.reading,
+  building: BOT_STEP.editing,
+  running: BOT_STEP.running,
+  browsing: BOT_STEP.browsing,
+  waiting: { kind: "waiting", name: null, threadId: null },
+} as const satisfies Record<BotSessionActivity, BotStep>;
+
+/** A session's `activity` as a step. */
+export const botSessionStep = (activity: BotSessionActivity): BotStep => SESSION_STEP[activity];
+
+type BotStepItem = Pick<
   OrchestrationV2TurnItem,
   "type" | "runId" | "status" | "title" | "toolSurface"
 > & {
@@ -38,7 +75,7 @@ type BotChatActivityItem = Pick<
 };
 
 // Programs that only look around; a command made of nothing else is exploring, not running.
-const BOT_CHAT_LOOKING_COMMANDS = new Set([
+const LOOKING_COMMANDS = new Set([
   "cat",
   "cd",
   "echo",
@@ -58,7 +95,7 @@ const BOT_CHAT_LOOKING_COMMANDS = new Set([
   "tree",
   "wc",
 ]);
-const BOT_CHAT_LOOKING_GIT = new Set(["blame", "diff", "log", "ls-files", "show", "status"]);
+const LOOKING_GIT = new Set(["blame", "diff", "log", "ls-files", "show", "status"]);
 
 function commandOnlyLooks(command: string): boolean {
   // `bash -lc '...'` and the like wrap the command that matters.
@@ -69,8 +106,8 @@ function commandOnlyLooks(command: string): boolean {
     const words = segment.trim().split(/\s+/u);
     const program = words[0]?.split("/").at(-1) ?? "";
     if (program === "") return true;
-    if (program === "git") return BOT_CHAT_LOOKING_GIT.has(words[1] ?? "");
-    return BOT_CHAT_LOOKING_COMMANDS.has(program);
+    if (program === "git") return LOOKING_GIT.has(words[1] ?? "");
+    return LOOKING_COMMANDS.has(program);
   });
 }
 
@@ -78,11 +115,10 @@ function commandOnlyLooks(command: string): boolean {
 const toolBaseName = (toolName: string) =>
   (toolName.split("__").at(-1) ?? toolName).toLowerCase().replace(/[\s-]/gu, "_");
 
-function dynamicToolActivity(toolName: string | null | undefined, input: unknown): BotChatActivity {
+function dynamicToolStep(toolName: string | null | undefined, input: unknown): BotStep {
   const name = toolBaseName(toolName ?? "");
-  if (/browser|preview_|playwright|web_?fetch|web_?search|computer/u.test(name)) {
-    return BOT_CHAT_ACTIVITY.browsing;
-  }
+  if (/web_?fetch|web_?search/u.test(name)) return BOT_STEP.searching;
+  if (/browser|preview_|playwright|computer/u.test(name)) return BOT_STEP.browsing;
   if (/(^|_)wait($|_)/u.test(name)) {
     const threadId =
       typeof input === "object" && input !== null && "threadId" in input ? input.threadId : null;
@@ -93,18 +129,18 @@ function dynamicToolActivity(toolName: string | null | undefined, input: unknown
     };
   }
   if (/^(read|read_?file|grep|glob|ls|list|search|find)|_(read|search|list)($|_)/u.test(name)) {
-    return BOT_CHAT_ACTIVITY.exploring;
+    return BOT_STEP.reading;
   }
   if (/^(edit|multi_?edit|write|notebook_?edit|apply_?patch)$|_(write|edit)($|_)/u.test(name)) {
-    return BOT_CHAT_ACTIVITY.building;
+    return BOT_STEP.editing;
   }
-  if (/^(bash|shell|terminal|exec|execute|run)/u.test(name)) return BOT_CHAT_ACTIVITY.running;
-  return BOT_CHAT_ACTIVITY.thinking;
+  if (/^(bash|shell|terminal|exec|execute|run)/u.test(name)) return BOT_STEP.running;
+  return BOT_STEP.thinking;
 }
 
-export function sameBotChatActivity(
-  left: BotChatActivity | null,
-  right: BotChatActivity | null,
+export function sameBotStep(
+  left: BotStep | BotChatActivity | null,
+  right: BotStep | BotChatActivity | null,
 ): boolean {
   if (left === null || right === null) return left === right;
   if (left.kind === "waiting" || right.kind === "waiting") {
@@ -118,18 +154,22 @@ export function sameBotChatActivity(
   return left.kind === right.kind;
 }
 
+export const sameBotChatActivity: (
+  left: BotChatActivity | null,
+  right: BotChatActivity | null,
+) => boolean = sameBotStep;
+
 /**
- * What a bot's chat says it is doing, from the newest item of its running run. Null when no run
- * is active, or while the run's reply streams into its own bubble. Never reads thinking text or
- * tool output: only what kind of step runs now.
+ * What a bot does now, from the newest item of its running run. Null when no run is active.
+ * Never reads thinking text or tool output: only what kind of step runs now.
  */
-export function botChatActivity(
-  items: ReadonlyArray<{ readonly item: BotChatActivityItem }>,
+export function botStep(
+  items: ReadonlyArray<{ readonly item: BotStepItem }>,
   activeRunId: RunId | null,
-): BotChatActivity | null {
+): BotStep | null {
   if (activeRunId === null) return null;
-  let latest: BotChatActivityItem | undefined;
-  let liveSubagent: BotChatActivityItem | undefined;
+  let latest: BotStepItem | undefined;
+  let liveSubagent: BotStepItem | undefined;
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const { item } = items[index]!;
     if (item.runId !== activeRunId) {
@@ -149,9 +189,9 @@ export function botChatActivity(
     }
     if (latest !== undefined && liveSubagent !== undefined) break;
   }
-  if (latest === undefined) return BOT_CHAT_ACTIVITY.thinking;
+  if (latest === undefined) return BOT_STEP.thinking;
   if (latest.type === "assistant_message" && latest.streaming === true) {
-    return (latest.text ?? "").trim() === "" ? BOT_CHAT_ACTIVITY.thinking : null;
+    return (latest.text ?? "").trim() === "" ? BOT_STEP.thinking : BOT_STEP.writing;
   }
   const working = isOrchestrationV2WorkActive(latest.status);
   // Once its own step is done, a run that still has a subagent out is waiting on it.
@@ -162,20 +202,30 @@ export function botChatActivity(
       threadId: liveSubagent.childThreadId ?? null,
     };
   }
-  if (latest.type === "web_search" || latest.toolSurface === "browser")
-    return BOT_CHAT_ACTIVITY.browsing;
+  if (latest.type === "web_search") return BOT_STEP.searching;
+  if (latest.toolSurface === "browser") return BOT_STEP.browsing;
   switch (latest.type) {
     case "file_search":
-      return BOT_CHAT_ACTIVITY.exploring;
+      return BOT_STEP.reading;
     case "file_change":
-      return BOT_CHAT_ACTIVITY.building;
+      return BOT_STEP.editing;
     case "command_execution":
       return typeof latest.input === "string" && commandOnlyLooks(latest.input)
-        ? BOT_CHAT_ACTIVITY.exploring
-        : BOT_CHAT_ACTIVITY.running;
+        ? BOT_STEP.reading
+        : BOT_STEP.running;
     case "dynamic_tool":
-      return dynamicToolActivity(latest.toolName, latest.input);
+      return dynamicToolStep(latest.toolName, latest.input);
     default:
-      return BOT_CHAT_ACTIVITY.thinking;
+      return BOT_STEP.thinking;
   }
+}
+
+/** `botStep` in the kinds a server sends; null too while the reply streams into its own bubble. */
+export function botChatActivity(
+  items: ReadonlyArray<{ readonly item: BotStepItem }>,
+  activeRunId: RunId | null,
+): BotChatActivity | null {
+  const step = botStep(items, activeRunId);
+  if (step === null || step.kind === "writing") return null;
+  return step.kind === "waiting" ? step : BOT_CHAT_ACTIVITY[step.kind];
 }

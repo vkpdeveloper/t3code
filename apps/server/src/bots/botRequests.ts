@@ -1,5 +1,11 @@
 import { CommandId, type RuntimeRequestId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { type Bot, BotError } from "@t3tools/contracts/bot";
+import {
+  BOT_REPLY_CHOICE_MAX_LENGTH,
+  BOT_REPLY_CHOICES_MAX,
+  type Bot,
+  BotError,
+  type BotRunNotice,
+} from "@t3tools/contracts/bot";
 import type {
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItem,
@@ -52,6 +58,7 @@ const DEFAULT_DECISIONS: ReadonlyArray<ProviderApprovalDecision> = [
 ];
 const LOGGED_TEXT_MAX_LENGTH = 120;
 
+type NeedsYouNotice = Extract<BotRunNotice, { readonly _tag: "needs_you" }>;
 type SecretRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "secret_request" }>;
 
 const botError = (message: string, botId?: Bot["id"], cause?: unknown) =>
@@ -97,8 +104,8 @@ export const pendingSecretWakeNote = Effect.fn("BotService.pendingSecretWakeNote
   return item === undefined ? "" : secretCardNote(item);
 });
 
-/** What a session's open question or approval asks, for the wake that tells the bot about it. */
-export const pendingRequestText = Effect.fn("BotService.pendingRequestText")(function* (
+/** A session's open question or approval, as its card shows it. */
+const pendingRequestItem = Effect.fn("BotService.pendingRequestItem")(function* (
   threads: ThreadManagementService.ThreadManagementService["Service"],
   shell: Pick<OrchestrationV2ThreadShell, "id" | "pendingRuntimeRequest">,
 ) {
@@ -110,12 +117,70 @@ export const pendingRequestText = Effect.fn("BotService.pendingRequestText")(fun
       messageRoles: [],
     })
     .pipe(Effect.orElseSucceed(() => null));
-  const item = records?.turnItems.find(
+  return records?.turnItems.find(
     (candidate) =>
       (candidate.type === "approval_request" || candidate.type === "user_input_request") &&
       candidate.requestId === pending.id,
   );
-  return item === undefined ? undefined : requestCardText(item);
+});
+
+/** What a session's open question or approval asks, for the wake that tells the bot about it. */
+export const pendingRequestText = (
+  threads: ThreadManagementService.ThreadManagementService["Service"],
+  shell: Pick<OrchestrationV2ThreadShell, "id" | "pendingRuntimeRequest">,
+) =>
+  pendingRequestItem(threads, shell).pipe(
+    Effect.map((item) => (item === undefined ? undefined : requestCardText(item))),
+  );
+
+const NOTICE_DETAIL_MAX_LENGTH = 2_000;
+
+/** The parts of a "needs you" notice that let the user answer it without opening the session. */
+export function requestNotice(
+  item: OrchestrationV2TurnItem,
+): Pick<NeedsYouNotice, "detail" | "requestId" | "choices" | "questionId"> {
+  if (item.type !== "approval_request" && item.type !== "user_input_request") return {};
+  const text = requestCardText(item)?.trim() ?? "";
+  const detail = text === "" ? {} : { detail: text.slice(0, NOTICE_DETAIL_MAX_LENGTH) };
+  const decisions =
+    item.type === "approval_request"
+      ? (item.options?.map((option) => option.decision) ?? DEFAULT_DECISIONS)
+      : null;
+  // Only what the user can read whole and answer with yes or no is answered from the notice.
+  if (
+    text.length > NOTICE_DETAIL_MAX_LENGTH ||
+    (decisions !== null && !(decisions.includes("accept") && decisions.includes("decline")))
+  )
+    return detail;
+  const asked = { requestId: item.requestId, ...detail };
+  if (item.type !== "user_input_request") return asked;
+  const [question, ...others] = item.questions;
+  if (question === undefined || others.length > 0 || question.multiSelect === true) return asked;
+  const pickable =
+    question.options.length > 0 &&
+    question.options.length <= BOT_REPLY_CHOICES_MAX &&
+    question.options.every(
+      (option) => option.value === undefined && option.label.length <= BOT_REPLY_CHOICE_MAX_LENGTH,
+    );
+  return pickable
+    ? {
+        ...asked,
+        questionId: question.id,
+        choices: question.options.map((option) => option.label),
+      }
+    : asked;
+}
+
+/** Fills a "needs you" notice about a session here from its open request. */
+export const withPendingRequest = Effect.fn("BotService.withPendingRequest")(function* (
+  threads: ThreadManagementService.ThreadManagementService["Service"],
+  notice: NeedsYouNotice,
+) {
+  const shell = yield* threads
+    .getThreadShell(notice.threadId)
+    .pipe(Effect.orElseSucceed(() => null));
+  const item = shell === null ? undefined : yield* pendingRequestItem(threads, shell);
+  return item === undefined ? notice : { ...notice, ...requestNotice(item) };
 });
 
 export function makeBotRequests(services: {

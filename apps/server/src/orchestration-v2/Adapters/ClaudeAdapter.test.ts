@@ -5727,6 +5727,49 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("tells a bot's running session which memory notes came and went, once", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      const offeredWith = (...notes: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          yield* h.startTurn("What do you know?", {
+            runtimePolicy: {
+              ...CLAUDE_TEST_RUNTIME_POLICY,
+              bot: { persona: "<bot>", memory: ["<bot_memory>", ...notes].join("\n") },
+            },
+          });
+          yield* h.finishTurn();
+          return encodeJsonString(h.claude.offers().at(-1)?.message.content);
+        });
+
+      assert.notInclude(yield* offeredWith("- [a] Likes tea."), "bot_memory_changes");
+      const changed = yield* offeredWith("- [b] Works late.");
+      assert.include(changed, "Now also:\\n- [b] Works late.\\nNo longer:\\n- [a] Likes tea.");
+      assert.notInclude(changed, "external_");
+      assert.notInclude(yield* offeredWith("- [b] Works late."), "bot_memory_changes");
+      assert.include(yield* offeredWith("- [a] Likes tea."), "ignore earlier changes");
+      assert.notInclude(yield* offeredWith("- [a] Likes tea."), "bot_memory_changes");
+      assert.equal(h.claude.processCount(), 1);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("a bot that stays quiet ends its turn there, as completed", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("A session finished.", {
+        runtimePolicy: {
+          ...CLAUDE_TEST_RUNTIME_POLICY,
+          bot: { persona: "<bot>", memory: "" },
+        },
+      });
+      const [hook] = h.claude.latestOptions()?.hooks?.PostToolUse ?? [];
+      assert.equal(hook?.matcher, "mcp__t3-code__bot_stay_quiet");
+      // What Claude Code sends when that hook stops the turn.
+      yield* h.claude.emitAndWait(F.result({ result: "", terminalReason: "hook_stopped" }));
+      assert.equal((yield* h.awaitTerminal(1)).status, "completed");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   describe("MCP elicitations", () => {
     const approvalOnly: ElicitationRequest = {
       serverName: "deploys",

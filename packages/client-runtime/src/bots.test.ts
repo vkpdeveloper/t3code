@@ -118,6 +118,20 @@ describe("botUnreadCount", () => {
     ).toBe(1);
   });
 
+  it("counts a failure until a visit reaches it, and none a visit never can", () => {
+    const failed = {
+      runId: RunId.make("run-failed"),
+      outcome: "failed" as const,
+      at: "2026-12-09T11:00:00.000Z",
+    };
+    const count = (lastVisitedAt: string, threadUpdatedAt: string) =>
+      botUnreadCount({ recentRuns: [failed], lastVisitedAt, latestRun: null, threadUpdatedAt });
+    expect(count("2026-12-09T10:00:00.000Z", "2026-12-09T11:00:00.000Z")).toBe(1);
+    expect(count("2026-12-09T11:00:00.000Z", "2026-12-09T11:00:00.000Z")).toBe(0);
+    // Logged after the thread last changed: every visit stops short of it.
+    expect(count("2026-12-09T10:00:00.000Z", "2026-12-09T10:00:00.000Z")).toBe(0);
+  });
+
   it("counts the reply to the user's own message once", () => {
     const own = {
       runId: RunId.make("run-own"),
@@ -516,7 +530,7 @@ describe("placeBotChatSessions", () => {
 });
 
 describe("botSessionPillsShown", () => {
-  it("drops finished sessions and puts what needs the user first", () => {
+  it("drops ended sessions and puts what needs the user first", () => {
     expect(
       botSessionPillsShown([
         { id: "done", status: "done" as const },
@@ -526,6 +540,6 @@ describe("botSessionPillsShown", () => {
         { id: "failed", status: "failed" as const },
         { id: "needs", status: "needs-input" as const },
       ]).map((state) => state.id),
-    ).toEqual(["needs", "failed", "working", "starting"]);
+    ).toEqual(["needs", "working", "starting"]);
   });
 });

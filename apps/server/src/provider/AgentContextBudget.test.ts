@@ -352,17 +352,27 @@ const codexAdditionalContext = () =>
 it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
   // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
   it.effect(
-    "only t3_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",
+    "only a few tools ask Claude Code to load them up front, and only bot tools for bots alone",
     () =>
       Effect.gen(function* () {
         const mcp = yield* McpServer.McpServer;
-        const alwaysLoad = mcp.tools
-          .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
-          .map(({ tool }) => [tool.name, tool._meta]);
-        expect(alwaysLoad).toEqual([
-          ["t3_background_wait", { "anthropic/alwaysLoad": true }],
-          ["request_secret", { "anthropic/alwaysLoad": true }],
-          ["send_to_user", { "anthropic/alwaysLoad": true }],
+        const alwaysLoad = (inBotThreadsOnly: boolean) =>
+          mcp.tools
+            .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] === true)
+            .filter(
+              ({ annotations }) =>
+                (Context.getOrUndefined(annotations, McpSchema.EnabledWhen) ===
+                  McpInvocationContext.botThreadsOnly) ===
+                inBotThreadsOnly,
+            )
+            .map(({ tool }) => tool.name);
+        expect(alwaysLoad(false)).toEqual(["t3_background_wait", "request_secret", "send_to_user"]);
+        expect(alwaysLoad(true)).toEqual([
+          "bot_remember",
+          "bot_stay_quiet",
+          "bot_offer_choices",
+          "bot_watch_thread",
+          "bot_react",
         ]);
       }),
   );

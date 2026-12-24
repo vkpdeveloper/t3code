@@ -188,6 +188,71 @@ describe("Spec: Provider turn startup", () => {
     },
   );
 
+  it.effect("answers a user who writes during a bot's side run in their own conversation", () => {
+    const thread = Thread.ref("side-interrupted");
+    const wake = {
+      createdBy: "agent",
+      creationSource: "server",
+      freshContext: true,
+      sideConversation: true,
+    } as const;
+    return story(
+      Story.runningTurn(thread, "user-first"),
+      Story.emit(Provider.assistantMessage(thread, "First reply")),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.when(Thread.send(thread, "wake", wake)),
+      Story.turnStarts(thread, /wake$/),
+      Story.when(Thread.send(thread, "user-second", { deliveryIntent: "auto" })),
+      Story.runs(thread, ["completed", "running", "queued"]),
+      Story.emit(Provider.assistantMessage(thread, "Side reply about the build")),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.turnStarts(
+        thread,
+        /<while_you_were_away>[\s\S]*\[You\] Side reply about the build[\s\S]*user-second$/,
+      ),
+      Story.projection(thread, (p) => {
+        const [first, , second] = p.runs.map((run) => run.providerThreadId);
+        assert.equal(second, first);
+      }),
+    );
+  });
+
+  it.effect(
+    "starts a bot's chat over from its recent exchanges, for the wakes after it too",
+    () => {
+      const thread = Thread.ref("start-over");
+      return story(
+        Story.runningTurn(thread, "user-first"),
+        Story.emit(Provider.assistantMessage(thread, "First reply")),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.when(Thread.send(thread, "user-second", { freshContext: true, recentContext: true })),
+        Story.turnStarts(
+          thread,
+          /<recent_conversation>[\s\S]*\[You\] First reply[\s\S]*user-second$/,
+        ),
+        Story.emit(Provider.assistantMessage(thread, "Second reply")),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.when(
+          Thread.send(thread, "wake", {
+            createdBy: "agent",
+            creationSource: "server",
+            freshContext: true,
+            sideConversation: true,
+          }),
+        ),
+        Story.turnStarts(thread, /\[You\] First reply[\s\S]*\[You\] Second reply[\s\S]*wake$/),
+        Story.emit(Provider.turnCompleted(thread)),
+        Story.when(Thread.send(thread, "user-third")),
+        Story.turnStarts(thread, "user-third"),
+        Story.projection(thread, (p) => {
+          const [first, second, , third] = p.runs.map((run) => run.providerThreadId);
+          assert.notEqual(second, first);
+          assert.equal(third, second);
+        }),
+      );
+    },
+  );
+
   it.effect.each([true, false])(
     "uses the last kept fork boundary while the parent is busy (native capability = %s)",
     (canForkWhileSourceRunning) => {

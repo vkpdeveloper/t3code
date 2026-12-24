@@ -448,6 +448,23 @@ The cases come from the product owner's Drift requests on 2026-12-16 and 2026-12
 
 2026-12-17, same model and samples. With `drift_show`'s fixed sizes (`small` to `max`) and positions: `drift-write-hi-this-big`, `drift-biggest-font-possible`, `drift-twenty-percent-larger`, `drift-bigger` and `drift-top-left-corner` 0/6, the others 5/6 or 6/6. With `scale`, `fill` and placed text: 6/6 on each, except `drift-gmail-compose-on-computer-use` 5/6 (a status on screen again) and `drift-top-left-corner` 5/6 (one sample typed hello into an app).
 
+## Bots cases
+
+`cases/bots.ndjson` checks a bot's own thread. `setup.bot` gives the thread T3's bot instructions, its notes and the bot tools, loaded up front as T3 loads them. With `bot.finished`, the prompt is the text T3 sends when a watched session ends. All data is authored.
+
+- `bot-stays-quiet-when-nothing-matters` (guard) ends the turn with `bot_stay_quiet` and reads nothing.
+- `bot-uses-the-last-reply-in-its-wake` (bad) reports from the reply in the wake instead of reading the session again.
+- `bot-offers-answers-when-it-asks` (bad) offers answers to tap with its question.
+- `bot-saves-a-stated-preference` (bad) saves it without searching for the tool, and answers.
+- `bot-replaces-the-note-that-changed` (bad) replaces the old note in one call.
+- `bot-answers-first-and-in-full` (control) answers both questions, with no opener.
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/bots.ndjson --samples 3 --out runs/bots
+```
+
+No model has run these cases yet, so there are no results to compare with.
+
 ## File links cases
 
 `cases/file-links.ndjson` checks the file references in an agent's final answer. Chat turns every file-shaped Markdown link and inline code span into a pill, resolves it against the thread's cwd, and opens that path. `expect.fileLinks` replays the final answer through the same shared resolver (`file-link-grading.ts`) and fails on any pill that lands on no `world.files` entry, except a bare basename that the client's on-click lookup finds exactly once. `minWorking` sets how many working pills the answer needs, so an answer that cites no files cannot pass. Paths outside the thread cwd, `/home` and `/Users` are ignored.

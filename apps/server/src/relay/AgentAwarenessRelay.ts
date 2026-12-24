@@ -20,6 +20,7 @@ import {
   subagentUserWait,
   turnItemCanChangeUserWait,
 } from "@t3tools/shared/agentAwareness";
+import { inBotQuietHours } from "@t3tools/shared/botNotifications";
 import { turnItemUpdateCanEndBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
@@ -45,7 +46,12 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import { type BotAwareness, botAwarenessState, botReplyPreview } from "../bots/botAwareness.ts";
+import {
+  type BotAwareness,
+  botAwarenessState,
+  botNews,
+  botReplyPreview,
+} from "../bots/botAwareness.ts";
 import * as BotStore from "../bots/BotStore.ts";
 import {
   AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
@@ -432,10 +438,21 @@ function resolveAgentAwarenessRelayPublishSnapshot(input: {
       reason: "project-not-found",
     };
   }
+  const { value: thread } = input.thread;
   const awarenessInput = {
     environmentId: input.environmentId,
     project: input.project.value,
-    thread: input.thread.value,
+    // A bot's news stands beside its latest run, which may have said nothing or been stopped.
+    thread:
+      input.bot?.news != null && thread.activeRunId === null && thread.activityRunStatus == null
+        ? {
+            ...thread,
+            status: "completed" as const,
+            latestRunStopRequested: false,
+            latestRunQuiet: false,
+            settledOverride: null,
+          }
+        : thread,
   };
   const state = projectThreadAwarenessV2({
     ...awarenessInput,
@@ -828,7 +845,12 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       (snapshot.state?.phase === "completed" || snapshot.state?.phase === "failed") &&
       !mayHoldRow
     ) {
-      if (Option.isNone(thread) || !terminalWorkSinceStart(thread.value, startedAt)) return;
+      const newsSinceStart = bot?.news != null && Date.parse(bot.news.at) > startedAt;
+      if (
+        Option.isNone(thread) ||
+        !(newsSinceStart || terminalWorkSinceStart(thread.value, startedAt))
+      )
+        return;
     }
     const heartbeatDue =
       announced.heartbeatDue.get(threadId) === true &&
@@ -976,6 +998,16 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     if (relayFeed && isTerminalOrRemoved && state !== null) {
       yield* setPendingRemoval(threadId, true);
     }
+    const endedAt = Option.isSome(thread) ? thread.value.latestRunCompletedAt : null;
+    // Phones alert on a move into a result, and later news may find the last run's still there.
+    if (
+      bot?.news != null &&
+      state !== null &&
+      isTerminalOrRemoved &&
+      Date.parse(bot.news.at) > (endedAt == null ? 0 : DateTime.toEpochMillis(endedAt))
+    ) {
+      yield* publish({ projectId: snapshot.projectId, state: null, reason: snapshot.reason });
+    }
     yield* publish({
       projectId: snapshot.projectId,
       state,
@@ -1107,7 +1139,15 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
               Effect.orElseSucceed(() => null),
             )
         : null;
-    return { name: bot.name, muted: bot.muted, unattended, reply } satisfies BotAwareness;
+    const endedAt = thread.latestRunCompletedAt;
+    return {
+      name: bot.name,
+      muted: bot.muted,
+      quiet: endedAt != null && inBotQuietHours(bot.quietHours, DateTime.toEpochMillis(endedAt)),
+      unattended,
+      news: botNews(bot, thread),
+      reply,
+    } satisfies BotAwareness;
   });
 
   const readAwarenessThread = (threadId: ThreadId) =>
@@ -1472,6 +1512,9 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           ),
         ),
       );
+      if (Option.isSome(bots)) {
+        yield* forkParked(Stream.runForEach(bots.value.newsChanges, enqueueThreadPublish));
+      }
       const isForegroundItem = makeForegroundWorkTracker();
       yield* forkParked(
         Stream.runForEach(threads.streamReactorEvents("withTurnItems"), (event) => {

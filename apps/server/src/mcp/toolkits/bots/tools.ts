@@ -9,9 +9,13 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts/baseSchemas";
 import {
+  BOT_MEMORY_MAX_NOTES,
+  BOT_MEMORY_NOTE_MAX_LENGTH,
   BOT_OK_DETAIL_MAX_LENGTH,
   BOT_OK_TITLE_MAX_LENGTH,
   BOT_REASONING_LEVELS,
+  BOT_REPLY_CHOICE_MAX_LENGTH,
+  BOT_REPLY_CHOICES_MAX,
   BOT_TAG_TEXT_MAX_LENGTH,
   BotAntiJobs,
   BotDailyRunCap,
@@ -67,6 +71,16 @@ const common = {
   failureMode: "return" as const,
   dependencies,
 };
+
+// Claude Code defers MCP tools behind ToolSearch, a model step of its own. These are the ones bots
+// use in most runs.
+const LOADED_UP_FRONT = { "anthropic/alwaysLoad": true };
+
+/** Loaded up front in bot threads only: almost every bot run uses them, other threads rarely do. */
+export const BOT_THREAD_LOADED_TOOLS: ReadonlySet<unknown> = new Set([
+  "t3_thread_read",
+  "t3_thread_send",
+]);
 
 const BotFiles = Schema.Array(TrimmedNonEmptyString)
   .check(Schema.isMinLength(1), Schema.isMaxLength(8))
@@ -125,12 +139,16 @@ const CreateBotTool = Tool.make("create_bot", {
 
 const BotRememberTool = Tool.make("bot_remember", {
   ...common,
-  description: "Save a short note to your bot memory, for later runs. One fact per note.",
-  parameters: Schema.Struct({ text: TrimmedNonEmptyString }),
+  description: `Save a note to your bot memory, for later runs. One fact per note, at most ${BOT_MEMORY_NOTE_MAX_LENGTH} characters; you can keep ${BOT_MEMORY_MAX_NOTES}. When a fact changed, pass its \`noteId\` to replace that note.`,
+  parameters: Schema.Struct({
+    text: TrimmedNonEmptyString,
+    noteId: Schema.optionalKey(BotMemoryNoteId),
+  }),
   success: Schema.Struct({ note: BotMemoryNote }),
 })
   .annotate(Tool.Title, "Remember")
   .annotate(Tool.Destructive, false)
+  .annotate(Tool.Meta, LOADED_UP_FRONT)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
 const BotForgetTool = Tool.make("bot_forget", {
@@ -209,6 +227,22 @@ const BotStayQuietTool = Tool.make("bot_stay_quiet", {
 })
   .annotate(Tool.Title, "Stay quiet")
   .annotate(Tool.Destructive, false)
+  .annotate(Tool.Meta, LOADED_UP_FRONT)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
+
+const BotOfferChoicesTool = Tool.make("bot_offer_choices", {
+  ...common,
+  description: `Show 1 to ${BOT_REPLY_CHOICES_MAX} answers to tap under the message this turn ends with. A tap sends that text as the user's reply. Call it first, then write the message with your question.`,
+  parameters: Schema.Struct({
+    choices: Schema.Array(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_REPLY_CHOICE_MAX_LENGTH)),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(BOT_REPLY_CHOICES_MAX)),
+  }),
+  success: Schema.Struct({ offered: Schema.Array(Schema.String) }),
+})
+  .annotate(Tool.Title, "Offer answers")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Meta, LOADED_UP_FRONT)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
 const BotMessageTool = Tool.make("bot_message", {
@@ -293,6 +327,7 @@ const BotWatchThreadTool = Tool.make("bot_watch_thread", {
 })
   .annotate(Tool.Title, "Watch a thread")
   .annotate(Tool.Destructive, false)
+  .annotate(Tool.Meta, LOADED_UP_FRONT)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
 const BotReplyInThreadTool = Tool.make("bot_reply_in_thread", {
@@ -418,6 +453,7 @@ const BotReactTool = Tool.make("bot_react", {
 })
   .annotate(Tool.Title, "React")
   .annotate(Tool.Destructive, false)
+  .annotate(Tool.Meta, LOADED_UP_FRONT)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.botThreadsOnly);
 
 const BotWatchScreenTool = Tool.make("bot_watch_screen", {
@@ -542,6 +578,7 @@ export const BotToolkit = Toolkit.make(
   BotSkillUseTool,
   BotSetReasoningTool,
   BotStayQuietTool,
+  BotOfferChoicesTool,
   BotMessageTool,
   BotListTool,
   BotWatchThreadTool,

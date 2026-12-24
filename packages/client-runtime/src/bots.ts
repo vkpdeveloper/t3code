@@ -4,6 +4,7 @@ import {
   type Bot,
   BOT_MAKER_MESSAGE_ID_PREFIX,
   BOT_SESSION_WAKE_MESSAGE_ID_PREFIX,
+  type BotActivityEntry,
   type BotArtifactEntry,
   type BotHiddenRunsResult,
   type BotMorningBrief,
@@ -210,9 +211,8 @@ export function visibleBotTurnItems<T extends { readonly item: BotTurnItem }>(
 }
 
 /**
- * New bot messages since the user last opened the thread: replies to unattended runs, plus the
- * latest reply to the user's own message. Running, quiet and failed unattended runs count for
- * nothing.
+ * What is new since the user last opened the thread: replies to unattended runs and ones that
+ * failed, plus how the user's own latest message ended. Running and quiet runs count for nothing.
  */
 export function botUnreadCount(input: {
   readonly recentRuns: Bot["recentRuns"];
@@ -222,9 +222,15 @@ export function botUnreadCount(input: {
     readonly status: string;
     readonly completedAt: string | null;
   } | null;
+  /** The thread's. A visit reaches no further, so a failure after it would count for ever. */
+  readonly threadUpdatedAt?: string | undefined;
 }): number {
   const visitedMs =
     input.lastVisitedAt == null ? Number.NEGATIVE_INFINITY : Date.parse(input.lastVisitedAt);
+  const reachMs =
+    input.threadUpdatedAt === undefined
+      ? Number.POSITIVE_INFINITY
+      : Date.parse(input.threadUpdatedAt);
   const after = (at: string | null) => at !== null && Date.parse(at) > visitedMs;
   const latest = input.latestRun;
   // A visit records the thread's updatedAt, which reaches its latest run's end. Older servers log
@@ -233,15 +239,20 @@ export function botUnreadCount(input: {
     latest !== null && latest.runId === run.runId && latest.completedAt !== null
       ? latest.completedAt
       : run.at;
-  const unattended = input.recentRuns.filter(
-    (run) => run.outcome === "replied" && after(endedAt(run)),
-  ).length;
-  const attendedReply =
+  const unattended = input.recentRuns.filter((run) => {
+    const at = endedAt(run);
+    return (
+      after(at) &&
+      (run.outcome === "replied" ||
+        (run.outcome === "failed" && run.failure?.byUser !== true && Date.parse(at) <= reachMs))
+    );
+  }).length;
+  const attended =
     latest !== null &&
-    latest.status === "completed" &&
+    (latest.status === "completed" || latest.status === "failed") &&
     after(latest.completedAt) &&
     !input.recentRuns.some((run) => run.runId === latest.runId);
-  return unattended + (attendedReply ? 1 : 0);
+  return unattended + (attended ? 1 : 0);
 }
 
 /**
@@ -709,6 +720,7 @@ export function resolveBotPresence(input: {
           recentRuns: bot.recentRuns,
           lastVisitedAt: input.lastVisitedAt,
           latestRun: shell.latestRun,
+          threadUpdatedAt: shell.updatedAt,
         });
   // A "needs your OK" card waits on the user like a session's approval does.
   const threadStatus: ThreadListStatus =
@@ -858,6 +870,37 @@ export function groupBotArtifacts(
     .map(([folder, group]) => ({ folder, ...group }));
 }
 
+/** The start of the local day `at` falls on, as epoch ms. */
+export function botActivityDay(at: string | number): number {
+  // oxlint-disable-next-line effecttsgo/global-date -- both mobile apps group by the phone's own day while they render
+  return new Date(at).setHours(0, 0, 0, 0);
+}
+
+export interface BotActivityRow {
+  readonly run: BotActivityEntry;
+  /** The runs right before it that had nothing to report either, newest first. */
+  readonly alsoQuiet: ReadonlyArray<BotActivityEntry>;
+}
+
+/** Runs by the local day they started, newest day first; quiet ones in a row are one row. */
+export function groupBotActivity(
+  entries: ReadonlyArray<BotActivityEntry>,
+): ReadonlyArray<readonly [day: number, rows: ReadonlyArray<BotActivityRow>]> {
+  const days = new Map<number, Array<{ run: BotActivityEntry; alsoQuiet: BotActivityEntry[] }>>();
+  for (const run of entries) {
+    const day = botActivityDay(run.startedAt);
+    const rows = days.get(day) ?? [];
+    days.set(day, rows);
+    const last = rows.at(-1);
+    if (run.outcome === "stayed_quiet" && last?.run.outcome === "stayed_quiet") {
+      last.alsoQuiet.push(run);
+    } else {
+      rows.push({ run, alsoQuiet: [] });
+    }
+  }
+  return [...days].sort(([left], [right]) => right - left);
+}
+
 /**
  * Bots that need their machine named beside them: those whose name another environment's bot
  * also uses. Keys come from `key`.
@@ -949,6 +992,38 @@ export function resolveBotPetSheets(
     states: BUILT_IN_BOT_PET_SHEET_STATES,
     learned: overlay?.states ?? [],
   };
+}
+
+const READY_NAMES: Readonly<Record<BotPetSpecies, ReadonlyArray<string>>> = {
+  cat: ["Miso", "Luna", "Olive", "Felix", "Willow"],
+  dog: ["Scout", "Buddy", "Maple", "Ziggy", "Cooper"],
+  "guinea-pig": ["Peanut", "Clover", "Waffle", "Poppy"],
+  rabbit: ["Hazel", "Thumper", "Daisy", "Nibbles"],
+  hamster: ["Pip", "Nugget", "Biscuit", "Teddy"],
+  mouse: ["Remy", "Dot", "Pepper", "Crumb"],
+  parrot: ["Kiwi", "Rio", "Mango", "Sunny"],
+  goldfish: ["Bubbles", "Coral", "Finn", "Goldie"],
+  other: ["Robin", "Sage", "Milo", "Nova", "Juno"],
+};
+
+/** Names to offer for a new bot with this pet. A pet made from a photo gets the general ones. */
+export const botReadyNames = (petId: string): ReadonlyArray<string> =>
+  READY_NAMES[isBuiltInBotPetId(petId) ? petId : "other"];
+
+/**
+ * The first ready name no bot in `taken` has; with `current`, the next one after it, going round.
+ * When all are taken they repeat.
+ */
+export function nextBotReadyName(
+  petId: string,
+  taken: ReadonlyArray<string>,
+  current: string | null = null,
+): string {
+  const names = botReadyNames(petId);
+  const start = current === null ? 0 : names.indexOf(current) + 1;
+  const inTurn = [...names.slice(start), ...names.slice(0, start)];
+  const used = new Set(taken.map((name) => name.trim().toLocaleLowerCase()));
+  return inTurn.find((name) => !used.has(name.toLocaleLowerCase())) ?? inTurn[0]!;
 }
 
 // Sent to the drawing model as written, so they stay English like the motions users type.
@@ -1073,30 +1148,20 @@ export function placeBotChatSessions(
 type BotSessionPillStatus = "needs-input" | "working" | "done" | "failed" | "stopped" | null;
 
 // What needs the user first, then what still moves.
-const SESSION_PILL_RANK: Record<NonNullable<BotSessionPillStatus> | "starting", number> = {
-  "needs-input": 0,
-  failed: 1,
-  working: 2,
-  starting: 3,
-  stopped: 4,
-  done: 5,
-};
+const sessionPillRank = (status: BotSessionPillStatus) =>
+  status === "needs-input" ? 0 : status === "working" ? 1 : 2;
 
 /**
- * The sessions worth a pill in a bot's chat, most urgent first. One that finished or was stopped
- * has nothing left for the user, so it leaves the chat for the full list.
+ * The sessions worth a pill in a bot's chat, most urgent first. One that ended has a row of its
+ * own there (`botChatExtras`), and one that was stopped has nothing left for the user.
  */
 export function botSessionPillsShown<T extends { readonly status: BotSessionPillStatus }>(
   states: ReadonlyArray<T>,
 ): T[] {
   return (
     states
-      .filter((state) => state.status !== "done" && state.status !== "stopped")
+      .filter(({ status }) => status === "needs-input" || status === "working" || status === null)
       // `filter` returned a new array; Hermes has no `toSorted`.
-      .sort(
-        (left, right) =>
-          SESSION_PILL_RANK[left.status ?? "starting"] -
-          SESSION_PILL_RANK[right.status ?? "starting"],
-      )
+      .sort((left, right) => sessionPillRank(left.status) - sessionPillRank(right.status))
   );
 }

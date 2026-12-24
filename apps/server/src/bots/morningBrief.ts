@@ -7,7 +7,7 @@ const HOUR_MS = 60 * 60 * 1_000;
 /** A server that was down at the brief's time still sends it this long after. */
 export const MORNING_BRIEF_GRACE_MS = 4 * HOUR_MS;
 /** How far back "the night" reaches from the brief's time. */
-export const MORNING_BRIEF_NIGHT_MS = 12 * HOUR_MS;
+const MORNING_BRIEF_NIGHT_MS = 12 * HOUR_MS;
 
 export const isTimeZone = (timeZone: string) => DateTime.zoneMakeNamed(timeZone)._tag === "Some";
 
@@ -34,6 +34,13 @@ export function dueMorningBriefAt(
   const slot = nextMorningBriefAt(brief, Math.max(lastAtMs, nowMs - MORNING_BRIEF_GRACE_MS - 1));
   return slot !== null && slot <= nowMs ? slot : null;
 }
+
+/**
+ * Where a brief's news starts: the evening before, or the last brief when one since was held back
+ * (the bot was paused, off or at its cap). An hour over a day allows for a clock change.
+ */
+export const morningBriefSinceMs = (slotMs: number, lastAtMs: number) =>
+  slotMs - lastAtMs > 25 * HOUR_MS ? lastAtMs : slotMs - MORNING_BRIEF_NIGHT_MS;
 
 /** One thing a bot's night left, as the brief's prompt lists it. */
 export type NightEvent =
@@ -76,13 +83,19 @@ const eventLine = (event: NightEvent) => {
   }
 };
 
-/** The wake that asks for the brief, with the night's events from every bot on this machine. */
-export function morningBriefWakeText(events: ReadonlyArray<NightEvent>): string {
+/**
+ * The wake that asks for the brief, with the night's events from every bot on this machine, or
+ * all since the last brief when one was held back (see `morningBriefSinceMs`).
+ */
+export function morningBriefWakeText(
+  events: ReadonlyArray<NightEvent>,
+  period: "Overnight" | "Since your last brief" = "Overnight",
+): string {
   const listed = events.slice(0, NIGHT_EVENTS_LISTED);
   return [
     "Morning brief: hand the night over to the user in a few short lines, in your voice. What finished, what needs them, what failed. Name sessions by title.",
     listed.length === 0
-      ? "Nothing happened overnight: say so in a few words (or stay quiet if the user asked for that)."
-      : `Overnight:\n${listed.map(eventLine).join("\n")}${events.length > listed.length ? `\n- ${events.length - listed.length} more` : ""}`,
+      ? "Nothing happened: say so in a few words (or stay quiet if the user asked for that)."
+      : `${period}:\n${listed.map(eventLine).join("\n")}${events.length > listed.length ? `\n- ${events.length - listed.length} more` : ""}`,
   ].join("\n");
 }

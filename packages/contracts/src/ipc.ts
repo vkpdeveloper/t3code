@@ -1225,6 +1225,20 @@ export const DesktopPetOverlaySnapshotSchema = Schema.Struct({
       celebrating: Schema.optional(Schema.Boolean),
       /** The user has it watching their screen: the desktop looks when their window changes. */
       watching: Schema.optional(Schema.Boolean),
+      /** What a click on the pet shows: its last message and the card that waits on the user. */
+      chat: Schema.optionalKey(
+        Schema.Struct({
+          text: Schema.NullOr(Schema.String),
+          messageId: Schema.NullOr(Schema.String),
+          card: Schema.NullOr(
+            Schema.Struct({
+              id: Schema.String,
+              title: Schema.String,
+              detail: Schema.NullOr(Schema.String),
+            }),
+          ),
+        }),
+      ),
     }),
   ),
   /** The user's size for the pet, relative to the display's default. */
@@ -1281,6 +1295,15 @@ export type DesktopPetOverlayAction =
   | { readonly kind: "dismiss-call" }
   | { readonly kind: "brief-seen" }
   | { readonly kind: "hide" }
+  /** From the pet's bubble: send this to its bot. */
+  | { readonly kind: "reply"; readonly key: string; readonly text: string }
+  /** From the pet's bubble: answer the bot's "needs your OK" card. */
+  | {
+      readonly kind: "answer-ok";
+      readonly key: string;
+      readonly cardId: string;
+      readonly approve: boolean;
+    }
   /** From the pet: look at the user's screen now. */
   | { readonly kind: "look" }
   /** From the pet: start or stop watching the user's screen. */
@@ -1350,7 +1373,7 @@ export interface DesktopPetOverlayLayout {
   readonly anchor: { readonly x: number; readonly y: number };
   /** While a visitor is on, the window reaches the screen edge it walks in from. */
   readonly visitFrom: "left" | "right" | null;
-  /** The pet may look at the user's windows: clicks look and watch only when it can. */
+  /** The pet may look at the user's screen: its bubble offers a look only when it can. */
   readonly canSee: boolean;
 }
 
@@ -1384,6 +1407,8 @@ export interface DesktopPetOverlayBridge {
   setRoom: (room: { readonly width: number; readonly height: number }) => void;
   /** macOS and Windows: whether the pointer is over the pet or its bubble. */
   setInteractive: (interactive: boolean) => void;
+  /** Whether the pet's window takes the keyboard, while its reply field is open. Absent from older builds. */
+  setTyping?: (typing: boolean) => void;
   /** Linux: the only areas drawn and clickable. */
   setHitRects: (rects: ReadonlyArray<DesktopPetOverlayRect>) => void;
   showMenu: (target: "pet" | "call") => void;

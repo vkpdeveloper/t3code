@@ -31,6 +31,7 @@ type PlanRun = Pick<
   | "userMessageId"
   | "freshContext"
   | "sideConversation"
+  | "recentContext"
 >;
 
 export type SideContextPlan =
@@ -45,9 +46,9 @@ export type SideContextPlan =
 const isSideStart = (run: PlanRun) => run.freshContext === true && run.sideConversation === true;
 
 /**
- * Which earlier runs a starting run is told about, or null. A side conversation reads the latest
- * runs; any other run reads the side conversations' runs since its own session last took a prompt
- * (slash commands such as `/compact` take none).
+ * Which earlier runs a starting run is told about, or null. A side conversation, or a bot's
+ * conversation starting over, reads the latest runs; any other run reads the side conversations'
+ * runs since its own session last took a prompt (slash commands such as `/compact` take none).
  */
 export function sideContextPlan(input: {
   readonly run: PlanRun;
@@ -56,7 +57,7 @@ export function sideContextPlan(input: {
     Pick<OrchestrationV2ProviderThread, "id" | "firstRunOrdinal">
   >;
   readonly slashCommandMessageIds: ReadonlySet<string>;
-  /** Runs before the thread's latest fresh start were cleared from its conversation. */
+  /** Runs before the user's latest fresh start were cleared from the thread's conversation. */
   readonly contextBoundary: number;
 }): SideContextPlan | null {
   const { run } = input;
@@ -69,7 +70,7 @@ export function sideContextPlan(input: {
     )
     .toSorted((left, right) => left.ordinal - right.ordinal);
   if (run.freshContext === true) {
-    if (!isSideStart(run)) return null;
+    if (!isSideStart(run) && run.recentContext !== true) return null;
     const runIds = earlier.slice(-RECENT_RUNS_READ).map((source) => source.id);
     return runIds.length === 0 ? null : { kind: "recent", runIds };
   }
@@ -153,7 +154,7 @@ export function renderSideContext(
     plan.kind === "recent"
       ? [
           "<recent_conversation>",
-          "This run starts in a fresh session. The latest exchanges in this thread, oldest first; long messages are cut:",
+          "This run starts in a fresh session. The latest exchanges in this thread, oldest first; long messages are cut. When something older matters, look it up in this thread with `t3_thread_read`:",
           "</recent_conversation>",
         ]
       : [

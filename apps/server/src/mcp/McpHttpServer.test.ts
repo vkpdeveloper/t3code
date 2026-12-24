@@ -3,6 +3,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentId, EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { Bot } from "@t3tools/contracts/bot";
 import { DeviceId } from "@t3tools/contracts/device";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { PreviewTabId } from "@t3tools/contracts/preview";
@@ -39,6 +40,7 @@ import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as BotStore from "../bots/BotStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -1483,6 +1485,107 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
           error: { code: -32602, message: "Tool 't3_feedback' not found" },
         });
       }
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("loads the thread tools up front in a bot's thread and nowhere else", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const scopeFor = (token: string): McpInvocationContext.McpThreadInvocationScope => ({
+        environmentId,
+        requestNamespace: token,
+        thread: {
+          threadId: ThreadId.make(`thread-${token}`),
+          providerSessionId: token,
+          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        },
+        client: undefined,
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      });
+      const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+      yield* Context.get(settingsContext, ServerSettings.ServerSettingsService).updateSettings({
+        botsEnabled: true,
+      });
+      const toolkit = Toolkit.make(Tool.make("t3_thread_read"), Tool.make("t3_thread_list"));
+      const serverLayer = McpHttpServer.layerMcpTransport(
+        // oxlint-disable-next-line t3code/no-raw-mcp-registration -- stand-ins that only get listed
+        McpServer.toolkit(toolkit).pipe(
+          Layer.provide(
+            toolkit.toLayer({
+              t3_thread_read: () => Effect.void,
+              t3_thread_list: () => Effect.void,
+            }),
+          ),
+        ),
+      ).pipe(
+        Layer.provide(Layer.succeedContext(settingsContext)),
+        Layer.provide(
+          Layer.mock(BotStore.BotStore)({
+            botsRoot: "",
+            folderFor: () => "",
+            artifactsFolderFor: () => "",
+            findByThreadId: (threadId) =>
+              Effect.succeed(threadId === "thread-botToken" ? ({} as Bot) : null),
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+            resolve: (token) => Effect.succeed(scopeFor(token)),
+          }),
+        ),
+      );
+      yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+      const httpClient = yield* HttpClient.HttpClient;
+      const loadedUpFront = (token: string) =>
+        Effect.gen(function* () {
+          const headers = {
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${token}`,
+          };
+          const initialize = yield* httpClient.post("/mcp", {
+            headers,
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+              "application/json",
+            ),
+          });
+          const response = yield* httpClient.post("/mcp", {
+            headers: {
+              ...headers,
+              "mcp-session-id": initialize.headers["mcp-session-id"]!,
+              "mcp-protocol-version": "2025-06-18",
+            },
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+              "application/json",
+            ),
+          });
+          const body = (yield* response.json) as {
+            readonly result: {
+              readonly tools: ReadonlyArray<{
+                readonly name: string;
+                readonly _meta?: Record<string, unknown>;
+              }>;
+            };
+          };
+          return body.result.tools.map((tool) => [
+            tool.name,
+            tool._meta?.["anthropic/alwaysLoad"] === true,
+          ]);
+        });
+
+      expect(yield* loadedUpFront("botToken")).toEqual([
+        ["t3_thread_read", true],
+        ["t3_thread_list", false],
+      ]);
+      expect(yield* loadedUpFront("agentToken")).toEqual([
+        ["t3_thread_read", false],
+        ["t3_thread_list", false],
+      ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

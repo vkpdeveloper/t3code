@@ -101,7 +101,7 @@ import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
-import { BotToolkit } from "./toolkits/bots/tools.ts";
+import { BOT_THREAD_LOADED_TOOLS, BotToolkit } from "./toolkits/bots/tools.ts";
 import * as BotHandlers from "./toolkits/bots/handlers.ts";
 import { BotSecretToolkit } from "./toolkits/botSecrets/tools.ts";
 import * as BotSecretHandlers from "./toolkits/botSecrets/handlers.ts";
@@ -222,6 +222,55 @@ const normalizeMcpHttpResponse = (
     ? HttpServerResponse.setStatus(response, 202)
     : response;
 };
+
+const withOtherFields = [Schema.Record(Schema.String, Schema.Unknown)] as const;
+const decodeToolListBody = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.StructWithRest(
+      Schema.Struct({
+        result: Schema.StructWithRest(
+          Schema.Struct({ tools: Schema.Array(withOtherFields[0]) }),
+          withOtherFields,
+        ),
+      }),
+      withOtherFields,
+    ),
+  ),
+);
+
+/** Marks the thread tools a bot works through in its thread's `tools/list`. */
+const withBotThreadToolsLoaded = Effect.fnUntraced(function* (
+  response: HttpServerResponse.HttpServerResponse,
+  request: HttpServerRequest.HttpServerRequest,
+  scope: McpInvocationContext.McpInvocationScope,
+) {
+  if (scope.botThread !== true || response.body._tag !== "Uint8Array") return response;
+  const message = yield* Effect.orElseSucceed(request.json, () => undefined);
+  if (!Predicate.isReadonlyObject(message) || message.method !== "tools/list") return response;
+  const body = decodeToolListBody(new TextDecoder().decode(response.body.body));
+  if (Option.isNone(body)) return response;
+  const { result } = body.value;
+  return HttpServerResponse.setBody(
+    response,
+    HttpBody.jsonUnsafe({
+      ...body.value,
+      result: {
+        ...result,
+        tools: result.tools.map((tool) =>
+          BOT_THREAD_LOADED_TOOLS.has(tool.name)
+            ? {
+                ...tool,
+                _meta: {
+                  ...(Predicate.isReadonlyObject(tool._meta) ? tool._meta : {}),
+                  "anthropic/alwaysLoad": true,
+                },
+              }
+            : tool,
+        ),
+      },
+    }),
+  );
+});
 
 // The first protocol is the fallback for clients that offer an unknown version.
 const mcpProtocols = [McpProtocol.v2025_06_18, McpProtocol.v2026_07_28] as const;
@@ -536,6 +585,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     return yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
       Effect.map(normalizeMcpHttpResponse),
+      Effect.flatMap((response) => withBotThreadToolsLoaded(response, request, admitted)),
       Effect.map((response) => endWithSession(response, request, admitted.client)),
       Effect.map((response) =>
         linkExpiresAt === undefined
