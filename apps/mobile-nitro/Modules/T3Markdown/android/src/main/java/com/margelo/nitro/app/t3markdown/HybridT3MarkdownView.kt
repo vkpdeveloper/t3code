@@ -46,9 +46,11 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.text.StaticLayout
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.fragment.app.FragmentActivity
 import com.margelo.nitro.app.t3highlights.T3HighlightsNative
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
+import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.LayoutNode
 import com.margelo.nitro.renderer.NativeView
@@ -75,7 +77,7 @@ class HybridT3MarkdownView
 private constructor(
   private val container: MarkdownContainerView,
   override val nativeState: ViewState,
-) : HybridT3MarkdownViewSpec(), NativeView, ViewOperations by nativeState {
+) : HybridT3MarkdownViewSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
   private var dirty = false
   private var showsPlaceholder = false
   private var checkpoint: StreamCheckpoint? = null
@@ -175,7 +177,7 @@ private constructor(
     if (markdown.isEmpty()) return
     val metrics = AndroidHost.context.resources.displayMetrics
     val density = metrics.density
-    val widthPx = if (width > 0 && width.isFinite()) ceil(width.toFloat() * density).toInt().coerceAtLeast(1) else 0
+    val widthPx = if (width > 0 && width.isFinite()) wholePixels(width.toFloat(), density) else 0
     val key = cacheKey(styleJson, linksJson, density, false, markdown)
     val cached = renderedCache.get(key)
     if (
@@ -205,6 +207,15 @@ private constructor(
       } catch (_: Throwable) {}
     }
   }
+
+  // Every size in a rendered document is in pixels, and no React update follows a change of the system text size.
+  override fun onActivityAttached(activity: FragmentActivity) {
+    if (markdown.isEmpty() || container.shownStyle === parseStyle(styleJson)) return
+    applyRenderedMarkdown(false)
+    nativeState.invalidateLayout()
+  }
+
+  override fun onActivityDetached() {}
 
   override fun afterUpdate() {
     nativeState.afterUpdate()
@@ -315,6 +326,7 @@ private constructor(
 
   init {
     nativeState.bind(this)
+    AndroidHost.register(this)
     container.callbacks.onLinkClick = { url -> handleLinkPress(url) }
     container.callbacks.onLinkLongClick = { url, anchor, x, y -> showLinkMenu(url, anchor, x, y) }
     container.callbacks.onImageClick = { url -> onImagePressListener?.callAndForget(url) }
@@ -467,7 +479,10 @@ private constructor(
 
     private fun parseStyle(json: String): MarkdownStyle {
       if (json.isEmpty()) return MarkdownStyle.DEFAULT
-      styleCache.get(json)?.let { return it }
+      // The views take a new style object as the sign to work their sizes out again.
+      val metrics = AndroidHost.context.resources.displayMetrics
+      val key = "${AndroidHost.context.resources.configuration.fontScale}:${metrics.density}:$json"
+      styleCache.get(key)?.let { return it }
       val parsed = try {
         val obj = JSONObject(json)
         val bodyColor = parseCssColor(obj.optString("paragraphColor")) ?: Color.DKGRAY
@@ -554,7 +569,7 @@ private constructor(
       } catch (_: Throwable) {
         MarkdownStyle.DEFAULT
       }
-      styleCache.put(json, parsed)
+      styleCache.put(key, parsed)
       return parsed
     }
 
@@ -1279,13 +1294,15 @@ private constructor(
           beginText()
           val listStart = sb.length
           val textIndent = context.dp(LIST_INDENT_DP)
-          // As wide as the list's longest number, so that the text of all its items lines up.
-          val longestNumber = lines.subList(i, lines.size)
+          // As wide as the list's longest number, so that the text of all its items lines up. Measured
+          // with zeros, the widest digit: "10. " is narrower than "30." in a font without tabular figures.
+          val numberLength = lines.subList(i, lines.size)
             .takeWhile { it.isNotBlank() }
-            .mapNotNull { OL_RE.matchEntire(it)?.groupValues?.get(2) }
-            .maxByOrNull { it.length }
+            .mapNotNull { OL_RE.matchEntire(it)?.groupValues?.get(2)?.length }
+            .maxOrNull()
           val numberIndent =
-            if (longestNumber == null) textIndent else max(textIndent, context.textWidth("$longestNumber. "))
+            if (numberLength == null) textIndent
+            else max(textIndent, context.textWidth("0".repeat(numberLength) + ". "))
           var itemStart = -1
           var itemIndent = 0
           var itemMargin = 0
@@ -2550,7 +2567,7 @@ private class SimpleLineHeightSpan(private val targetHeight: Int) : LineHeightSp
 }
 
 /** One run of a document's text. */
-internal class MarkdownTextView(context: Context) : View(context) {
+internal class MarkdownTextView(context: Context) : View(context), SelectableRun {
   private var callbacks: MarkdownCallbacks? = null
   private var segment: TextSegment? = null
   private var boundStyle: MarkdownStyle? = null
@@ -2563,16 +2580,16 @@ internal class MarkdownTextView(context: Context) : View(context) {
   private var activeTask: TaskCheckboxSpan? = null
   private var pressingText = false
 
-  /** A selection drawn over this run draws its text instead. */
-  var covered = false
+  override val block: View get() = this
+  override var covered = false
     set(value) {
       if (field == value) return
       field = value
       invalidate()
     }
 
-  /** The selection a long press here started, until that touch ends. */
-  var touchForward: View? = null
+  override var touchForward: View? = null
+
   // Armed while a finger rests on a link or on plain text; a move past the slop, a lift or a cancel disarms it.
   private val linkLongPress = Runnable {
     val url = activeLinkUrl
@@ -2581,9 +2598,9 @@ internal class MarkdownTextView(context: Context) : View(context) {
       callbacks?.onLinkLongClick?.invoke(url, this, downX, downY)
     } else if (pressingText) {
       pressingText = false
-      val pressed = segment ?: return@Runnable
+      val drawn = renderedLayout ?: return@Runnable
       val style = boundStyle ?: return@Runnable
-      callbacks?.onTextLongClick?.invoke(this, pressed, style, downX, downY)
+      callbacks?.onTextLongClick?.invoke(this, drawn, style, downX, downY)
     }
   }
 
@@ -2619,8 +2636,8 @@ internal class MarkdownTextView(context: Context) : View(context) {
     val metrics = resources.displayMetrics
     val textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.bodyFontSize, metrics)
     val built = seg.layoutFor(available, textSizePx, style.bodyColor, style.linkColor, metrics.density, exact)
-    renderedLayout = built
-    setMeasuredDimension(seg.measuredWidthFor(built, exact, available), built.height)
+    renderedLayout = built.layout
+    setMeasuredDimension(if (exact) available else built.contentWidth, built.layout.height)
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -2641,14 +2658,7 @@ internal class MarkdownTextView(context: Context) : View(context) {
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val spanned = segment?.text as? Spanned ?: return false
-    val forward = touchForward
-    if (forward != null && event.actionMasked != MotionEvent.ACTION_DOWN) {
-      if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-        touchForward = null
-      }
-      forward.dispatchTouchEvent(event)
-      return true
-    }
+    if (forwardTouch(event)) return true
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         downX = event.x

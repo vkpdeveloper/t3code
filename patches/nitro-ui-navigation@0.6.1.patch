@@ -821,15 +821,16 @@ index 261bc62209f17ba4ab25d13182aa0fde731b2ac1..45b05c36a1fb943c33f4b8358cdd56d8
      tabBarController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/AndroidNavigationChrome.kt b/android/src/main/java/com/margelo/nitro/navigation/AndroidNavigationChrome.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..fb2f48b4b0fbce4379b35fe084d112698b02fd35
+index 0000000000000000000000000000000000000000..15f1131819dd2a2f096a3df00e962359e2377c0d
 --- /dev/null
 +++ b/android/src/main/java/com/margelo/nitro/navigation/AndroidNavigationChrome.kt
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,394 @@
 +package com.margelo.nitro.navigation
 +
 +import android.content.Context
 +import android.content.res.Configuration
 +import android.graphics.Color
++import android.graphics.Typeface
 +import android.os.Handler
 +import android.os.Looper
 +import android.view.View
@@ -898,6 +899,10 @@ index 0000000000000000000000000000000000000000..fb2f48b4b0fbce4379b35fe084d11269
 +  @Volatile
 +  var composeCallback: (() -> Unit)? = null
 +    private set
++
++  /** The app's font for tab names, resolved on each use since a dev server's copy arrives late. */
++  @Volatile
++  var labelTypeface: ((Context) -> Typeface)? = null
 +
 +  private var explicitPalette: Palette? = null
 +
@@ -1216,10 +1221,10 @@ index 0000000000000000000000000000000000000000..fb2f48b4b0fbce4379b35fe084d11269
 +}
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/DockedTabBar.kt b/android/src/main/java/com/margelo/nitro/navigation/DockedTabBar.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afea0dd2ccd
+index 0000000000000000000000000000000000000000..bccc6d1d7e5cb8e681c36abefaabb301a6abc832
 --- /dev/null
 +++ b/android/src/main/java/com/margelo/nitro/navigation/DockedTabBar.kt
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,667 @@
 +package com.margelo.nitro.navigation
 +
 +import android.animation.ValueAnimator
@@ -1233,6 +1238,8 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +import android.graphics.drawable.Drawable
 +import android.graphics.drawable.GradientDrawable
 +import android.os.Build
++import android.text.TextPaint
++import android.text.TextUtils
 +import android.util.TypedValue
 +import android.view.Gravity
 +import android.view.HapticFeedbackConstants
@@ -1248,7 +1255,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +import kotlin.math.roundToInt
 +
 +/**
-+ * Short navigation bar: icon-only tabs under a pill. A tap grows the pill in on the tab while the old
++ * Short navigation bar: tabs with their icon under a pill and their name below it. A tap grows the pill in on the tab while the old
 + * one fades out in place; press-and-drag scrubs tabs with a pill and label that follow the finger,
 + * reporting the hovered tab so the host can preview it. Wherever a pill covers an icon, that part
 + * of the icon draws filled in the selected color.
@@ -1292,6 +1299,10 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +  private var pressAnimator: ValueAnimator? = null
 +
 +  private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++  private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
++    textAlign = Paint.Align.CENTER
++    typeface = DEFAULT_TYPEFACE
++  }
 +  private val rect = RectF()
 +  private val fillPath = Path()
 +  private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -1311,27 +1322,26 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +  init {
 +    setWillNotDraw(false)
 +    clipChildren = false
-+    addView(row, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(BAR_HEIGHT_DP).roundToInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
++    addView(row, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(barHeightDp).roundToInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 +  }
 +
 +  private fun dp(value: Float): Float = value * resources.displayMetrics.density
 +
-+  private var pillWidthDp = PILL_WIDTH_DP
-+  private var pillHeightDp = PILL_HEIGHT_DP
++  // The bar outlives the Activity a new text size recreates, and only its context follows along.
++  private val labelScale: Float get() = context.resources.configuration.fontScale.coerceAtMost(MAX_LABEL_SCALE)
++  private val labelHeightDp: Float get() = LABEL_HEIGHT_DP * labelScale.coerceAtLeast(1f)
 +
-+  /** A shorter row and pill, for the bar at the bottom of a split's sidebar. */
-+  var compact = false
-+    set(value) {
-+      if (field == value) return
-+      field = value
-+      pillWidthDp = if (value) COMPACT_PILL_WIDTH_DP else PILL_WIDTH_DP
-+      pillHeightDp = if (value) COMPACT_PILL_HEIGHT_DP else PILL_HEIGHT_DP
-+      row.layoutParams.height = dp(barHeightDp).roundToInt()
-+      row.requestLayout()
-+      invalidate()
-+    }
++  val barHeightDp: Float get() = LABEL_TOP_DP + labelHeightDp + BAR_EDGE_DP
 +
-+  val barHeightDp: Float get() = if (compact) COMPACT_BAR_HEIGHT_DP else BAR_HEIGHT_DP
++  private val pillCenterY: Float get() = row.top + dp(PILL_CENTER_DP)
++
++  fun setLabelTypeface(next: Typeface) {
++    if (labelPaint.typeface == next) return
++    labelPaint.typeface = next
++    badges.forEach { it.typeface = next }
++    tooltip?.typeface = next
++    requestLayout()
++  }
 +
 +  fun setColors(next: Colors) {
 +    colors = next
@@ -1351,8 +1361,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +          setOnClickListener { select(index) }
 +        }
 +        val badge = TextView(context).apply {
-+          setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-+          typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
++          typeface = labelPaint.typeface
 +          setTextColor(0xFFFFFFFF.toInt())
 +          gravity = Gravity.CENTER
 +          importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -1375,6 +1384,9 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +      }
 +      bindBadge(badges[index], item.badge)
 +    }
++    if (previous.map { it.title } != next.map { it.title } || fittedScale != labelScale) {
++      requestLayout()
++    }
 +    if (selected >= next.size) selected = -1
 +    applyTints()
 +  }
@@ -1387,6 +1399,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +      return
 +    }
 +    view.visibility = View.VISIBLE
++    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
 +    view.text = badge
 +    val dot = badge.isEmpty()
 +    val min = dp(if (dot) 6f else 16f).roundToInt()
@@ -1510,8 +1523,26 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    return x.coerceIn(slotCenter(0), slotCenter(items.size - 1))
 +  }
 +
++  private var fittedScale = 0f
++
++  // Every name gets the same size: the largest at which the longest one fits its slot.
++  private fun fitLabels(slotWidth: Int) {
++    fittedScale = labelScale
++    val room = slotWidth - 2 * dp(LABEL_INSET_DP)
++    val size = dp(LABEL_SIZE_DP * labelScale)
++    labelPaint.textSize = size
++    val widest = items.maxOfOrNull { labelPaint.measureText(it.title) } ?: 0f
++    if (widest > room) labelPaint.textSize = (size * room / widest).coerceAtLeast(dp(MIN_LABEL_SIZE_DP))
++    slots.forEachIndexed { index, slot ->
++      slot.label = TextUtils.ellipsize(items[index].title, labelPaint, room, TextUtils.TruncateAt.END)
++      slot.setPadding(0, 0, 0, dp(barHeightDp - 2 * PILL_CENTER_DP).roundToInt())
++      slot.invalidate()
++    }
++  }
++
 +  // Tabs sit in a centered group of fixed-pitch slots, shrinking only when they would not fit.
 +  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++    row.layoutParams.height = dp(barHeightDp).roundToInt()
 +    val count = row.childCount
 +    if (count > 0) {
 +      val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
@@ -1519,6 +1550,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +      for (index in 0 until count) {
 +        row.getChildAt(index).layoutParams.width = slotWidth
 +      }
++      fitLabels(slotWidth)
 +    }
 +    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
 +  }
@@ -1537,17 +1569,17 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +  // The selected and pressed pills in bar coordinates; slots clip their icons against this.
 +  private fun updateFillPath() {
 +    fillPath.reset()
-+    val centerY = row.top + row.height / 2f
-+    val halfHeight = dp(pillHeightDp / 2)
++    val centerY = pillCenterY
++    val halfHeight = dp(PILL_HEIGHT_DP / 2)
 +    if (!pillCenter.isNaN()) {
-+      val halfWidth = dp(pillWidthDp / 2) * pillScale
++      val halfWidth = dp(PILL_WIDTH_DP / 2) * pillScale
 +      val h = halfHeight * pillScale
 +      rect.set(pillCenter - halfWidth, centerY - h, pillCenter + halfWidth, centerY + h)
 +      fillPath.addRoundRect(rect, h, h, Path.Direction.CW)
 +    }
 +    if (pressProgress > 0f) {
 +      val scale = ENTER_SCALE + (1f - ENTER_SCALE) * pressProgress
-+      val halfWidth = dp(pillWidthDp / 2) * scale
++      val halfWidth = dp(PILL_WIDTH_DP / 2) * scale
 +      val h = halfHeight * scale
 +      rect.set(pressCenter - halfWidth, centerY - h, pressCenter + halfWidth, centerY + h)
 +      fillPath.addRoundRect(rect, h, h, Path.Direction.CW)
@@ -1558,19 +1590,19 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    super.onDraw(canvas)
 +    val c = colors ?: return
 +    updateFillPath()
-+    val centerY = row.top + row.height / 2f
-+    val halfHeight = dp(pillHeightDp / 2)
++    val centerY = pillCenterY
++    val halfHeight = dp(PILL_HEIGHT_DP / 2)
 +    paint.color = c.indicator
 +    val baseAlpha = paint.alpha
 +    if (outgoing in items.indices && outgoingAlpha > 0f) {
 +      val center = slotCenter(outgoing)
-+      val halfWidth = dp(pillWidthDp / 2)
++      val halfWidth = dp(PILL_WIDTH_DP / 2)
 +      paint.alpha = (baseAlpha * outgoingAlpha).roundToInt()
 +      rect.set(center - halfWidth, centerY - halfHeight, center + halfWidth, centerY + halfHeight)
 +      canvas.drawRoundRect(rect, halfHeight, halfHeight, paint)
 +    }
 +    if (!pillCenter.isNaN()) {
-+      val halfWidth = dp(pillWidthDp / 2) * pillScale
++      val halfWidth = dp(PILL_WIDTH_DP / 2) * pillScale
 +      val h = halfHeight * pillScale
 +      paint.alpha = (baseAlpha * pillAlpha).roundToInt()
 +      rect.set(pillCenter - halfWidth, centerY - h, pillCenter + halfWidth, centerY + h)
@@ -1578,7 +1610,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    }
 +    if (pressProgress > 0f) {
 +      val scale = ENTER_SCALE + (1f - ENTER_SCALE) * pressProgress
-+      val halfWidth = dp(pillWidthDp / 2) * scale
++      val halfWidth = dp(PILL_WIDTH_DP / 2) * scale
 +      val h = halfHeight * scale
 +      paint.alpha = (baseAlpha * pressProgress).roundToInt()
 +      rect.set(pressCenter - halfWidth, centerY - h, pressCenter + halfWidth, centerY + h)
@@ -1592,14 +1624,20 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    slots.forEachIndexed { index, slot ->
 +      slot.setTints(c.unselected, c.selected)
 +      slot.isSelected = index == selected
++      slot.labelColor = if (index == selected) c.selected else c.unselected
 +    }
 +  }
 +
-+  /** One tab: the outline icon outside the pills, the filled icon inside them, then its badge on top. */
++  /**
++   * One tab: the outline icon outside the pills, the filled icon inside them, its name below, then
++   * its badge on top. Its bottom padding holds the name, which centers the rest on the pill.
++   */
 +  private inner class Slot : FrameLayout(this@DockedTabBar.context) {
 +    private var outline: Drawable? = null
 +    private var filled: Drawable? = null
 +    private val localPath = Path()
++    var label: CharSequence = ""
++    var labelColor = 0
 +
 +    init {
 +      setWillNotDraw(false)
@@ -1621,18 +1659,21 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    private fun layoutIcons() {
 +      val size = dp(ICON_DP).roundToInt()
 +      val left = (width - size) / 2
-+      val top = (height - size) / 2
++      val top = (height - paddingBottom - size) / 2
 +      outline?.setBounds(left, top, left + size, top + size)
 +      filled?.setBounds(left, top, left + size, top + size)
 +    }
 +
-+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-+      super.onSizeChanged(w, h, oldw, oldh)
++    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
++      super.onLayout(changed, left, top, right, bottom)
 +      layoutIcons()
 +    }
 +
 +    override fun onDraw(canvas: Canvas) {
 +      super.onDraw(canvas)
++      labelPaint.color = labelColor
++      val baseline = dp(LABEL_TOP_DP + labelHeightDp / 2) - (labelPaint.ascent() + labelPaint.descent()) / 2
++      canvas.drawText(label, 0, label.length, width / 2f, baseline, labelPaint)
 +      // The tab losing its pill crossfades from filled back to outline as that pill fades.
 +      // Layers carry the alpha, since some icon drawables ignore setAlpha.
 +      if (slots.indexOf(this) == outgoing && outgoingAlpha > 0f) {
@@ -1752,7 +1793,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    removeCallbacks(hideTooltipRunnable)
 +    val view = tooltip ?: TextView(context).apply {
 +      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
++      typeface = labelPaint.typeface
 +      setSingleLine()
 +      val h = dp(14f).roundToInt()
 +      val v = dp(8f).roundToInt()
@@ -1804,7 +1845,7 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +    val margin = dp(8f)
 +    val maxX = (tooltipHost.width - width - margin).coerceAtLeast(margin)
 +    view.translationX = (centerX - width / 2f).coerceIn(margin, maxX)
-+    view.translationY = bar[1] - host[1] + row.top + row.height / 2f - dp(pillHeightDp / 2) - dp(8f) - height
++    view.translationY = bar[1] - host[1] + pillCenterY - dp(PILL_HEIGHT_DP / 2) - dp(8f) - height
 +    view.pivotX = (centerX - view.translationX).coerceIn(0f, width.toFloat())
 +    view.pivotY = height.toFloat()
 +  }
@@ -1832,16 +1873,21 @@ index 0000000000000000000000000000000000000000..7eb6e7ae25a4be5f79b4c3bf49944afe
 +  }
 +
 +  companion object {
-+    const val BAR_HEIGHT_DP = 64f
 +    private const val ENTER_SCALE = 0.85f
 +    private const val OUTGOING_MS = 150L
-+    private const val SLOT_WIDTH_DP = 82f
++    private const val SLOT_WIDTH_DP = 104f
++    private const val BAR_EDGE_DP = 6f
 +    private const val PILL_WIDTH_DP = 64f
++    private const val PILL_HEIGHT_DP = 32f
++    private const val PILL_CENTER_DP = BAR_EDGE_DP + PILL_HEIGHT_DP / 2
 +    private const val ICON_DP = 20f
-+    private const val PILL_HEIGHT_DP = 40f
-+    private const val COMPACT_BAR_HEIGHT_DP = 52f
-+    private const val COMPACT_PILL_WIDTH_DP = 56f
-+    private const val COMPACT_PILL_HEIGHT_DP = 32f
++    private const val LABEL_TOP_DP = BAR_EDGE_DP + PILL_HEIGHT_DP + 4f
++    private const val LABEL_HEIGHT_DP = 16f
++    private const val LABEL_SIZE_DP = 12f
++    private const val MIN_LABEL_SIZE_DP = 9f
++    private const val MAX_LABEL_SCALE = 1.5f
++    private const val LABEL_INSET_DP = 4f
++    private val DEFAULT_TYPEFACE: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 +    private const val PILL_MS = 220L
 +    private const val BADGE_COLOR = 0xFFE5484D.toInt()
 +  }
@@ -3015,7 +3061,7 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..831917def9579ba28c014421607dbb3c
        val content = FragmentContainerView(AndroidHost.context)
        content.id = View.generateViewId()
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2d41f3aaf 100644
+index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..344db09e7b1ce8b9fd3724b77d0b5a78e7ba984e 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 @@ -1,27 +1,60 @@
@@ -3350,7 +3396,7 @@ index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2
    }
  
    override fun onActivityDetached() {
-@@ -181,29 +396,226 @@ private constructor(
+@@ -181,29 +396,227 @@ private constructor(
    }
  
    private fun updateMenu() {
@@ -3411,7 +3457,6 @@ index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2
 +    placeBar(inSidebar && showDockedBar)
 +    val sidebarPx = split?.sidebarWidthPx ?: 0
 +    val gutter = dp(CARD_GUTTER_DP)
-+    bar.compact = inSidebar && showDockedBar
 +    val barHeight = dp(bar.barHeightDp) + sidebarBarBottom
 +    AndroidNavigationChrome.bottomChromeLinePx = if (inSidebar && showDockedBar) sidebarBarBottom else -1
 +    val cardLeft = insetLeft + gutter
@@ -3479,7 +3524,7 @@ index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2
 +      composeFab.contentDescription = AndroidNavigationChrome.composeTitle
 +      val fabLp = composeFab.layoutParams as FrameLayout.LayoutParams
 +      val nextGravity = if (inSidebar) Gravity.START or Gravity.BOTTOM else Gravity.END or Gravity.BOTTOM
-+      val above = if (inSidebar) barHeight + gutter else bar.height.takeIf { it > 0 } ?: (insetBottom + dp(DockedTabBar.BAR_HEIGHT_DP))
++      val above = if (inSidebar) barHeight + gutter else dp(bar.barHeightDp) + insetBottom
 +      val nextLeft = if (inSidebar) (cardLeft + cardWidth - dp(FAB_EDGE_DP) - sizePx).coerceAtLeast(cardLeft) else 0
 +      val nextRight = if (inSidebar) 0 else max(insetRight, dp(FAB_EDGE_DP))
 +      val nextBottom = above + dp(FAB_EDGE_DP)
@@ -3546,9 +3591,11 @@ index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2
 +
 +  private fun styleDockedBar(palette: AndroidNavigationChrome.Palette, inSidebar: Boolean) {
 +    // Chrome updates run on every split change, a sidebar drag included; the bar only restyles when its look changes.
-+    val style = listOf(palette, inSidebar, insetLeft, insetRight, insetBottom, tappableBottom)
++    val typeface = AndroidNavigationChrome.labelTypeface?.invoke(container.context)
++    val style = listOf(palette, typeface, inSidebar, insetLeft, insetRight, insetBottom, tappableBottom)
 +    if (style == dockedBarStyle) return
 +    dockedBarStyle = style
++    typeface?.let(bar::setLabelTypeface)
 +    if (inSidebar) {
 +      val radius = dp(28).toFloat()
 +      bar.background = GradientDrawable().apply {
@@ -3595,7 +3642,7 @@ index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2
    }
  
    private fun updateScreens() {
-@@ -216,6 +628,12 @@ private constructor(
+@@ -216,6 +629,12 @@ private constructor(
      val active = screens.getOrNull(selected)?.fragment
      val transaction = manager.beginTransaction()
      transaction.setReorderingAllowed(true)
@@ -3608,7 +3655,7 @@ index 22f0b321ab2f55a6f9f1837c7004ed74c6985786..cf147fd22a171bb20e7fa460a401d8c2
      for (fragment in manager.fragments) {
        if (fragment.id == content.id && fragment !in expected) transaction.remove(fragment)
      }
-@@ -231,45 +649,352 @@ private constructor(
+@@ -231,45 +650,352 @@ private constructor(
      }
      transaction.setPrimaryNavigationFragment(active)
      transaction.commitNow()

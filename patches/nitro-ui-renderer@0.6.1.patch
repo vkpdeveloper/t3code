@@ -2384,7 +2384,7 @@ index 510d7fce58ac3bd841ef4d2746cc6c5223886d44..172d911dbe5dcb6e3250e325cad320dc
      else imageView.setColorFilter(ViewState.colorToArgb(color), PorterDuff.Mode.SRC_IN)
    }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
-index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a0aa6666c 100644
+index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..c3ba36b92a0e31282f201bf6b1791e519de6d1e3 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
 @@ -3,6 +3,7 @@ package com.margelo.nitro.renderer
@@ -2414,12 +2414,14 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
    init {
      nativeState.bind(this)
      AndroidHost.register(this)
-@@ -33,67 +35,95 @@ private constructor(
+@@ -33,67 +35,96 @@ private constructor(
      updateLineHeight()
      if (label.textSize == pixels) return
      label.setTextSize(TypedValue.COMPLEX_UNIT_PX, pixels)
+-    nativeState.layoutNode.markDirty()
 +    measureCache.invalidate()
-     nativeState.layoutNode.markDirty()
++    // No React update follows a change of the system text size, so nothing else would lay the text out.
++    nativeState.invalidateLayout()
    }
  
    override fun onActivityDetached() {}
@@ -2525,7 +2527,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
        nativeState.layoutNode.markDirty()
      }
  
-@@ -113,10 +143,23 @@ private constructor(
+@@ -113,10 +144,23 @@ private constructor(
      if (needsFontUpdate) {
        applyFont()
        needsFontUpdate = false
@@ -2549,7 +2551,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
    private fun applyFont() {
      val asset = font
      if (asset != null) {
-@@ -127,19 +170,14 @@ private constructor(
+@@ -127,19 +171,14 @@ private constructor(
        label.typeface = Typeface.DEFAULT
        return
      }
@@ -2572,7 +2574,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
  
    private fun updateLineHeight() {
      val height = lineHeight
-@@ -150,7 +188,8 @@ private constructor(
+@@ -150,7 +189,8 @@ private constructor(
      }
      if (heightSpan?.pixels == pixels) return
      heightSpan = pixels?.let(::TextLineHeightSpan)
@@ -2582,7 +2584,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
      nativeState.layoutNode.markDirty()
    }
  
-@@ -166,23 +205,185 @@ private constructor(
+@@ -166,23 +206,185 @@ private constructor(
    }
  
    override var text: String?
@@ -2773,7 +2775,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 945081000bda76cb86de3c93b04c544d1a8550e6..c30213408dfc8bdb10eb46cd65541efc156ef24d 100644
+index 945081000bda76cb86de3c93b04c544d1a8550e6..86c2ac700d9c2a557bb359d7d5e7de181632d5fe 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 @@ -1,24 +1,59 @@
@@ -3169,20 +3171,21 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..c30213408dfc8bdb10eb46cd65541efc
      recyclerView.stopScroll()
      recyclerView.itemAnimator?.endAnimations()
      val previousCount = items.size
-@@ -387,7 +610,11 @@ class HybridListView private constructor(
+@@ -387,7 +610,12 @@ class HybridListView private constructor(
      val next = snapshot.items.map { descriptor ->
        val previousItem = previousById[descriptor.id]
        val stableId = previousItem?.stableId ?: nextItemId++
 -      val viewType = viewTypes.getOrPut(descriptor.type) { viewTypes.size }
 +      val viewType = viewTypes.getOrPut(descriptor.type) {
 +        val id = viewTypes.size
-+        recyclerView.recycledViewPool.setMaxRecycledViews(id, 16)
++        // A cell past this limit is dropped here but stays mounted in React, and its replacement is built from new views.
++        recyclerView.recycledViewPool.setMaxRecycledViews(id, Int.MAX_VALUE)
 +        id
 +      }
        CellItem(descriptor, stableId, viewType)
      }
      val difference = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-@@ -430,7 +657,10 @@ class HybridListView private constructor(
+@@ -430,7 +658,10 @@ class HybridListView private constructor(
      onScroll = null
      trackedFirst.holder = null
      trackedLast.holder = null
@@ -3193,7 +3196,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..c30213408dfc8bdb10eb46cd65541efc
      clearRefreshControl()
      clearDataSource()
      RuntimeResources.unregister(this)
-@@ -543,9 +773,12 @@ class HybridListView private constructor(
+@@ -543,9 +774,12 @@ class HybridListView private constructor(
      }
    }
  
@@ -3207,7 +3210,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..c30213408dfc8bdb10eb46cd65541efc
  
      override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
        val width = MeasureSpec.getSize(widthMeasureSpec)
-@@ -554,8 +787,16 @@ class HybridListView private constructor(
+@@ -554,8 +788,16 @@ class HybridListView private constructor(
      }
  
      override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -3226,18 +3229,107 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..c30213408dfc8bdb10eb46cd65541efc
      }
    }
  
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+index 740cc70ac72acfc878dde915553bd6d3da00301b..557fb1323ba1bfae4a1894b372dd651ee25ca2c4 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+@@ -4,8 +4,10 @@ import android.view.MotionEvent
+ import android.view.VelocityTracker
+ import android.view.View
+ import android.view.ViewConfiguration
++import android.view.ViewGroup
+ import com.margelo.nitro.core.Callback
+ import com.margelo.nitro.core.callOnUI
++import kotlin.math.abs
+ import kotlin.math.hypot
+ 
+ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGesture {
+@@ -84,11 +86,18 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+         }
+         val slop = ViewConfiguration.get(view.context).scaledTouchSlop / density
+         if (state == GestureRecognizerState.POSSIBLE && hypot(dx, dy) > slop) {
++          // A code block or table inside that can still scroll that way keeps the drag, as on iOS.
++          if (abs(dx) > abs(dy) && (view as? ViewGroup)?.scrollsAt(event.x, event.y, if (dx > 0) -1 else 1) == true) {
++            state = GestureRecognizerState.FAILED
++            return
++          }
+           val accepted = shouldBegin(host.owner, gestureRecognizerShouldBegin)
+           if (!accepted) {
+             state = GestureRecognizerState.FAILED
+             return
+           }
++          // First, because a child can answer the cancel by letting the parents intercept again.
++          (view as? NitroViewGroup)?.cancelChildTouches(event)
+           view.parent?.requestDisallowInterceptTouchEvent(true)
+           emit(GestureRecognizerState.BEGAN, host.owner)
+         } else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+@@ -128,3 +137,18 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+     override fun constructor() = HybridPanGestureRecognizer()
+   }
+ }
++
++private fun ViewGroup.scrollsAt(x: Float, y: Float, direction: Int): Boolean {
++  for (index in childCount - 1 downTo 0) {
++    val child = getChildAt(index)
++    val childX = x + scrollX - child.left - child.translationX
++    val childY = y + scrollY - child.top - child.translationY
++    if (child.visibility != View.VISIBLE || childX < 0 || childY < 0 || childX >= child.width || childY >= child.height) {
++      continue
++    }
++    if (child.canScrollHorizontally(direction) || child is ViewGroup && child.scrollsAt(childX, childY, direction)) {
++      return true
++    }
++  }
++  return false
++}
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
-index c9b2da4d758a340dc79f65dce072599e1d92e8fa..4a6f255d174fdac89523b4421ecbbdadcfcabb0f 100644
+index c9b2da4d758a340dc79f65dce072599e1d92e8fa..11766d314a3752dff5d9f4fc8656c10818b410b1 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
-@@ -1,6 +1,5 @@
+@@ -1,9 +1,9 @@
  package com.margelo.nitro.renderer
  
 -import android.graphics.Color
  import android.text.InputType
  import android.view.Gravity
  import android.view.inputmethod.InputMethodManager
-@@ -67,6 +66,14 @@ private constructor(
++import androidx.fragment.app.FragmentActivity
+ import com.margelo.nitro.core.Callback
+ import com.margelo.nitro.core.ErrorSource
+ import com.margelo.nitro.core.GlobalErrorHandler
+@@ -15,7 +15,7 @@ private constructor(
+   private val editor: NativeTextInputView,
+   override val multiline: Boolean,
+   override val nativeState: ViewState,
+-) : HybridTextInputSpec(), NativeView, ViewOperations by nativeState {
++) : HybridTextInputSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
+   private var beforeChange: Callback<(TextInputEdit) -> String>? = null
+   private var pendingText: String? = null
+   private var previous: TextInputChange
+@@ -25,6 +25,7 @@ private constructor(
+ 
+   init {
+     nativeState.bind(this)
++    AndroidHost.register(this)
+     previous = snapshot()
+     editor.decideEdit = { current, proposed ->
+       val callback = beforeChange
+@@ -42,6 +43,14 @@ private constructor(
+     editor.onNativeChange = ::didChange
+   }
+ 
++  override fun onActivityAttached(activity: FragmentActivity) {
++    val previousSize = editor.textSize
++    editor.textSize = FONT_SIZE
++    if (editor.textSize != previousSize) nativeState.invalidateLayout()
++  }
++
++  override fun onActivityDetached() {}
++
+   override val text: String
+     get() = editor.text.toString()
+ 
+@@ -67,6 +76,14 @@ private constructor(
        contentSizeChanged()
      }
  
@@ -3252,14 +3344,20 @@ index c9b2da4d758a340dc79f65dce072599e1d92e8fa..4a6f255d174fdac89523b4421ecbbdad
    override val isFocused: Boolean
      get() = editor.hasFocus()
  
-@@ -162,7 +169,6 @@ private constructor(
+@@ -160,10 +177,11 @@ private constructor(
+   }
+ 
    companion object : HybridTextInputSpec.Companion {
++    private const val FONT_SIZE = 17f
++
      fun create(multiline: Boolean): HybridTextInput {
        val editor = NativeTextInputView(AndroidHost.context)
 -      editor.setHintTextColor(Color.GRAY)
-       editor.textSize = 17f
+-      editor.textSize = 17f
++      editor.textSize = FONT_SIZE
        editor.includeFontPadding = false
        editor.minWidth = 0
+       editor.minHeight = 0
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
 index 0b230f0fe6b88ff2fae3830f334e3affc6bf7723..07c9100e590bc06f677b1c1b80ed9672d8026039 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridViewController.kt
@@ -3382,10 +3480,25 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe9
  
    val markedRange: TextRange?
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
-index 1fdd6db1f29c8de284a8b6a234690ba7922e2989..63141b2e9c039e45c2d4406aa65458eb96c9c33d 100644
+index 1fdd6db1f29c8de284a8b6a234690ba7922e2989..5b6dbe0598928912c22f43ee270239b83297c94f 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
-@@ -172,7 +172,13 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
+@@ -108,6 +108,14 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
+     return handled || observeTouch != null
+   }
+ 
++  /** Ends the touch for the views inside, as iOS does when a recognizer begins. */
++  internal fun cancelChildTouches(event: MotionEvent) {
++    val cancel = MotionEvent.obtain(event)
++    cancel.action = MotionEvent.ACTION_CANCEL
++    super.dispatchTouchEvent(cancel)
++    cancel.recycle()
++  }
++
+   override fun onTouchEvent(event: MotionEvent): Boolean {
+     if (observeTouch != null) return true
+     return super.onTouchEvent(event)
+@@ -172,7 +180,13 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
      }
    }
  
@@ -3535,14 +3648,15 @@ index 0000000000000000000000000000000000000000..ad61b5c9cfe21a3d169d6e45f5a5df5c
 +  }
 +}
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
-index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..eb36ea5a4e8f1a9e860a1c57d4c539ee25ca3dcb 100644
+index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..556c662c741eec88cd642668264a6a93952a50a8 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
-@@ -2,30 +2,194 @@ package com.margelo.nitro.renderer
+@@ -2,38 +2,205 @@ package com.margelo.nitro.renderer
  
  import android.view.View
  import android.widget.TextView
 +import kotlin.math.ceil
++import kotlin.math.floor
  
 -internal fun textMeasure(label: TextView): LayoutNode.Measure =
 -  LayoutNode.Measure { width, widthMode, height, heightMode ->
@@ -3659,8 +3773,8 @@ index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..eb36ea5a4e8f1a9e860a1c57d4c539ee
 +      label.setPadding(0, 0, 0, 0)
 +    }
 +    try {
-+      val widthSpec = measureSpec(width, widthMode, density)
-+      val heightSpec = measureSpec(height, heightMode, density)
++      val widthSpec = textWidthSpec(width, widthMode, density)
++      val heightSpec = measureSpec(ceil(height * density), heightMode)
 +      // setText only invalidates a TextView whose height stays the same, so without this View.measure
 +      // returns the size it cached for the previous text at the same specs.
 +      label.forceLayout()
@@ -3673,7 +3787,7 @@ index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..eb36ea5a4e8f1a9e860a1c57d4c539ee
 +        if (widthMode != LayoutNode.MEASURE_EXACTLY && rawMeasuredWidth > 0) rawMeasuredWidth + 1
 +        else rawMeasuredWidth
 +      var measuredWidth = paddedWidthPx / density
-+      if (widthMode == LayoutNode.MEASURE_AT_MOST && measuredWidth > width) {
++      if (widthMode == LayoutNode.MEASURE_EXACTLY || widthMode == LayoutNode.MEASURE_AT_MOST && measuredWidth > width) {
 +        measuredWidth = width
 +      }
 +      val measuredHeight = label.measuredHeight / density
@@ -3702,11 +3816,18 @@ index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..eb36ea5a4e8f1a9e860a1c57d4c539ee
 +    hm0 = hm
 +    val0 = packed
 +    has0 = true
-+  }
-+
+   }
+ 
+-private fun measureSpec(value: Float, mode: Int, density: Float): Int {
+-  val pixels: Int
+-  if (mode == LayoutNode.MEASURE_UNDEFINED) pixels = 0
+-  else {
+-    val rounded = kotlin.math.ceil(value * density)
+-    val integer = rounded.toInt()
+-    pixels = integer.coerceAtLeast(0)
 +  companion object {
 +    private val sharedCache = HashMap<GlobalLabelMeasureKey, Long>(512)
-+  }
+   }
 +}
 +
 +internal fun textMeasure(label: TextView, cache: LabelMeasureCache? = null): LayoutNode.Measure =
@@ -3715,8 +3836,8 @@ index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..eb36ea5a4e8f1a9e860a1c57d4c539ee
 +      cache.measure(label, width, widthMode, height, heightMode)
 +    } else {
 +      val density = label.resources.displayMetrics.density
-+      val widthSpec = measureSpec(width, widthMode, density)
-+      val heightSpec = measureSpec(height, heightMode, density)
++      val widthSpec = textWidthSpec(width, widthMode, density)
++      val heightSpec = measureSpec(ceil(height * density), heightMode)
 +      val left = label.paddingLeft
 +      val top = label.paddingTop
 +      val right = label.paddingRight
@@ -3730,22 +3851,32 @@ index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..eb36ea5a4e8f1a9e860a1c57d4c539ee
 +        if (widthMode != LayoutNode.MEASURE_EXACTLY && rawMeasuredWidth > 0) rawMeasuredWidth + 1
 +        else rawMeasuredWidth
 +      var measuredWidth = paddedWidthPx / density
-+      if (widthMode == LayoutNode.MEASURE_AT_MOST && measuredWidth > width) measuredWidth = width
++      if (widthMode == LayoutNode.MEASURE_EXACTLY || widthMode == LayoutNode.MEASURE_AT_MOST && measuredWidth > width) {
++        measuredWidth = width
++      }
 +      val measuredHeight = label.measuredHeight / density
 +      if (hadPadding) label.setPadding(left, top, right, bottom)
 +      LayoutNode.measuredSize(measuredWidth, measuredHeight)
 +    }
-   }
- 
- private fun measureSpec(value: Float, mode: Int, density: Float): Int {
-   val pixels: Int
-   if (mode == LayoutNode.MEASURE_UNDEFINED) pixels = 0
-   else {
--    val rounded = kotlin.math.ceil(value * density)
-+    val rounded = ceil(value * density)
-     val integer = rounded.toInt()
-     pixels = integer.coerceAtLeast(0)
-   }
++  }
++
++/**
++ * The layout engine rounds a view's edges to the pixel grid, so its frame can be a pixel narrower than `width`.
++ * Text measured any wider than its frame can break into a line more when it is drawn, so this rounds down.
++ */
++private fun textWidthSpec(width: Float, mode: Int, density: Float): Int = measureSpec(floor(width * density), mode)
++
++private fun measureSpec(pixels: Float, mode: Int): Int {
+   val androidMode =
+     when (mode) {
+       LayoutNode.MEASURE_UNDEFINED -> View.MeasureSpec.UNSPECIFIED
+       LayoutNode.MEASURE_EXACTLY -> View.MeasureSpec.EXACTLY
+       else -> View.MeasureSpec.AT_MOST
+     }
+-  return View.MeasureSpec.makeMeasureSpec(pixels, androidMode)
++  val size = if (mode == LayoutNode.MEASURE_UNDEFINED) 0 else pixels.toInt().coerceAtLeast(0)
++  return View.MeasureSpec.makeMeasureSpec(size, androidMode)
+ }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
 index dc7cb0589e6839b4f343074cdb282bd672c90cf4..0a780e2dc9fb7603a17306b2cd74f5995450e31e 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt

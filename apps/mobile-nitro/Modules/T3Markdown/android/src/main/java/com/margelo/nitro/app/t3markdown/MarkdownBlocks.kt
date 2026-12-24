@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -43,6 +44,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
+ * The layout engine rounds a frame's edges to the pixel grid, so a frame of `points` is this many
+ * pixels wide or one more. Only one with both edges on half a pixel can be one less.
+ */
+internal fun wholePixels(points: Float, density: Float): Int = (points * density).toInt().coerceAtLeast(0)
+
+/**
  * One vertical slice of a document. Text is one `TextView` of spans; a code block and a table are
  * views of their own, because they scroll sideways. `marginTop` is the gap above the slice, and
  * `barsAbove` how many enclosing quotes run on through that gap.
@@ -58,18 +65,27 @@ internal sealed class MarkdownSegment {
   abstract fun sameContent(other: MarkdownSegment): Boolean
 }
 
+/** A text segment laid out, and what it was laid out for. */
+internal class TextLayout(
+  val layout: StaticLayout,
+  val contentWidth: Int,
+  val widthPx: Int,
+  private val textSizePx: Float,
+  private val color: Int,
+  private val linkColor: Int,
+) {
+  fun matches(widthPx: Int, textSizePx: Float, color: Int, linkColor: Int): Boolean =
+    this.widthPx == widthPx && this.textSizePx == textSizePx && this.color == color && this.linkColor == linkColor
+}
+
 /** `blockImages` are the images that fill their line, which need its width before they are measured. */
 internal class TextSegment(
   val text: CharSequence,
   val blockImages: Array<MarkdownImageSpan>,
   private val typeface: Typeface,
 ) : MarkdownSegment() {
-  @Volatile private var cachedLayout: StaticLayout? = null
-  @Volatile private var cachedWidthPx = -1
-  @Volatile private var cachedTextSizePx = -1f
-  @Volatile private var cachedColor = 0
-  @Volatile private var cachedLinkColor = 0
-  @Volatile private var cachedMeasuredWidth = 0
+  /** Replaced whole, because the prewarm thread lays text out while the main thread reads this. */
+  @Volatile private var laidOut: TextLayout? = null
 
   fun layoutFor(
     availablePx: Int,
@@ -78,29 +94,11 @@ internal class TextSegment(
     linkColor: Int,
     density: Float,
     exact: Boolean,
-  ): StaticLayout {
+  ): TextLayout {
     val keyWidth = if (availablePx > 0) availablePx else 0
-    val existing = cachedLayout
-    if (
-      existing != null &&
-      cachedWidthPx == keyWidth &&
-      cachedTextSizePx == textSizePx &&
-      cachedColor == color &&
-      cachedLinkColor == linkColor
-    ) {
-      return existing
-    }
+    laidOut?.let { if (it.matches(keyWidth, textSizePx, color, linkColor)) return it }
     synchronized(this) {
-      val recheck = cachedLayout
-      if (
-        recheck != null &&
-        cachedWidthPx == keyWidth &&
-        cachedTextSizePx == textSizePx &&
-        cachedColor == color &&
-        cachedLinkColor == linkColor
-      ) {
-        return recheck
-      }
+      laidOut?.let { if (it.matches(keyWidth, textSizePx, color, linkColor)) return it }
       if (blockImages.isNotEmpty()) {
         for (image in blockImages) image.availablePx = availablePx
       }
@@ -133,20 +131,11 @@ internal class TextSegment(
           .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
           .build()
       }
-      cachedMeasuredWidth = measuredW
-      cachedWidthPx = keyWidth
-      cachedTextSizePx = textSizePx
-      cachedColor = color
-      cachedLinkColor = linkColor
-      cachedLayout = built
-      return built
+      return TextLayout(built, measuredW, keyWidth, textSizePx, color, linkColor).also { laidOut = it }
     }
   }
 
-  fun measuredWidthFor(layout: StaticLayout, exact: Boolean, availablePx: Int): Int =
-    if (exact) availablePx else if (cachedLayout === layout) cachedMeasuredWidth else layout.width
-
-  fun hasCachedLayout(widthPx: Int): Boolean = cachedLayout != null && cachedWidthPx == widthPx
+  fun hasCachedLayout(widthPx: Int): Boolean = laidOut?.widthPx == widthPx
 
   override fun sameContent(other: MarkdownSegment): Boolean =
     other is TextSegment && TextUtils.equals(text, other.text)
@@ -352,11 +341,32 @@ internal class MarkdownCallbacks {
   var onLinkClick: ((String) -> Unit)? = null
   var onLinkLongClick: ((url: String, anchor: View, x: Float, y: Float) -> Unit)? = null
   var onImageClick: ((String) -> Unit)? = null
-  var onTextLongClick: ((view: MarkdownTextView, segment: TextSegment, style: MarkdownStyle, x: Float, y: Float) -> Unit)? =
-    null
+  var onTextLongClick: ((run: SelectableRun, drawn: Layout, style: MarkdownStyle, x: Float, y: Float) -> Unit)? = null
 
   /** The tapped checkbox's index among the document's task items. */
   var onTaskClick: ((index: Int, checked: Boolean, text: String) -> Unit)? = null
+}
+
+/** Drawn text that a selectable copy is laid over, in the same coordinates, while a selection in it lasts. */
+internal interface SelectableRun {
+  /** The document's child this text is, or is part of. */
+  val block: View
+
+  /** The copy draws the text instead. */
+  var covered: Boolean
+
+  /** The copy whose selection a long press here started, until that touch ends. */
+  var touchForward: View?
+
+  fun forwardTouch(event: MotionEvent): Boolean {
+    val copy = touchForward ?: return false
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) return false
+    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+      touchForward = null
+    }
+    copy.dispatchTouchEvent(event)
+    return true
+  }
 }
 
 /** The link under a point of `layout`, in the layout's own coordinates. */
@@ -392,17 +402,77 @@ private class RoundedOutline(private val radius: Float) : ViewOutlineProvider() 
   }
 }
 
-/** Draws a code block's shared layout inside its padding. */
-private class CodeTextView(context: Context) : View(context) {
+/** Draws a code block's shared layout inside its padding. Its only child is the copy of a selection. */
+private class CodeTextView(context: Context, override val block: View) : ViewGroup(context), SelectableRun {
   var codeLayout: StaticLayout? = null
+  var codeStyle: MarkdownStyle? = null
+  var callbacks: MarkdownCallbacks? = null
   var inset = 0
+  private var downX = 0f
+  private var downY = 0f
+  override var touchForward: View? = null
+  override var covered = false
+    set(value) {
+      if (field == value) return
+      field = value
+      invalidate()
+    }
+
+  init {
+    setWillNotDraw(false)
+    // The copy answers the long press with its own haptic.
+    isHapticFeedbackEnabled = false
+    setOnLongClickListener {
+      val begin = callbacks?.onTextLongClick
+      val drawn = codeLayout
+      val style = codeStyle
+      if (begin != null && drawn != null && style != null) begin(this, drawn, style, downX, downY)
+      covered
+    }
+  }
+
+  /** Lays the copy over the code, inside the scroller so that both move together. */
+  fun cover(copy: TextView) {
+    copy.setPadding(inset, inset, inset, inset)
+    copy.setHorizontallyScrolling(true)
+    copy.textDirection = View.TEXT_DIRECTION_LTR
+    addViewInLayout(copy, -1, generateDefaultLayoutParams(), true)
+    measureCopy(copy)
+    copy.layout(0, 0, width, height)
+  }
+
+  private fun measureCopy(copy: View) {
+    copy.measure(
+      MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+    )
+  }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     val shown = codeLayout
     setMeasuredDimension((shown?.width ?: 0) + inset * 2, (shown?.height ?: 0) + inset * 2)
+    getChildAt(0)?.let(::measureCopy)
+  }
+
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    getChildAt(0)?.layout(0, 0, r - l, b - t)
+  }
+
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (forwardTouch(event)) {
+      if (touchForward == null) isPressed = false
+      return true
+    }
+    if (callbacks?.onTextLongClick == null) return false
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      downX = event.x
+      downY = event.y
+    }
+    return super.onTouchEvent(event)
   }
 
   override fun onDraw(canvas: Canvas) {
+    if (covered) return
     val shown = codeLayout ?: return
     canvas.translate(inset.toFloat(), inset.toFloat())
     shown.draw(canvas)
@@ -469,16 +539,16 @@ private class CopyButtonView(context: Context) : View(context) {
  * and a copy button, a divider, and the code below, scrolling sideways instead of wrapping.
  */
 internal class CodeBlockView(context: Context) : ViewGroup(context) {
-  private val density = resources.displayMetrics.density
-  private val codeView = CodeTextView(context)
+  private val density get() = resources.displayMetrics.density
+  private val codeView = CodeTextView(context, this)
   private val scrollView = BlockScrollView(context)
   private val copyButton = CopyButtonView(context)
   private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
   private val stroke = Paint(Paint.ANTI_ALIAS_FLAG)
   private val label = TextPaint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
-  private val radius = BLOCK_RADIUS_DP * density
-  private val touchTarget = ceil(MIN_TOUCH_TARGET_DP * density).toInt()
+  private val radius get() = BLOCK_RADIUS_DP * density
+  private val touchTarget get() = ceil(MIN_TOUCH_TARGET_DP * density).toInt()
   private var segment: CodeSegment? = null
   private var blockStyle: MarkdownStyle? = null
   private var inset = 0
@@ -497,7 +567,8 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
     copyButton.setOnClickListener { copyCode() }
   }
 
-  fun bind(next: CodeSegment, style: MarkdownStyle) {
+  fun bind(next: CodeSegment, style: MarkdownStyle, callbacks: MarkdownCallbacks) {
+    codeView.callbacks = callbacks
     if (segment === next && blockStyle === style) return
     if (blockStyle !== style) {
       blockStyle = style
@@ -516,6 +587,7 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
     }
     segment = next
     codeView.codeLayout = next.layout
+    codeView.codeStyle = style
     codeView.contentDescription = next.code
     codeView.requestLayout()
     codeView.invalidate()
@@ -524,6 +596,11 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
     showCopied(false)
     requestLayout()
     invalidate()
+  }
+
+  /** Lets go of the document before the view waits in the pool. */
+  fun unbind() {
+    codeView.callbacks = null
   }
 
   private fun showCopied(copied: Boolean) {
@@ -817,18 +894,25 @@ internal class TableView(context: Context) : ViewGroup(context) {
  */
 internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
   val callbacks = MarkdownCallbacks()
-  private val density = resources.displayMetrics.density
-  private val quoteIndent = (QUOTE_INDENT_DP * density).roundToInt()
-  private val quoteBar = (QUOTE_BAR_DP * density).roundToInt().coerceAtLeast(2)
+  // A view outlives the Activity, and the display size can change with it.
+  private val density get() = resources.displayMetrics.density
+  private val quoteIndent get() = (QUOTE_INDENT_DP * density).roundToInt()
+  private val quoteBar get() = (QUOTE_BAR_DP * density).roundToInt().coerceAtLeast(2)
   private val barPaint = Paint()
   private var segments: List<MarkdownSegment> = emptyList()
-  private var shownStyle: MarkdownStyle? = null
+  var shownStyle: MarkdownStyle? = null
+    private set
   private var cachedWidth = Float.NaN
   private var cachedWidthMode = -1
   private var cachedPacked = 0L
 
+  /** The width the last layout pass offered, in whole pixels, or -1 when it offered no limit. */
+  private var offeredPx = -1
+
   private var selectionView: TextView? = null
-  private var selectionHost: MarkdownTextView? = null
+  private var selectionRun: SelectableRun? = null
+  private val selectionHost: MarkdownTextView? get() = selectionRun as? MarkdownTextView
+  private var selectionTap: PointF? = null
 
   /** Off, a press on plain text is left to the views around this one, such as a bubble's menu. */
   var selectable = true
@@ -871,16 +955,17 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
    * Text is drawn from a shared layout, which cannot hold a selection. A long press lays a
    * selectable `TextView` of the same text over that run, for as long as the selection lasts.
    */
-  private fun beginSelection(host: MarkdownTextView, segment: TextSegment, style: MarkdownStyle, x: Float, y: Float) {
+  private fun beginSelection(run: SelectableRun, drawn: Layout, style: MarkdownStyle, x: Float, y: Float) {
     endSelection()
+    val host = run.block
     if (host.parent !== this || host.width <= 0) return
     val view = TextView(context)
     view.includeFontPadding = false
     view.breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
     view.hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-    view.typeface = style.typeface
-    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.bodyFontSize)
-    view.setTextColor(style.bodyColor)
+    view.typeface = drawn.paint.typeface
+    view.setTextSize(TypedValue.COMPLEX_UNIT_PX, drawn.paint.textSize)
+    view.setTextColor(drawn.paint.color)
     view.setLinkTextColor(style.linkColor)
     view.highlightColor = withAlpha(style.linkColor, 0x55)
     view.setTextIsSelectable(true)
@@ -888,7 +973,7 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
       view.textSelectHandleLeft?.mutate()?.let { it.setTint(style.linkColor); view.setTextSelectHandleLeft(it) }
       view.textSelectHandleRight?.mutate()?.let { it.setTint(style.linkColor); view.setTextSelectHandleRight(it) }
     }
-    view.setText(segment.text, TextView.BufferType.SPANNABLE)
+    view.setText(drawn.text, TextView.BufferType.SPANNABLE)
     view.customSelectionActionModeCallback = object : ActionMode.Callback {
       override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
         if (callbacks.onCite != null) {
@@ -918,15 +1003,24 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
         post { if (selectionView === view && !view.hasSelection()) endSelection() }
       }
     }
+    // A selection lasts as long as the focus, which a tap elsewhere or the composer takes away.
+    view.setOnFocusChangeListener { _, focused ->
+      if (!focused) post { if (selectionView === view && !view.isFocused) endSelection() }
+    }
+    view.setOnTouchListener { _, event -> tapsSelectedLink(view, event) }
     selectionView = view
-    selectionHost = host
-    addViewInLayout(view, -1, generateDefaultLayoutParams(), true)
-    view.measure(
-      MeasureSpec.makeMeasureSpec(host.width, MeasureSpec.EXACTLY),
-      MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-    )
-    view.layout(host.left, host.top, host.left + view.measuredWidth, host.top + view.measuredHeight)
-    host.covered = true
+    selectionRun = run
+    if (run is CodeTextView) {
+      run.cover(view)
+    } else {
+      addViewInLayout(view, -1, generateDefaultLayoutParams(), true)
+      view.measure(
+        MeasureSpec.makeMeasureSpec(host.width, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+      )
+      view.layout(host.left, host.top, host.left + view.measuredWidth, host.top + view.measuredHeight)
+    }
+    run.covered = true
     // The text view selects the word under its last touch on a long press, and shows the handles
     // and the toolbar when that touch lifts. The finger still belongs to the run below, which
     // passes the rest of the touch on.
@@ -938,18 +1032,45 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
       endSelection()
       return
     }
-    host.touchForward = view
+    run.touchForward = view
+  }
+
+  /** Names no view to the list around, which would scroll to the start of the text being selected. */
+  override fun requestChildFocus(child: View?, focused: View?) {
+    super.requestChildFocus(child, null)
+  }
+
+  /** The copy has no link targets of its own, so a tap on a link in the selected text opens it here. */
+  private fun tapsSelectedLink(view: TextView, event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      selectionTap = PointF(event.x, event.y)
+      return false
+    }
+    val down = selectionTap
+    if (event.actionMasked != MotionEvent.ACTION_UP || down == null) return false
+    val slop = ViewConfiguration.get(context).scaledTouchSlop
+    if (
+      event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout() ||
+        abs(event.x - down.x) > slop || abs(event.y - down.y) > slop
+    ) {
+      return false
+    }
+    val url = linkAt(view.layout, (event.x - view.totalPaddingLeft).toInt(), (event.y - view.totalPaddingTop).toInt())
+      ?: return false
+    post { endSelection() }
+    callbacks.onLinkClick?.invoke(url)
+    return true
   }
 
   private fun endSelection() {
     val view = selectionView ?: return
     selectionView = null
-    selectionHost?.let {
+    selectionRun?.let {
       it.covered = false
       it.touchForward = null
     }
-    selectionHost = null
-    removeViewInLayout(view)
+    selectionRun = null
+    (view.parent as? ViewGroup)?.removeViewInLayout(view)
     invalidate()
   }
 
@@ -982,7 +1103,7 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
       }
       when (segment) {
         is TextSegment -> (child as MarkdownTextView).bind(segment, style, callbacks)
-        is CodeSegment -> (child as CodeBlockView).bind(segment, style)
+        is CodeSegment -> (child as CodeBlockView).bind(segment, style, callbacks)
         is TableSegment -> (child as TableView).bind(segment, style, callbacks)
       }
     }
@@ -1016,7 +1137,10 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
         view.unbind()
         textPool.addLast(view)
       }
-      is CodeBlockView -> if (codePool.size < POOL_LIMIT) codePool.addLast(view)
+      is CodeBlockView -> if (codePool.size < POOL_LIMIT) {
+        view.unbind()
+        codePool.addLast(view)
+      }
       is TableView -> if (tablePool.size < POOL_LIMIT) {
         view.unbind()
         tablePool.addLast(view)
@@ -1033,19 +1157,17 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
   fun measureForLayout(width: Float, widthMode: Int): Long {
     val normalizedW = if (widthMode == 0 || !width.isFinite()) -1f else width
     if (cachedWidth == normalizedW && cachedWidthMode == widthMode) return cachedPacked
+    offeredPx = if (normalizedW < 0f) -1 else wholePixels(width, density)
     val widthSpec = when (widthMode) {
       0 -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-      1 -> MeasureSpec.makeMeasureSpec(ceil(width * density).toInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
-      else -> MeasureSpec.makeMeasureSpec(
-        if (width.isFinite()) ceil(width * density).toInt().coerceAtLeast(0) else Int.MAX_VALUE / 2,
-        MeasureSpec.AT_MOST,
-      )
+      1 -> MeasureSpec.makeMeasureSpec(offeredPx.coerceAtLeast(0), MeasureSpec.EXACTLY)
+      else -> MeasureSpec.makeMeasureSpec(if (offeredPx < 0) Int.MAX_VALUE / 2 else offeredPx, MeasureSpec.AT_MOST)
     }
     measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
     val rawW = measuredWidth
     val paddedW = if (widthMode != 1 && rawW > 0) rawW + 1 else rawW
     var wDp = paddedW / density
-    if (widthMode == 2 && width.isFinite() && wDp > width) wDp = width
+    if (width.isFinite() && (widthMode == 1 || widthMode == 2 && wDp > width)) wDp = width
     val hDp = measuredHeight / density
     val packed = (wDp.toRawBits().toLong() shl 32) or (hDp.toRawBits().toLong() and 0xffffffffL)
     cachedWidth = normalizedW
@@ -1058,7 +1180,9 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     val mode = MeasureSpec.getMode(widthMeasureSpec)
-    val available = MeasureSpec.getSize(widthMeasureSpec)
+    val frameWidth = MeasureSpec.getSize(widthMeasureSpec)
+    // Lines broken anew in a frame a pixel off the width the text was measured at could end at another height.
+    val available = if (mode == MeasureSpec.EXACTLY && abs(frameWidth - offeredPx) == 1) offeredPx else frameWidth
     val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
     var height = 0
     var widest = 0
@@ -1075,7 +1199,7 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
       height += segment.marginTop + child.measuredHeight
       widest = max(widest, child.measuredWidth + inset)
     }
-    val width = if (mode == MeasureSpec.EXACTLY) available else widest
+    val width = if (mode == MeasureSpec.EXACTLY) frameWidth else widest
     selectionHost?.let { host ->
       selectionView?.measure(MeasureSpec.makeMeasureSpec(host.measuredWidth, MeasureSpec.EXACTLY), unbounded)
     }
