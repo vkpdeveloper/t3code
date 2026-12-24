@@ -474,6 +474,7 @@ private constructor(
     for (i in 0 until toolbar.childCount) {
       val child = toolbar.getChildAt(i)
       if (child !is TextView || child.tag == CUSTOM_TITLE_TAG) continue
+      child.includeFontPadding = subtitle.isNullOrEmpty()
       if (!subtitle.isNullOrEmpty() && child.text == subtitle) {
         child.styleHeaderText(SUBTITLE_SP, medium = false, titleMaxScale(subtitle))
       } else if (child.text == toolbar.title) {
@@ -482,8 +483,8 @@ private constructor(
     }
   }
 
-  // Two lines at 1.25 fill the 56dp header.
-  private fun titleMaxScale(subtitle: CharSequence?): Float = if (subtitle.isNullOrEmpty()) 1.4f else 1.25f
+  // Two lines at 1.15 fill the 56dp header; at 1.25 the subtitle loses its descenders.
+  private fun titleMaxScale(subtitle: CharSequence?): Float = if (subtitle.isNullOrEmpty()) 1.4f else 1.15f
 
   private fun openSearch(toolbar: Toolbar, segment: View, palette: AndroidNavigationChrome.Palette) {
     if (searchByToolbar[toolbar]?.isOpen == true) return

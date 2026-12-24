@@ -164,7 +164,10 @@ export function EnvironmentConnectionNotice(props: {
           </Pressable>
         )}
         {connection.phase !== "offline" && connection.phase !== "unsupported" ? (
-          <Button label={m(msg("Retry now"))} onPress={props.onRetry} />
+          // The button aligns itself to the start, so a wrapper is what the column centers.
+          <View>
+            <Button label={m(msg("Retry now"))} onPress={props.onRetry} />
+          </View>
         ) : null}
       </View>
     </View>

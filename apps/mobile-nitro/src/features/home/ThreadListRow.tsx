@@ -225,7 +225,7 @@ const TOP_ROW_LAYOUT = {
   flexDirection: "row" as const,
   alignItems: "flex-start" as const,
   gap: 8,
-  minHeight: TITLE_LINE_HEIGHT * 2,
+  minHeight: TITLE_LINE_HEIGHT,
 };
 const PROJECT_ICON_WRAP_LAYOUT = { height: TITLE_LINE_HEIGHT, justifyContent: "center" as const };
 const FLEX_ONE_LAYOUT = { flex: 1 } as const;
@@ -1069,7 +1069,8 @@ function renderStatusControl(input: {
 
 /**
  * The card in the default layout, the one nearly every row draws: the same lines as
- * threadCardLines gives that layout, with views that stay mounted as the status changes.
+ * threadCardLines gives that layout, with views that stay mounted as the status changes. The
+ * bottom line stays even when it holds only the agent.
  */
 function defaultThreadCard(
   props: ThreadCardProps & { readonly live: ThreadCardLive },
