@@ -10,11 +10,10 @@ import type {
   PullRequestSummary,
 } from "@t3tools/contracts/pullRequest";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { createContext, memo, useContext, useRef, useState } from "react";
+import { createContext, memo, type ReactNode, useContext, useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 import { msg, select, plural, part } from "gt-i18n";
-
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { commandError, pullRequests } from "../../state/forge.ts";
@@ -27,11 +26,13 @@ import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
-import { colorWithAlpha, useTheme } from "../../ui/theme.ts";
+import { useTheme, colorWithAlpha } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { confirmAction, copyText, showAlert } from "../../ui/uikit.ts";
 import { singlePullRequestMergeAllowed } from "@t3tools/client-runtime/pull-request-stack";
-import { labelColor, TextButton } from "../forge/ForgeUI.tsx";
+import { labelColor, skeletonColor, TextButton } from "../forge/ForgeUI.tsx";
 import { formatRelativeTimeSentence, updatedAgo } from "@t3tools/client-runtime/relative-time";
+import { PullRequestAgentCard } from "./PullRequestAgentCard.tsx";
 import { PullRequestBody, PullRequestBodyToggle } from "./PullRequestBody.tsx";
 import {
   changeRequestTermKind,
@@ -994,7 +995,7 @@ export function PullRequestStatusCard(props: {
   readonly activity: PullRequestActivity | null;
 }) {
   return (
-    <View layout={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 20 }}>
+    <View layout={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 10 }}>
       <CardGroup>
         <ChecksRow key="checks" pr={props.pr} />
         <ReviewersRow key="reviewers" pr={props.pr} activity={props.activity} />
@@ -1005,78 +1006,98 @@ export function PullRequestStatusCard(props: {
   );
 }
 
+const LABEL_CHIP_LAYOUT = {
+  minHeight: 28,
+  maxWidth: "100%",
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 6,
+  paddingLeft: 12,
+  paddingRight: 12,
+  paddingTop: 4,
+  paddingBottom: 4,
+} as const;
+
+/** The label chips, with the edit chip or its placeholder after them. */
+function LabelChips(props: {
+  readonly labels: PullRequestListEntry["labels"];
+  readonly children?: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      layout={{
+        minHeight: MIN_TOUCH_TARGET + 10,
+        justifyContent: "center",
+        paddingLeft: 16,
+        paddingRight: 16,
+        paddingBottom: 10,
+      }}
+    >
+      <View layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        {props.labels.map((label) => {
+          const color = labelColor(label.color);
+          return (
+            <View
+              key={label.name}
+              layout={LABEL_CHIP_LAYOUT}
+              style={{
+                background: color ? colorWithAlpha(color, 0x20 / 255) : theme.groupedCard,
+                cornerRadius: 14,
+              }}
+            >
+              {color ? (
+                <View
+                  layout={{ width: 6, height: 6 }}
+                  style={{ background: color, cornerRadius: 3 }}
+                />
+              ) : null}
+              <Text
+                fontSize={12}
+                color={theme.secondary}
+                numberOfLines={1}
+                iosRenderer="core-text"
+                layout={{ flexShrink: 1 }}
+              >
+                {label.name}
+              </Text>
+            </View>
+          );
+        })}
+        {props.children}
+      </View>
+    </View>
+  );
+}
+
 export function PullRequestLabels(props: { readonly pr: PullRequestDetail }) {
   const theme = useTheme();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const m = useMessages();
   const { params, permissions } = useOverview();
   const editable = permissions.canEditLabels;
-  if (props.pr.labels.length === 0 && !editable) return null;
+  if (props.pr.labels.length === 0 && !editable) return <View layout={{ height: 10 }} />;
   return (
-    <View
-      layout={{
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 8,
-        paddingLeft: 16,
-        paddingRight: 16,
-        paddingBottom: 20,
-      }}
-    >
-      {props.pr.labels.map((label) => {
-        const color = labelColor(label.color);
-        return (
-          <View
-            key={label.name}
-            layout={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              paddingLeft: 12,
-              paddingRight: 12,
-              paddingTop: 4,
-              paddingBottom: 4,
-            }}
-            style={{
-              background: color ? colorWithAlpha(color, 0x20 / 255) : theme.groupedCard,
-              cornerRadius: 16,
-            }}
-          >
-            {color ? (
-              <View
-                layout={{ width: 6, height: 6 }}
-                style={{ background: color, cornerRadius: 3 }}
-              />
-            ) : null}
-            <Text fontSize={12} color={theme.secondary} numberOfLines={1} iosRenderer="core-text">
-              {label.name}
-            </Text>
-          </View>
-        );
-      })}
+    <LabelChips labels={props.pr.labels}>
       {editable ? (
         <Pressable
           onPress={() => navigation.push("PullRequestLabels", params)}
-          layout={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            paddingLeft: 12,
-            paddingRight: 12,
-            paddingTop: 4,
-            paddingBottom: 4,
-          }}
-          style={{ background: theme.groupedCard, cornerRadius: 16 }}
+          layout={{ height: MIN_TOUCH_TARGET, justifyContent: "center" }}
         >
-          <Icon name="tag" size={12} color={theme.foreground} />
-          <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-            {props.pr.labels.length > 0
-              ? m(msg({ context: "verb, edit labels" })`Edit`)
-              : m(msg("Add labels"))}
-          </Text>
+          <View
+            layout={LABEL_CHIP_LAYOUT}
+            style={{ background: theme.groupedCard, cornerRadius: 14 }}
+          >
+            <Icon name="tag" size={12} color={theme.foreground} />
+            <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
+              {props.pr.labels.length > 0
+                ? m(msg({ context: "verb, edit labels" })`Edit`)
+                : m(msg("Add labels"))}
+            </Text>
+          </View>
         </Pressable>
       ) : null}
-    </View>
+    </LabelChips>
   );
 }
 
@@ -1142,6 +1163,7 @@ export function PullRequestOverviewLoading(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
+  const { params, permissions } = useOverview();
   const { summary } = props;
   if (summary != null) {
     const review = pullRequestListReview({
@@ -1151,10 +1173,11 @@ export function PullRequestOverviewLoading(props: {
     const conflicting = summary.mergeability === "conflicting";
     const clean = summary.mergeability === "mergeable";
     const labels = "labels" in summary ? summary.labels : [];
+    const canLabel = permissions.connected && permissions.canSetLabels;
     return (
-      <View layout={{ gap: 20, paddingBottom: 20 }}>
+      <View>
         <PullRequestStackCard number={summary.number} />
-        <View layout={{ paddingLeft: 16, paddingRight: 16 }}>
+        <View layout={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 10 }}>
           <CardGroup>
             <CardRow
               key="checks"
@@ -1214,7 +1237,7 @@ export function PullRequestOverviewLoading(props: {
               <View
                 layout={{ height: 44 }}
                 style={{
-                  background: theme.subtleStrong,
+                  background: skeletonColor(theme),
                   cornerRadius: 12,
                   cornerCurve: "continuous",
                 }}
@@ -1222,35 +1245,20 @@ export function PullRequestOverviewLoading(props: {
             </View>
           </CardGroup>
         </View>
-        {labels.length > 0 ? (
-          <View
-            layout={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: 6,
-              paddingLeft: 16,
-              paddingRight: 16,
-            }}
-          >
-            {labels.map((label) => (
+        {labels.length > 0 || canLabel ? (
+          <LabelChips labels={labels}>
+            {canLabel ? (
               <View
-                key={label.name}
-                layout={{
-                  paddingLeft: 10,
-                  paddingRight: 10,
-                  paddingTop: 4,
-                  paddingBottom: 4,
-                }}
-                style={{ background: labelColor(label.color) ?? theme.subtle, cornerRadius: 16 }}
-              >
-                <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                  {label.name}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        <View layout={{ gap: 12, paddingLeft: 16, paddingRight: 16 }}>
+                layout={{ width: labels.length > 0 ? 60 : 100, height: 28 }}
+                style={{ background: skeletonColor(theme), cornerRadius: 14 }}
+              />
+            ) : null}
+          </LabelChips>
+        ) : (
+          <View layout={{ height: 10 }} />
+        )}
+        <PullRequestAgentCard params={params} pr={summary} />
+        <View layout={{ gap: 12, paddingLeft: 16, paddingRight: 16, paddingBottom: 20 }}>
           <SectionHeading title={m(msg("Description"))} />
           <SkeletonBar flex height={16} />
           <SkeletonBar flex height={16} />
@@ -1290,7 +1298,7 @@ export function PullRequestOverviewLoading(props: {
           <View
             layout={{ height: 44 }}
             style={{
-              background: theme.subtleStrong,
+              background: skeletonColor(theme),
               cornerRadius: 12,
               cornerCurve: "continuous",
             }}

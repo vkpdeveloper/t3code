@@ -2437,9 +2437,7 @@ function ThreadDetailBody(
                         }
                         placeholder={
                           props.activePendingApproval
-                            ? props.activePendingApproval.supportsFeedback
-                              ? gt`Send feedback to decline this request`
-                              : gt`Send a message to decline and redirect the agent`
+                            ? gt`Decline with a message`
                             : replyTo
                               ? gt`Reply to this message`
                               : botName !== undefined

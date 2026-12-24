@@ -3,14 +3,14 @@ import type { PullRequestActor } from "@t3tools/contracts/pullRequest";
 import { msg } from "gt-i18n";
 import { memo, type ReactNode, useEffect } from "react";
 import { Text, View } from "nitro-ui-renderer";
-
 import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { RemoteImage } from "../../ui/RemoteImage.tsx";
-import { colorWithAlpha, type Theme, useTheme } from "../../ui/theme.ts";
+import { type Theme, useTheme, colorWithAlpha } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import { TextButton } from "./ForgeUI.tsx";
+import { skeletonColor, TextButton } from "./ForgeUI.tsx";
 
 const ROW_PRESSABLE_LAYOUT = {
   flexDirection: "row" as const,
@@ -149,7 +149,15 @@ export const PullRequestAvatar = memo(function PullRequestAvatar(props: {
   readonly size: number;
 }) {
   const theme = useTheme();
-  if (props.actor?.avatarUrl) return <RemoteImage url={props.actor.avatarUrl} size={props.size} />;
+  if (props.actor?.avatarUrl)
+    return (
+      <View
+        layout={avatarFallbackLayout(props.size)}
+        style={{ background: skeletonColor(theme), cornerRadius: props.size / 2 }}
+      >
+        <RemoteImage url={props.actor.avatarUrl} size={props.size} />
+      </View>
+    );
   return (
     <View
       layout={avatarFallbackLayout(props.size)}
@@ -300,7 +308,7 @@ function Bar(props: { readonly width: number; readonly height: number }) {
   return (
     <View
       layout={{ width: props.width, height: props.height }}
-      style={{ background: theme.subtle, cornerRadius: props.height / 2 }}
+      style={{ background: skeletonColor(theme), cornerRadius: props.height / 2 }}
     />
   );
 }
@@ -314,14 +322,14 @@ export function ForgeListRowSkeleton(props: { readonly index: number }) {
       <View layout={{ paddingTop: 10 }}>
         <View
           layout={{ width: 20, height: 20 }}
-          style={{ background: theme.subtle, cornerRadius: 10 }}
+          style={{ background: skeletonColor(theme), cornerRadius: 10 }}
         />
       </View>
       <View layout={{ flex: 1, gap: 8, paddingTop: 12, paddingBottom: 12 }}>
         <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <View
             layout={{ width: 16, height: 16 }}
-            style={{ background: theme.subtle, cornerRadius: 8 }}
+            style={{ background: skeletonColor(theme), cornerRadius: 8 }}
           />
           <Bar width={120} height={10} />
         </View>
@@ -343,13 +351,21 @@ export const FORGE_LIST_SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => 
 }));
 
 /** A failure above the rows: an environment or tracker whose items are missing from the list. */
-export function ForgeListNotice(props: { readonly message: string }) {
+export function ForgeListNotice(props: {
+  readonly message: string;
+  readonly onPress?: (() => void) | undefined;
+}) {
   const theme = useTheme();
+  const opens = props.onPress !== undefined;
   return (
-    <View
+    <Pressable
+      disabled={!opens}
+      onPress={() => props.onPress?.()}
       layout={{
         flexDirection: "row",
+        alignItems: opens ? "center" : "flex-start",
         gap: 8,
+        ...(opens ? { minHeight: MIN_TOUCH_TARGET } : {}),
         paddingLeft: 16,
         paddingRight: 16,
         paddingTop: 8,
@@ -360,6 +376,23 @@ export function ForgeListNotice(props: { readonly message: string }) {
       <Text fontSize={13} color={theme.muted} numberOfLines={3} layout={{ flex: 1 }}>
         {props.message}
       </Text>
+      {opens ? <Icon name="chevron.right" size={12} color={theme.chevron} /> : null}
+    </Pressable>
+  );
+}
+
+/** A page that failed to load, with what went wrong and Try again. */
+export function ForgeListRetryRow(props: { readonly error: string; readonly onRetry: () => void }) {
+  const m = useMessages();
+  const theme = useTheme();
+  return (
+    <View
+      layout={{ alignItems: "center", gap: 4, paddingLeft: 32, paddingRight: 32, paddingTop: 12 }}
+    >
+      <Text fontSize={12} color={theme.secondary} numberOfLines={3} textAlign="center">
+        {props.error}
+      </Text>
+      <TextButton label={m(msg("Try again"))} onPress={props.onRetry} />
     </View>
   );
 }
@@ -375,7 +408,6 @@ export function ForgeListMoreRow(props: {
   readonly onRetry: () => void;
 }) {
   const m = useMessages();
-  const theme = useTheme();
   const idle = !props.loading && props.error === null;
   // The native List mounts this cell as it nears the viewport; give it a new key per page.
   useEffect(() => {
@@ -383,15 +415,6 @@ export function ForgeListMoreRow(props: {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once per mounted footer, not per render
   }, []);
   if (props.error !== null && !props.loading)
-    return (
-      <View
-        layout={{ alignItems: "center", gap: 4, paddingLeft: 32, paddingRight: 32, paddingTop: 12 }}
-      >
-        <Text fontSize={12} color={theme.secondary} numberOfLines={3} textAlign="center">
-          {props.error}
-        </Text>
-        <TextButton label={m(msg("Try again"))} onPress={props.onRetry} />
-      </View>
-    );
+    return <ForgeListRetryRow error={props.error} onRetry={props.onRetry} />;
   return <TextButton label={m(msg("Load more"))} busy={props.loading} onPress={props.onLoadMore} />;
 }

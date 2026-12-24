@@ -80,27 +80,21 @@ function FilterChip(props: {
   return (
     <Pressable
       onPress={props.onPress}
-      layout={{
-        height: 32,
-        paddingLeft: 12,
-        paddingRight: 12,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 1,
-      }}
-      style={{
-        background: props.selected ? theme.primary : theme.subtle,
-        borderColor: props.selected ? theme.primary : theme.subtle,
-        cornerRadius: 16,
-      }}
+      layout={{ height: 48, justifyContent: "center" }}
+      style={{ cornerRadius: 16 }}
     >
-      <Text
-        fontSize={12}
-        fontWeight="medium"
-        color={props.selected ? theme.primaryForeground : theme.muted}
+      <View
+        layout={{ height: 32, paddingLeft: 12, paddingRight: 12, justifyContent: "center" }}
+        style={{ background: props.selected ? theme.primary : theme.subtle, cornerRadius: 16 }}
       >
-        {props.label}
-      </Text>
+        <Text
+          fontSize={12}
+          fontWeight="medium"
+          color={props.selected ? theme.primaryForeground : theme.muted}
+        >
+          {props.label}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -318,7 +312,15 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
   const withRuns = sections.flatMap(({ environment, snapshot }) =>
     snapshot !== null && snapshot.runs.length > 0 ? [{ environment, snapshot }] : [],
   );
-  const settled = sections.every(({ snapshot, error }) => snapshot !== null || error !== null);
+  // An environment that is offline and has nothing saved never answers.
+  const waiting = sections.some(
+    ({ environment, snapshot, error }) =>
+      environment.connected && snapshot === null && error === null,
+  );
+  const answered = sections.some(({ snapshot }) => snapshot !== null);
+  const errors = sections.flatMap(({ environment, snapshot, error }) =>
+    snapshot === null && error !== null ? [{ environment, error }] : [],
+  );
   const opening =
     TAB_ORDER.find((candidate) =>
       withRuns.some(
@@ -342,33 +344,39 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       {navBar}
-      {withRuns.length === 0 && settled ? (
-        <ListMessage
-          icon="point.3.connected.trianglepath.dotted"
-          title={m(msg("No workflow runs yet"))}
-          detail={m(
-            msg(
-              "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one on your computer, under Workflows, then Definitions.",
-            ),
-          )}
-        />
+      {withRuns.length === 0 && errors.length === 0 ? (
+        waiting ? (
+          <ListMessage icon="ellipsis" title={m(msg("Loading…"))} />
+        ) : answered ? (
+          <ListMessage
+            icon="point.3.connected.trianglepath.dotted"
+            title={m(msg("No workflow runs yet"))}
+            detail={m(
+              msg(
+                "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one on your computer, under Workflows, then Definitions.",
+              ),
+            )}
+          />
+        ) : (
+          <ListMessage
+            icon="wifi.slash"
+            title={m(msg("Environment offline"))}
+            detail={m(msg("Connect an environment to see its workflow runs."))}
+          />
+        )
       ) : (
         <ScrollPage paddingBottom={listBottomPadding}>
-          {sections.flatMap(({ environment, snapshot, error }) =>
-            snapshot === null && error !== null
-              ? [
-                  <Text
-                    key={`error:${environment.environmentId}`}
-                    fontSize={13}
-                    color={theme.danger}
-                    numberOfLines={0}
-                    layout={{ paddingLeft: 20, paddingRight: 20, paddingTop: 10, paddingBottom: 6 }}
-                  >
-                    {environments.length > 1 ? `${environment.label}: ${error}` : error}
-                  </Text>,
-                ]
-              : [],
-          )}
+          {errors.map(({ environment, error }) => (
+            <Text
+              key={`error:${environment.environmentId}`}
+              fontSize={13}
+              color={theme.danger}
+              numberOfLines={0}
+              layout={{ paddingLeft: 20, paddingRight: 20, paddingTop: 10, paddingBottom: 6 }}
+            >
+              {environments.length > 1 ? `${environment.label}: ${error}` : error}
+            </Text>
+          ))}
           {withRuns.length > 0 ? (
             <>
               <View
@@ -384,7 +392,7 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
               {kinds.length === 0 ? null : (
                 <ScrollView
                   key="kinds"
-                  layout={{ flex: undefined, flexDirection: "row", height: 40 }}
+                  layout={{ flex: undefined, flexDirection: "row", height: 48 }}
                 >
                   <ScrollViewContent
                     layout={{
@@ -392,7 +400,6 @@ export function WorkflowsScreen(props?: { readonly standalone?: boolean }) {
                       gap: 8,
                       paddingLeft: 20,
                       paddingRight: 20,
-                      paddingBottom: 8,
                     }}
                   >
                     <FilterChip

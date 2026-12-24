@@ -3,6 +3,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource } from "@t3tools/contracts/assets";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ProjectReadFileError } from "@t3tools/contracts/project";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
 import { filePreviewKind, isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 import {
@@ -19,18 +21,16 @@ import {
 } from "@t3tools/shared/reviewCommentFormat";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural } from "gt-i18n";
-import { useEffect, useMemo, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
-
 import { useMessages } from "../../i18n/messages.ts";
 import {
   SplitInspector,
   type SplitInspectorConfig,
+  useCanUseInspectorSheet,
   useCanUseSplitInspector,
   useOptionalSplitView,
 } from "../../navigation/splitView.ts";
@@ -50,6 +50,7 @@ import { useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
 import {
@@ -135,7 +136,8 @@ export function ThreadFileScreen() {
   const access = useFilesystemReadAccess(params.environmentId);
   const theme = useTheme();
   const m = useMessages();
-  const canUseInspector = useCanUseSplitInspector();
+  const canUseInspector = useCanUseInspectorSheet();
+  const inspectorIsColumn = useCanUseSplitInspector();
   const split = useOptionalSplitView();
   const title = fileBasename(params.path);
   const entryPath = projectEntryPath(params.path);
@@ -171,12 +173,21 @@ export function ThreadFileScreen() {
           },
     [canUseInspector, cwd, m, navigation, params.path, parent, threadRef],
   );
-  const onToggleFilesInspector =
+  const filesAction =
     inspectorConfig === null || split === null
       ? undefined
-      : () => {
-          if (split.isInspectorVisible) split.hideInspector();
-          else split.showInspector();
+      : {
+          items: [
+            {
+              id: "files",
+              title: m(msg("Files")),
+              systemImage: inspectorIsColumn ? "sidebar.right" : "folder",
+            },
+          ],
+          onSelect: () => {
+            if (split.isInspectorVisible) split.hideInspector();
+            else split.showInspector();
+          },
         };
 
   const blocked = !access.canReadFiles
@@ -211,7 +222,7 @@ export function ThreadFileScreen() {
     path: params.path,
     title,
     subtitle,
-    onToggleFilesInspector,
+    filesAction,
   };
   return (
     <>
@@ -236,7 +247,7 @@ interface FileProps {
   readonly path: string;
   readonly title: string;
   readonly subtitle: string;
-  readonly onToggleFilesInspector: (() => void) | undefined;
+  readonly filesAction: ComponentProps<typeof NavigationBar>["actions"];
 }
 
 /** A binary, media, archive, or document file shown through its signed URL. */
@@ -251,14 +262,7 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
         title={{ text: props.title, subtitle: props.subtitle }}
-        {...(props.onToggleFilesInspector === undefined
-          ? {}
-          : {
-              actions: {
-                items: [{ id: "files", title: m(msg("Files")), systemImage: "sidebar.right" }],
-                onSelect: props.onToggleFilesInspector,
-              },
-            })}
+        {...(props.filesAction === undefined ? {} : { actions: props.filesAction })}
         menu={{
           title: m(msg("File actions")),
           items: [
@@ -423,15 +427,14 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
     : slash;
   const fileDirectory = separator > 0 ? absolutePath.slice(0, separator) : cwd;
 
+  const readError = fileResult._tag === "Failure" ? Cause.squash(fileResult.cause) : null;
+  const binary = isProjectReadFileError(readError) && readError.failure === "binary_file";
   const fileError =
-    fileResult._tag === "Failure"
-      ? (() => {
-          const error = Cause.squash(fileResult.cause);
-          return isProjectReadFileError(error) && error.failure === "binary_file"
-            ? m(msg("This file contains binary data and cannot be shown as text."))
-            : formatQueryError(fileResult.cause);
-        })()
-      : null;
+    fileResult._tag !== "Failure"
+      ? null
+      : binary
+        ? m(msg("This file contains binary data and cannot be shown as text."))
+        : formatQueryError(fileResult.cause);
 
   const menu: MenuItem[] = [
     ...(hasRenderedView
@@ -483,12 +486,13 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
   const refresh = () => appAtomRegistry.refresh(fileAtom);
 
   const body = (() => {
-    if (fileError !== null && file === null) {
+    if (fileError !== null && file === null && !fileResult.waiting) {
       return (
         <ListMessage
           icon="exclamationmark.triangle"
           title={m(msg("File unavailable"))}
           detail={fileError}
+          onRetry={binary ? undefined : refresh}
         />
       );
     }
@@ -543,14 +547,7 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
     >
       <NavigationBar
         title={{ text: props.title, subtitle: props.subtitle }}
-        {...(props.onToggleFilesInspector === undefined
-          ? {}
-          : {
-              actions: {
-                items: [{ id: "files", title: m(msg("Files")), systemImage: "sidebar.right" }],
-                onSelect: props.onToggleFilesInspector,
-              },
-            })}
+        {...(props.filesAction === undefined ? {} : { actions: props.filesAction })}
         menu={{ title: m(msg("File actions")), items: menu }}
       />
       {body}
@@ -561,10 +558,10 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
             left: insets.left + 16,
             right: insets.right + 16,
             bottom: sourceBarBottom,
-            gap: 10,
+            gap: 4,
             paddingLeft: 14,
             paddingRight: 14,
-            paddingTop: 10,
+            paddingTop: 4,
             paddingBottom: 12,
           }}
           style={{ background: theme.groupedCard, cornerRadius: 24 }}
@@ -601,7 +598,14 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
             <Pressable
               onPress={clearSelection}
               accessibilityTitle={m(msg("Clear line selection"))}
-              layout={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
+              layout={{
+                width: MIN_TOUCH_TARGET,
+                height: MIN_TOUCH_TARGET,
+                alignItems: "center",
+                justifyContent: "center",
+                marginRight: -10,
+              }}
+              style={{ cornerRadius: MIN_TOUCH_TARGET / 2 }}
             >
               <Icon name="xmark" size={14} color={theme.secondary} />
             </Pressable>

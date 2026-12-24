@@ -572,17 +572,17 @@ function IssueLoadingBody() {
           <T>Description</T>
         </PullRequestSectionHeading>
         <View className="gap-3 py-1">
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-3/4 rounded bg-subtle-strong" />
+          <View className="h-4 w-full rounded bg-foreground/[0.08]" />
+          <View className="h-4 w-full rounded bg-foreground/[0.08]" />
+          <View className="h-4 w-3/4 rounded bg-foreground/[0.08]" />
         </View>
       </View>
       <View className="gap-3">
         <PullRequestSectionHeading>
           <T>Activity</T>
         </PullRequestSectionHeading>
-        <View className="h-20 rounded-2xl bg-subtle-strong" />
-        <View className="h-20 rounded-2xl bg-subtle-strong" />
+        <View className="h-20 rounded-2xl bg-foreground/[0.08]" />
+        <View className="h-20 rounded-2xl bg-foreground/[0.08]" />
       </View>
     </View>
   );

@@ -15,7 +15,7 @@ import {
 import type { ComposerEnterBehavior, FollowUpBehavior } from "../../state/preferences.logic.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { openCommandPalette } from "../keyboard/CommandPalette.tsx";
-import { ActionRow, ChoiceRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
+import { ChoiceRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
 
 const ENTER_BEHAVIOR_OPTIONS: ReadonlyArray<{
   readonly behavior: ComposerEnterBehavior;
@@ -40,6 +40,10 @@ const ENTER_BEHAVIOR_OPTIONS: ReadonlyArray<{
   },
 ];
 
+const isAndroid = Platform.OS === "android";
+const shortcut = (key: string) => (isAndroid ? `Ctrl+${key}` : `⌘${key}`);
+const shiftShortcut = (key: string) => (isAndroid ? `Ctrl+Shift+${key}` : `⇧⌘${key}`);
+
 /** apps/mobile's Keyboard page. The composer reads `composerEnterBehavior` from preferences. */
 export function KeyboardScreen() {
   const m = useMessages();
@@ -59,20 +63,20 @@ export function KeyboardScreen() {
       </GroupedSection>
       <Note>{m(msg("Applies to the composer when a hardware keyboard is connected."))}</Note>
       <GroupedSection title={m(msg("Shortcuts"))}>
-        <ActionRow
+        <GroupedRow
           icon="command"
           title={m(msg("Open command palette"))}
+          detail={shortcut("K")}
           onPress={() => openCommandPalette()}
         />
-        <GroupedRow title={m(msg("Command palette"))} detail="⌘K" />
-        <GroupedRow title={m(msg("New thread"))} detail="⌘N" />
-        <GroupedRow title={m(msg("Back"))} detail="⌘[" />
-        <GroupedRow title={m(msg("Jump to thread"))} detail="⌘1–9" />
-        <GroupedRow title={m(msg("Open files"))} detail="⇧⌘F" />
-        <GroupedRow title={m(msg("Open terminal"))} detail="⇧⌘T" />
-        <GroupedRow title={m(msg("Review changes"))} detail="⇧⌘R" />
-        <GroupedRow title={m(msg("Copy PR link or thread"))} detail="⇧⌘C" />
-        <GroupedRow title={m(msg("Next machine"))} detail="⇧⌘H" />
+        <GroupedRow title={m(msg("New thread"))} detail={shortcut("N")} />
+        <GroupedRow title={m(msg("Back"))} detail={shortcut("[")} />
+        <GroupedRow title={m(msg("Jump to thread"))} detail={shortcut("1–9")} />
+        <GroupedRow title={m(msg("Open files"))} detail={shiftShortcut("F")} />
+        <GroupedRow title={m(msg("Open terminal"))} detail={shiftShortcut("T")} />
+        <GroupedRow title={m(msg("Review changes"))} detail={shiftShortcut("R")} />
+        <GroupedRow title={m(msg("Copy PR link or thread"))} detail={shiftShortcut("C")} />
+        <GroupedRow title={m(msg("Next machine"))} detail={shiftShortcut("H")} />
       </GroupedSection>
     </SettingsPage>
   );

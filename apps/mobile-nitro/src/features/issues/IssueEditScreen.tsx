@@ -123,6 +123,7 @@ export function IssueEditScreen() {
               onTextChanged={(change) => setDraft(change.text)}
               ref={focusOnMount}
               layout={isTitle ? { height: 48 } : { minHeight: 192 }}
+              style={{ background: theme.screenClear }}
             />
           </View>
         )}

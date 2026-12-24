@@ -1,8 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import type { ProjectGroup } from "./projectGrouping.ts";
-import { isSettingsConfigPending, isSettingsScopeConfigPending } from "./sharedSettings.ts";
+import {
+  isSettingsConfigPending,
+  isSettingsScopeConfigPending,
+  type PendingSettingsSave,
+  settlePendingSettings,
+  withPendingSettings,
+} from "./sharedSettings.ts";
 
 const ready = { connection: { phase: "connected" as const }, serverConfig: {} };
 const awaitingConfig = { connection: { phase: "connected" as const }, serverConfig: null };
@@ -51,5 +57,27 @@ describe("isSettingsScopeConfigPending", () => {
         projectGroups,
       }),
     ).toBe(false);
+  });
+});
+
+describe("withPendingSettings", () => {
+  const environmentId = EnvironmentId.make("local");
+  const settings = { ...DEFAULT_SERVER_SETTINGS, defaultAutoPull: false };
+  const shown = (pending: readonly PendingSettingsSave[], current = settings) =>
+    withPendingSettings([{ environmentId, serverConfig: { settings: current } }], pending)[0]!
+      .serverConfig.settings.defaultAutoPull;
+  const save: PendingSettingsSave = { environmentId, patch: { defaultAutoPull: true } };
+
+  it("shows a save at once, keeps it until the environment's settings change, and undoes a failed one", () => {
+    expect(shown([save])).toBe(true);
+    expect(shown(settlePendingSettings([save], save))).toBe(false);
+
+    const saved = settlePendingSettings([save], save, {
+      settings: { ...settings, defaultAutoPull: true },
+      over: settings,
+    });
+    expect(shown(saved)).toBe(true);
+    // Another client turned it off since: the environment's own settings win.
+    expect(shown(saved, { ...settings })).toBe(false);
   });
 });

@@ -111,6 +111,7 @@ import {
 import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { useBotMentionCandidates } from "../../state/botTags.ts";
 import { BotGuestAvatar } from "../bots/BotGuestAvatar.tsx";
@@ -120,7 +121,8 @@ import { useComposerLocalCommands } from "./composerLocalCommands.ts";
 const PATH_SEARCH_DEBOUNCE_MS = 200;
 const PATH_SEARCH_LIMIT = 20;
 const PULL_REQUEST_SEARCH_DEBOUNCE_MS = 180;
-const MAX_LIST_HEIGHT = 180;
+// Half a row shows below the fourth, so the list reads as one that scrolls.
+const MAX_LIST_HEIGHT = MIN_TOUCH_TARGET * 4.5;
 
 type CommandItem =
   | {
@@ -736,10 +738,9 @@ function Row(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: 14,
         paddingRight: 14,
-        paddingTop: 10,
-        paddingBottom: 10,
       }}
     >
       <ItemIcon item={item} theme={theme} />

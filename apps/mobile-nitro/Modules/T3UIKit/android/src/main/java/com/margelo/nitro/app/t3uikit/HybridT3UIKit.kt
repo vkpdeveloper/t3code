@@ -22,6 +22,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Base64
 import android.util.TypedValue
@@ -184,6 +185,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       val titleView = TextView(activity).apply {
         text = title
         setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge)
+        typeface = T3MenuStyle.resolve(activity).typeface(activity, medium = true)
         setTextColor(palette.headerFg)
       }
       header.addView(
@@ -213,12 +215,14 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
           hint = searchPlaceholder
           isSingleLine = true
           imeOptions = EditorInfo.IME_ACTION_SEARCH
+          typeface = T3MenuStyle.resolve(activity).typeface(activity, medium = false)
           setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
           setTextColor(palette.headerFg)
           setHintTextColor(palette.headerMuted)
           background = GradientDrawable().apply {
             cornerRadius = dp(28).toFloat()
             setColor(palette.subtleBg)
+            setStroke(dp(1), palette.borderColor)
           }
           minHeight = dp(48)
           setPadding(dp(16), 0, dp(16), 0)
@@ -1009,6 +1013,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       if (actionTitle.isNotEmpty()) {
         snackbar.setAction(actionTitle) { onAction.callAndForget() }
       }
+      styleToast(snackbar)
       snackbar.addCallback(
         object : Snackbar.Callback() {
           override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
@@ -1021,6 +1026,25 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       sitOnBottomChrome(snackbar, root)
       snackbar.show()
     }
+  }
+
+  // The same card as T3Menu, in place of Material's inverse bar.
+  private fun styleToast(snackbar: Snackbar) {
+    val view = snackbar.view
+    val style = T3MenuStyle.resolve(view.context)
+    val density = view.resources.displayMetrics.density
+    snackbar.setBackgroundTintList(null)
+    view.background = GradientDrawable().apply {
+      cornerRadius = 20 * density
+      setColor(style.background)
+      if (style.dark) setStroke(density.toInt().coerceAtLeast(1), style.border)
+    }
+    snackbar.setTextColor(style.foreground)
+    snackbar.setActionTextColor(style.accent)
+    view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.typeface =
+      style.typeface(view.context, medium = false)
+    view.findViewById<TextView>(com.google.android.material.R.id.snackbar_action)?.typeface =
+      style.typeface(view.context, medium = true)
   }
 
   // Gmail's snackbar: it sits on the tab bar instead of covering it (staying in the sidebar column
@@ -1536,6 +1560,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         maxWidth = dp(180)
         isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
       }
       pill.addView(titleView)
 

@@ -13,6 +13,7 @@ import { environmentThreadDetails } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 
 const NO_THREAD = Atom.make(null);
@@ -105,7 +106,7 @@ export function CompactBeforeSendControl(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
-        height: 40,
+        height: MIN_TOUCH_TARGET,
         paddingLeft: 6,
         paddingRight: 6,
         flexShrink: 0,

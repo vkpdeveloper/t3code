@@ -1,23 +1,23 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { MachineEntry } from "@t3tools/client-runtime/state/machines";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { formatElapsedDurationLabel } from "@t3tools/client-runtime/relative-time";
+import {
+  machineHealthLabel,
+  type MachineHealthLevel,
+  machineProblemTitle,
+  machineSilenceLabel,
+  machineSummary,
+  type MachineVital,
+  machineVitals,
+} from "@t3tools/client-runtime/machine-presentation";
+import type { MachineListEntry } from "@t3tools/client-runtime/state/machines";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import {
-  LOCAL_MACHINE_CARD_ID,
-  type MachineCard as AgentCard,
-  type MachineHistoryPoint,
-} from "@t3tools/contracts/machineAgent";
-import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
+import { memo, useState } from "react";
 import { EllipsisIcon, PlusIcon } from "~/lib/icons";
-import { useState } from "react";
-
 import { isElectron } from "../../env";
 import { useDocumentVisible } from "../../hooks/useDocumentVisible";
 import { cn } from "../../lib/utils";
@@ -27,25 +27,16 @@ import {
   isProviderInstancePickerReady,
 } from "../../providerInstances";
 import {
-  type EnvironmentPresentation,
-  useEnvironmentMachines,
   useEnvironmentProviders,
-  useEnvironments,
+  usePrimaryEnvironment,
   usePrimaryEnvironmentId,
 } from "../../state/environments";
-import {
-  machinesEnvironment,
-  useEnvironmentMachineCards,
-  useMachineEntries,
-} from "../../state/machines";
+import { machinesEnvironment, useMachines } from "../../state/machines";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { MachineLoadRows, useLiveMachineLoad } from "../chat/ThreadDetailsMachineLoad";
-import { UsageRow } from "../chat/ThreadDetailsUsage";
-import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   AlertDialog,
@@ -64,58 +55,41 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { AddSshMachineDialog } from "./AddSshMachineDialog";
 import { MachineDetailsDialog } from "./MachineDetailsDialog";
-import {
-  CpuGraph,
-  MachineAgentLoad,
-  MachineAgentStatus,
-  MachineDetailRows,
-  MachineTopProcesses,
-  useMachineDetailRows,
-} from "./MachineAgentRows";
+import { LEVEL_BAR_CLASS, LEVEL_TEXT_CLASS, LevelIcon } from "./MachineLevel";
 
-const isConnected = (environment: EnvironmentPresentation) =>
-  environment.connection.phase === "connected";
+const CARD_PROBLEMS = 3;
 
 export function MachinesPage() {
   const gt = useGT();
   const navigate = useNavigate();
-  const { environments } = useEnvironments();
   const primaryId = usePrimaryEnvironmentId();
-  const machineById = useEnvironmentMachines();
-  const documentVisible = useDocumentVisible();
-  // This computer first, then online machines, so the ones that can report sit on top.
-  const machines = environments
-    .filter((environment) => environment.entry.enabled)
-    .toSorted(
-      (left, right) =>
-        Number(right.environmentId === primaryId) - Number(left.environmentId === primaryId) ||
-        Number(isConnected(right)) - Number(isConnected(left)) ||
-        left.label.localeCompare(right.label),
-    );
-  const entries = useMachineEntries(
-    machines.map((environment) => ({
-      environmentId: environment.environmentId,
-      label: environment.label,
-      connected: isConnected(environment),
-    })),
-    documentVisible,
-  );
-  // Environments this client reaches have their own cards; the rest come through their servers.
-  const listed = new Set(entries.map((entry) => entry.key));
-  const direct = machines.filter((environment) =>
-    listed.has(`environment:${environment.environmentId}`),
-  );
-  const reported = entries.filter((entry) => entry.kind === "ssh" || entry.via !== null);
-  const online =
-    direct.filter(isConnected).length +
-    reported.filter((entry) => entry.card?.status === "online").length;
+  const primary = usePrimaryEnvironment();
+  const { ready, entries, groups } = useMachines(useDocumentVisible());
+  const sections = [
+    {
+      key: "attention",
+      title: gt({ context: "section title, machines with problems" })`Needs attention`,
+      entries: groups.attention,
+    },
+    {
+      key: "healthy",
+      title: gt({ context: "section title, machines without problems" })`Healthy`,
+      entries: groups.healthy,
+    },
+    {
+      key: "silent",
+      title: gt({ context: "health of a computer" })`No live data`,
+      entries: groups.silent,
+    },
+  ].filter((section) => section.entries.length > 0);
+  const online = entries.filter(
+    ({ health }) => health.level !== "offline" && health.level !== "connecting",
+  ).length;
   const [addingSsh, setAddingSsh] = useState(false);
-  const primary = machines.find((environment) => environment.environmentId === primaryId);
   // SSH machines belong to the server this app runs with.
   const canAddSsh =
     useEnvironmentScope(primaryId, AuthSettingsWriteScope) &&
-    primary !== undefined &&
-    isConnected(primary);
+    primary?.connection.phase === "connected";
 
   return (
     <SidebarInset
@@ -161,27 +135,28 @@ export function MachinesPage() {
         </WorkspacePageHeader>
 
         <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <WorkspacePageContainer width="expanded" className="max-w-none gap-4 pt-4">
-            {machines.length === 0 ? (
+          <WorkspacePageContainer width="expanded" className="max-w-none gap-6 pt-4">
+            {entries.length === 0 && ready ? (
               <p className="text-13 text-muted-foreground">
                 <T>No machines connected.</T>
               </p>
-            ) : (
-              <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {direct.map((environment) => (
-                  <EnvironmentMachineCard
-                    key={environment.environmentId}
-                    environment={environment}
-                    isThisComputer={environment.environmentId === primaryId}
-                    machineKind={machineById.get(environment.environmentId) ?? "server"}
-                    live={documentVisible}
-                  />
-                ))}
-                {reported.map((entry) => (
-                  <ReportedMachineCard key={entry.key} entry={entry} />
-                ))}
-              </ul>
-            )}
+            ) : null}
+            {sections.map((section) => (
+              <section key={section.key} className="flex flex-col gap-2">
+                <h2 className="text-xs font-medium text-muted-foreground">{section.title}</h2>
+                <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {section.entries.map((entry) => (
+                    <MachineCard
+                      key={entry.key}
+                      entry={entry}
+                      isThisComputer={
+                        entry.kind === "environment" && entry.environmentId === primaryId
+                      }
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
           </WorkspacePageContainer>
         </div>
       </div>
@@ -189,176 +164,210 @@ export function MachinesPage() {
   );
 }
 
-function EnvironmentMachineCard(props: {
-  readonly environment: EnvironmentPresentation;
-  readonly isThisComputer: boolean;
-  readonly machineKind: EnvironmentMachineKind;
-  readonly live: boolean;
-}) {
-  const environmentId = props.environment.environmentId;
-  const agents = useEnvironmentMachineCards(
-    environmentId,
-    props.live && isConnected(props.environment),
-  );
-  const local = agents?.cards.find((card) => card.id === LOCAL_MACHINE_CARD_ID) ?? null;
-  return (
-    <MachineCard
-      {...props}
-      agent={local?.status === "online" && local.snapshot !== null ? local : null}
-      history={agents?.history[LOCAL_MACHINE_CARD_ID] ?? []}
-    />
-  );
-}
+const TILE_CLASS = {
+  critical: "bg-error-surface text-error-foreground",
+  warning: "bg-warning-surface text-warning-foreground",
+  good: "bg-accent text-secondary-label",
+  offline: "bg-accent text-muted-foreground/70",
+  connecting: "bg-accent text-muted-foreground/70",
+  unknown: "bg-accent text-muted-foreground/70",
+} as const satisfies Record<MachineHealthLevel, string>;
 
-const CARD_CLASS =
-  "panel-surface flex min-w-0 flex-col gap-3 rounded-xl p-4 motion-safe:animate-rise-in";
-const ICON_TILE_CLASS =
-  "flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-secondary-label";
-const SECTION_CLASS = "flex min-w-0 flex-col gap-1.5 border-t border-hairline pt-3";
-const SECTION_LABEL_CLASS = "text-xs text-muted-foreground";
-const DETAIL_LIST_CLASS =
-  "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1.5 border-t border-hairline pt-3 text-xs";
-
-// The server's own sample carries no history, so the card keeps the samples its existing
-// subscription delivers: 15 minutes at most, and nothing is fetched for it.
-const SAMPLE_HISTORY_LIMIT = 90;
-type CpuPoint = Pick<MachineHistoryPoint, "sampledAt" | "cpuUtilization">;
-const sampleHistory = new Map<EnvironmentId, ReadonlyArray<CpuPoint>>();
-
-function recordCpuSample(
-  environmentId: EnvironmentId,
-  sample: HostResourcesSnapshot | null,
-): ReadonlyArray<CpuPoint> {
-  const held = sampleHistory.get(environmentId) ?? [];
-  if (sample === null || sample.sampledAt <= (held.at(-1)?.sampledAt ?? 0)) return held;
-  const next = [
-    ...held,
-    { sampledAt: sample.sampledAt, cpuUtilization: sample.cpuUtilization },
-  ].slice(-SAMPLE_HISTORY_LIMIT);
-  sampleHistory.set(environmentId, next);
-  return next;
-}
-
-function MachineCard({
-  environment,
+// An entry keeps its identity until its machine changes, so a sample re-renders only its card.
+const MachineCard = memo(function MachineCard({
+  entry,
   isThisComputer,
-  machineKind,
-  live,
-  agent,
-  history,
 }: {
-  readonly environment: EnvironmentPresentation;
+  readonly entry: MachineListEntry;
   readonly isThisComputer: boolean;
-  readonly machineKind: EnvironmentMachineKind;
-  readonly live: boolean;
-  /** The machine agent's card while it reports; the server's own sample is the fallback. */
-  readonly agent: AgentCard | null;
-  readonly history: ReadonlyArray<MachineHistoryPoint>;
 }) {
   const gt = useGT();
-  const environmentId = environment.environmentId;
-  const connected = isConnected(environment);
-  const load = useLiveMachineLoad(environmentId, live && connected && agent === null);
-  const sample = load?.sample ?? null;
-  const agentSnapshot = agent?.snapshot ?? null;
-  const uptimeSeconds = agentSnapshot?.uptimeSeconds ?? sample?.uptimeSeconds;
-  const sampledAt = agentSnapshot?.sampledAt ?? sample?.sampledAt ?? 0;
-  const details = [
-    isThisComputer ? gt`This computer` : null,
-    agent?.osName ?? sample?.osName ?? null,
-    uptimeSeconds === undefined
-      ? null
-      : gt`Up ${{ duration: formatElapsedDurationLabel(new Date(sampledAt - uptimeSeconds * 1000).toISOString(), sampledAt) }}`,
-  ].filter((detail) => detail !== null);
-  const temperature = sample?.cpuTemperatureCelsius ?? null;
-  const sampled = recordCpuSample(environmentId, sample);
+  const m = useMessages();
+  const { environmentId, health, card } = entry;
   const [showingDetails, setShowingDetails] = useState(false);
-
+  const vitals = machineVitals(entry, health);
+  const hidden = health.problems.length - CARD_PROBLEMS;
+  const summary = [isThisComputer ? gt`This computer` : null, machineSummary(entry, m)]
+    .filter(Boolean)
+    .join(" · ");
+  const ownEnvironment = entry.kind === "environment" && entry.via === null;
   return (
-    <li className={cn(CARD_CLASS, !connected && "opacity-60")}>
-      <div className="flex min-w-0 items-center gap-3">
-        <span className={ICON_TILE_CLASS}>
-          <EnvironmentMachineIcon kind={machineKind} className="size-4" />
+    <li className="panel-surface flex min-w-0 flex-col gap-3 rounded-xl p-4 motion-safe:animate-rise-in">
+      <div className="grid min-w-0 grid-cols-[auto_1fr_auto] items-center gap-x-3">
+        <span
+          className={cn(
+            "flex size-8 items-center justify-center rounded-lg",
+            summary !== "" && "row-span-2 self-start",
+            TILE_CLASS[health.level],
+          )}
+        >
+          <EnvironmentMachineIcon kind={entry.machineKind} className="size-4" />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-13 font-semibold">{environment.label}</h2>
-            <ConnectionStatusDot
-              dotClassName={connectionPhaseDotClassName(environment.connection.phase)}
-              tooltipText={connected ? gt`Online` : gt`Offline`}
-            />
-          </div>
-          <p className="truncate text-xs text-muted-foreground">
-            {connected ? details.join(" · ") : gt`Offline`}
-          </p>
-        </div>
-        {agent !== null ? (
-          <>
-            <Menu>
-              <MenuTrigger
-                render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
-              >
-                <EllipsisIcon />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem onClick={() => setShowingDetails(true)}>
-                  <T>Storage and processes</T>
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
-            <MachineDetailsDialog
-              open={showingDetails}
-              onOpenChange={setShowingDetails}
-              environmentId={environmentId}
-              card={agent}
-            />
-          </>
-        ) : null}
-      </div>
-
-      {agent !== null && agentSnapshot !== null ? (
-        <>
-          <MachineAgentLoad card={agent} snapshot={agentSnapshot} history={history} />
-          <MachineTopProcesses snapshot={agentSnapshot} />
-        </>
-      ) : sample !== null ? (
-        <div className="-mx-2.5 grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-          <MachineLoadRows
-            snapshot={sample}
-            pressure={load?.pressure}
-            afterCpu={<CpuGraph points={sampled} />}
-          />
-          {temperature !== null ? (
-            <UsageRow
-              label={gt({ context: "machine load row label" })`Temperature`}
-              // A CPU near 100 °C is throttling; the bar reads against that ceiling.
-              fill={Math.min(100, temperature)}
-              tone={temperature >= 90 ? "error" : temperature >= 80 ? "warning" : null}
-              muted
-              value={`${temperature} °C`}
-              tooltip={<span className="text-foreground">{gt`Hottest CPU sensor`}</span>}
-            />
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h3
+            dir="auto"
+            className="line-clamp-2 min-w-0 text-13 font-semibold [overflow-wrap:anywhere]"
+          >
+            {entry.label}
+          </h3>
+          {health.level === "good" ? (
+            <LevelIcon level="good" label={machineHealthLabel("good", m)} />
           ) : null}
         </div>
-      ) : null}
+        <div className="flex h-5 items-center self-start">
+          <Button
+            size="compact"
+            variant="ghost"
+            aria-label={gt`Details for ${{ name: entry.label }}`}
+            onClick={() => setShowingDetails(true)}
+          >
+            <T>Details</T>
+          </Button>
+          {entry.kind === "ssh" && entry.via === null && card !== null ? (
+            <RemoveMachineMenu environmentId={environmentId} id={card.id} label={entry.label} />
+          ) : null}
+        </div>
+        {summary === "" ? null : (
+          <p className="col-span-2 text-xs text-pretty text-muted-foreground [overflow-wrap:anywhere]">
+            {summary}
+          </p>
+        )}
+      </div>
 
-      {connected ? (
-        <>
-          <section className={SECTION_CLASS}>
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className={SECTION_LABEL_CLASS}>
-                <T>Running here</T>
-              </h3>
-              <span className="ml-auto flex">
-                <MachineAgents environmentId={environmentId} />
-              </span>
-            </div>
-            <RunningThreads environmentId={environmentId} />
-          </section>
-          {agent !== null ? <AgentDetails card={agent} /> : null}
-        </>
-      ) : null}
+      {health.silence === null && health.problems.length === 0 ? null : (
+        <ul className="flex min-w-0 flex-col gap-1 text-13">
+          {health.problems.slice(0, CARD_PROBLEMS).map((problem) => (
+            <Note
+              key={problem.kind === "disk" ? `disk:${problem.mount}` : problem.kind}
+              level={problem.level}
+              text={machineProblemTitle(problem, m)}
+            />
+          ))}
+          {hidden > 0 ? (
+            <li className="pl-5 text-xs text-muted-foreground">{gt`${{ count: hidden }} more`}</li>
+          ) : null}
+          {health.silence === null ? null : (
+            <Note level={health.level} text={machineSilenceLabel(health.silence, m)} />
+          )}
+        </ul>
+      )}
+
+      {vitals === null ? null : (
+        <dl className="grid grid-cols-3 gap-4 text-xs">
+          <Vital label={gt({ context: "machine load row label" })`CPU`} vital={vitals.cpu} />
+          <Vital
+            label={gt({ context: "short label for a computer's memory" })`RAM`}
+            vital={vitals.memory}
+          />
+          <Vital label={gt({ context: "machine load row label" })`Disk`} vital={vitals.disk} />
+        </dl>
+      )}
+
+      {ownEnvironment && entry.reachable ? <RunningHere environmentId={environmentId} /> : null}
+
+      <MachineDetailsDialog open={showingDetails} onOpenChange={setShowingDetails} entry={entry} />
     </li>
+  );
+});
+
+function Note(props: { readonly level: MachineHealthLevel; readonly text: string }) {
+  const { level } = props;
+  return (
+    <li className="flex min-w-0 items-start gap-1.5">
+      <LevelIcon level={level} className="mt-[3px]" />
+      <span
+        className={cn(
+          "min-w-0 [overflow-wrap:anywhere]",
+          level === "critical" || level === "warning"
+            ? LEVEL_TEXT_CLASS[level]
+            : "text-muted-foreground",
+        )}
+      >
+        {props.text}
+      </span>
+    </li>
+  );
+}
+
+/** One of the same three columns in every card, so machines compare at a glance. */
+function Vital(props: { readonly label: string; readonly vital: MachineVital }) {
+  const { percent, level } = props.vital;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 gap-1">
+        <dt className="min-w-0 flex-1 truncate text-muted-foreground">{props.label}</dt>
+        <dd
+          className={cn(
+            "tabular-nums",
+            level === null ? "text-foreground/80" : ["font-semibold", LEVEL_TEXT_CLASS[level]],
+          )}
+        >
+          {percent === null ? "…" : `${percent}%`}
+        </dd>
+      </div>
+      <span
+        aria-hidden
+        className="relative h-[3px] overflow-hidden rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20"
+      >
+        <span
+          className={cn(
+            "absolute inset-y-0 left-0 rounded-full",
+            level === null ? "bg-muted-foreground" : LEVEL_BAR_CLASS[level],
+          )}
+          style={{ width: `${percent ?? 0}%` }}
+        />
+      </span>
+    </div>
+  );
+}
+
+function RemoveMachineMenu(props: {
+  readonly environmentId: EnvironmentId;
+  readonly id: string;
+  readonly label: string;
+}) {
+  const gt = useGT();
+  const { environmentId, id, label } = props;
+  const [removing, setRemoving] = useState(false);
+  const canRemove = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const remove = useAtomCommand(machinesEnvironment.remove);
+  if (!canRemove) return null;
+  return (
+    <>
+      <Menu>
+        <MenuTrigger
+          render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
+        >
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
+            <T>Remove</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+      <AlertDialog open={removing} onOpenChange={setRemoving}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{gt`Remove ${{ name: label }}?`}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              <T>Cancel</T>
+            </AlertDialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setRemoving(false);
+                void remove({ environmentId, input: { id } });
+              }}
+            >
+              <T>Remove</T>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </>
   );
 }
 
@@ -385,18 +394,33 @@ function runningThreadsKey(
   return rows.join("\n");
 }
 
-function RunningThreads({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const gt = useGT();
+/** What runs on the machine, and the agents it has. */
+function RunningHere({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const key = useAtomValue(environmentThreadShells.threadShellsAtom, (shells) =>
     runningThreadsKey(shells, environmentId),
   );
-  if (key === "") {
-    return (
-      <p className="text-xs text-muted-foreground/70">
-        <T context="machine has no running threads">Idle</T>
-      </p>
-    );
-  }
+  return (
+    <section className="flex min-w-0 flex-col gap-1.5 border-t border-hairline pt-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <h4 className="text-xs text-muted-foreground">
+          {key === "" ? <T>No threads running</T> : <T>Running here</T>}
+        </h4>
+        <span className="ml-auto flex">
+          <MachineAgents environmentId={environmentId} />
+        </span>
+      </div>
+      <RunningThreads environmentId={environmentId} threadsKey={key} />
+    </section>
+  );
+}
+
+function RunningThreads(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadsKey: string;
+}) {
+  const gt = useGT();
+  const { environmentId, threadsKey: key } = props;
+  if (key === "") return null;
   const threads = key
     .split("\n")
     .map((row) => JSON.parse(row) as [id: ThreadId, needsUser: boolean, title: string])
@@ -463,145 +487,5 @@ function MachineAgents({ environmentId }: { readonly environmentId: EnvironmentI
         </SharedTooltipTrigger>
       ))}
     </span>
-  );
-}
-
-function AgentDetails({ card }: { readonly card: AgentCard }) {
-  const rows = useMachineDetailRows(card);
-  if (rows.length === 0) return null;
-  return (
-    <dl className={DETAIL_LIST_CLASS}>
-      <MachineDetailRows rows={rows} />
-    </dl>
-  );
-}
-
-const AGENT_DOT_PHASE = {
-  online: "connected",
-  connecting: "connecting",
-  installing: "connecting",
-  offline: "offline",
-  unsupported: "unsupported",
-} as const;
-
-/**
- * A machine a connected environment's server reports: one it reaches over SSH, or an environment
- * it is linked to. Relayed machines are read-only here, since their actions belong to that server.
- */
-function ReportedMachineCard({ entry }: { readonly entry: MachineEntry }) {
-  const gt = useGT();
-  const { environmentId, card, history, via } = entry;
-  const [removing, setRemoving] = useState(false);
-  const [showingDetails, setShowingDetails] = useState(false);
-  const owned = entry.kind === "ssh" && via === null;
-  const canRemove = useEnvironmentScope(environmentId, AuthSettingsWriteScope) && owned;
-  const remove = useAtomCommand(machinesEnvironment.remove);
-  const snapshot = card?.status === "online" ? card.snapshot : null;
-  const showDetails = owned && snapshot !== null;
-  const status =
-    card === null ? (
-      (entry.error ?? gt`Offline`)
-    ) : snapshot === null ? (
-      <MachineAgentStatus card={card} />
-    ) : null;
-  const details =
-    card === null || snapshot === null
-      ? []
-      : [
-          entry.kind === "ssh" ? gt`SSH` : null,
-          card.osName,
-          gt`Up ${{ duration: formatElapsedDurationLabel(new Date(snapshot.sampledAt - snapshot.uptimeSeconds * 1000).toISOString(), snapshot.sampledAt) }}`,
-          card.latencyMs === null ? null : gt`${{ latency: card.latencyMs }} ms`,
-        ].filter((detail) => detail !== null);
-  const viaLabel = via === null ? null : gt`via ${{ name: via.label }}`;
-
-  return (
-    <li className={cn(CARD_CLASS, card?.status !== "online" && "opacity-60")}>
-      <div className="flex min-w-0 items-center gap-3">
-        <span className={ICON_TILE_CLASS}>
-          <EnvironmentMachineIcon kind="server" className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="truncate text-13 font-semibold">{entry.label}</h2>
-            <ConnectionStatusDot
-              dotClassName={connectionPhaseDotClassName(
-                card === null ? "offline" : AGENT_DOT_PHASE[card.status],
-              )}
-              tooltipText={card?.status === "online" ? gt`Online` : gt`Offline`}
-            />
-          </div>
-          <p className="truncate text-xs text-muted-foreground">
-            {status === null ? (
-              [...details, viaLabel].filter((detail) => detail !== null).join(" · ")
-            ) : (
-              <>
-                {status}
-                {viaLabel === null ? null : ` · ${viaLabel}`}
-              </>
-            )}
-          </p>
-        </div>
-        {canRemove || showDetails ? (
-          <Menu>
-            <MenuTrigger
-              render={<Button size="icon-sm" variant="ghost" aria-label={gt`Machine options`} />}
-            >
-              <EllipsisIcon />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {showDetails ? (
-                <MenuItem onClick={() => setShowingDetails(true)}>
-                  <T>Storage and processes</T>
-                </MenuItem>
-              ) : null}
-              {canRemove ? (
-                <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
-                  <T>Remove</T>
-                </MenuItem>
-              ) : null}
-            </MenuPopup>
-          </Menu>
-        ) : null}
-      </div>
-
-      {card !== null && snapshot !== null ? (
-        <>
-          <MachineAgentLoad card={card} snapshot={snapshot} history={history} />
-          <MachineTopProcesses snapshot={snapshot} />
-          <AgentDetails card={card} />
-        </>
-      ) : null}
-
-      {showDetails && card !== null ? (
-        <MachineDetailsDialog
-          open={showingDetails}
-          onOpenChange={setShowingDetails}
-          environmentId={environmentId}
-          card={card}
-        />
-      ) : null}
-      <AlertDialog open={removing} onOpenChange={setRemoving}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{gt`Remove ${{ name: entry.label }}?`}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              <T>Cancel</T>
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setRemoving(false);
-                if (card !== null) void remove({ environmentId, input: { id: card.id } });
-              }}
-            >
-              <T>Remove</T>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
-    </li>
   );
 }

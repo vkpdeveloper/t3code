@@ -62,6 +62,7 @@ internal sealed class MarkdownSegment {
 internal class TextSegment(
   val text: CharSequence,
   val blockImages: Array<MarkdownImageSpan>,
+  private val typeface: Typeface,
 ) : MarkdownSegment() {
   @Volatile private var cachedLayout: StaticLayout? = null
   @Volatile private var cachedWidthPx = -1
@@ -105,6 +106,7 @@ internal class TextSegment(
       }
       val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
       paint.density = density
+      paint.typeface = typeface
       paint.textSize = textSizePx
       paint.color = color
       paint.linkColor = linkColor
@@ -158,10 +160,11 @@ internal class CodeSegment(
   override val quoteDepth: Int,
   private val fontSizePx: Float,
   private val color: Int,
+  private val typeface: Typeface,
 ) : MarkdownSegment() {
   val layout: StaticLayout by lazy {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    paint.typeface = Typeface.MONOSPACE
+    paint.typeface = typeface
     paint.textSize = fontSizePx
     paint.color = color
     val width = ceil(Layout.getDesiredWidth(text, paint)).toInt().coerceAtLeast(1)
@@ -185,11 +188,15 @@ internal class TableGrid(
   val border: Int,
   val padH: Int,
   val padV: Int,
+  private val textBaseline: Int,
 ) {
   val width = columnWidths.sum() + border
   val height = rowHeights.sum() + border
 
   class Row(val label: String, val bounds: Rect)
+
+  /** A cell of smaller code starts lower, on the baseline of the text beside it. */
+  fun cellTop(cell: StaticLayout): Int = padV + max(0, textBaseline - cell.getLineBaseline(0))
 
   // Pair body cells with their column header so blank cells do not shift column meaning.
   val accessibleRows by lazy {
@@ -208,7 +215,8 @@ internal class TableGrid(
   }
 }
 
-internal class ListMarkerSpan
+/** On the marker that opens a list item. */
+internal interface ListMarkerSpan
 
 // Inline code has padding for its background. Images occupy one replacement character.
 private fun CharSequence.plainText(includeImageAlt: Boolean, selection: TextView? = null): CharSequence {
@@ -253,7 +261,8 @@ internal class TableSegment(
 
   val grid: TableGrid by lazy {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    paint.textSize = tableStyle.bodyFontSize * density
+    paint.typeface = tableStyle.typeface
+    paint.textSize = spToPx(tableStyle.bodyFontSize)
     paint.color = tableStyle.bodyColor
     val padH = (tableStyle.tableCellPaddingH * density).roundToInt()
     val padV = (tableStyle.tableCellPaddingV * density).roundToInt()
@@ -287,13 +296,13 @@ internal class TableSegment(
           .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
           .build()
         layouts[column] = layout
-        tallest = max(tallest, layout.height)
+        tallest = max(tallest, layout.height + max(0, -metrics.ascent - layout.getLineBaseline(0)))
       }
       heights[rowIndex] = tallest + padV * 2
       layouts
     }
     val border = max(1, (tableStyle.blockBorderWidth * density).roundToInt())
-    TableGrid(widths, heights, cells, border, padH, padV)
+    TableGrid(widths, heights, cells, border, padH, padV, -metrics.ascent)
   }
 
   override fun sameContent(other: MarkdownSegment): Boolean =
@@ -304,6 +313,7 @@ internal class TableSegment(
 private const val TABLE_MIN_COLUMN_DP = 60f
 private const val TABLE_MAX_COLUMN_DP = 300f
 private const val BLOCK_RADIUS_DP = 8f
+private const val BLOCK_FADE_DP = 24f
 private const val MIN_TOUCH_TARGET_DP = 48f
 private const val HEADER_LABEL_SCALE = 0.85f
 private const val HEADER_ICON_SCALE = 1.08f
@@ -369,6 +379,9 @@ private class BlockScrollView(context: Context) : HorizontalScrollView(context) 
   init {
     overScrollMode = View.OVER_SCROLL_NEVER
     isHorizontalScrollBarEnabled = false
+    // Cut off at a hard edge, a wide block reads as broken instead of as one that scrolls.
+    isHorizontalFadingEdgeEnabled = true
+    setFadingEdgeLength((BLOCK_FADE_DP * resources.displayMetrics.density).roundToInt())
     layoutDirection = View.LAYOUT_DIRECTION_LTR
   }
 }
@@ -476,7 +489,6 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
     setWillNotDraw(false)
     fill.style = Paint.Style.FILL
     stroke.style = Paint.Style.STROKE
-    label.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     outlineProvider = RoundedOutline(radius)
     clipToOutline = true
     scrollView.addView(codeView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -489,7 +501,8 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
     if (segment === next && blockStyle === style) return
     if (blockStyle !== style) {
       blockStyle = style
-      val fontSize = style.codeBlockFontSize * density
+      val fontSize = spToPx(style.codeBlockFontSize)
+      label.typeface = mediumTypeface(style.typeface)
       label.textSize = fontSize * HEADER_LABEL_SCALE
       label.color = withAlpha(style.codeBlockColor, 0x99)
       inset = ceil((style.codeBlockPadding + style.blockBorderWidth) * density).toInt()
@@ -678,7 +691,7 @@ private class TableGridView(context: Context) : View(context) {
         val cell = shown.cells[row][column]
         if (cell != null) {
           val dx = x + half + shown.padH
-          val dy = y + half + shown.padV
+          val dy = y + half + shown.cellTop(cell)
           canvas.translate(dx, dy)
           cell.draw(canvas)
           canvas.translate(-dx, -dy)
@@ -714,7 +727,7 @@ private class TableGridView(context: Context) : View(context) {
           val right = left + shown.columnWidths[column]
           if (x < right) {
             val cell = shown.cells[row][column] ?: return null
-            return linkAt(cell, (x - left - shown.padH).toInt(), (y - top - shown.padV).toInt())
+            return linkAt(cell, (x - left - shown.padH).toInt(), (y - top - shown.cellTop(cell)).toInt())
           }
           left = right
         }
@@ -865,6 +878,7 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
     view.includeFontPadding = false
     view.breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
     view.hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+    view.typeface = style.typeface
     view.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.bodyFontSize)
     view.setTextColor(style.bodyColor)
     view.setLinkTextColor(style.linkColor)

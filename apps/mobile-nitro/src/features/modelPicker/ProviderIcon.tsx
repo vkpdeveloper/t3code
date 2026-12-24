@@ -134,7 +134,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       />
       <View
         layout={{
-          height: tab.height + tab.ring * 2,
+          minHeight: tab.height + tab.ring * 2,
           paddingLeft: tab.paddingHorizontal,
           paddingRight: tab.paddingHorizontal,
           borderWidth: tab.ring,

@@ -438,6 +438,7 @@ function ZipArchiveSession(props: {
             )}
             onTextChanged={(change) => setQuery(change.text)}
             layout={{ flex: 1, height: 36 }}
+            style={{ background: theme.screenClear }}
           />
         </View>
       </View>

@@ -48,28 +48,28 @@ import {
   type ThreadFeedCache,
   deriveThreadFeedPresentation,
   failedFeedRunIds,
-  feedReplyIsInProgress,
   isContextCompactionActivityGroup,
-  terminalAnswerIds,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
   type WorkRowCopyCoordinator,
   threadFeedRunIsUnsettled,
+  feedReplyIsInProgress,
+  terminalAnswerIds,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { RunId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { imageMimeType } from "@t3tools/shared/image";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, part, plural } from "gt-i18n";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -155,11 +155,12 @@ import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
 import { useThreadTerminalMenu } from "../terminal/useThreadTerminalMenu.ts";
 import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
 import {
+  applyArtifactTemplateToComposer,
   Composer,
+  ComposerBackdrop,
+  focusComposer,
   insertComposerCitation,
   useComposerQuoteLocked,
-  applyArtifactTemplateToComposer,
-  focusComposer,
 } from "./Composer.tsx";
 import { useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { GitOverviewScreen } from "./git/GitOverviewScreen.tsx";
@@ -1686,6 +1687,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               gap: 6,
             }}
           >
+            <ComposerBackdrop bottom={bottomInset + 8} />
             <ThreadHandoffCard thread={shell} />
             <ChildThreadApprovals threadRef={threadRef} />
             <ProviderSubagentBar
@@ -1731,6 +1733,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               gap: 6,
             }}
           >
+            <ComposerBackdrop bottom={bottomInset + 8} />
             <ThreadHandoffCard thread={shell} />
           </View>
         ) : (
@@ -2451,7 +2454,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           left: contentSidesLeft,
           right: contentSidesRight,
           top: 8,
-          bottom: 12,
+          bottom: 16,
         }}
         layout={{ flex: 1 }}
       />

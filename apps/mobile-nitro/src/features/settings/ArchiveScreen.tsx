@@ -378,10 +378,10 @@ export function ArchiveScreen() {
             <Note key="loading">{m(msg("Loading archive..."))}</Note>
           ) : (
             <View key="empty" layout={{ alignItems: "center", gap: 6, paddingTop: 48 }}>
-              <Text fontSize={17} fontWeight="semibold" color={theme.foreground}>
+              <Text fontSize={size("body")} fontWeight="semibold" color={theme.foreground}>
                 {filtered ? m(msg("No matching threads")) : m(msg("No archived threads"))}
               </Text>
-              <Text fontSize={15} color={theme.secondary}>
+              <Text fontSize={size("footnote")} color={theme.secondary}>
                 {filtered
                   ? m(msg("Try another search or environment."))
                   : m(msg("Threads you archive will appear here."))}

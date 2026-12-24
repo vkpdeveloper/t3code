@@ -2,10 +2,13 @@ import { Chip } from "../../components/ui/Chip";
 import { PullRequestSectionHeading } from "./PullRequestSectionHeading";
 import type { PullRequestListEntry, PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import { T, useGT, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
 import { View } from "react-native";
+import { composerPullRequests } from "../../state/pull-requests";
 import { PullRequestCardGroup, PullRequestCardRow } from "./PullRequestControls";
 import { PullRequestStackCard } from "./PullRequestStackCard";
-import type { PullRequestParams } from "./usePullRequestDiff";
+import { type PullRequestParams, pullRequestTarget } from "./usePullRequestDiff";
+import { usePullRequestConnected } from "./usePullRequestConnected";
 import type { PullRequestStackState } from "./usePullRequestStack";
 import { pullRequestListReviewStatus } from "./pullRequestList";
 import { PullRequestGlyph } from "./pullRequestGlyphs";
@@ -30,6 +33,12 @@ export function PullRequestOverviewLoading({
   );
   const conflicting = summary.mergeability === "conflicting";
   const clean = summary.mergeability === "mergeable";
+  const labels = "labels" in summary ? summary.labels : [];
+  const connected = usePullRequestConnected(params.environmentId);
+  const canSetLabels = useAtomValue(
+    composerPullRequests.setLabels.permissionAtom(pullRequestTarget(params).environmentId),
+  );
+  const canLabel = connected && canSetLabels;
   return (
     <View
       className="gap-5"
@@ -64,7 +73,7 @@ export function PullRequestOverviewLoading({
                 : "accent-icon-muted"
           }
         >
-          <View className="h-3 w-16 rounded bg-subtle-strong" />
+          <View className="h-3 w-16 rounded bg-foreground/[0.08]" />
         </PullRequestCardRow>
         <PullRequestCardRow
           compact
@@ -72,7 +81,7 @@ export function PullRequestOverviewLoading({
           icon={review?.icon ?? "bubble.left"}
           tint={review?.tint}
         >
-          <View className="h-3 w-20 rounded bg-subtle-strong" />
+          <View className="h-3 w-20 rounded bg-foreground/[0.08]" />
         </PullRequestCardRow>
         <PullRequestCardRow
           compact
@@ -95,14 +104,15 @@ export function PullRequestOverviewLoading({
           }
         />
         <View className="border-t border-border-subtle p-3">
-          <View className="h-11 rounded-xl bg-subtle-strong" />
+          <View className="h-11 rounded-xl bg-foreground/[0.08]" />
         </View>
       </PullRequestCardGroup>
-      {"labels" in summary && summary.labels.length ? (
+      {labels.length > 0 || canLabel ? (
         <View className="flex-row flex-wrap gap-2">
-          {summary.labels.map((label) => (
+          {labels.map((label) => (
             <Chip key={label.name} label={label.name} size="small" />
           ))}
+          {canLabel ? <View className="h-6 w-24 rounded-2xl bg-foreground/[0.08]" /> : null}
         </View>
       ) : null}
       <View className="gap-3">
@@ -110,9 +120,9 @@ export function PullRequestOverviewLoading({
           <T>Description</T>
         </PullRequestSectionHeading>
         <View className="gap-3 py-1">
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-3/4 rounded bg-subtle-strong" />
+          <View className="h-4 w-full rounded bg-foreground/[0.08]" />
+          <View className="h-4 w-full rounded bg-foreground/[0.08]" />
+          <View className="h-4 w-3/4 rounded bg-foreground/[0.08]" />
         </View>
       </View>
     </View>

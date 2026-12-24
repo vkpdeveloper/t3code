@@ -221,7 +221,7 @@ export function useEnrichedLinkVariants(
                       borderColor: "transparent",
                       borderWidth: 0,
                       borderRadius: 6,
-                      paddingHorizontal: 5,
+                      paddingHorizontal: 2,
                       paddingVertical: 2,
                     },
                   }),

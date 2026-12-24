@@ -15,6 +15,7 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { confirm, showAlert } from "../../ui/uikit.ts";
 
 /** apps/mobile's runStop: a Stop the provider has not finished, or null. */
@@ -111,12 +112,16 @@ export function ThreadRunStopLine(props: { readonly threadRef: ScopedThreadRef }
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: 44,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: 14,
-        paddingRight: 6,
+        paddingRight: 4,
         borderWidth: 1,
       }}
-      style={{ background: theme.glassFallback, cornerRadius: 22, borderColor: theme.border }}
+      style={{
+        background: theme.glassFallback,
+        cornerRadius: MIN_TOUCH_TARGET / 2,
+        borderColor: theme.border,
+      }}
     >
       {unresponsive ? (
         <Icon name="exclamationmark.triangle" size={13} color={theme.warningForeground} />
@@ -135,10 +140,10 @@ export function ThreadRunStopLine(props: { readonly threadRef: ScopedThreadRef }
       {offerForceStop ? (
         <Pressable
           onPress={() => void onForceStop()}
-          layout={{ height: 32, justifyContent: "center", paddingLeft: 12, paddingRight: 12 }}
+          layout={{ height: 40, justifyContent: "center", paddingLeft: 14, paddingRight: 14 }}
           style={{
             background: theme.secondaryButton,
-            cornerRadius: 16,
+            cornerRadius: 20,
             opacity: forceStopping ? 0.4 : 1,
           }}
         >

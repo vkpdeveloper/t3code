@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { orderDiffFilesForReview } from "./diffFileOrder.ts";
+import { orderDiffFilesForReview, rowsWithFileNameFirst } from "./diffFileOrder.ts";
 
 const order = (paths: ReadonlyArray<string>) => orderDiffFilesForReview(paths, (path) => path);
 
@@ -54,5 +54,25 @@ describe("orderDiffFilesForReview", () => {
       "web/settings.ts",
       "web/settings.test.ts",
     ]);
+  });
+});
+
+describe("rowsWithFileNameFirst", () => {
+  it("starts headers with the file name and leaves other rows alone", () => {
+    const line = { kind: "line", filePath: "src/app.ts" };
+    const headers = rowsWithFileNameFirst([
+      { kind: "file", filePath: "README.md" },
+      { kind: "file", filePath: "src/lib/app.ts", previousPath: "src/lib/app.ts" },
+      { kind: "file", filePath: "src/lib/app.ts", previousPath: "src/main.ts" },
+      line,
+    ]);
+    expect(headers.map((row) => row.filePath)).toEqual([
+      "README.md",
+      "app.ts · src/lib",
+      "app.ts · src/lib ← src/main.ts",
+      "src/app.ts",
+    ]);
+    // The native view adds its own "old -> new" when a previous path is left in.
+    expect(headers[2]).toMatchObject({ previousPath: null });
   });
 });

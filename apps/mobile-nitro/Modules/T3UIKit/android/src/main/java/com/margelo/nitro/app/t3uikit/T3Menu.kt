@@ -25,8 +25,12 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.margelo.nitro.navigation.AndroidNavigationChrome
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -84,6 +88,11 @@ internal class T3Menu private constructor(
   private var above = false
   private var dismissing = false
   private var heightAnimator: ValueAnimator? = null
+
+  // The menu is a window of its own, so nothing else closes it when its page is covered or left.
+  private val pageObserver = LifecycleEventObserver { _, event ->
+    if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) popup.dismiss()
+  }
 
   private fun show(sections: List<T3MenuSection>) {
     val display = Rect()
@@ -151,13 +160,18 @@ internal class T3Menu private constructor(
     popup.height = maxCardHeight + 2 * shadowMargin
     popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     popup.isOutsideTouchable = true
+    // As in the platform's own menus: an open keyboard stays up, so the anchor stays where it was.
+    popup.inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
     popup.isClippingEnabled = false
     popup.animationStyle = 0
+    val page = anchor.findViewTreeLifecycleOwner()?.lifecycle
     popup.setOnDismissListener {
+      page?.removeObserver(pageObserver)
       heightAnimator?.cancel()
       onDismiss?.invoke()
     }
     popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x - shadowMargin, cardTop - shadowMargin)
+    page?.addObserver(pageObserver)
 
     card.pivotX = if (gravity == Gravity.START) 0f else cardWidth.toFloat()
     card.pivotY = if (above) min(firstHeight, maxCardHeight).toFloat() else 0f
@@ -626,7 +640,7 @@ internal fun contextMenuSections(entries: List<MenuItem>): List<T3MenuSection> =
 /**
  * Material feedback for an invisible menu trigger laid over a view drawn in JS: a ripple while
  * pressed and a held state layer while its menu is open, both clipped to the parent's rounded
- * outline so a pill chip or a card row gets its own shape.
+ * outline so a pill chip or a card row gets its own shape, or to a circle over a bare icon.
  */
 internal class MenuTriggerFeedback(private val view: View) {
   private val palette get() = AndroidNavigationChrome.paletteFor(view.context)
@@ -660,8 +674,12 @@ internal class MenuTriggerFeedback(private val view: View) {
         (0 until drawable.numberOfLayers).firstNotNullOfOrNull { radius(drawable.getDrawable(it)) }
       else -> null
     }
+    val round = minOf(target.width, target.height) / 2f
     val parent = target.parent as? View ?: return 0f
-    return (radius(parent.background) ?: 0f).coerceAtMost(minOf(target.width, target.height) / 2f)
+    val radius = radius(parent.background) ?: 0f
+    // A square trigger over an unfilled view is an icon button, whose press is a circle.
+    if (radius == 0f && abs(target.width - target.height) <= 2) return round
+    return radius.coerceAtMost(round)
   }
 
   private fun overlay(alpha: Int): Int = (palette.headerFg and 0x00FFFFFF) or (alpha shl 24)

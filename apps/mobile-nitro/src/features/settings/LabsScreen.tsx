@@ -1,15 +1,12 @@
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
-import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
-
 import { useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import {
@@ -17,13 +14,13 @@ import {
   preferencesLoadedAtom,
   savePreferences,
 } from "../../state/preferences.ts";
-import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { Note, SettingsPage, ToggleRow } from "./controls.tsx";
+import { useSettingsWriter } from "./useSettingsWriter.ts";
 
 interface LabsEnvironment {
   readonly environmentId: EnvironmentId;
@@ -36,12 +33,6 @@ type MachineBetaSetting =
   | "deleteOldToolCalls"
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled";
-
-const updateSettings = (environmentId: EnvironmentId, patch: ServerSettingsPatch) =>
-  void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-    environmentId,
-    input: { patch },
-  });
 
 function useConnectedEnvironments(): ReadonlyArray<LabsEnvironment> {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
@@ -233,22 +224,24 @@ function MachineBetaRow(props: {
   readonly environment: LabsEnvironment;
   readonly setting: MachineBetaSetting;
 }) {
-  const { environment, setting } = props;
+  const { environmentId, label, config } = props.environment;
+  const { setting } = props;
   const m = useMessages();
-  const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
-  const policy = environment.config.managedPolicy;
+  const { environments, write } = useSettingsWriter([{ environmentId, serverConfig: config }]);
+  const writable = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const policy = config.managedPolicy;
   const managed = isManagedSettingPath(policy, setting);
   return (
     <ToggleRow
-      title={environment.label}
+      title={label}
       {...(managed
         ? {
             description: m(msg`Managed by ${{ organization: policy?.organization }}.`),
           }
         : {})}
-      value={environment.config.settings[setting] === true}
+      value={environments[0]?.serverConfig.settings[setting] === true}
       disabled={managed || !writable}
-      onChange={(value) => updateSettings(environment.environmentId, { [setting]: value })}
+      onChange={(value) => write(() => [{ environmentId, patch: { [setting]: value } }])}
     />
   );
 }

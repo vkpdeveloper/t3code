@@ -4,6 +4,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   buildThreadListItems,
   canLeadThreadList,
@@ -130,6 +131,7 @@ import type { Preferences } from "../../state/preferences.logic.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import {
   environmentOperateScopesAtom,
+  offlineEnvironmentIdsAtom,
   threadShellSyncAtom,
   threadListEnvironmentsAtom,
   useDeadlinePassed,
@@ -138,6 +140,8 @@ import {
   workspaceConnections,
   workspaceStateAtom,
 } from "../../state/threadList.ts";
+import { environmentCatalog } from "../../state/environments.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
 import { launchingChatsAtom, withLaunchingThreads } from "../../state/threadOutbox.ts";
 import { pendingThreadOrderAtom } from "../../state/threadOrder.ts";
 import {
@@ -158,15 +162,18 @@ import {
   useSearchField,
 } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
 import { ThreadSearchRecents } from "./ThreadSearchRecents.tsx";
+import { threadUndoNoticeShownAtom } from "./threadUndoNotice.ts";
 import {
   openAppLink,
   openNewChatWithDraft,
+  setSelectingThreads,
   useSelectedSplitDetail,
 } from "../../navigation/rootNavigation.ts";
 import { selectSplitDetail, useIsSplitExpanded, useSplitRole } from "../../navigation/splitView.ts";
@@ -184,7 +191,6 @@ import {
   ListEmptyCard,
   ProjectFolderHeader,
   ProjectFolderMoreRow,
-  SHELF_MIN_HEIGHT,
   ShelfHeader,
   ShowMoreRow,
   ThreadGroupHeader,
@@ -316,7 +322,9 @@ const chatRenderers: ListRenderers<Rows> = {
 
 // Android's list holds its first visible row in place, also at rest at its top, where a new thread
 // would then go in out of sight. A row that never moves, first in the list, is held there instead.
-const ANDROID_TOP_ROW_HEIGHT = 1;
+// It also keeps the first row clear of the list's rounded top, where chips bring their own room.
+const ANDROID_TOP_ROW_HEIGHT = 8;
+const ANDROID_TOP_ROW_HEIGHT_OVER_CHIPS = 1;
 
 // Keep every thread in its own native cell so inserts above the viewport preserve the
 // visible thread. Only lists that could fit need to measure their remaining space.
@@ -693,6 +701,7 @@ function ChatsContent() {
   }, []);
   const searchField = useSearchField();
   const [searchOpen, setSearchOpen] = useState(false);
+  const undoNoticeShown = useAtomValue(threadUndoNoticeShownAtom) && Platform.OS === "android";
 
   // apps/mobile's list chips: one machine or all, one project group or all, saved across launches.
   const connectedEnvironments = environments.filter(
@@ -707,6 +716,19 @@ function ChatsContent() {
         ),
     [environments],
   );
+  const [refreshing, setRefreshing] = useState(false);
+  // Replaces a connection that died unnoticed; a live one only answers a probe.
+  const retryConnections = useCallback(() => {
+    for (const { environmentId } of filterEnvironments) {
+      void runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, environmentId);
+    }
+  }, [filterEnvironments]);
+  const refreshConnections = useCallback(() => {
+    setRefreshing(true);
+    retryConnections();
+    // From here on the header's status says how the connections are doing.
+    setTimeout(() => setRefreshing(false), STATUS_SHOW_DELAY_MS);
+  }, [retryConnections]);
   const savedFilters = preferences.threadListFilters;
   const environmentFilter: EnvironmentId | "all" =
     savedFilters.environmentId !== null &&
@@ -792,7 +814,35 @@ function ChatsContent() {
     projectOptions,
     saveFilters,
   ]);
-  const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;
+  // Android picks filters from the header's menu, so a chip shows, and clears, each one in use.
+  const activeFilterChips = useMemo(() => {
+    const activeFilter = (id: string, label: string, onPress: () => void): ChipButton => ({
+      id,
+      label,
+      active: true,
+      dismisses: true,
+      onPress,
+    });
+    const environment = filterEnvironments.find(
+      (candidate) => candidate.environmentId === environmentFilter,
+    );
+    return [
+      ...(environment === undefined
+        ? []
+        : [
+            activeFilter("environment-filter", environment.environmentLabel, () =>
+              saveFilters({ environmentId: null }),
+            ),
+          ]),
+      ...(projectScope === null
+        ? []
+        : [
+            activeFilter("project-filter", projectScope.title, () =>
+              saveFilters({ projectKey: null }),
+            ),
+          ]),
+    ];
+  }, [environmentFilter, filterEnvironments, projectScope, saveFilters]);
 
   const searchEnvironmentIds =
     environmentFilter === "all"
@@ -1194,9 +1244,12 @@ function ChatsContent() {
 
   const hasVisibleThreads = visibleThreads.length > 0;
   const { rowChips, rowChipsKey } = useMemo(() => {
+    if (Platform.OS === "android") {
+      return { rowChips: activeFilterChips, rowChipsKey: JSON.stringify(activeFilterChips) };
+    }
     const groups: ReadonlyArray<FilterGroup | ChipButton> = hasVisibleThreads
       ? [
-          ...listChips,
+          ...chipGroups,
           {
             id: "select-threads",
             label: m(msg({ context: "verb, enters multi-select mode for threads" })`Select`),
@@ -1205,12 +1258,22 @@ function ChatsContent() {
             onPress: selectionMode ? cancelSelection : () => startMultiSelect(),
           },
         ]
-      : listChips;
+      : chipGroups;
     return {
       rowChips: groups,
       rowChipsKey: `${chipsKey}:select=${hasVisibleThreads ? (selectionMode ? "on" : "off") : "none"}`,
     };
-  }, [listChips, chipsKey, hasVisibleThreads, m, selectionMode, cancelSelection, startMultiSelect]);
+  }, [
+    activeFilterChips,
+    chipGroups,
+    chipsKey,
+    hasVisibleThreads,
+    m,
+    selectionMode,
+    cancelSelection,
+    startMultiSelect,
+  ]);
+  const showsChips = environments.length > 0 && rowChips.length > 0;
 
   const projectDisplayNameByKey = useMemo(
     () => homeProjectDisplayNamesByKey(projects, projectScopes),
@@ -1236,6 +1299,7 @@ function ChatsContent() {
     [preferences.threadRowLayout],
   );
   const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
+  const offlineIds = useAtomValueWhileVisible(offlineEnvironmentIdsAtom, focused);
   const contextFor = useCallback(
     (item: ThreadListThreadRow): ThreadRowContext => {
       const { thread, pinned } = item.item;
@@ -1283,6 +1347,7 @@ function ChatsContent() {
         onToggleMultiSelect: toggleMultiSelect,
         sidebarPane: inSidebar,
         syncing: syncingEnvironmentIds.has(environmentId),
+        offline: offlineIds.has(environmentId),
       };
     },
     [
@@ -1312,6 +1377,7 @@ function ChatsContent() {
       toggleMultiSelect,
       inSidebar,
       syncingEnvironmentIds,
+      offlineIds,
     ],
   );
   const toggleShelf = useCallback((kind: ShelfKind) => {
@@ -1402,19 +1468,22 @@ function ChatsContent() {
   // Only subscribe to the top safe area on iOS when rows could fit in one screen (shelf gap),
   // avoiding re-renders at cold launch and on every navigation-bar collapse frame while scrolling.
   const mightFitShelves =
-    items.length * SHELF_MIN_HEIGHT < height &&
+    items.length * MIN_TOUCH_TARGET < height &&
     (layout.workingCount > 0 || layout.snoozedCount > 0 || layout.settledCount > 0);
   const topInset = useSafeArea(
     ...(Platform.OS === "ios" && mightFitShelves ? ["top" as const] : []),
   ).top;
+  const androidTopRowHeight = showsChips
+    ? ANDROID_TOP_ROW_HEIGHT_OVER_CHIPS
+    : ANDROID_TOP_ROW_HEIGHT;
   const bottomInset = useBottomInset();
   const listBottomPadding = useListBottomPadding(LIST_END_GAP, noticeClearance);
   const listHeight =
     height -
     listBottomPadding -
-    (Platform.OS === "ios" ? topInset + bottomInset : ANDROID_TOP_ROW_HEIGHT);
+    (Platform.OS === "ios" ? topInset + bottomInset : androidTopRowHeight);
   const [shelfGap, setShelfGap] = useState(0);
-  const canFit = mightFitShelves && items.length * SHELF_MIN_HEIGHT < listHeight;
+  const canFit = mightFitShelves && items.length * MIN_TOUCH_TARGET < listHeight;
   if (!canFit && shelfGap > 0) setShelfGap(0);
   const spacing = useMemo(
     () => (canFit && width > 0 ? measureChatRows(rows, listHeight, setShelfGap) : null),
@@ -1429,6 +1498,7 @@ function ChatsContent() {
         dataSource={rows}
         renderers={renderers}
         estimatedItemSize={72}
+        refreshControl={{ refreshing, onRefresh: refreshConnections }}
         contentPadding={{
           left: horizontalInsets.left,
           right: horizontalInsets.right,
@@ -1438,7 +1508,15 @@ function ChatsContent() {
         layout={{ flex: 1 }}
       />
     ),
-    [rows, renderers, horizontalInsets.left, horizontalInsets.right, listBottomPadding],
+    [
+      rows,
+      renderers,
+      refreshing,
+      refreshConnections,
+      horizontalInsets.left,
+      horizontalInsets.right,
+      listBottomPadding,
+    ],
   );
 
   const hasAnyThreads =
@@ -1470,18 +1548,9 @@ function ChatsContent() {
   // a microtask, so they draw in the same frame instead of a scheduler turn later.
   useLayoutEffect(() => {
     if (!focused || !showsList) return;
-    // Android keeps Environment/Project filters in the header's funnel menu like apps/mobile.
-    const shownChips = Platform.OS === "android" ? [] : rowChips;
-    const chips =
-      environmentCount > 0 && shownChips.length > 0
-        ? [
-            {
-              type: "chips" as const,
-              key: `chips:${rowChipsKey}`,
-              data: { groups: shownChips },
-            },
-          ]
-        : [];
+    const chips = showsChips
+      ? [{ type: "chips" as const, key: `chips:${rowChipsKey}`, data: { groups: rowChips } }]
+      : [];
     const listRows: ListItem<Rows>[] = [];
     let includesThread = false;
     for (const entry of items) {
@@ -1616,12 +1685,13 @@ function ChatsContent() {
     const next: ListItem<Rows>[] = [...chips, ...bots, ...listRows];
     if (gap > 0) {
       const firstShelf = next.findIndex((row) => row.type === "shelf");
-      if (firstShelf >= 0) {
+      // The gap parts a shelf from the threads above it; a list without any starts with its shelf.
+      if (firstShelf > chips.length + bots.length) {
         next.splice(firstShelf, 0, { type: "shelfGap", key: "shelf-gap", height: gap, data: null });
       }
     }
     if (Platform.OS === "android") {
-      next.unshift({ type: "shelfGap", key: "top", height: ANDROID_TOP_ROW_HEIGHT, data: null });
+      next.unshift({ type: "shelfGap", key: "top", height: androidTopRowHeight, data: null });
     }
     // Retained row versions still incur a native snapshot apply when the source publishes.
     const changed =
@@ -1647,8 +1717,10 @@ function ChatsContent() {
     showsList,
     showsBots,
     environmentCount,
+    showsChips,
     rowChipsKey,
     rowChips,
+    androidTopRowHeight,
     gap,
     items,
     jumpHintByKey,
@@ -1692,6 +1764,10 @@ function ChatsContent() {
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>
     openAppLink({ kind: "settings", screen: { name: "AddEnvironment" } });
+  const canRetryConnections =
+    filterEnvironments.length > 0 &&
+    workspaceState.connectionState !== "offline" &&
+    workspaceState.connectionState !== "unsupported";
 
   useHardwareKeyboardCommand(THREAD_JUMP_KEYBINDING_COMMANDS, (command) => {
     if (deletingSelection) return false;
@@ -1744,6 +1820,12 @@ function ChatsContent() {
     stackNavigation.setOptions({ onAndroidBackPress: cancelSelection });
     return () => stackNavigation.setOptions({ onAndroidBackPress: undefined });
   }, [stackNavigation, focused, selectionMode, deletingSelection, cancelSelection]);
+
+  useLayoutEffect(() => {
+    if (!selectionMode) return;
+    setSelectingThreads(true);
+    return () => setSelectingThreads(false);
+  }, [selectionMode]);
 
   const snoozeEnvironmentId = bulkPlan.snooze[0]?.environmentId;
   const snoozePresetSettings =
@@ -1873,9 +1955,16 @@ function ChatsContent() {
           detail={emptyState.detail}
           loading={emptyState.loading}
           sidebarPane={inSidebar}
-          {...(emptyState.showsAddEnvironment
-            ? { action: { label: m(msg("Add environment")), onPress: openAddEnvironment } }
-            : {})}
+          actions={
+            emptyState.showsAddEnvironment
+              ? [
+                  ...(canRetryConnections
+                    ? [{ label: m(msg("Retry now")), onPress: retryConnections }]
+                    : []),
+                  { label: m(msg("Add environment")), onPress: openAddEnvironment },
+                ]
+              : []
+          }
         />
       )}
       {showSearchRecents ? (
@@ -1914,7 +2003,7 @@ function ChatsContent() {
           onDelete={handleBulkDelete}
           onClearanceChange={setNoticeClearance}
         />
-      ) : (
+      ) : searchOpen || undoNoticeShown ? null : (
         <HostPressurePill
           onClearanceChange={setNoticeClearance}
           onOpenThread={(target) =>

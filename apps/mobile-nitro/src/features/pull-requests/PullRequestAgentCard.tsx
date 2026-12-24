@@ -1,9 +1,8 @@
-import type { PullRequestDetail } from "@t3tools/contracts/pullRequest";
 import { msg } from "gt-i18n";
 import { View } from "nitro-ui-renderer";
-
 import { useMessages } from "../../i18n/messages.ts";
-import { usePullRequestAgent } from "./pullRequestAgent.ts";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { type AgentPullRequest, usePullRequestAgent } from "./pullRequestAgent.ts";
 import type { PullRequestParams } from "./pullRequestDiff.ts";
 import { CardGroup, CardRow, SectionHeading } from "./PullRequestUI.tsx";
 
@@ -13,7 +12,7 @@ import { CardGroup, CardRow, SectionHeading } from "./PullRequestUI.tsx";
  */
 export function PullRequestAgentCard(props: {
   readonly params: PullRequestParams;
-  readonly pr: PullRequestDetail;
+  readonly pr: AgentPullRequest;
 }) {
   const agent = usePullRequestAgent(props.params, props.pr);
   const m = useMessages();
@@ -32,9 +31,10 @@ export function PullRequestAgentCard(props: {
                 : m(msg("Work on this in a thread"))
             }
             icon="bubble.left.and.text.bubble.right"
-            {...(agent.disabled ? { detail: m(msg("Loading linked threads…")) } : {})}
             onPress={() => void agent.choose("ask")}
-          />
+          >
+            {agent.disabled ? <ActivityIndicator layout={{ width: 18, height: 18 }} /> : null}
+          </CardRow>
           {helpers.map((action) => (
             <CardRow
               key={action.task}

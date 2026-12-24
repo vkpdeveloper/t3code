@@ -21,15 +21,16 @@ export interface ButtonProps {
 }
 
 const TONE_CLASS_NAMES = {
-  contrast: ["bg-foreground", "text-screen"],
-  primary: ["bg-primary", "text-primary-foreground"],
-  secondary: ["bg-secondary", "text-secondary-foreground"],
-  danger: ["bg-danger", "text-danger-foreground"],
+  contrast: ["border-transparent bg-foreground", "text-screen"],
+  primary: ["border-transparent bg-primary", "text-primary-foreground"],
+  secondary: ["border-secondary-border bg-secondary", "text-secondary-foreground"],
+  danger: ["border-transparent bg-danger", "text-danger-foreground"],
   text: ["bg-transparent", "text-primary-text"],
 } as const;
 
 export function Button(props: ButtonProps) {
-  const [containerClassName, labelClassName] = TONE_CLASS_NAMES[props.tone ?? "secondary"];
+  const tone = props.tone ?? "secondary";
+  const [containerClassName, labelClassName] = TONE_CLASS_NAMES[tone];
   const disabled = Boolean(props.disabled || props.loading);
   return (
     <Pressable
@@ -43,8 +44,8 @@ export function Button(props: ButtonProps) {
         "flex-row items-center justify-center gap-2 rounded-full active:opacity-70",
         props.size === "compact" ? "min-h-10 px-5" : "min-h-[44px] px-6 android:min-h-[48px]",
         props.fullWidth ? "w-full" : "self-start",
-        disabled ? "bg-subtle-strong" : containerClassName,
-        props.disabled && "opacity-50",
+        tone !== "text" && "border",
+        disabled ? "border-secondary-border bg-subtle-strong" : containerClassName,
       )}
     >
       {props.loading ? (

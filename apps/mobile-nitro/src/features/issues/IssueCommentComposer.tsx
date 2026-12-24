@@ -20,9 +20,11 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { ComposerBackdrop } from "../thread/Composer.tsx";
 
 const COMPOSER_MIN_HEIGHT = 52;
 const SEND_SIZE = 40;
+const SEND_TARGET = 48;
 
 /**
  * apps/mobile's IssueCommentComposer: the comment box at the foot of an issue. The draft lives in
@@ -82,6 +84,7 @@ export function IssueCommentComposer(props: {
         bottom: props.bottomInset + 8,
       }}
     >
+      <ComposerBackdrop bottom={props.bottomInset + 8} />
       <LiquidGlassView
         style={{
           cornerRadius: props.audiences || props.replyTo !== null ? 24 : COMPOSER_MIN_HEIGHT / 2,
@@ -99,7 +102,7 @@ export function IssueCommentComposer(props: {
                 }
               : {}),
         }}
-        layout={{ minHeight: COMPOSER_MIN_HEIGHT, padding: 6, gap: 2 }}
+        layout={{ minHeight: COMPOSER_MIN_HEIGHT, padding: 2, gap: 2 }}
       >
         {props.blocked === null && props.replyTo !== null ? (
           <View
@@ -107,8 +110,7 @@ export function IssueCommentComposer(props: {
               flexDirection: "row",
               alignItems: "center",
               gap: 6,
-              paddingLeft: 8,
-              paddingTop: 4,
+              paddingLeft: 12,
             }}
           >
             <Icon name="arrow.uturn.backward" size={11} color={theme.iconMuted} />
@@ -127,20 +129,26 @@ export function IssueCommentComposer(props: {
               onPress={() => {
                 if (!posting) props.onCancelReply();
               }}
-              layout={{ width: 24, height: 24, justifyContent: "center", alignItems: "center" }}
+              layout={{
+                width: SEND_TARGET,
+                height: SEND_SIZE,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+              style={{ cornerRadius: SEND_SIZE / 2 }}
             >
-              <Icon name="xmark" size={10} color={theme.iconMuted} />
+              <Icon name="xmark" size={12} color={theme.iconMuted} />
             </Pressable>
           </View>
         ) : null}
-        <View layout={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+        <View layout={{ flexDirection: "row", alignItems: "flex-end", gap: 4 }}>
           {props.blocked !== null ? (
             <Text
               fontSize={16}
               color={theme.secondary}
               numberOfLines={1}
               iosRenderer="label"
-              layout={{ flex: 1, paddingLeft: 8, height: SEND_SIZE }}
+              layout={{ flex: 1, paddingLeft: 12, height: SEND_TARGET }}
             >
               {props.blocked}
             </Text>
@@ -158,12 +166,13 @@ export function IssueCommentComposer(props: {
               layout={{
                 flex: 1,
                 height: undefined,
-                minHeight: SEND_SIZE,
-                maxHeight: 140,
-                paddingLeft: 8,
-                paddingTop: 10,
-                paddingBottom: 9,
+                minHeight: SEND_TARGET,
+                maxHeight: 148,
+                paddingLeft: 12,
+                paddingTop: 14,
+                paddingBottom: 13,
               }}
+              style={{ background: theme.screenClear }}
             />
           )}
           {props.audiences && props.blocked === null ? null : (
@@ -171,17 +180,17 @@ export function IssueCommentComposer(props: {
           )}
         </View>
         {props.audiences && props.blocked === null ? (
-          <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View layout={{ flexDirection: "row", alignItems: "center", paddingLeft: 4 }}>
             <View
               layout={{
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
-                height: 32,
-                paddingLeft: 10,
-                paddingRight: 10,
+                height: SEND_SIZE,
+                paddingLeft: 14,
+                paddingRight: 14,
               }}
-              style={{ background: theme.groupedCard, cornerRadius: 16 }}
+              style={{ background: theme.groupedCard, cornerRadius: SEND_SIZE / 2 }}
             >
               <Text fontSize={13} fontWeight="medium" color={theme.foreground}>
                 {audienceLabel}
@@ -230,21 +239,31 @@ function SendButton(props: {
     <Pressable
       onPress={props.onPress}
       layout={{
-        width: SEND_SIZE,
-        height: SEND_SIZE,
+        width: SEND_TARGET,
+        height: SEND_TARGET,
         justifyContent: "center",
         alignItems: "center",
       }}
-      style={{
-        background: props.canSend ? theme.primary : theme.groupedCard,
-        cornerRadius: SEND_SIZE / 2,
-      }}
+      style={{ cornerRadius: SEND_TARGET / 2 }}
     >
-      <Icon
-        name={props.posting ? "ellipsis" : "arrow.up"}
-        size={17}
-        color={props.canSend ? theme.primaryForeground : theme.tertiary}
-      />
+      <View
+        layout={{
+          width: SEND_SIZE,
+          height: SEND_SIZE,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+        style={{
+          background: props.canSend ? theme.primary : theme.groupedCard,
+          cornerRadius: SEND_SIZE / 2,
+        }}
+      >
+        <Icon
+          name={props.posting ? "ellipsis" : "arrow.up"}
+          size={17}
+          color={props.canSend ? theme.primaryForeground : theme.tertiary}
+        />
+      </View>
     </Pressable>
   );
 }

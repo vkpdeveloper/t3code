@@ -6,7 +6,6 @@ import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
-
 import { useMessages } from "../../i18n/messages.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { type NewChatDraft, newChatDraftAtom, updateNewChat } from "../../state/newChat.ts";
@@ -19,6 +18,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
 import {
   ConnectionDiagnosisDetails,
@@ -114,7 +114,12 @@ function EnvironmentRow(props: {
               ? m(msg`Unpin ${{ title: props.title }}`)
               : m(msg`Pin ${{ title: props.title }}`)
           }
-          layout={{ width: 40, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            minHeight: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon name="pin" size={14} color={props.pinned ? theme.foreground : theme.iconMuted} />
         </Pressable>
@@ -125,7 +130,12 @@ function EnvironmentRow(props: {
               ? m(msg`Collapse details for ${{ environment: props.title }}`)
               : m(msg`Expand details for ${{ environment: props.title }}`)
           }
-          layout={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            minHeight: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon name={expanded ? "chevron.up" : "chevron.down"} size={13} color={theme.iconMuted} />
         </Pressable>

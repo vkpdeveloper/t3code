@@ -29,6 +29,7 @@ private class TerminalTypefaces(context: Context, family: String) {
   val bold: Typeface = fonts.getTypeface(family, Typeface.BOLD, context.assets)
   val italic: Typeface = fonts.getTypeface(family, Typeface.ITALIC, context.assets)
   val boldItalic: Typeface = fonts.getTypeface(family, Typeface.BOLD_ITALIC, context.assets)
+  val symbols: Typeface = fonts.getTypeface("MesloLGS-NF-Regular", Typeface.NORMAL, context.assets)
 }
 
 /**
@@ -230,7 +231,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
         val text = currentFrame.cellText[index]
         if (text.isNotEmpty() && flags and FLAG_INVISIBLE == 0) {
-          configureTextPaint(flags, currentFrame.cellForegrounds[index])
+          configureTextPaint(text, flags, currentFrame.cellForegrounds[index])
           canvas.drawText(text, left, top + baselineOffsetPx, paint)
           drawOverline(canvas, flags, left, top, right)
         }
@@ -294,10 +295,13 @@ internal class TerminalCanvasView(context: Context) : View(context) {
     invalidate()
   }
 
-  private fun configureTextPaint(flags: Int, color: Int) {
+  private fun configureTextPaint(text: String, flags: Int, color: Int) {
     val bold = flags and FLAG_BOLD != 0
     val italic = flags and FLAG_ITALIC != 0
+    // Prompt symbols (branches, arrows, file icons) are private use characters, which no system font has.
+    val symbol = Character.getType(text.codePointAt(0)) == Character.PRIVATE_USE.toInt()
     paint.typeface = when {
+      symbol -> typefaces.symbols
       bold && italic -> typefaces.boldItalic
       bold -> typefaces.bold
       italic -> typefaces.italic
@@ -333,7 +337,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
         val text = currentFrame.cellText[index]
         val flags = currentFrame.cellFlags[index]
         if (text.isNotEmpty() && flags and FLAG_INVISIBLE == 0) {
-          configureTextPaint(flags, currentFrame.background)
+          configureTextPaint(text, flags, currentFrame.background)
           canvas.drawText(text, left, top + baselineOffsetPx, paint)
           drawOverline(canvas, flags, left, top, right)
         }

@@ -22,6 +22,7 @@ import {
 import {
   createWorkspaceConnectionAtoms,
   isEnvironmentShellPending,
+  offlineEnvironmentIds,
   projectWorkspaceState,
 } from "@t3tools/client-runtime/state/workspace";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -37,7 +38,7 @@ import { useSyncExternalStoreWhileVisible } from "../lib/useAtomValueWhileVisibl
 import { environmentCatalog, environmentPresentations, environmentShell } from "./environments.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { environmentSession, serverEnvironment, sessionHasScope } from "./server.ts";
-import { olderSettledThreads, threadFamilies } from "./threads.ts";
+import { olderSettledThreads, threadFamilies, unreachableEnvironmentIdsAtom } from "./threads.ts";
 
 export interface OperateScopeState {
   readonly canOperate: boolean;
@@ -79,6 +80,14 @@ export const workspaceConnections = createWorkspaceConnectionAtoms({
   networkStatusValueAtom: environmentCatalog.networkStatusValueAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });
+
+/** The enabled environments that do not answer, once that lasts longer than a quick reconnect. */
+export const offlineEnvironmentIdsAtom = Atom.make((get) =>
+  offlineEnvironmentIds(
+    get(workspaceConnections.environmentsAtom),
+    get(unreachableEnvironmentIdsAtom),
+  ),
+).pipe(Atom.withLabel("nitro:offline-environment-ids"));
 
 export const threadShellSyncAtom = Atom.make((get) => {
   const catalog = get(environmentCatalog.catalogValueAtom);

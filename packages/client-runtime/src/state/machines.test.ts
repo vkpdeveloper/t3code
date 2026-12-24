@@ -1,9 +1,19 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { MachineCard, MachineSnapshot } from "@t3tools/contracts/machineAgent";
-import { describe, expect, it } from "@effect/vitest";
-
+import type { HostResourcesSnapshot } from "@t3tools/contracts/resourceTelemetry";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { afterEach, describe, expect, it, vi } from "@effect/vitest";
+import { mSource } from "gt-i18n";
+import type {
+  EnvironmentConnectionPhase,
+  EnvironmentPresentation,
+} from "../connection/presentation.ts";
+import { machineSilenceLabel } from "../machinePresentation.ts";
 import {
   applyMachinesEvent,
+  createMachinesViewAtom,
   type MachineSource,
   type MachinesState,
   mergeMachineSources,
@@ -86,6 +96,7 @@ describe("mergeMachineSources", () => {
     environmentId,
     label,
     connected: true,
+    stale: false,
     machines: { cards, history: {} },
     linked,
   });
@@ -136,5 +147,137 @@ describe("mergeMachineSources", () => {
         source(dev, "dev", [local("macmini")]),
       ]),
     ).toEqual(["environment:mini"]);
+  });
+});
+
+describe("createMachinesViewAtom", () => {
+  const mini = EnvironmentId.make("mini");
+  const presentations = (phase: EnvironmentConnectionPhase) =>
+    new Map([
+      [
+        mini,
+        {
+          entry: { enabled: true, target: { label: "Mini" } },
+          connection: { phase, error: null, traceId: null },
+          serverConfig: null,
+        } as unknown as EnvironmentPresentation,
+      ],
+    ]);
+  const live: MachineSnapshot = {
+    sampledAt: 1,
+    uptimeSeconds: 1,
+    cpu: {
+      count: 4,
+      utilization: 0.1,
+      utilization1m: 0.1,
+      loadAverage: null,
+      pressureSome60: null,
+    },
+    memory: {
+      totalBytes: 8,
+      availableBytes: 4,
+      swapTotalBytes: 0,
+      swapUsedBytes: 0,
+      zramUsedBytes: null,
+      pressureSome10: null,
+      pressureFull10: null,
+      darwinPressureLevel: null,
+    },
+    ioPressureFull60: null,
+    disks: [],
+    cpuTemperatureCelsius: null,
+    fansRpm: null,
+    thermalThrottled: null,
+    battery: null,
+    topByCpu: [],
+    topByMemory: [],
+  };
+  const view = (cards: ReadonlyArray<MachineCard>, sample: HostResourcesSnapshot | null = null) => {
+    const connection = Atom.make(presentations("connected"));
+    const state = Atom.make(AsyncResult.success<MachinesState>({ cards, history: {} }));
+    const atom = createMachinesViewAtom({
+      label: "test",
+      machines: {
+        state: () => state,
+        linked: () => Atom.make(AsyncResult.success([])),
+      },
+      catalogValueAtom: Atom.make({ isReady: true, entries: new Map() }),
+      presentationsAtom: connection,
+      hostResources: () =>
+        Atom.make(sample === null ? AsyncResult.initial() : AsyncResult.success(sample)),
+    });
+    const registry = AtomRegistry.make();
+    registry.mount(atom);
+    return {
+      entries: () => registry.get(atom).entries,
+      connect: (phase: EnvironmentConnectionPhase) =>
+        registry.set(connection, presentations(phase)),
+      update: (next: ReadonlyArray<MachineCard>) =>
+        registry.set(state, AsyncResult.success<MachinesState>({ cards: next, history: {} })),
+    };
+  };
+
+  it("keeps every other machine's entry when one machine changes", () => {
+    const local: MachineCard = { ...card("local"), kind: "local", snapshot: live };
+    const box: MachineCard = { ...card("box"), snapshot: live };
+    const machines = view([local, box]);
+    const before = machines.entries();
+    machines.update([
+      local,
+      { ...box, snapshot: { ...live, cpu: { ...live.cpu, utilization1m: 1 } } },
+    ]);
+    const after = machines.entries();
+    expect(after[0]).toBe(before[0]);
+    expect(after.map((entry) => entry.health.level)).toEqual(["good", "warning"]);
+  });
+
+  describe("when the server drops", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("keeps its machines through a short reconnect, then says which server is gone", () => {
+      vi.useFakeTimers();
+      const machines = view([{ ...card("box"), snapshot: live }]);
+      const box = () => machines.entries().find((entry) => entry.label === "box")!.health;
+      machines.connect("reconnecting");
+      vi.advanceTimersByTime(19_000);
+      expect(box().level).toBe("good");
+      vi.advanceTimersByTime(1_000);
+      expect([box().level, machineSilenceLabel(box().silence!, mSource)]).toEqual([
+        "offline",
+        "Reached through Mini, which is not connected",
+      ]);
+      machines.connect("connected");
+      expect(box().level).toBe("good");
+    });
+
+    it("keeps the readings while the restarted server reaches its machines again", () => {
+      vi.useFakeTimers();
+      const machines = view([{ ...card("box"), snapshot: live }]);
+      const level = () => machines.entries().find((entry) => entry.label === "box")!.health.level;
+      const reconnecting: MachineCard = { ...card("box"), status: "connecting" };
+      machines.update([reconnecting]);
+      vi.advanceTimersByTime(19_000);
+      expect(level()).toBe("good");
+      vi.advanceTimersByTime(1_000);
+      expect(level()).toBe("connecting");
+
+      machines.update([{ ...card("box"), snapshot: live }]);
+      machines.update([{ ...reconnecting, error: "Permission denied" }]);
+      expect(level()).toBe("connecting");
+    });
+  });
+
+  it("judges an environment without a machine agent by its server's own sample", () => {
+    const [entry] = view([], {
+      sampledAt: 1,
+      cpuUtilization: 0.2,
+      cpuCount: 2,
+      availableMemoryBytes: 4,
+      totalMemoryBytes: 8,
+      disks: [{ mount: "/", freeBytes: 1, totalBytes: 100 }],
+    }).entries();
+    expect(entry?.health.problems).toMatchObject([{ kind: "disk", level: "critical" }]);
   });
 });

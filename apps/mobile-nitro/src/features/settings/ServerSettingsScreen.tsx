@@ -5,7 +5,6 @@ import {
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadEnvMode, WorktreeSubmodules } from "@t3tools/contracts/environment";
@@ -13,39 +12,42 @@ import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   type AgentFeedbackMode,
-  type ProjectScopedServerSettingKey,
-  type ResponseStreamingMode,
-  type ServerSettings,
-  type ServerSettingsPatch,
   codexMcpToolApprovalKey,
   BranchNamingMode,
   DEFAULT_SERVER_SETTINGS,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
+  type ProjectScopedServerSettingKey,
+  type ResponseStreamingMode,
+  type ServerSettings,
+  type ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 import { Text, TextInput, View } from "nitro-ui-renderer";
-
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import type { ServerSettingsPage, SettingsRoutes } from "../../routes.ts";
-import { appAtomRegistry } from "../../state/registry.ts";
-import {
-  readEnvironmentScope,
-  serverEnvironment,
-  useEnvironmentScope,
-} from "../../state/server.ts";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/server.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { useTextRoles } from "../../ui/typography.ts";
 import { prompt } from "../../ui/uikit.ts";
-import { ChoiceRow, Note, SETTINGS_SECTION_GAP, SettingsPage, ToggleRow } from "./controls.tsx";
+import {
+  ChoiceRow,
+  Note,
+  ROW_INSET,
+  SETTINGS_SECTION_GAP,
+  SettingsPage,
+  StepButton,
+  ToggleRow,
+} from "./controls.tsx";
 import {
   type SettingsTarget,
   useSettingsEnvironmentMenu,
@@ -58,10 +60,10 @@ import {
   planMobileScopedSettingsClear,
   planServerSettingsWrites,
   resolveMobileSettingsTargets,
-  type ScopedMobileSettingsTarget,
   uniformMobileSetting,
 } from "./scopedServerSettings.ts";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice.tsx";
+import { useSettingsWriter } from "./useSettingsWriter.ts";
 import { SourceControlSections } from "./SourceControlScreens.tsx";
 import { BrowserUseSetupSection, ComputerUseSetupSection } from "./AgentUseSetupSections.tsx";
 
@@ -204,6 +206,7 @@ function AutoSettleDaysField(props: {
   readonly onValueChange: (value: number) => void;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const m = useMessages();
   const canDecrease = !props.disabled && props.value > MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS;
   const canIncrease = !props.disabled && props.value < MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS;
@@ -231,15 +234,11 @@ function AutoSettleDaysField(props: {
   };
   return (
     <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Pressable
-        onPress={() => {
-          if (canDecrease) props.onValueChange(clampAutoSettleDays(props.value - 1));
-        }}
-        layout={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
-        style={{ background: theme.subtle, cornerRadius: 16, opacity: canDecrease ? 1 : 0.4 }}
-      >
-        <Icon name="minus" size={14} color={theme.foreground} />
-      </Pressable>
+      <StepButton
+        icon="minus"
+        disabled={!canDecrease}
+        onPress={() => props.onValueChange(clampAutoSettleDays(props.value - 1))}
+      />
       <Pressable
         onPress={() => void enterDays()}
         layout={{
@@ -252,19 +251,15 @@ function AutoSettleDaysField(props: {
         }}
         style={{ background: theme.subtle, cornerRadius: 10, opacity: props.disabled ? 0.5 : 1 }}
       >
-        <Text fontSize={15} fontWeight="medium" color={theme.foreground}>
+        <Text fontSize={size("footnote")} fontWeight="medium" color={theme.foreground}>
           {label}
         </Text>
       </Pressable>
-      <Pressable
-        onPress={() => {
-          if (canIncrease) props.onValueChange(clampAutoSettleDays(props.value + 1));
-        }}
-        layout={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
-        style={{ background: theme.subtle, cornerRadius: 16, opacity: canIncrease ? 1 : 0.4 }}
-      >
-        <Icon name="plus" size={14} color={theme.foreground} />
-      </Pressable>
+      <StepButton
+        icon="plus"
+        disabled={!canIncrease}
+        onPress={() => props.onValueChange(clampAutoSettleDays(props.value + 1))}
+      />
     </View>
   );
 }
@@ -278,6 +273,7 @@ function BranchNamingSettings(props: {
   readonly onChange: (patch: ServerSettingsPatch) => void;
 }) {
   const theme = useTheme();
+  const size = useTextRoles();
   const m = useMessages();
   type Field = "branchNamePrefix" | "branchNameInstructions";
   const drafts = useRef<Partial<Record<Field, { text: string; over: string | null }>>>({});
@@ -366,9 +362,15 @@ function BranchNamingSettings(props: {
       {props.mode === "static" ? (
         <View
           key={`prefix:${props.prefix ?? "mixed"}`}
-          layout={{ gap: 8, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 14 }}
+          layout={{
+            gap: 8,
+            paddingLeft: ROW_INSET,
+            paddingRight: ROW_INSET,
+            paddingTop: 12,
+            paddingBottom: 14,
+          }}
         >
-          <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+          <Text fontSize={size("footnote")} color={theme.secondary} numberOfLines={0}>
             {m(
               msg`Use ${{ short: "t3" }} or ${{ slash: "t3/" }} for ${{ example: "t3/add-search" }}. Leave empty for no prefix.`,
             )}
@@ -383,6 +385,7 @@ function BranchNamingSettings(props: {
               onTextChanged={(change) => edit("branchNamePrefix", change.text)}
               onBeforeTextChange={(e) => (props.disabled.prefix ? e.text : e.proposedText)}
               layout={{ minHeight: 36 }}
+              style={{ background: theme.screenClear }}
             />
           </View>
           {prefixDirty ? (
@@ -400,9 +403,15 @@ function BranchNamingSettings(props: {
       {props.mode === "custom" ? (
         <View
           key={`instructions:${props.instructions ?? "mixed"}`}
-          layout={{ gap: 8, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 14 }}
+          layout={{
+            gap: 8,
+            paddingLeft: ROW_INSET,
+            paddingRight: ROW_INSET,
+            paddingTop: 12,
+            paddingBottom: 14,
+          }}
         >
-          <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+          <Text fontSize={size("footnote")} color={theme.secondary} numberOfLines={0}>
             {m(msg("Append instructions to the naming prompt."))}
           </Text>
           <View
@@ -422,6 +431,7 @@ function BranchNamingSettings(props: {
               onTextChanged={(change) => edit("branchNameInstructions", change.text)}
               onBeforeTextChange={(e) => (props.disabled.instructions ? e.text : e.proposedText)}
               layout={{ minHeight: 92 }}
+              style={{ background: theme.screenClear }}
             />
           </View>
           {instructionsDirty ? (
@@ -444,6 +454,7 @@ export function ServerSettingsScreen() {
   const { page } = useRoute().params as SettingsRoutes["ServerSettings"];
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const theme = useTheme();
+  const size = useTextRoles();
   const m = useMessages();
   const environmentMenu = useSettingsEnvironmentMenu();
   const { selectedTargets, scopeConfigPending, projectGroups, selectedProjectKey } =
@@ -453,100 +464,41 @@ export function ServerSettingsScreen() {
   const projectMembers = projectSelected
     ? (selectedProject?.members.map((member) => member.project) ?? [])
     : null;
-  const targets = resolveMobileSettingsTargets(selectedTargets, projectMembers);
+  const { environments, write: writeSettings } = useSettingsWriter(selectedTargets);
+  const targets = resolveMobileSettingsTargets(environments, projectMembers);
   const targetsKey = targets
     .map((target) => `${target.environment.environmentId}:${target.projectId ?? ""}`)
     .join(",");
-
-  const [pendingWrites, setPendingWrites] = useState(0);
-  const [pendingTargets, setPendingTargets] = useState<
-    readonly ScopedMobileSettingsTarget<SettingsTarget>[] | null
-  >(null);
-  const [error, setError] = useState<string | null>(null);
-  const writeInFlight = useRef(false);
-  const queuedPatch = useRef<{ readonly key: string; readonly patch: ServerSettingsPatch } | null>(
-    null,
-  );
-
-  const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
-  const reference = displayTargets[0] ?? null;
-  const canWrite =
+  const reference = targets[0] ?? null;
+  const readCanWrite = () =>
     targets.length > 0 &&
     targets.every((target) =>
       readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
     );
-  const pending = pendingWrites > 0;
+  const canWrite = readCanWrite();
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const rememberedApprovals =
     page === "threads" ? projectToolApprovals(targets, projectGroups) : [];
-  const executeWrites = (
-    writes: ReadonlyArray<{
-      readonly environmentId: EnvironmentId;
-      readonly patch: ServerSettingsPatch;
-    }>,
-    after?: () => void,
-  ) => {
-    if (writes.length === 0) return;
-    writeInFlight.current = true;
-    setPendingTargets(targets);
-    setPendingWrites((count) => count + 1);
-    setError(null);
-    void Promise.all(
-      writes.map((entry) =>
-        runAtomCommand(
-          appAtomRegistry,
-          serverEnvironment.updateSettings,
-          { environmentId: entry.environmentId, input: { patch: entry.patch } },
-          { reportFailure: false },
-        ),
-      ),
-    )
-      .then((results) => {
-        const failed = results.find((result) => result._tag === "Failure");
-        if (failed?._tag === "Failure") {
-          const cause = squashAtomCommandFailure(failed);
-          setError(cause instanceof Error ? cause.message : mNow(msg("Could not save settings")));
-        }
-      })
-      .finally(() => {
-        writeInFlight.current = false;
-        setPendingTargets(null);
-        setPendingWrites((count) => count - 1);
-        after?.();
-      });
-  };
 
   const write = (patch: ServerSettingsPatch) => {
-    if (writeInFlight.current) {
-      const queued = queuedPatch.current;
-      queuedPatch.current = {
-        key: targetsKey,
-        patch: queued?.key === targetsKey ? { ...queued.patch, ...patch } : patch,
-      };
-      return;
-    }
-    if (
-      targets.length === 0 ||
-      !targets.every((target) =>
-        readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
-      )
-    ) {
-      return;
-    }
-    const writes = planServerSettingsWrites(targets, projectSelected, patch);
-    executeWrites(writes, () => {
-      const queued = queuedPatch.current;
-      queuedPatch.current = null;
-      if (queued?.key === targetsKey) write({ ...patch, ...queued.patch });
-    });
+    if (!readCanWrite()) return;
+    writeSettings((latest) =>
+      planServerSettingsWrites(
+        resolveMobileSettingsTargets(latest, projectMembers),
+        projectSelected,
+        patch,
+      ),
+    );
   };
 
   const clearProjectOverrides = () => {
-    if (writeInFlight.current || !canWrite) return;
-    const writes = planMobileScopedSettingsClear(targets, PAGE_PROJECT_KEYS[page]);
-    executeWrites(writes, () => {
-      queuedPatch.current = null;
-    });
+    if (!readCanWrite()) return;
+    writeSettings((latest) =>
+      planMobileScopedSettingsClear(
+        resolveMobileSettingsTargets(latest, projectMembers),
+        PAGE_PROJECT_KEYS[page],
+      ),
+    );
   };
 
   const navBar = (
@@ -574,22 +526,20 @@ export function ServerSettingsScreen() {
     );
   }
 
-  const uniform = <K extends keyof ServerSettings>(key: K) =>
-    uniformMobileSetting(displayTargets, key);
+  const uniform = <K extends keyof ServerSettings>(key: K) => uniformMobileSetting(targets, key);
   const isMixed = (key: keyof ServerSettings) =>
-    displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
+    targets.some((entry) => entry.settings[key] !== reference.settings[key]);
   const managed = (...keys: ReadonlyArray<keyof ServerSettings>) =>
-    managedSettingReason(displayTargets, keys, m);
+    managedSettingReason(targets, keys, m);
   const disabledFor = (key: keyof ServerSettings) =>
     !canWrite ||
-    pending ||
     managed(key) !== undefined ||
     (projectSelected &&
       !PROJECT_SCOPED_SERVER_SETTING_KEYS.includes(key as ProjectScopedServerSettingKey));
 
   const managedOrganizations = [
     ...new Set(
-      displayTargets.flatMap((target) => {
+      targets.flatMap((target) => {
         const policy = target.environment.serverConfig.managedPolicy;
         return policy !== undefined && policy.lockedSettings.length > 0
           ? [policy.organization]
@@ -605,7 +555,7 @@ export function ServerSettingsScreen() {
     );
 
   const autoSettleTargets = resolveMobileSettingsTargets(
-    selectedTargets.filter(supportsSharedSettingsSync),
+    environments.filter(supportsSharedSettingsSync),
     projectMembers,
   );
   const autoSettleRef = autoSettleTargets[0] ?? null;
@@ -632,7 +582,7 @@ export function ServerSettingsScreen() {
     options: ReadonlyArray<Choice<ServerSettings[K]>>,
     nullable = false,
   ) => {
-    const mixed = !pending && (nullable ? isMixed(key) : uniform(key) === null);
+    const mixed = nullable ? isMixed(key) : uniform(key) === null;
     const filtered =
       nullable && projectSelected ? options.filter((o) => o.value !== null) : options;
     return (
@@ -672,11 +622,11 @@ export function ServerSettingsScreen() {
     );
   };
 
-  const anyMac = displayTargets.some(
+  const anyMac = targets.some(
     (target) => target.environment.serverConfig.environment.platform.os === "darwin",
   );
-  const setup = !projectSelected && displayTargets.length === 1 ? reference.environment : null;
-  const firstTarget = selectedTargets[0] ?? null;
+  const setup = !projectSelected && targets.length === 1 ? reference.environment : null;
+  const firstTarget = environments[0] ?? null;
   const afterDays = autoSettleRef?.settings.sidebarAutoSettleAfterDays ?? null;
 
   return (
@@ -705,16 +655,21 @@ export function ServerSettingsScreen() {
                 alignItems: "center",
                 gap: 12,
                 minHeight: 52,
-                paddingLeft: 18,
-                paddingRight: 18,
+                paddingLeft: ROW_INSET,
+                paddingRight: ROW_INSET,
                 paddingTop: 10,
                 paddingBottom: 10,
               }}
             >
-              <Text fontSize={16} color={theme.foreground} numberOfLines={2} layout={{ flex: 1 }}>
+              <Text
+                fontSize={size("body")}
+                color={theme.foreground}
+                numberOfLines={2}
+                layout={{ flex: 1 }}
+              >
                 {selectedProject?.label ?? m(msg("Unavailable project"))}
               </Text>
-              {!pending && hasProjectOverrides ? (
+              {hasProjectOverrides ? (
                 <Button
                   label={m(msg("Use defaults"))}
                   tone="text"
@@ -822,13 +777,13 @@ export function ServerSettingsScreen() {
                       alignItems: "center",
                       gap: 12,
                       minHeight: 52,
-                      paddingLeft: 18,
-                      paddingRight: 18,
+                      paddingLeft: ROW_INSET,
+                      paddingRight: ROW_INSET,
                       paddingTop: 8,
                       paddingBottom: 8,
                     }}
                   >
-                    <Text fontSize={17} color={theme.foreground} layout={{ flex: 1 }}>
+                    <Text fontSize={size("body")} color={theme.foreground} layout={{ flex: 1 }}>
                       {m(msg("Inactive days"))}
                     </Text>
                     <AutoSettleDaysField
@@ -840,13 +795,13 @@ export function ServerSettingsScreen() {
                 ) : null}
               </GroupedSection>
             ) : null}
-            {!pending && autoSettleSync !== null && autoSettleSync.mismatches.length > 0 ? (
+            {autoSettleSync !== null && autoSettleSync.mismatches.length > 0 ? (
               <GroupedSection title={m(msg("Across environments"))}>
-                <View layout={{ gap: 10, padding: 18 }}>
-                  <Text fontSize={16} color={theme.foreground}>
+                <View layout={{ gap: 10, padding: ROW_INSET }}>
+                  <Text fontSize={size("body")} color={theme.foreground}>
                     {m(msg("Auto-settle defaults differ"))}
                   </Text>
-                  <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+                  <Text fontSize={size("footnote")} color={theme.secondary} numberOfLines={0}>
                     {autoSettleSync.mismatches.map((mismatch) => mismatch.label).join(", ")}
                   </Text>
                   <Button
@@ -891,10 +846,8 @@ export function ServerSettingsScreen() {
                         <Button
                           label={m(msg("Revoke"))}
                           tone="secondary"
-                          disabled={
-                            pending || !readEnvironmentScope(environmentId, AuthSettingsWriteScope)
-                          }
-                          onPress={() => executeWrites(revokeToolApprovalWrites([entry]))}
+                          disabled={!readEnvironmentScope(environmentId, AuthSettingsWriteScope)}
+                          onPress={() => writeSettings(() => revokeToolApprovalWrites([entry]))}
                         />
                       }
                     />
@@ -906,12 +859,11 @@ export function ServerSettingsScreen() {
                 title={m(msg("Reset all"))}
                 tint={theme.danger}
                 disabled={
-                  pending ||
                   !rememberedApprovals.every(({ environmentId }) =>
                     readEnvironmentScope(environmentId, AuthSettingsWriteScope),
                   )
                 }
-                onPress={() => executeWrites(revokeToolApprovalWrites(rememberedApprovals))}
+                onPress={() => writeSettings(() => revokeToolApprovalWrites(rememberedApprovals))}
               />
             ) : null}
           </GroupedSection>
@@ -989,11 +941,10 @@ export function ServerSettingsScreen() {
             projectSelected={projectSelected}
             toggle={toggle}
             onOpenEnvironment={(environmentId) => navigation.push("Environment", { environmentId })}
-            targets={selectedTargets}
+            targets={environments}
+            onSave={(environmentId, patch) => writeSettings(() => [{ environmentId, patch }])}
           />
         ) : null}
-
-        {error === null ? null : <Note tone="danger">{error}</Note>}
       </SettingsPage>
     </View>
   );
@@ -1013,6 +964,7 @@ function MaintenanceSections(props: {
     description: string,
   ) => ReactNode;
   readonly onOpenEnvironment: (environmentId: SettingsTarget["environmentId"]) => void;
+  readonly onSave: (environmentId: EnvironmentId, patch: ServerSettingsPatch) => void;
 }) {
   const m = useMessages();
   const feedback = props.projectSelected
@@ -1036,7 +988,7 @@ function MaintenanceSections(props: {
               key={target.environmentId}
               icon="server.rack"
               title={target.label}
-              detail={m(msg("Server and provider updates"))}
+              subtitle={m(msg("Server and provider updates"))}
               chevron
               onPress={() => props.onOpenEnvironment(target.environmentId)}
             />
@@ -1073,6 +1025,7 @@ function MaintenanceSections(props: {
           key={`feedback:${entry.environmentId}`}
           environment={entry}
           single={props.targets.length === 1}
+          onSave={(patch) => props.onSave(entry.environmentId, patch)}
         />
       ))}
       {feedback.length === 0 ? null : (
@@ -1109,6 +1062,7 @@ const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
 function AgentFeedbackSection(props: {
   readonly environment: SettingsTarget;
   readonly single: boolean;
+  readonly onSave: (patch: ServerSettingsPatch) => void;
 }) {
   const { environment } = props;
   const m = useMessages();
@@ -1134,12 +1088,7 @@ function AgentFeedbackSection(props: {
           description={m(choice.description)}
           selected={mode === choice.mode}
           disabled={managed || !writable}
-          onPress={() =>
-            void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-              environmentId: environment.environmentId,
-              input: { patch: { agentFeedback: { mode: choice.mode } } },
-            })
-          }
+          onPress={() => props.onSave({ agentFeedback: { mode: choice.mode } })}
         />
       ))}
     </GroupedSection>

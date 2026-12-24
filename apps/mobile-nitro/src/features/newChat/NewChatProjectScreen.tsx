@@ -89,6 +89,7 @@ function PickerRow(props: {
   readonly leading: React.ReactNode;
   readonly title: string;
   readonly subtitle: string;
+  readonly selected: boolean;
   readonly disabled?: boolean;
   readonly onPress: () => void;
 }) {
@@ -129,7 +130,7 @@ function PickerRow(props: {
           {middleEllipsis(props.subtitle)}
         </Text>
       </View>
-      <Icon name="chevron.right" size={12} color={theme.chevron} />
+      {props.selected ? <Icon name="checkmark" size={16} color={theme.foreground} /> : null}
     </View>
   );
   return props.disabled === true ? row : <Pressable onPress={props.onPress}>{row}</Pressable>;
@@ -203,6 +204,8 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
     targets.flatMap((target) => (target.connected ? [target.environmentId] : [])),
   );
 
+  const isDraftProject = (project: EnvironmentProject) =>
+    project.environmentId === environmentId && project.id === context.project?.id;
   const addProject = () => {
     dismissKeyboard();
     navigation.push("AddProject", environmentId === null ? undefined : { environmentId });
@@ -212,12 +215,15 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
     pendingScratchRef.current?.abort();
     pendingScratchRef.current = null;
     dismissKeyboard();
-    updateNewChat({
-      environmentId: project.environmentId,
-      projectId: project.id,
-      baseBranch: null,
-      repositories: null,
-    });
+    // Picking the draft's own project keeps the branch and repositories chosen for it.
+    if (!isDraftProject(project)) {
+      updateNewChat({
+        environmentId: project.environmentId,
+        projectId: project.id,
+        baseBranch: null,
+        repositories: null,
+      });
+    }
     navigation.goBack();
   };
   const startScratch = async () => {
@@ -292,6 +298,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
               leading={<Icon name="text.bubble" size={18} color={theme.iconMuted} />}
               title={m(msg("No project"))}
               subtitle={m(msg("Start a task without a project"))}
+              selected={context.isScratchDraft}
               disabled={!context.scratchReady}
               onPress={() => void startScratch()}
             />
@@ -360,6 +367,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
                         )
                       : project.workspaceRoot
                   }
+                  selected={scope.projects.some(isDraftProject)}
                   onPress={() => choose(project)}
                 />
               );

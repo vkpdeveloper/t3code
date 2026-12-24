@@ -30,6 +30,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toolbar
 import com.margelo.nitro.navigation.AndroidNavigationChrome
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private fun Context.dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
@@ -42,6 +43,14 @@ private val emphasized = PathInterpolator(0.2f, 0f, 0f, 1f)
  */
 internal fun splitSegmentColor(palette: AndroidNavigationChrome.Palette): Int =
   if (palette.dark) liftColor(palette.headerBg, palette.headerFg, 0.09f) else palette.screenBg
+
+/** Header text in the app's font. The header's height is fixed, so text grows with the system size only up to [maxScale]. */
+internal fun TextView.styleHeaderText(sp: Float, medium: Boolean, maxScale: Float = 1.4f) {
+  typeface = T3MenuStyle.resolve(context).typeface(context, medium)
+  val metrics = resources.displayMetrics
+  val scaled = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+  setTextSize(TypedValue.COMPLEX_UNIT_PX, min(scaled, sp * maxScale * metrics.density))
+}
 
 internal fun liftColor(base: Int, toward: Int, amount: Float): Int {
   fun channel(shift: Int) =
@@ -78,7 +87,7 @@ internal class SplitButtonGroup(context: Context, private val palette: AndroidNa
     val label = TextView(context).apply {
       this.text = text
       setTextColor(palette.headerFg)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+      styleHeaderText(14f, medium = true)
       setPadding(context.dp(14f), 0, context.dp(14f), 0)
       gravity = Gravity.CENTER
     }
@@ -234,7 +243,7 @@ internal class ToolbarSearch(
       this.hint = this@ToolbarSearch.hint
       setTextColor(palette.headerFg)
       setHintTextColor(muted)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+      styleHeaderText(16f, medium = false)
       isSingleLine = true
       imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_FULLSCREEN
       addTextChangedListener(

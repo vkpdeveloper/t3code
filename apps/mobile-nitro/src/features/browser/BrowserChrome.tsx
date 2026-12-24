@@ -113,6 +113,7 @@ function BrowserBar(
               return edit.text;
             }}
             layout={{ flex: 1, height: FIELD_HEIGHT, paddingTop: 12, paddingBottom: 10 }}
+            style={{ background: themeColorWithAlpha(ink, 0) }}
           />
         ) : (
           <Text

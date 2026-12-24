@@ -1,7 +1,9 @@
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural } from "gt-i18n";
 
 import { m } from "../../i18n/messages.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
 import { showToast } from "../../ui/uikit.ts";
 
 export interface ThreadUndoClaim {
@@ -58,6 +60,12 @@ function noticeMessage(action: UndoNotice["action"], count: number): string {
   );
 }
 
+/** Whether an undo toast shows, which lies over what floats at the bottom of the list. */
+export const threadUndoNoticeShownAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("nitro:thread-undo-notice-shown"),
+);
+
 let notice: UndoNotice | null = null;
 let latestPublishedSequence = 0;
 let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -67,6 +75,7 @@ function dismiss() {
   const previous = notice;
   notice = null;
   clearTimeout(expiry);
+  appAtomRegistry.set(threadUndoNoticeShownAtom, false);
   previous?.claim.finish();
 }
 
@@ -87,6 +96,7 @@ export function showThreadUndoNotice(options: UndoNotice) {
   latestPublishedSequence = sequence;
   dismiss();
   notice = options;
+  appAtomRegistry.set(threadUndoNoticeShownAtom, true);
   hideNoticeToast = showToast({
     message: noticeMessage(options.action, options.count ?? 1),
     actionTitle: m(msg("Undo")),

@@ -32,6 +32,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { showAlert } from "../../ui/uikit.ts";
 
 const goalCommandPendingAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
@@ -113,10 +114,10 @@ function GoalActionButton(props: {
       onPress={() => {
         if (!props.disabled) props.onPress();
       }}
-      layout={{ height: 32, justifyContent: "center", paddingLeft: 12, paddingRight: 12 }}
+      layout={{ height: 40, justifyContent: "center", paddingLeft: 14, paddingRight: 14 }}
       style={{
         background: theme.secondaryButton,
-        cornerRadius: 16,
+        cornerRadius: 20,
         opacity: props.disabled ? 0.4 : 1,
       }}
     >
@@ -148,16 +149,26 @@ export function ThreadGoalLine(props: { readonly threadRef: ScopedThreadRef }) {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: 44,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: 14,
-        paddingRight: 6,
+        paddingRight: 4,
         borderWidth: 1,
       }}
-      style={{ background: theme.glassFallback, cornerRadius: 22, borderColor: theme.border }}
+      style={{
+        background: theme.glassFallback,
+        cornerRadius: MIN_TOUCH_TARGET / 2,
+        borderColor: theme.border,
+      }}
     >
       <Pressable
         onPress={() => navigation.push("ThreadGoal", props.threadRef)}
-        layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
+        layout={{
+          flex: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          minHeight: MIN_TOUCH_TARGET,
+        }}
       >
         <Icon name="target" size={13} color={theme.foreground} />
         <Text

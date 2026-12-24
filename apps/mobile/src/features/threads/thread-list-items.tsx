@@ -22,7 +22,12 @@ import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
-import { staleThreadRowEnvironmentIdsAtom, threadEnvironment } from "../../state/threads";
+import {
+  staleThreadRowEnvironmentIdsAtom,
+  threadEnvironment,
+  unreachableEnvironmentIdsAtom,
+} from "../../state/threads";
+import { workspaceConnections } from "../../state/workspace";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClockValue } from "./use-visible-second-clock";
 import type { ThreadMoveDestination } from "./threadOrder";
@@ -42,11 +47,13 @@ import type { ThreadIssueLink } from "@t3tools/contracts/issue";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { BotStartedByMark } from "../bots/BotStartedByMark";
 import { useCanWatchWithBot } from "../../state/bots";
+import { offlineEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
+import * as Atom from "effect/reactivity/Atom";
 import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
@@ -188,6 +195,14 @@ interface StatusLabel {
   readonly className: string;
   readonly iconTintClassName: string;
 }
+/** The enabled environments that do not answer, once that lasts longer than a quick reconnect. */
+const offlineEnvironmentIdsAtom = Atom.make((get) =>
+  offlineEnvironmentIds(
+    get(workspaceConnections.environmentsAtom),
+    get(unreachableEnvironmentIdsAtom),
+  ),
+).pipe(Atom.withLabel("mobile:offline-environment-ids"));
+const OFFLINE_LABEL = msg({ context: "connection status" })`Offline`;
 const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
   connecting: {
     label: msg({ context: "connection status" })`Connecting`,
@@ -202,7 +217,7 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
     iconTintClassName: "accent-foreground-muted",
   },
   offline: {
-    label: msg({ context: "connection status" })`Offline`,
+    label: OFFLINE_LABEL,
     icon: "wifi.slash",
     className: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
@@ -547,7 +562,10 @@ function ThreadListShelfHeader(
         disabled: props.disabled,
         expanded: props.expanded,
       }}
-      className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
+      className={cn(
+        "min-h-[44px] flex-row items-center gap-2 android:min-h-[48px]",
+        sidebarPane ? "px-3" : "px-5",
+      )}
       disabled={props.disabled}
       onPress={props.onToggle}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -630,7 +648,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
         accessibilityLabel={folderLabel}
         accessibilityRole="button"
         accessibilityState={{ disabled: props.disabled, expanded: !props.collapsed }}
-        className="min-h-10 flex-1 flex-row items-center gap-2 pr-2"
+        className="min-h-[44px] flex-1 flex-row items-center gap-2 pr-2 android:min-h-[48px]"
         disabled={props.disabled}
         onPress={() => props.onToggle(scope.key)}
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -666,7 +684,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
         <Pressable
           accessibilityLabel={gt`New thread in ${{ project: scope.title }}`}
           accessibilityRole="button"
-          className="h-10 w-8 items-center justify-center"
+          className="h-[44px] w-[44px] items-center justify-center android:h-[48px] android:w-[48px]"
           onPress={() => onNewThreadInProject(targetProject)}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
@@ -676,7 +694,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
       <Pressable
         accessibilityElementsHidden
         importantForAccessibility="no"
-        className="h-10 w-7 items-center justify-center"
+        className="h-[44px] w-7 items-center justify-center android:h-[48px]"
         disabled={props.disabled}
         onPress={() => props.onToggle(scope.key)}
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -1050,7 +1068,7 @@ const ThreadListProjectFolderMoreRow = memo(function ThreadListProjectFolderMore
       accessibilityRole="button"
       onPress={() => props.onPress(props.folderKey)}
       className={cn(
-        "min-h-9 flex-row items-center gap-2",
+        "min-h-[44px] flex-row items-center gap-2 android:min-h-[48px]",
         sidebarPane ? "pl-[38px] pr-3" : "pl-[45px] pr-5",
       )}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -1146,7 +1164,10 @@ export const ThreadListShowMoreRow = memo(function ThreadListShowMoreRow(props: 
       }
       disabled={props.state === "loading"}
       onPress={props.onPress}
-      className={cn("min-h-9 flex-row items-center gap-2.5", sidebarPane ? "px-3" : "px-5")}
+      className={cn(
+        "min-h-[44px] flex-row items-center gap-2.5 android:min-h-[48px]",
+        sidebarPane ? "px-3" : "px-5",
+      )}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
       <SymbolView
@@ -1606,10 +1627,15 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ids.has(thread.environmentId),
   );
   const syncing = !props.preview && liveSyncing;
+  const liveOffline = useAtomValue(offlineEnvironmentIdsAtom, (ids) =>
+    ids.has(thread.environmentId),
+  );
+  const offline = !props.preview && liveOffline;
   const statusEntry = threadRowStatusLabel(status, {
     goalActive: thread.goal?.status === "active",
-    // A completion read from rows that are still checking in can be old news.
-    unread: isUnread && !syncing,
+    // A completion read from rows that are still checking in can be old news. A machine that
+    // does not answer has no news, and its row would show neither the status nor a time.
+    unread: isUnread && (!syncing || offline),
   });
   const statusLabel = statusEntry && {
     ...statusEntry,
@@ -2384,6 +2410,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : null,
     environmentLabel: props.environmentLabel,
     environmentMachine: props.environmentMachine,
+    environmentOffline: offline,
     agents: providerInstance
       ? {
           instance: providerInstance,
@@ -2712,12 +2739,16 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           "flex-row items-center gap-2",
           inFolder
             ? cn(
-                "min-h-[38px] py-1.5",
+                "min-h-[44px] py-1.5 android:min-h-[48px]",
                 sidebarPane
                   ? THREAD_LIST_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME
                   : THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME,
               )
-            : cn("min-h-[44px] py-2", THREAD_LIST_ROW_CONTENT_CLASS_NAME, sidebarPane && "px-3"),
+            : cn(
+                "min-h-[44px] py-2 android:min-h-[48px]",
+                THREAD_LIST_ROW_CONTENT_CLASS_NAME,
+                sidebarPane && "px-3",
+              ),
         )}
         {...rowPress(close)}
         // Dimming a highlighted row would also wash out its background.
@@ -2966,6 +2997,7 @@ export interface ThreadRowItemContent {
   readonly pullRequestAction?: { readonly label: string; readonly onPress: () => void } | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind | undefined;
+  readonly environmentOffline?: boolean;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
     readonly iconUrl: string | null | undefined;
@@ -3060,7 +3092,14 @@ export function threadRowItemNode(
     case "environment":
       return content.environmentLabel ? (
         <View className="min-w-0 flex-row items-center gap-1">
-          {content.environmentMachine ? (
+          {content.environmentOffline ? (
+            <SymbolView
+              name="wifi.slash"
+              size={metrics.machineIconSize}
+              tintColorClassName={tone.icon}
+              type="monochrome"
+            />
+          ) : content.environmentMachine ? (
             <EnvironmentMachineSymbol
               kind={content.environmentMachine}
               size={metrics.machineIconSize}
@@ -3068,9 +3107,12 @@ export function threadRowItemNode(
             />
           ) : null}
           {/* Icon only needs an icon: a machine of unknown kind shows its name instead. */}
-          {token.form === "compact" && content.environmentMachine ? null : (
+          {token.form === "compact" &&
+          (content.environmentMachine || content.environmentOffline) ? null : (
             <Text className={cn("shrink text-xs", tone.text)} numberOfLines={1}>
-              {content.environmentLabel}
+              {content.environmentOffline
+                ? `${content.environmentLabel} · ${m(OFFLINE_LABEL)}`
+                : content.environmentLabel}
             </Text>
           )}
         </View>

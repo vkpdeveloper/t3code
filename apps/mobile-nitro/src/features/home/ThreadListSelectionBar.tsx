@@ -14,11 +14,12 @@ import { type MenuItem, MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert } from "../../ui/uikit.ts";
 import * as Actions from "./threadListActions.ts";
 
 /** Two-row floating selection bar height + bottom gap + breathing room. */
-const SELECTION_BAR_HEIGHT = 128;
+const SELECTION_BAR_HEIGHT = 2 * MIN_TOUCH_TARGET + 50;
 const NOOP_SELECT = () => {};
 
 export function ThreadListSelectionBar(props: {
@@ -279,6 +280,8 @@ export function ThreadListSelectionBar(props: {
         right: insets.right + 16,
         bottom: bottomOffset,
       }}
+      // The composer surface is slightly see-through; without a blur, rows would show in the bar.
+      style={{ background: theme.screen, cornerRadius: 22 }}
     >
       <View
         layout={{
@@ -302,8 +305,8 @@ export function ThreadListSelectionBar(props: {
         <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View
             layout={{
-              width: 36,
-              height: 36,
+              width: MIN_TOUCH_TARGET,
+              height: MIN_TOUCH_TARGET,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -331,7 +334,7 @@ export function ThreadListSelectionBar(props: {
           </Text>
           <View
             layout={{
-              minHeight: 36,
+              minHeight: MIN_TOUCH_TARGET,
               paddingLeft: 8,
               paddingRight: 8,
               justifyContent: "center",
@@ -362,7 +365,7 @@ export function ThreadListSelectionBar(props: {
           <View
             layout={{
               flex: 1,
-              minHeight: 42,
+              minHeight: MIN_TOUCH_TARGET,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
@@ -372,7 +375,7 @@ export function ThreadListSelectionBar(props: {
             }}
             style={{
               background: primaryMeta.disabled ? theme.subtleStrong : theme.primary,
-              cornerRadius: 21,
+              cornerRadius: MIN_TOUCH_TARGET / 2,
             }}
           >
             <Icon
@@ -403,7 +406,7 @@ export function ThreadListSelectionBar(props: {
           <View
             layout={{
               flex: 1,
-              minHeight: 42,
+              minHeight: MIN_TOUCH_TARGET,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
@@ -413,7 +416,7 @@ export function ThreadListSelectionBar(props: {
             }}
             style={{
               background: secondaryEnabled ? theme.secondaryButton : theme.subtleStrong,
-              cornerRadius: 21,
+              cornerRadius: MIN_TOUCH_TARGET / 2,
             }}
           >
             <Icon
@@ -451,15 +454,15 @@ export function ThreadListSelectionBar(props: {
 
           <View
             layout={{
-              width: 42,
-              height: 42,
+              width: MIN_TOUCH_TARGET,
+              height: MIN_TOUCH_TARGET,
               alignItems: "center",
               justifyContent: "center",
             }}
             style={{
               background:
                 !busy && moreItems.length > 0 ? theme.secondaryButton : theme.subtleStrong,
-              cornerRadius: 21,
+              cornerRadius: MIN_TOUCH_TARGET / 2,
             }}
           >
             <Icon

@@ -33,8 +33,8 @@ const NO_STATUS = Atom.make(AsyncResult.initial<VcsStatusResult | null>()).pipe(
 );
 
 /**
- * apps/mobile's DraftThreadHeader git menu: the project checkout's branch and status with its
- * quick action. Review and More need a saved thread, so they wait for the first message.
+ * The project checkout's branch and status with its quick action, or null when there is nothing
+ * to do: the branch already shows above the composer, and the rest needs a saved thread.
  */
 export function useDraftGitMenu(
   project: EnvironmentProject | null,
@@ -56,25 +56,17 @@ export function useDraftGitMenu(
     useAtomValue(vcsActionManager.stateAtom({ environmentId, cwd })),
     m,
   );
-  if (project === null || environmentId === null || cwd === null) return null;
+  if (project === null || environmentId === null || cwd === null || status?.isRepo !== true) {
+    return null;
+  }
 
-  const isRepo = status?.isRepo ?? true;
-  const tracksRepositories = (project.trackedFolders?.length ?? 0) > 0;
-  const repositoriesOnly = !isRepo && tracksRepositories;
-  const resolved = isRepo
-    ? resolveQuickAction(
-        status,
-        operationLabel !== null,
-        status?.isDefaultRef ?? false,
-        status?.hasPrimaryRemote ?? false,
-        m,
-      )
-    : {
-        label: m(msg("Git unavailable")),
-        disabled: true,
-        kind: "show_hint" as const,
-        hint: m(msg("This workspace is not a git repository.")),
-      };
+  const resolved = resolveQuickAction(
+    status,
+    operationLabel !== null,
+    status.isDefaultRef,
+    status.hasPrimaryRemote,
+    m,
+  );
   const quickAction =
     !canWrite && (resolved.kind === "run_pull" || resolved.kind === "run_action")
       ? {
@@ -83,6 +75,7 @@ export function useDraftGitMenu(
           hint: m(msg("This connection cannot change source control.")),
         }
       : resolved;
+  if (quickAction.disabled && operationLabel === null) return null;
 
   const fail = (result: Parameters<typeof commandError>[0]) =>
     alert(mNow(msg("Git action failed")), commandError(result) ?? mNow(msg("An error occurred.")));
@@ -142,49 +135,28 @@ export function useDraftGitMenu(
     toastTimer = setTimeout(hideToast, 5_000);
   };
 
-  const afterFirstMessage = m(msg("Available after the first message"));
   return {
     id: "git",
     title: m(msg("Git controls")),
     icon: "point.topleft.down.curvedto.point.bottomright.up",
     items: [
-      ...(repositoriesOnly
-        ? []
-        : [
-            {
-              id: "git-status",
-              title: compactBranchLabel(status?.refName ?? m(msg("Detached HEAD"))),
-              icon: "point.topleft.down.curvedto.point.bottomright.up",
-              disabled: true,
-              subtitle: compactStatus(status, m),
-              onPress: () => {},
-            },
-            {
-              id: "git-quick-action",
-              title: quickAction.label,
-              icon: quickActionIcon(quickAction.kind, quickAction.action),
-              disabled: quickAction.disabled,
-              ...(quickAction.disabled
-                ? { subtitle: quickAction.hint ?? m(msg("This action is unavailable.")) }
-                : {}),
-              onPress: () => void runQuickAction(),
-            },
-          ]),
       {
-        id: "git-review",
-        title: m(msg("Review changes")),
-        icon: "text.bubble",
+        id: "git-status",
+        title: compactBranchLabel(status.refName ?? m(msg("Detached HEAD"))),
+        icon: "point.topleft.down.curvedto.point.bottomright.up",
         disabled: true,
-        subtitle: afterFirstMessage,
+        subtitle: compactStatus(status, m),
         onPress: () => {},
       },
       {
-        id: "git-more",
-        title: m(msg({ context: "menu item that opens more git actions" })`More`),
-        icon: "ellipsis",
-        disabled: true,
-        subtitle: afterFirstMessage,
-        onPress: () => {},
+        id: "git-quick-action",
+        title: quickAction.label,
+        icon: quickActionIcon(quickAction.kind, quickAction.action),
+        disabled: quickAction.disabled,
+        ...(quickAction.disabled
+          ? { subtitle: quickAction.hint ?? m(msg("This action is unavailable.")) }
+          : {}),
+        onPress: () => void runQuickAction(),
       },
     ],
   };

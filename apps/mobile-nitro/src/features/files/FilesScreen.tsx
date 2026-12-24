@@ -54,17 +54,24 @@ type Rows = {
     readonly selected: boolean;
   };
   note: { readonly text: string };
-  message: { readonly icon: string; readonly title: string; readonly detail: string };
+  message: {
+    readonly icon: string;
+    readonly title: string;
+    readonly detail: string;
+    readonly failed: boolean;
+  };
 };
 
 interface FileTreeHandlers {
   readonly onToggleDirectory: (path: string, expand: boolean) => void;
   readonly onOpenFile: (path: string) => void;
+  readonly onRetry: () => void;
 }
 
 const FileTreeHandlersContext = createContext<FileTreeHandlers>({
   onToggleDirectory: () => {},
   onOpenFile: () => {},
+  onRetry: () => {},
 });
 
 function EntryRow(props: Rows["entry"]) {
@@ -142,10 +149,15 @@ function Note(props: Rows["note"]) {
   );
 }
 
+function MessageRow({ failed, ...message }: Rows["message"]) {
+  const { onRetry } = useContext(FileTreeHandlersContext);
+  return <ListMessage {...message} onRetry={failed ? onRetry : undefined} />;
+}
+
 const renderers: ListRenderers<Rows> = {
   entry: ({ item }) => <EntryRow {...item.data} />,
   note: ({ item }) => <Note {...item.data} />,
-  message: ({ item }) => <ListMessage {...item.data} />,
+  message: ({ item }) => <MessageRow {...item.data} />,
 };
 
 /**
@@ -400,6 +412,14 @@ function ThreadFilesBrowser(props: {
   const searchResult = useOptionalAtomValue(searchAtom);
   const [rows] = useState(() => new ListDataSource<Rows>());
 
+  const [pulled, setPulled] = useState(false);
+  if (pulled && rootResult?.waiting !== true && searchResult?.waiting !== true) setPulled(false);
+  const refresh = () => {
+    if (rootAtom !== null) appAtomRegistry.refresh(rootAtom);
+    if (searchAtom !== null) appAtomRegistry.refresh(searchAtom);
+    for (const dir of expandedPaths) loadDirectory(dir, true);
+  };
+
   const handlers: FileTreeHandlers = {
     onToggleDirectory: (path, expand) => {
       if (expand) loadDirectory(path);
@@ -411,14 +431,15 @@ function ThreadFilesBrowser(props: {
       });
     },
     onOpenFile: (path) => props.onOpenFile(projectPanelPath(path)),
+    onRetry: refresh,
   };
 
   // The native List owns its rows outside React.
   useEffect(() => {
-    const message = (icon: string, title: string, detail = ""): ListItem<Rows> => ({
+    const message = (icon: string, title: string, detail = "", failed = false): ListItem<Rows> => ({
       type: "message",
       key: "message",
-      data: { icon, title, detail },
+      data: { icon, title, detail, failed },
     });
     if (!access.canReadFiles) {
       rows.replaceData([
@@ -444,20 +465,26 @@ function ThreadFilesBrowser(props: {
     }
 
     const activeResult = search !== "" ? searchResult : rootResult;
-    if (activeResult === null || activeResult._tag === "Initial") {
+    const activeValue =
+      activeResult === null ? null : AsyncResult.getOrElse(activeResult, () => null);
+    if (
+      activeResult === null ||
+      activeResult._tag === "Initial" ||
+      (activeValue === null && activeResult.waiting)
+    ) {
       rows.replaceData([
         message("ellipsis", search === "" ? m(msg("Loading files…")) : m(msg("Searching files…"))),
       ]);
       return;
     }
 
-    const activeValue = AsyncResult.getOrElse(activeResult, () => null);
     if (activeValue === null) {
       rows.replaceData([
         message(
           "exclamationmark.triangle",
           m(msg("Couldn't load files")),
           activeResult._tag === "Failure" ? formatQueryError(activeResult.cause) : "",
+          true,
         ),
       ]);
       return;
@@ -530,12 +557,6 @@ function ThreadFilesBrowser(props: {
     props.selectedPath,
   ]);
 
-  const refresh = () => {
-    if (rootAtom !== null) appAtomRegistry.refresh(rootAtom);
-    if (searchAtom !== null) appAtomRegistry.refresh(searchAtom);
-    for (const dir of expandedPaths) loadDirectory(dir, true);
-  };
-
   const title =
     props.initialDirectory !== "" && inspectorPane === null
       ? fileBasename(props.initialDirectory)
@@ -566,7 +587,13 @@ function ThreadFilesBrowser(props: {
             // Android screens draw under the navigation bar; iOS lists inset themselves.
             bottom: listBottomPadding,
           }}
-          refreshControl={{ refreshing: false, onRefresh: refresh }}
+          refreshControl={{
+            refreshing: pulled,
+            onRefresh: () => {
+              refresh();
+              setPulled(true);
+            },
+          }}
           layout={{ flex: 1 }}
         />
       </View>

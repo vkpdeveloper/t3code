@@ -6,6 +6,8 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { RemoteImage } from "../../ui/RemoteImage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
+import { skeletonColor } from "../forge/ForgeUI.tsx";
 
 /** A full-width capsule button, like apps/mobile's Button; `tone` defaults to its contrast tone. */
 export function PrimaryButton(props: {
@@ -52,7 +54,10 @@ export function CardGroup(props: { readonly children: ReactNode }) {
   const theme = useTheme();
   const rows = Children.toArray(props.children);
   return (
-    <View style={{ background: theme.groupedCard, cornerRadius: 22 }}>
+    <View
+      layout={{ overflow: "hidden" }}
+      style={{ background: theme.groupedCard, cornerRadius: 22 }}
+    >
       {rows.map((row, index) => (
         <Fragment key={isValidElement(row) ? row.key : null}>
           {index === 0 ? null : (
@@ -87,7 +92,7 @@ export function CardRow(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        minHeight: 46,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: props.indent === true ? 48 : 16,
         paddingRight: 16,
         paddingTop: 10,
@@ -160,7 +165,6 @@ export function SectionHeading(props: { readonly title: string }) {
 /** An actor's avatar, or a tinted circle with their initial. */
 export function Avatar(props: { readonly actor: PullRequestActor | null; readonly size: number }) {
   const theme = useTheme();
-  if (props.actor?.avatarUrl) return <RemoteImage url={props.actor.avatarUrl} size={props.size} />;
   return (
     <View
       layout={{
@@ -169,16 +173,24 @@ export function Avatar(props: { readonly actor: PullRequestActor | null; readonl
         justifyContent: "center",
         alignItems: "center",
       }}
-      style={{ background: theme.subtle, cornerRadius: props.size / 2 }}
+      style={{ background: skeletonColor(theme), cornerRadius: props.size / 2 }}
     >
-      <Text fontSize={Math.round(props.size * 0.45)} fontWeight="semibold" color={theme.secondary}>
-        {(props.actor?.login ?? "?").slice(0, 1).toUpperCase()}
-      </Text>
+      {props.actor?.avatarUrl ? (
+        <RemoteImage url={props.actor.avatarUrl} size={props.size} />
+      ) : (
+        <Text
+          fontSize={Math.round(props.size * 0.45)}
+          fontWeight="semibold"
+          color={theme.secondary}
+        >
+          {(props.actor?.login ?? "?").slice(0, 1).toUpperCase()}
+        </Text>
+      )}
     </View>
   );
 }
 
-/** A placeholder bar for content still loading, like apps/mobile's `bg-subtle-strong` blocks. */
+/** A placeholder bar for content still loading. */
 export function SkeletonBar(props: {
   readonly width?: number;
   readonly height: number;
@@ -192,7 +204,7 @@ export function SkeletonBar(props: {
         height: props.height,
         ...(props.flex === true ? {} : { width: props.width ?? 48 }),
       }}
-      style={{ background: theme.subtle, cornerRadius: Math.min(6, props.height / 2) }}
+      style={{ background: skeletonColor(theme), cornerRadius: Math.min(6, props.height / 2) }}
     />
   );
 }

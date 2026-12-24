@@ -301,4 +301,22 @@ describe("groupIssues", () => {
     expect(group!.rows.map((row) => row.title)).toEqual(["Issue 5", "Issue 1"]);
     expect(issueFilterScopes(held, []).map((offered) => offered.input.scope)).toEqual([scope]);
   });
+
+  it("does not repeat a tracker's setup problem for each of its projects", () => {
+    const detail = "Plane is not connected on this server.";
+    const page = answer({
+      trackers: [
+        github,
+        { ...github, tracker: "plane", host: "plane.so", configured: false, detail },
+      ] as ReadonlyArray<IssueTrackerSummary>,
+      errors: [
+        { projectId: "p1" as ProjectId, projectTitle: "forge", message: detail },
+        { projectId: "p2" as ProjectId, projectTitle: "web", message: "Rate limited." },
+      ],
+    });
+    const groups = groupIssues(holdIssuePages([[environmentId, page]], new Map()), "", []);
+    expect(groups.flatMap((group) => group.errors.map((error) => error.projectTitle))).toEqual([
+      "web",
+    ]);
+  });
 });

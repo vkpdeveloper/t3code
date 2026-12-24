@@ -18,7 +18,7 @@ import {
 import { createMarkdownBlockFold } from "@t3tools/shared/markdownStreamBlocks";
 
 // apps/mobile's useEnrichedLinkVariants pill geometry.
-const PILL = { radius: 6, paddingHorizontal: 5, paddingVertical: 2 };
+const PILL = { radius: 6, paddingHorizontal: 2, paddingVertical: 2 };
 
 /**
  * One entry of the native view's `linksJson`. `icon` is a path in the module's bundled `icons`

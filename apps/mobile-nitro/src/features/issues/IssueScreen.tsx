@@ -58,7 +58,7 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { confirm, copyText, shareUrl } from "../../ui/uikit.ts";
 import { ForgeChangeRequest, ForgeMarkdown } from "../forge/ForgeMarkdown.tsx";
-import { LabelPills, ListMessage, TextButton } from "../forge/ForgeUI.tsx";
+import { LabelPills, ListMessage, skeletonColor, TextButton } from "../forge/ForgeUI.tsx";
 import { ReactionPills } from "../forge/ReactionPills.tsx";
 import {
   closedAgo,
@@ -200,7 +200,7 @@ function StateControl(props: {
         alignItems: "center",
         alignSelf: "flex-start",
         gap: 6,
-        minHeight: 32,
+        minHeight: 40,
       }}
     >
       <Icon name={status.icon} size={14} color={color} />
@@ -335,7 +335,7 @@ function Bar(props: {
         height: props.height,
         ...(props.width === undefined ? {} : { width: props.width }),
       }}
-      style={{ background: theme.subtle, cornerRadius: props.radius ?? 4 }}
+      style={{ background: skeletonColor(theme), cornerRadius: props.radius ?? 4 }}
     />
   );
 }

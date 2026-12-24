@@ -26,6 +26,7 @@ import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/bas
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   isPullRequestWatchTask,
   type PendingBackgroundWorkTask,
@@ -34,12 +35,10 @@ import {
 import { formatDuration, formatLiveDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { terminalOutputPlainText } from "@t3tools/shared/terminalOutput";
 import * as DateTime from "effect/DateTime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, part, plural } from "gt-i18n";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
-
 import {
   m as mNow,
   type MessageResolver,
@@ -57,13 +56,14 @@ import {
   environmentThreadShells,
   threadEnvironment,
 } from "../../state/threads.ts";
-import { useAppearanceTypography } from "../../ui/fonts.ts";
+import { MONO_FONT_ASSETS, useAppearanceTypography } from "../../ui/fonts.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import {
   pullRequestListChecks,
@@ -276,7 +276,8 @@ function CommandOutput(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { monoFont } = useAppearanceTypography();
+  // Text draws only bundled fonts, so the system code font falls back to the bundled one.
+  const monoFont = useAppearanceTypography().monoFont ?? MONO_FONT_ASSETS.meslo;
   const result = useAtomValue(
     orchestrationEnvironment.v2.commandOutput({
       environmentId: props.environmentId,
@@ -321,7 +322,7 @@ function WorkRow(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { monoFont } = useAppearanceTypography();
+  const monoFont = useAppearanceTypography().monoFont ?? MONO_FONT_ASSETS.meslo;
   const [expanded, setExpanded] = useState(false);
   const { item, pending, turnItem } = props.row;
   const execution = turnItem?.type === "command_execution" ? turnItem : null;
@@ -782,21 +783,27 @@ function BackgroundWorkLine(props: {
   const { stop } = props;
   return (
     <GlassSurface
-      cornerRadius={22}
+      cornerRadius={MIN_TOUCH_TARGET / 2}
       layout={{
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: 44,
-        paddingLeft: 14,
-        paddingRight: 6,
+        minHeight: MIN_TOUCH_TARGET,
+        paddingLeft: props.onClose ? 0 : 14,
+        paddingRight: 4,
       }}
     >
       {props.onClose ? (
         <Pressable
           onPress={props.onClose}
           accessibilityTitle={m(msg("Close"))}
-          layout={{ width: 32, height: 32, justifyContent: "center", alignItems: "center" }}
+          layout={{
+            width: MIN_TOUCH_TARGET,
+            height: MIN_TOUCH_TARGET,
+            justifyContent: "center",
+            alignItems: "center",
+            marginRight: -8,
+          }}
         >
           <Icon name="xmark" size={11} color={theme.secondary} />
         </Pressable>
@@ -806,7 +813,13 @@ function BackgroundWorkLine(props: {
           props.onClose?.();
           navigation.push("ThreadBackgroundWork", props.threadRef);
         }}
-        layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}
+        layout={{
+          flex: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          minHeight: MIN_TOUCH_TARGET,
+        }}
       >
         <Icon name={props.icon} size={13} color={theme.foreground} />
         <Text
@@ -823,10 +836,10 @@ function BackgroundWorkLine(props: {
       {stop === null ? null : (
         <Pressable
           onPress={stop.onStop}
-          layout={{ height: 32, justifyContent: "center", paddingLeft: 12, paddingRight: 12 }}
+          layout={{ height: 40, justifyContent: "center", paddingLeft: 14, paddingRight: 14 }}
           style={{
             background: theme.secondaryButton,
-            cornerRadius: 16,
+            cornerRadius: 20,
             opacity: !stop.canOperate || stop.pending ? 0.4 : 1,
           }}
         >

@@ -38,6 +38,7 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { Switch } from "./controls.tsx";
 import {
@@ -289,6 +290,7 @@ function FormField(props: {
           placeholder={props.placeholder}
           onTextChanged={(change) => props.onChange(change.text)}
           layout={{ height: 42 }}
+          style={{ background: theme.screenClear }}
         />
       </View>
     </View>
@@ -428,7 +430,12 @@ export function ConnectionEnvironmentRow(props: {
         </Pressable>
         <Pressable
           onPress={() => setEnvironmentPinned(environmentId, entry.pinned !== true)}
-          layout={{ minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            minWidth: MIN_TOUCH_TARGET,
+            minHeight: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon
             name="pin"
@@ -593,7 +600,12 @@ function CloudRowShell(props: {
       {props.onTogglePinned === undefined ? null : (
         <Pressable
           onPress={props.onTogglePinned}
-          layout={{ minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" }}
+          layout={{
+            minWidth: MIN_TOUCH_TARGET,
+            minHeight: MIN_TOUCH_TARGET,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon
             name="pin"

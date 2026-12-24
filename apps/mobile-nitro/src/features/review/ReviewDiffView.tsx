@@ -1,4 +1,6 @@
+import { rowsWithFileNameFirst } from "@t3tools/client-runtime/diff-file-order";
 import { T3ReviewDiffView } from "app-t3reviewdiff";
+import { Platform } from "nitro-ui-core";
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { registerView, type SharedViewProps, viewPropsSetters } from "nitro-ui-renderer";
 
@@ -141,7 +143,10 @@ export function ReviewDiffView(
   useEffect(() => {
     events.current = props;
   });
-  const rowsJson = useMemo(() => JSON.stringify(props.data.rows), [props.data.rows]);
+  const rowsJson = useMemo(
+    () => JSON.stringify(rowsWithFileNameFirst(props.data.rows)),
+    [props.data.rows],
+  );
   const lineNumberDigits = useMemo(
     () =>
       props.data.rows.reduce(
@@ -156,11 +161,14 @@ export function ReviewDiffView(
     [theme, dark],
   );
   const styleJson = useMemo(() => {
+    const { monoFont, nativeMonoFont, uiFonts, nativeUiFonts } = typography;
+    // Android opens a bundled font by its asset name, iOS by the name it registers.
+    const byAsset = Platform.OS === "android";
     const style = createNativeReviewDiffStyle(props.wordWrap, {
       codeFontSize: typography.appearance.codeFontSize,
-      codeFontFamily: typography.nativeMonoFont,
-      uiFontFamily: typography.nativeUiFonts.regular,
-      uiBoldFontFamily: typography.nativeUiFonts.bold,
+      codeFontFamily: (byAsset ? monoFont : undefined) ?? nativeMonoFont,
+      uiFontFamily: (byAsset ? uiFonts.regular : undefined) ?? nativeUiFonts.regular,
+      uiBoldFontFamily: (byAsset ? uiFonts.bold : undefined) ?? nativeUiFonts.bold,
     });
     // Monospace digits run about 0.62em; widen the gutter so 5+ digit line numbers aren't clipped.
     const digitsWidth = Math.ceil(lineNumberDigits * style.lineNumberFontSize * 0.62);

@@ -86,6 +86,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { type SwipeActionSpec, SwipeActions } from "../../ui/SwipeActions.tsx";
 import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert, chooseOption, copyText } from "../../ui/uikit.ts";
 import {
   BotMarkedTitle,
@@ -111,6 +112,7 @@ import { rememberActiveThreadSearch } from "./threadSearchHistory.ts";
 import {
   HighlightedTitle,
   renderThreadRowToken,
+  searchTextWords,
   searchTitleParts,
   ThreadRowLines,
   type ThreadRowItemContent,
@@ -131,7 +133,7 @@ const CARD_CONTAINER_LAYOUT = {
   paddingBottom: 10,
 } as const;
 const SLIM_CONTAINER_LAYOUT = {
-  minHeight: 44,
+  minHeight: MIN_TOUCH_TARGET,
   flexDirection: "row" as const,
   alignItems: "center" as const,
   gap: 8,
@@ -149,15 +151,14 @@ const SIDEBAR_CARD_CONTAINER_LAYOUT = {
   paddingLeft: 12,
   paddingRight: 12,
 };
-const GROUP_ROW_MIN_HEIGHT = Platform.OS === "android" ? 48 : 44;
 const GROUP_CARD_CONTAINER_LAYOUT = {
   ...CARD_CONTAINER_LAYOUT,
-  minHeight: GROUP_ROW_MIN_HEIGHT,
+  minHeight: MIN_TOUCH_TARGET,
   justifyContent: "center" as const,
 };
 const SIDEBAR_GROUP_CARD_CONTAINER_LAYOUT = {
   ...SIDEBAR_CARD_CONTAINER_LAYOUT,
-  minHeight: GROUP_ROW_MIN_HEIGHT,
+  minHeight: MIN_TOUCH_TARGET,
   justifyContent: "center" as const,
 };
 const GROUP_CONTENT_LAYOUT = { paddingLeft: TITLE_INSET } as const;
@@ -211,7 +212,6 @@ const SIDEBAR_SLIM_CONTAINER_LAYOUT = {
 };
 const FOLDER_ROW_LAYOUT = {
   ...SLIM_CONTAINER_LAYOUT,
-  minHeight: 38,
   paddingTop: 6,
   paddingBottom: 6,
   paddingLeft: 48,
@@ -255,6 +255,14 @@ const ENV_ROW_LAYOUT = {
   gap: 4,
 };
 const FLEX_SHRINK_ONE_LAYOUT = { flexShrink: 1 } as const;
+const FLEX_NONE_LAYOUT = { flexShrink: 0 } as const;
+const SEARCH_EXCERPT_LAYOUT = {
+  flexDirection: "row",
+  columnGap: 3,
+  overflow: "hidden",
+} as const;
+const SEARCH_WORD_LAYOUT = { flexDirection: "row", flexShrink: 0 } as const;
+const SEARCH_LAST_WORD_LAYOUT = { flexDirection: "row", flexShrink: 1 } as const;
 const PR_PRESSABLE_LAYOUT = {
   flexDirection: "row" as const,
   alignItems: "center" as const,
@@ -416,6 +424,8 @@ export interface ThreadRowContext {
   readonly sidebarPane: boolean;
   /** The thread's environment is checking in, so the row can be out of date. */
   readonly syncing?: boolean;
+  /** The thread's environment does not answer; the row says so beside its name. */
+  readonly offline?: boolean;
 }
 
 function threadRowContextsEqual(left: ThreadRowContext, right: ThreadRowContext) {
@@ -486,6 +496,7 @@ type StatusEntry = {
 };
 
 const CONNECTION_STATUS = { icon: "wifi.slash", color: (theme: Theme) => theme.muted };
+const OFFLINE_LABEL = msg({ context: "connection status" })`Offline`;
 
 const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   connecting: { ...CONNECTION_STATUS, label: msg({ context: "connection status" })`Connecting` },
@@ -493,7 +504,7 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
     ...CONNECTION_STATUS,
     label: msg({ context: "connection status" })`Reconnecting`,
   },
-  offline: { ...CONNECTION_STATUS, label: msg({ context: "connection status" })`Offline` },
+  offline: { ...CONNECTION_STATUS, label: OFFLINE_LABEL },
   approval: {
     label: msg({ context: "thread status, waiting for approval" })`Approval`,
     icon: "exclamationmark.shield.fill",
@@ -591,7 +602,7 @@ type StatusThread = Parameters<typeof resolveThreadListRowStatus>[0] &
 function threadCardStatus(
   thread: StatusThread,
   wokeAt: string | null,
-  { selected, syncing = false, multiSelected }: CardContext,
+  { selected, syncing = false, offline = false, multiSelected }: CardContext,
 ) {
   const status = resolveThreadListRowStatus(thread);
   const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
@@ -610,8 +621,10 @@ function threadCardStatus(
     entry:
       status === "working" && thread.goal?.status === "active"
         ? GOAL_STATUS
-        : // A completion read from rows that are still checking in can be old news.
-          (STATUS_BY_STATUS[status] ?? (isUnread && !syncing ? DONE_STATUS : undefined)),
+        : // A completion read from rows that are still checking in can be old news. A machine that
+          // does not answer has no news, and its row would show neither the status nor a time.
+          (STATUS_BY_STATUS[status] ??
+          (isUnread && (!syncing || offline) ? DONE_STATUS : undefined)),
     /** When the timer after the label started, or null for no timer. */
     timerStartedAt: !busy
       ? null
@@ -665,40 +678,46 @@ function SearchMatchExcerpt(props: {
   const m = useMessages();
   const { tone } = props;
   const isUser = props.match.source === "user";
-  const parts = splitSearchText(
-    props.match.snippet,
-    findSearchTokenRanges(props.match.snippet, props.query),
+  const words = searchTextWords(
+    splitSearchText(props.match.snippet, findSearchTokenRanges(props.match.snippet, props.query)),
+    true,
   );
   return (
-    <View layout={{ flexDirection: "row", overflow: "hidden" }}>
+    <View layout={SEARCH_EXCERPT_LAYOUT}>
       <Text
         fontSize={props.fontSize}
         fontWeight="medium"
         color={isUser ? tone.secondary : (tone.status ?? theme.online)}
         numberOfLines={1}
-        // The segments of a snippet meet at spaces, and core-text gives a trailing space no width.
-        iosRenderer="label"
-        layout={{ flexShrink: 0 }}
+        layout={FLEX_NONE_LAYOUT}
         style={props.style}
       >
         {isUser
           ? m(msg({ context: "label before a search snippet the user wrote" })`You:`)
-          : m(msg({ context: "label before a search snippet the agent wrote" })`Agent:`)}{" "}
+          : m(msg({ context: "label before a search snippet the agent wrote" })`Agent:`)}
       </Text>
-      {parts.map((part) => (
-        <Text
-          key={part.start}
-          fontSize={props.fontSize}
-          fontWeight={part.highlighted ? "bold" : "regular"}
-          color={part.highlighted ? tone.foreground : (tone.status ?? tone.muted)}
-          numberOfLines={1}
-          iosRenderer="label"
-          layout={{ flexShrink: part.highlighted ? 0 : 1 }}
-          style={props.style}
-        >
-          {part.text}
-        </Text>
-      ))}
+      {words.map((word, index) => {
+        // The snippet starts shortly before its first match, so only its end is cut off.
+        const last = index === words.length - 1;
+        return (
+          // oxlint-disable-next-line react/no-array-index-key -- a snippet can repeat a word
+          <View key={index} layout={last ? SEARCH_LAST_WORD_LAYOUT : SEARCH_WORD_LAYOUT}>
+            {word.map((piece) => (
+              <Text
+                key={piece.start}
+                fontSize={props.fontSize}
+                fontWeight={piece.highlighted ? "bold" : "regular"}
+                color={piece.highlighted ? tone.foreground : (tone.status ?? tone.muted)}
+                numberOfLines={1}
+                layout={last && !piece.highlighted ? FLEX_SHRINK_ONE_LAYOUT : FLEX_NONE_LAYOUT}
+                style={props.style}
+              >
+                {piece.text}
+              </Text>
+            ))}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -744,7 +763,15 @@ type CardContext = Pick<
   | "rowLayout"
   | "selected"
   | "syncing"
+  | "offline"
 > & { readonly multiSelected?: boolean };
+
+/** The machine a row names, and whether it answers. */
+function rowEnvironmentLabel(context: CardContext, m: MessageResolver) {
+  return context.environmentLabel !== null && context.offline === true
+    ? `${context.environmentLabel} · ${m(OFFLINE_LABEL)}`
+    : context.environmentLabel;
+}
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
@@ -901,8 +928,9 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
                 color: prColor(theme, pr),
                 ...(live ? { onPress: () => live.onOpenPullRequest(pr) } : {}),
               },
-        environmentLabel: context.environmentLabel,
+        environmentLabel: rowEnvironmentLabel(context, m),
         environmentMachine: context.machine,
+        environmentOffline: context.offline,
         agents: provider,
         subagents: thread.runningSubagentCount ?? 0,
         timeLabel: props.timeLabel,
@@ -1059,6 +1087,7 @@ function defaultThreadCard(
   const titleDimmed = card.fade || thread.titleRegeneration != null;
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
   const error = threadCardError(thread, card.status, theme, tone);
+  const environmentLabel = rowEnvironmentLabel(context, m);
   return (
     <>
       <View layout={TOP_ROW_LAYOUT}>
@@ -1154,11 +1183,15 @@ function defaultThreadCard(
           >
             {error.text}
           </Text>
-        ) : context.environmentLabel !== null ? (
+        ) : environmentLabel !== null ? (
           <View layout={ENV_ROW_LAYOUT}>
-            {context.machine === undefined ? null : (
+            {context.machine === undefined && context.offline !== true ? null : (
               <Icon
-                name={ENVIRONMENT_MACHINE_SYMBOLS[context.machine]}
+                name={
+                  context.offline === true || context.machine === undefined
+                    ? CONNECTION_STATUS.icon
+                    : ENVIRONMENT_MACHINE_SYMBOLS[context.machine]
+                }
                 size={13}
                 color={tone.tertiary}
                 opacity={fadeOpacity}
@@ -1172,7 +1205,7 @@ function defaultThreadCard(
               layout={FLEX_SHRINK_ONE_LAYOUT}
               style={fadeStyle}
             >
-              {context.environmentLabel}
+              {environmentLabel}
             </Text>
           </View>
         ) : (

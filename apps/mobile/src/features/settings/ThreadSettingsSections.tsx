@@ -18,18 +18,18 @@ import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared
 import { AppText as Text } from "../../components/ui/AppText";
 import { useEnvironments } from "../../state/environments";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
-import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
+import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 import {
   managedSettingReason,
   resolveMobileSettingsTargets,
   uniformMobileSetting,
 } from "./settings-scoped-server";
+import { useSettingsWriter } from "./useSettingsWriter";
 
 export function SettingsLabsRouteScreen() {
   const m = useMessages();
@@ -127,27 +127,28 @@ const AUTO_SETTLE_DEFAULT_DAYS = DEFAULT_SERVER_SETTINGS.sidebarAutoSettleAfterD
  * with the page's other project overrides, and their project override reset.
  */
 export function AutoSettleSettingsRows(props: {
+  readonly environments: readonly SettingsTarget[];
   readonly write: (patch: ServerSettingsPatch) => void;
-  readonly pending: boolean;
 }) {
   const m = useMessages();
   const gt = useGT();
-  const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const { environments } = props;
+  const { projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
-  const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
+  const writableEnvironments = useEnvironmentsWithScope(environments, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
 
   const projectMembers = projectSelected
     ? (selectedProject?.members.map((member) => member.project) ?? [])
     : null;
   const displayTargets = resolveMobileSettingsTargets(
-    selectedTargets.filter(supportsSharedSettingsSync),
+    environments.filter(supportsSharedSettingsSync),
     projectMembers,
   );
   // The page saves to all its targets, so any read-only one blocks the save.
   const canWriteSettings =
     displayTargets.length > 0 &&
-    resolveMobileSettingsTargets(selectedTargets, projectMembers).every((target) =>
+    resolveMobileSettingsTargets(environments, projectMembers).every((target) =>
       writableEnvironments.has(target.environment.environmentId),
     );
   const reference = displayTargets[0] ?? null;
@@ -178,9 +179,8 @@ export function AutoSettleSettingsRows(props: {
     })),
   );
 
-  const disabled = !canWriteSettings || props.pending;
   const disabledFor = (...keys: string[]) =>
-    disabled || managedSettingReason(displayTargets, keys, m) !== undefined;
+    !canWriteSettings || managedSettingReason(displayTargets, keys, m) !== undefined;
   const afterDays = referenceSettings.sidebarAutoSettleAfterDays;
 
   return (
@@ -236,7 +236,7 @@ export function AutoSettleSettingsRows(props: {
           </View>
         ) : null}
       </SettingsSection>
-      {!props.pending && mismatches.length > 0 ? (
+      {mismatches.length > 0 ? (
         <SettingsSection title={gt`Across environments`}>
           <View className="gap-3 p-4">
             <Text className="text-base text-foreground">
@@ -332,24 +332,22 @@ function MachineBetaSection({
 }) {
   const gt = useGT();
   const { environments } = useEnvironments();
-  const supported = environments.filter(
-    (environment) =>
-      environment.connection.phase === "connected" &&
-      environment.serverConfig != null &&
-      (capability === undefined ||
-        environment.serverConfig.environment.capabilities[capability] === true),
+  const { environments: supported, write } = useSettingsWriter(
+    environments.flatMap(({ environmentId, label, connection, serverConfig }) =>
+      connection.phase === "connected" &&
+      serverConfig != null &&
+      (capability === undefined || serverConfig.environment.capabilities[capability] === true)
+        ? [{ environmentId, label, serverConfig }]
+        : [],
+    ),
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: `${setting} beta update`,
-    reportFailure: true,
-  });
   if (supported.length === 0) return null;
   return (
     <View className="gap-3">
       <SettingsSection title={gt`Beta: ${{ feature: title }}`}>
         {supported.map((environment) => {
-          const policy = environment.serverConfig?.managedPolicy;
+          const policy = environment.serverConfig.managedPolicy;
           const managed = isManagedSettingPath(policy, setting);
           return (
             <SettingsSwitchRow
@@ -361,15 +359,12 @@ function MachineBetaSection({
                     subtitle: gt`Managed by ${{ organization: policy?.organization }}.`,
                   }
                 : {})}
-              value={environment.serverConfig?.settings[setting] === true}
+              value={environment.serverConfig.settings[setting] === true}
               disabled={managed || !writable.has(environment.environmentId)}
               onValueChange={(value) =>
-                void updateSettings({
-                  environmentId: environment.environmentId,
-                  input: {
-                    patch: { [setting]: value },
-                  },
-                })
+                void write(() => [
+                  { environmentId: environment.environmentId, patch: { [setting]: value } },
+                ])
               }
             />
           );

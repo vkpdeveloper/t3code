@@ -19,6 +19,7 @@ import { Text, View } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
+import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import {
@@ -45,6 +46,7 @@ import { projectCloneAtom } from "../../state/projectClones.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
+import { offlineEnvironmentIdsAtom } from "../../state/threadList.ts";
 import { type ComposerSettings, composerSettingsAtom } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -53,6 +55,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
@@ -69,6 +72,12 @@ const HEADING_PROJECT_SLOT = "\uE000";
 // The hero sits a third of the way down the space above the composer, like apps/mobile; measured
 // against it, the composer's own top margin adds a little to the third.
 const HERO_RISE = 0.37;
+const HERO_BUTTONS_LAYOUT = {
+  flexDirection: "row" as const,
+  flexWrap: "wrap" as const,
+  justifyContent: "center" as const,
+  gap: 10,
+};
 
 /** apps/mobile's ComposerInlineControl: a quiet icon-and-label control above the draft. */
 function InlineControl(props: {
@@ -76,18 +85,18 @@ function InlineControl(props: {
   readonly label: string;
   readonly onPress?: () => void;
   readonly chevron?: boolean;
-  readonly suffix?: React.ReactNode;
 }) {
   const theme = useTheme();
   const enabled = props.onPress !== undefined;
   return (
     <Pressable
       onPress={() => props.onPress?.()}
+      disabled={!enabled}
       layout={{
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
-        height: 44,
+        height: MIN_TOUCH_TARGET,
         paddingLeft: 8,
         paddingRight: 8,
         flexShrink: 1,
@@ -111,7 +120,6 @@ function InlineControl(props: {
         {props.label}
       </Text>
       {props.chevron ? <Icon name="chevron.right" size={11} color={theme.iconMuted} /> : null}
-      {props.suffix}
     </Pressable>
   );
 }
@@ -122,7 +130,7 @@ function WorkspaceIcon(props: { readonly worktree: boolean }) {
   const folder = <Icon name="folder" size={16} color={theme.iconMuted} />;
   if (!props.worktree) return folder;
   return (
-    <View layout={{ width: 16, height: 16 }}>
+    <View layout={{ width: 16, height: 16, marginRight: 4 }}>
       {folder}
       <View layout={{ position: "absolute", right: -4, bottom: -4 }}>
         <Icon name="arrow.triangle.branch" size={9} color={theme.iconMuted} />
@@ -371,15 +379,17 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   const headingFirstLine = headingBreak < 0 ? headingBefore : headingBefore.slice(0, headingBreak);
   const headingLead = headingBreak < 0 ? "" : headingBefore.slice(headingBreak + 1);
   const contextProjectLabel = isScratchDraft ? m(msg("No project")) : (projectLabel ?? "");
-  const environmentLabel = target?.label ?? m(msg("Environment"));
+  const targetOffline = useAtomValue(
+    offlineEnvironmentIdsAtom,
+    (ids) => target !== null && ids.has(target.environmentId),
+  );
+  const environmentLabel =
+    target === null
+      ? m(msg("Environment"))
+      : targetOffline
+        ? `${target.label} · ${m(msg({ context: "connection status" })`Offline`)}`
+        : target.label;
   const machineIcon = ENVIRONMENT_MACHINE_SYMBOLS[resolveEnvironmentMachineKind(context.config)];
-  const offlineDot =
-    target?.connected === false ? (
-      <View
-        layout={{ width: 6, height: 6 }}
-        style={{ background: theme.danger, cornerRadius: 3 }}
-      />
-    ) : null;
 
   const worktree = workspaceMode === "worktree";
   const pullRequest =
@@ -418,10 +428,9 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
+        minHeight: MIN_TOUCH_TARGET,
         paddingLeft: 12,
         paddingRight: 12,
-        paddingTop: 8,
-        paddingBottom: 8,
       }}
     >
       <Icon name={machineIcon} size={13} color={theme.iconMuted} />
@@ -436,7 +445,6 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         {m(msg`on ${{ label: environmentLabel }}`)}
       </Text>
       <Icon name="chevron.right" size={11} color={theme.iconMuted} />
-      {offlineDot}
     </Pressable>
   );
 
@@ -448,7 +456,6 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         label={environmentLabel}
         onPress={chooseEnvironment}
         chevron
-        suffix={offlineDot}
       />
     </View>
   );
@@ -475,7 +482,14 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         />
       ) : null}
       {worktree && !gitRepo ? (
-        <View layout={{ height: 44, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}>
+        <View
+          layout={{
+            height: MIN_TOUCH_TARGET,
+            justifyContent: "center",
+            paddingLeft: 8,
+            paddingRight: 8,
+          }}
+        >
           <Text
             fontSize={14}
             color={theme.muted}
@@ -538,16 +552,24 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       >
         <View layout={{ flexGrow: 1 }} />
         {target === null ? (
-          <Text fontSize={17} color={theme.secondary} numberOfLines={0}>
-            {m(msg("Connect an environment in Settings to start a thread."))}
-          </Text>
+          <View layout={{ alignItems: "center", gap: 16 }}>
+            <Text fontSize={17} color={theme.secondary} textAlign="center" numberOfLines={0}>
+              {m(msg("Connect an environment in Settings to start a thread."))}
+            </Text>
+            <Button
+              label={m(msg("Add environment"))}
+              icon="plus"
+              tone="primary"
+              onPress={() => openAppLink({ kind: "settings", screen: { name: "AddEnvironment" } })}
+            />
+          </View>
         ) : project === null ? (
           projects.length > 0 ? (
             <View layout={{ alignItems: "center", gap: 16 }}>
-              <Text fontSize={17} color={theme.secondary} numberOfLines={0}>
+              <Text fontSize={17} color={theme.secondary} textAlign="center" numberOfLines={0}>
                 {m(msg("Choose a project to start a new thread."))}
               </Text>
-              <View layout={{ flexDirection: "row", gap: 10 }}>
+              <View layout={HERO_BUTTONS_LAYOUT}>
                 <Button
                   label={m(msg("Choose project"))}
                   icon="folder"
@@ -567,10 +589,10 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
             </View>
           ) : (
             <View layout={{ alignItems: "center", gap: 16 }}>
-              <Text fontSize={17} color={theme.secondary} numberOfLines={0}>
+              <Text fontSize={17} color={theme.secondary} textAlign="center" numberOfLines={0}>
                 {m(msg`${{ environment: target.label }} has no projects yet.`)}
               </Text>
-              <View layout={{ flexDirection: "row", gap: 10 }}>
+              <View layout={HERO_BUTTONS_LAYOUT}>
                 <Button
                   label={m(msg("Add project"))}
                   icon="plus"
@@ -603,12 +625,15 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
             </View>
           </View>
         ) : (
-          <View layout={{ alignItems: "center", gap: 24 }}>
-            <View layout={{ alignItems: "center", gap: 9 }}>
+          <View layout={{ alignItems: "center", gap: 8 }}>
+            <View layout={{ alignItems: "center" }}>
               <Text {...headingText}>{headingFirstLine}</Text>
               <View layout={{ flexDirection: "row", alignItems: "center" }}>
                 <Text {...headingText}>{headingLead}</Text>
-                <Pressable onPress={chooseProject} layout={{ maxWidth: 250, flexShrink: 1 }}>
+                <Pressable
+                  onPress={chooseProject}
+                  layout={{ maxWidth: 250, flexShrink: 1, paddingTop: 9, paddingBottom: 9 }}
+                >
                   <Text {...headingText} numberOfLines={1} iosRenderer="label" ellipsizeMode="tail">
                     {projectLabel ?? project.title}
                   </Text>

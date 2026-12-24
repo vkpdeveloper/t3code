@@ -1,17 +1,23 @@
 package com.margelo.nitro.app.t3uikit
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -23,12 +29,21 @@ import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.EndAnchoredList
 import com.margelo.nitro.renderer.HybridListView
+import com.margelo.nitro.renderer.ListScrollActivity
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.NitroViewGroup
 import com.margelo.nitro.renderer.ViewOperations
 import com.margelo.nitro.renderer.ViewState
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+// The scroll-to-latest circle is 40 dp inside a 48 dp touch target.
+private const val END_BUTTON_DP = 48
+private const val END_BUTTON_INSET_DP = 4
+
+// Long enough for a tap's React update to reach the list.
+private const val TAP_SETTLE_MS = 700L
 
 class HybridKeyboardInsetView
 private constructor(
@@ -113,11 +128,22 @@ private class EndBadgeDrawable(
   override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+/** The row under a tap and the row below it. */
+private class TappedRow(private val row: View, private val below: View) {
+  private val rows = row.parent
+  private val distance = below.top - row.top
+
+  val hasOpened: Boolean
+    get() = row.parent !== rows || below.parent !== rows || below.top - row.top > distance
+}
+
 private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) {
   private val density = context.resources.displayMetrics.density
-  private val scrollToEndSizePx = (40 * density).roundToInt()
+  private val scrollToEndSizePx = (END_BUTTON_DP * density).roundToInt()
   private val scrollToEndThresholdPx = (320 * density).roundToInt()
-  private val scrollToEndMarginPx = (16 * density).roundToInt()
+  private val scrollToEndMarginPx = (12 * density).roundToInt()
+  // The list counts itself at its end within the same distance.
+  private val endSlopPx = (24 * density).roundToInt()
   private val scrollToEndButton = makeScrollToEndButton(context)
   private var scrollToEndShown = false
   var onEndButtonShown: ((Boolean) -> Unit)? = null
@@ -128,9 +154,21 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
 
   private var imeWindowPx = 0
   private var navWindowPx = 0
-  // How far the riding children currently lift for the keyboard.
+  // How far the bottom bar currently lifts for the keyboard.
   private var imeBottomPx = 0
+  private var listShell: HybridListView.ListViewShell? = null
   private var boundList: EndAnchoredList? = null
+  // The list's RecyclerView, which this module does not compile against.
+  private var rows: ViewGroup? = null
+  private var distanceFromEndPx = 0
+  private var isPaddingList = false
+  private val holdEndAfterLayout =
+    View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> holdEnd() }
+  private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop
+  private var downX = 0f
+  private var downY = 0f
+  private var tappedRow: TappedRow? = null
+  private val settleTapLater = Runnable { settleTap() }
 
   var anchorsToEnd: Boolean = false
     set(value) {
@@ -175,13 +213,14 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     val isDark =
       (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    val bg = GradientDrawable().apply {
+    val circle = GradientDrawable().apply {
       shape = GradientDrawable.OVAL
       setColor(if (isDark) 0xFF1F1F23.toInt() else 0xFFFFFFFF.toInt())
       setStroke((1 * density).roundToInt().coerceAtLeast(1), if (isDark) 0xFF3F3F46.toInt() else 0xFFE4E4E7.toInt())
     }
+    val press = ColorStateList.valueOf(if (isDark) 0x33FFFFFF else 0x1F000000)
     return ImageButton(context).apply {
-      background = bg
+      background = insetInButton(RippleDrawable(press, circle, null))
       scaleType = ImageView.ScaleType.CENTER_INSIDE
       elevation = 6f * density
       alpha = 0f
@@ -196,14 +235,71 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     }
   }
 
+  private fun insetInButton(drawable: Drawable) =
+    InsetDrawable(drawable, (END_BUTTON_INSET_DP * density).roundToInt())
+
   fun scrollToEnd() {
-    boundList?.scrollToEnd(animated = true)
+    // A smooth scroll binds every row on its way, so from far up a long chat it crawls for seconds.
+    val animated = distanceFromEndPx < 4 * height
+    if (!animated) boundList?.anchorsToEnd = anchorsToEnd
+    boundList?.scrollToEnd(animated)
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        settleTap()
+        downX = event.x
+        downY = event.y
+      }
+      MotionEvent.ACTION_UP ->
+        if (hypot(event.x - downX, event.y - downY) <= touchSlopPx) holdTappedRow(event.y)
+    }
+    return super.dispatchTouchEvent(event)
+  }
+
+  /**
+   * A tap can open a row, which should grow below the finger. A list resting at its end would follow
+   * the end instead and pull the row away, so it stops following before the tap reaches JS.
+   */
+  private fun holdTappedRow(y: Float) {
+    val list = boundList ?: return
+    val rows = rows ?: return
+    val barTop = findBottomBar()?.let { it.top + it.translationY } ?: height.toFloat()
+    if (!list.isPinnedToEnd || ListScrollActivity.isScrolling || y >= barTop) return
+    val bounds = Rect(0, 0, rows.width, rows.height)
+    offsetDescendantRectToMyCoords(rows, bounds)
+    val touched = y - bounds.top
+    val children = (0 until rows.childCount).map(rows::getChildAt)
+    val row = children.find { touched >= it.top && touched < it.bottom } ?: return
+    // Without a row below there is no telling an opened row from a reply that is being written.
+    val below = children.filter { it.top > touched }.minByOrNull { it.top } ?: return
+    tappedRow = TappedRow(row, below)
+    list.anchorsToEnd = false
+    postDelayed(settleTapLater, TAP_SETTLE_MS)
+  }
+
+  /** Follows the end again, unless the tap opened its row past it. `followEndWhenReached` then does. */
+  private fun settleTap() {
+    val tapped = tappedRow ?: return
+    tappedRow = null
+    removeCallbacks(settleTapLater)
+    if (!tapped.hasOpened || distanceFromEndPx <= endSlopPx) boundList?.anchorsToEnd = anchorsToEnd
+  }
+
+  private fun followEndWhenReached() {
+    val list = boundList ?: return
+    if (tappedRow == null && distanceFromEndPx <= endSlopPx) list.anchorsToEnd = anchorsToEnd
   }
 
   // Drawn over the button itself, so it fades and moves with it.
   fun setEndBadge(text: String, background: Int?, foreground: Int?) {
     scrollToEndButton.foreground =
-      if (text.isEmpty()) null else EndBadgeDrawable(text, density, background ?: Color.BLUE, foreground ?: Color.WHITE)
+      if (text.isEmpty()) {
+        null
+      } else {
+        insetInButton(EndBadgeDrawable(text, density, background ?: Color.BLUE, foreground ?: Color.WHITE))
+      }
   }
 
   private fun setScrollToEndVisible(show: Boolean) {
@@ -228,42 +324,43 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     imeWindowPx = ime
     navWindowPx = nav
     applyInsetsToChildren()
+    // The keyboard moves the bar in this same frame; waiting for the next layout would trail it.
+    holdEnd()
   }
 
-  private fun isRiding(child: View): Boolean {
-    if (child === scrollToEndButton || child is HybridListView.ListViewShell) return false
-    val childHeight = child.height.takeIf { it > 0 } ?: child.measuredHeight
-    return height > 0 && childHeight > 0 && childHeight < height - (48 * density).roundToInt()
-  }
-
-  // The riding children lift together just far enough to keep the lowest 8 dp above the keyboard.
-  // Resting at the navigation inset plus 8 dp that is the keyboard's overlap past the navigation
-  // bar; a composer resting lower, beside an expanded split's sidebar tab bar, travels further.
-  private fun keyboardLiftPx(): Int {
-    if (imeWindowPx <= navWindowPx) return 0
-    var lowestGap = -1
-    for (i in 0 until childCount) {
+  /** The composer, or a screen's other bottom bar: the last child, which rides the keyboard. */
+  private fun findBottomBar(): View? {
+    for (i in childCount - 1 downTo 0) {
       val child = getChildAt(i)
-      if (!isRiding(child)) continue
-      val gap = height - child.bottom
-      if (lowestGap < 0 || gap < lowestGap) lowestGap = gap
+      if (child === scrollToEndButton) continue
+      val isBar =
+        child !is HybridListView.ListViewShell && child.visibility != View.GONE && child.height > 0 &&
+          child.height < height - (48 * density).roundToInt()
+      return if (isBar) child else null
     }
-    if (lowestGap < 0) return imeWindowPx - navWindowPx
+    return null
+  }
+
+  // The bar lifts just far enough to rest 8 dp above the keyboard. Resting at the navigation inset
+  // plus 8 dp that is the keyboard's overlap past the navigation bar; a composer resting lower,
+  // beside an expanded split's sidebar tab bar, travels further.
+  private fun keyboardLiftPx(bar: View?): Int {
+    if (imeWindowPx <= navWindowPx) return 0
+    if (bar == null) return imeWindowPx - navWindowPx
     val location = IntArray(2)
     getLocationInWindow(location)
     val belowView = (rootView.height - location[1] - height).coerceAtLeast(0)
-    return (imeWindowPx - belowView - lowestGap + (8 * density).roundToInt()).coerceAtLeast(0)
+    val restingGap = height - bar.bottom
+    return (imeWindowPx - belowView - restingGap + (8 * density).roundToInt()).coerceAtLeast(0)
   }
 
-  private fun findEndAnchoredList(root: ViewGroup): EndAnchoredList? {
+  private fun findListShell(root: ViewGroup): HybridListView.ListViewShell? {
     for (i in 0 until root.childCount) {
       val child = root.getChildAt(i)
       if (child === scrollToEndButton) continue
-      if (child is HybridListView.ListViewShell) {
-        return child.endAnchoredList
-      }
+      if (child is HybridListView.ListViewShell) return child
       if (child is ViewGroup) {
-        val found = findEndAnchoredList(child)
+        val found = findListShell(child)
         if (found != null) return found
       }
     }
@@ -271,70 +368,81 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
   }
 
   private fun syncBoundList() {
-    val found = findEndAnchoredList(this)
-    if (found !== boundList) {
-      boundList?.setOnScrollDistanceFromEndChanged(null)
-      boundList = found
-      if (found != null) {
-        found.anchorsToEnd = anchorsToEnd
-        found.setOnScrollDistanceFromEndChanged { distPx ->
-          setScrollToEndVisible(anchorsToEnd && distPx > scrollToEndThresholdPx)
-        }
+    val shell = findListShell(this)
+    val found = shell?.endAnchoredList
+    if (found === boundList) return
+    boundList?.setOnScrollDistanceFromEndChanged(null)
+    rows?.removeOnLayoutChangeListener(holdEndAfterLayout)
+    listShell = shell
+    boundList = found
+    rows = shell?.getChildAt(0) as? ViewGroup
+    distanceFromEndPx = 0
+    tappedRow = null
+    if (found == null) return
+    found.anchorsToEnd = anchorsToEnd
+    found.setOnScrollDistanceFromEndChanged { distPx ->
+      // A list resting at its end is brought back there right after its padding changes.
+      if (!isPaddingList || !found.isPinnedToEnd) {
+        distanceFromEndPx = distPx
+        setScrollToEndVisible(anchorsToEnd && distPx > scrollToEndThresholdPx)
+        followEndWhenReached()
       }
     }
+    rows?.addOnLayoutChangeListener(holdEndAfterLayout)
   }
 
-  private fun computeComposerOverlayHeightPx(): Int {
-    var maxOverlay = 0
-    for (i in 0 until childCount) {
-      val child = getChildAt(i)
-      if (child === scrollToEndButton || child.visibility == View.GONE) continue
-      // The first child is typically the scrolling List; subsequent absolute children are overlays (composer).
-      if (child is HybridListView.ListViewShell) continue
-      val childHeight = child.height.takeIf { it > 0 } ?: child.measuredHeight
-      if (childHeight > 0 && height > 0 && childHeight < height - (48 * density).roundToInt()) {
-        maxOverlay = max(maxOverlay, childHeight)
-      }
-    }
-    return maxOverlay
+  /**
+   * Keeps a chat resting at its end there when its last row grows, such as a streamed reply. The list
+   * itself follows only new rows. A row it is anchored to still wins, since it aligns that afterwards.
+   * Moving back down can bind rows above, which calls into JS, so `bindsRows` must be false during a
+   * layout that a React update may be running.
+   */
+  private fun holdEnd(bindsRows: Boolean = true) {
+    val list = boundList ?: return
+    val rows = rows ?: return
+    if (!list.isPinnedToEnd || distanceFromEndPx > endSlopPx || ListScrollActivity.isScrolling) return
+    var end = Int.MIN_VALUE
+    for (i in 0 until rows.childCount) end = max(end, rows.getChildAt(i).bottom)
+    if (end == Int.MIN_VALUE) return
+    val past = end - (rows.height - rows.paddingBottom)
+    if (past > 0 || past < 0 && bindsRows) rows.scrollBy(0, past)
+  }
+
+  /** How much of the list the bar and the keyboard cover, up to the bar's top edge. */
+  private fun coveredListPx(coveredPx: Int): Int {
+    val shell = listShell ?: return 0
+    if (shell.height == 0) return coveredPx
+    val bounds = Rect(0, 0, shell.width, shell.height)
+    offsetDescendantRectToMyCoords(shell, bounds)
+    return coveredPx - (height - bounds.bottom)
   }
 
   private fun applyInsetsToChildren() {
     syncBoundList()
-    val overlayHeight = computeComposerOverlayHeightPx()
-    imeBottomPx = keyboardLiftPx()
-    val translation = -imeBottomPx.toFloat()
+    val bar = findBottomBar()
+    imeBottomPx = keyboardLiftPx(bar)
+    bar?.translationY = -imeBottomPx.toFloat()
+    val coveredPx = if (bar == null) imeBottomPx else height - bar.top + imeBottomPx
 
-    var coveredPx = 0
-    for (i in 0 until childCount) {
-      val child = getChildAt(i)
-      if (isRiding(child)) {
-        child.translationY = translation
-        coveredPx = max(coveredPx, height - child.top + imeBottomPx)
-      }
-    }
     // Content placed part-way down keeps that place in the space the composer and keyboard leave.
     val rise = -coveredPx * contentRise
     for (i in 0 until childCount) {
       val child = getChildAt(i)
-      if (child === scrollToEndButton || child is HybridListView.ListViewShell) continue
-      val childHeight = child.height.takeIf { it > 0 } ?: child.measuredHeight
-      if (height > 0 && childHeight >= height - (48 * density).roundToInt()) {
-        child.translationY = rise
-      }
+      if (child === bar || child === scrollToEndButton || child is HybridListView.ListViewShell) continue
+      child.translationY = rise
     }
 
-    // Pad the scrolling list's bottom by composer overlay height + active IME height so messages stay visible.
-    val extraListBottom = overlayHeight + imeBottomPx
-    boundList?.setExtraBottomPaddingPx(extraListBottom)
+    isPaddingList = true
+    boundList?.setExtraBottomPaddingPx(coveredListPx(coveredPx))
+    isPaddingList = false
 
-    positionScrollToEndButton(overlayHeight)
+    positionScrollToEndButton(coveredPx)
   }
 
-  private fun positionScrollToEndButton(overlayHeight: Int) {
+  private fun positionScrollToEndButton(coveredPx: Int) {
     if (width <= 0 || height <= 0) return
     val left = width - scrollToEndSizePx - scrollToEndMarginPx
-    val bottomClearance = overlayHeight + imeBottomPx + (12 * density).roundToInt()
+    val bottomClearance = coveredPx + (8 * density).roundToInt()
     val top = (height - bottomClearance - scrollToEndSizePx).coerceAtLeast(0)
     scrollToEndButton.measure(
       MeasureSpec.makeMeasureSpec(scrollToEndSizePx, MeasureSpec.EXACTLY),
@@ -401,5 +509,6 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
       child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
     }
     applyInsetsToChildren()
+    holdEnd(bindsRows = false)
   }
 }

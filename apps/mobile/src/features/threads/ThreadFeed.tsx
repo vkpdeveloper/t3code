@@ -2236,7 +2236,7 @@ function RunFoldButton({
         <View
           accessible={false}
           importantForAccessibility="no-hide-descendants"
-          className="gap-2 px-1 pb-2"
+          className="gap-2 pb-2"
         >
           {(["40%", "60%", "33%"] as const).map((width) => (
             <View key={width} className="flex-row items-center gap-2">
@@ -2248,6 +2248,11 @@ function RunFoldButton({
       ) : null}
     </View>
   );
+}
+
+/** Lines the first glyph up with the reply's text, rather than its invisible button. */
+function replyActionRowStyle(size: { readonly button: number; readonly icon: number }) {
+  return { marginLeft: (size.icon - size.button) / 2 };
 }
 
 const EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM = Atom.make<string | null>(null).pipe(
@@ -2337,7 +2342,10 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
         onPlaybackStart={props.onPlaybackStart}
       />
       {showAssistantMeta ? (
-        <View className="mt-1 flex-row items-center gap-2">
+        <View
+          className="mt-1 flex-row items-center gap-2"
+          style={replyActionRowStyle(props.replyActionSize)}
+        >
           <CopyTextButton
             accessibilityLabel={m(msg("Copy message"))}
             text={renderedText}
@@ -2535,7 +2543,7 @@ function renderFeedEntry(
 
   if (entry.type === "pending-fold") {
     return (
-      <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
+      <View className="mb-1 flex-row items-center border-b border-border-subtle px-1">
         <View
           className="min-h-11 min-w-0 flex-1 flex-row items-center"
           style={{
@@ -2569,7 +2577,7 @@ function renderFeedEntry(
               msg`${plural({ count }, { one: part`${{ count }} agent`, other: part`${{ count }} agents` })}`,
             );
     return (
-      <View className="mb-1 flex-row items-center border-b border-border-subtle px-2">
+      <View className="mb-1 flex-row items-center border-b border-border-subtle px-1">
         {entry.agentsOnly ? null : entry.workingSince && !entry.agents ? (
           <View className="min-h-11 min-w-0 flex-1 flex-row items-center">
             <RunFoldWorking
@@ -2688,7 +2696,10 @@ function renderFeedEntry(
           />
         </MarkdownImageAvailableWidthContext>
         {entry.text.trim().length > 0 ? (
-          <View className="mt-1 flex-row items-center gap-1">
+          <View
+            className="mt-1 flex-row items-center gap-1"
+            style={replyActionRowStyle(props.replyActionSize)}
+          >
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
               text={entry.text}

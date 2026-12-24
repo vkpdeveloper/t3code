@@ -6,6 +6,7 @@ import type {
   ProviderApprovalOption,
 } from "@t3tools/contracts/providerPolicy";
 import {
+  APPROVAL_LABELS,
   type ApprovalTextPart,
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
@@ -17,9 +18,9 @@ import {
 import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
+import { cn } from "../../lib/cn";
 import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useEnvironmentScope } from "../../state/session";
 
@@ -41,7 +42,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const locale = useFormattingLocale();
   const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [
     { decision: "accept", label: gt`Allow once` },
-    { decision: "acceptForSession", label: gt`Allow session` },
+    { decision: "acceptForSession", label: gt`Always allow this session` },
     {
       decision: "decline",
       label: gt({ context: "verb, rejects the approval request" })`Decline`,
@@ -53,18 +54,19 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const [explanationOpen, setExplanationOpen] = useState(false);
   // T3 Code's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = props.approval;
+  const isCommand = props.approval.requestKind === "command";
   const detail =
     !pushHooks && props.approval.detail ? approvalTextParts(props.approval.detail) : null;
   return (
     <View className="gap-2.5 rounded-[20px] border border-border bg-card-alt p-4">
-      <Text className="font-t3-bold text-2xs tracking-[1.1px] text-foreground-secondary">
-        {gt`Approval needed`.toUpperCase()}
-      </Text>
       <Text className="font-t3-bold text-lg text-foreground">
-        {pushHooks
-          ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (props.approval.appName ?? props.approval.requestKind)}
+        {m(pushHooks ? PUSH_HOOKS_APPROVAL_QUESTION : APPROVAL_LABELS[props.approval.requestKind])}
       </Text>
+      {!pushHooks && props.approval.appName ? (
+        <Text className="font-sans text-sm leading-normal text-foreground-muted">
+          {props.approval.appName}
+        </Text>
+      ) : null}
       {pushHooks ? (
         <View className="gap-1.5">
           {pushHooksApprovalRows(pushHooks, m).map((row, index) => (
@@ -80,7 +82,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
         </View>
       ) : detail ? (
         <>
-          <ApprovalTextScroll parts={detail.parts} />
+          <ApprovalTextScroll parts={detail.parts} code={isCommand} />
           {detail.hiddenLength > 0 ? (
             <>
               <Text className="font-sans text-xs leading-normal text-warning-foreground">
@@ -92,7 +94,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
                   },
                 )} The text ends with:`}
               </Text>
-              <ApprovalTextScroll parts={detail.tail} fromEnd />
+              <ApprovalTextScroll parts={detail.tail} code={isCommand} fromEnd />
             </>
           ) : null}
         </>
@@ -129,7 +131,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       {warning ? (
         <Text className="font-sans text-xs leading-normal text-warning-foreground">{warning}</Text>
       ) : null}
-      <View className="gap-2">
+      <View className="gap-2 pt-1.5">
         {options
           .filter((option) => option.scope !== "project" || canRememberApproval)
           .map((option) => (
@@ -164,6 +166,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
  */
 function ApprovalTextScroll(props: {
   readonly parts: ReadonlyArray<ApprovalTextPart>;
+  readonly code: boolean;
   readonly fromEnd?: boolean;
 }) {
   const box = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -177,14 +180,22 @@ function ApprovalTextScroll(props: {
         props.fromEnd ? () => box.current?.scrollToEnd({ animated: false }) : undefined
       }
     >
-      <ApprovalTextParts parts={props.parts} />
+      <ApprovalTextParts parts={props.parts} code={props.code} />
     </ScrollView>
   );
 }
 
-function ApprovalTextParts(props: { readonly parts: ReadonlyArray<ApprovalTextPart> }) {
+function ApprovalTextParts(props: {
+  readonly parts: ReadonlyArray<ApprovalTextPart>;
+  readonly code: boolean;
+}) {
   return (
-    <Text className="font-sans text-sm leading-normal text-foreground-secondary">
+    <Text
+      className={cn(
+        "text-sm leading-normal text-foreground",
+        props.code ? "font-mono" : "font-sans",
+      )}
+    >
       {props.parts.map((part, index) =>
         part.named ? (
           // Tinted only: a second font inside wrapped lines makes Android lay the text out shorter

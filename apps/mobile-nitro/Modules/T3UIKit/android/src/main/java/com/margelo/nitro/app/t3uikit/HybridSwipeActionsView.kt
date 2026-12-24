@@ -10,7 +10,6 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.view.Gravity
@@ -123,7 +122,6 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     textAlign = Paint.Align.CENTER
-    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
   }
   private val icons = HashMap<String, Drawable?>()
 
@@ -444,6 +442,8 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
       icon.setTint(iconColor)
       icon.draw(canvas)
     } else if (action.title.isNotEmpty()) {
+      // Resolved here, not in the paint: rows can be made before the theme brings the font.
+      glyphPaint.typeface = T3MenuStyle.resolve(context).typeface(context, medium = true)
       glyphPaint.color = iconColor
       glyphPaint.textSize = 15f * density * iconScale
       canvas.drawText(action.title.take(1).uppercase(), cx, cy - (glyphPaint.descent() + glyphPaint.ascent()) / 2f, glyphPaint)

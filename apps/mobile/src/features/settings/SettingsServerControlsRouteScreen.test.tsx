@@ -188,7 +188,7 @@ beforeEach(() => {
   mocks.readOnly = new Set();
   mocks.alert.mockReset();
   mocks.updateSettings.mockReset();
-  mocks.updateSettings.mockResolvedValue(AsyncResult.success(undefined));
+  mocks.updateSettings.mockResolvedValue(AsyncResult.success(DEFAULT_SERVER_SETTINGS));
 });
 
 afterEach(() => {
@@ -196,24 +196,19 @@ afterEach(() => {
 });
 
 describe("SettingsServerControlsRouteScreen", () => {
-  it("sends a draft saved during a pending write once that write settles", async () => {
-    const pending = Promise.withResolvers<AsyncResult.Success<void>>();
+  it("sends a change made while another is still saving", async () => {
+    const pending = Promise.withResolvers<AsyncResult.Success<typeof DEFAULT_SERVER_SETTINGS>>();
     mocks.updateSettings.mockReturnValueOnce(pending.promise);
     act(() => root.render(<SettingsWorktreesRouteScreen />));
 
     act(() => mocks.branchNaming.onChange({ branchNamingMode: "custom" }));
     act(() => mocks.branchNaming.onChange({ branchNameInstructions: "Use issue IDs." }));
-    expect(mocks.updateSettings).toHaveBeenCalledOnce();
 
-    await act(async () => pending.resolve(AsyncResult.success(undefined)));
-
-    expect(mocks.updateSettings).toHaveBeenCalledTimes(2);
-    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
-      environmentId: "local",
-      input: {
-        patch: { branchNamingMode: "custom", branchNameInstructions: "Use issue IDs." },
-      },
-    });
+    expect(mocks.updateSettings.mock.calls.map(([call]) => call.input.patch)).toEqual([
+      { branchNamingMode: "custom" },
+      { branchNameInstructions: "Use issue IDs." },
+    ]);
+    await act(async () => pending.resolve(AsyncResult.success(DEFAULT_SERVER_SETTINGS)));
   });
 
   it("disables auto-settle when a selected environment cannot save settings", () => {

@@ -4,6 +4,7 @@ import { ActivityIndicator } from "./ActivityIndicator.tsx";
 import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { type Theme, useTheme } from "./theme.ts";
+import { MIN_TOUCH_TARGET } from "./touchTarget.ts";
 
 export type ButtonTone = "primary" | "secondary" | "danger" | "text" | "contrast";
 
@@ -12,7 +13,11 @@ function toneColors(theme: Theme, tone: ButtonTone) {
     case "primary":
       return { background: theme.primary, foreground: theme.primaryForeground };
     case "secondary":
-      return { background: theme.secondaryButton, foreground: theme.secondaryButtonForeground };
+      return {
+        background: theme.secondaryButton,
+        foreground: theme.secondaryButtonForeground,
+        border: theme.variables["--color-secondary-border"],
+      };
     case "danger":
       return { background: theme.dangerBackground, foreground: theme.danger };
     case "text":
@@ -24,7 +29,7 @@ function toneColors(theme: Theme, tone: ButtonTone) {
 
 const BUTTON_SPINNER_LAYOUT = { width: 18, height: 18 } as const;
 
-/** apps/mobile's Button: a 44 pt capsule in one of its tones, muted while disabled. */
+/** apps/mobile's Button: a capsule in one of its tones, muted while disabled. */
 export function Button(props: {
   readonly label: string;
   readonly onPress: () => void;
@@ -38,8 +43,15 @@ export function Button(props: {
 }) {
   const theme = useTheme();
   const disabled = props.disabled === true;
-  const colors = toneColors(theme, props.tone ?? "secondary");
+  const height = props.compact ? 40 : MIN_TOUCH_TARGET;
+  const tone = props.tone ?? "secondary";
+  const colors = toneColors(theme, tone);
   const background = disabled ? theme.subtleStrong : colors.background;
+  // The disabled fill can match the card under it, so the edge is what still draws the button.
+  const border =
+    disabled && tone !== "text" ? theme.variables["--color-secondary-border"] : colors.border;
+  const borderWidth = border === undefined ? 0 : 1;
+  const paddingX = (props.compact ? 20 : 24) - borderWidth;
   const foreground = disabled ? theme.muted : colors.foreground;
   return (
     <Pressable
@@ -50,15 +62,17 @@ export function Button(props: {
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        minHeight: props.compact ? 40 : 44,
-        paddingLeft: props.compact ? 20 : 24,
-        paddingRight: props.compact ? 20 : 24,
+        minHeight: height,
+        paddingLeft: paddingX,
+        paddingRight: paddingX,
         alignSelf: props.fullWidth ? "stretch" : "flex-start",
+        borderWidth,
       }}
-      style={{
-        ...(background === undefined ? {} : { background, cornerRadius: 22 }),
-        ...(disabled ? { opacity: 0.5 } : {}),
-      }}
+      style={
+        background === undefined
+          ? {}
+          : { background, cornerRadius: height / 2, borderColor: border }
+      }
     >
       {props.loading === true ? (
         <ActivityIndicator layout={BUTTON_SPINNER_LAYOUT} />

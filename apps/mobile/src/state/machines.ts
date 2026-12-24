@@ -1,70 +1,27 @@
 import {
   createMachinesEnvironmentAtoms,
-  mergeMachineSources,
-  type MachineEntry,
-  type MachineSource,
+  createMachinesViewAtom,
+  type MachinesView,
+  NO_MACHINES,
 } from "@t3tools/client-runtime/state/machines";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-
 import { useAtomValueWhileVisible } from "../features/home/home-route-visibility";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentPresentations } from "./presentation";
+import { serverEnvironment } from "./server";
 
 export const machinesEnvironment = createMachinesEnvironmentAtoms(connectionAtomRuntime);
 
-export interface MachineListEntry extends MachineEntry {
-  readonly machineKind: EnvironmentMachineKind;
-}
+const machinesAtom = createMachinesViewAtom({
+  label: "mobile-machines",
+  machines: machinesEnvironment,
+  catalogValueAtom: environmentCatalog.catalogValueAtom,
+  presentationsAtom: environmentPresentations.presentationsAtom,
+  hostResources: serverEnvironment.liveHostResources,
+});
 
-export interface MachinesView {
-  readonly ready: boolean;
-  readonly entries: ReadonlyArray<MachineListEntry>;
-}
-
-/** Subscribes to every connected environment's machines while something reads it. */
-const machinesAtom = Atom.make((get): MachinesView => {
-  const presentations = get(environmentPresentations.presentationsAtom);
-  const kinds = new Map<EnvironmentId, EnvironmentMachineKind>();
-  const sources: MachineSource[] = [];
-  for (const [environmentId, presentation] of presentations) {
-    if (!presentation.entry.enabled) continue;
-    kinds.set(environmentId, resolveEnvironmentMachineKind(presentation.serverConfig));
-    const connected = presentation.connection.phase === "connected";
-    const key = { environmentId, input: {} };
-    const machines = connected ? get(machinesEnvironment.state(key)) : null;
-    // An older server has no linked stream; it then relays no machines.
-    const linked = connected ? get(machinesEnvironment.linked(key)) : null;
-    sources.push({
-      environmentId,
-      label: presentation.entry.target.label,
-      connected,
-      machines: machines !== null && AsyncResult.isSuccess(machines) ? machines.value : null,
-      linked: linked !== null && AsyncResult.isSuccess(linked) ? linked.value : [],
-    });
-  }
-  // Connected environments first: they report their own machines and relay the rest.
-  sources.sort(
-    (left, right) =>
-      Number(right.connected) - Number(left.connected) || left.label.localeCompare(right.label),
-  );
-  return {
-    ready: get(environmentCatalog.catalogValueAtom).isReady,
-    entries: mergeMachineSources(sources).map((entry) => ({
-      ...entry,
-      machineKind:
-        entry.kind === "environment" ? (kinds.get(entry.environmentId) ?? "server") : "server",
-    })),
-  };
-}).pipe(Atom.withLabel("mobile-machines"));
-
-const IDLE_MACHINES_ATOM = Atom.make<MachinesView>({ ready: false, entries: [] }).pipe(
-  Atom.withLabel("mobile-machines:idle"),
-);
+const IDLE_MACHINES_ATOM = Atom.make(NO_MACHINES).pipe(Atom.withLabel("mobile-machines:idle"));
 
 /**
  * Every machine, once each, while `active`. Hidden, it keeps its last value and unsubscribes, so

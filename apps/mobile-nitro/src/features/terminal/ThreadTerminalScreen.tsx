@@ -18,9 +18,11 @@ import { DEFAULT_TERMINAL_ID, type TerminalWriteInput } from "@t3tools/contracts
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useMemo, useRef, useState } from "react";
+import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
+import symbolFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { randomUUID, t3Platform } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
@@ -49,7 +51,7 @@ import { EnvironmentConnectionNotice } from "../../ui/EnvironmentConnectionNotic
 import { type MenuItem, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { alert, confirm } from "../../ui/uikit.ts";
-import { useAppearanceTypography } from "../../ui/fonts.ts";
+import { type AppearanceTypography, useAppearanceTypography } from "../../ui/fonts.ts";
 import { useTheme } from "../../ui/theme.ts";
 import {
   type PendingTerminalLaunch,
@@ -86,6 +88,12 @@ type ToolbarAction =
       readonly label: string;
       readonly modifier: PendingModifier;
     };
+
+/** Android opens fonts by asset name, and takes a second one for the prompt symbols the first lacks. */
+function terminalFontFamily(typography: AppearanceTypography): string {
+  if (Platform.OS !== "android") return typography.nativeMonoFont;
+  return `${typography.monoFont ?? typography.nativeMonoFont},${symbolFont}`;
+}
 
 function inferHostPlatform(environmentLabel: string | null): HostPlatform {
   const value = environmentLabel?.toLowerCase() ?? "";
@@ -715,7 +723,7 @@ function ThreadTerminal(props: {
         output={terminal.version === 0 ? null : terminal.output}
         grid={terminal.grid}
         fontSize={fontSize}
-        fontFamily={typography.nativeMonoFont}
+        fontFamily={terminalFontFamily(typography)}
         theme={terminalTheme}
         appearance={appearance}
         readOnly={!canOperate}

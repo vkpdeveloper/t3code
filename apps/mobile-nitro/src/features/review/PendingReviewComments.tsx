@@ -4,7 +4,6 @@ import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
 import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
 import { msg } from "gt-i18n";
-
 import { useMessages } from "../../i18n/messages.ts";
 import { pendingReviewCommentsAtom, removeReviewComment } from "../../state/reviewComments.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
@@ -52,7 +51,7 @@ export function PendingReviewComments(props: {
           <Pressable
             onPress={() => removeReviewComment(props.threadRef, record.contextId)}
             accessibilityTitle={m(msg`Remove ${{ name: record.label }}`)}
-            layout={{ width: 32, height: 36, alignItems: "center", justifyContent: "center" }}
+            layout={{ width: 40, height: 36, alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="xmark" size={10} color={theme.secondary} />
           </Pressable>

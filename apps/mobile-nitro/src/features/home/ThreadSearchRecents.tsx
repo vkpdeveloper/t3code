@@ -7,6 +7,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 
 /** What an open, empty search shows instead of the thread list: recent searches, newest first. */
 export function ThreadSearchRecents(props: {
@@ -37,7 +38,7 @@ export function ThreadSearchRecents(props: {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 12,
-                minHeight: 38,
+                minHeight: MIN_TOUCH_TARGET,
                 paddingLeft: horizontalPadding,
                 paddingRight: horizontalPadding,
               }}
@@ -51,13 +52,15 @@ export function ThreadSearchRecents(props: {
         ))}
         <View
           layout={{
-            marginTop: 8,
             paddingLeft: horizontalPadding,
             paddingRight: horizontalPadding,
             alignItems: "flex-start",
           }}
         >
-          <Pressable onPress={props.onClear} layout={{ paddingTop: 6, paddingBottom: 10 }}>
+          <Pressable
+            onPress={props.onClear}
+            layout={{ minHeight: MIN_TOUCH_TARGET, justifyContent: "center" }}
+          >
             <Text fontSize={15} color={color} style={{ opacity: 0.75 }}>
               {m(msg("Clear search history"))}
             </Text>

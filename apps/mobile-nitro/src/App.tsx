@@ -7,6 +7,8 @@ import {
   createBottomTabNavigator,
   createStackNavigator,
   NavigationContainer,
+  type StackNavigationProp,
+  useNavigation,
 } from "nitro-ui-navigation";
 import pullRequestIcon from "./assets/pull-request.png";
 import barChartFillIcon from "./ui/icons/pierre/bar-chart-fill.svg";
@@ -54,10 +56,12 @@ import {
 import { routePresentation } from "./navigation/routePresentations.ts";
 import {
   attachRootNavigation,
+  awayFromStartTabAtom,
   flushRootNavigation,
   installAppLinks,
   openNewChatWithDraft,
   recordRootNavigationState,
+  returnToStartTab,
   syncComposeTabVisibility,
 } from "./navigation/rootNavigation.ts";
 import { SplitEmptyDetail } from "./navigation/SplitEmptyDetail.tsx";
@@ -305,6 +309,16 @@ function NativeChromeSync() {
   return null;
 }
 
+/** Android's Back goes to the tab the app opens on before it leaves the app. */
+function AndroidTabsBack() {
+  const navigation = useNavigation<StackNavigationProp<RootRoutes>>();
+  const away = useAtomValue(awayFromStartTabAtom);
+  useLayoutEffect(() => {
+    navigation.setOptions({ onAndroidBackPress: away ? returnToStartTab : undefined });
+  }, [away, navigation]);
+  return null;
+}
+
 function TabsScreen() {
   const m = useMessages();
   const visibleTabsKey = useAtomValue(visibleTabsKeyAtom);
@@ -348,6 +362,7 @@ function TabsScreen() {
   return (
     <>
       {Platform.OS === "android" ? <NativeChromeSync /> : null}
+      {Platform.OS === "android" ? <AndroidTabsBack /> : null}
       <Tabs.Navigator key={visibleTabsKey} initialRouteName={initialRouteName}>
         {visibleTabs.map((tab) => {
           switch (tab) {

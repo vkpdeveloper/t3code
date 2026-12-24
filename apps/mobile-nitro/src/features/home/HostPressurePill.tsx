@@ -16,18 +16,17 @@ import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtim
 import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
 import {
   HOST_PRESSURE_KINDS,
-  hostPressureRanking,
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
+  hostPressureRanking,
 } from "@t3tools/contracts/resourceTelemetry";
-import { formatBytes } from "@t3tools/shared/formatBytes";
 import * as Atom from "effect/reactivity/Atom";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import { msg } from "gt-i18n";
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
-
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
@@ -44,9 +43,10 @@ import type { DetailRoutes } from "../../routes.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useFloatingBottom } from "../../ui/bottomInsets.ts";
+import { useBesideComposeButton, useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { alert, confirm } from "../../ui/uikit.ts";
 import { StoreUpdatePill, useOfferedStoreUpdate } from "../appStore/StoreUpdatePill.tsx";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage.ts";
@@ -77,8 +77,10 @@ function useNowMinuteMs(): number {
   return Date.parse(`${minute}:00Z`);
 }
 
+const EXPANDED_CORNER_RADIUS = 18;
+const COLLAPSED_PILL_HEIGHT = MIN_TOUCH_TARGET + 2;
 /** The collapsed pill's height and the room above it. */
-const HOST_PRESSURE_COLLAPSED_HEIGHT = 42 + 2 + 8;
+const HOST_PRESSURE_COLLAPSED_HEIGHT = COLLAPSED_PILL_HEIGHT + 8;
 
 // Leaving the warning for another screen collapses it, as opening a thread does.
 const CollapseWarning = createContext<() => void>(() => {});
@@ -94,7 +96,8 @@ export function HostPressurePill(props: {
   const theme = useTheme();
   const m = useMessages();
   const insets = useSafeArea("left", "right");
-  const bottomOffset = useFloatingBottom(12);
+  const aboveChrome = useFloatingBottom(12);
+  const besideButton = useBesideComposeButton(COLLAPSED_PILL_HEIGHT);
   const configs = useAtomValue(environmentServerConfigsAtom);
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const loaded = useAtomValue(preferencesLoadedAtom);
@@ -124,15 +127,18 @@ export function HostPressurePill(props: {
   const visible = loaded && strained.length > 0;
   // With no machine to warn about, the slot offers a store update.
   const storeUpdate = useOfferedStoreUpdate();
-  const clearance =
-    visible || storeUpdate !== null ? bottomOffset + HOST_PRESSURE_COLLAPSED_HEIGHT : 0;
+  let clearance = 0;
+  if (visible) clearance = (besideButton?.bottom ?? aboveChrome) + HOST_PRESSURE_COLLAPSED_HEIGHT;
+  else if (storeUpdate !== null) clearance = aboveChrome + HOST_PRESSURE_COLLAPSED_HEIGHT;
   const { onClearanceChange } = props;
   useEffect(() => {
     onClearanceChange?.(clearance);
+    return () => onClearanceChange?.(0);
   }, [clearance, onClearanceChange]);
 
   if (!visible) return storeUpdate === null ? null : <StoreUpdatePill update={storeUpdate} />;
 
+  const beside = expanded ? null : besideButton;
   const only = strained.length === 1 ? strained[0]! : null;
   const title = m(
     only === null ? hostPressureSummary(strained) : hostPressureTitle(only.kinds[0]!, only.label),
@@ -156,8 +162,8 @@ export function HostPressurePill(props: {
       layout={{
         position: "absolute",
         left: insets.left + 16,
-        right: insets.right + 16,
-        bottom: bottomOffset,
+        right: insets.right + (beside?.right ?? 16),
+        bottom: beside?.bottom ?? aboveChrome,
       }}
     >
       <View
@@ -165,13 +171,13 @@ export function HostPressurePill(props: {
         style={{
           background: theme.warningBackground,
           borderColor: theme.warningBorder,
-          cornerRadius: expanded ? 18 : 22,
+          cornerRadius: expanded ? EXPANDED_CORNER_RADIUS : MIN_TOUCH_TARGET / 2,
         }}
       >
         <Pressable
           onPress={() => setExpanded((current) => !current)}
           layout={{
-            minHeight: 42,
+            minHeight: MIN_TOUCH_TARGET,
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
@@ -199,14 +205,20 @@ export function HostPressurePill(props: {
           />
         </Pressable>
         {expanded ? (
-          <View style={{ background: theme.cardAlt }}>
+          <View
+            style={{
+              background: theme.cardAlt,
+              cornerRadius: EXPANDED_CORNER_RADIUS - 1,
+              maskedCorners: ["bottomLeft", "bottomRight"],
+            }}
+          >
             <View layout={{ height: 1 }} style={{ background: theme.borderSubtle }} />
             <View
               layout={{
                 gap: 12,
                 paddingLeft: 14,
                 paddingRight: 14,
-                paddingBottom: 14,
+                paddingBottom: 4,
                 paddingTop: 4,
               }}
             >
@@ -239,7 +251,7 @@ export function HostPressurePill(props: {
                   </CollapseWarning>
                 </ScrollViewContent>
               </ScrollView>
-              <View layout={{ gap: 6 }}>
+              <View>
                 <Text fontSize={12} color={theme.muted}>
                   {m(msg("Dismiss notice"))}
                 </Text>
@@ -265,7 +277,10 @@ export function HostPressurePill(props: {
 function HideOption(props: { readonly label: string; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={props.onPress} layout={{ paddingTop: 4, paddingBottom: 4 }}>
+    <Pressable
+      onPress={props.onPress}
+      layout={{ minHeight: MIN_TOUCH_TARGET, justifyContent: "center" }}
+    >
       <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
         {props.label}
       </Text>

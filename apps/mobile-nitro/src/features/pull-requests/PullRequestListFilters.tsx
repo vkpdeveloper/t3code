@@ -270,6 +270,7 @@ export function usePullRequestListFilters(props: {
     select,
     count,
     more,
+    environmentId: props.environmentId,
     environmentLabel:
       props.environments.length > 1
         ? (props.environments.find((environment) => environment.id === props.environmentId)
@@ -337,6 +338,7 @@ export function PullRequestListFilters(props: {
         <FilterMenuChip
           key="environment"
           label={filters.environmentLabel}
+          active={filters.environmentId !== null}
           accessibilityTitle={m(msg("Choose pull request environment"))}
           items={filters.environmentItems}
           onSelect={select}

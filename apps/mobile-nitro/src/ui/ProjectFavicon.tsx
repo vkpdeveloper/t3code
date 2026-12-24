@@ -129,8 +129,9 @@ const opacityStyleByValue = new Map<number, { readonly opacity: number }>();
 const glyphLayoutBySize = new Map<
   number,
   {
-    readonly width: number;
-    readonly height: number;
+    readonly minWidth: number;
+    readonly minHeight: number;
+    readonly alignSelf: "center";
     readonly justifyContent: "center";
     readonly alignItems: "center";
   }
@@ -153,7 +154,14 @@ function sizeMetrics(size: number, opacity?: number) {
   }
   let glyphLayout = glyphLayoutBySize.get(size);
   if (glyphLayout === undefined) {
-    glyphLayout = { width: size, height: size, justifyContent: "center", alignItems: "center" };
+    // Android scales the letters with the system text size, so the box has to grow with them.
+    glyphLayout = {
+      minWidth: size,
+      minHeight: size,
+      alignSelf: "center",
+      justifyContent: "center",
+      alignItems: "center",
+    };
     glyphLayoutBySize.set(size, glyphLayout);
   }
   return { imageLayout, imageStyle, glyphLayout };
@@ -281,12 +289,7 @@ function ProjectGlyph(props: {
   readonly icon: ProjectIcon | null;
   readonly size: number;
   readonly opacity?: number;
-  readonly layout: {
-    readonly width: number;
-    readonly height: number;
-    readonly justifyContent: "center";
-    readonly alignItems: "center";
-  };
+  readonly layout: ReturnType<typeof sizeMetrics>["glyphLayout"];
 }) {
   const { icon, size, layout, opacity } = props;
   const textOpacityStyle = leafOpacityStyle(opacity);

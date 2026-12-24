@@ -319,7 +319,9 @@ class GlobalVoiceSession {
         const current = voice.microphonePermission();
         if (current === "granted") return { granted: true, canAskAgain: true };
         if (current === "denied") return { granted: false, canAskAgain: false };
-        return { granted: await voice.requestMicrophonePermission(), canAskAgain: false };
+        const granted = await voice.requestMicrophonePermission();
+        // Android asks once more after a first refusal.
+        return { granted, canAskAgain: voice.microphonePermission() !== "denied" };
       },
       configureRecording: async () => {
         const voice = getNativeVoice();

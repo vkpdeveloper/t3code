@@ -8,6 +8,7 @@ import {
   pullRequestReviewKey,
   reviewDraftReplacement,
 } from "@t3tools/client-runtime/pull-request-review-drafts";
+import { fileNameFirst } from "@t3tools/client-runtime/diff-file-order";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, plural, part } from "gt-i18n";
@@ -29,6 +30,7 @@ import { NavigationBar, type MenuItem } from "../../ui/NavigationBar.tsx";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert, chooseOption, copyText } from "../../ui/uikit.ts";
+import { ForgeListRetryRow } from "../forge/ForgeListRow.tsx";
 import { ListMessage, TextButton } from "../forge/ForgeUI.tsx";
 import { getCachedNativeReviewDiffData } from "../review/nativeReviewDiffAdapter.ts";
 import { type ReviewDiffHandle, ReviewDiffView } from "../review/ReviewDiffView.tsx";
@@ -224,7 +226,7 @@ export function PullRequestDiffScreen() {
     void chooseOption(
       mNow(msg("Jump to file")),
       data.files.map((file) => ({
-        title: `${file.path}  +${file.additions} −${file.deletions}`,
+        title: `${fileNameFirst(file.path)}  +${file.additions} −${file.deletions}`,
         selected: viewedIds.includes(file.id),
       })),
     ).then((index) => {
@@ -271,6 +273,7 @@ export function PullRequestDiffScreen() {
             icon: "exclamationmark.triangle",
             title: m(msg("Couldn't load changes")),
             detail: diff.error,
+            onRetry: reload,
           }
         : settled && filter.hiddenViewedCount > 0
           ? {
@@ -415,12 +418,18 @@ export function PullRequestDiffScreen() {
           {viewed.error}
         </Text>
       ) : null}
+      {diff.error !== null && data.rows.length > 0 ? (
+        <ForgeListRetryRow error={diff.error} onRetry={diff.retry} />
+      ) : null}
       {empty ? (
         <View>
-          <ListMessage icon={empty.icon} title={empty.title} detail={empty.detail} />
-          {"show" in empty && empty.show ? (
-            <TextButton label={empty.show.label} onPress={empty.show.onPress} />
-          ) : null}
+          <ListMessage
+            icon={empty.icon}
+            title={empty.title}
+            detail={empty.detail}
+            onRetry={empty.onRetry}
+          />
+          {empty.show ? <TextButton label={empty.show.label} onPress={empty.show.onPress} /> : null}
         </View>
       ) : (
         <ReviewDiffView

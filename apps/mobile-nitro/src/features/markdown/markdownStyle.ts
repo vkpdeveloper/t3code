@@ -297,6 +297,11 @@ function buildStyleJson(
     highlight: { Color: bodyColor, BackgroundColor: "#fef08a" },
   };
   const flat: Record<string, unknown> = {
+    // Android opens fonts by asset name; the families above are iOS's registered names.
+    regularFontAsset: typography?.uiFonts.regular,
+    mediumFontAsset: typography?.uiFonts.medium,
+    boldFontAsset: typography?.uiFonts.bold,
+    codeFontAsset: typography?.monoFont,
     codeBlockSyntaxColors: theme.syntax,
     linkVariants: hostLinkVariants(linkColor),
     inlineCodeLinkPattern:

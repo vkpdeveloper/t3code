@@ -28,6 +28,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   Text as NativeText,
   TextInput,
@@ -229,7 +230,8 @@ function PaletteRow(props: {
         </View>
         {detail ? <View className="ps-10">{detail}</View> : null}
       </View>
-      {props.index < 9 ? (
+      {/* Android sends Ctrl+1 to Ctrl+9 to the app's window, which this modal covers with its own. */}
+      {props.index < 9 && Platform.OS === "ios" ? (
         <NativeText
           numberOfLines={1}
           className={cn(

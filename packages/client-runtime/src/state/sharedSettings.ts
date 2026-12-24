@@ -1,5 +1,10 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { CodexMcpToolApproval, ServerSettings } from "@t3tools/contracts/settings";
+import type {
+  CodexMcpToolApproval,
+  ServerSettings,
+  ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { msg } from "gt-i18n";
 import type { ProjectGroup } from "./projectGrouping.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
@@ -57,6 +62,50 @@ export function isSettingsScopeConfigPending(
     inScope.push(environment);
   }
   return isSettingsConfigPending(inScope);
+}
+
+/** A settings save shown before its environment sends the new settings back. */
+export interface PendingSettingsSave {
+  readonly environmentId: EnvironmentId;
+  readonly patch: ServerSettingsPatch;
+  /** The server's answer, which shows only until the settings it was saved `over` are replaced. */
+  readonly saved?: { readonly settings: ServerSettings; readonly over: ServerSettings };
+}
+
+export function withPendingSettings<
+  E extends {
+    readonly environmentId: EnvironmentId;
+    readonly serverConfig: { readonly settings: ServerSettings };
+  },
+>(environments: readonly E[], pending: readonly PendingSettingsSave[]): readonly E[] {
+  if (pending.length === 0) return environments;
+  return environments.map((environment) => {
+    const { serverConfig } = environment;
+    const settings = pending.reduce((current, save) => {
+      if (save.environmentId !== environment.environmentId) return current;
+      if (save.saved === undefined) return applyServerSettingsPatch(current, save.patch);
+      return save.saved.over === serverConfig.settings ? save.saved.settings : current;
+    }, serverConfig.settings);
+    return settings === serverConfig.settings
+      ? environment
+      : { ...environment, serverConfig: { ...serverConfig, settings } };
+  });
+}
+
+/** Without `saved` the save failed and its values go back. An answer replaces the ones before it. */
+export function settlePendingSettings(
+  pending: readonly PendingSettingsSave[],
+  settled: PendingSettingsSave,
+  saved?: PendingSettingsSave["saved"],
+): readonly PendingSettingsSave[] {
+  return pending.flatMap((save) => {
+    if (save === settled) return saved === undefined ? [] : [{ ...save, saved }];
+    const replaced =
+      saved !== undefined &&
+      save.saved !== undefined &&
+      save.environmentId === settled.environmentId;
+    return replaced ? [] : [save];
+  });
 }
 
 export const T3_TOOLS_TITLE = msg("T3 Code tools");

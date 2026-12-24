@@ -31,6 +31,12 @@ const STEADY_SHELL_TRAILING_WINDOW_MS = 5_000;
  */
 export const SYNCING_SHOW_DELAY_MS = 180;
 
+/**
+ * How long a host must keep failing before rows call it offline. The first try after a cold start
+ * or a network change can fail on a host that answers the next one.
+ */
+export const UNREACHABLE_SHOW_DELAY_MS = 5_000;
+
 export interface SteadyShellInput {
   readonly environmentId: EnvironmentId;
   readonly snapshot: OrchestrationV2ShellSnapshot | null;
@@ -620,12 +626,13 @@ export function createSteadyShellAtoms<E>(input: {
   };
 
   /**
-   * The enabled environments `matches` picks, each once it has matched for
-   * `SYNCING_SHOW_DELAY_MS`, so a quick resume shows nothing.
+   * The enabled environments `matches` picks, each once it has matched for `delayMs`, so a quick
+   * resume shows nothing.
    */
   const delayedEnvironmentIdsAtom = (
     label: string,
     matches: (get: Atom.AtomContext, environmentId: EnvironmentId) => boolean,
+    delayMs = SYNCING_SHOW_DELAY_MS,
   ) => {
     // Kept outside the atom, like `state`: when each environment's current run of matches began.
     const since = new Map<EnvironmentId, number>();
@@ -639,7 +646,7 @@ export function createSteadyShellAtoms<E>(input: {
         matched.add(environmentId);
         const start = since.get(environmentId) ?? at;
         since.set(environmentId, start);
-        const showAt = start + SYNCING_SHOW_DELAY_MS;
+        const showAt = start + delayMs;
         if (at >= showAt) ids.add(environmentId);
         else wakeAt = Math.min(wakeAt, showAt);
       }
@@ -664,6 +671,18 @@ export function createSteadyShellAtoms<E>(input: {
     "steady-shells-stale-row-environments",
     (get, environmentId) =>
       refreshing(get(connectionAtom(environmentId))) && staleRows(get, environmentId),
+  );
+  const unreachableEnvironmentIdsAtom = delayedEnvironmentIdsAtom(
+    "steady-shells-unreachable-environments",
+    (get, environmentId) => {
+      const connection = get(connectionAtom(environmentId));
+      return (
+        connection.phase !== "connected" &&
+        connection.lastFailure !== null &&
+        refreshing(connection)
+      );
+    },
+    UNREACHABLE_SHOW_DELAY_MS,
   );
   const syncingEnvironmentIdsAtom = delayedEnvironmentIdsAtom(
     "steady-shells-syncing-environments",
@@ -700,8 +719,10 @@ export function createSteadyShellAtoms<E>(input: {
      * `SYNCING_SHOW_DELAY_MS`, so a quick resume shows nothing. Rows read this.
      */
     staleRowEnvironmentIdsAtom,
+    /** Environments that kept failing to connect for `UNREACHABLE_SHOW_DELAY_MS` and still retry. */
+    unreachableEnvironmentIdsAtom,
     /**
-     * The same, limited to hosts that are checking in rather than retrying, so a host that stays
+     * The first set, limited to hosts that are checking in rather than retrying, so a host that stays
      * down falls back to the reconnect statuses. The header reads this.
      */
     syncingEnvironmentIdsAtom,

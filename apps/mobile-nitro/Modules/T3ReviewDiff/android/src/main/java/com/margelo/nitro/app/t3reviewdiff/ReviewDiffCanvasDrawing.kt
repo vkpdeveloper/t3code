@@ -10,11 +10,12 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
+import com.margelo.nitro.app.t3uikit.loadFontAsset
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-internal class ReviewDiffCanvasDrawing(context: Context) {
+internal class ReviewDiffCanvasDrawing(private val context: Context) {
   private val density = context.resources.displayMetrics.density
   var theme: DiffTheme = DiffTheme.fallback("light")
 
@@ -31,7 +32,7 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     clearShadowLayer()
   }
 
-  private var typefaces = ReviewDiffTypefaces("monospace", "sans-serif", "sans-serif")
+  private var typefaces = ReviewDiffTypefaces(context, "monospace", "sans-serif", "sans-serif")
 
   init {
     textPaint.typeface = typefaces.regular
@@ -41,6 +42,7 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
   fun applyFonts(style: DiffStyle) {
     if (typefaces.matches(style)) return
     typefaces = ReviewDiffTypefaces(
+      context,
       style.codeFontFamily,
       style.uiFontFamily,
       style.uiBoldFontFamily,
@@ -589,14 +591,16 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 }
 
+/** Families are `monospace`, `sans-serif`, or a bundled font's asset name. */
 private class ReviewDiffTypefaces(
+  context: Context,
   private val codeFamily: String,
   private val uiFamily: String,
   private val uiBoldFamily: String,
 ) {
-  private val resolvedCode = resolveFamily(codeFamily, Typeface.MONOSPACE)
-  private val resolvedUi = resolveFamily(uiFamily, Typeface.SANS_SERIF)
-  private val resolvedUiBold = resolveFamily(uiBoldFamily, Typeface.SANS_SERIF)
+  private val resolvedCode = resolveFamily(context, codeFamily, Typeface.MONOSPACE)
+  private val resolvedUi = resolveFamily(context, uiFamily, Typeface.SANS_SERIF)
+  private val resolvedUiBold = resolveFamily(context, uiBoldFamily, Typeface.SANS_SERIF)
 
   val regular: Typeface = Typeface.create(resolvedCode, Typeface.NORMAL)
   private val medium: Typeface =
@@ -620,13 +624,13 @@ private class ReviewDiffTypefaces(
   }
 
   companion object {
-    private fun resolveFamily(name: String, fallback: Typeface): Typeface {
+    private fun resolveFamily(context: Context, name: String, fallback: Typeface): Typeface {
       val trimmed = name.trim().lowercase()
       return when {
         trimmed.isEmpty() || trimmed == "system" || trimmed == "sans-serif" -> fallback
         trimmed == "monospace" || trimmed == "ui-monospace" || trimmed == "menlo" || trimmed == "courier" ->
           Typeface.MONOSPACE
-        else -> Typeface.create(name, Typeface.NORMAL)
+        else -> loadFontAsset(context, name) ?: fallback
       }
     }
   }

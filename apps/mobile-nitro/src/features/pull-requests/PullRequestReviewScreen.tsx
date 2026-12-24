@@ -206,6 +206,7 @@ export function PullRequestReviewScreen() {
                 : m(msg("Write a comment…"))
             }
             layout={{ height: undefined, minHeight: 144, maxHeight: 320 }}
+            style={{ background: theme.screenClear }}
           />
         </View>
         {reviewing && lineComments.length > 0 ? (
