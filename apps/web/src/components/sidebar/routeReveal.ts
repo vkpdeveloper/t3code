@@ -7,6 +7,8 @@ import {
   type VisibleThreadListThread,
 } from "@t3tools/client-runtime/state/thread-list";
 
+import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+
 // AppSidebarLayout owns this so drawer and Settings remounts preserve the chosen project scope.
 // Only route changes may widen that scope; scroll position is lost on remount.
 // Leaving Settings commits the router's location before its matches, briefly hiding thread params.
@@ -109,26 +111,40 @@ type RevealableThread = VisibleThreadListThread;
 
 // Render records the route before deciding, so the first render of a new route
 // already widens the scope. Only a route reveal widens: the once-per-mount
-// scroll never changes a scope the user chose.
+// scroll never changes a scope the user chose. Widening adds the thread's project;
+// one that is archived or not loaded cannot be in a scope, so the scope is left alone.
 export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly reveal: SidebarRouteReveal;
   readonly routeKey: string | null;
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
+  readonly projectScopeKeys: readonly string[];
   readonly scopedProjectKeys: ReadonlySet<string> | null;
+  readonly scopeGroups: readonly Pick<SidebarProjectSnapshot, "projectKey" | "memberProjectRefs">[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly findThread: (key: string) => T | undefined;
-}): { readonly pendingKey: string | null; readonly widensScope: boolean } {
+}): { readonly pendingKey: string | null; readonly widenedScopeKeys: readonly string[] | null } {
   const { reveal, routeKey, isSearching, scopedProjectKeys, delegatedUnderParent, findThread } =
     input;
   const pendingKey = pendingSidebarRouteReveal(reveal, routeKey, input.routeKeyInPlace);
   // Search results replace the thread list; the reveal waits for it to return.
   const thread = pendingKey === null || isSearching ? undefined : findThread(pendingKey);
-  const widensScope =
-    thread !== undefined &&
-    scopedProjectKeys !== null &&
-    filterVisibleThreadListThreads([thread], { scopedProjectKeys, delegatedUnderParent }).length ===
-      0 &&
-    filterVisibleThreadListThreads([thread], { delegatedUnderParent }).length === 1;
-  return { pendingKey, widensScope };
+  if (
+    thread === undefined ||
+    scopedProjectKeys === null ||
+    filterVisibleThreadListThreads([thread], { scopedProjectKeys, delegatedUnderParent }).length >
+      0 ||
+    filterVisibleThreadListThreads([thread], { delegatedUnderParent }).length === 0
+  ) {
+    return { pendingKey, widenedScopeKeys: null };
+  }
+  const group = input.scopeGroups.find((candidate) =>
+    candidate.memberProjectRefs.some(
+      (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
+    ),
+  );
+  return {
+    pendingKey,
+    widenedScopeKeys: group ? [...input.projectScopeKeys, group.projectKey] : null,
+  };
 }

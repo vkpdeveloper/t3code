@@ -978,23 +978,47 @@ describe("Working shelf (beta)", () => {
 });
 
 describe("resolveSidebarRouteReveal", () => {
-  const scopedProjectKeys = new Set(["environment-test:project-scoped"]);
+  const group = (projectKey: string, projectId: string, environmentId = "environment-test") => ({
+    projectKey,
+    memberProjectRefs: [
+      {
+        environmentId: EnvironmentId.make(environmentId),
+        projectId: ProjectId.make(projectId),
+      },
+    ],
+  });
   const hidden = makeThreadFixture({ projectId: ProjectId.make("project-other") });
   const hiddenKey = "environment-test:thread-test";
-  const findThread = (key: string) => (key === hiddenKey ? hidden : undefined);
 
-  it("widens the scope for a newly opened thread the scope hides", () => {
+  it.each([
+    {
+      name: "adds the project of a newly opened thread the scope hides",
+      scopeGroups: [
+        group("scoped", "project-scoped"),
+        group("same-id-elsewhere", "project-other", "environment-remote"),
+        group("other", "project-other"),
+      ],
+      widenedScopeKeys: ["scoped", "not-loaded", "other"],
+    },
+    {
+      name: "keeps the scope when the thread's project cannot be in one",
+      scopeGroups: [group("scoped", "project-scoped")],
+      widenedScopeKeys: null,
+    },
+  ])("$name", ({ scopeGroups, widenedScopeKeys }) => {
     expect(
       resolveSidebarRouteReveal({
         reveal: { observedKey: "environment-test:other", pendingKey: null },
         routeKey: hiddenKey,
         routeKeyInPlace: false,
         isSearching: false,
-        scopedProjectKeys,
+        projectScopeKeys: ["scoped", "not-loaded"],
+        scopedProjectKeys: new Set(["environment-test:project-scoped"]),
+        scopeGroups,
         delegatedUnderParent: new Set(),
-        findThread,
+        findThread: (key) => (key === hiddenKey ? hidden : undefined),
       }),
-    ).toEqual({ pendingKey: hiddenKey, widensScope: true });
+    ).toEqual({ pendingKey: hiddenKey, widenedScopeKeys });
   });
 });
 
