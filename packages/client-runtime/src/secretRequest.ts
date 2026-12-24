@@ -355,6 +355,18 @@ export function secretSettingDraftValue(
 export const secretRequestValue = (values: Readonly<Record<string, string>>, key: string) =>
   Object.hasOwn(values, key) ? (values[key] ?? "") : "";
 
+/**
+ * What an input saves; "" is empty. A secret keeps its spaces, which may be part of a password.
+ * A line break at either end is dropped: it can only be pasted in, and a one-line field hides it.
+ */
+export const secretRequestSavedValue = (
+  values: Readonly<Record<string, string>>,
+  input: Pick<SecretRequestInput, "key" | "secret">,
+) => {
+  const value = secretRequestValue(values, input.key);
+  return input.secret ? value.replace(/^[\r\n]+|[\r\n]+$/g, "") : value.trim();
+};
+
 export type SecretRequestReply =
   /** Keyed by `SecretRequestInput.key`. */
   | { readonly type: "save"; readonly values: Readonly<Record<string, string>> }
@@ -378,7 +390,7 @@ export function secretRequestAnswerInput(
   }
   const entries: Array<readonly [string, string]> = [];
   for (const input of secretRequestInputs(item)) {
-    const value = secretRequestValue(answer.values, input.key).trim();
+    const value = secretRequestSavedValue(answer.values, input);
     if (value.length > 0) entries.push([input.key, value]);
     else if (!input.optional) return null;
   }

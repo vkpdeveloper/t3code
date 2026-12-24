@@ -14,16 +14,19 @@ export function secretRequestPageUrl(value: string): URL | null {
   }
 }
 
-/** Server stores the value under a one-use SecretRef; the thread learns only status. */
+/**
+ * Server stores the value under a one-use SecretRef; the thread learns only status.
+ * Values are not trimmed: a space at either end may be part of a password.
+ */
 export const SecretRequestAnswerInput = Schema.Struct({
   threadId: ThreadId,
   turnItemId: TurnItemId,
   answer: Schema.Union([
-    Schema.Struct({ type: Schema.Literal("save"), secret: TrimmedNonEmptyString }),
+    Schema.Struct({ type: Schema.Literal("save"), secret: Schema.NonEmptyString }),
     /** A request with `fields`: one value per field name; an optional field left empty is omitted. */
     Schema.Struct({
       type: Schema.Literal("save"),
-      values: Schema.Record(Schema.String, TrimmedNonEmptyString),
+      values: Schema.Record(Schema.String, Schema.NonEmptyString),
     }),
     Schema.Struct({ type: Schema.Literal("decline") }),
     /** Read once through a configured secret provider; only servers advertising `secretRequestReferences` accept it. */

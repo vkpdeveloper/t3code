@@ -1,7 +1,8 @@
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import { SecretRequestError } from "@t3tools/contracts/secretRequest";
+import { SecretRequestAnswerInput, SecretRequestError } from "@t3tools/contracts/secretRequest";
 import { SecretProviderKind } from "@t3tools/contracts/settings";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -16,6 +17,9 @@ import {
   secretRequestReasonParts,
   configuredSecretSources,
 } from "./secretRequest.ts";
+
+const encodeAnswer = Schema.encodeSync(SecretRequestAnswerInput);
+const decodeAnswer = Schema.decodeUnknownSync(SecretRequestAnswerInput);
 
 describe("secretRequestDisplay", () => {
   it("never offers the form for a request inherited from another thread", () => {
@@ -42,13 +46,25 @@ describe("secretRequestAnswerInput", () => {
   } as const;
   const ids = { threadId: "thread", turnItemId: "item" };
 
-  it("answers a single request with its trimmed secret", () => {
-    expect(
-      secretRequestAnswerInput(single as never, { type: "save", values: { "": " t " } }),
-    ).toEqual({ ...ids, answer: { type: "save", secret: "t" } });
-    expect(secretRequestAnswerInput(single as never, { type: "save", values: { "": " " } })).toBe(
-      null,
-    );
+  /** The answer the server gets for what was typed, through the wire schema both ends use. */
+  const received = (item: typeof single | typeof login, values: Record<string, string>) => {
+    const input = secretRequestAnswerInput(item as never, { type: "save", values });
+    return input && decodeAnswer(encodeAnswer(input)).answer;
+  };
+
+  it("delivers secrets exactly as typed, and only an empty one counts as missing", () => {
+    expect(received(single, { "": " p w " })).toEqual({ type: "save", secret: " p w " });
+    expect(received(single, { "": " " })).toEqual({ type: "save", secret: " " });
+    expect(received(single, { "": "" })).toBe(null);
+    // Browsers never let a pasted line break into the field; a native field can hold one.
+    expect(received(single, { "": " pw \r\n" })).toEqual({ type: "save", secret: " pw " });
+    expect(received(single, { "": "\n" })).toBe(null);
+    // Edge spaces in a shown value, such as an email, are a typing slip.
+    expect(received(login, { email: " a@acme.dev ", password: " ", host: "" })).toEqual({
+      type: "save",
+      values: { email: "a@acme.dev", password: " " },
+    });
+    expect(received(login, { email: " ", password: "pw" })).toBe(null);
   });
 
   it("answers a fields request once every required field has a value, keyed by name", () => {

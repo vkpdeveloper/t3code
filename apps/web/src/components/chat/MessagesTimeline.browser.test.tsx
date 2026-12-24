@@ -3199,7 +3199,7 @@ it("focuses the secret input and respects owning-window text selection in a thre
   expect(popoutWindow.getSelection()?.isCollapsed).toBe(false);
 });
 
-it("fills a secret request field that holds only whitespace from a composer paste", async () => {
+it("saves a secret of only spaces, and a composer paste fills the field only while it is empty", async () => {
   const at = DateTime.makeUnsafe(CREATED_AT);
   const threadId = ThreadId.make("thread-secret-whitespace");
   const item = {
@@ -3230,15 +3230,18 @@ it("fills a secret request field that holds only whitespace from a composer past
 
   const input = document.querySelector<HTMLInputElement>('input[type="password"]');
   if (!input) throw new Error("expected secret input");
-  await userEvent.type(input, "   ");
-  expect(input.value).toBe("   ");
   const save = [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')][0];
+  const paste = () =>
+    act(() => fillPendingSecretRequest(ENVIRONMENT_ID, threadId, "sk-test-dummy-value"));
   expect(save?.disabled).toBe(true);
 
-  // Save treats the field as empty, so a paste from the composer should fill it too.
-  const filled = await act(() =>
-    fillPendingSecretRequest(ENVIRONMENT_ID, threadId, "sk-test-dummy-value"),
-  );
-  expect(filled).toBe(true);
+  await userEvent.type(input, " ");
+  expect(save?.disabled).toBe(false);
+  expect(await paste()).toBe(false);
+  expect(input.value).toBe(" ");
+
+  await userEvent.clear(input);
+  expect(save?.disabled).toBe(true);
+  expect(await paste()).toBe(true);
   expect(input.value).toBe("sk-test-dummy-value");
 });

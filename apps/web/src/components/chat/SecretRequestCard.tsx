@@ -9,6 +9,7 @@ import {
   secretRequestReasonParts,
   secretRequestReference,
   configuredSecretSources,
+  secretRequestSavedValue,
   secretRequestValue,
   type SecretRequestInput,
   type SecretRequestItem,
@@ -181,7 +182,7 @@ function PendingSecretRequestForm(props: {
   const fill = useEffectEvent((value: string) => {
     if (inFlight.current || source !== null) return false;
     const index = inputs.findIndex(
-      (input) => input.secret && !secretRequestValue(values, input.key).trim(),
+      (input) => input.secret && !secretRequestSavedValue(values, input),
     );
     const input = inputs[index];
     if (!input) return false;
@@ -278,7 +279,7 @@ function PendingSecretRequestForm(props: {
         if (event.target.closest("input, button, a")) return;
         const ownerDocument = event.currentTarget.ownerDocument;
         if (ownerDocument.defaultView?.getSelection()?.isCollapsed === false) return;
-        const empty = inputs.findIndex((input) => !secretRequestValue(values, input.key).trim());
+        const empty = inputs.findIndex((input) => !secretRequestSavedValue(values, input));
         ownerDocument.getElementById(inputId(Math.max(empty, 0)))?.focus();
       }}
     >
