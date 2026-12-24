@@ -63,7 +63,7 @@ const make = Effect.gen(function* () {
       threadId: task.threadId,
       messageId: MessageId.make(`message:delegated-task-question:${key}`),
       text: approval
-        ? `Delegated task ${task.id}${quotedLabel} is waiting for the user to approve or decline a request (${request.kind}) and cannot continue until they do. You cannot answer it for them. Read what it asks with t3_thread_read, threadId ${task.childThreadId}, and view activity, then tell the user which task is waiting and for what. If it is no longer pending, it was answered or withdrawn.`
+        ? `Delegated task ${task.id}${quotedLabel} is waiting for the user to approve or decline a request (${request.kind}) and cannot continue until they do. You cannot answer it for them. Read what it asks with t3_thread_read, passing threadId ${task.childThreadId} and view "activity" (the default view leaves it out), then tell the user which task is waiting and for what. If it is no longer pending, it was answered or withdrawn.`
         : `${situation} Read it with t3_pending_request action read, threadId ${task.childThreadId}, and requestId ${request.id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed.`,
       notification: {
         source: { kind: "delegated_task", taskIds: [task.id], childThreadId: task.childThreadId },
