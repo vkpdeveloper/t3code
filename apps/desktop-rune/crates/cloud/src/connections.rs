@@ -410,6 +410,29 @@ mod tests {
     use crate::vault::Vault;
 
     #[test]
+    fn signing_out_forgets_cached_threads_before_the_machine_reconnects() {
+        let dir = std::env::temp_dir().join(&*t3_store::new_id());
+        let mut app = t3_core::App::default();
+        t3_store::register(&mut app);
+        t3_prefs::register_in(&mut app, &dir);
+        super::register(&mut app);
+        let thread = t3_store::fixtures::fill(&mut app).long;
+        let saved = json!({
+            "account": "old",
+            "environments": [{"id": thread.environment, "label": "remote"}],
+        });
+        super::ui_state::set(&mut app, super::SAVED, &saved);
+        assert!(app.get::<t3_store::Store>().thread(&thread).is_some());
+        app.emit(&mut rune::Tx::default(), super::AccountChanged { fresh: false });
+        let store = app.get::<t3_store::Store>();
+        assert!(store.shell(&thread.environment).is_none());
+        assert!(store.detail(&thread).is_none());
+        assert!(super::ui_state::get::<Value>(&app, super::SAVED).is_none());
+        t3_prefs::flush(&app);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_bound_request_proves_its_own_method_and_address() {
         let vault = Vault::new(Credentials::memory(), "test");
         let client = Arc::new(Client::new(Config::from_env().unwrap(), vault));
