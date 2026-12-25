@@ -1,8 +1,9 @@
 //! T3 Code's native desktop window. Features register here and draw into the layout's slots.
 
-use rune::{AppSpec, Cx, El, KeyEvent, Tx, col, el, row};
+use rune::{AppSpec, Cx, El, KeyEvent, Spring, SpringPair, Transition, Tx, col, el, row};
 use t3_core::{App, Route, Slot};
 use t3_prefs::t;
+use t3_ui::motion;
 
 fn main() {
     let spec = AppSpec {
@@ -97,12 +98,20 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 fn window(app: &App, cx: &mut Cx<App>) -> El {
     let slot = |slot: Slot, cx: &mut Cx<App>| app.slot(&slot, cx).unwrap_or_else(el);
+    // Retire the whole previous page together. Otherwise its text and composer linger over
+    // the next one. Start the incoming page already readable, even on rapid switches.
+    let mut change = Transition::opacity().springs(SpringPair::new(motion::CONTROL, Spring::NONE));
+    change.insertion.opacity = 0.7;
     let main = match &app.route {
-        Route::Home | Route::Thread(_) => thread(app, cx),
+        Route::Home => thread(app, cx).key("home"),
+        Route::Thread(id) => {
+            thread(app, cx).key(format!("thread:{}:{}", id.environment, id.thread))
+        }
         Route::Page(page) => slot(Slot::Page(page), cx),
         // Drawn over the page by `modal`.
         Route::Settings(_) => el(),
-    };
+    }
+    .transition(change);
     let mut window = row().w_full().h_full().fill(app.colors.canvas);
     if app.window().is_none() && !matches!(app.route, Route::Page("welcome" | "pair")) {
         window = window.child(slot(Slot::Sidebar, cx));
