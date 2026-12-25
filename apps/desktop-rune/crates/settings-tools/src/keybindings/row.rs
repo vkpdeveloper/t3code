@@ -13,7 +13,10 @@ use super::{Draft, Keybindings, NEW, capture, labels, state, stop_adding, when_e
 use crate::common::{muted, narrow, t};
 
 /// The field that takes key presses; only one takes them at a time.
-pub const CAPTURE: &str = "keybinding-capture";
+pub fn field_key(id: &str) -> String {
+    format!("field-{id}")
+}
+
 const FIELD_WIDTH: f32 = 176.0;
 const STACK_BELOW: f32 = 512.0;
 
@@ -27,7 +30,7 @@ fn unassigned(app: &App) -> String {
 
 fn start_recording(app: &mut App, tx: &mut Tx, id: &str) {
     state(app).recording = Some(id.to_owned());
-    tx.focus_when_shown(CAPTURE, true);
+    tx.focus_when_shown(field_key(id), true);
     tx.animated();
 }
 
@@ -43,7 +46,7 @@ fn field(app: &App, id: &str, draft: &Draft, label: String) -> El {
     let ink = if written.is_some() { c.text } else { c.text_faint };
     let (pressed, focused, clicked) = (id.to_owned(), id.to_owned(), id.to_owned());
     row()
-        .key(if recording { CAPTURE.to_owned() } else { format!("field-{id}") })
+        .key(field_key(id))
         .w(FIELD_WIDTH)
         .h(28.0)
         .px(8.0)

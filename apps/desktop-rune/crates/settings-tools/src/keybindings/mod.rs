@@ -71,7 +71,12 @@ pub fn register(app: &mut App) {
     app.fill(Slot::Settings(PAGE), view);
     keys::suspend(app, |app, tx| {
         let shown = app.shows(&Route::Settings(PAGE));
-        shown && app.get::<Keybindings>().recording.is_some() && tx.focus_within(row::CAPTURE)
+        shown
+            && app
+                .get::<Keybindings>()
+                .recording
+                .as_deref()
+                .is_some_and(|id| tx.focus_within(&row::field_key(id)))
     });
     app.on::<KeybindingsChanged>(|app, tx, _| {
         let saved = state(app).saving.take();
@@ -123,7 +128,7 @@ fn capture(app: &mut App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
         if let Some(saved) = saved.filter(|saved| saved.unassigned) {
             draft.when = saved.when().cloned();
         }
-        tx.focus_when_shown(row::pill_key(id), true);
+        tx.focus_when_shown(if id == NEW { row::field_key(id) } else { row::pill_key(id) }, true);
         tx.animated();
         return true;
     }
