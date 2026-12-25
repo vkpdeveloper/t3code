@@ -1,11 +1,11 @@
 //! The account's environments with whether they answer, and a way to add each one here.
 
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, row, text};
 use t3_core::App;
 use t3_prefs::server::primary_environment;
 use t3_prefs::t;
 use t3_ui::{
-    Button, ButtonSize, Icon, busy, error_state, font, icon, settings_card, settings_line,
+    Button, ButtonSize, Confirm, Icon, busy, error_state, font, icon, settings_card, settings_line,
     status_dot,
 };
 
@@ -134,12 +134,25 @@ fn buttons(app: &App, environment: &LinkedEnvironment, phase: Option<&Phase>) ->
             button("retry", t!(app, "Retry")).on_press(move |app, tx| reconnect(app, tx, &target));
         out.push(retry.build(app));
     }
-    let target = id.clone();
+    let (target, label) = (id.clone(), environment.label.clone());
     let remove = button("remove", t!(app, "Remove"))
         .ghost()
-        .on_press(move |app, tx| remove_connection(app, tx, &target));
+        .on_press(move |app, tx| ask_remove(app, tx, target.clone(), &label));
     out.push(remove.build(app));
     out
+}
+
+fn ask_remove(app: &mut App, tx: &mut Tx, id: String, label: &str) {
+    let forgets = t!(app, "This forgets its pairing, credentials, and cached threads here.");
+    let stays = t!(app, "It stays on your T3 Connect account and keeps its host space.");
+    let question =
+        Confirm::new(t!(app, "Remove {environment} from this device?", environment = label))
+            .body(format!("{forgets} {stays}"))
+            .action(t!(app, "Remove from this device"))
+            .cancel_label(t!(app, "Cancel"))
+            .danger()
+            .on_confirm(move |app, tx| remove_connection(app, tx, &id));
+    t3_ui::confirm(app, tx, question);
 }
 
 #[derive(Clone, Copy)]

@@ -18,7 +18,7 @@ pub use links::{AppLink, link_prompt, take_pairing_link};
 pub use snapshot::{capture_window, set_snapshot_target, snapshot_available, snapshot_problem};
 pub use sound::{Sound, play as play_sound};
 pub use updates::{
-    Track, UpdateChanged, UpdateStatus, Updates, check as check_for_updates,
+    HOW_TO_UPDATE, Track, UpdateChanged, UpdateStatus, Updates, check as check_for_updates,
     download as download_update, install as install_update, set_track, track_blocked, updates,
 };
 pub use window::{reset_zoom, zoom_in, zoom_out};
@@ -48,6 +48,8 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
     let app = crash::configure(app);
     let app = window::configure(app);
     let app = notify::configure(app);
+    // On a Mac closing the window is not quitting: agents go on, and the Dock brings it back.
+    let app = if cfg!(target_os = "macos") { app.keep_running() } else { app };
     app.standard_menus()
         .on_key_up_capture(quit::on_key_up)
         .on_modifiers(on_modifiers)
@@ -57,6 +59,12 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
             raise(app);
             true
         })
+        .on_close(|app: &mut App, _| {
+            // A closed window need not say that it lost the focus.
+            app.get_mut::<window::Window>().focused = false;
+            window::flush(app);
+            t3_prefs::flush(app);
+        })
         .on_quit(|app: &mut App, _| {
             notify::forget_all(app);
             window::flush(app);
@@ -65,10 +73,10 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
         .on_quit_cleanup(t3_backend::QUIT_LIMIT, t3_backend::quit)
 }
 
-/// Brings the window in front of other apps.
+/// Brings the window in front of other apps, also when it was closed or minimized.
 pub fn raise(app: &App) {
-    if let Some(window) = &app.get::<window::Window>().handle {
-        window.raise();
+    if let Some(window) = &app.handle {
+        window.open();
     }
 }
 

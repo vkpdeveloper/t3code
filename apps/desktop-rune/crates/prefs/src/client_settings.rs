@@ -16,7 +16,6 @@ choice! { NotificationMode {
 } }
 choice! { DiffColorScheme { #[default] RedGreen = "red-green", BlueOrange = "blue-orange", } }
 choice! { ChatWidth { #[default] Comfortable = "comfortable", Wide = "wide", Full = "full", } }
-choice! { HtmlPreviewWidth { #[default] Chat = "chat", Wide = "wide", Full = "full", } }
 choice! { EffortDisplay { #[default] Label = "label", Bars = "bars", } }
 choice! { BrowserAppearance { #[default] System = "system", Light = "light", Dark = "dark", } }
 choice! { BrowserLinkTarget { #[default] System = "system", App = "app", } }
@@ -179,7 +178,6 @@ settings! {
         notifications_only_when_needed: bool = false,
         diff_color_scheme: DiffColorScheme = DiffColorScheme::RedGreen,
         chat_width: ChatWidth = ChatWidth::Comfortable,
-        html_preview_width: HtmlPreviewWidth = HtmlPreviewWidth::Chat,
         usage_limits_show_used: bool = false,
         effort_display: EffortDisplay = EffortDisplay::Label,
         load_balancing_enabled: bool = false,
@@ -200,7 +198,6 @@ settings! {
         browser_link_target: BrowserLinkTarget = BrowserLinkTarget::System,
         browser_search_engine: BrowserSearchEngine = BrowserSearchEngine::DuckDuckGo,
         browser_custom_search_url: String = String::new(),
-        browser_auto_show_floating_preview: bool = true,
         browser_profiles: Vec<BrowserProfile> = Vec::new(),
         browser_default_profile_id: String = "default".into(),
         #[serde(deserialize_with = "confirm_quit")]
@@ -301,7 +298,6 @@ settings! {
         drift_shortcut: KeyShortcut = KeyShortcut { key: " ".into(), ctrl_key: true, ..KeyShortcut::default() },
         drift_model_selection: Option<ModelSelection> = None,
         word_wrap: bool = true,
-        broadcast_mode: bool = false,
         math_rendering_enabled: bool = false,
         telemetry_tier: TelemetryTier = TelemetryTier::Off,
         #[serde(skip_serializing_if = "Option::is_none")]

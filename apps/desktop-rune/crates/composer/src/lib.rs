@@ -16,6 +16,7 @@ mod queued;
 mod saved;
 mod send;
 mod stop;
+mod suggestion;
 mod tokens;
 mod typing;
 mod unsent;
@@ -45,8 +46,11 @@ pub(crate) struct Composer {
     /// Threads being resumed.
     pub resuming: HashSet<ThreadRef>,
     pub dictation: dictation::Dictation,
+    pub suggestion: suggestion::Suggestion,
     /// The thread that shows its usage limits.
     pub limits: Option<ThreadRef>,
+    /// The used up allowance whose fallback notice was closed.
+    pub quiet_fallback: Option<(String, Option<i64>)>,
     /// The next paste keeps long text in the message.
     pub paste_as_text: bool,
     pub rich: bool,
@@ -77,6 +81,7 @@ pub fn register(app: &mut App) {
     home::register(app);
     input::register(app);
     stop::register(app);
+    suggestion::register(app);
     app.on::<intent::InsertText>(|app, tx, it| {
         insert(app, tx, &it.thread, &it.text);
         focus(app, tx, &it.thread);

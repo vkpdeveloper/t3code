@@ -30,8 +30,8 @@ use rune::{El, Tx};
 use t3_core::{App, EnvironmentId, Slot, ThreadRef, intent};
 
 pub use list::section as sidebar_section;
-pub use pets::sheet;
 pub use started_by::{started_by_mark, started_by_tag};
+pub use t3_pets::sheet_png as sheet;
 
 use data::BotRef;
 

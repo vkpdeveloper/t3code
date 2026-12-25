@@ -152,8 +152,8 @@ fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
             turn_fold(app, row, toggle, *label, *elapsed, *agents, *open)
         }
         RowKind::AttemptFold { toggle, open } => attempt_fold(app, row, toggle, *open),
-        RowKind::Working { since, compacting, agents } => {
-            working(app, row, *since, *compacting, agents.as_ref())
+        RowKind::Working { since, waiting, compacting, agents } => {
+            working(app, row, *since, *waiting, *compacting, agents.as_ref())
         }
         RowKind::Compaction { item: id, active, .. } => match item(app, thread, id) {
             Some(item) if matches!(item.body, ItemBody::Compaction(_)) => {
@@ -256,6 +256,7 @@ fn turn_fold(
                 FoldLabel::Worked => "Worked for {duration}",
                 FoldLabel::Stopped => "You stopped after {duration}",
                 FoldLabel::Continued => "Continued for {duration}",
+                FoldLabel::Waiting => "Waiting for you",
             };
             t(app, words, &[("duration", tr(app).duration(elapsed).into())])
         }
@@ -264,6 +265,7 @@ fn turn_fold(
                 FoldLabel::Worked => "Worked",
                 FoldLabel::Stopped => "You stopped this response",
                 FoldLabel::Continued => "Continued",
+                FoldLabel::Waiting => "Waiting for you",
             };
             t(app, words, &[])
         }
@@ -297,10 +299,12 @@ fn working(
     app: &App,
     row_of: &Row,
     since: Option<Timestamp>,
+    waiting: bool,
     compacting: bool,
     agents: Option<&MoreAgents>,
 ) -> El {
     let label = match since {
+        _ if waiting => t(app, "Waiting for you", &[]),
         Some(since) => {
             let words = if compacting { "Compacting for {timer}" } else { "Working for {timer}" };
             t(app, words, &[("timer", tr(app).working(now_since(since)).into())])

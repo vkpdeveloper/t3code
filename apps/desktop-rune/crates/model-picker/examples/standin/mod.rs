@@ -40,6 +40,20 @@ fn answer(socket: &mut WebSocket<TcpStream>, request: &Value) {
         "server.getProviderRuntimeModeLimits" => {
             send(ok(json!({ "limits": [{ "mode": "auto", "reason": "user-settings" }] })))
         }
+        // Only for the thread that has ended, which the fixtures list without its messages.
+        "orchestration.subscribeThread" if request["payload"]["threadId"] == "issue" => {
+            let run = json!({ "id": "issue-run", "ordinal": 1, "status": "completed",
+                "startedAt": "2026-01-01T00:00:00.000Z" });
+            let projection = json!({ "thread": { "id": "issue", "projectId": "field-notes",
+                "title": "Dates are a day off in Lisbon", "latestRunId": "issue-run" }, "runs": [run] });
+            send(json!({ "_tag": "Chunk", "requestId": id,
+                "values": [{ "kind": "snapshot", "snapshotSequence": 1, "projection": projection }] }));
+        }
+        "orchestration.subscribePromptSuggestion" => {
+            let words = "Add a test for the days around the clock change";
+            send(json!({ "_tag": "Chunk", "requestId": id,
+                "values": [{ "runId": "issue-run", "text": words }] }));
+        }
         tag if tag.starts_with("subscribe") || tag.contains(".subscribe") => {}
         tag => {
             eprintln!("{tag} {}", request["payload"]);
@@ -53,7 +67,15 @@ fn config() -> Value {
         json!({ "command": command, "shortcut": { "key": key, "modKey": true, "shiftKey": shift,
             "metaKey": false, "ctrlKey": false, "altKey": false } })
     };
-    let providers = if state() == "none" { json!([]) } else { providers() };
+    let mut providers = if state() == "none" { json!([]) } else { providers() };
+    let limited = state() == "used-up";
+    if limited {
+        providers[0]["usageLimits"] = json!({ "windows": [{ "id": "primary", "usedPercent": 100,
+            "resetsAt": "2099-01-01T07:48:00.000Z" }] });
+    }
+    let model = |instance: &str, model: &str| {
+        limited.then(|| json!({ "instanceId": instance, "model": model }))
+    };
     let instances: serde_json::Map<_, _> = providers
         .as_array()
         .into_iter()
@@ -71,6 +93,11 @@ fn config() -> Value {
         "providers": providers,
         "settings": {
             "providerInstances": instances,
+            "promptSuggestionsEnabled": true,
+            // The fixtures' project has a default of its own.
+            "projectSettingsOverrides": { "atlas": { "defaultModelSelection": model("codex", "gpt-5.4") } },
+            "defaultModelSelection": model("codex", "gpt-5.4"),
+            "fallbackModelSelection": model("claudeAgent", "claude-opus-4-8"),
             "favorites": [
                 { "provider": "claudeAgent", "model": "claude-opus-4-8" },
                 { "provider": "codex", "model": "gpt-5.4" },

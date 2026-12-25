@@ -3,7 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, row, text};
+use rune::{
+    Color, Cursor, El, Key, KeyEvent, ScrollSpec, Spring, SpringPair, Transition, Tx, col, el, row,
+    text,
+};
 use rune_kit::Markdown;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{t, t_in};
@@ -231,10 +234,11 @@ pub fn view(app: &App, thread: &ThreadRef, pending: &PendingQuestion, room: f32)
 /// the other.
 fn pages(key: &str, backwards: bool, page: El) -> El {
     let way = if backwards { -SLIDE } else { SLIDE };
-    let slide = |from: f32| {
-        Transition::opacity().combined(Transition::offset(from, 0.0)).springs(motion::PANEL)
-    };
-    let page = page.transition(slide(way));
+    // The old words are gone before the new ones show, as both stand in the same place.
+    let springs = SpringPair::new(motion::PANEL.enter, Spring::new(0.12, 0.0));
+    let slide =
+        |from: f32| Transition::opacity().combined(Transition::offset(from, 0.0)).springs(springs);
+    let page = page.transition(slide(way)).enter_delay(0.08);
     col().key(key).w_full().clip_x().child_exit(slide(-way)).child(page)
 }
 
@@ -318,6 +322,7 @@ fn option(
     let same = option.description.trim() == option.label.trim();
     let detail = Some(option.description.trim()).filter(|words| !words.is_empty() && !same);
     let words = col()
+        .key("words")
         .grow(1.0)
         .shrink()
         .min_w(0.0)
@@ -349,7 +354,8 @@ fn option(
         .cursor(Cursor::Pointer)
         .disabled(off)
         .children(selection)
-        .child(row().h(20.0).center_y().child(mark))
+        // Named, so the fill arriving before them does not shift the mark into the words.
+        .child(row().key("mark").h(20.0).center_y().child(mark))
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &ask, index));
     let preview = option.preview.as_deref().filter(|it| !it.trim().is_empty()).map(|preview| {

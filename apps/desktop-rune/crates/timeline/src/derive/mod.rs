@@ -55,6 +55,8 @@ pub enum FoldLabel {
     Worked,
     Stopped,
     Continued,
+    /// Its question is still open.
+    Waiting,
 }
 
 /// More agents than a turn lists on its own.
@@ -110,9 +112,11 @@ pub enum RowKind {
         toggle: Key,
         open: bool,
     },
-    /// `agents` holds how many are at work, and the toggle that puts the live work away.
+    /// `agents` holds how many are at work, and the toggle that puts the live work away. The clock
+    /// stands still while the agent waits for an answer.
     Working {
         since: Option<Timestamp>,
+        waiting: bool,
         compacting: bool,
         agents: Option<MoreAgents>,
     },
@@ -197,6 +201,8 @@ struct Facts<'a> {
     boundary: Option<usize>,
     /// When the user stopped a run.
     stopped: HashMap<&'a Id, Timestamp>,
+    /// Nothing goes on until the user answers.
+    waiting: bool,
 }
 
 fn is_settled(run: &Run) -> bool {
@@ -229,6 +235,7 @@ impl<'a> Facts<'a> {
             active_runless: input.working && live.iter().any(|entry| entry.run().is_none()),
             boundary,
             stopped: stops.filter_map(|entry| Some((entry.run()?, entry.at))).collect(),
+            waiting: !input.pending.is_empty() && input.live_agents.is_empty(),
         }
     }
 

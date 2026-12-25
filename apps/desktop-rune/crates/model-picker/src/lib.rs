@@ -33,16 +33,21 @@ mod tests;
 
 use rune::{Cx, El};
 use t3_core::{App, ThreadRef};
+use t3_prefs::server::{ProvidersChanged, ServerSettingsChanged};
 
 pub use choice::{
-    Choice, StripUltrathink, choice, default_model, discard_draft, note_prompt, pick_model,
-    prepare_send, sent, start_draft,
+    Choice, Fallback, StripUltrathink, choice, default_model, discard_draft, fallback, note_prompt,
+    pick_model, prepare_send, sent, start_draft,
 };
 pub use options::without_ultrathink;
 pub use select::ModelSelect;
 
 pub fn register(app: &mut App) {
     choice::load(app);
+    app.on::<ServerSettingsChanged>(|app, tx, it| {
+        choice::follow_default(app, tx, &it.environment);
+    });
+    app.on::<ProvidersChanged>(|app, tx, it| choice::follow_default(app, tx, &it.environment));
     picker::register(app);
 }
 

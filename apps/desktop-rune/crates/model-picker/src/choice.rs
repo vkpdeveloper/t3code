@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use rune::Tx;
 use serde_json::{Value, json};
-use t3_core::{App, ThreadRef};
+use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_prefs::server::{self, ServerProvider};
 use t3_prefs::types::{ModelOption, ModelSelection};
 use t3_prefs::{now_ms, t, ui_state};
@@ -13,7 +13,7 @@ use t3_store::{InteractionMode, RuntimeMode, Store, ThreadDetail, set_model, set
 use t3_ui::{Toast, toast};
 
 use crate::catalog::{Catalog, Keep, is_same_model};
-use crate::limits::within_limits;
+use crate::limits::{used_up, within_limits};
 use crate::options::{self, Ultrathink};
 use crate::picker::Picker;
 use crate::rules::{
@@ -317,6 +317,77 @@ pub fn start_draft(app: &mut App, thread: &ThreadRef, project: &str, from: Optio
         draft.seed(&state.sticky, first);
     }
     save(app);
+}
+
+/// Settings and usage can come after a new thread was begun, or change while it waits. One nobody
+/// picked a model for follows the default.
+pub fn follow_default(app: &mut App, tx: &mut Tx, environment: &EnvironmentId) {
+    let changed: Vec<(ThreadRef, ModelSelection)> = app
+        .get::<State>()
+        .drafts
+        .iter()
+        .filter(|(thread, draft)| thread.environment == *environment && !draft.is_explicit)
+        .filter(|(thread, _)| app.get::<Store>().thread(thread).is_none())
+        .filter_map(|(thread, draft)| {
+            let catalog = Catalog::of(app, environment, Some(draft.project.as_deref()?));
+            let default = configured_default(app, &catalog, environment)?;
+            let fallback = catalog.settings.fallback_model_selection.as_ref();
+            let first = within_limits(&catalog, default, fallback, now_ms());
+            (draft.picked() != Some(&first)).then(|| (thread.clone(), first))
+        })
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let State { drafts, sticky, .. } = app.get_mut::<State>();
+    for (thread, first) in changed {
+        if let Some(draft) = drafts.get_mut(&thread) {
+            draft.seed(sticky, Some(first));
+        }
+    }
+    save(app);
+    tx.animated();
+}
+
+/// Why a new thread starts on another model than the default.
+pub struct Fallback {
+    /// The model it starts on.
+    pub model: String,
+    pub default: ModelSelection,
+    pub default_model: String,
+    /// The provider with nothing left.
+    pub provider: String,
+    pub resets_at: Option<i64>,
+}
+
+/// Set while a new thread sits on the fallback model because the default's allowance is used up.
+pub fn fallback(app: &App, thread: &ThreadRef) -> Option<Fallback> {
+    let now = Situation::of(app, thread);
+    let draft = now.draft.filter(|it| !it.is_explicit && it.several.is_empty())?;
+    if now.thread.is_some() || draft.project.is_none() {
+        return None;
+    }
+    let spare = now.catalog.settings.fallback_model_selection.as_ref()?;
+    let default = configured_default(app, &now.catalog, &thread.environment)?;
+    let same = |one: &ModelSelection, other: &ModelSelection| {
+        one.instance_id == other.instance_id && one.model == other.model
+    };
+    if same(spare, &default) || !same(&now.selection()?, spare) {
+        return None;
+    }
+    let resets_at = used_up(&now.catalog, &default, now_ms())?.resets_at;
+    let name = |it: &ModelSelection| {
+        let model = now.catalog.entry(&it.instance_id);
+        let model = model.and_then(|entry| now.catalog.model(entry, &it.model));
+        model.map_or_else(|| it.model.clone(), |model| model.it.name.clone())
+    };
+    Some(Fallback {
+        model: name(spare),
+        default_model: name(&default),
+        provider: now.catalog.entry(&default.instance_id)?.name.clone(),
+        resets_at,
+        default,
+    })
 }
 
 pub fn discard_draft(app: &mut App, thread: &ThreadRef) {

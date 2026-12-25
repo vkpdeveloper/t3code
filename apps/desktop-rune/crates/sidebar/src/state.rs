@@ -29,6 +29,8 @@ const TOGGLED_LIMIT: usize = 200;
 pub struct Sidebar {
     pub frame: Frame,
     pub open: Open,
+    /// The thread from the last launch, until it opens or something else does.
+    pub reopen: Option<ThreadRef>,
     pub selection: Selection,
     /// The row the arrow keys are on. The open thread when None.
     pub cursor: Option<String>,
@@ -77,6 +79,7 @@ impl Sidebar {
         Self {
             frame: Frame::load(app),
             open: Open::default(),
+            reopen: crate::navigate::last_open(app),
             selection: Selection::default(),
             cursor: None,
             drag: None,

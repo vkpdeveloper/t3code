@@ -50,6 +50,8 @@ fn the_box_closes_over_answered_questions() {
             rt.update(move |app: &mut App, tx: &mut Tx| {
                 fixtures::resolve(app, tx, &thread, request);
             });
+            // Something else always comes along, such as the next words of the answer.
+            rt.update(|_: &mut App, _: &mut Tx| {});
             for _ in 0..apart {
                 rt.frame(1.0 / 60.0);
             }

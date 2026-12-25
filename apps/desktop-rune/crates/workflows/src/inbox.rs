@@ -519,11 +519,22 @@ fn line(app: &App, list: &Workflows, line: &Row, picked: bool, wide: bool, now: 
         content = content.child(motion::selection(app, "workflow-rows", 8.0));
     }
     let content = content
-        .child(icon(mark, 14.0).color(color))
-        .child(col().grow(1.0).w(0.0).child(name.help_when_truncated(title.to_owned())))
-        .children(node.filter(|_| wide).map(|node| track(app, node)))
-        .child(col().w(112.0).child(text(words).font(font::SMALL).color(color_of).truncate()))
-        .child(col().w(58.0).items_end().child(text(age).font(font::SMALL).color(c.text_faint)));
+        .child(icon(mark, 14.0).key("icon").color(color))
+        .child(col().key("name").grow(1.0).w(0.0).child(name.help_when_truncated(title.to_owned())))
+        .children(node.filter(|_| wide).map(|node| track(app, node).key("track")))
+        .child(
+            col()
+                .key("state")
+                .w(112.0)
+                .child(text(words).font(font::SMALL).color(color_of).truncate()),
+        )
+        .child(
+            col()
+                .key("age")
+                .w(58.0)
+                .items_end()
+                .child(text(age).font(font::SMALL).color(c.text_faint)),
+        );
     row().key(line.key.clone()).w_full().h(32.0).px(8.0).items_center().child(content)
 }
 

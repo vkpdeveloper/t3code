@@ -108,7 +108,7 @@ fn section(app: &App, thread: &ThreadRef, now: &Situation, mode: RuntimeMode) ->
             .focusable(true)
             .press_on_return()
             .children(is_on.then(|| motion::selection(app, "permission", 6.0)))
-            .child(icon(mark, 15.0).color(if is_on { c.text } else { c.text_muted }));
+            .child(icon(mark, 15.0).key("icon").color(if is_on { c.text } else { c.text_muted }));
         if let Some(reason) = refused(app, thread, now, it).filter(|_| !is_on) {
             return segment.help(reason).aria_disabled(true).opacity(0.5);
         }

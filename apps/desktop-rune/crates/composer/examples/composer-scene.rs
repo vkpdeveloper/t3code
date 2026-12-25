@@ -1,9 +1,9 @@
 //! The composer under an empty page, over the store's fixtures and a stand-in server. `SCENE` picks
-//! what it shows: `home`, `asking`, or by default the long thread. `T3_MODE=light` turns it light,
+//! what it shows: `home`, `asking`, `done`, or by default the long thread. `T3_MODE=light` turns it light,
 //! and `--script` opens what is on it. `examples/live.rs` sends for real.
 
 use rune::{Cx, El, Tx, col, el};
-use t3_core::{App, Environment, Route, Slot, intent};
+use t3_core::{App, Environment, Route, Slot, ThreadRef, intent};
 use t3_settings_appearance::library;
 use t3_store::fixtures;
 
@@ -37,6 +37,9 @@ fn setup(app: &mut App) {
     app.route = match std::env::var("SCENE").as_deref() {
         Ok("home") => Route::Home,
         Ok("asking") => Route::Thread(fixtures.asking),
+        Ok("done") => {
+            Route::Thread(ThreadRef { environment: environment.clone(), thread: "issue".into() })
+        }
         _ => Route::Thread(fixtures.long),
     };
     let client = t3_rpc::Client::connect(&standin::serve(), |_| {}).expect("the server is up");
@@ -48,7 +51,12 @@ fn setup(app: &mut App) {
     };
     app.environments.insert(environment.clone(), connected);
     let handle = app.handle.clone().expect("the demo gives the app a handle");
-    handle.update(move |app: &mut App, tx: &mut Tx| app.emit(tx, intent::Connected(environment)));
+    handle.update(move |app: &mut App, tx: &mut Tx| {
+        app.emit(tx, intent::Connected(environment));
+        if let Route::Thread(thread) = app.route.clone() {
+            t3_store::open_thread(app, &thread);
+        }
+    });
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {

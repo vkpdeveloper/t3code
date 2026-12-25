@@ -483,10 +483,10 @@ fn line(app: &App, shown: &Shown, line: Line, first: bool, last: bool) -> El {
         body = body.child(motion::selection(app, "run-steps", 8.0));
     }
     let body = body
-        .child(words)
-        .children(verb)
-        .child(row().min_w(40.0).justify_end().child(took))
-        .child(row().w(12.0).children(points));
+        .child(words.key("words"))
+        .children(verb.map(|it| it.key("verb")))
+        .child(row().key("took").min_w(40.0).justify_end().child(took))
+        .child(row().key("points").w(12.0).children(points));
     row()
         .key(key.clone())
         .w_full()

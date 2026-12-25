@@ -133,9 +133,9 @@ impl Setup<'_> {
             if here {
                 el = el.child(t3_ui::motion::selection(self.app, "device-setup", 8.0));
             }
-            el = el
-                .child(disc)
-                .child(text(name).font(font::ROW_MEDIUM).color(ink).truncate().shrink());
+            el = el.child(disc.key("mark")).child(
+                text(name).key("name").font(font::ROW_MEDIUM).color(ink).truncate().shrink(),
+            );
             if index > current || self.locked() {
                 return el;
             }

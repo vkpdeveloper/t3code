@@ -4,10 +4,35 @@
 use rune::Tx;
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef};
+use t3_prefs::ui_state;
 use t3_store::{Store, Timestamp, close_thread, open_thread, quiet, visit};
 
 use crate::list::thread_key;
 use crate::state::{self, Sidebar};
+
+/// The thread that was open, as environment and id, so the next launch opens on it.
+const LAST: &str = "sidebar.openThread";
+
+pub fn last_open(app: &App) -> Option<ThreadRef> {
+    let (environment, thread): (String, String) = ui_state::get(app, LAST)?;
+    Some(ThreadRef { environment: environment.into(), thread: thread.into() })
+}
+
+/// Opens the thread the app was closed on once its machine has listed it, unless the person went
+/// somewhere first.
+fn reopen(app: &mut App, tx: &mut Tx, environment: &str) {
+    let last = &app.get::<Sidebar>().reopen;
+    let Some(thread) = last.clone().filter(|it| &*it.environment == environment) else { return };
+    let store = app.get::<Store>();
+    let is_there = store.thread(&thread).is_some_and(|it| !it.is_archived());
+    if !is_there && !store.shell(environment).is_some_and(|it| it.is_loaded()) {
+        return;
+    }
+    app.get_mut::<Sidebar>().reopen = None;
+    if is_there && app.route == Route::Home {
+        app.emit(tx, Navigate(Route::Thread(thread)));
+    }
+}
 
 #[derive(Default)]
 pub struct Open {
@@ -37,12 +62,18 @@ pub fn on_navigate(app: &mut App, tx: &mut Tx, route: &Route) {
     crate::select::clear(app);
     let sidebar = app.get_mut::<Sidebar>();
     sidebar.cursor = None;
+    sidebar.reopen = None;
     sidebar.touch();
     tx.animated();
     if let Some(there) = moved_to(app) {
         return app.emit(tx, Navigate(Route::Thread(there)));
     }
     let next = open_thread_of(app).cloned();
+    match (route, &next) {
+        (_, Some(it)) => ui_state::set(app, LAST, &(&*it.environment, &*it.thread)),
+        (Route::Home, None) => ui_state::remove(app, LAST),
+        _ => {}
+    }
     if app.get::<Sidebar>().open.thread == next {
         return;
     }
@@ -70,6 +101,7 @@ pub fn on_navigate(app: &mut App, tx: &mut Tx, route: &Route) {
 
 /// Keeps the open thread read as it finishes, and leaves it when it is deleted.
 pub fn follow_open_thread(app: &mut App, tx: &mut Tx, environment: &str) {
+    reopen(app, tx, environment);
     let open = &app.get::<Sidebar>().open;
     let Some(thread) = open.thread.clone().filter(|it| &*it.environment == environment) else {
         return;
@@ -77,7 +109,7 @@ pub fn follow_open_thread(app: &mut App, tx: &mut Tx, environment: &str) {
     let (was_present, visited) = (open.present, open.visited);
     let store = app.get::<Store>();
     if store.thread(&thread).is_none() {
-        if was_present && store.shell(environment).is_some_and(|shell| shell.is_loaded()) {
+        if was_present && store.shell(environment).is_none_or(|shell| shell.is_loaded()) {
             app.emit(tx, Navigate(Route::Home));
         }
         return;

@@ -4,7 +4,7 @@ use t3_prefs::types::{FavoriteModel, ModelPreferencesByProvider, ModelSelection}
 use t3_store::RuntimeMode;
 
 use crate::catalog::{Catalog, Keep, short_name};
-use crate::limits::within_limits;
+use crate::limits::{UsedUp, used_up, within_limits};
 use crate::options::{self, Ultrathink};
 use crate::picker::Change;
 use crate::provider;
@@ -326,6 +326,8 @@ fn a_used_up_allowance_moves_new_threads_to_the_fallback() {
     server.providers[0].rest.insert("usageLimits".into(), window(100));
     assert_eq!(within_limits(&server.catalog(), main.clone(), Some(&spare), now), spare);
     assert_eq!(within_limits(&server.catalog(), main.clone(), Some(&spare), later), main);
+    let resets_at = t3_prefs::parse_time("2030-01-01T00:00:00.000Z");
+    assert_eq!(used_up(&server.catalog(), &main, now), Some(UsedUp { resets_at }));
 }
 
 #[test]

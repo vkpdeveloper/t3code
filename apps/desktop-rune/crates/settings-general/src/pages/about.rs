@@ -126,9 +126,7 @@ fn version(app: &App, updates: &Updates) -> El {
         (Manual, Some(version), _) => {
             let found =
                 t(app, "Update {version} available", &[("version", version.as_str().into())]);
-            let how = say(
-                "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
-            );
+            let how = say(desktop::HOW_TO_UPDATE);
             format!("{found}. {how}")
         }
         (Available | Ready, ..) => say("Update available."),

@@ -65,6 +65,13 @@ pub struct Updates {
 
 pub struct UpdateChanged;
 
+/// For a copy that cannot replace itself.
+pub const HOW_TO_UPDATE: &str = if cfg!(target_os = "macos") {
+    "This copy can\u{2019}t install updates. Download the new version and move it to your Applications folder."
+} else {
+    "This copy can\u{2019}t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian."
+};
+
 pub fn updates(app: &App) -> &Updates {
     app.get::<Updates>()
 }

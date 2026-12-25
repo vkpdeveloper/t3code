@@ -4,9 +4,7 @@
 use rune::{Cursor, El, Spring, Tx, col, el, row, text};
 use rune_kit::Slider;
 use t3_core::App;
-use t3_prefs::client::{
-    self, ChatWidth, ClientSettings, EffortDisplay, EnvironmentIdentification, HtmlPreviewWidth,
-};
+use t3_prefs::client::{self, ChatWidth, ClientSettings, EffortDisplay, EnvironmentIdentification};
 use t3_prefs::{server, t, t_in};
 use t3_settings_general::advanced;
 use t3_ui::{CONTROL_WIDTH, Select, SelectOption, SettingsRow, SettingsSection, Toggle, font};
@@ -165,26 +163,6 @@ pub(crate) fn section(app: &App) -> El {
         now.chat_width,
         |s, value| s.chat_width = value,
     ));
-    let html = setting(
-        app,
-        "html-preview-width",
-        "HTML preview width",
-        "Let HTML previews in a chat grow wider than its messages, which stay centered.",
-        now.html_preview_width != default.html_preview_width,
-        |s, d| s.html_preview_width = d.html_preview_width,
-    )
-    .control(choice(
-        app,
-        "html-preview-width",
-        "HTML preview width",
-        vec![
-            (HtmlPreviewWidth::Chat, t(app, "Match chat (default)", &[])),
-            (HtmlPreviewWidth::Wide, width("Wide")),
-            (HtmlPreviewWidth::Full, width("Full")),
-        ],
-        now.html_preview_width,
-        |s, value| s.html_preview_width = value,
-    ));
     let effort = setting(
         app,
         "effort-display",
@@ -220,7 +198,6 @@ pub(crate) fn section(app: &App) -> El {
         .row(contrast.build(app))
         .row(shared.build(app))
         .row(chat.build(app))
-        .row(html.build(app))
         .row(details::row(app))
         .row(row_layout::setting(app))
         .row(effort.build(app))

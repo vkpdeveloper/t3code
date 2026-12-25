@@ -145,6 +145,7 @@ pub fn remove_connection(app: &mut App, tx: &mut Tx, environment: &str) {
     all.retain(|saved| saved.id != environment);
     save(app, all);
     close(app, tx, environment);
+    t3_store::forget_environment(app, tx, &environment.into());
     tx.animated();
 }
 

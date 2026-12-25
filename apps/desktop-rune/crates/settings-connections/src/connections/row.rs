@@ -268,6 +268,7 @@ fn ask_remove(app: &mut App, tx: &mut Tx, id: String, label: &str) {
         .danger()
         .on_confirm(move |app, tx| {
             t3_backend::remove(app, tx, &id);
+            t3_store::forget_environment(app, tx, &id.as_str().into());
             tx.animated();
         });
     t3_ui::confirm(app, tx, question);

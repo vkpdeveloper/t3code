@@ -271,7 +271,9 @@ fn level(app: &App, key: String, label: String, is_current: bool, is_default: bo
         .label(label.clone())
         .checked(is_current)
         .children(is_current.then(|| motion::selection(app, "model-level", 8.0)))
-        .child(text(label).font(font::BODY).color(c.text).truncate().shrink().grow(1.0))
+        .child(
+            text(label).key("label").font(font::BODY).color(c.text).truncate().shrink().grow(1.0),
+        )
         .children(end)
 }
 

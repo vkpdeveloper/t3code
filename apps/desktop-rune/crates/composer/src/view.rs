@@ -1,19 +1,22 @@
 //! The composer on screen.
 
+use std::ops::Range;
+
 use rune::{
-    ClipboardContent, Cx, El, Family, KeyEvent, Live, PillStyle, PointerPress, RichStyle, Spring,
-    TextEdit, TextStyle, Transition, Tx, auto_grow, col, el, row, text, text_input,
+    Block, ClipboardContent, Color, Cx, El, Family, KeyEvent, Live, Mark, PillStyle, PointerPress,
+    RichStyle, Spring, TextEdit, TextStyle, Transition, Tx, auto_grow, col, el, row, text,
+    text_input,
 };
 use t3_core::{App, Route, ThreadRef, intent};
 use t3_prefs::client::{self, ChatWidth};
-use t3_prefs::{keys, t};
+use t3_prefs::{keys, now_ms, t, tr};
 use t3_store::Store;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion, separator};
 
 use crate::send::{self, How, Primary};
 use crate::stop::{self, Stop};
 use crate::tokens::{self, Kind};
-use crate::{Composer, current, dictation, input, limits, welcome};
+use crate::{Composer, current, dictation, input, limits, suggestion, welcome};
 
 /// The box, which `composerFocus` asks about.
 pub(crate) const BOX: &str = "composer";
@@ -204,6 +207,12 @@ fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
         let ink = if kind == Some(Kind::Skill) { strong } else { ink };
         PillStyle::new().bg(fill).fg(ink).ring(line, 1.0).radius(5.0).icon(glyph.glyph())
     };
+    let suggested = suggestion::view(app, thread, style);
+    // Still there for a screen reader while the suggestion is drawn over it.
+    let (placeholder, ink_of_placeholder) = match suggestion::offered(app, thread) {
+        Some(words) => (words.to_owned(), Color::TRANSPARENT),
+        None => (t(app, "Ask anything. @ files, $ skills, / commands", &[]), c.text_faint),
+    };
     let [of, on_change, on_caret, on_key, on_paste, on_chip] =
         std::array::from_fn(|_| thread.clone());
     let field = text_input(edit, style)
@@ -212,7 +221,9 @@ fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
         .label(label)
         .color(c.text)
         .caret(c.text, c.selection)
-        .placeholder(placeholder(app), c.text_faint)
+        .placeholder(placeholder, ink_of_placeholder)
+        .spellcheck(true)
+        .spellcheck_skip(code_ranges(edit))
         .read_only(t3_queue::is_saving_edit(app, thread) || dictation::is_sending(app, thread))
         .rich_style(rich)
         .pill_style(pill)
@@ -231,11 +242,15 @@ fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
         .on_pill_press(move |app: &mut App, source: &str, _: PointerPress, tx: &mut Tx| {
             tx.mods().cmd && input::open_chip(app, tx, &on_chip, source)
         });
-    auto_grow(field, MIN_LINES, MAX_LINES)
+    let field = auto_grow(field, MIN_LINES, MAX_LINES);
+    el().w_full().child(field.key(field_key(thread))).children(suggested)
 }
 
-fn placeholder(app: &App) -> String {
-    t(app, "Ask anything. @ files, $ skills, / commands", &[])
+/// Code is not prose, so its words are not marked as misspelled.
+fn code_ranges(edit: &TextEdit) -> Vec<Range<usize>> {
+    let marked = edit.marks().iter().filter(|it| it.mark == Mark::Code).map(|it| it.range());
+    let blocks = edit.blocks().iter().enumerate().filter(|(_, block)| **block == Block::Code);
+    marked.chain(blocks.map(|(line, _)| edit.line_range(line))).collect()
 }
 
 fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
@@ -354,7 +369,7 @@ fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
     let composer = app.get::<Composer>();
     let c = &app.colors;
     let of = thread.clone();
-    let line = |key: &str, glyph: Icon, title: &str, detail: &str, end: El| {
+    let line = |key: &str, glyph: Icon, title: String, detail: String, end: El| {
         row()
             .key(key.to_owned())
             .w_full()
@@ -369,8 +384,8 @@ fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
                     .grow(1.0)
                     .shrink()
                     .min_w(0.0)
-                    .child(text(t(app, title, &[])).font(font::ROW).color(c.text).wrap())
-                    .child(text(t(app, detail, &[])).font(font::SMALL).color(c.text_muted).wrap()),
+                    .child(text(title).font(font::ROW).color(c.text).wrap())
+                    .child(text(detail).font(font::SMALL).color(c.text_muted).wrap()),
             )
             .child(end)
     };
@@ -384,10 +399,51 @@ fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
                 tx.animated();
             })
             .build(app);
-        let title = "Sending when the attachments are ready";
-        return Some(line("held", Icon::Paperclip, title, "Edit or press Esc to cancel", cancel));
+        let title = t(app, "Sending when the attachments are ready", &[]);
+        let detail = t(app, "Edit or press Esc to cancel", &[]);
+        return Some(line("held", Icon::Paperclip, title, detail, cancel));
     }
-    composer.drafts.get(thread).filter(|draft| draft.fresh)?;
+    if composer.drafts.get(thread).is_none_or(|draft| !draft.fresh) {
+        let it = t3_model_picker::fallback(app, thread)?;
+        let allowance = (it.default.instance_id.clone(), it.resets_at);
+        if composer.quiet_fallback.as_ref() == Some(&allowance) {
+            return None;
+        }
+        let title = t!(app, "Using {model}", model = it.model);
+        let detail = match it.resets_at {
+            Some(at) => t!(
+                app,
+                "{provider} is out of usage · resets {time}",
+                provider = it.provider,
+                time = tr(app).upcoming(at, now_ms())
+            ),
+            None => t!(app, "{provider} is out of usage", provider = it.provider),
+        };
+        let default = it.default;
+        let shown = thread.clone();
+        let back = Button::new(t!(app, "Use {model}", model = it.default_model))
+            .key("default")
+            .kind(ButtonKind::Ghost)
+            .size(ButtonSize::Sm)
+            .on_press(move |app, tx| {
+                let (instance, model) = (&default.instance_id, &default.model);
+                t3_model_picker::pick_model(app, tx, &of, instance, model, false);
+                crate::focus(app, tx, &of);
+                tx.animated();
+            })
+            .build(app);
+        let close = Button::icon(Icon::X, t(app, "Dismiss fallback model notice", &[]))
+            .key("close")
+            .size(ButtonSize::Sm)
+            .on_press(move |app, tx| {
+                app.get_mut::<Composer>().quiet_fallback = Some(allowance.clone());
+                crate::focus(app, tx, &shown);
+                tx.animated();
+            })
+            .build(app);
+        let end = row().gap(4.0).items_center().child(back).child(close);
+        return Some(line("fallback", Icon::Gauge, title, detail, end));
+    }
     let keep = Button::icon(Icon::X, t(app, "Keep the current session", &[]))
         .key("keep")
         .size(ButtonSize::Sm)
@@ -396,8 +452,8 @@ fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
             tx.animated();
         })
         .build(app);
-    let title = "Your next message starts a fresh session";
-    let detail = "The agent won't see earlier messages in this thread.";
+    let title = t(app, "Your next message starts a fresh session", &[]);
+    let detail = t(app, "The agent won't see earlier messages in this thread.", &[]);
     Some(line("fresh", Icon::Eraser, title, detail, keep))
 }
 

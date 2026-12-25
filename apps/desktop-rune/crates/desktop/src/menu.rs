@@ -69,6 +69,7 @@ fn command(key: char, shift: bool) -> KeyEvent {
 }
 
 fn settings(app: &mut App, tx: &mut Tx) {
+    crate::raise(app);
     app.emit(tx, Navigate(Route::Settings("general")));
 }
 

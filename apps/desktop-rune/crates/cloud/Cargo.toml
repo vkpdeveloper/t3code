@@ -14,8 +14,6 @@ serde_json = { workspace = true }
 t3-core = { path = "../core" }
 t3-prefs = { path = "../prefs" }
 t3-rpc = { path = "../rpc" }
+t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 ureq = { version = "3", features = ["json"] }
-
-[dev-dependencies]
-t3-store = { path = "../store" }

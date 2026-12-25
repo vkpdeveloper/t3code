@@ -24,9 +24,6 @@ pub fn within_limits(
     fallback: Option<&ModelSelection>,
     now: i64,
 ) -> ModelSelection {
-    let is_out = |it: &ModelSelection| {
-        catalog.entry(&it.instance_id).is_some_and(|entry| is_used_up(entry.it, &it.model, now))
-    };
     let usable = |it: &&ModelSelection| {
         catalog.entry(&it.instance_id).is_some_and(|entry| {
             entry.is_usable()
@@ -36,12 +33,28 @@ pub fn within_limits(
         })
     };
     match fallback.filter(usable) {
-        Some(fallback) if is_out(&default) && !is_out(fallback) => fallback.clone(),
+        Some(fallback)
+            if used_up(catalog, &default, now).is_some()
+                && used_up(catalog, fallback, now).is_none() =>
+        {
+            fallback.clone()
+        }
         _ => default,
     }
 }
 
-fn is_used_up(provider: &ServerProvider, model: &str, now: i64) -> bool {
+/// An allowance with nothing left in it.
+#[derive(Debug, PartialEq)]
+pub struct UsedUp {
+    pub resets_at: Option<i64>,
+}
+
+/// The allowance that keeps a model from being used now.
+pub fn used_up(catalog: &Catalog, it: &ModelSelection, now: i64) -> Option<UsedUp> {
+    blocking(catalog.entry(&it.instance_id)?.it, &it.model, now)
+}
+
+fn blocking(provider: &ServerProvider, model: &str, now: i64) -> Option<UsedUp> {
     let windows = provider.rest.get("usageLimits").and_then(|it| it.get("windows")?.as_array());
     let windows: Vec<Window> = windows
         .into_iter()
@@ -57,17 +70,17 @@ fn is_used_up(provider: &ServerProvider, model: &str, now: i64) -> bool {
         _ => "",
     };
     let maker = model.split('/').next().unwrap_or_default();
-    let used_up: Vec<&str> = windows
+    let used_up: Vec<&Window> = windows
         .iter()
         .filter(|it| it.id != ignored && it.used_percent.unwrap_or(0.0) >= 100.0)
         .filter(|it| it.model_ids.as_ref().is_none_or(|ids| ids.iter().any(|id| id == model)))
         .filter(|it| it.provider_ids.as_ref().is_none_or(|ids| ids.iter().any(|id| id == maker)))
         .filter(|it| it.resets_at.as_deref().and_then(parse_time).is_none_or(|at| at > now))
-        .map(|it| it.id.as_str())
         .collect();
-    let out = |id: &str| used_up.contains(&id);
-    match driver {
-        "claudeAgent" => used_up.iter().any(|id| match id.strip_prefix("seven_day_") {
+    let first = |blocks: &dyn Fn(&str) -> bool| used_up.iter().find(|it| blocks(&it.id));
+    let out = |id: &str| used_up.iter().any(|it| it.id == id);
+    let found = match driver {
+        "claudeAgent" => first(&|id| match id.strip_prefix("seven_day_") {
             Some(scope) => token(model).contains(scope),
             None => true,
         }),
@@ -75,24 +88,28 @@ fn is_used_up(provider: &ServerProvider, model: &str, now: i64) -> bool {
             let split = has("apiPercentUsed") && has("autoPercentUsed");
             let own =
                 ["auto", "default", "grok", "composer"].iter().any(|it| model.starts_with(it));
-            !split && out("totalPercentUsed")
-                || out("apiPercentUsed") && (!own || out("autoPercentUsed"))
+            let blocks_all = !split && out("totalPercentUsed");
+            let blocks_api = !own || out("autoPercentUsed");
+            first(&|id| match id {
+                "totalPercentUsed" => blocks_all,
+                "apiPercentUsed" => !blocks_all && blocks_api,
+                _ => false,
+            })
         }
         "antigravity" => {
             let listed = provider.models.iter().find(|it| it.aliases.iter().any(|it| it == model));
             let slug = listed.map_or(model, |it| it.slug.as_str());
             let family = slug.split_once('-').map(|(family, _)| family);
-            used_up.iter().any(|id| match (id.split_once('-').map(|(pool, _)| pool), family) {
+            first(&|id| match (id.split_once('-').map(|(pool, _)| pool), family) {
                 (Some("gemini"), Some("claude" | "gpt")) => false,
                 (Some("3p"), Some("gemini")) => false,
                 _ => true,
             })
         }
-        "opencode" => {
-            used_up.iter().any(|id| !id.starts_with("go_") || model.starts_with("opencode-go/"))
-        }
-        _ => !used_up.is_empty(),
-    }
+        "opencode" => first(&|id| !id.starts_with("go_") || model.starts_with("opencode-go/")),
+        _ => used_up.first(),
+    };
+    found.map(|it| UsedUp { resets_at: it.resets_at.as_deref().and_then(parse_time) })
 }
 
 fn token(name: &str) -> String {

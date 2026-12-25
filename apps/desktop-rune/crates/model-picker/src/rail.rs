@@ -92,10 +92,15 @@ fn tab(app: &App, it: Tab, open: &Tab, label: String, mark: El) -> El {
     let is_open = it == *open;
     let selection = is_open.then(|| motion::selection(app, "model-tab", 8.0));
     // The fill goes under the mark, so it has to be drawn first.
-    button(app, key(&it), label, el().size(BUTTON, BUTTON).center().children(selection).child(mark))
-        .a11y_selected(is_open)
-        .focus_selected(is_open)
-        .on_press(move |app: &mut App, tx: &mut Tx| picker::show_tab(app, tx, it.clone()))
+    button(
+        app,
+        key(&it),
+        label,
+        el().size(BUTTON, BUTTON).center().children(selection).child(mark.key("mark")),
+    )
+    .a11y_selected(is_open)
+    .focus_selected(is_open)
+    .on_press(move |app: &mut App, tx: &mut Tx| picker::show_tab(app, tx, it.clone()))
 }
 
 fn button(app: &App, key: String, label: String, mark: El) -> El {

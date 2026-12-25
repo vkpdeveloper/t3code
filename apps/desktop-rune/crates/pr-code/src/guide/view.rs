@@ -270,8 +270,9 @@ fn rail_row(app: &App, key: &Key, tour: &Tour, at: usize, stop: &Stop) -> El {
     } else {
         line.hover_fill(c.hover())
     };
-    line.child(bullet).child(
+    line.child(bullet.key("bullet")).child(
         col()
+            .key("words")
             .grow(1.0)
             .shrink()
             .min_w(0.0)

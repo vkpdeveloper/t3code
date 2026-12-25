@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use t3_prefs::client::ToolCallVisibility;
-use t3_store::{Id, ItemBody, Status};
+use t3_store::{Id, ItemBody, Status, Timestamp};
 
 use super::entry::{Entry, Kind, is_compact_command};
 use super::fold::{self, INLINE_AGENTS, Turn};
@@ -222,7 +222,7 @@ impl<'i, 'a> Walk<'i, 'a> {
             }
             self.rows.extend(self.folds.remove(&at).unwrap_or_default());
             at += 1;
-            if self.hidden[at - 1] || tail.contains(&(at - 1)) {
+            if self.hidden[at - 1] || tail.contains(&(at - 1)) || self.is_overtaken(entry) {
                 continue;
             }
             match entry.kind {
@@ -286,7 +286,7 @@ impl<'i, 'a> Walk<'i, 'a> {
         if sent_first {
             let since = sending.last().map(|message| message.sent_at);
             let at = since.unwrap_or_default();
-            let kind = RowKind::Working { since, compacting: false, agents: None };
+            let kind = RowKind::Working { since, waiting: false, compacting: false, agents: None };
             self.rows.push(Row { key: WORKING.into(), run: None, at, kind });
             let kind = RowKind::Thinking { waiting_on: 0 };
             self.rows.push(Row { key: ACTIVITY.into(), run: None, at, kind });
@@ -300,13 +300,29 @@ impl<'i, 'a> Walk<'i, 'a> {
         }
     }
 
+    /// The server stopped the run but kept its question, which can still be answered. The notice
+    /// that all was cancelled would say otherwise.
+    fn is_overtaken(&self, entry: &Entry) -> bool {
+        let cancelled = self.facts.latest_run.filter(|run| run.status == Status::Cancelled);
+        self.facts.waiting
+            && matches!(entry.item.body, ItemBody::SystemNotice(_))
+            && cancelled.is_some_and(|run| entry.run() == Some(&run.id))
+    }
+
     fn push_working(&mut self, compactions: &Compactions) {
         if compactions.is_command && !compactions.on_return {
             return;
         }
-        let since = self.input.since;
+        let waiting = self.facts.waiting;
+        let own = self.entries.iter().filter(|entry| self.facts.is_active(entry.run()));
+        let since = self
+            .input
+            .since
+            .filter(|_| !waiting)
+            .map(|since| Timestamp(since.0 + fold::waited(own, since, Timestamp(i64::MAX))));
         let kind = RowKind::Working {
             since,
+            waiting,
             compacting: compactions.is_command,
             agents: self.working_agents.clone(),
         };

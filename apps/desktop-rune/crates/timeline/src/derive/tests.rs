@@ -118,6 +118,7 @@ fn short(row: &Row) -> String {
             format!("fold:{label:?}:{}", elapsed.unwrap_or(-1) / 1000)
         }
         RowKind::AttemptFold { .. } => "attempt".into(),
+        RowKind::Working { waiting: true, .. } => "waiting".into(),
         RowKind::Working { .. } => "working".into(),
         RowKind::Compaction { item, active, .. } => {
             format!("compaction:{item}{}", if *active { "..." } else { "" })
@@ -128,6 +129,29 @@ fn short(row: &Row) -> String {
         },
         RowKind::Card { item } => format!("card:{item}"),
     }
+}
+
+#[test]
+fn an_open_question_waits_even_after_the_server_gave_up_on_its_run() {
+    let mut it = Script::default();
+    it.run("a", Status::Running).ask("q").command("ls", "completed").item(
+        "ask",
+        "user_input_request",
+        "waiting",
+        json!({ "requestId": "r", "questions": [] }),
+    );
+    it.pending.insert("r");
+    assert!(it.shown().contains(&"waiting".to_owned()));
+
+    it.clock += 3600;
+    it.item("gone", "system_notice", "completed", json!({ "message": "Cancelled" }));
+    it.runs[0].status = Status::Cancelled;
+    it.runs[0].started_at = Some(Timestamp(1000));
+    it.runs[0].completed_at = Some(Timestamp(it.clock * 1000));
+    assert_eq!(it.shown(), ["user:q", "fold:Waiting:0"]);
+
+    it.pending.clear();
+    assert_eq!(it.shown(), ["user:q", "fold:Worked:2", "work:gone"]);
 }
 
 #[test]
@@ -202,7 +226,7 @@ fn a_waiting_approval_has_its_own_row_and_nothing_else_moves() {
         "waiting",
         json!({ "requestId": "ask" }),
     );
-    assert_eq!(it.shown(), ["user:q", "working", "group(one)", "work:may-i"]);
+    assert_eq!(it.shown(), ["user:q", "waiting", "group(one)", "work:may-i"]);
 }
 
 #[test]

@@ -179,10 +179,10 @@ fn line(
         text(letter).font(font::TINY_MEDIUM).color(hue).key("status")
     };
     base.a11y_selected(selected)
-        .child(row().w(14.0))
-        .child(t3_ui::file_icon(&node.label, 16.0))
-        .child(label(ink))
-        .child(row().w(14.0).center().child(mark))
+        .child(row().key("indent").w(14.0))
+        .child(t3_ui::file_icon(&node.label, 16.0).key("icon"))
+        .child(label(ink).key("label"))
+        .child(row().key("status").w(14.0).center().child(mark))
 }
 
 #[cfg(test)]
