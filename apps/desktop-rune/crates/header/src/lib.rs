@@ -7,9 +7,11 @@ mod thread_menu;
 mod title;
 mod tools;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Cx, El, TextEdit, Tx, el, row};
+use rune::{Cx, El, Live, TextEdit, Tx, el, row};
 use rune_kit::{DatePickerState, TimeFieldState};
 use serde_json::Value;
 use t3_core::{App, Route, RpcError, Slot, ThreadRef};
@@ -30,12 +32,16 @@ pub(crate) struct Header {
     snooze_time: TimeFieldState,
     group: Option<(ThreadRef, TextEdit)>,
     scripts: scripts::Scripts,
+    /// The widths of the tools that fold away, kept here so they can move.
+    folds: RefCell<HashMap<&'static str, Live<f32>>>,
 }
 
 /// How much fits. Labels go first, then the path to the thread and the tools a menu can hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Width {
     Narrow,
+    /// The panels and editors are in a menu. A window of 900 points with the sidebar in it.
+    Folded,
     Medium,
     Wide,
 }
@@ -44,6 +50,7 @@ impl Width {
     fn of(points: f32) -> Self {
         match points {
             ..540.0 => Self::Narrow,
+            ..660.0 => Self::Folded,
             ..860.0 => Self::Medium,
             _ => Self::Wide,
         }
