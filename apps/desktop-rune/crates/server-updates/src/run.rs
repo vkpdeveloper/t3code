@@ -337,7 +337,9 @@ fn keep_trying(app: &App, environment: EnvironmentId, id: u64) {
                 }
             }
             // The person removed the server.
-            None if !app.environments.contains_key(&environment) => {
+            None if !app.environments.contains_key(&environment)
+                && t3_cloud::phase(app, &environment).is_none() =>
+            {
                 app.get_mut::<Servers>().runs.remove(&environment);
                 return tx.animated();
             }
