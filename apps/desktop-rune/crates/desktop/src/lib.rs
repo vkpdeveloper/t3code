@@ -23,7 +23,7 @@ pub use shortcut::{GlobalShortcut, listen as listen_everywhere};
 pub use snapshot::{capture_window, set_snapshot_target, snapshot_available, snapshot_problem};
 pub use sound::{Sound, play as play_sound};
 pub use updates::{
-    HOW_TO_UPDATE, Track, UpdateChanged, UpdateStatus, Updates, check as check_for_updates,
+    Track, UpdateChanged, UpdateStatus, Updates, check as check_for_updates,
     download as download_update, install as install_update, set_track, track_blocked, updates,
 };
 pub use window::{reset_zoom, zoom_in, zoom_out};
@@ -53,6 +53,8 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
     #[cfg(target_os = "linux")]
     xauth::prepare();
     let app = links::configure(app);
+    #[cfg(target_os = "macos")]
+    updates::mark_started();
     let app = crash::configure(app);
     let app = window::configure(app);
     let app = notify::configure(app);

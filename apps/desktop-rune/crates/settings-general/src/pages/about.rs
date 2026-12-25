@@ -126,10 +126,12 @@ fn version(app: &App, updates: &Updates) -> El {
         (Manual, Some(version), _) => {
             let found =
                 t(app, "Update {version} available", &[("version", version.as_str().into())]);
-            let how = say(desktop::HOW_TO_UPDATE);
+            let how = say(updates.how_to_update());
             format!("{found}. {how}")
         }
-        (Available | Ready, ..) => say("Update available."),
+        (Available | Ready, _, Some(problem)) => say(problem),
+        (Ready, ..) => updates.after_restart().map_or_else(|| say("Update available."), say),
+        (Available, ..) => say("Update available."),
         (Off, _, Some(reason)) => say(reason),
         _ => say("Current version of the application."),
     };

@@ -107,9 +107,10 @@ fn dialog(app: &App, _: &mut Cx<App>) -> El {
                     "T3 Code will restart to install it. Any running tasks will be interrupted.",
                 ))
             }),
+            state.after_restart().map(said),
         ],
         Prompt::Manual => {
-            vec![Some(said("T3 Code {version} is available.")), Some(said(super::HOW_TO_UPDATE))]
+            vec![Some(said("T3 Code {version} is available.")), Some(said(state.how_to_update()))]
         }
         Prompt::Failed => vec![Some(said("Could not check for updates.")), reason()],
     };

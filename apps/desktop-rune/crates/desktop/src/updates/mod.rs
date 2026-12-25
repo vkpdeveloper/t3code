@@ -1,6 +1,8 @@
 //! Finds, downloads and installs new versions of this app. It looks on its own, and downloads or
 //! installs only when asked.
 
+#[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+mod bundle;
 mod feed;
 mod install;
 mod prompt;
@@ -54,6 +56,10 @@ pub struct Updates {
     pub checked_at: Option<Timestamp>,
     /// Why it is off, or what went wrong last.
     pub message: Option<String>,
+    /// Why a copy that could update itself cannot do so where it is.
+    refusal: Option<&'static str>,
+    /// macOS will take the next version for an app it has not met.
+    is_unknown_to_system: bool,
     kind: Kind,
     source: Option<Source>,
     nightly_allowed: bool,
@@ -66,23 +72,33 @@ pub struct Updates {
 pub struct UpdateChanged;
 
 /// For a copy that cannot replace itself.
-pub const HOW_TO_UPDATE: &str = if cfg!(target_os = "macos") {
+const HOW_TO_UPDATE: &str = if cfg!(target_os = "macos") {
     "This copy can\u{2019}t install updates. Download the new version and move it to your Applications folder."
 } else {
     "This copy can\u{2019}t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian."
 };
 
+impl Updates {
+    /// What the person does about a [`UpdateStatus::Manual`] update.
+    pub fn how_to_update(&self) -> &'static str {
+        self.refusal.unwrap_or(HOW_TO_UPDATE)
+    }
+
+    /// What to expect after the restart, when that is more than the restart.
+    pub fn after_restart(&self) -> Option<&'static str> {
+        self.is_unknown_to_system.then_some(
+            "macOS may then ask for your password, and ask again for permissions such as screen recording.",
+        )
+    }
+}
+
 pub fn updates(app: &App) -> &Updates {
     app.get::<Updates>()
 }
 
-fn version() -> &'static str {
-    option_env!("T3CODE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
-}
-
 pub(crate) fn register(app: &mut App) {
     let (track, chosen) = saved_track();
-    let current = version();
+    let current = t3_server_updates::app_version();
     let policy = feed::policy();
     let packaged = feed::resources()
         .and_then(|dir| std::fs::read_to_string(dir.join("app-update.yml")).ok())
@@ -98,6 +114,8 @@ pub(crate) fn register(app: &mut App) {
         percent: 0,
         checked_at: None,
         message: None,
+        refusal: None,
+        is_unknown_to_system: false,
         kind: Kind::find(),
         source: packaged,
         nightly_allowed: true,
@@ -105,6 +123,13 @@ pub(crate) fn register(app: &mut App) {
         download: None,
         turn: 0,
     };
+    #[cfg(target_os = "macos")]
+    if updates.kind == Kind::Mac {
+        updates.refusal = bundle::Bundle::own().and_then(|bundle| bundle.refusal());
+        if updates.refusal.is_some() {
+            updates.kind = Kind::Manual;
+        }
+    }
     let mut off = None;
     match policy {
         Policy::Open => {}
@@ -129,9 +154,46 @@ pub(crate) fn register(app: &mut App) {
     app.insert(updates);
     prompt::register(app);
     show(app);
+    #[cfg(target_os = "macos")]
+    settle(app);
     if can_check(app) {
         later(app, FIRST_CHECK);
     }
+}
+
+/// The first thing the program does, so an update that got here counts as started.
+#[cfg(target_os = "macos")]
+pub(crate) fn mark_started() {
+    if let Some(bundle) = bundle::Bundle::own() {
+        bundle.mark_started();
+    }
+}
+
+/// Lets go of the old app once this one has worked for a moment.
+#[cfg(target_os = "macos")]
+fn settle(app: &App) {
+    const WORKS: Duration = Duration::from_secs(3);
+    t3_ui::after(app, WORKS, |app, tx| {
+        let handle = app.handle.clone();
+        let work = move || {
+            let Some(bundle) = bundle::Bundle::own() else { return };
+            let is_unknown = bundle.is_unknown_to_system();
+            let ended = bundle.settle();
+            let Some(handle) = handle else { return };
+            handle.update(move |app: &mut App, tx: &mut Tx| {
+                app.get_mut::<Updates>().is_unknown_to_system = is_unknown;
+                if ended == bundle::Ended::PutBack {
+                    let words = "The new version did not start, so this one was put back.";
+                    let notice = t3_ui::Toast::error(t(app, "Update failed", &[]));
+                    let words = t(app, words, &[]);
+                    t3_ui::toast(app, tx, notice.description(words).persistent());
+                }
+            });
+        };
+        if rune::task::spawn("update-settle", work).is_err() {
+            tx.animated();
+        }
+    });
 }
 
 fn own_reason(updates: &Updates) -> Option<&'static str> {

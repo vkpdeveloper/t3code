@@ -11,6 +11,8 @@ use rune_update::feed::resolve_asset_url;
 use rune_update::model::Checksum;
 use rune_update::transport::{HttpRequest, Transport, UreqTransport, copy_verified};
 
+#[cfg(target_os = "macos")]
+use super::bundle::Bundle;
 use super::feed::{self, Release};
 
 /// How this copy was installed. Only a package that can replace itself does.
@@ -19,6 +21,7 @@ pub(super) enum Kind {
     AppImage,
     Deb,
     Windows,
+    Mac,
     Manual,
 }
 
@@ -32,6 +35,7 @@ impl Kind {
         match package.trim() {
             "deb" if cfg!(target_os = "linux") => Self::Deb,
             "nsis" if cfg!(windows) => Self::Windows,
+            "mac" if cfg!(target_os = "macos") => Self::Mac,
             _ => Self::Manual,
         }
     }
@@ -41,6 +45,7 @@ impl Kind {
             Self::AppImage => Some(".appimage"),
             Self::Deb => Some(".deb"),
             Self::Windows => Some(".exe"),
+            Self::Mac => Some(".zip"),
             Self::Manual => None,
         }
     }
@@ -78,6 +83,10 @@ fn staging(kind: Kind) -> Result<PathBuf, String> {
         let image = app_image().ok_or("T3 Code no longer runs from its AppImage.")?;
         let name = image.file_name().unwrap_or_default().to_string_lossy();
         return Ok(image.with_file_name(format!(".{name}.next")));
+    }
+    #[cfg(target_os = "macos")]
+    if kind == Kind::Mac {
+        return Bundle::own().ok_or("T3 Code no longer runs from its app.")?.staging();
     }
     let dir = t3_prefs::state_dir().join("rune-updates");
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
@@ -169,6 +178,13 @@ pub(super) fn install(download: &Download, kind: Kind) -> Result<Next, String> {
             let run = Command::new(path).args(["/S", "--force-run", "--updated"]).spawn();
             run.map(|_| Next::Quit).map_err(|error| error.to_string())
         }
+        #[cfg(target_os = "macos")]
+        Kind::Mac => {
+            let bundle = Bundle::own().ok_or("T3 Code no longer runs from its app.")?;
+            bundle.install(path, &download.version).map(|()| Next::Relaunch)
+        }
+        #[cfg(not(target_os = "macos"))]
+        Kind::Mac => Err("This copy can\u{2019}t install updates.".into()),
         Kind::Manual => Err("This copy can\u{2019}t install updates.".into()),
     }
 }
