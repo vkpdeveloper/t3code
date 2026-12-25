@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Cx, El, GrowthSpec, PointerPress, TextEdit, Tx, col, el, row, text};
+use rune::{Cx, El, GrowthSpec, Key, KeyEvent, PointerPress, TextEdit, Tx, col, el, row, text};
 use t3_core::intent::{Connected, ModalChanged};
 use t3_core::{App, EnvironmentId, Route, ThreadRef};
 use t3_prefs::{client, now_ms, t, t_in, tr};
@@ -167,6 +167,15 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     search(&mut found, &query.text);
     let field = search_input(query, t(app, "Search archived threads", &[]), FieldSize::Md)
         .on_edit(|app: &mut App| &mut app.get_mut::<Archive>().query)
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let query = &mut app.get_mut::<Archive>().query;
+            if event.key != Key::Escape || query.text.is_empty() {
+                return false;
+            }
+            *query = TextEdit::new("");
+            tx.animated();
+            true
+        })
         .build(&app.kit)
         .key("archive-search")
         .w_full();
