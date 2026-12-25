@@ -4524,6 +4524,7 @@ dependencies = [
  "t3-device",
  "t3-images",
  "t3-prefs",
+ "t3-preview",
  "t3-rpc",
  "t3-settings-general",
  "t3-settings-tools",

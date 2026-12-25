@@ -124,7 +124,7 @@ pub fn shown(app: &App) -> Option<&WebView> {
 pub fn settle(app: &mut App) {
     let tab = browser(app).tab().filter(|tab| tab.is_own());
     let wanted = tab.map(|tab| (tab.tab_id.clone(), tab.url().unwrap_or_default().to_owned()));
-    let profile = tab.map(|tab| profile(app, tab)).unwrap_or_default();
+    let profile = tab.map(|tab| profile(app, tab.profile_id.as_deref())).unwrap_or_default();
     let state = browser_mut(app);
     let next = wanted.as_ref().map(|(tab, _)| tab);
     if state.web.shown.as_ref() != next {
@@ -159,11 +159,44 @@ pub fn settle(app: &mut App) {
     }
 }
 
-fn profile(app: &App, tab: &Session) -> Profile {
-    match tab.profile_id.as_deref() {
-        id if state::is_incognito(app, id) => Profile::Private,
+fn profile(app: &App, id: Option<&str>) -> Profile {
+    match id {
         None | Some("default") => Profile::Main,
+        Some(id) if state::is_incognito(app, Some(id)) => Profile::Private(id.into()),
         Some(id) => Profile::Named(id.into()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn clear_profile(
+    app: &mut App,
+    tx: &mut Tx,
+    id: &str,
+    remove: bool,
+    done: impl Fn(bool) + 'static,
+) {
+    let profile = profile(app, Some(id));
+    if remove && app.try_get::<state::Browser>().is_some() {
+        close_profile(browser_mut(app), id);
+        state::sync(app, tx);
+    }
+    t3_web_view::clear_profile(&profile, remove, done);
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn close_profile(browser: &mut state::Browser, id: &str) {
+    for thread in browser.threads.values_mut() {
+        let tabs: Vec<_> = thread
+            .tabs
+            .visible()
+            .filter(|tab| tab.is_own() && tab.profile_id.as_deref() == Some(id))
+            .map(|tab| tab.tab_id.clone())
+            .collect();
+        for tab in tabs {
+            thread.tabs.remove(&tab);
+            browser.web.live.end(&tab);
+            browser.web.views.remove(&tab);
+        }
     }
 }
 
@@ -490,5 +523,26 @@ mod tests {
         settle(&mut app);
         assert!(state::browser(&app).web.views[&tab].screenshots.is_empty());
         assert!(state::browser(&app).annotation.is_none());
+    }
+
+    #[test]
+    fn removing_a_profile_closes_its_tabs_even_in_hidden_threads() {
+        let mut browser = state::Browser::default();
+        for id in ["one", "two"] {
+            let thread = ThreadRef { environment: "local".into(), thread: id.into() };
+            let tabs = &mut browser.threads.entry(thread).or_default().tabs;
+            for profile in ["keep", "remove"] {
+                tabs.open_own(Session {
+                    tab_id: format!("{id}-{profile}").into(),
+                    profile_id: Some(profile.into()),
+                    ..Default::default()
+                });
+            }
+        }
+        close_profile(&mut browser, "remove");
+        for thread in browser.threads.values() {
+            assert_eq!(thread.tabs.visible().count(), 1);
+            assert_eq!(thread.tabs.active().unwrap().profile_id.as_deref(), Some("keep"));
+        }
     }
 }

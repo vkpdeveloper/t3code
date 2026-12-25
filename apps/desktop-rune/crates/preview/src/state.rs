@@ -455,9 +455,10 @@ fn report_profiles(app: &App, environment: &str) {
 
 pub fn is_incognito(app: &App, profile: Option<&str>) -> bool {
     let profiles = &client::settings(app).browser_profiles;
-    profiles.iter().any(|known| {
-        Some(&*known.id) == profile && known.kind == client::BrowserProfileKind::Incognito
-    })
+    profile == Some("incognito")
+        || profiles.iter().any(|known| {
+            Some(&*known.id) == profile && known.kind == client::BrowserProfileKind::Incognito
+        })
 }
 
 /// Changes the tab's appearance, zoom or stored data.

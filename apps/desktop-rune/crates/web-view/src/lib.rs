@@ -34,6 +34,8 @@ use t3_core::App;
 pub use live::{Live, Room};
 #[cfg(target_os = "macos")]
 use mac as system;
+#[cfg(target_os = "macos")]
+pub use mac::clear_profile;
 #[cfg(not(target_os = "macos"))]
 use pretend as system;
 #[cfg(not(target_os = "macos"))]
@@ -77,20 +79,20 @@ pub struct Browser {
 }
 
 /// Where a browser page keeps its cookies.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Profile {
     #[default]
     Main,
     /// Kept apart from the others by its id.
     Named(String),
     /// Forgotten when its last page closes.
-    Private,
+    Private(String),
 }
 
 /// What a profile keeps on this computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stored {
-    /// Sign-ins, and everything else sites save.
+    /// Sign-ins and the site storage cleared with them.
     Cookies,
     Cache,
 }

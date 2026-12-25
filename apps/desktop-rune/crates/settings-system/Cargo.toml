@@ -27,3 +27,6 @@ rodio = { version = "0.23", default-features = false, features = ["playback", "m
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 unicode-segmentation = "1"
 ureq = { version = "3", features = ["json"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+t3-preview = { path = "../preview" }

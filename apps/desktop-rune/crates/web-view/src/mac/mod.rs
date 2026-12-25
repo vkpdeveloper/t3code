@@ -18,20 +18,22 @@ use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView,
 };
 use objc2_foundation::{
-    NSDate, NSDictionary, NSError, NSKeyValueObservingOptions,
+    NSArray, NSDate, NSDictionary, NSError, NSKeyValueObservingOptions,
     NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSSet, NSString, NSURL, NSURLRequest,
     NSUUID, ns_string,
 };
 use objc2_web_kit::{
     WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFindConfiguration, WKFindResult,
     WKSnapshotConfiguration, WKUserScript, WKUserScriptInjectionTime, WKWebViewConfiguration,
-    WKWebsiteDataStore, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
-    WKWebsiteDataTypeOfflineWebApplicationCache,
+    WKWebsiteDataStore, WKWebsiteDataTypeCookies, WKWebsiteDataTypeDiskCache,
+    WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeIndexedDBDatabases,
+    WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeMemoryCache,
+    WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeServiceWorkerRegistrations,
 };
 use rune::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rune::{El, NativeView};
 
-use crate::{Browser, Content, Emit, Event, Framed, Profile, Stored, WantsKey, origin, rules};
+use crate::{Content, Emit, Event, Framed, Profile, Stored, WantsKey, origin, rules};
 use delegate::Delegate;
 use view::PageView;
 
@@ -231,27 +233,8 @@ impl Page {
     }
 
     pub fn clear(&self, what: Stored) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
-        // SAFETY: the names are constants of the system's, and the store is live.
-        unsafe {
-            let caches = [
-                WKWebsiteDataTypeDiskCache,
-                WKWebsiteDataTypeMemoryCache,
-                WKWebsiteDataTypeOfflineWebApplicationCache,
-            ];
-            let names = match what {
-                Stored::Cache => NSSet::from_slice(&caches),
-                Stored::Cookies => {
-                    let all = WKWebsiteDataStore::allWebsiteDataTypes(mtm);
-                    let kept = all.iter().filter(|name| !caches.contains(&&**name));
-                    NSSet::from_retained_slice(&kept.collect::<Vec<_>>())
-                }
-            };
-            let store = self.view.configuration().websiteDataStore();
-            let done = RcBlock::new(|| {});
-            let always = NSDate::distantPast();
-            store.removeDataOfTypes_modifiedSince_completionHandler(&names, &always, &done);
-        }
+        let store = unsafe { self.view.configuration().websiteDataStore() };
+        clear(&store, Some(what), || {});
     }
 
     pub fn take_picture(&self, request: std::sync::Arc<str>) {
@@ -367,7 +350,7 @@ fn configuration(
                 }
             }
             Content::Browser(browser) => {
-                config.setWebsiteDataStore(&data_store(mtm, browser));
+                config.setWebsiteDataStore(&data_store(mtm, &browser.profile));
                 config.setApplicationNameForUserAgent(Some(&NSString::from_str(BROWSER_NAME)));
                 // Adds Inspect Element to the page's menu.
                 if preferences.respondsToSelector(sel!(_setDeveloperExtrasEnabled:)) {
@@ -379,41 +362,86 @@ fn configuration(
     }
 }
 
-fn data_store(mtm: MainThreadMarker, browser: &Browser) -> Retained<WKWebsiteDataStore> {
-    // SAFETY: the newer constructor is only called where the class has it.
-    unsafe {
-        match &browser.profile {
-            Profile::Main => WKWebsiteDataStore::defaultDataStore(mtm),
-            Profile::Private => private_store(mtm),
-            Profile::Named(id) => {
-                let class = <WKWebsiteDataStore as objc2::ClassType>::class();
-                let knows: bool =
-                    msg_send![class, respondsToSelector: sel!(dataStoreForIdentifier:)];
-                match NSUUID::from_string(&NSString::from_str(&uuid_for(id))) {
-                    Some(id) if knows => WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm),
-                    // Before macOS 14 only the main one can be kept.
-                    _ => private_store(mtm),
-                }
-            }
+fn identifier(profile: &Profile) -> Option<Retained<NSUUID>> {
+    let Profile::Named(id) = profile else { return None };
+    let class = <WKWebsiteDataStore as objc2::ClassType>::class();
+    let knows: bool =
+        unsafe { msg_send![class, respondsToSelector: sel!(dataStoreForIdentifier:)] };
+    if !knows {
+        return None;
+    }
+    NSUUID::from_string(&NSString::from_str(&uuid_for(id)))
+}
+
+fn data_store(mtm: MainThreadMarker, profile: &Profile) -> Retained<WKWebsiteDataStore> {
+    if *profile == Profile::Main {
+        return unsafe { WKWebsiteDataStore::defaultDataStore(mtm) };
+    }
+    if let Some(id) = identifier(profile) {
+        return unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm) };
+    }
+    // macOS 13 can only keep named profiles in memory.
+    thread_local! {
+        static PRIVATE: RefCell<HashMap<Profile, objc2::rc::Weak<WKWebsiteDataStore>>> =
+            RefCell::default();
+    }
+    PRIVATE.with_borrow_mut(|kept| {
+        if let Some(store) = kept.get(profile).and_then(objc2::rc::Weak::load) {
+            return store;
         }
+        kept.retain(|_, store| store.load().is_some());
+        let store = unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
+        kept.insert(profile.clone(), objc2::rc::Weak::from_retained(&store));
+        store
+    })
+}
+
+fn clear(store: &WKWebsiteDataStore, what: Option<Stored>, done: impl Fn() + 'static) {
+    // Match the storage types in desktop's BrowserSession.clearCookies.
+    unsafe {
+        let cookies = [
+            WKWebsiteDataTypeCookies,
+            WKWebsiteDataTypeLocalStorage,
+            WKWebsiteDataTypeIndexedDBDatabases,
+            WKWebsiteDataTypeServiceWorkerRegistrations,
+            WKWebsiteDataTypeFetchCache,
+        ];
+        let cache = [
+            WKWebsiteDataTypeDiskCache,
+            WKWebsiteDataTypeMemoryCache,
+            WKWebsiteDataTypeOfflineWebApplicationCache,
+        ];
+        let names = match what {
+            Some(Stored::Cookies) => NSSet::from_slice(&cookies),
+            Some(Stored::Cache) => NSSet::from_slice(&cache),
+            None => NSSet::from_slice(&[cookies.as_slice(), cache.as_slice()].concat()),
+        };
+        store.removeDataOfTypes_modifiedSince_completionHandler(
+            &names,
+            &NSDate::distantPast(),
+            &RcBlock::new(done),
+        );
     }
 }
 
-/// One for all private pages, so a sign-in in one tab holds in the next. It goes with the last of
-/// them.
-fn private_store(mtm: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
-    thread_local! {
-        static PRIVATE: RefCell<Option<objc2::rc::Weak<WKWebsiteDataStore>>> =
-            const { RefCell::new(None) };
+pub fn clear_profile(profile: &Profile, remove: bool, done: impl Fn(bool) + 'static) {
+    let Some(mtm) = MainThreadMarker::new() else { return done(false) };
+    if remove && let Some(id) = identifier(profile) {
+        let removed = RcBlock::new(move |error: *mut NSError| done(error.is_null()));
+        // A profile which has never run has no store to delete.
+        let found = RcBlock::new(move |ids: std::ptr::NonNull<NSArray<NSUUID>>| unsafe {
+            if ids.as_ref().containsObject(&id) {
+                WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(
+                    &id, &removed, mtm,
+                );
+            } else {
+                removed.call((std::ptr::null_mut(),));
+            }
+        });
+        unsafe { WKWebsiteDataStore::fetchAllDataStoreIdentifiers(&found, mtm) };
+    } else {
+        clear(&data_store(mtm, profile), None, move || done(true));
     }
-    PRIVATE.with_borrow_mut(|kept| {
-        if let Some(store) = kept.as_ref().and_then(objc2::rc::Weak::load) {
-            return store;
-        }
-        let store = unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
-        *kept = Some(objc2::rc::Weak::from_retained(&store));
-        store
-    })
 }
 
 /// A profile's id is a UUID already, or a word that always gives the same one.

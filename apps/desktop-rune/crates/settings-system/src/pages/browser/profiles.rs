@@ -125,7 +125,7 @@ fn options(app: &App, profile: &BrowserProfile, is_default: bool) -> El {
         .size(ButtonSize::Xs)
         .build(app);
     menu(app, &format!("browser-profile-menu:{}", profile.id), trigger, |menu| {
-        let offline = servers(app).is_empty();
+        let offline = !available(app, &servers(app));
         let id = profile.id.clone();
         let menu = menu.placement(Placement::BottomEnd).item(
             MenuItem::new(t(app, "Set as default", &[]))
@@ -156,35 +156,49 @@ fn options(app: &App, profile: &BrowserProfile, is_default: bool) -> El {
     })
 }
 
-/// Deletes the profile's data on every server, then says whether all of them did.
+fn available(app: &App, servers: &[EnvironmentId]) -> bool {
+    !servers.is_empty() || (cfg!(target_os = "macos") && !app.environments.is_empty())
+}
+
 fn clear(
     app: &mut App,
     tx: &mut Tx,
     profile: &str,
+    remove: bool,
     done: impl Fn(&mut App, &mut Tx, bool) + Send + Sync + 'static,
 ) {
     let servers = servers(app);
-    if servers.is_empty() {
+    if !available(app, &servers) {
         return done(app, tx, false);
     }
-    // Replies still to come, and whether every one so far went well.
-    let left = Arc::new(Mutex::new((servers.len(), true)));
-    let done = Arc::new(done);
+    let left = Mutex::new((servers.len() + usize::from(cfg!(target_os = "macos")), true));
+    let finish = Arc::new(move |app: &mut App, tx: &mut Tx, success| {
+        let ended = {
+            let mut left = left.lock().unwrap_or_else(|broken| broken.into_inner());
+            left.0 -= 1;
+            left.1 &= success;
+            (left.0 == 0).then_some(left.1)
+        };
+        if let Some(ok) = ended {
+            done(app, tx, ok);
+        }
+    });
     for environment in servers {
-        let (left, done) = (left.clone(), done.clone());
+        let finish = finish.clone();
         let payload = json!({ "profileId": profile });
         app.call(&environment, "preview.clearProfile", payload, move |app, tx, answer| {
-            let ended = {
-                let mut left = left.lock().unwrap_or_else(|broken| broken.into_inner());
-                left.0 -= 1;
-                left.1 &= answer.is_ok();
-                (left.0 == 0).then_some(left.1)
-            };
-            if let Some(ok) = ended {
-                done(app, tx, ok);
-            }
+            finish(app, tx, answer.is_ok());
         });
     }
+    #[cfg(target_os = "macos")]
+    if let Some(handle) = app.handle.clone() {
+        t3_preview::clear_profile(app, tx, profile, remove, move |ok| {
+            let finish = finish.clone();
+            handle.update(move |app: &mut App, tx: &mut Tx| finish(app, tx, ok));
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = remove;
 }
 
 fn ask_to_clear(app: &mut App, tx: &mut Tx, profile: &BrowserProfile) {
@@ -199,7 +213,7 @@ fn ask_to_clear(app: &mut App, tx: &mut Tx, profile: &BrowserProfile) {
         .danger()
         .on_confirm(move |app, tx| {
             let name = name.clone();
-            clear(app, tx, &id, move |app, tx, ok| {
+            clear(app, tx, &id, false, move |app, tx, ok| {
                 let said = if ok {
                     let words = "Cleared {name}'s cookies and cache";
                     Toast::success(t(app, words, &[("name", name.clone().into())]))
@@ -215,8 +229,7 @@ fn ask_to_clear(app: &mut App, tx: &mut Tx, profile: &BrowserProfile) {
 
 fn ask_to_remove(app: &mut App, tx: &mut Tx, profile: &BrowserProfile) {
     let title = t3_prefs::t!(app, "Remove “{name}”?", name = profile.name.clone());
-    let about = "Its cookies and logins are deleted. Desktop tabs already open in this profile \
-                 stay open until you close them; server browser tabs close now.";
+    let about = "Its tabs close and its cookies and logins are deleted.";
     let id = profile.id.clone();
     let question = Confirm::new(title)
         .body(t(app, about, &[]))
@@ -224,7 +237,7 @@ fn ask_to_remove(app: &mut App, tx: &mut Tx, profile: &BrowserProfile) {
         .danger()
         .on_confirm(move |app, tx| {
             let own = id.clone();
-            clear(app, tx, &id, move |app, tx, ok| {
+            clear(app, tx, &id, true, move |app, tx, ok| {
                 if !ok {
                     let words = "Profile data could not be deleted. Try again.";
                     let words = t(app, words, &[]);

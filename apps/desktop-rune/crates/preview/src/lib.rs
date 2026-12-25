@@ -29,6 +29,9 @@ use t3_prefs::keys;
 
 use state::{Browser, browser};
 
+#[cfg(target_os = "macos")]
+pub use web_tabs::clear_profile;
+
 pub fn register(app: &mut App) {
     app.insert(Browser::default());
     app.on::<Connected>(|app, _, Connected(environment)| state::follow(app, environment));
