@@ -166,10 +166,15 @@ fn remove(app: &App, target: &Target, row: &Row) {
         "providerInstanceMutation": { "operation": "remove", "instanceId": *target.id },
     });
     let env = target.env.clone();
+    let removed = (!row.is_default).then(|| target.clone());
     app.call(&target.env, "server.updateSettings", payload, move |app, tx, reply| {
         if let Err(why) = reply {
             let toast_now = Toast::error(t!(app, failed)).description(why.to_string());
             return toast(app, tx, toast_now);
+        }
+        if let Some(target) = removed {
+            crate::page::removed(app, &target);
+            tx.animated();
         }
         let Some(agent) = agent else { return };
         // The server keeps the files while another instance uses the same agent.
