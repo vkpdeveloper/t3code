@@ -14,6 +14,7 @@ t3-images = { path = "../images" }
 t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
+t3-workflows = { path = "../workflows" }
 
 # The scene answers the card's requests itself.
 [dev-dependencies]

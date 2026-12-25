@@ -101,12 +101,20 @@ fn servers() -> Value {
 
 fn tasks() -> Value {
     json!([
-        { "id": "watch", "title": "Check the benchmark numbers", "enabled": true, "threadId": "long",
+        { "id": "watch", "projectId": "atlas", "prompt": "Compare the latest benchmark results.",
+          "workspaceStrategy": { "type": "root" },
+          "modelSelection": { "instanceId": "replay", "model": "replay" },
+          "runtimeMode": "full-access", "interactionMode": "default",
+          "title": "Check the benchmark numbers", "enabled": true, "threadId": "long",
           "schedule": { "type": "interval", "everyMs": 30 * MINUTE },
           "nextRunAt": at(12 * MINUTE), "lastRunStatus": "succeeded" },
-        { "id": "report", "title": "Write the weekly search report", "enabled": false,
+        { "id": "report", "projectId": "atlas", "prompt": "Summarize the search results.",
+          "workspaceStrategy": { "type": "root" },
+          "modelSelection": { "instanceId": "replay", "model": "replay" },
+          "runtimeMode": "full-access", "interactionMode": "default",
+          "title": "Write the weekly search report", "enabled": false,
           "threadId": "long", "nextRunAt": null, "lastRunStatus": "failed",
-          "schedule": { "type": "weekly", "timeOfDay": "09:00", "weekdays": [1] } },
+          "schedule": { "type": "fixed_time", "timeOfDay": "09:00", "weekdays": [1] } },
     ])
 }
 

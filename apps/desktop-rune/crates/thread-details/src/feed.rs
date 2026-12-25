@@ -77,29 +77,6 @@ wire! {
         pub thread_id: String,
     }
 
-    pub struct Task {
-        pub id: String,
-        pub title: String,
-        pub enabled: bool,
-        pub schedule: Schedule,
-        pub thread_id: Option<String>,
-        pub next_run_at: Option<String>,
-        pub last_run_status: String,
-        pub last_run_queued: Option<bool>,
-        pub last_run_in_progress: Option<bool>,
-        pub blocked_by_policy: Option<String>,
-    }
-
-    pub struct Schedule {
-        #[serde(rename = "type")]
-        pub kind: String,
-        pub every_ms: Option<i64>,
-        pub time_of_day: Option<String>,
-        /// 0 is Sunday.
-        pub weekdays: Option<Vec<u8>>,
-        pub run_at: Option<String>,
-    }
-
     pub struct PullDetail {
         pub title: String,
         pub state: String,

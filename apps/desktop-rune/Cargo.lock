@@ -4660,6 +4660,7 @@ dependencies = [
  "t3-settings-appearance",
  "t3-store",
  "t3-ui",
+ "t3-workflows",
  "tungstenite",
 ]
 

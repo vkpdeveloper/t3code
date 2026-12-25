@@ -11,8 +11,7 @@ use t3_store::{Id, Store};
 use t3_ui::after;
 
 use crate::feed::{
-    Checks, Folder, Host, IssueDetail, LocalServer, PullDetail, Task, TaskFolder, Vcs, read,
-    read_list,
+    Checks, Folder, Host, IssueDetail, LocalServer, PullDetail, TaskFolder, Vcs, read, read_list,
 };
 use crate::state::{self, Details, state};
 use crate::{checks, issues, items, lineage, pulls, repositories, workspace};
@@ -81,7 +80,6 @@ pub(crate) struct Live {
     wake: Option<(i64, u64)>,
     wakes: u64,
     pub servers: Vec<LocalServer>,
-    pub tasks: Vec<Task>,
     pub tasks_error: Option<String>,
     pub host: Option<Host>,
     pub vcs: HashMap<String, Vcs>,
@@ -309,8 +307,12 @@ fn receive(app: &mut App, topic: &Topic, answer: Result<&Value, RpcError>) {
     match topic {
         Topic::Servers => live.servers = read_list(value, "servers"),
         Topic::Tasks => {
-            live.tasks = read_list(value, "tasks");
             live.tasks_error = None;
+            if let Some(thread) = live.thread.clone()
+                && app.try_get::<t3_workflows::Automations>().is_some()
+            {
+                t3_workflows::show(app, &thread.environment, value.clone());
+            }
         }
         Topic::Host => live.host = read(value),
         Topic::Vcs { cwd, .. } => live.vcs.entry(cwd.clone()).or_default().apply(value),

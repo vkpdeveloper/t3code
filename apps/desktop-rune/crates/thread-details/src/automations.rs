@@ -3,27 +3,29 @@
 use rune::{Color, El, ScrollFade, ScrollSpec, Side, Tx, col, el, row, text};
 use serde_json::{Value, json};
 use t3_core::{App, Route, ThreadRef, intent};
-use t3_prefs::{now_ms, parse_time, t, t_in, tr};
-use t3_ui::{Button, Icon, Toast, Toggle, font, motion, status_dot, toast};
+use t3_prefs::{now_ms, t, t_in, tr};
+use t3_ui::{Icon, Toast, Toggle, font, motion, status_dot, toast};
+use t3_workflows::{Automation, Automations, LastRun};
 
-use crate::feed::{Schedule, Task};
 use crate::row::{action, lines, mark, section};
 use crate::state::{begin, finish, is_busy, state};
 
 pub(crate) fn section_of(app: &App, thread: &ThreadRef) -> Option<El> {
     let live = &state(app).live;
-    let is_here = |task: &&Task| task.thread_id.as_deref() == Some(&*thread.thread);
-    let tasks: Vec<_> = live.tasks.iter().filter(is_here).collect();
+    let list = app.try_get::<Automations>()?.list(&thread.environment);
+    let tasks: Vec<_> = list
+        .into_iter()
+        .flat_map(|list| &list.tasks)
+        .filter(|task| task.thread_id.as_deref() == Some(&*thread.thread))
+        .collect();
     if tasks.is_empty() && live.tasks_error.is_none() {
         return None;
     }
-    let manage = settings_button(
-        "automations-manage",
-        Icon::Settings2,
-        t(app, "Manage scheduled tasks", &[]),
-    )
-    .tooltip(t(app, "Manage scheduled tasks", &[]))
-    .build(app);
+    let manage =
+        action("automations-manage", Icon::Settings2, t(app, "Manage scheduled tasks", &[]))
+            .on_press(|app, tx| app.emit(tx, intent::Navigate(Route::Settings("scheduled-tasks"))))
+            .tooltip(t(app, "Manage scheduled tasks", &[]))
+            .build(app);
     let list = col()
         .key("thread-details-automations")
         .w_full()
@@ -40,33 +42,18 @@ pub(crate) fn section_of(app: &App, thread: &ThreadRef) -> Option<El> {
     Some(section(app, &t(app, "Automations", &[]), vec![manage], body))
 }
 
-fn settings_button(key: impl Into<String>, glyph: Icon, label: String) -> Button {
-    action(key, glyph, label).on_press(|app, tx| {
-        app.emit(tx, intent::Navigate(Route::Settings("scheduled-tasks")));
-    })
-}
-
-/// How the last run went, counting one that waits or goes on after an older one ended well.
-fn status(task: &Task) -> &str {
-    match task.last_run_status.as_str() {
-        "succeeded" if task.last_run_queued == Some(true) => "queued",
-        "succeeded" if task.last_run_in_progress == Some(true) => "running",
-        status => status,
-    }
-}
-
-fn line(app: &App, thread: &ThreadRef, task: &Task) -> El {
+fn line(app: &App, thread: &ThreadRef, task: &Automation) -> El {
     let c = &app.colors;
-    let color = match status(task) {
-        "running" => c.accent,
-        "queued" => c.attention,
-        "succeeded" => c.success,
-        "failed" => c.error,
-        _ => c.text_faint,
+    let color = match task.last_run() {
+        LastRun::Running => c.accent,
+        LastRun::Queued => c.attention,
+        LastRun::Succeeded => c.success,
+        LastRun::Failed => c.error,
+        LastRun::Never => c.text_faint,
     };
     let busy_with = "automation";
     let is_waiting = is_busy(app, busy_with);
-    let schedule = schedule_line(app, task, now_ms());
+    let schedule = schedule_line(app, thread, task, now_ms());
     let words = col()
         .min_w(0.0)
         .shrink()
@@ -78,11 +65,14 @@ fn line(app: &App, thread: &ThreadRef, task: &Task) -> El {
         .child(text(schedule).font(font::TINY).color(c.text_muted).truncate());
 
     let title = || task.title.clone();
-    let edit = settings_button(
+    let environment = thread.environment.clone();
+    let id = task.id.clone();
+    let edit = action(
         format!("automation-{}-edit", task.id),
         Icon::Pencil,
         t3_prefs::t!(app, "Edit {title}", title = title()),
     )
+    .on_press(move |app, tx| t3_workflows::edit(app, tx, &environment, &id))
     .tooltip(t(app, "Edit automation", &[]))
     .build(app);
     let request = |method: &'static str, payload: Value, failed: &'static str| {
@@ -101,14 +91,14 @@ fn line(app: &App, thread: &ThreadRef, task: &Task) -> El {
         }
     };
     // A webhook task only runs on a request to its address.
-    let run = (task.schedule.kind != "webhook").then(|| {
+    let run = (!task.schedule.is_webhook()).then(|| {
         action(
             format!("automation-{}-run", task.id),
             Icon::Play,
             t3_prefs::t!(app, "Run {title} now", title = title()),
         )
         .tooltip(t(app, "Run now", &[]))
-        .disabled(is_waiting || status(task) == "running")
+        .disabled(is_waiting || task.last_run() == LastRun::Running)
         .on_press(request(
             "scheduledTasks.runNow",
             json!({ "id": task.id }),
@@ -157,8 +147,8 @@ fn clock(app: &App, color: Color) -> El {
         .child(el().absolute(12.0, -3.0).child(status_dot(color, 6.0)))
 }
 
-fn schedule_line(app: &App, task: &Task, now: i64) -> String {
-    let next = task.next_run_at.as_deref().and_then(parse_time).filter(|at| *at > now);
+fn schedule_line(app: &App, thread: &ThreadRef, task: &Automation, now: i64) -> String {
+    let next = task.next_run().filter(|at| *at > now);
     let after = if let Some(why) = &task.blocked_by_policy {
         Some(why.clone())
     } else if !task.enabled {
@@ -166,110 +156,7 @@ fn schedule_line(app: &App, task: &Task, now: i64) -> String {
     } else {
         next.map(|at| t3_prefs::t!(app, "next {time}", time = tr(app).upcoming(at, now)))
     };
-    std::iter::once(schedule(app, &task.schedule)).chain(after).collect::<Vec<_>>().join(" · ")
-}
-
-fn schedule(app: &App, schedule: &Schedule) -> String {
-    let format = tr(app);
-    match schedule.kind.as_str() {
-        "webhook" => t(app, "On webhook", &[]),
-        "once" => {
-            let at = schedule.run_at.as_deref().and_then(parse_time);
-            let time = at.map(|at| format.date_time(at)).unwrap_or_default();
-            t3_prefs::t!(app, "Once, {time}", time = time)
-        }
-        "interval" => {
-            let parts = interval(schedule.every_ms.unwrap_or_default());
-            if let [(1, unit)] = parts[..] {
-                return t(app, unit.every, &[]);
-            }
-            let parts = parts.iter().map(|(count, unit)| match count {
-                1 => t(app, unit.one, &[]),
-                _ => t(app, unit.many, &[("count", t3_prefs::Arg::Int(*count))]),
-            });
-            t3_prefs::t!(app, "Every {interval}", interval = parts.collect::<Vec<_>>().join(" "))
-        }
-        _ => {
-            let time = format.time_of_day(schedule.time_of_day.as_deref().unwrap_or_default());
-            match days(schedule.weekdays.as_deref().unwrap_or_default()) {
-                Days::Every => t3_prefs::t!(app, "Daily at {time}", time = time),
-                Days::Weekdays => t3_prefs::t!(app, "Weekdays at {time}", time = time),
-                Days::Some(days) => {
-                    let names = days.into_iter().map(|day| t(app, WEEK[usize::from(day)], &[]));
-                    let names = names.collect::<Vec<_>>().join(", ");
-                    t3_prefs::t!(app, "{days} at {time}", days = names, time = time)
-                }
-            }
-        }
-    }
-}
-
-const WEEK: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-#[derive(Debug, PartialEq)]
-enum Days {
-    Every,
-    Weekdays,
-    Some(Vec<u8>),
-}
-
-fn days(chosen: &[u8]) -> Days {
-    let days: Vec<u8> = (0..7).filter(|day| chosen.contains(day)).collect();
-    match days[..] {
-        [] | [0, 1, 2, 3, 4, 5, 6] => Days::Every,
-        [1, 2, 3, 4, 5] => Days::Weekdays,
-        _ => Days::Some(days),
-    }
-}
-
-#[derive(Debug, PartialEq)]
-struct Unit {
-    ms: i64,
-    every: &'static str,
-    one: &'static str,
-    many: &'static str,
-}
-
-const fn unit(ms: i64, every: &'static str, one: &'static str, many: &'static str) -> Unit {
-    Unit { ms, every, one, many }
-}
-
-static UNITS: [Unit; 6] = [
-    unit(604_800_000, "Every week", "1 week", "{count} weeks"),
-    unit(86_400_000, "Every day", "1 day", "{count} days"),
-    unit(3_600_000, "Every hour", "1 hour", "{count} hours"),
-    unit(60_000, "Every minute", "1 minute", "{count} minutes"),
-    unit(1000, "Every second", "1 second", "{count} seconds"),
-    unit(1, "Every millisecond", "1 millisecond", "{count} milliseconds"),
-];
-
-fn interval(every: i64) -> Vec<(i64, &'static Unit)> {
-    let mut left = every.max(0);
-    let mut parts = Vec::new();
-    for unit in &UNITS {
-        if left >= unit.ms {
-            parts.push((left / unit.ms, unit));
-            left %= unit.ms;
-        }
-    }
-    parts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn intervals_name_every_unit_they_need() {
-        let read = |ms| interval(ms).iter().map(|(n, it)| (*n, it.one)).collect::<Vec<_>>();
-        assert_eq!(read(3_600_000), [(1, "1 hour")]);
-        assert_eq!(read(9_000_000), [(2, "1 hour"), (30, "1 minute")]);
-    }
-
-    #[test]
-    fn a_whole_week_and_a_working_week_have_their_own_words() {
-        assert_eq!(days(&[]), Days::Every);
-        assert_eq!(days(&[5, 4, 3, 2, 1, 1]), Days::Weekdays);
-        assert_eq!(days(&[2, 1]), Days::Some(vec![1, 2]));
-    }
+    let zone =
+        app.get::<Automations>().list(&thread.environment).and_then(|list| list.zone.as_deref());
+    std::iter::once(task.schedule_label(app, zone)).chain(after).collect::<Vec<_>>().join(" · ")
 }
