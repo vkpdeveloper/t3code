@@ -18,8 +18,8 @@ use crate::send::{self, How, Primary};
 use crate::stop::{self, Stop};
 use crate::tokens::{self, Kind};
 use crate::{
-    Composer, EditorPlace, balance, clones, current, dictation, input, limits, secrets, suggestion,
-    welcome,
+    Composer, EditorMotion, EditorPlace, balance, clones, current, dictation, input, limits,
+    secrets, suggestion, welcome,
 };
 
 /// The box, which `composerFocus` asks about.
@@ -72,12 +72,19 @@ pub(crate) fn composer(app: &App, cx: &mut Cx<App>) -> El {
 
 fn frame(thread: &ThreadRef) -> El {
     let shown = thread.clone();
+    let left = thread.clone();
     col()
         .key(format!("composer-{}-{}", thread.environment, thread.thread))
         .w_full()
         .px(16.0)
         .pb(12.0)
         .on_mount(move |app: &mut App, tx: &mut Tx| crate::focus(app, tx, &shown))
+        .on_unmount(move |app: &mut App, tx: &mut Tx| {
+            let motion = app.get_mut::<EditorMotion>();
+            motion.places.get_mut().remove(&left);
+            motion.rooms.get_mut().remove(&left);
+            tx.live_only();
+        })
 }
 
 fn limited(width: f32) -> El {
@@ -121,7 +128,7 @@ fn answer_or_editor(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> [El; 2] 
     let key = format!("composer-editor-{}-{}", thread.environment, thread.thread);
     let content = format!("{key}-content");
     let editor = (!t3_requests::waiting(app, thread)).then(|| editor_box(app, cx, thread));
-    let mut places = app.get::<Composer>().places.borrow_mut();
+    let mut places = app.get::<EditorMotion>().places.borrow_mut();
     let place = places.entry(thread.clone()).or_insert_with(|| EditorPlace {
         height: Live::new(0.0),
         left: 0.0,
@@ -226,7 +233,7 @@ fn grown(app: &App, cx: &Cx<App>, thread: &ThreadRef, text: El) -> El {
     let field = field.child(text.shrink_by(0.0));
     let holder = col().key(format!("{key}-grown")).w_full().px(16.0).pt(TOP).justify_end();
     let Some(height) = height else { return holder.child(field) };
-    let mut rooms = app.get::<Composer>().rooms.borrow_mut();
+    let mut rooms = app.get::<EditorMotion>().rooms.borrow_mut();
     let room = rooms.entry(thread.clone()).or_insert_with(|| Live::new(height));
     room.set(height);
     holder.live_height(room.smooth(GROW)).clip_y().child(field)
@@ -308,8 +315,28 @@ fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
 /// Code is not prose, so its words are not marked as misspelled.
 fn code_ranges(edit: &TextEdit) -> Vec<Range<usize>> {
     let marked = edit.marks().iter().filter(|it| it.mark == Mark::Code).map(|it| it.range());
-    let blocks = edit.blocks().iter().enumerate().filter(|(_, block)| **block == Block::Code);
-    marked.chain(blocks.map(|(line, _)| edit.line_range(line))).collect()
+    let mut marked = marked.peekable();
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    let mut add = |range: Range<usize>| {
+        if let Some(last) = ranges.last_mut().filter(|last| last.end >= range.start) {
+            last.end = last.end.max(range.end);
+        } else {
+            ranges.push(range);
+        }
+    };
+    // Marks are sorted by byte. Walk the text once alongside them, including newlines in fences.
+    let mut start = 0;
+    for (block, line) in edit.blocks().iter().zip(edit.text.split_inclusive('\n')) {
+        if *block == Block::Code {
+            while let Some(range) = marked.next_if(|range| range.start < start) {
+                add(range);
+            }
+            add(start..start + line.len());
+        }
+        start += line.len();
+    }
+    marked.for_each(add);
+    ranges
 }
 
 fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
@@ -555,4 +582,19 @@ fn read_only(app: &App, thread: &ThreadRef, it: &t3_store::Thread) -> El {
         .child(text(t(app, "Runs on its own", &[])).font(font::SMALL).color(c.text_muted))
         .child(el().grow(1.0))
         .children(open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_fence_is_one_spellcheck_exclusion() {
+        let lines = "λ\n".repeat(4096);
+        let mut edit = TextEdit::new(format!("{lines}prose")).rich();
+        edit.set_blocks(vec![Block::Code; 4096]);
+        let ranges = code_ranges(&edit);
+        assert_eq!(ranges.len(), 1);
+        assert_eq!(ranges[0], 0..lines.len());
+    }
 }

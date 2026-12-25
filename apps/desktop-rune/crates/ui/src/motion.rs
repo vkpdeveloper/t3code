@@ -34,7 +34,13 @@ pub fn opening(
     let inner = format!("{key}-content");
     let measured = cx.layout_size(&inner).map(|[_, height]| height);
     let content = col().key(inner).w_full().shrink_by(0.0).children(content);
-    let part = col().key(key.clone()).w_full().child(content);
+    let part = col().key(key.clone()).w_full().child(content).on_unmount({
+        let key = key.clone();
+        move |app: &mut App, tx: &mut rune::Tx| {
+            app.get_mut::<Ui>().openings.get_mut().remove(&key);
+            tx.live_only();
+        }
+    });
     // Closing, the lower edge would take along what fades out.
     let part = if open { part.justify_end() } else { part };
     let mut heights = app.get::<Ui>().openings.borrow_mut();

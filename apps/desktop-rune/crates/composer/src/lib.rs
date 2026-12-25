@@ -64,6 +64,10 @@ pub(crate) struct Composer {
     pub rich: bool,
     /// Shown for the moment before a thread's draft exists.
     pub blank: TextEdit,
+}
+
+#[derive(Default)]
+struct EditorMotion {
     /// How tall each thread's text is, moving while it gets or loses a line.
     pub rooms: RefCell<HashMap<ThreadRef, Live<f32>>>,
     pub places: RefCell<HashMap<ThreadRef, EditorPlace>>,
@@ -98,6 +102,7 @@ pub fn register(app: &mut App) {
         ..Composer::default()
     };
     app.insert(composer);
+    app.insert_per_window::<EditorMotion>();
     app.fill(Slot::Composer, view::composer);
     t3_branch::keep_machine_while(app, keeps_machine);
     clones::register(app);
