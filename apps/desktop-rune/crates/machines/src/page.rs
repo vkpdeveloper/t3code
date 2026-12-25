@@ -15,21 +15,6 @@ use crate::{add, card, details, map};
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let c = &app.colors;
     let groups = &app.get::<Machines>().groups;
-    let columns = match cx.window_width() {
-        width if width >= 1280.0 => 3,
-        width if width >= 768.0 => 2,
-        _ => 1,
-    };
-    let title = |context, title| t_in(app, context, title, &[]);
-    let sections = [
-        (
-            "attention",
-            title("section title, machines with problems", "Needs attention"),
-            &groups.attention,
-        ),
-        ("healthy", title("section title, machines without problems", "Healthy"), &groups.healthy),
-        ("silent", title("health of a computer", "No live data"), &groups.silent),
-    ];
     let on_map = map::is_shown(app);
     let mut body = col().w_full().gap(24.0).px(24.0).pt(12.0).pb(48.0);
     if on_map {
@@ -38,11 +23,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let nothing = t!(app, "No machines connected.");
         let nothing = Empty::new(nothing).icon(Icon::Server).build(app);
         body = body.child(nothing.key("empty").pt(80.0).transition(motion::rise()));
-    }
-    for (key, title, machines) in sections {
-        if !on_map && !machines.is_empty() {
-            body = body.child(section(app, key, title, machines, columns));
-        }
+    } else {
+        body = body.child(cards(app, cx));
     }
     if !on_map && t3_cloud::account(app).is_some() {
         body = body.child(
@@ -120,20 +102,88 @@ fn section_title(app: &App, title: String) -> El {
     settings_label(app, title).role("heading")
 }
 
-fn section(
-    app: &App,
-    key: &'static str,
-    title: String,
-    machines: &[Arc<Machine>],
-    columns: usize,
-) -> El {
-    let cards = machines.iter().enumerate().map(|(index, machine)| {
-        motion::list_item(card::view(app, machine), index).key(machine.entry.key.clone())
-    });
-    col()
-        .key(key)
-        .w_full()
-        .gap(8.0)
-        .child(section_title(app, title))
-        .child(el().w_full().equal_columns(columns).gap(12.0).items_start().children(cards))
+/// All machines, those with problems first. Each goes under the shortest column so far, so the
+/// cards leave no holes between them.
+fn cards(app: &App, cx: &Cx<App>) -> El {
+    const GAP: f32 = 12.0;
+    let state = app.get::<Machines>();
+    let machines: Vec<_> = state.groups.iter().collect();
+    let width = cx.layout_size("machines-cards").map_or(cx.window_width(), |[width, _]| width);
+    let columns = match width {
+        width if width >= 1700.0 => 4,
+        width if width >= 900.0 => 3,
+        width if width >= 520.0 => 2,
+        _ => 1,
+    };
+    // Few machines share the whole width, but one alone would only be stretched.
+    let columns = columns.min(machines.len().max(2));
+    let wide = (width - GAP * (columns - 1) as f32) / columns as f32;
+    let name = |machine: &Machine| format!("machine-card-{}", machine.entry.key);
+    let height = |machine: &&Arc<Machine>| {
+        cx.layout_size(&name(machine)).map_or(200.0, |[_, height]| height) + GAP
+    };
+    let heights: Vec<f32> = machines.iter().map(height).collect();
+    let mut placed = state.placed.borrow_mut();
+    let before: Vec<_> = machines.iter().map(|it| placed.get(&it.entry.key).copied()).collect();
+    let places = pack(&heights, columns, &before);
+    *placed = machines.iter().map(|it| it.entry.key.clone()).zip(places.iter().copied()).collect();
+    let mut tall = vec![0.0; columns];
+    let mut grid = el().key("machines-cards").w_full();
+    for (index, machine) in machines.into_iter().enumerate() {
+        let place = places[index];
+        let card =
+            card::view(app, machine).w(wide).absolute(place as f32 * (wide + GAP), tall[place]);
+        grid = grid.child(motion::list_item(card, index).key(name(machine)));
+        tall[place] += heights[index];
+    }
+    grid.h((tall.into_iter().fold(0.0, f32::max) - GAP).max(0.0))
+}
+
+/// The column of each card. Cards stay in the columns they had `before` while that is about as
+/// short, so they do not jump about when one of them gets a line more.
+fn pack(heights: &[f32], columns: usize, before: &[Option<usize>]) -> Vec<usize> {
+    const SLACK: f32 = 80.0;
+    let tallest = |places: &[usize]| {
+        let mut tall = vec![0.0; columns];
+        places.iter().zip(heights).for_each(|(&place, height)| tall[place] += height);
+        tall.into_iter().fold(0.0, f32::max)
+    };
+    let mut tall = vec![0.0; columns];
+    let packed: Vec<usize> = heights
+        .iter()
+        .map(|height| {
+            let place = (0..columns).min_by(|a, b| f32::total_cmp(&tall[*a], &tall[*b]));
+            let place = place.unwrap_or(0);
+            tall[place] += height;
+            place
+        })
+        .collect();
+    let before: Option<Vec<usize>> =
+        before.iter().map(|place| place.filter(|&place| place < columns)).collect();
+    match before {
+        Some(before)
+            if (0..columns.min(heights.len())).all(|column| before.contains(&column))
+                && tallest(&before) <= tallest(&packed) + SLACK =>
+        {
+            before
+        }
+        _ => packed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pack;
+
+    #[test]
+    fn cards_fill_the_shortest_column_and_stay_there() {
+        let heights = [400.0, 220.0, 410.0, 220.0, 215.0, 130.0];
+        let places = pack(&heights, 3, &[None; 6]);
+        assert_eq!(places, [0, 1, 2, 1, 0, 2]);
+        let before: Vec<_> = places.iter().copied().map(Some).collect();
+        // One more line in the second card moves nothing, a much longer one does.
+        assert_eq!(pack(&[400.0, 245.0, 410.0, 220.0, 215.0, 130.0], 3, &before), places);
+        assert_ne!(pack(&[400.0, 700.0, 410.0, 220.0, 215.0, 130.0], 3, &before), places);
+        assert_eq!(pack(&heights, 2, &before).iter().max(), Some(&1));
+    }
 }

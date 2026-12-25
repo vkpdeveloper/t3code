@@ -1,5 +1,6 @@
 //! Follows every connected server's machines while the page shows, and keeps the verdict on each.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,6 +55,8 @@ pub struct Machines {
     servers: BTreeMap<EnvironmentId, Server>,
     /// The last verdicts stay while the page is closed, so it opens with them.
     pub groups: Groups,
+    /// The column each card of the page stands in.
+    pub placed: RefCell<HashMap<String, usize>>,
     pub details: Option<Details>,
     pub adding: AddForm,
     showing: bool,
