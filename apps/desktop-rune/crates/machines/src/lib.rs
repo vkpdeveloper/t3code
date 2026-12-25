@@ -21,11 +21,13 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod words;
+mod workspace;
 
 #[doc(hidden)]
 pub use details::show as show_details;
 pub use handoff::{can_move, continues_at, notice as handoff_notice, open_move};
 use t3_core::{App, Slot};
+pub use workspace::{can_change_project, open_change_project};
 
 pub fn register(app: &mut App) {
     live::register(app);

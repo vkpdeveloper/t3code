@@ -54,10 +54,7 @@ pub fn checkout(app: &App, thread: &ThreadRef) -> Option<Checkout> {
     let found = store.thread(thread)?;
     let project = store.project(&thread.environment, &found.project_id);
     let root = project.map(|project| project.workspace_root.as_str());
-    let scratch = server::config(app, &thread.environment)
-        .and_then(|config| config.get("scratchWorkspaceRoot")?.as_str());
-    let plain = |path: &str| path.trim_end_matches(['/', '\\']).to_owned();
-    if scratch.is_some() && scratch.map(plain) == root.map(plain) {
+    if root.is_some_and(|root| server::is_scratch(app, &thread.environment, root)) {
         return None;
     }
     let cwd = found.worktree_path.as_deref().or(root).filter(|cwd| !cwd.is_empty())?;

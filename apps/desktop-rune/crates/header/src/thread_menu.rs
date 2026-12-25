@@ -62,6 +62,11 @@ pub fn fill(app: &App, menu: Menu, reference: &ThreadRef, thread: &Thread) -> Me
                 }),
         )
         .maybe(pop_out)
+        .maybe(thread.branch.as_deref().map(|branch| {
+            MenuItem::new(t(app, "New thread on {branch}", &[("branch", branch.into())]))
+                .icon(Icon::MessageSquarePlus)
+                .on_select(act(t3_composer::new_thread_on_branch))
+        }))
         .item(pin.shortcut(shortcut(app, "thread.pin")).on_select(act(toggle_pinned)))
         .item(settle.shortcut(shortcut(app, "thread.settle")).on_select(act(toggle_settled)))
         .item(snooze_item(app, reference, thread))
@@ -92,8 +97,19 @@ pub fn fill(app: &App, menu: Menu, reference: &ThreadRef, thread: &Thread) -> Me
                 .icon(Icon::UserPlus)
                 .on_select(act(t3_guest_share::open))
         }))
+        .maybe(t3_bots::can_watch(app, reference).then(|| {
+            MenuItem::new(say("Watch with a bot…"))
+                .icon(Icon::Eye)
+                .on_select(act(t3_bots::open_watch))
+        }))
         .item(auto_settle_item(app, reference, thread))
         .separator()
+        .maybe(t3_machines::can_change_project(app, &reference.environment, thread).then(|| {
+            MenuItem::new(say("Move to project…"))
+                .icon(Icon::Folder)
+                .disabled(thread.is_working())
+                .on_select(act(t3_machines::open_change_project))
+        }))
         .maybe(t3_machines::can_move(app, reference, thread).then(|| {
             // The server refuses to move a thread whose turn still runs.
             MenuItem::new(say("Continue on another machine…"))

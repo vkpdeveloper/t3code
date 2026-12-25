@@ -31,7 +31,7 @@ use t3_store::{Id, ShellChanged};
 
 pub use draft::{
     Draft, DraftMoved, Mode, PullRequestCheckout, begin_draft, draft, end_draft, launches,
-    move_draft, workspace,
+    move_draft, start_beside, workspace,
 };
 pub use place::project_folder;
 pub use pull_request::open_pull_request_checkout;

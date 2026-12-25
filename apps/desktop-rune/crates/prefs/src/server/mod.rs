@@ -152,6 +152,13 @@ pub fn config<'a>(app: &'a App, environment: &str) -> Option<&'a Map<String, Val
     server(app, environment).filter(|server| server.loaded).map(|server| &server.config)
 }
 
+/// Whether a project is the folder for threads without a project.
+pub fn is_scratch(app: &App, environment: &str, workspace_root: &str) -> bool {
+    let plain = |path: &str| path.trim_end_matches(['/', '\\']).to_owned();
+    let root = config(app, environment).and_then(|it| it.get("scratchWorkspaceRoot")?.as_str());
+    root.is_some_and(|root| plain(root) == plain(workspace_root))
+}
+
 /// A flag in the server's `environment.capabilities`, false when it is older than the feature.
 pub fn capability(app: &App, environment: &str, name: &str) -> bool {
     config(app, environment).is_some_and(|config| {

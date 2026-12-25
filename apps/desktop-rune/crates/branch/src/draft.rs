@@ -69,6 +69,18 @@ pub fn draft<'a>(app: &'a App, thread: &ThreadRef) -> Option<&'a Draft> {
     app.try_get::<Branches>()?.drafts.get(thread)
 }
 
+/// Has a draft start where another thread works: on its branch, in its worktree if it has one.
+pub fn start_beside(app: &mut App, tx: &mut Tx, thread: &ThreadRef, other: &t3_store::Thread) {
+    edit(app, thread, |draft| {
+        draft.branch.clone_from(&other.branch);
+        draft.worktree_path.clone_from(&other.worktree_path);
+        draft.mode = if other.worktree_path.is_some() { Mode::Worktree } else { Mode::Local };
+        draft.start_from_origin = false;
+        draft.explicit = true;
+    });
+    tx.animated();
+}
+
 /// Whether the next message has to go through [`t3_store::launch_thread`]: the thread is not on
 /// the server, or it is there, empty, and is to start in a workspace chosen here. For the second
 /// kind set `reuse_existing`.

@@ -93,7 +93,7 @@ impl<'a> Place<'a> {
     }
 
     pub fn is_scratch(&self, app: &App) -> bool {
-        is_scratch(app, self.environment(), self.project)
+        server::is_scratch(app, self.environment(), self.root())
     }
 
     pub fn offers_modes(&self, app: &App) -> bool {
@@ -118,12 +118,6 @@ impl<'a> Place<'a> {
         let label = if self.worktree.is_some() { "Current worktree" } else { "Current checkout" };
         t(app, label, &[])
     }
-}
-
-pub(crate) fn is_scratch(app: &App, environment: &str, project: &Project) -> bool {
-    let config = server::config(app, environment);
-    let root = config.and_then(|config| config.get("scratchWorkspaceRoot")?.as_str());
-    root == Some(&project.workspace_root)
 }
 
 pub(crate) fn machine_label(app: &App, environment: &str) -> String {

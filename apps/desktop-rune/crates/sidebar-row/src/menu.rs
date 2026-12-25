@@ -102,6 +102,11 @@ fn organise(app: &App, menu: Menu, target: &ThreadRef, thread: &Thread) -> Menu 
     menu.item(item(app, t(app, "Rename…", &[]), target, None, actions::rename))
         .item(regenerate.disabled(regenerating))
         .maybe(groups(app, target, thread))
+        .maybe(t3_machines::can_change_project(app, &target.environment, thread).then(|| {
+            let label = t(app, "Move to project…", &[]);
+            item(app, label, target, None, t3_machines::open_change_project)
+                .disabled(thread.is_working())
+        }))
 }
 
 /// The server refuses to move a thread whose turn still runs.

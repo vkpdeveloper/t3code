@@ -176,3 +176,10 @@ pub fn new_thread(
     }
     thread
 }
+
+/// [`new_thread`] in another thread's project, to work on that thread's branch.
+pub fn new_thread_on_branch(app: &mut App, tx: &mut Tx, other: &ThreadRef) {
+    let Some(found) = app.get::<t3_store::Store>().thread(other).cloned() else { return };
+    let thread = new_thread(app, tx, &other.environment, &found.project_id);
+    t3_branch::start_beside(app, tx, &thread, &found);
+}

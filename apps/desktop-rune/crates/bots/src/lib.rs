@@ -77,6 +77,11 @@ pub fn open_settings(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, bo
     dialogs::settings::open(app, tx, &at);
 }
 
+/// Whether a bot could watch this thread. A bot's own chat is not watched.
+pub fn can_watch(app: &App, thread: &ThreadRef) -> bool {
+    !is_bot_thread(app, thread) && data::all(app).next().is_some()
+}
+
 /// Opens "Watch with a bot" for a thread.
 pub fn open_watch(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     dialogs::watch::open(app, tx, thread, None);

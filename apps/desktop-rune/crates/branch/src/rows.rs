@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rune::Tx;
 use t3_core::{App, EnvironmentId, ThreadRef};
-use t3_prefs::{t, t_in};
+use t3_prefs::{server, t, t_in};
 use t3_store::{Id, Project, Store};
 use t3_ui::Icon;
 
@@ -189,7 +189,7 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
     let mut groups: Vec<Group> = Vec::new();
     let mut by_repository: HashMap<String, usize> = HashMap::new();
     for (environment, project) in store.projects() {
-        if place::is_scratch(app, environment, project) {
+        if server::is_scratch(app, environment, &project.workspace_root) {
             continue;
         }
         let known = project.repository_identity.as_ref().map(|it| it.canonical_key.to_string());
