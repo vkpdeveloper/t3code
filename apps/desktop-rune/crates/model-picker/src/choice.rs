@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use rune::Tx;
 use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId, ThreadRef};
-use t3_prefs::server::{self, ServerProvider};
+use t3_prefs::server::{self, AuthStatus, ProviderStatus, ServerProvider};
 use t3_prefs::types::{ModelOption, ModelSelection};
 use t3_prefs::{now_ms, t, ui_state};
 use t3_store::{InteractionMode, RuntimeMode, Store, ThreadDetail, set_model, set_runtime_mode};
@@ -388,6 +388,37 @@ pub fn fallback(app: &App, thread: &ThreadRef) -> Option<Fallback> {
         resets_at,
         default,
     })
+}
+
+/// Takes what was picked for a draft along to another machine. [`start_draft`] keeps it there.
+pub fn copy_draft(app: &mut App, from: &ThreadRef, to: &ThreadRef) {
+    let state = app.get_mut::<State>();
+    if let Some(draft) = state.drafts.get(from).cloned() {
+        state.drafts.insert(to.clone(), draft);
+        save(app);
+    }
+}
+
+/// Whether another machine can run what is picked for a draft: it has the same accounts, turned
+/// on, installed and signed in.
+pub fn runs_on(app: &App, thread: &ThreadRef, environment: &str, project: &str) -> bool {
+    let now = Situation::of(app, thread);
+    let there = Catalog::of(app, environment, Some(project));
+    let works = |instance: &str| {
+        let driver = now.catalog.entry(instance).map(|entry| entry.driver());
+        there.entry(instance).is_some_and(|entry| {
+            entry.is_usable()
+                && driver.is_none_or(|driver| driver == entry.driver())
+                && entry.it.installed
+                && entry.it.status != ProviderStatus::Error
+                && entry.it.auth.status != AuthStatus::Unauthenticated
+        })
+    };
+    let several = now.several();
+    if !several.is_empty() {
+        return several.iter().all(|it| works(&it.instance_id));
+    }
+    now.shown.instance.as_deref().is_none_or(works)
 }
 
 pub fn discard_draft(app: &mut App, thread: &ThreadRef) {

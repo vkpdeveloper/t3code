@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use t3_core::{App, EnvironmentId, ThreadRef};
-use t3_prefs::{server, t};
+use t3_prefs::{client, server, t};
 use t3_store::{Project, Store, Thread};
 
 use crate::draft::{Draft, Mode};
@@ -161,6 +161,22 @@ pub(crate) fn machines<'a>(
         (primary.as_ref() != Some(*id), machine_label(app, id).to_lowercase(), (*id).clone())
     });
     found
+}
+
+/// The message names something only its machine has.
+pub(crate) fn keeps_machine(app: &App, place: &Place) -> bool {
+    app.get::<Branches>().keeps_machine.is_some_and(|reason| reason(app, place.thread))
+}
+
+/// Load balancing is on, and could find this thread another machine.
+pub(crate) fn can_balance(app: &App, place: &Place) -> bool {
+    client::settings(app).load_balancing_enabled
+        && !place.started
+        && place.server.is_none()
+        && place.worktree.is_none()
+        && !place.is_scratch(app)
+        && !keeps_machine(app, place)
+        && machines(app, place).len() > 1
 }
 
 /// Whether to say which machine it is: there is a choice, or it is not the usual one.

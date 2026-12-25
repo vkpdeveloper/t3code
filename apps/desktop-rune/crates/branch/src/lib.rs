@@ -24,14 +24,15 @@ mod repositories;
 mod rows;
 mod toolbar;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use t3_core::{App, EnvironmentId, ThreadRef, intent};
 use t3_store::{Id, ShellChanged};
 
 pub use draft::{
-    Draft, DraftMoved, Mode, PullRequestCheckout, begin_draft, draft, end_draft, launches,
-    move_draft, start_beside, workspace,
+    Balancing, Draft, DraftMoved, Machine, Mode, PullRequestCheckout, balance_draft,
+    balanced_machines, begin_draft, draft, end_draft, is_finding_base, is_same_repository,
+    keep_machine_while, launches, move_draft, show_balancing, start_beside, workspace,
 };
 pub use place::project_folder;
 pub use pull_request::open_pull_request_checkout;
@@ -47,6 +48,10 @@ pub(crate) struct Branches {
     /// The latest pick of each thread. An older one still being confirmed gives way.
     pub picks: HashMap<ThreadRef, u64>,
     pub tickets: u64,
+    /// Drafts whose base branch is being looked for on the machine they moved to.
+    pub carrying: HashSet<ThreadRef>,
+    pub balancing: HashMap<ThreadRef, Balancing>,
+    pub keeps_machine: Option<fn(&App, &ThreadRef) -> bool>,
     pub picker: picker::Picker,
     /// The thread whose toolbar is drawn. The home page has no thread in its route.
     pub shown: Option<ThreadRef>,

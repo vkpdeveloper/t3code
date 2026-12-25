@@ -18,7 +18,8 @@ use crate::send::{self, How, Primary};
 use crate::stop::{self, Stop};
 use crate::tokens::{self, Kind};
 use crate::{
-    Composer, EditorPlace, clones, current, dictation, input, limits, secrets, suggestion, welcome,
+    Composer, EditorPlace, balance, clones, current, dictation, input, limits, secrets, suggestion,
+    welcome,
 };
 
 /// The box, which `composerFocus` asks about.
@@ -57,6 +58,7 @@ pub(crate) fn composer(app: &App, cx: &mut Cx<App>) -> El {
     let boxed =
         if is_home { boxed.child(surface).child(menu) } else { boxed.child(menu).child(surface) };
     let place = limited(width)
+        .children(balance::watch(app, &thread))
         .children(is_home.then(|| welcome::heading(app)))
         .child(t3_queue::stash(app, cx, &thread))
         .children(t3_machines::handoff_notice(app, &thread))
@@ -165,7 +167,9 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let composer = app.get::<Composer>();
     let draft = composer.drafts.get(thread);
     let error = draft.and_then(|draft| draft.error.clone());
-    let held = composer.held.contains_key(thread) || t3_queue::is_saving_edit(app, thread);
+    let held = composer.held.contains_key(thread)
+        || composer.finding.contains(thread)
+        || t3_queue::is_saving_edit(app, thread);
     let strip = t3_attachments::strip(app, cx, thread);
     let strip = col().w_full().px(12.0).pt(12.0).child(strip);
     let files = format!("composer-files-{}-{}", thread.environment, thread.thread);
@@ -367,7 +371,7 @@ fn send_button(app: &App, thread: &ThreadRef, primary: Primary) -> El {
     let empty = crate::is_empty(app, thread)
         && t3_attachments::count(app, thread) == 0
         && !dictation::is_busy(app, thread);
-    let held = composer.held.contains_key(thread);
+    let held = composer.held.contains_key(thread) || composer.finding.contains(thread);
     let saving = t3_queue::is_saving_edit(app, thread);
     let label = if saving { t(app, "Updating queued message", &[]) } else { label };
     let preparing = || t(app, "Preparing voice input", &[]);

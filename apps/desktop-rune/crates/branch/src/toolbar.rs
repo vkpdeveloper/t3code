@@ -3,7 +3,8 @@ use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_prefs::{t, t_in};
 use t3_ui::{Icon, MenuItem, context_menu, font, icon};
 
-use crate::place::{Place, machine_kind, machine_label, shows_machine};
+use crate::draft::{Balancing, Machine};
+use crate::place::{Place, can_balance, machine_kind, machine_label, shows_machine};
 use crate::{Branches, actions, checkout, picker, pull_request, repositories};
 
 /// The key of what the pickers open beside.
@@ -151,12 +152,33 @@ fn summary(app: &App, place: &Place, branch: Option<El>, open: bool) -> El {
         return whole;
     }
     let environment = place.environment();
-    let kind = machine_kind(app, environment);
-    let machine = row()
-        .gap(6.0)
-        .items_center()
-        .child(ink(app, t3_ui::machine_icon(app, &kind, 14.0), open).opacity(0.7))
-        .child(say(machine_label(app, environment)).truncate().max_w(160.0));
+    let named = |glyph: El, words: String| {
+        row()
+            .gap(6.0)
+            .items_center()
+            .child(ink(app, glyph, open).opacity(0.7))
+            .child(say(words).truncate().max_w(180.0))
+    };
+    let balance = |words: String| named(icon(Icon::Scale, 14.0), words);
+    let balancing = can_balance(app, place)
+        .then(|| app.get::<Branches>().balancing.get(place.thread).copied())
+        .flatten();
+    match balancing {
+        Some(Balancing::Checking) => {
+            return whole.gap(8.0).child(balance(t(app, "Checking machines…", &[])));
+        }
+        Some(Balancing::Failed) => {
+            return whole.gap(8.0).child(balance(t(app, "Auto balance unavailable", &[])));
+        }
+        None => {}
+    }
+    let label = machine_label(app, environment);
+    let machine =
+        if !place.started && place.draft.is_some_and(|draft| draft.machine == Machine::Balanced) {
+            balance(label)
+        } else {
+            named(t3_ui::machine_icon(app, &machine_kind(app, environment), 14.0), label)
+        };
     // Other languages may put the machine first.
     let context = "where a thread runs: its project and branch, then the machine";
     let slots = [("where", "\u{1}".into()), ("machine", "\u{2}".into())];

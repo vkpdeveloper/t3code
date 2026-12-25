@@ -36,8 +36,8 @@ use t3_core::{App, ThreadRef};
 use t3_prefs::server::{ProvidersChanged, ServerSettingsChanged};
 
 pub use choice::{
-    Choice, Fallback, StripUltrathink, choice, default_model, discard_draft, fallback, note_prompt,
-    pick_model, prepare_send, sent, start_draft,
+    Choice, Fallback, StripUltrathink, choice, copy_draft, default_model, discard_draft, fallback,
+    note_prompt, pick_model, prepare_send, runs_on, sent, start_draft,
 };
 pub use options::without_ultrathink;
 pub use select::ModelSelect;

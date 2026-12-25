@@ -16,7 +16,7 @@ use t3_store::{
 use t3_ui::{Toast, after, toast};
 
 use crate::draft::Draft;
-use crate::{Composer, dictation, home, input, limits, queued, stop};
+use crate::{Composer, balance, dictation, home, input, limits, queued, stop};
 
 pub(crate) const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
 const LIMIT: usize = 120_000;
@@ -162,7 +162,9 @@ pub(crate) fn send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
     let prompt = crate::text(app, thread).trim().to_owned();
     let files = t3_attachments::count(app, thread);
     let editing = t3_queue::is_editing(app, thread);
-    if t3_requests::waiting(app, thread) || app.get::<Composer>().held.contains_key(thread) {
+    let composer = app.get::<Composer>();
+    let waits = composer.held.contains_key(thread) || composer.finding.contains(thread);
+    if waits || t3_requests::waiting(app, thread) {
         return;
     }
     if dictation::is_busy(app, thread) {
@@ -201,6 +203,14 @@ pub(crate) fn send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
     if editing {
         return queued::save(app, tx, thread, how);
     }
+    if balance::before_send(app, tx, thread, how) {
+        return;
+    }
+    send_from_here(app, tx, thread, how);
+}
+
+/// Sends a message that has been looked at, from the machine its thread is on.
+pub(crate) fn send_from_here(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
     let launches = launches(app, thread);
     // Until the server has the thread, a second message would start it a second time.
     if launches && app.get::<Store>().sending(thread).next().is_some() {

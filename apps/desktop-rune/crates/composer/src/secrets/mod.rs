@@ -66,6 +66,12 @@ pub(crate) fn paste(
     true
 }
 
+/// Whether the message has a key: one that waits, or one in a file on its machine.
+pub(crate) fn has_any(app: &App, thread: &ThreadRef) -> bool {
+    let draft = app.get::<Composer>().drafts.get(thread);
+    draft.is_some_and(|it| !it.keys.is_empty() || !saved_secrets(&it.prompt()).is_empty())
+}
+
 /// The keys that share a name with one before them.
 fn duplicates(draft: &Draft) -> HashSet<&Id> {
     let mut names: HashSet<String> =

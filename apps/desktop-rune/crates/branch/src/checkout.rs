@@ -375,7 +375,9 @@ pub(crate) fn carry_base(app: &mut App, tx: &mut Tx, thread: &ThreadRef, branch:
         "limit": PAGE,
     });
     let target = thread.clone();
+    app.get_mut::<Branches>().carrying.insert(thread.clone());
     find_refs(app, tx, &thread.environment, payload, move |app, tx, refs| {
+        app.get_mut::<Branches>().carrying.remove(&target);
         if refs.is_some_and(|refs| refs.iter().any(|item| item.name == branch)) {
             edit(app, &target, |draft| {
                 if draft.mode == Mode::Worktree && draft.worktree_path.is_none() {

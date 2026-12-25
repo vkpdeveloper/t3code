@@ -121,9 +121,18 @@ pub(crate) fn start(
     project: &Id,
 ) -> ThreadRef {
     let listed = app.get::<Store>().project(environment, project).is_some();
-    let homes = &mut app.get_mut::<Composer>().homes;
+    // Load balancing may have taken what was written for it to another machine.
+    let homes = &app.get::<Composer>().homes;
+    let balanced = homes.iter().position(|home| {
+        let there = (&*home.environment, &*home.project);
+        t3_branch::draft(app, &home.thread_ref())
+            .is_some_and(|draft| draft.machine == t3_branch::Machine::Balanced)
+            && t3_branch::is_same_repository(app, there, (&**environment, &**project))
+    });
     let own = |home: &Home| home.environment == *environment && home.project == *project;
-    let home = match homes.iter().position(own) {
+    let at = homes.iter().position(own).or(balanced);
+    let homes = &mut app.get_mut::<Composer>().homes;
+    let home = match at {
         Some(at) => homes.remove(at),
         None => {
             let (environment, project) = (environment.clone(), project.clone());
@@ -131,7 +140,9 @@ pub(crate) fn start(
         }
     };
     let thread = home.thread_ref();
+    let (environment, project) = (home.environment.clone(), home.project.clone());
     homes.insert(0, home);
+    let (environment, project) = (&environment, &project);
     t3_branch::begin_draft(app, tx, &thread, project.clone());
     let from = match &app.route {
         Route::Thread(from) => Some(from.clone()),

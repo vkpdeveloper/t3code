@@ -2,6 +2,7 @@
 
 mod add;
 mod address;
+mod balance;
 mod link_dialog;
 pub mod linked;
 mod row;
@@ -54,6 +55,7 @@ pub fn view(app: &App, _: &mut Cx<App>) -> El {
             let sections = hosts.iter().map(|host| linked::section(app, host, several));
             col().key("linked-environments").w_full().gap(28.0).children(sections)
         }))
+        .children(balance::section(app))
 }
 
 fn this_app(app: &App) -> Option<El> {

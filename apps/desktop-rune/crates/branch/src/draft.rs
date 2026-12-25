@@ -11,7 +11,7 @@ use t3_store::{
     Id, PullRequestLink, Store, Workspace, WorktreeRepository, link_pull_request, quiet,
 };
 
-use crate::place::Place;
+use crate::place::{self, Place};
 use crate::{Branches, checkout, logic, repositories};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +22,25 @@ pub enum Mode {
     Local,
     /// A worktree made when the thread starts.
     Worktree,
+}
+
+/// Who chose the machine a draft is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Machine {
+    /// Nobody yet. With load balancing on, the least busy one is to be found.
+    #[default]
+    Unsettled,
+    Balanced,
+    /// The person, by naming it or by choosing something only it has.
+    Picked,
+}
+
+/// Where finding the least busy machine stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Balancing {
+    Checking,
+    Failed,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -38,6 +57,7 @@ pub struct Draft {
     pub repositories: Option<Vec<String>>,
     /// The person chose the workspace, so a late default leaves it alone.
     pub explicit: bool,
+    pub machine: Machine,
     pub pull_request: Option<PullRequestCheckout>,
 }
 
@@ -77,8 +97,87 @@ pub fn start_beside(app: &mut App, tx: &mut Tx, thread: &ThreadRef, other: &t3_s
         draft.mode = if other.worktree_path.is_some() { Mode::Worktree } else { Mode::Local };
         draft.start_from_origin = false;
         draft.explicit = true;
+        draft.machine = Machine::Picked;
     });
     tx.animated();
+}
+
+/// The machines load balancing can choose from for a new thread, with its project on each. None
+/// when the machine is settled by hand, or there is no choice.
+pub fn balanced_machines(app: &App, thread: &ThreadRef) -> Option<Vec<(EnvironmentId, Id)>> {
+    let place = Place::of(app, thread)?;
+    let picked = place.draft?.machine == Machine::Picked;
+    if picked || !place::can_balance(app, &place) {
+        return None;
+    }
+    let machines = place::machines(app, &place).into_iter();
+    Some(machines.map(|(id, project)| (id.clone(), project.id.clone())).collect())
+}
+
+/// Shows how the search for the least busy machine goes, where the machine's name is.
+pub fn show_balancing(app: &mut App, thread: &ThreadRef, state: Option<Balancing>) {
+    let shown = &mut app.get_mut::<Branches>().balancing;
+    match state {
+        Some(state) => shown.insert(thread.clone(), state),
+        None => shown.remove(thread),
+    };
+}
+
+/// Puts a draft on the machine load balancing found. Returns the draft as it is known there.
+pub fn balance_draft(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: &ThreadRef,
+    environment: &EnvironmentId,
+    project: &Id,
+) -> ThreadRef {
+    let to = ThreadRef { environment: environment.clone(), thread: thread.thread.clone() };
+    if to != *thread {
+        move_draft(app, tx, thread, environment, project);
+    }
+    settle(app, &to, Machine::Balanced);
+    tx.animated();
+    to
+}
+
+pub(crate) fn settle(app: &mut App, thread: &ThreadRef, machine: Machine) {
+    show_balancing(app, thread, None);
+    edit(app, thread, |draft| draft.machine = machine);
+}
+
+/// Lets load balancing choose again, for a thread that can start on any machine.
+pub(crate) fn unsettle(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    settle(app, thread, Machine::Unsettled);
+    edit(app, thread, |draft| {
+        let had_folder = draft.worktree_path.take().is_some();
+        if had_folder || draft.mode == Mode::Local {
+            draft.branch = None;
+        }
+    });
+    tx.animated();
+}
+
+/// Has the picker leave the machine alone while `reason` holds, as the message names something only
+/// that machine has.
+pub fn keep_machine_while(app: &mut App, reason: fn(&App, &ThreadRef) -> bool) {
+    app.get_mut::<Branches>().keeps_machine = Some(reason);
+}
+
+/// Whether both projects are the same repository, on whatever machine.
+pub fn is_same_repository(app: &App, one: (&str, &str), other: (&str, &str)) -> bool {
+    let store = app.get::<Store>();
+    let repository = |(environment, project)| {
+        let project = store.project(environment, project)?;
+        Some(&project.repository_identity.as_ref()?.canonical_key)
+    };
+    repository(one).is_some_and(|own| repository(other) == Some(own))
+}
+
+/// The branch a new worktree starts from is still being looked up.
+pub fn is_finding_base(app: &App, thread: &ThreadRef) -> bool {
+    app.get::<Branches>().carrying.contains(thread)
+        || Place::of(app, thread)
+            .is_some_and(|it| it.starts_worktree() && it.branch.is_none() && it.is_repo(app))
 }
 
 /// Whether the next message has to go through [`t3_store::launch_thread`]: the thread is not on
@@ -131,6 +230,8 @@ pub fn end_draft(app: &mut App, thread: &ThreadRef) {
     state.drafts.remove(thread);
     state.holds.remove(thread);
     state.picks.remove(thread);
+    state.carrying.remove(thread);
+    state.balancing.remove(thread);
     ui_state::remove(app, &saved_key(thread));
 }
 
@@ -144,13 +245,8 @@ pub fn move_draft(
     project: &Id,
 ) {
     let Some(before) = app.get::<Branches>().drafts.get(from).cloned() else { return };
-    let store = app.get::<Store>();
-    let repository = |environment: &str, project: &str| {
-        let project = store.project(environment, project)?;
-        Some(project.repository_identity.as_ref()?.canonical_key.clone())
-    };
-    let own = repository(&from.environment, &before.project);
-    let same = own.is_some() && own == repository(environment, project);
+    let same =
+        is_same_repository(app, (&from.environment, &before.project), (environment, project));
     let to = ThreadRef { environment: environment.clone(), thread: from.thread.clone() };
     end_draft(app, from);
     begin(app, tx, &to, project.clone());

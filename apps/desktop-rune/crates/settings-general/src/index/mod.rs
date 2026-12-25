@@ -53,6 +53,7 @@ pub mod needs {
     pub const WSL: u32 = 1 << 12;
     pub const MAC: u32 = 1 << 13;
     pub const WINDOWS: u32 = 1 << 14;
+    pub const SEVERAL_MACHINES: u32 = 1 << 15;
 }
 
 pub struct Entry {
@@ -118,6 +119,9 @@ fn available(app: &App) -> u32 {
     }
     if cfg!(target_os = "windows") {
         have |= needs::WINDOWS;
+    }
+    if app.environments.len() > 1 {
+        have |= needs::SEVERAL_MACHINES;
     }
     if server::primary_environment(app).is_some() {
         have |= needs::PRIMARY;

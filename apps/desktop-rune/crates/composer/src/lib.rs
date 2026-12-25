@@ -4,6 +4,7 @@
 //! [`focus`] and [`new_thread`], or without depending on it through `intent::InsertText` and
 //! `intent::AddContext`.
 
+mod balance;
 mod clones;
 mod commands;
 mod dictation;
@@ -46,6 +47,10 @@ pub(crate) struct Composer {
     pub stops: HashMap<ThreadRef, stop::Stop>,
     /// Sends that wait for their attachments.
     pub held: HashMap<ThreadRef, send::How>,
+    /// New threads whose least busy machine is being looked for.
+    pub checks: HashMap<ThreadRef, balance::Check>,
+    /// Sends that wait for that machine.
+    pub finding: HashSet<ThreadRef>,
     /// Threads being resumed.
     pub resuming: HashSet<ThreadRef>,
     pub dictation: dictation::Dictation,
@@ -94,6 +99,7 @@ pub fn register(app: &mut App) {
     };
     app.insert(composer);
     app.fill(Slot::Composer, view::composer);
+    t3_branch::keep_machine_while(app, secrets::has_any);
     clones::register(app);
     commands::register(app);
     dictation::register(app);

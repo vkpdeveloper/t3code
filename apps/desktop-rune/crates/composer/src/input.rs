@@ -67,6 +67,7 @@ pub(crate) fn add_context(app: &mut App, tx: &mut Tx, thread: &ThreadRef, label:
 pub(crate) fn changed(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let composer = app.get_mut::<Composer>();
     composer.held.remove(thread);
+    composer.finding.remove(thread);
     let draft = composer.draft_mut(thread);
     draft.error = None;
     let text = draft.edit.text.to_string();
@@ -168,7 +169,10 @@ pub(crate) fn key(app: &mut App, tx: &mut Tx, thread: &ThreadRef, event: &KeyEve
     if t3_composer_menus::on_key(app, tx, thread, event) {
         return true;
     }
-    if event.key == Key::Escape && app.get_mut::<Composer>().held.remove(thread).is_some() {
+    let composer = app.get_mut::<Composer>();
+    if event.key == Key::Escape
+        && (composer.held.remove(thread).is_some() || composer.finding.remove(thread))
+    {
         tx.animated();
         return true;
     }

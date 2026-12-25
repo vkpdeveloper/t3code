@@ -51,6 +51,7 @@ pub(crate) fn register(app: &mut App) {
                 && !t3_thread_find::is_open(app)
                 && !t3_composer_menus::is_open(app, &thread)
                 && !app.get::<Composer>().held.contains_key(&thread)
+                && !app.get::<Composer>().finding.contains(&thread)
                 && !dictation::is_busy(app, &thread)
         })
     });
