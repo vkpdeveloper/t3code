@@ -238,3 +238,34 @@ fn form(app: &App, flow: &SignIn, url: &str) -> El {
         .key("sign-in-callback");
     col().w_full().gap(16.0).child(buttons).child(labelled(app, label, field, None))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disconnected_callback_can_be_retried_without_pasting_again() {
+        let size = (320.0, 240.0);
+        let app = rune::App::new(rune::AppSpec::new("test", size, App::default, |_, _| el()));
+        let handle = app.handle();
+        let mut rt = app.headless_runtime(size, rune::Env::default());
+        rt.state.handle = Some(handle);
+        super::super::register(&mut rt.state);
+        let address = "http://localhost/callback?code=example";
+        state(&mut rt.state).sign_in = Some(SignIn {
+            environment: "away".into(),
+            server: "test".into(),
+            target: Target::Gateway { project: None },
+            url: Some("https://example.org".into()),
+            callback: TextEdit::new(address).secure(),
+            busy: false,
+            failure: None,
+        });
+        finish(&mut rt.state, &mut Tx::default());
+        rt.frame(0.0);
+        let flow = state(&mut rt.state).sign_in.as_ref().unwrap();
+        assert!(!flow.busy);
+        assert_eq!(flow.callback.text, address);
+        assert!(!flow.failure.as_ref().unwrap().contains(address));
+    }
+}
