@@ -1,0 +1,21 @@
+[package]
+name = "t3-thread-details"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-images = { path = "../images" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+
+# The scene answers the card's requests itself.
+[dev-dependencies]
+t3-rpc = { path = "../rpc" }
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

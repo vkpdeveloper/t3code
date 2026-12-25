@@ -1,0 +1,17 @@
+[package]
+name = "t3-composer-menus"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+icu_normalizer = "2"
+icu_properties = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }

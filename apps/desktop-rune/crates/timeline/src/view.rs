@@ -1,0 +1,203 @@
+//! The timeline's slot: the list, the button back to its end, and what shows without any rows.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use rune::{Cx, El, GrowthSpec, ScrollSpec, VisibleRows, col, el, row, text};
+use rune_kit::ScrollBar;
+use t3_core::{App, Route, ThreadRef};
+use t3_prefs::client::{self, ChatWidth};
+use t3_prefs::t;
+use t3_settings_appearance::library::themed;
+use t3_store::{DetailState, Store};
+use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, font, motion};
+
+use crate::derive::RowKind;
+use crate::minimap;
+use crate::place;
+use crate::rows::{self, list_row};
+use crate::select;
+use crate::state::{Laid, ROWS, Timeline, laid, row_key, viewport_key};
+
+const FRAME: &str = "timeline";
+/// Space beside the conversation in a narrow window.
+const SIDE: f32 = 20.0;
+
+pub fn timeline(app: &App, cx: &mut Cx<App>) -> El {
+    match &app.route {
+        Route::Home if t3_onboarding::shows_home(app) => t3_onboarding::home(app, cx),
+        Route::Home => home(app),
+        Route::Thread(thread) => themed(app, cx, |cx| conversation(app, cx, thread)),
+        _ => el(),
+    }
+}
+
+fn home(app: &App) -> El {
+    let heading = text(t(app, "What should we build?", &[]));
+    col().w_full().h_full().center().padding(SIDE).child(
+        heading.font(font::TITLE).color(app.colors.text_strong).wrap().align(rune::Align::Center),
+    )
+}
+
+fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    let Some(laid) = laid(app, thread) else {
+        let detail = app.get::<Store>().detail(thread);
+        return match detail.map(|detail| &detail.state) {
+            Some(DetailState::Failed(reason)) => failed(app, thread, reason),
+            // It takes a moment at most, and a mark that comes and goes would only flicker.
+            _ => el(),
+        };
+    };
+    if laid.rows.is_empty() && laid.lead.is_none() && !t3_guest_share::is_waiting(app, thread) {
+        let empty = Empty::new(t(app, "No messages yet", &[]))
+            .description(t(app, "Send a message to start the conversation.", &[]))
+            .icon(Icon::MessageSquare)
+            .build(app);
+        return col().w_full().h_full().center().child(empty);
+    }
+    let lane = match client::settings(app).chat_width {
+        ChatWidth::Comfortable => 736.0,
+        ChatWidth::Wide => 1152.0,
+        ChatWidth::Full => f32::INFINITY,
+    };
+    let size = cx.layout_size(FRAME);
+    let minimap =
+        size.and_then(|size| minimap::minimap(app, cx, thread, &laid, size, lane + 2.0 * SIDE));
+    el().key(FRAME)
+        .w_full()
+        .h_full()
+        .child(list(app, cx, thread, &laid, lane))
+        .children(minimap)
+        .children(jump_button(app, thread))
+}
+
+fn failed(app: &App, thread: &ThreadRef, reason: &str) -> El {
+    let thread = thread.clone();
+    let title = t(app, "Could not load this thread", &[]);
+    let error = t3_ui::error_state(app, title, reason, move |app, tx| {
+        t3_store::close_thread(app, &thread);
+        t3_store::open_thread(app, &thread);
+        place::refresh(app, tx);
+    });
+    col().w_full().h_full().center().child(error)
+}
+
+fn list(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Rc<Laid>, lane: f32) -> El {
+    tick(app, cx, laid);
+    let timeline = app.get::<Timeline>();
+    // A row that opens a popup hands it to the window while the window is put together, which is
+    // before the list draws its rows. So the rows on screen are drawn here, and the list takes them.
+    let on_screen = timeline.visible.start.min(laid.len())..timeline.visible.end.min(laid.len());
+    let ready: HashMap<usize, El> =
+        on_screen.map(|index| (index, list_row(app, cx, thread, laid, index))).collect();
+    let ready = RefCell::new(ready);
+    let late = RefCell::new(cx.retype::<App>());
+
+    let keys = {
+        let laid = Rc::clone(laid);
+        move |_: &App, index: usize, emit: &mut dyn FnMut(&str)| match laid.row(index) {
+            Some(row) => emit(&row_key(&row.key)),
+            None => emit("lead"),
+        }
+    };
+    let build = {
+        let (laid, thread) = (Rc::clone(laid), thread.clone());
+        move |app: &App, index: usize| {
+            let ready = ready.borrow_mut().remove(&index);
+            ready.unwrap_or_else(|| list_row(app, &mut late.borrow_mut(), &thread, &laid, index))
+        }
+    };
+    let estimates = {
+        let (laid, thread) = (Rc::clone(laid), thread.clone());
+        move |app: &App, index: usize| {
+            laid.row(index).map_or(40.0, |row| rows::estimate(app, &thread, row))
+        }
+    };
+    let visible = {
+        let (laid, thread) = (Rc::clone(laid), thread.clone());
+        move |app: &mut App, seen: VisibleRows| {
+            let first = seen.overlapping.clone().find_map(|index| {
+                let row = laid.row(index)?;
+                row.item().or(match &row.kind {
+                    RowKind::Group { items, .. } => items.first(),
+                    _ => None,
+                })
+            });
+            if let Some(first) = first {
+                t3_thread_find::set_viewport(app, &thread, first);
+            }
+            let timeline = app.get_mut::<Timeline>();
+            let before = minimap::in_view(&laid, &timeline.visible);
+            timeline.visible = seen.overlapping;
+            timeline.whole = seen.fully_visible;
+            before != minimap::in_view(&laid, &timeline.visible)
+        }
+    };
+    let rows = col()
+        .key(ROWS)
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows_key_with(laid.len(), 60.0, keys, build)
+        .virtual_rows_version(laid.version)
+        .virtual_row_estimates(estimates)
+        .virtual_row_estimates_version(laid.version)
+        .on_visible_rows_detail(visible)
+        .selection_group(true)
+        .selection_menu(select::menu, select::picked);
+    let lane = if lane.is_finite() { col().w_full().max_w(lane) } else { col().w_full() };
+    let page = col()
+        .w_full()
+        .items_center()
+        .px(SIDE)
+        .pt(16.0)
+        .pb(28.0)
+        .child(lane.child(rows).children(t3_guest_share::waiting(app, thread)));
+    col()
+        .key(viewport_key(thread))
+        .w_full()
+        .h_full()
+        .scroll(ScrollSpec::stick_bottom())
+        // The find bar covers the top of the chat, and a match must not end up under it.
+        .scroll_margin(96.0)
+        .on_scroll_tail_gap_if(64.0, |app: &mut App, far| {
+            std::mem::replace(&mut app.get_mut::<Timeline>().far, far) != far
+        })
+        .on_near_top_if(600.0, |app: &mut App, near| {
+            app.get_mut::<Timeline>().near_top = near;
+            place::load_older_if_near(app);
+            near
+        })
+        .child(page)
+        .scroll_bar(&app.kit)
+}
+
+/// Draws again when the running time reads differently, while it is on screen.
+fn tick(app: &App, cx: &Cx<App>, laid: &Laid) {
+    let visible = app.get::<Timeline>().visible.clone();
+    let since = visible.filter_map(|index| laid.row(index)).find_map(|row| match row.kind {
+        RowKind::Working { since, .. } => since,
+        _ => None,
+    });
+    if let Some(since) = since {
+        cx.wake_at_unix(rows::next_tick(since));
+    }
+}
+
+fn jump_button(app: &App, thread: &ThreadRef) -> Option<El> {
+    let finding = t3_thread_find::query(app, thread).is_some();
+    let shown = app.get::<Timeline>().far && !finding;
+    let button = shown.then(|| {
+        let button = Button::new(t(app, "Scroll to end", &[]))
+            .key("scroll-to-end")
+            .kind(ButtonKind::Secondary)
+            .size(ButtonSize::Compact)
+            .lead(Icon::ChevronDown)
+            .pill()
+            .on_press(place::jump_to_end)
+            .build(app);
+        row().key("jump").transition(motion::popup(0.5, 1.0)).child(button)
+    });
+    let line = row().pin(Some(0.0), None, Some(0.0), Some(12.0)).justify_center();
+    Some(line.children(button))
+}

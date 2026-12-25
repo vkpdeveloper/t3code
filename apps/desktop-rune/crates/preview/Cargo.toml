@@ -1,0 +1,20 @@
+[package]
+name = "t3-preview"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+polling = "3"
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-cloud = { path = "../cloud" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+ureq = { version = "3", features = ["json"] }
+url = "2"

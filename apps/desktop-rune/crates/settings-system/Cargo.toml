@@ -1,0 +1,29 @@
+[package]
+name = "t3-settings-system"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-cloud = { path = "../cloud" }
+t3-images = { path = "../images" }
+t3-store = { path = "../store" }
+t3-rpc = { path = "../rpc" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-desktop = { path = "../desktop" }
+t3-device = { path = "../device" }
+t3-settings-general = { path = "../settings-general" }
+t3-settings-tools = { path = "../settings-tools" }
+t3-sidebar-chrome = { path = "../sidebar-chrome" }
+pulldown-cmark = { version = "0.13", default-features = false }
+# Playback, MP3 decoding and, through its re-exported cpal, the microphone.
+rodio = { version = "0.23", default-features = false, features = ["playback", "mp3"] }
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+unicode-segmentation = "1"
+ureq = { version = "3", features = ["json"] }

@@ -1,0 +1,25 @@
+[package]
+name = "t3-palette"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-bots = { path = "../bots" }
+t3-images = { path = "../images" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-composer = { path = "../composer" }
+t3-attachments = { path = "../attachments" }
+t3-branch = { path = "../branch" }
+t3-model-picker = { path = "../model-picker" }
+# Cleans the prompt a link carries.
+t3-desktop = { path = "../desktop" }
+# Reads new thread links. Same revision as the workspace's rune.
+rune-url = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }

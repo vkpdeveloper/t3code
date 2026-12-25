@@ -1,0 +1,57 @@
+//! The "Share with guest" dialog on a stand-in server that makes a link:
+//! `cargo run -p t3-guest-share --example guest-share-scene`.
+
+use std::net::TcpListener;
+
+use rune::{Cx, El, col};
+use serde_json::{Value, json};
+use t3_core::{App, Environment, demo};
+use t3_rpc::Client;
+use tungstenite::Message;
+
+fn main() {
+    demo::run("Guest link", (900.0, 600.0), setup, |app, _: &mut Cx<App>| -> El {
+        t3_guest_share::dialog(app);
+        col().w_full().h_full()
+    });
+}
+
+fn setup(app: &mut App) {
+    t3_store::register(app);
+    let name = format!("guest-share-scene-{}", std::process::id());
+    t3_prefs::register_in(app, &std::env::temp_dir().join(name));
+    t3_ui::register(app);
+    t3_guest_share::register(app);
+    let thread = t3_store::fixtures::fill(app).long;
+    let environment = Environment {
+        label: "Studio".into(),
+        http_base: "http://127.0.0.1:1".into(),
+        access_token: String::new(),
+        client: server(),
+    };
+    app.environments.insert(thread.environment.clone(), environment);
+    let handle = app.handle.clone().expect("a running app");
+    handle.update(move |app: &mut App, tx| t3_guest_share::open(app, tx, &thread));
+}
+
+fn server() -> Client {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let url = format!("ws://{}/ws?wsTicket=t", listener.local_addr().expect("its address"));
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("the client");
+        let mut socket = tungstenite::accept(stream).expect("a socket");
+        while let Ok(message) = socket.read() {
+            let Message::Text(text) = message else { continue };
+            let request: Value = serde_json::from_str(&text).unwrap_or_default();
+            if request["tag"] != "guestShare.create" {
+                continue;
+            }
+            eprintln!("called {}", request["payload"]);
+            let url = "https://studio.example/guest/5f0c1d2e#a-key-only-the-guest-gets-to-see-once";
+            let exit = json!({ "_tag": "Success", "value": { "url": url, "share": {} } });
+            let reply = json!({ "_tag": "Exit", "requestId": request["id"], "exit": exit });
+            let _ = socket.send(Message::text(reply.to_string()));
+        }
+    });
+    Client::connect(&url, |_| {}).expect("a connection")
+}

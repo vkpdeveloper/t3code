@@ -1,0 +1,95 @@
+[package]
+name = "t3code-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "t3code"
+path = "src/main.rs"
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+rune-notify = { workspace = true }
+t3-core = { path = "crates/core" }
+t3-store = { path = "crates/store" }
+t3-prefs = { path = "crates/prefs" }
+t3-ui = { path = "crates/ui" }
+t3-backend = { path = "crates/backend" }
+t3-markdown = { path = "crates/markdown" }
+t3-sidebar-row = { path = "crates/sidebar-row" }
+t3-sidebar-chrome = { path = "crates/sidebar-chrome" }
+t3-sidebar = { path = "crates/sidebar" }
+t3-git-actions = { path = "crates/git-actions" }
+t3-branch = { path = "crates/branch" }
+t3-header = { path = "crates/header" }
+t3-timeline-work = { path = "crates/timeline-work" }
+t3-timeline-user = { path = "crates/timeline-user" }
+t3-timeline-cards = { path = "crates/timeline-cards" }
+t3-timeline = { path = "crates/timeline" }
+t3-thread-find = { path = "crates/thread-find" }
+t3-composer-menus = { path = "crates/composer-menus" }
+t3-model-picker = { path = "crates/model-picker" }
+t3-attachments = { path = "crates/attachments" }
+t3-queue = { path = "crates/queue" }
+t3-requests = { path = "crates/requests" }
+t3-composer = { path = "crates/composer" }
+t3-thread-details = { path = "crates/thread-details" }
+t3-diff = { path = "crates/diff" }
+t3-files = { path = "crates/files" }
+t3-documents = { path = "crates/documents" }
+t3-file-preview = { path = "crates/file-preview" }
+t3-preview = { path = "crates/preview" }
+t3-device = { path = "crates/device" }
+t3-terminal = { path = "crates/terminal" }
+t3-right-panel = { path = "crates/right-panel" }
+t3-palette = { path = "crates/palette" }
+t3-popout = { path = "crates/popout" }
+t3-pr-list = { path = "crates/pr-list" }
+t3-pr-code = { path = "crates/pr-code" }
+t3-pr-detail = { path = "crates/pr-detail" }
+t3-issues = { path = "crates/issues" }
+t3-bots = { path = "crates/bots" }
+t3-pets = { path = "crates/pets" }
+t3-workflows = { path = "crates/workflows" }
+t3-usage = { path = "crates/usage" }
+t3-machines = { path = "crates/machines" }
+t3-onboarding = { path = "crates/onboarding" }
+t3-cloud = { path = "crates/cloud" }
+t3-settings-general = { path = "crates/settings-general" }
+t3-settings-appearance = { path = "crates/settings-appearance" }
+t3-settings-providers = { path = "crates/settings-providers" }
+t3-settings-connections = { path = "crates/settings-connections" }
+t3-settings-tools = { path = "crates/settings-tools" }
+t3-settings-system = { path = "crates/settings-system" }
+t3-desktop = { path = "crates/desktop" }
+
+[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = [
+  "native-file-dialog",
+] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = [
+  "markdown",
+  "mermaid",
+  "syntax",
+  "studio",
+] }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Backtraces only need our own code, and the app links in a fraction of the time.
+[profile.dev.package."*"]
+debug = false
+
+# Its self-check aborts on trees that release builds paint correctly (keep_scan.rs, "clean span own
+# mismatch"), for example when the file panel opens beside a thread.
+[profile.dev.package.rune-runtime-paint]
+debug-assertions = false

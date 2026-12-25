@@ -1,0 +1,23 @@
+[package]
+name = "t3-header"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-images = { path = "../images" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-popout = { path = "../popout" }
+t3-bots = { path = "../bots" }
+t3-machines = { path = "../machines" }
+t3-sidebar-chrome = { path = "../sidebar-chrome" }
+t3-git-actions = { path = "../git-actions" }
+t3-thread-details = { path = "../thread-details" }
+t3-guest-share = { path = "../guest-share" }

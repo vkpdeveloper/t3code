@@ -1,0 +1,26 @@
+[package]
+name = "t3-device"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Without `source`: the app must not carry the decoder, see codec.rs.
+openh264 = { version = "0.9", default-features = false, features = ["libloading"] }
+bzip2 = "0.6"
+polling = "3"
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+ureq = { version = "3.6", features = ["json"] }
+zune-jpeg = "0.5"
+t3-core = { path = "../core" }
+t3-cloud = { path = "../cloud" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-rpc = { path = "../rpc" }
+
+[dev-dependencies]
+# The example's stand-in device encodes its own video.
+openh264 = { version = "0.9", features = ["source"] }

@@ -1,0 +1,373 @@
+//! The composer on screen.
+
+use rune::{
+    ClipboardContent, Cx, El, Family, KeyEvent, PillStyle, PointerPress, RichStyle, TextEdit,
+    TextStyle, Tx, auto_grow, col, el, row, text, text_input,
+};
+use t3_core::{App, Route, ThreadRef, intent, motion};
+use t3_prefs::client::{self, ChatWidth};
+use t3_prefs::{keys, t};
+use t3_store::Store;
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon};
+
+use crate::send::{self, How, Primary};
+use crate::stop::{self, Stop};
+use crate::tokens::{self, Kind};
+use crate::{Composer, current, dictation, input, limits};
+
+/// The box, which `composerFocus` asks about.
+pub(crate) const BOX: &str = "composer";
+const MIN_LINES: usize = 2;
+const MAX_LINES: usize = 9;
+
+pub(crate) fn field_key(thread: &ThreadRef) -> String {
+    format!("composer-input-{}-{}", thread.environment, thread.thread)
+}
+
+pub(crate) fn composer(app: &App, cx: &mut Cx<App>) -> El {
+    let Some(thread) = current(app) else { return el() };
+    let width = match client::settings(app).chat_width {
+        ChatWidth::Comfortable => 736.0,
+        ChatWidth::Wide => 1152.0,
+        ChatWidth::Full => f32::INFINITY,
+    };
+    let subagent = app.get::<Store>().thread(&thread).filter(|it| it.is_provider_subagent());
+    if let Some(it) = subagent {
+        return frame(&thread).child(limited(width).child(read_only(app, &thread, it)));
+    }
+    let waiting = t3_requests::waiting(app, &thread);
+    let place = limited(width)
+        .child(t3_composer_menus::menu(app, cx, &thread))
+        .children(t3_machines::handoff_notice(app, &thread))
+        .children(limits::banner(app, &thread))
+        .children(notice(app, &thread))
+        .children(dictation::notice(app, &thread))
+        .child(t3_requests::card(app, cx, &thread))
+        .children((!waiting).then(|| editor_box(app, cx, &thread)));
+    // Dropped files land on the page around it, which is one target for the whole thread.
+    frame(&thread).child(t3_queue::stack(app, cx, &thread)).child(place)
+}
+
+fn frame(thread: &ThreadRef) -> El {
+    let shown = thread.clone();
+    col()
+        .key(format!("composer-{}-{}", thread.environment, thread.thread))
+        .w_full()
+        .px(16.0)
+        .pb(12.0)
+        .on_mount(move |app: &mut App, tx: &mut Tx| crate::focus(app, tx, &shown))
+}
+
+fn limited(width: f32) -> El {
+    let place = col().w_full().self_center().gap(8.0);
+    if width.is_finite() { place.max_w(width) } else { place }
+}
+
+fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    let c = &app.colors;
+    let composer = app.get::<Composer>();
+    let draft = composer.drafts.get(thread);
+    let error = draft.and_then(|draft| draft.error.clone());
+    let edge = if error.is_some() { c.error.alpha(0.6) } else { c.composer_border };
+    let held = composer.held.contains_key(thread) || t3_queue::is_saving_edit(app, thread);
+    let strip = t3_attachments::strip(app, cx, thread);
+    let has_files = t3_attachments::count(app, thread) > 0;
+    let field = editor(app, thread, draft.map_or(&composer.blank, |draft| &draft.edit));
+    col()
+        .key(BOX)
+        .on_key_up(|app: &mut App, _: &KeyEvent, _: &mut Tx| {
+            dictation::released(app);
+            false
+        })
+        .w_full()
+        .radius(12.0)
+        .fill(c.composer)
+        .border(1.0, edge)
+        .transition(motion::rise())
+        .child(col().w_full().px(16.0).pt(if has_files { 12.0 } else { 0.0 }).child(strip))
+        .child(
+            col()
+                .w_full()
+                .px(16.0)
+                .pt(if has_files { 0.0 } else { 14.0 })
+                .pb(8.0)
+                .opacity(if held { 0.65 } else { 1.0 })
+                .child(field),
+        )
+        .children(error.map(|error| {
+            col()
+                .key("error")
+                .w_full()
+                .px(16.0)
+                .pb(8.0)
+                .transition(motion::rise())
+                .child(text(error).font(font::SMALL).color(c.error).wrap().selectable(true))
+        }))
+        .child(footer(app, cx, thread))
+}
+
+fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
+    let c = &app.colors;
+    let settings = client::settings(app);
+    let size = settings.font_size_prompt as f32;
+    let family = settings.font_family_composer.trim();
+    let style = TextStyle::new(size, 400.0).lh((size * 1.6).round());
+    let style = if family.is_empty() { style } else { style.family(Family::intern(family)) };
+    let title = app.get::<Store>().thread(thread).map(|it| it.title.clone());
+    let label = match &title {
+        Some(title) => t(app, "Message {title}", &[("title", title.as_str().into())]),
+        None => t(app, "Message", &[]),
+    };
+    let rich = RichStyle {
+        code_fg: Some(c.inline_code),
+        code_bg: c.raised,
+        code_block_bg: c.code_background,
+        link: c.link,
+        quote_bar: c.border,
+        marker: Some(c.text_muted),
+    };
+    let (fill, line, ink, strong) = (c.raised, c.border, c.text, c.link);
+    let pill = move |source: &str| {
+        let kind = tokens::describe(source).map(|token| token.kind);
+        let glyph = match kind {
+            Some(Kind::File) if source.ends_with("/)") => Icon::Folder,
+            Some(Kind::File) => Icon::File,
+            Some(Kind::Skill) => Icon::Zap,
+            Some(Kind::Tool) => Icon::Globe,
+            Some(Kind::Context) | None => Icon::AtSign,
+        };
+        let ink = if kind == Some(Kind::Skill) { strong } else { ink };
+        PillStyle::new().bg(fill).fg(ink).ring(line, 1.0).radius(5.0).icon(glyph.glyph())
+    };
+    let [of, on_change, on_caret, on_key, on_paste, on_chip] =
+        std::array::from_fn(|_| thread.clone());
+    let field = text_input(edit, style)
+        .key(field_key(thread))
+        .w_full()
+        .label(label)
+        .color(c.text)
+        .caret(c.text, c.selection)
+        .placeholder(placeholder(app), c.text_faint)
+        .read_only(t3_queue::is_saving_edit(app, thread) || dictation::is_sending(app, thread))
+        .rich_style(rich)
+        .pill_style(pill)
+        .pill_copy_text(|source| Some(source.to_owned()))
+        .on_edit(move |app: &mut App| &mut app.get_mut::<Composer>().draft_mut(&of).edit)
+        .on_input_change(move |app: &mut App, tx: &mut Tx| input::edited(app, tx, &on_change))
+        .on_input_selection(move |app: &mut App, tx: &mut Tx| {
+            input::caret_moved(app, tx, &on_caret)
+        })
+        .on_input_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            input::key(app, tx, &on_key, event)
+        })
+        .on_input_paste(move |app: &mut App, content: &ClipboardContent, tx: &mut Tx| {
+            input::paste(app, tx, &on_paste, content)
+        })
+        .on_pill_press(move |app: &mut App, source: &str, _: PointerPress, tx: &mut Tx| {
+            tx.mods().cmd && input::open_chip(app, tx, &on_chip, source)
+        });
+    auto_grow(field, MIN_LINES, MAX_LINES)
+}
+
+fn placeholder(app: &App) -> String {
+    t(app, "Ask anything. @ files, $ skills, / commands", &[])
+}
+
+fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    row()
+        .key("footer")
+        .w_full()
+        .px(8.0)
+        .pb(8.0)
+        .gap(4.0)
+        .items_center()
+        .child(t3_attachments::attach_button(app, thread))
+        .child(row().grow(1.0).shrink().min_w(0.0).child(t3_branch::toolbar(app, cx, thread)))
+        .child(row().shrink().min_w(0.0).child(t3_model_picker::control(app, cx, thread)))
+        .children(dictation::button(app, thread))
+        .child(row().pl(4.0).gap(8.0).children(actions(app, thread)))
+}
+
+fn actions(app: &App, thread: &ThreadRef) -> Vec<El> {
+    let primary = send::primary(app, thread);
+    let stop = app.get::<Composer>().stops.get(thread).copied();
+    if primary == Primary::Stop {
+        return vec![stop_button(app, thread, stop)];
+    }
+    let mut actions = vec![send_button(app, thread, primary)];
+    // A stop that has not landed stays in view while something else is written.
+    if stop.is_some_and(|stop| stop != Stop::Done) && stop::can_stop(app, thread) {
+        actions.push(stop_button(app, thread, stop));
+    }
+    actions
+}
+
+fn stop_button(app: &App, thread: &ThreadRef, state: Option<Stop>) -> El {
+    let asked = matches!(state, Some(Stop::Asked(_)));
+    let label = t(app, if asked { "Stopping" } else { "Stop generation" }, &[]);
+    let tip = t(app, if asked { "Stopping\u{2026}" } else { "Interrupt" }, &[]);
+    let of = thread.clone();
+    let mut button = Button::icon(Icon::Square, label)
+        .key("stop")
+        .kind(ButtonKind::DangerOutline)
+        .size(ButtonSize::Md)
+        .pill()
+        .disabled(asked)
+        .tooltip(tip)
+        .on_press(move |app, tx| stop::stop(app, tx, &of));
+    if let Some(keys) = keys::label(app, "thread.stop") {
+        button = button.shortcut(keys);
+    }
+    button.build(app).transition(motion::swap())
+}
+
+fn send_button(app: &App, thread: &ThreadRef, primary: Primary) -> El {
+    let composer = app.get::<Composer>();
+    let (glyph, label) = match primary {
+        Primary::Steer => (Icon::CornerUpRight, "Steer message"),
+        Primary::Queue => (Icon::ListPlus, "Queue message"),
+        Primary::Update => (Icon::Check, "Update queued message"),
+        Primary::Resume => (Icon::Play, "Resume thread"),
+        Primary::Send | Primary::Stop => (Icon::ArrowUp, "Submit message"),
+    };
+    let label = t(app, label, &[]);
+    let empty = crate::is_empty(app, thread)
+        && t3_attachments::count(app, thread) == 0
+        && !dictation::is_busy(app, thread);
+    let held = composer.held.contains_key(thread);
+    let saving = t3_queue::is_saving_edit(app, thread);
+    let label = if saving { t(app, "Updating queued message", &[]) } else { label };
+    let preparing = || t(app, "Preparing voice input", &[]);
+    let blocked =
+        send::blocked(app, thread).or_else(|| dictation::is_preparing(app, thread).then(preparing));
+    let off = blocked.is_some()
+        || held
+        || saving
+        || composer.resuming.contains(thread)
+        || empty && primary != Primary::Resume;
+    let tip = blocked.unwrap_or_else(|| match primary {
+        Primary::Steer => alternate(app, "Click to steer, {keys} to queue", "Click to steer"),
+        Primary::Queue => alternate(app, "Click to queue, {keys} to steer", "Click to queue"),
+        _ => label.clone(),
+    });
+    let of = thread.clone();
+    Button::icon(glyph, label)
+        .key("send")
+        .kind(if off { ButtonKind::Secondary } else { ButtonKind::Primary })
+        .size(ButtonSize::Md)
+        .pill()
+        .disabled(off)
+        .tooltip(tip)
+        .on_press(move |app, tx| {
+            if send::primary(app, &of) == Primary::Resume {
+                return send::resume(app, tx, &of);
+            }
+            let how = if tx.mods().cmd { How::Alternate } else { How::Default };
+            send::send(app, tx, &of, how);
+        })
+        .build(app)
+        .transition(motion::swap())
+}
+
+fn alternate(app: &App, with: &str, without: &str) -> String {
+    match keys::label(app, "composer.sendAlternate") {
+        Some(keys) => t(app, with, &[("keys", keys.into())]),
+        None => t(app, without, &[]),
+    }
+}
+
+/// What is about to happen that the box alone does not say.
+fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
+    let composer = app.get::<Composer>();
+    let c = &app.colors;
+    let of = thread.clone();
+    let line = |key: &str, glyph: Icon, title: &str, detail: &str, end: El| {
+        row()
+            .key(key.to_owned())
+            .w_full()
+            .px(12.0)
+            .py(8.0)
+            .gap(10.0)
+            .items_center()
+            .radius(12.0)
+            .fill(c.surface)
+            .border(1.0, c.hairline)
+            .transition(motion::rise())
+            .child(icon(glyph, 16.0).color(c.text_muted))
+            .child(
+                col()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .child(text(t(app, title, &[])).font(font::ROW).color(c.text).wrap())
+                    .child(text(t(app, detail, &[])).font(font::SMALL).color(c.text_muted).wrap()),
+            )
+            .child(end)
+    };
+    if composer.held.contains_key(thread) {
+        let cancel = Button::new(t(app, "Cancel", &[]))
+            .key("cancel")
+            .kind(ButtonKind::Ghost)
+            .size(ButtonSize::Sm)
+            .on_press(move |app, tx| {
+                app.get_mut::<Composer>().held.remove(&of);
+                tx.animated();
+            })
+            .build(app);
+        let title = "Sending when the attachments are ready";
+        return Some(line("held", Icon::Paperclip, title, "Edit or press Esc to cancel", cancel));
+    }
+    composer.drafts.get(thread).filter(|draft| draft.fresh)?;
+    let keep = Button::icon(Icon::X, t(app, "Keep the current session", &[]))
+        .key("keep")
+        .size(ButtonSize::Sm)
+        .on_press(move |app, tx| {
+            app.get_mut::<Composer>().draft_mut(&of).fresh = false;
+            tx.animated();
+        })
+        .build(app);
+    let title = "Your next message starts a fresh session";
+    let detail = "The agent won't see earlier messages in this thread.";
+    Some(line("fresh", Icon::Eraser, title, detail, keep))
+}
+
+/// A subagent takes its messages from its parent.
+fn read_only(app: &App, thread: &ThreadRef, it: &t3_store::Thread) -> El {
+    let c = &app.colors;
+    let parent = it
+        .lineage
+        .parent_thread_id
+        .clone()
+        .map(|parent| ThreadRef { environment: thread.environment.clone(), thread: parent });
+    let open = parent.map(|parent| {
+        Button::new(t(app, "Open parent", &[]))
+            .key("parent")
+            .kind(ButtonKind::Ghost)
+            .size(ButtonSize::Sm)
+            .lead(Icon::ArrowUpLeft)
+            .on_press(move |app, tx| {
+                app.emit(tx, intent::Navigate(Route::Thread(parent.clone())));
+            })
+            .build(app)
+    });
+    row()
+        .w_full()
+        .pl(16.0)
+        .pr(8.0)
+        .py(8.0)
+        .gap(8.0)
+        .items_center()
+        .radius(12.0)
+        .fill(c.composer)
+        .border(1.0, c.composer_border)
+        .child(
+            text(it.model_selection.model.to_string())
+                .font(font::SMALL)
+                .color(c.text)
+                .truncate()
+                .shrink(),
+        )
+        .child(text(t(app, "Runs on its own", &[])).font(font::SMALL).color(c.text_muted))
+        .child(el().grow(1.0))
+        .children(open)
+}

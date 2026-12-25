@@ -1,0 +1,21 @@
+[package]
+name = "t3-requests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ureq = { version = "3", features = ["json"] }
+t3-core = { path = "../core" }
+t3-cloud = { path = "../cloud" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+
+[dev-dependencies]
+t3-rpc = { path = "../rpc" }
+tungstenite = "0.30"

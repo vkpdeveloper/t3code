@@ -1,0 +1,39 @@
+[package]
+name = "t3-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+rune-notify = { workspace = true }
+# Decodes and plays the notification and snapshot sounds. Same revision as the workspace's rune.
+rune-media-av = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = [
+  "audio-decode",
+] }
+# Reads electron-updater feeds, so existing release metadata keeps working, and verifies downloads.
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+  "in-app",
+  "net",
+  "electron-yaml",
+] }
+# Reads the links other apps open. Same revision as the workspace's rune.
+rune-url = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-backend = { path = "../backend" }
+# Its footer has the button that shows an update.
+t3-sidebar-chrome = { path = "../sidebar-chrome" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Asks the desktop portal for a picture of a window.
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+
+[dev-dependencies]
+t3-rpc = { path = "../rpc" }
+tungstenite = "0.30"

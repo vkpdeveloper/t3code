@@ -1,0 +1,20 @@
+[package]
+name = "t3-sidebar-row"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-images = { path = "../images" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-popout = { path = "../popout" }
+t3-machines = { path = "../machines" }
+# `NameWidth`, for weekday names. Rune does not re-export it.
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
