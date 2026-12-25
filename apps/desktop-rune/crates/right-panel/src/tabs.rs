@@ -8,7 +8,7 @@ use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef, motion};
 use t3_prefs::{keys, t};
 use t3_store::Store;
-use t3_ui::{Button, ButtonSize, Icon, Menu, MenuItem, font, icon};
+use t3_ui::{Button, ButtonSize, FieldSize, Icon, Menu, MenuItem, font, icon, input};
 
 use crate::state::{Surface, Tabs};
 use crate::{Shown, add, drag, storage_key, titles, update};
@@ -113,6 +113,11 @@ fn strip(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, shown: &Tabs) -> El {
     let widths = |id: &String| cx.layout_size(&tab_key(id)).map_or(0.0, |[width, _]| width);
     let widths: Vec<f32> = ids.iter().map(widths).collect();
     let tabs = shown.surfaces.iter().enumerate().map(|(index, surface)| {
+        if *surface == Surface::Device
+            && let Some(edit) = &app.get::<Shown>().rename
+        {
+            return name_field(app, edit);
+        }
         let tab = tab(app, thread, shown, surface, &ids[index]);
         draggable(app, thread, tab, &ids[index], index, &widths)
     });
@@ -148,6 +153,7 @@ fn strip(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, shown: &Tabs) -> El {
 fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) -> El {
     let c = &app.colors;
     let active = shown.active.as_deref() == Some(id);
+    let preview = shown.preview.as_deref() == Some(id);
     let picked = app.get::<Shown>().selected.iter().any(|other| other == id);
     let title = titles::title(app, owner, surface);
     let ink = if active { c.text } else { c.text_muted };
@@ -205,9 +211,21 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
         .a11y_selected(active)
         .label(title.clone())
         .focusable(true)
+        .press_on_return()
+        .focus_ring(1.5, -1.5, c.focus)
         .click_slop(DRAG_START)
         .on_press(on_press)
         .on_middle_press(middle);
+    let tab = if preview {
+        let (owner, id) = (owner.clone(), id.to_owned());
+        tab.on_double_press(move |app: &mut App, tx: &mut Tx| {
+            update(app, tx, &owner, |tabs| tabs.keep(&id));
+        })
+    } else if *surface == Surface::Device {
+        tab.on_double_press(rename)
+    } else {
+        tab
+    };
     let tab = if active {
         tab.child(t3_ui::motion::selection(app, &storage_key(owner), 8.0))
     } else {
@@ -220,7 +238,7 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
         .child(
             text(title.clone())
                 .key("title")
-                .font(font::SMALL)
+                .font(if preview { font::SMALL.italic() } else { font::SMALL })
                 .color(ink)
                 .truncate()
                 .shrink()
@@ -230,6 +248,44 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
         .children(dot.map(|color| t3_ui::status_dot(color, 6.0).key("dot")));
     let menu_key = format!("panel-tab-menu-{id}");
     t3_ui::context_menu(app, &menu_key, tab, |menu| tab_menu(app, owner, shown, surface, id, menu))
+}
+
+fn rename(app: &mut App, tx: &mut Tx) {
+    if tx.mods().shift {
+        return;
+    }
+    let Some(owner) = crate::current(app) else { return };
+    let mut edit = rune::TextEdit::new(titles::title(app, &owner, &Surface::Device));
+    edit.set_selection(0, edit.text.len());
+    app.get_mut::<Shown>().rename = Some(edit);
+    tx.scroll_into_view_in(STRIP, tab_key("device"));
+    tx.focus_when_shown("panel-device-name", true);
+}
+
+fn finish_rename(app: &mut App, tx: &mut Tx) {
+    let Some(edit) = app.get_mut::<Shown>().rename.take() else { return };
+    let Some(owner) = crate::current(app) else { return };
+    let title = edit.text.trim();
+    update(app, tx, &owner, |tabs| {
+        tabs.device_title = (!title.is_empty()).then(|| title.to_owned());
+    });
+}
+
+fn name_field(app: &App, edit: &rune::TextEdit) -> El {
+    let field = input(edit, t(app, "Rename", &[]), FieldSize::Compact)
+        .on_edit_opt(|app: &mut App| app.get_mut::<Shown>().rename.as_mut())
+        .on_submit(finish_rename)
+        .on_blur(finish_rename)
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            if event.key != Key::Escape {
+                return false;
+            }
+            app.get_mut::<Shown>().rename = None;
+            true
+        })
+        .build(&app.kit)
+        .key("panel-device-name");
+    row().key(tab_key("device")).w(144.0).h(28.0).child(field)
 }
 
 fn t_close(app: &App, title: &str) -> String {
@@ -274,6 +330,14 @@ fn tab_menu(
     };
     let last = shown.surfaces.last().is_some_and(|last| last.id() == id);
     menu.maybe(main_view)
+        .maybe(
+            (*surface == Surface::Device)
+                .then(|| MenuItem::new(t(app, "Rename", &[])).on_select(rename)),
+        )
+        .maybe(
+            (shown.preview.as_deref() == Some(id))
+                .then(|| act(t(app, "Keep open", &[]), Tabs::keep)),
+        )
         .maybe(copy_path)
         .separator()
         .item(close_this)

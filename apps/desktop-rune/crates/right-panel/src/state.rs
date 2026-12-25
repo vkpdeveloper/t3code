@@ -86,6 +86,8 @@ pub struct Tabs {
     pub maximized: bool,
     pub active: Option<String>,
     pub surfaces: Vec<Surface>,
+    pub preview: Option<String>,
+    pub device_title: Option<String>,
 }
 
 impl Tabs {
@@ -112,11 +114,33 @@ impl Tabs {
 
     pub fn show(&mut self, surface: Surface) {
         let id = surface.id();
+        self.keep(&id);
         if self.index(&id).is_none() {
             self.surfaces.push(surface);
         }
         self.active = Some(id);
         self.open = true;
+    }
+
+    pub fn preview(&mut self, path: String) {
+        let file = Surface::File { path };
+        let id = file.id();
+        if self.index(&id).is_none() {
+            if let Some(at) = self.preview.as_ref().and_then(|old| self.index(old)) {
+                self.surfaces[at] = file;
+            } else {
+                self.surfaces.push(file);
+            }
+            self.preview = Some(id.clone());
+        }
+        self.active = Some(id);
+        self.open = true;
+    }
+
+    pub fn keep(&mut self, id: &str) {
+        if self.preview.as_deref() == Some(id) {
+            self.preview = None;
+        }
     }
 
     /// Opens the panel on `surface`, or closes the panel if that is what it shows.
@@ -150,6 +174,12 @@ impl Tabs {
         let active = self.active.take();
         let before = active.as_deref().and_then(|id| self.index(id)).unwrap_or(0);
         let kept_before = self.surfaces[..before].iter().filter(|s| !closing(&s.id())).count();
+        if self.preview.as_deref().is_some_and(&closing) {
+            self.preview = None;
+        }
+        if closing("device") {
+            self.device_title = None;
+        }
         self.surfaces.retain(|surface| !closing(&surface.id()));
         let Some(last) = self.surfaces.len().checked_sub(1) else {
             self.hide();
@@ -211,6 +241,8 @@ mod tests {
         Tabs {
             open: true,
             maximized: false,
+            preview: None,
+            device_title: None,
             active: Some(active.into()),
             surfaces: vec![Surface::Diff, Surface::Files, file("a"), Surface::Terminal],
         }
@@ -248,6 +280,21 @@ mod tests {
             (order(&other), other.active.as_deref()),
             (vec!["file:a".to_owned()], Some("file:a"))
         );
+    }
+
+    #[test]
+    fn previewing_preserves_kept_files_and_reuses_the_same_slot_until_edited() {
+        let mut tabs = tabs("files");
+        tabs.preview("b".into());
+        tabs.show(Surface::Browser);
+        tabs.preview("a".into());
+        tabs.preview("c".into());
+        assert_eq!(order(&tabs), ["diff", "files", "file:a", "terminal", "file:c", "browser"]);
+        tabs.keep("file:c");
+        tabs.preview("d".into());
+        assert!(tabs.surface("file:c").is_some());
+        tabs.close(|id| id == "file:d");
+        assert!(tabs.preview.is_none());
     }
 
     #[test]

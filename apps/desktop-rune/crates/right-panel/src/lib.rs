@@ -37,6 +37,7 @@ struct Shown {
     /// Tabs picked with a shift click, to close or move together.
     selected: Vec<String>,
     dragging: Option<tabs::Dragging>,
+    rename: Option<rune::TextEdit>,
     strip: tabs::Strip,
     widths: frame::Widths,
     /// The row of the empty panel's list that Enter opens.
@@ -56,6 +57,24 @@ pub fn register(app: &mut App) {
     app.fill(Slot::RightPanel, frame::docked);
     app.fill(Slot::Overlay("right-panel"), frame::sheet);
     app.on::<OpenPanel>(|app, tx, open| show(app, tx, &open.thread, (&open.panel).into()));
+    app.on::<t3_files::PreviewFile>(|app, tx, file| {
+        if t3_file_preview::is_pending(app, &file.thread, &file.path) {
+            show(app, tx, &file.thread, Surface::File { path: file.path.clone() });
+        } else {
+            update(app, tx, &file.thread, |tabs| tabs.preview(file.path.clone()));
+        }
+    });
+    app.on::<t3_file_preview::Editing>(|app, tx, editing| {
+        let thread = &editing.0;
+        let Some(tabs) = tabs(app, thread) else { return };
+        let Some(Surface::File { path }) = tabs.preview.as_deref().and_then(|id| tabs.surface(id))
+        else {
+            return;
+        };
+        if t3_file_preview::is_pending(app, thread, path) {
+            update(app, tx, thread, |tabs| tabs.preview = None);
+        }
+    });
     app.on::<t3_branch::DraftMoved>(|app, tx, moved| {
         // The draft keeps its id, but a relative path now names a different file.
         update(app, tx, &moved.from, |tabs| {
@@ -64,6 +83,7 @@ pub fn register(app: &mut App) {
                 tabs.show(Surface::Files);
                 tabs.open = open;
             }
+            tabs.preview = None;
             tabs.surfaces.retain(|tab| !matches!(tab, Surface::File { .. }));
         });
         if moved.from != moved.to
@@ -77,6 +97,8 @@ pub fn register(app: &mut App) {
         let shown = app.get_mut::<Shown>();
         shown.selected.clear();
         shown.highlight = 0;
+        shown.dragging = None;
+        shown.rename = None;
     });
 
     app.command("rightPanel.toggle", |app, tx| {
@@ -171,7 +193,17 @@ fn update(app: &mut App, tx: &mut Tx, thread: &ThreadRef, change: impl FnOnce(&m
     if after == before {
         return;
     }
-    app.get_mut::<Shown>().selected.retain(|id| after.surface(id).is_some());
+    if current(app).as_ref() == Some(thread) {
+        let shown = app.get_mut::<Shown>();
+        if after.active != before.active || !after.open {
+            shown.selected.clear();
+        } else {
+            shown.selected.retain(|id| after.surface(id).is_some());
+        }
+        if !after.open || !after.surfaces.contains(&Surface::Device) {
+            shown.rename = None;
+        }
+    }
     if let Some(active) = after.active.as_ref().filter(|_| after.active != before.active) {
         tx.scroll_into_view_in(tabs::STRIP, tabs::tab_key(active));
     }

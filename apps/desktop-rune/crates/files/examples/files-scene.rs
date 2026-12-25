@@ -37,6 +37,7 @@ fn setup(app: &mut App) {
     let light = std::env::var("THEME").is_ok_and(|theme| theme == "light");
     let mode = if light { Mode::Light } else { Mode::Dark };
     t3_settings_appearance::library::set_mode(app, &mut Tx::default(), mode);
+    app.on::<t3_files::PreviewFile>(|_, _, file| println!("preview: {}", file.path));
     app.on::<intent::OpenPanel>(|_, _, open| println!("open: {:?}", open.panel));
     app.on::<intent::InsertText>(|_, _, insert| println!("insert: {:?}", insert.text));
 

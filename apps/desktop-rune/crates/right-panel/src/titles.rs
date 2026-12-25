@@ -15,7 +15,10 @@ pub fn title(app: &App, owner: &ThreadRef, surface: &Surface) -> String {
         Surface::Files => t(app, "Files", &[]),
         Surface::File { path } => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
         Surface::Browser => t(app, "Browser", &[]),
-        Surface::Device => t(app, "Device", &[]),
+        Surface::Device => crate::tabs(app, owner)
+            .and_then(|tabs| tabs.device_title.as_deref())
+            .or_else(|| t3_device::active_name(app, owner))
+            .map_or_else(|| t(app, "Device", &[]), str::to_owned),
         Surface::Terminal => t(app, "Terminal", &[]),
         Surface::LinkedItems => t(app, "Linked items", &[]),
         Surface::Subagents => t(app, "Subagents", &[]),

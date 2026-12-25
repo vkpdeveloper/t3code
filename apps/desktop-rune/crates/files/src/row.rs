@@ -167,6 +167,14 @@ fn interactive(line: El, browser: &Browser, row: &Row) -> El {
     let (at, path) = (root.clone(), row.path.clone());
     let line = line.on_press(move |app: &mut App, tx: &mut Tx| pressed(app, tx, &at, &path));
     let (at, path) = (root.clone(), row.path.clone());
+    let line = if row.is_folder() {
+        line
+    } else {
+        let (thread, file) = (browser.thread.clone(), row.path.clone());
+        line.on_double_press(move |app: &mut App, tx: &mut Tx| {
+            actions::open_file(app, tx, &thread, &file);
+        })
+    };
     let line = line.on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
         menu::open_on(app, tx, &at, Some(&path), [press.x, press.y]);
     });
@@ -300,7 +308,7 @@ pub fn activate(app: &mut App, tx: &mut Tx, root: &Root, path: &Path) {
             let open = !row.is_open();
             set_open(app, tx, root, path, open);
         }
-        Some(_) => actions::open_file(app, tx, &thread, path),
+        Some(_) => app.emit(tx, crate::PreviewFile { thread, path: path::unambiguous(path) }),
         None => {}
     }
 }

@@ -26,6 +26,11 @@ pub fn register(app: &mut App) {
     state::register(app);
 }
 
+pub fn active_name<'a>(app: &'a App, thread: &ThreadRef) -> Option<&'a str> {
+    app.try_get::<state::Devices>()?;
+    Some(&state::active(app, thread)?.name)
+}
+
 pub fn panel(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let key = format!("devices-{}-{}", thread.environment, thread.thread);
     let (shown, hidden) = (thread.clone(), thread.clone());
@@ -46,6 +51,10 @@ pub fn panel(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         let title = t(app, "Devices", &[]);
         return root
             .child(Empty::new(title).icon(Icon::Smartphone).compact().action(set_up).build(app));
+    }
+    if !app.environments.contains_key(&thread.environment) && !environment.loaded {
+        let message = t(app, "This environment is not connected.", &[]);
+        return root.child(Empty::new(message).icon(Icon::Smartphone).compact().build(app));
     }
     let active = state::active(app, thread);
     let loading = list::loading(app, thread, environment).filter(|_| active.is_none());
