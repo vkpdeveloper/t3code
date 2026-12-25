@@ -116,12 +116,21 @@ pub fn catalog(doc: &Value) -> Rates {
 
 fn lookup(rates: &Rates, settings: &ServerSettings, model: &str) -> Option<Rate> {
     let name = model.trim();
-    let mapped = settings.usage_model_aliases.get(name).map_or(name, String::as_str);
+    let aliases = &settings.usage_model_aliases;
+    let mut mapped = name;
+    // A chain longer than the map cycles. Like the server, ignore that mapping.
+    for _ in 0..aliases.len() {
+        let Some(next) = aliases.get(mapped) else { break };
+        mapped = next;
+    }
+    if aliases.contains_key(mapped) {
+        mapped = name;
+    }
     let key = mapped.split('[').next()?.to_ascii_lowercase();
     let short = bare(&key);
     let normalized = canonical(short);
     let base = undated(&normalized);
-    for id in [name, mapped, &key, short, &normalized, base] {
+    for id in [mapped, &key, short, &normalized, base] {
         if let Some(price) = settings.usage_price_overrides.get(id) {
             return Some(Rate {
                 input: price.input_cost_per_million_tokens,
@@ -262,6 +271,13 @@ impl Tokens {
 // Execution nodes carry the items' timings without their text. Child agents can outlive
 // the turn or run alongside it. Only the blocking wait for them is tool time.
 fn model_time(start: i64, end: i64, nodes: &[&Node]) -> Option<i64> {
+    // The history projection can retain a root and requests after dropping finished steps.
+    if !nodes
+        .iter()
+        .any(|node| matches!(&*node.kind, "tool_call" | "assistant_message" | "reasoning"))
+    {
+        return None;
+    }
     let mut spans = Vec::new();
     for node in nodes {
         if !matches!(&*node.kind, "tool_call" | "approval_request" | "user_input_request" | "hook")
@@ -346,6 +362,43 @@ mod tests {
             UsagePrice { input_cost_per_million_tokens: 2., ..Default::default() },
         );
         assert_eq!(lookup(&rates, &settings, model).unwrap().input, 2.);
+    }
+
+    #[test]
+    fn aliases_use_the_last_price_unless_the_chain_cycles() {
+        let mut settings = ServerSettings::default();
+        for (name, price) in [("first", 1.), ("middle", 2.), ("last", 3.)] {
+            settings.usage_price_overrides.insert(
+                name.into(),
+                UsagePrice { input_cost_per_million_tokens: price, ..Default::default() },
+            );
+        }
+        settings.usage_model_aliases.insert("first".into(), "middle".into());
+        settings.usage_model_aliases.insert("middle".into(), "last".into());
+        assert_eq!(lookup(&Rates::new(), &settings, "first").unwrap().input, 3.);
+        settings.usage_model_aliases.insert("last".into(), "middle".into());
+        assert_eq!(lookup(&Rates::new(), &settings, "first").unwrap().input, 1.);
+    }
+
+    #[test]
+    fn history_without_steps_contributes_cost_but_no_speed() {
+        let turn = ProviderTurn {
+            node_id: "a".into(),
+            status: "completed".into(),
+            started_at: Some(Timestamp(0)),
+            completed_at: Some(Timestamp(10000)),
+            turn_token_usage: Some(json!({
+                "usageStatus": "complete", "models": ["one"],
+                "inputTokens": 0, "outputTokens": 1000,
+            })),
+            ..ProviderTurn::default()
+        };
+        let root = Node { root_node_id: "a".into(), kind: "root_turn".into(), ..Node::default() };
+        let rates = serde_json::from_value(json!({"one":{"input":1,"output":2}})).unwrap();
+        let usage = Usage::default().with_turns(&[turn], &[root]);
+        let summary = usage.prices(&rates, &ServerSettings::default());
+        assert_eq!(summary.total.unwrap().output, 0.002);
+        assert_eq!(summary.models[0].speed, None);
     }
 
     #[test]

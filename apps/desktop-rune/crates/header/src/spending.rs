@@ -86,7 +86,6 @@ fn price(app: &mut App) {
 #[serde(rename_all = "camelCase")]
 struct Projection {
     provider_turns: Vec<ProviderTurn>,
-    nodes: Vec<Node>,
 }
 
 struct History {
@@ -99,7 +98,9 @@ impl Projection {
         // A turn can finish between requesting the projection and receiving it. Keep only
         // IDs with complete usage so unfinished turns can still contribute when they finish.
         let mut counted = HashSet::new();
-        let usage = Usage::default().with_matching_turns(&self.provider_turns, &self.nodes, |id| {
+        // A field-filtered projection never rebuilds removed steps. Only live turns can
+        // contribute speed, since a surviving root alone includes time spent waiting for tools.
+        let usage = Usage::default().with_matching_turns(&self.provider_turns, &[], |id| {
             !known.contains(id) && counted.insert(id.clone())
         });
         History { usage, counted }
@@ -149,7 +150,7 @@ fn update(app: &mut App, target: &ThreadRef) {
         let target = target.clone();
         let known: HashSet<_> =
             detail.into_iter().flat_map(|d| &d.provider_turns).map(|t| t.id.clone()).collect();
-        let payload = json!({"threadId": target.thread, "fields": ["providerTurns", "nodes"]});
+        let payload = json!({"threadId": target.thread, "fields": ["providerTurns"]});
         env.client.call("orchestration.getThreadProjection", payload, move |reply| {
             let earlier = reply
                 .ok()
@@ -281,7 +282,6 @@ mod tests {
         pending.turn_token_usage = None;
         let projection = Projection {
             provider_turns: vec![turn("old"), turn("recent"), turn("concurrent"), pending],
-            nodes: vec![],
         };
         let history = projection.earlier(&HashSet::from(["recent".into()]));
         let usage = history.with_live(&[turn("recent"), turn("concurrent")], &[]);
