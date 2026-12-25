@@ -33,6 +33,7 @@ pub fn go_to(app: &mut App, tx: &mut Tx, route: &Route) {
         remember(app, tx, &thread);
         t3_store::close_thread(app, &thread);
     }
+    t3_timeline_cards::follow_setup(app, next.as_ref());
     let Some(thread) = next else {
         app.get_mut::<Timeline>().forget_rows();
         return;

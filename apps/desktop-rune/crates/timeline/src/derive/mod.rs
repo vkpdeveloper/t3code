@@ -6,6 +6,7 @@
 pub mod entry;
 mod fold;
 mod replies;
+mod setup;
 #[cfg(test)]
 mod tests;
 mod walk;
@@ -20,6 +21,7 @@ use t3_store::{
 };
 
 use entry::{Entry, Kind};
+use t3_timeline_cards::SetupSnapshot;
 
 /// Names a row, a fold or a group. Keeps its value while the thing is on screen.
 pub type Key = Arc<str>;
@@ -38,6 +40,8 @@ pub struct Input<'a> {
     pub working: bool,
     pub since: Option<Timestamp>,
     pub tools: ToolCallVisibility,
+    /// The worktree this thread is getting, or just got.
+    pub setup: Option<&'a SetupSnapshot>,
     /// Everything toggled away from how it starts out.
     pub toggled: &'a HashSet<Key>,
 }
@@ -119,6 +123,14 @@ pub enum RowKind {
         waiting: bool,
         compacting: bool,
         agents: Option<MoreAgents>,
+        /// The agent waits for its worktree.
+        preparing: bool,
+        /// A setup script still runs behind the agent.
+        carries_setup: bool,
+    },
+    /// The steps of the worktree setup. `embedded` once the agent is at work.
+    Setup {
+        embedded: bool,
     },
     /// `item` is the compaction, or the `/compact` that asked for it.
     Compaction {
@@ -134,6 +146,17 @@ pub enum RowKind {
     Card {
         item: Id,
     },
+}
+
+impl RowKind {
+    fn working(
+        since: Option<Timestamp>,
+        waiting: bool,
+        compacting: bool,
+        agents: Option<MoreAgents>,
+    ) -> Self {
+        Self::Working { since, waiting, compacting, agents, preparing: false, carries_setup: false }
+    }
 }
 
 impl Row {
@@ -265,7 +288,7 @@ pub fn derive(input: &Input) -> Vec<Row> {
     let (steers, entries): (Vec<_>, Vec<_>) = entries
         .into_iter()
         .partition(|entry| is_waiting_steer(entry) && entry.run() == unsettled.as_ref());
-    walk::rows(input, &entries, &steers)
+    setup::place(input, walk::rows(input, &entries, &steers))
 }
 
 /// Leaves out what the settings hide, and replies that say nothing beside one that does.

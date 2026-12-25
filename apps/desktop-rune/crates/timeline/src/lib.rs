@@ -15,6 +15,7 @@ mod view;
 use t3_core::intent::{Navigate, RevealItem};
 use t3_core::{App, Slot, ThreadRef};
 use t3_store::{DetailChanged, MessageSending, ShellChanged};
+use t3_timeline_cards::SetupChanged;
 
 pub use state::viewport_key;
 
@@ -35,6 +36,12 @@ pub fn register(app: &mut App) {
     app.on_per_window::<ShellChanged>(|app, tx, ShellChanged(environment)| {
         if current(app).is_some_and(|thread| thread.environment == *environment) {
             place::refresh(app, tx);
+        }
+    });
+    app.on_per_window::<SetupChanged>(|app, tx, SetupChanged(thread)| {
+        if current(app) == Some(thread) {
+            place::refresh(app, tx);
+            tx.animated();
         }
     });
     app.on::<RevealItem>(|app, tx, it| place::reveal(app, tx, &it.thread, &it.item));

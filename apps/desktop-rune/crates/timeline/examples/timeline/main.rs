@@ -1,8 +1,9 @@
 //! The timeline with made-up threads.
 //!
 //! `cargo run -p t3-timeline --example timeline -- --realtime --at 2 --snap out.png`
-//! `SHOW` picks the thread: `long` (the default), `asking`, `empty`, `home`, or `bulk`, which a
-//! stand-in server sends with 5000 items and then writes to 60 times a second.
+//! `SHOW` picks the thread: `long` (the default), `asking`, `empty`, `home`, `setup`
+//! (a new worktree, see `setup.rs`), or `bulk`, which a stand-in server sends with 5000 items and
+//! then writes to 60 times a second.
 //! With `bulk`, `OLDER=1` leaves the history to load page by page, and `GROW=1` adds a message a
 //! second instead of writing. `BACK=1` leaves the thread for another after 4 s and returns.
 //! `MEASURE=1` opens no window and prints how long frames take.
@@ -11,6 +12,7 @@
 
 mod measure;
 mod server;
+mod setup;
 
 use std::time::Duration;
 
@@ -60,12 +62,12 @@ fn setup(app: &mut App) {
     let thread = match show.as_str() {
         "home" => return,
         "asking" => shown.asking,
-        "empty" => ThreadRef { thread: "empty".into(), ..shown.long },
+        "empty" | "setup" => ThreadRef { thread: "empty".into(), ..shown.long },
         _ => shown.long,
     };
-    if show == "bulk" || show == "empty" {
-        let client = t3_rpc::Client::connect(&server::start(&thread.thread), |_| {})
-            .expect("the server is up");
+    if matches!(&*show, "bulk" | "empty" | "setup") {
+        let url = if show == "setup" { setup::start() } else { server::start(&thread.thread) };
+        let client = t3_rpc::Client::connect(&url, |_| {}).expect("the server is up");
         let connected = Environment {
             label: "This computer".into(),
             http_base: server::start_history(&thread.thread),

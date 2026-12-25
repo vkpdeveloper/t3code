@@ -116,6 +116,7 @@ pub fn estimate(app: &App, thread: &ThreadRef, row: &Row, next: Option<&Row>) ->
         RowKind::Footer { .. } => 24.0,
         RowKind::Subagents { items, .. } => items.len() as f32 * WORK,
         RowKind::Card { .. } => 60.0,
+        RowKind::Setup { embedded: false } => 6.0 * WORK,
         _ => WORK,
     };
     content + gap(app, thread, row, next)
@@ -152,9 +153,16 @@ fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
             turn_fold(app, row, toggle, *label, *elapsed, *agents, *open)
         }
         RowKind::AttemptFold { toggle, open } => attempt_fold(app, row, toggle, *open),
-        RowKind::Working { since, waiting, compacting, agents } => {
-            working(app, row, *since, *waiting, *compacting, agents.as_ref())
+        RowKind::Working { since, waiting, compacting, agents, preparing, carries_setup } => {
+            let chip = t3_timeline_cards::setup(app, thread).filter(|_| *carries_setup);
+            let chip = chip.map(|setup| t3_timeline_cards::setup_chip(app, thread, setup));
+            let label = working_label(app, *since, *waiting, *compacting, *preparing);
+            working(app, row, label, agents.as_ref(), chip)
         }
+        RowKind::Setup { embedded } => match t3_timeline_cards::setup(app, thread) {
+            Some(setup) => t3_timeline_cards::setup_card(app, thread, setup, *embedded),
+            None => el(),
+        },
         RowKind::Compaction { item: id, active, .. } => match item(app, thread, id) {
             Some(item) if matches!(item.body, ItemBody::Compaction(_)) => {
                 t3_timeline_cards::item_row(app, cx, thread, item)
@@ -295,30 +303,42 @@ fn attempt_fold(app: &App, row: &Row, toggle: &Key, open: bool) -> El {
         .child(t3_ui::disclosure_chevron(app, open, 12.0))
 }
 
-fn working(
+fn working_label(
     app: &App,
-    row_of: &Row,
     since: Option<Timestamp>,
     waiting: bool,
     compacting: bool,
-    agents: Option<&MoreAgents>,
-) -> El {
-    let label = match since {
+    preparing: bool,
+) -> String {
+    match since {
         _ if waiting => t(app, "Waiting for you", &[]),
+        _ if preparing => t(app, "Setting up worktree…", &[]),
         Some(since) => {
             let words = if compacting { "Compacting for {timer}" } else { "Working for {timer}" };
             t(app, words, &[("timer", tr(app).working(now_since(since)).into())])
         }
         None if compacting => t(app, "Compacting…", &[]),
         None => t(app, "Working...", &[]),
-    };
+    }
+}
+
+/// `end` closes the line.
+fn working(
+    app: &App,
+    row_of: &Row,
+    label: String,
+    agents: Option<&MoreAgents>,
+    end: Option<El>,
+) -> El {
+    let end = end.into_iter().flat_map(|end| [el().grow(1.0), end]);
     let Some(agents) = agents else {
         let label = text(label).font(TEXT.features("'tnum' 1")).color(app.colors.text_muted);
-        return divider(app, row().child(label));
+        return divider(app, row().child(label).children(end));
     };
     let line = fold_line(app, row_of, &agents.toggle, agents.open, label)
         .children((!agents.open && agents.count > 0).then(|| agents_text(app, agents.count)))
-        .child(t3_ui::disclosure_chevron(app, agents.open, 12.0));
+        .child(t3_ui::disclosure_chevron(app, agents.open, 12.0))
+        .children(end);
     divider(app, line)
 }
 

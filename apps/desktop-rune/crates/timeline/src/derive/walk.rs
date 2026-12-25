@@ -286,7 +286,7 @@ impl<'i, 'a> Walk<'i, 'a> {
         if sent_first {
             let since = sending.last().map(|message| message.sent_at);
             let at = since.unwrap_or_default();
-            let kind = RowKind::Working { since, waiting: false, compacting: false, agents: None };
+            let kind = RowKind::working(since, false, false, None);
             self.rows.push(Row { key: WORKING.into(), run: None, at, kind });
             let kind = RowKind::Thinking { waiting_on: 0 };
             self.rows.push(Row { key: ACTIVITY.into(), run: None, at, kind });
@@ -320,12 +320,8 @@ impl<'i, 'a> Walk<'i, 'a> {
             .since
             .filter(|_| !waiting)
             .map(|since| Timestamp(since.0 + fold::waited(own, since, Timestamp(i64::MAX))));
-        let kind = RowKind::Working {
-            since,
-            waiting,
-            compacting: compactions.is_command,
-            agents: self.working_agents.clone(),
-        };
+        let agents = self.working_agents.clone();
+        let kind = RowKind::working(since, waiting, compactions.is_command, agents);
         let run = self.facts.unsettled.cloned();
         self.rows.push(Row { key: WORKING.into(), run, at: since.unwrap_or_default(), kind });
     }
@@ -466,7 +462,7 @@ impl<'i, 'a> Walk<'i, 'a> {
     }
 }
 
-const WORKING: &str = "working-indicator-row";
+pub const WORKING: &str = "working-indicator-row";
 const ACTIVITY: &str = "live-activity-row";
 
 /// Runs that a `/compact` started, and runs that have a divider to show.

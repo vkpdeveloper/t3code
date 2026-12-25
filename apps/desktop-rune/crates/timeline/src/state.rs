@@ -10,6 +10,7 @@ use std::sync::Arc;
 use t3_core::{App, ThreadRef};
 use t3_prefs::client::{self, ToolCallVisibility};
 use t3_store::{Id, ItemBody, Relationship, Store, Thread};
+use t3_timeline_cards::SetupPhase;
 
 use crate::derive::{self, Input, Key, Row, RowKind};
 
@@ -148,7 +149,7 @@ impl Laid {
     }
 }
 
-/// What the rows were made from. The first five are cheap to compare and settle most frames.
+/// What the rows were made from. All but the last are cheap to compare and settle most frames.
 #[derive(PartialEq)]
 struct Seen {
     thread: ThreadRef,
@@ -157,6 +158,7 @@ struct Seen {
     toggles: u64,
     tools: ToolCallVisibility,
     sending: Vec<Id>,
+    setup: Option<(SetupPhase, bool, bool)>,
     print: u64,
 }
 
@@ -186,6 +188,7 @@ pub fn laid(app: &App, thread: &ThreadRef) -> Option<Rc<Laid>> {
         tools => tools,
     };
     let shell = store.thread(thread);
+    let setup = t3_timeline_cards::setup(app, thread);
     let mut seen = Seen {
         thread: thread.clone(),
         detail: detail.revision,
@@ -193,6 +196,7 @@ pub fn laid(app: &App, thread: &ThreadRef) -> Option<Rc<Laid>> {
         toggles: timeline.toggles,
         tools,
         sending: sending.iter().map(|message| message.id.clone()).collect(),
+        setup: setup.map(|it| (it.phase, it.agent_started(), it.has_failed_stage())),
         print: 0,
     };
     let mut cache = timeline.laid.borrow_mut();
@@ -232,6 +236,7 @@ pub fn laid(app: &App, thread: &ThreadRef) -> Option<Rc<Laid>> {
     let same = before.as_ref().is_some_and(|(before, laid)| {
         (before.print, before.toggles, before.tools) == (seen.print, seen.toggles, seen.tools)
             && before.sending == seen.sending
+            && before.setup == seen.setup
             && laid.lead == lead
     });
     if same {
@@ -257,6 +262,7 @@ pub fn laid(app: &App, thread: &ThreadRef) -> Option<Rc<Laid>> {
         working,
         since,
         tools,
+        setup,
         toggled: toggled.unwrap_or(&none),
     };
     let rows = derive::derive(&input);

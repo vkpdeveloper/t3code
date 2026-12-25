@@ -18,6 +18,7 @@ mod panel;
 mod plan;
 mod plan_text;
 mod problem;
+mod setup;
 mod state;
 mod subagent;
 mod text;
@@ -29,9 +30,13 @@ use t3_store::{Item, ItemBody, Store};
 pub use lifecycle::{created_thread_card, fresh_session_row, merge_back_row, model_switch_note};
 pub use panel::subagents_panel;
 pub use problem::limit_recovery;
+pub use setup::{
+    SetupChanged, SetupPhase, SetupSnapshot, follow_setup, setup, setup_card, setup_chip,
+};
 
 pub fn register(app: &mut App) {
     app.insert(state::Cards::default());
+    setup::register(app);
     app.fill(Slot::Overlay("timeline-cards"), plan::save_dialog);
 }
 
