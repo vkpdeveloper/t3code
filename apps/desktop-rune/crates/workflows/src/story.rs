@@ -38,7 +38,7 @@ impl Beat {
 #[derive(Clone, Debug)]
 pub enum Row {
     Quick(Vec<Step>),
-    Beat(Beat),
+    Beat(Box<Beat>),
     /// Steps that were under way at the same time.
     Together(Vec<Beat>),
 }
@@ -97,7 +97,13 @@ pub fn story(detail: &Detail, children: &[Arc<Run>], now: i64) -> Vec<Row> {
         }
         let child = invoked.get(step.name.as_str()).filter(|_| step.kind == StepKind::Wait);
         let child = child.map(|child| Arc::clone(child));
-        rows.push(Row::Beat(Beat { step: step.clone(), start, end, child, parallel: false }));
+        rows.push(Row::Beat(Box::new(Beat {
+            step: step.clone(),
+            start,
+            end,
+            child,
+            parallel: false,
+        })));
     }
     if !quick.is_empty() {
         rows.push(Row::Quick(quick));
@@ -129,12 +135,12 @@ fn side_by_side(mut rows: Vec<Row>) -> Vec<Row> {
         let joins = beat.parallel && beat.start < until;
         match told.last_mut() {
             Some(Row::Together(beats)) if joins => {
-                beats.push(beat);
+                beats.push(*beat);
                 until = until.max(end);
             }
             Some(last @ Row::Beat(_)) if joins => {
                 let mut beats = last.beats().to_vec();
-                beats.push(beat);
+                beats.push(*beat);
                 *last = Row::Together(beats);
                 until = until.max(end);
             }

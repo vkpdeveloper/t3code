@@ -114,10 +114,10 @@ fn outcome(app: &App, delivery: &Delivery) -> El {
         "disabled" => ("Task paused", Warning),
         "rate_limited" => ("Rate limited", Warning),
         "expired" => ("Too old", Warning),
-        "filtered" => return outline_badge(app, &t(app, "Filtered", &[])),
-        other => return outline_badge(app, &other.replace('_', " ")),
+        "filtered" => return outline_badge(app, t(app, "Filtered", &[])),
+        other => return outline_badge(app, other.replace('_', " ")),
     };
-    badge(app, &t(app, label, &[]), tone)
+    badge(app, t(app, label, &[]), tone)
 }
 
 fn delivery_row(app: &App, delivery: &Delivery) -> El {

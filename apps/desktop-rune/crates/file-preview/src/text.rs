@@ -41,7 +41,7 @@ pub enum NotText {
 /// Reads UTF-8, or UTF-16 with its mark.
 pub fn decode(bytes: &[u8]) -> Result<String, NotText> {
     let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = rest.chunks_exact(2).map(|pair| unit([pair[0], pair[1]])).collect();
+        let units: Vec<u16> = rest.as_chunks::<2>().0.iter().copied().map(unit).collect();
         String::from_utf16(&units).map_err(|_| NotText::Binary)
     };
     if let Some(rest) = bytes.strip_prefix(b"\xff\xfe") {

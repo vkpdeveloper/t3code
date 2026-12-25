@@ -207,7 +207,7 @@ impl Refusal {
 pub fn size_label(app: &App, bytes: u64) -> String {
     let scaled = |unit: u64, name: &str| {
         let value = bytes as f64 / unit as f64;
-        let digits = usize::from(bytes % unit != 0);
+        let digits = usize::from(!bytes.is_multiple_of(unit));
         format!("{} {name}", tr(app).decimal(value, digits))
     };
     match bytes {

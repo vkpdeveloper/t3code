@@ -172,8 +172,8 @@ impl Backend {
 }
 
 /// Failure for a debug build that was pointed at the live home.
-pub fn no_home(error: &String) -> Failure {
-    Failure::blocked(Blocked::Configuration, Message::plain(error.clone()))
+pub fn no_home(error: &str) -> Failure {
+    Failure::blocked(Blocked::Configuration, Message::plain(error.to_owned()))
 }
 
 /// Runs `work` on its own thread and `done` with the result on the UI thread.

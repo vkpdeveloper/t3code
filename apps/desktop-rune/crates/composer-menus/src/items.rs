@@ -357,7 +357,7 @@ pub fn commands(
     let mut all = Vec::new();
     for (name, description) in &built_in {
         if let Some(description) = description {
-            all.push(Command::BuiltIn { name: *name, description });
+            all.push(Command::BuiltIn { name, description });
         }
     }
     all.extend(agents.iter().map(|(command, description)| Command::Agent { command, description }));

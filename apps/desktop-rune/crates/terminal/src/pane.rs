@@ -26,6 +26,8 @@ const SAMPLE: usize = 100;
 /// The web terminal's row height for a font size.
 const LINE_HEIGHT: f32 = 1.35;
 
+type HoverLink = (Vec<(Line, Range<usize>)>, Target);
+
 /// What the pane remembers between events.
 #[derive(Default)]
 pub struct PaneState {
@@ -45,7 +47,7 @@ pub struct PaneState {
     pub over: Option<(usize, usize)>,
     /// The press began on this link.
     pub pressed: Option<Target>,
-    pub link: Option<(Vec<(Line, Range<usize>)>, Target)>,
+    pub link: Option<HoverLink>,
     /// Text an input method is still composing.
     pub composing: String,
 }

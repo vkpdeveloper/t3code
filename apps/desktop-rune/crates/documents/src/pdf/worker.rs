@@ -144,7 +144,7 @@ pub fn serve<D>(
         .collect();
     let shared = Arc::new(Shared::default());
     let document = Document::new(sizes, pages.len() > PAGES, Worker(shared.clone()));
-    answer(done, Ok(Body::Pdf(document)));
+    answer(done, Ok(Body::Pdf(Box::new(document))));
 
     let settings = InterpreterSettings::default();
     let cache = RenderCache::new();

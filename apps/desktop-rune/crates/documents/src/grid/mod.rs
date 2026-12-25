@@ -256,7 +256,7 @@ impl Grid {
 /// The grid a file shows right now, with what is in it.
 pub(crate) fn grid(app: &App, id: Id) -> Option<(&Grid, &dyn Content)> {
     match state::docs(app).body(id)? {
-        Body::Table(doc) => Some((&doc.grid, doc)),
+        Body::Table(doc) => Some((&doc.grid, doc.as_ref())),
         Body::Office(office::Document::Sheets(book)) => {
             let sheet = book.sheet()?;
             Some((&sheet.grid, sheet))

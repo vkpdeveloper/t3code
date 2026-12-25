@@ -113,7 +113,7 @@ static ON_PATH: LazyLock<Vec<&'static Editor>> = LazyLock::new(|| {
             Path::new(folder).join(format!("{program}{extension}")).is_file()
         })
     };
-    EDITORS.iter().filter(|editor| editor.programs.iter().any(|program| found(&program))).collect()
+    EDITORS.iter().filter(|editor| editor.programs.iter().any(&found)).collect()
 });
 
 /// The editors that can open a folder of this environment.

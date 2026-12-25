@@ -107,7 +107,7 @@ fn repository(named: &str) -> Option<Repository> {
         }
     };
     let ends = |known: &&str| host == **known || host.ends_with(&format!(".{known}"));
-    let known = HOSTS.iter().any(|it| ends(&it)) || SOFTWARE.iter().any(|it| host.contains(it));
+    let known = HOSTS.iter().any(ends) || SOFTWARE.iter().any(|it| host.contains(it));
     let path = path.trim_matches('/');
     let path = path.strip_suffix(".git").unwrap_or(path);
     let parts: Vec<&str> = path.split('/').collect();

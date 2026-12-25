@@ -126,8 +126,8 @@ fn read(source: &str) -> Reading {
     let (head, covered) = show(&source[..end], MAX_NAMED - TAIL_NAMED);
     let mut start = last_chars(source, TAIL_CHARS).max(covered);
     // Undrawn characters are at least runs of one, so this many cannot make too many runs.
-    let undrawn_tail = source[start..].char_indices().rev().filter(|(_, c)| undrawn(*c));
-    if let Some((at, _)) = undrawn_tail.skip(TAIL_NAMED - 1).next() {
+    let mut undrawn_tail = source[start..].char_indices().rev().filter(|(_, c)| undrawn(*c));
+    if let Some((at, _)) = undrawn_tail.nth(TAIL_NAMED - 1) {
         start += at;
     }
     let hidden = source[covered..start].chars().count();

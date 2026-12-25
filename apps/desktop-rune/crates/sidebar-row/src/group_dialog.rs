@@ -114,7 +114,7 @@ fn submit(app: &mut App, tx: &mut Tx) {
         Task::Add(threads) => {
             let threads = threads.clone();
             let known = named(&listed(app), &name).cloned();
-            let new = || ThreadGroup { id: t3_store::new_id().into(), name, icon: None };
+            let new = || ThreadGroup { id: t3_store::new_id(), name, icon: None };
             set(app, tx, &threads, Some(known.unwrap_or_else(new)));
         }
         Task::Edit(group) => {

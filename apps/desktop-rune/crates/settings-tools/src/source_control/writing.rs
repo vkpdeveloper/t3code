@@ -42,7 +42,7 @@ fn toggle_row(
 ) -> SettingsRow {
     let title = t(app, title, &[]);
     let control =
-        switch(app, &format!("{key}-switch"), &title, on, move |app: &mut App, on, tx: &mut Tx| {
+        switch(app, format!("{key}-switch"), &title, on, move |app: &mut App, on, tx: &mut Tx| {
             scope::update(app, tx, |settings| set(settings, on));
         });
     let row = SettingsRow::new(key, title).description(t(app, about, &[])).control(control);
@@ -128,8 +128,7 @@ pub fn repositories(app: &App) -> El {
 fn instructions(
     app: &App,
     key: &'static str,
-    label: String,
-    hint: &str,
+    (label, hint): (String, &str),
     saved: &str,
     slot: fn(&mut Drafts) -> &mut Option<TextEdit>,
     current: Option<&TextEdit>,
@@ -211,8 +210,8 @@ fn style_row(app: &App, style: &WritingStyle, drafts: &Drafts) -> El {
         row = row.below(instructions(
             app,
             "writing-instructions",
-            t(app, "Custom commit and pull request instructions", &[]),
-            "Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.",
+            (t(app, "Custom commit and pull request instructions", &[]),
+            "Keep commit subjects under 60 characters. Keep pull request descriptions short and plain."),
             &style.custom_instructions,
             |drafts| &mut drafts.commits,
             drafts.commits.as_ref(),
@@ -242,14 +241,12 @@ fn model_row(
     app: &App,
     environment: &str,
     key: &'static str,
-    title: &str,
-    switch_label: &str,
-    about: &str,
-    current: Option<&ModelSelection>,
+    [title, switch_label, about]: [&str; 3],
+    (current, candidates): (Option<&ModelSelection>, &[Option<&ModelSelection>]),
     wanted: fn(&ServerProvider) -> bool,
-    start: Option<ModelSelection>,
     set: fn(&mut ServerSettings, Option<ModelSelection>),
 ) -> El {
+    let start = seed(app, environment, wanted, candidates);
     let able = server::providers(app, environment).iter().any(|it| wanted(it) && runnable(it));
     let picker = current.map(|current| {
         if !able {
@@ -265,8 +262,8 @@ fn model_row(
     let on = current.is_some();
     let toggle = switch(
         app,
-        &format!("{key}-switch"),
-        &t(app, switch_label, &[]),
+        format!("{key}-switch"),
+        t(app, switch_label, &[]),
         on,
         move |app: &mut App, on, tx: &mut Tx| {
             let model = start.clone().filter(|_| on);
@@ -322,13 +319,14 @@ pub fn section(app: &App, environment: &str) -> El {
             app,
             environment,
             "review-guide-model",
-            "Review guide model",
-            "Use a separate review guide model",
-            "Must be a coding agent: it reads the pull request over many steps. Off uses the \
+            [
+                "Review guide model",
+                "Use a separate review guide model",
+                "Must be a coding agent: it reads the pull request over many steps. Off uses the \
              writer model, or Codex or Claude if that model is a text generator.",
-            current,
+            ],
+            (current, &[writer, text_model]),
             reads_code,
-            seed(app, environment, reads_code, &[writer, text_model]),
             |settings, model| settings.review_guide_model_selection = model,
         ));
         let title = t(app, "Review guide instructions", &[]);
@@ -343,9 +341,11 @@ pub fn section(app: &App, environment: &str) -> El {
             .below(instructions(
                 app,
                 "review-guide-instructions",
-                title,
-                "Show service interfaces before implementations. Skip test files unless they \
+                (
+                    title,
+                    "Show service interfaces before implementations. Skip test files unless they \
                  change behavior. Keep summaries to two sentences.",
+                ),
                 saved,
                 |drafts| &mut drafts.guides,
                 drafts_now.guides.as_ref(),
@@ -392,13 +392,14 @@ pub fn section(app: &App, environment: &str) -> El {
         app,
         environment,
         "source-control-writer-model",
-        "Source control writer model",
-        "Use a separate source control writer model",
-        "Model for commit messages, pull request text, and branch or bookmark names. When \
+        [
+            "Source control writer model",
+            "Use a separate source control writer model",
+            "Model for commit messages, pull request text, and branch or bookmark names. When \
          disabled, use the text generation model configured for this environment.",
-        writer,
+        ],
+        (writer, &[text_model]),
         writes_text,
-        seed(app, environment, writes_text, &[text_model]),
         |settings, model| settings.source_control_writer_model_selection = model,
     );
     let ids = ["follow-change-request-templates", "source-control-writer-model"];

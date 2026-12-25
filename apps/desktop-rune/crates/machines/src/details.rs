@@ -296,7 +296,8 @@ impl View<'_> {
                 .children(detail.map(|detail| {
                     text(detail.to_owned()).font(font::SMALL).color(c.text_muted).wrap_anywhere()
                 }));
-            let line = move |fixes: Vec<El>| {
+
+            move |fixes: Vec<El>| {
                 let line = row()
                     .w_full()
                     .gap(10.0)
@@ -309,8 +310,7 @@ impl View<'_> {
                     line.pt(12.0).border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
                 };
                 list_item(line, index).key(key)
-            };
-            line
+            }
         };
         let list = col().w_full().gap(12.0);
         if health.problems.is_empty() {

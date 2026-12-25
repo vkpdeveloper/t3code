@@ -38,8 +38,8 @@ impl Translator {
         let count = |unit: i64| [("count", ((now - at) / unit).into())];
         match now - at {
             ..MINUTE => self.t("just now", &[]),
-            ..HOUR => self.t("{count}m ago", &count(MINUTE)),
-            ..DAY => self.t("{count}h ago", &count(HOUR)),
+            MINUTE..HOUR => self.t("{count}m ago", &count(MINUTE)),
+            HOUR..DAY => self.t("{count}h ago", &count(HOUR)),
             _ => self.t("{count}d ago", &count(DAY)),
         }
     }
@@ -49,8 +49,8 @@ impl Translator {
         let count = |unit: i64| [("count", ((now - at) / unit).into())];
         match now - at {
             ..MINUTE => self.t_in("relative time", "now", &[]),
-            ..HOUR => self.t_in("minutes, abbreviated", "{count}m", &count(MINUTE)),
-            ..DAY => self.t_in("hours, abbreviated", "{count}h", &count(HOUR)),
+            MINUTE..HOUR => self.t_in("minutes, abbreviated", "{count}m", &count(MINUTE)),
+            HOUR..DAY => self.t_in("hours, abbreviated", "{count}h", &count(HOUR)),
             _ => self.t_in("days, abbreviated", "{count}d", &count(DAY)),
         }
     }
@@ -115,7 +115,7 @@ impl Translator {
         let seconds = ms.max(0) / SECOND;
         match seconds {
             ..60 => self.t("{count}s", &[("count", seconds.into())]),
-            ..3600 => self.t("{count}m", &[("count", (seconds / 60).into())]),
+            60..3600 => self.t("{count}m", &[("count", (seconds / 60).into())]),
             _ => self.t(
                 "{hours}h {minutes}m",
                 &[("hours", (seconds / 3600).into()), ("minutes", (seconds % 3600 / 60).into())],
@@ -302,8 +302,8 @@ impl Translator {
         let value = tokens as f64;
         match tokens {
             ..1_000 => tokens.to_string(),
-            ..10_000 => format!("{}k", self.formats().decimal(value / 1e3, 1)),
-            ..999_500 => format!("{}k", self.formats().decimal(value / 1e3, 0)),
+            1_000..10_000 => format!("{}k", self.formats().decimal(value / 1e3, 1)),
+            10_000..999_500 => format!("{}k", self.formats().decimal(value / 1e3, 0)),
             _ => format!("{}m", self.formats().decimal(value / 1e6, 1)),
         }
     }
@@ -364,7 +364,7 @@ pub fn next_ago_change(at: i64, now: i64) -> i64 {
     let past = (now - at).max(0);
     let unit = match past {
         ..HOUR => MINUTE,
-        ..DAY => HOUR,
+        HOUR..DAY => HOUR,
         _ => DAY,
     };
     unit - past % unit

@@ -109,15 +109,14 @@ fn main() -> Result<(), Error> {
     };
     state.environments.insert(home.clone(), environment);
     let mut run = Run(rt);
-    let update = |then: Box<dyn FnOnce(&mut App, &mut Tx) + Send>| handle.update(then);
 
     let id = home.clone();
-    update(Box::new(move |app, tx| app.emit(tx, intent::Connected(id))));
+    handle.update(move |app: &mut App, tx| app.emit(tx, intent::Connected(id)));
     run.wait("the snapshot arrives", |store| {
         store.shell("local").is_some_and(|shell| shell.is_loaded())
     })?;
     let (id, root) = (home.clone(), folder.join("demo").display().to_string());
-    update(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         let new = NewProject {
             title: "Demo".into(),
             workspace_root: root,
@@ -125,7 +124,7 @@ fn main() -> Result<(), Error> {
             ..NewProject::default()
         };
         create_project(app, tx, &id, new, |_, _, result| assert!(result.is_ok()));
-    }));
+    });
     run.wait("the project arrives", |store| store.projects().count() == 1)?;
     let project = run.0.state.get::<Store>().projects().next().map(|(_, it)| it.id.clone());
     let project = project.ok_or("no project")?;
@@ -133,7 +132,7 @@ fn main() -> Result<(), Error> {
     let threads: Vec<ThreadRef> =
         (0..MANY).map(|_| ThreadRef { environment: home.clone(), thread: new_id() }).collect();
     let made = threads.clone();
-    update(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         for (at, thread) in made.iter().enumerate() {
             let new = NewThread {
                 project: project.clone(),
@@ -149,7 +148,7 @@ fn main() -> Result<(), Error> {
             create_thread(app, tx, &thread.environment, new, quiet);
         }
         app.get_mut::<Shown>().0 = made;
-    }));
+    });
     let all = threads.clone();
     run.wait("the threads arrive", move |store| all.iter().all(|it| store.thread(it).is_some()))?;
 
@@ -194,9 +193,9 @@ fn main() -> Result<(), Error> {
     run.wait("and brings it back", is(&two, |it| !it.is_settled()))?;
 
     let id = home.clone();
-    update(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         t3_prefs::server::update(app, tx, &id, |it| it.thread_groups_enabled = true);
-    }));
+    });
     let enabled = Instant::now();
     while !t3_prefs::server::settings(&run.0.state, &home).thread_groups_enabled {
         assert!(enabled.elapsed() < Duration::from_secs(10), "thread groups did not turn on");

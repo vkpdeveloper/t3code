@@ -277,7 +277,7 @@ fn provider_row(app: &App, environment: &EnvironmentId, item: &Value) -> El {
         let name = t(app, "Offer {label} when adding or publishing a project", &named);
         let control = switch(
             app,
-            &format!("offer-{kind}"),
+            format!("offer-{kind}"),
             &name,
             offered,
             move |app: &mut App, on, tx: &mut Tx| {

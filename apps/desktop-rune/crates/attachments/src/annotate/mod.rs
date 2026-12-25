@@ -152,15 +152,15 @@ impl Sketch {
 }
 
 fn sketch(app: &mut App) -> Option<&mut Sketch> {
-    viewer::drawing(app)?.1.as_mut()
+    viewer::drawing(app)?.1.as_deref_mut()
 }
 
 /// The label being typed. The field asks for it even as it goes away.
 fn label_text(app: &mut App) -> &mut TextEdit {
     let Attachments { viewer, no_label, .. } = app.get_mut::<Attachments>();
     match viewer.as_mut().map(|viewer| &mut viewer.content) {
-        Some(Content::Image { sketch: Some(Sketch { label: Some(label), .. }), .. }) => {
-            &mut label.edit
+        Some(Content::Image { sketch: Some(sketch), .. }) => {
+            sketch.label.as_mut().map_or(no_label, |label| &mut label.edit)
         }
         _ => no_label,
     }
@@ -169,7 +169,7 @@ fn label_text(app: &mut App) -> &mut TextEdit {
 /// Turns the open image into something to draw on.
 pub fn start(app: &mut App, tx: &mut Tx) {
     if let Some((_, sketch)) = viewer::drawing(app) {
-        *sketch = Some(Sketch::new());
+        *sketch = Some(Box::new(Sketch::new()));
         tx.focus("viewer", false);
         tx.animated();
     }

@@ -155,8 +155,7 @@ fn heading(app: &App, key: &str, words: String) -> El {
 /// A field with its label above it.
 fn field(
     app: &App,
-    key: &'static str,
-    label: &str,
+    (key, label): (&'static str, &str),
     placeholder: String,
     edit: &rune::TextEdit,
     disabled: bool,

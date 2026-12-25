@@ -71,7 +71,8 @@ fn card(app: &App, draft: &Unsent, open: bool) -> El {
         .on_press(move |app, tx| t3_composer::discard_unsent(app, tx, &gone))
         .build(app);
     let ink = if open { c.text } else { c.text_prose };
-    let title = text(words.clone()).font(font::ROW).color(ink).truncate().grow(1.0).w(0.0);
+    let label = format!("{words}, {}, {name}", t(app, "Unsent draft", &[]));
+    let title = text(words).font(font::ROW).color(ink).truncate().grow(1.0).w(0.0);
     let top = row().w_full().h(20.0).gap(6.0).items_center().child(title);
     let discard = motion::reveal_on_hover(discard, key.clone());
     let mark =
@@ -80,12 +81,12 @@ fn card(app: &App, draft: &Unsent, open: bool) -> El {
     let slim = client::settings(app).boring_sidebar_enabled;
     if slim {
         let top = top.child(discard).children(mark);
-        return shell(app, draft, open, key, words, &name, 4.0, vec![top]);
+        return shell(app, draft, open, key, label, 4.0, vec![top]);
     }
     let top = top.child(discard);
-    let place = text(name.clone()).font(font::SMALL).color(c.text_muted).truncate().shrink();
+    let place = text(name).font(font::SMALL).color(c.text_muted).truncate().shrink();
     let place = row().w_full().h(16.0).gap(6.0).items_center().children(mark).child(place);
-    shell(app, draft, open, key, words, &name, 6.0, vec![top, place])
+    shell(app, draft, open, key, label, 6.0, vec![top, place])
 }
 
 /// The row a person presses, around its lines.
@@ -94,8 +95,7 @@ fn shell(
     draft: &Unsent,
     open: bool,
     key: String,
-    words: String,
-    project: &str,
+    label: String,
     room: f32,
     lines: Vec<El>,
 ) -> El {
@@ -115,7 +115,7 @@ fn shell(
         .press_scale(0.985)
         .hover_group()
         .role("button")
-        .label(format!("{words}, {}, {project}", t(app, "Unsent draft", &[])))
+        .label(label)
         .a11y_selected(open)
         .focusable(true)
         .press_on_return()

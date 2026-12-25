@@ -43,11 +43,11 @@ pub(crate) fn register(app: &mut App) {
     app.on::<DraftMoved>(|app, tx, moved| {
         let listed = app.get::<Store>().project(&moved.to.environment, &moved.project).is_some();
         let composer = app.get_mut::<Composer>();
-        if moved.from != moved.to {
-            if let Some(mut draft) = composer.drafts.remove(&moved.from) {
-                draft.unsaved = false;
-                composer.drafts.insert(moved.to.clone(), draft);
-            }
+        if moved.from != moved.to
+            && let Some(mut draft) = composer.drafts.remove(&moved.from)
+        {
+            draft.unsaved = false;
+            composer.drafts.insert(moved.to.clone(), draft);
         }
         for home in &mut composer.homes {
             if home.thread_ref() == moved.from {

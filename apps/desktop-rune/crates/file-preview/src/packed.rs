@@ -1,7 +1,7 @@
 //! Looking inside an archive.
 
 use rune::{Cx, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
-use rune_kit::{CodeEditor, ImageZoom};
+use rune_kit::CodeEditor;
 use t3_core::App;
 use t3_prefs::{now_ms, t, tr};
 use t3_settings_appearance::library::syntax_theme;
@@ -54,11 +54,11 @@ fn open(app: &mut App, key: &FileKey, entry: usize) {
     asset::run(app, work, move |app, tx, opened| {
         let content = match opened {
             Opened::Text(text, truncated) => {
-                MemberContent::Text { edit: TextEdit::new(text), truncated }
+                MemberContent::Text { edit: Box::new(TextEdit::new(text)), truncated }
             }
             Opened::Image(bytes) => {
                 let image = images(app).load(std::sync::Arc::<[u8]>::from(bytes));
-                MemberContent::Image { image, zoom: ImageZoom::new() }
+                MemberContent::Image { image, zoom: Box::default() }
             }
             Opened::Failed(Error::Password(wrong)) => {
                 tx.focus_when_shown(password_key(&key), false);

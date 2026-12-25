@@ -595,10 +595,10 @@ pub fn status_message(app: &App, it: &ServerProvider, name: &str) -> String {
     use t3_prefs::server::{AuthStatus, ProviderStatus};
     let is_signed_out = it.auth.status == AuthStatus::Unauthenticated;
     let advisory = it.rest.get("compatibilityAdvisory").filter(|it| it["status"] == "broken");
-    if let Some(message) = advisory.and_then(|it| it.get("message")?.as_str()) {
-        if !is_signed_out {
-            return message.to_owned();
-        }
+    if let Some(message) = advisory.and_then(|it| it.get("message")?.as_str())
+        && !is_signed_out
+    {
+        return message.to_owned();
     }
     if let Some(message) = &it.message {
         return message.clone();

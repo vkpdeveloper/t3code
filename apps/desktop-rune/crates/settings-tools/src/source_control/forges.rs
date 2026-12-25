@@ -48,6 +48,8 @@ pub struct SignInApp {
     pub revoke_page: &'static str,
 }
 
+type HelpLink = (&'static str, fn() -> String);
+
 pub struct Field {
     pub key: &'static str,
     pub label: &'static str,
@@ -55,7 +57,7 @@ pub struct Field {
     pub placeholder: &'static str,
     pub secret: bool,
     /// A label and the page it opens.
-    pub link: Option<(&'static str, fn() -> String)>,
+    pub link: Option<HelpLink>,
 }
 
 static GITHUB: Logins = Logins {

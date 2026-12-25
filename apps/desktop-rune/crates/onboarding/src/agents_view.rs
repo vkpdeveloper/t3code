@@ -130,7 +130,7 @@ fn layout(app: &App, provider: &ServerProvider, line: Line) -> El {
         .items_center()
         .child(row_icon(agent_icon(app, &provider.driver, size)))
         .child(col().grow(1.0).min_w(0.0).child(name).children(line.detail))
-        .children(line.trailing.map(|trailing| trailing))
+        .children(line.trailing)
 }
 
 fn detail(app: &App, value: impl Into<String>) -> El {

@@ -13,8 +13,7 @@ pub fn run(title: &'static str, size: (f32, f32), setup: fn(&mut App), feature: 
     );
     let handle = app.handle();
     app.init(move || {
-        let mut app = App::default();
-        app.handle = Some(handle);
+        let mut app = App { handle: Some(handle), ..App::default() };
         setup(&mut app);
         app.fill(FEATURE, feature);
         app

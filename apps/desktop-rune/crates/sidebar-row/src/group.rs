@@ -1,7 +1,6 @@
 //! The heading over a group's threads, and its menu.
 
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use rune::{Color, El, PointerPress, Tx, el, row, text};
 use t3_core::{App, ThreadRef};
@@ -18,7 +17,7 @@ use crate::state::{self, GROUP_MENU, Rows, rows};
 use crate::status::{Facts, facts, urgency};
 use crate::{actions, group_dialog, snooze};
 
-pub type NewThread = Rc<dyn Fn(&mut App, &mut Tx)>;
+pub type NewThread = t3_ui::Handler;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -39,7 +38,7 @@ pub struct GroupHeading {
     pub open: bool,
     /// The group holds the open thread.
     pub active: bool,
-    pub on_toggle: Rc<dyn Fn(&mut App, &mut Tx)>,
+    pub on_toggle: t3_ui::Handler,
     /// Starts a thread in the group. Leave empty where that cannot be done.
     pub new_thread: Option<NewThread>,
 }

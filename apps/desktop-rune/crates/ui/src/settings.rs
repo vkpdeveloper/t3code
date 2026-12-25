@@ -6,6 +6,8 @@ use crate::button::{Button, ButtonSize};
 use crate::font;
 use crate::icons::{Icon, icon};
 
+type Reset = Box<dyn Fn(&mut App, &mut Tx)>;
+
 /// The width of selects and fields at the end of a settings row, so they share both edges.
 pub const CONTROL_WIDTH: f32 = 224.0;
 /// The height of those controls, the same as a small button.
@@ -164,7 +166,7 @@ pub struct SettingsRow {
     below: Option<El>,
     after_title: Option<El>,
     locked: Option<String>,
-    reset: Option<Box<dyn Fn(&mut App, &mut Tx)>>,
+    reset: Option<Reset>,
 }
 
 impl SettingsRow {

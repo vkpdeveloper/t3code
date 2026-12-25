@@ -211,12 +211,12 @@ struct Act {
     /// What a screen reader says, which names the theme.
     says: String,
     tip: String,
-    run: Rc<dyn Fn(&mut App, &mut Tx)>,
+    run: t3_ui::Handler,
 }
 
 fn acts(app: &App, theme: &Arc<Theme>, custom: bool, others: Option<&[Arc<Theme>]>) -> Vec<Act> {
     let label = [("label", theme.label.as_str().into())];
-    let act = |name, icon, says: &str, tip: &str, run: Rc<dyn Fn(&mut App, &mut Tx)>| Act {
+    let act = |name, icon, says: &str, tip: &str, run: t3_ui::Handler| Act {
         name,
         icon,
         says: t(app, says, &label),

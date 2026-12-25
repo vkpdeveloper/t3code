@@ -112,11 +112,11 @@ impl Draft {
             Mode::Emoji => {
                 let pasted = self.pasted.text.trim();
                 let emoji = if pasted.is_empty() { &self.emoji } else { pasted };
-                let emoji = Some(first_emoji(emoji)?.into());
+                let emoji = Some(first_emoji(emoji)?);
                 ProjectIcon { kind: "emoji".into(), emoji, ..Default::default() }
             }
             Mode::Letters => {
-                let text = Some(letters(&self.letters.text)?.into());
+                let text = Some(letters(&self.letters.text)?);
                 ProjectIcon { kind: "monogram".into(), text, color, ..Default::default() }
             }
         })

@@ -100,10 +100,11 @@ fn blocking(provider: &ServerProvider, model: &str, now: i64) -> Option<UsedUp> 
             let listed = provider.models.iter().find(|it| it.aliases.iter().any(|it| it == model));
             let slug = listed.map_or(model, |it| it.slug.as_str());
             let family = slug.split_once('-').map(|(family, _)| family);
-            first(&|id| match (id.split_once('-').map(|(pool, _)| pool), family) {
-                (Some("gemini"), Some("claude" | "gpt")) => false,
-                (Some("3p"), Some("gemini")) => false,
-                _ => true,
+            first(&|id| {
+                !matches!(
+                    (id.split_once('-').map(|(pool, _)| pool), family),
+                    (Some("gemini"), Some("claude" | "gpt")) | (Some("3p"), Some("gemini"))
+                )
             })
         }
         "opencode" => first(&|id| !id.starts_with("go_") || model.starts_with("opencode-go/")),

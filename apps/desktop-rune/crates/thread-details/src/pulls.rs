@@ -21,7 +21,7 @@ struct Chain<'a> {
 }
 
 impl<'a> Chain<'a> {
-    fn from_top(&self) -> Vec<&'a PullRequestLink> {
+    fn top_first(&self) -> Vec<&'a PullRequestLink> {
         let mut order: Vec<usize> = (0..self.layers.len()).collect();
         order.sort_by_key(|index| Reverse((self.depths[*index], *index)));
         order.into_iter().map(|index| self.layers[index]).collect()
@@ -145,7 +145,7 @@ fn current<'a>(links: &[&'a PullRequestLink]) -> Option<&'a PullRequestLink> {
     let chains = chains(links);
     if open.is_empty() {
         if let [chain] = &chains[..] {
-            return chain.from_top().first().copied();
+            return chain.top_first().first().copied();
         }
         let updated = |link: &PullRequestLink| {
             let snapshot = link.snapshot.as_ref();
@@ -155,7 +155,7 @@ fn current<'a>(links: &[&'a PullRequestLink]) -> Option<&'a PullRequestLink> {
         return links.iter().copied().rev().max_by_key(|link| updated(link));
     }
     let tops = chains.iter().filter_map(|chain| {
-        let open: Vec<_> = chain.from_top().into_iter().filter(|it| is_open(it)).collect();
+        let open: Vec<_> = chain.top_first().into_iter().filter(|it| is_open(it)).collect();
         let newest = open.iter().map(|link| link.linked_at.0).max()?;
         Some((newest, open[0]))
     });
@@ -168,7 +168,7 @@ fn ordered(links: &[PullRequestLink]) -> Vec<&PullRequestLink> {
     let links = visible(links);
     let Some(current) = current(&links) else { return Vec::new() };
     let mut ordered = vec![current];
-    for link in chains(&links).iter().flat_map(Chain::from_top) {
+    for link in chains(&links).iter().flat_map(Chain::top_first) {
         if key(link) != key(current) {
             ordered.push(link);
         }

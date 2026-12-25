@@ -9,6 +9,8 @@ use crate::field::FieldSize;
 use crate::menu::grow_from_trigger;
 use crate::state::{Ui, show};
 
+type OptionLead = Box<dyn Fn(&ComboboxOption) -> Option<El>>;
+
 type Choose = Rc<dyn Fn(&mut App, &str, &mut Tx)>;
 
 /// A field that opens a short list. For long lists with a search field use [`SearchSelect`].
@@ -176,7 +178,7 @@ pub struct SearchSelect {
     width: Option<f32>,
     menu_width: Option<f32>,
     trigger: Option<El>,
-    lead: Option<Box<dyn Fn(&ComboboxOption) -> Option<El>>>,
+    lead: Option<OptionLead>,
     footer: Option<El>,
     disabled: bool,
     choose: Option<Choose>,

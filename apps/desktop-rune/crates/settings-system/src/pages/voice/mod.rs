@@ -187,9 +187,7 @@ fn raw_audio(app: &App) -> El {
 /// A switch for a setting on this device, and whether it can be used now.
 fn switch_row(
     app: &App,
-    id: &str,
-    title: &str,
-    about: &str,
+    [id, title, about]: [&str; 3],
     on: bool,
     usable: bool,
     set: fn(&mut client::ClientSettings, bool),

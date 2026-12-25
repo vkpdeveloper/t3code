@@ -106,7 +106,7 @@ fn organization(app: &App) -> Option<El> {
 fn version(app: &App, updates: &Updates) -> El {
     use UpdateStatus::*;
     let say = |source: &str| t(app, source, &[]);
-    let (label, press): (String, Option<fn(&mut App, &mut rune::Tx)>) = match updates.status {
+    let (label, press): (String, Option<t3_core::Command>) = match updates.status {
         Available => (say("Download"), Some(desktop::download_update)),
         Ready => (say("Install"), Some(desktop::install_update)),
         Checking => (say("Checking…"), None),

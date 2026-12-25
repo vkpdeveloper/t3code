@@ -35,18 +35,16 @@ pub fn name(app: &App, mode: RuntimeMode) -> String {
 
 /// Why the organization or the agent's own settings rule a mode out.
 fn refused(app: &App, thread: &ThreadRef, now: &Situation, mode: RuntimeMode) -> Option<String> {
-    if let Some((organization, highest)) = ceiling(app, &thread.environment) {
-        if is_above(mode, highest) {
-            let text = match highest {
-                RuntimeMode::ApprovalRequired => "{organization} limits threads to Supervised.",
-                RuntimeMode::AutoAcceptEdits => {
-                    "{organization} limits threads to Auto-accept edits."
-                }
-                RuntimeMode::Auto => "{organization} limits threads to Auto.",
-                _ => "{organization} limits threads to Full access.",
-            };
-            return Some(t(app, text, &[("organization", organization.as_str().into())]));
-        }
+    if let Some((organization, highest)) = ceiling(app, &thread.environment)
+        && is_above(mode, highest)
+    {
+        let text = match highest {
+            RuntimeMode::ApprovalRequired => "{organization} limits threads to Supervised.",
+            RuntimeMode::AutoAcceptEdits => "{organization} limits threads to Auto-accept edits.",
+            RuntimeMode::Auto => "{organization} limits threads to Auto.",
+            _ => "{organization} limits threads to Full access.",
+        };
+        return Some(t(app, text, &[("organization", organization.as_str().into())]));
     }
     let limits = app.get::<State>().mode_limits.get(&limits_key(app, thread, now)?)?;
     let limit = limits.iter().find(|limit| limit.mode == mode)?;

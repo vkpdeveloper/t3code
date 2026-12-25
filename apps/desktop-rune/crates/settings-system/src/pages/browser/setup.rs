@@ -113,9 +113,8 @@ fn machines(app: &App, only_macs: bool) -> Vec<Machine> {
 /// A row with a switch, and a button that opens its setup while it is on.
 fn switch_row(
     app: &App,
-    id: &'static str,
+    (id, wire): (&'static str, &'static str),
     title: &str,
-    wire: &'static str,
     about: &str,
     field: Field<bool>,
     unfinished: bool,
@@ -151,9 +150,8 @@ pub fn browser_use(app: &App) -> Option<El> {
     shown.then(|| {
         switch_row(
             app,
-            "browser-use",
+            ("browser-use", "enableBrowserUse"),
             "Browser Use",
-            "enableBrowserUse",
             "When you ask, agents use your own browser.",
             field!(enable_browser_use),
             false,
@@ -178,9 +176,8 @@ pub fn computer_use(app: &App) -> Option<El> {
     };
     Some(switch_row(
         app,
-        "agent-computer-use",
+        ("agent-computer-use", "enableAgentComputerUse"),
         "Computer Use",
-        "enableAgentComputerUse",
         about,
         field!(enable_agent_computer_use),
         unfinished,

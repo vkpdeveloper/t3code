@@ -270,7 +270,9 @@ fn updatable(providers: &[ServerProvider]) -> Vec<&ServerProvider> {
     chosen
 }
 
-fn machines(app: &App) -> Vec<(EnvironmentId, String, Vec<(Target, String)>)> {
+type Machine = (EnvironmentId, String, Vec<(Target, String)>);
+
+fn machines(app: &App) -> Vec<Machine> {
     let mut machines: Vec<_> = app
         .environments
         .iter()

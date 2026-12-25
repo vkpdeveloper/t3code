@@ -7,7 +7,7 @@ use crate::badge::split_keys;
 use crate::icons::{Icon, icon};
 use crate::{font, motion};
 
-pub(crate) type Handler = Rc<dyn Fn(&mut App, &mut Tx)>;
+pub type Handler = Rc<dyn Fn(&mut App, &mut Tx)>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonKind {

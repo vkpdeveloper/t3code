@@ -253,7 +253,7 @@ pub fn kit(tuned: &Kit, paint: &Paint) -> Kit {
     p.warning = state(c.attention, states.warning);
     p.success = state(c.success, states.success);
     p.info = state(c.link, states.update);
-    kit.roles = tuned.roles.clone();
+    kit.roles = tuned.roles;
     kit.roles.link = Some(c.link);
     kit.roles.code = Some(c.inline_code);
     kit.roles.added = Some(c.added);
@@ -262,10 +262,10 @@ pub fn kit(tuned: &Kit, paint: &Paint) -> Kit {
 
     kit.ty = tuned.ty;
     kit.radius = tuned.radius;
-    kit.glyph = tuned.glyph.clone();
+    kit.glyph = tuned.glyph;
     kit.popover_escape = tuned.popover_escape;
-    kit.metrics = tuned.metrics.clone();
-    kit.motion = tuned.motion.clone();
+    kit.metrics = tuned.metrics;
+    kit.motion = tuned.motion;
     kit.motion.control = motion::CONTROL;
     kit.motion.overlay = motion::OVERLAY.enter;
     kit.motion.disclosure = motion::LAYOUT;

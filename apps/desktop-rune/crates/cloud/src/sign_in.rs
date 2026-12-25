@@ -289,7 +289,7 @@ fn send_email(app: &mut App, _: &mut Tx) {
         let next = client.clerk.start_email(&email, &methods)?;
         settle(client, next)
     };
-    request(app, "email", start, |app, tx, outcome| go_on(app, tx, outcome));
+    request(app, "email", start, go_on);
 }
 
 fn send_answer(app: &mut App, _: &mut Tx) {
@@ -307,7 +307,7 @@ fn send_answer(app: &mut App, _: &mut Tx) {
         let next = client.clerk.answer(&challenge, &secret)?;
         settle(client, next)
     };
-    request(app, "answer", answer, |app, tx, outcome| go_on(app, tx, outcome));
+    request(app, "answer", answer, go_on);
 }
 
 fn resend(app: &mut App, _: &mut Tx) {

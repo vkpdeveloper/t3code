@@ -299,8 +299,7 @@ fn a_real_answer_stays_beside_a_short_sign_off() {
 
 #[test]
 fn a_superseded_attempt_folds_on_its_own() {
-    let mut it = Script::default();
-    it.attempts = ["superseded", "running"]
+    let attempts = ["superseded", "running"]
         .iter()
         .enumerate()
         .map(|(at, status)| Attempt {
@@ -311,6 +310,7 @@ fn a_superseded_attempt_folds_on_its_own() {
             ..Attempt::default()
         })
         .collect();
+    let mut it = Script { attempts, ..Script::default() };
     it.run("a", Status::Running).ask("q");
     it.node = Some("node-0");
     it.command("one", "completed").command("two", "cancelled");

@@ -312,7 +312,7 @@ fn usage_row(app: &App, target: &Target, row_now: &Row, name: &str) -> Option<El
     let on = row_now.instance.rest.get("usageAccess").is_some_and(|access| access == "allowed");
     let to = target.clone();
     let label = t!(app, "Usage access for {provider}", provider = name);
-    let toggle = switch(app, &target.key("usage-access"), &label, on, move |app, on, tx| {
+    let toggle = switch(app, target.key("usage-access"), &label, on, move |app, on, tx| {
         let access = if on { "allowed" } else { "denied" };
         instances::edit(app, tx, &to, |instance| {
             instance.rest.insert("usageAccess".into(), access.into());

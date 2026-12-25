@@ -499,7 +499,7 @@ pub fn preview(app: &mut App, tx: &mut Tx, theme: Option<(Theme, Appearance)>, f
 }
 
 fn tuning(app: &App) -> Tuning {
-    Tuning { contrast: client::settings(app).appearance_contrast.into() }
+    Tuning { contrast: client::settings(app).appearance_contrast }
 }
 
 /// Whether the colours are different now.

@@ -58,7 +58,8 @@ pub fn settle(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
 pub fn on_leaving(app: &mut App, tx: &mut Tx, threads: &[ThreadRef], how: Leave) {
     move_on(app, tx, threads);
     select::clear(app);
-    for thread in threads.iter().cloned() {
+    for thread in threads {
+        let thread = thread.clone();
         match how {
             Leave::Settle => show_undo(app, tx, UndoAction::Settled, move |app, tx| {
                 store::unsettle(app, tx, &thread, or_toast("Failed to un-settle thread"));

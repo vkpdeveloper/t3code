@@ -98,9 +98,8 @@ fn log(lines: std::ops::Range<usize>) -> String {
         3 => {
             format!("\u{1b}[33mwarn\u{1b}[0m  chunk {at} is \u{1b}[1mlarger than 500 kB\u{1b}[0m\n")
         }
-        5 => format!(
-            "\u{1b}[31m✗\u{1b}[0m src/search/watch.test.ts \u{1b}[36m> closes on exit\u{1b}[0m\n"
-        ),
+        5 => "\u{1b}[31m✗\u{1b}[0m src/search/watch.test.ts \u{1b}[36m> closes on exit\u{1b}[0m\n"
+            .to_string(),
         _ => format!("  indexed {} files in packages/client-runtime/src/state\n", at * 131),
     };
     lines.map(line).collect()

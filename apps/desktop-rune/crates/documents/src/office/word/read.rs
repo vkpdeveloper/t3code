@@ -168,7 +168,7 @@ pub fn open(bytes: &Arc<[u8]>) -> Result<Text, Failure> {
         let Some(&start) = starts.get(at) else { break };
         let end = starts.get(at + 1).copied().unwrap_or(count).max(start);
         let title = section.child("titlePg").is_some();
-        for index in start..end.min(count) {
+        for (index, page) in pages.iter_mut().enumerate().take(end).skip(start) {
             let kind = if title && index == start { "first" } else { "default" };
             for header in [true, false] {
                 let part = current.get(&(header, kind)).and_then(|id| heads.get(id));
@@ -177,7 +177,6 @@ pub fn open(bytes: &Arc<[u8]>) -> Result<Text, Failure> {
                 reader.relations = relations;
                 reader.page = Some([index + 1, count]);
                 let blocks = reader.blocks(&root, None);
-                let page = &mut pages[index];
                 *(if header { &mut page.header } else { &mut page.footer }) = blocks;
             }
         }

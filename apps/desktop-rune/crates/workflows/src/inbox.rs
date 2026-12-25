@@ -218,7 +218,7 @@ fn runs(app: &App, cx: &mut Cx<App>) -> El {
             },
         );
         let line = "A workflow file has a problem. The last version that did keeps running.";
-        let line = notice(app, Tone::Warning, &t(app, line, &[]), Some(open));
+        let line = notice(app, Tone::Warning, t(app, line, &[]), Some(open));
         col().key("broken").w_full().px(20.0).pb(8.0).child(line)
     });
     let width = if narrow { room } else { (room * 0.42).clamp(340.0, 620.0) };

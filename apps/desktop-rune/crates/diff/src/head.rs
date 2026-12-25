@@ -1,7 +1,5 @@
 //! The header of one file in a diff.
 
-use std::rc::Rc;
-
 use rune::{El, Tx, row, text};
 use rune_kit::diff::FileStatus;
 use t3_core::{App, motion::LAYOUT};
@@ -20,7 +18,7 @@ pub struct FileHead<'a> {
     pub folded: bool,
     pub viewed: bool,
     /// What pressing the path does.
-    pub open: Option<Rc<dyn Fn(&mut App, &mut Tx)>>,
+    pub open: Option<t3_ui::Handler>,
     /// Buttons beside Copy, there while the pointer or the keyboard is on the header.
     pub actions: Vec<El>,
     /// What stands at the end, after the counts.

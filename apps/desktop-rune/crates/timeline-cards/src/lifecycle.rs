@@ -216,7 +216,7 @@ pub(crate) fn fork(app: &App, thread: &ThreadRef, item: &Item, fork: &ForkItem) 
     };
     let action = target.filter(|target| *target != thread.thread).map(|target| {
         let target = ThreadRef { environment: thread.environment.clone(), thread: target };
-        let press: Rc<dyn Fn(&mut App, &mut Tx)> = Rc::new(move |app, tx| go(app, tx, &target));
+        let press: t3_ui::Handler = Rc::new(move |app, tx| go(app, tx, &target));
         (t(app, open, &[]), press)
     });
     let note = Note {

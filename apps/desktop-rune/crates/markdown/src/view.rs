@@ -117,8 +117,7 @@ pub fn draw(
     key: &str,
     source: &str,
     streaming: bool,
-    thread: Option<&ThreadRef>,
-    folder: Option<&str>,
+    (thread, folder): (Option<&ThreadRef>, Option<&str>),
     marks: Option<&Marks>,
 ) -> El {
     let state = app.get::<State>();

@@ -396,7 +396,7 @@ impl Shared {
             }
             request
         });
-        let mut socket = match request.and_then(|request| tungstenite::connect(request)) {
+        let mut socket = match request.and_then(tungstenite::connect) {
             Ok((socket, _)) => socket,
             Err(Error::Http(answer)) if matches!(answer.status().as_u16(), 401 | 403) => {
                 return End::Unauthorized;

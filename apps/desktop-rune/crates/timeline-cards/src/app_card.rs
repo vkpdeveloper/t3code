@@ -70,7 +70,7 @@ fn result(app: &App, thread: &ThreadRef, item: &Item, tool: &DynamicTool) -> El 
     let c = &app.colors;
     let detail = app.get::<Store>().detail(thread);
     if detail.is_some_and(|detail| detail.is_loading_item(&item.id)) {
-        return busy(app, &t(app, "Loading", &[]));
+        return busy(app, t(app, "Loading", &[]));
     }
     let said = tool.output.as_ref().map(words).filter(|said| !said.trim().is_empty());
     match said {

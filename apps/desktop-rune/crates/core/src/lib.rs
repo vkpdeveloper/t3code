@@ -62,9 +62,11 @@ impl Route {
 pub type View = fn(&App, &mut Cx<App>) -> El;
 pub type Command = fn(&mut App, &mut Tx);
 
+type EventHandler = dyn Fn(&mut App, &mut Tx, &dyn Any);
+
 #[derive(Clone)]
 struct Listener {
-    hear: Rc<dyn Fn(&mut App, &mut Tx, &dyn Any)>,
+    hear: Rc<EventHandler>,
     /// Other windows hear it too, each for itself.
     per_window: bool,
 }

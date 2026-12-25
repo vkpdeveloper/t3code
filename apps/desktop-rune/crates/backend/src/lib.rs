@@ -158,7 +158,7 @@ pub fn pair(
 ) {
     let secrets = app.get::<Backend>().secrets.clone();
     let redeem = move || {
-        let secrets = secrets.as_ref().map_err(state::no_home)?;
+        let secrets = secrets.as_ref().map_err(|error| state::no_home(error))?;
         target.redeem(secrets)
     };
     state::background(app, redeem, |app, tx, saved| {

@@ -570,7 +570,10 @@ fn reached(value: &Value, thread_folder: Option<&str>) -> Vec<Repository> {
     let read = |item: &Value| {
         let path = text(item, "path")?;
         let git = text(item, "state")? == "git" && Some(path.as_str()) != thread_folder;
-        Some(Repository { name: text(item, "name")?, cwd: path.clone(), path }).filter(|_| git)
+        if !git {
+            return None;
+        }
+        Some(Repository { name: text(item, "name")?, cwd: path.clone(), path })
     };
     folders.into_iter().flatten().filter_map(read).collect()
 }

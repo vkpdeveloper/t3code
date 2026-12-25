@@ -76,8 +76,8 @@ impl Field {
                 || upper && letters.get(at + 1).is_some_and(|next| next.0.is_alphabetic() && !next.2)
         };
         let mut words: Vec<Range<usize>> = Vec::new();
-        for at in 0..letters.len() {
-            if !letters[at].0.is_alphanumeric() {
+        for (at, (letter, ..)) in letters.iter().enumerate() {
+            if !letter.is_alphanumeric() {
                 continue;
             }
             match words.last_mut() {
@@ -161,7 +161,7 @@ impl Field {
                 let start = self.words[first].start;
                 if let Some(after) = rest.strip_prefix(letters) {
                     if after.is_empty() {
-                        return (nth > 0).then(|| start..word.end);
+                        return (nth > 0).then_some(start..word.end);
                     }
                     rest = after;
                     long &= letters.len() >= 3;

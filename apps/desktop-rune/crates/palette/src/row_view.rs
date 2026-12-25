@@ -99,7 +99,7 @@ fn item_row(app: &App, item: &Item, active: bool) -> El {
     let shown_pin = item.pin.as_ref().filter(|pin| pin.pinned || active);
     whole
         .children(shown_pin.map(|pin| pin_button(app, pin)))
-        .children(item.trail.as_deref().map(|trail| quiet(trail)))
+        .children(item.trail.as_deref().map(quiet))
         .children(item.command.and_then(|command| shortcut(app, command, active)))
         .children(item.more.then(|| icon(Icon::ChevronRight, 14.0).color(c.text_faint)))
 }

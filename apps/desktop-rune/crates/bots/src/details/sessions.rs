@@ -33,7 +33,7 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
     let has_more = !sessions.is_empty() || !helpers.is_empty() || bot.watches_machine();
     let toggle = has_more.then(|| {
         let words = if all { "Show less" } else { "Show all" };
-        text_button(app, "all", &t(app, words, &[]), |app: &mut App, tx: &mut Tx| {
+        text_button(app, "all", t(app, words, &[]), |app: &mut App, tx: &mut Tx| {
             let details = details_mut(app);
             details.all_sessions = !details.all_sessions;
             tx.animated();

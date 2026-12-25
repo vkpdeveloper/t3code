@@ -150,6 +150,6 @@ fn updates(app: &mut App, tx: &mut Tx, status: &str) {
 
 fn app_update(app: &mut App, stage: UpdateStage) {
     let warning = ("Running under emulation".into(), "Get the build made for this chip.".into());
-    let warning = Some(warning).filter(|_| stage == UpdateStage::Available);
+    let warning = (stage == UpdateStage::Available).then_some(warning);
     app.insert(AppUpdate { stage, tooltip: "Update".into(), press: |_, _| {}, warning });
 }

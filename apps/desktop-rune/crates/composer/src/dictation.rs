@@ -116,9 +116,6 @@ fn target(app: &App, thread: &ThreadRef) -> Target {
     };
     let name = project.as_ref().and_then(|id| store.project(&thread.environment, id));
     let [read, write, attach] = std::array::from_fn(|_| thread.clone());
-    let attach: Rc<dyn Fn(&mut App, &mut Tx, Vec<u8>)> = Rc::new(move |app, tx, wav| {
-        t3_attachments::attach_recording(app, tx, &attach, wav);
-    });
     Target {
         owner: owner(thread),
         environment: thread.environment.clone(),
@@ -139,7 +136,9 @@ fn target(app: &App, thread: &ThreadRef) -> Target {
                 edit.set_selection(selection.start, selection.end);
             }
         }),
-        attach: takes_audio(app, thread).then_some(attach),
+        attach: takes_audio(app, thread).then_some(Rc::new(move |app, tx, wav| {
+            t3_attachments::attach_recording(app, tx, &attach, wav);
+        })),
         cleanup: true,
     }
 }

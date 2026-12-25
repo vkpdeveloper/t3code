@@ -426,10 +426,11 @@ impl Mind {
             (None, Some(visitor)) if !self.dragging && !self.visited.contains(&visitor.id) => {
                 self.begin_visit(visitor.clone(), now);
             }
-            (Some(visit), incoming) if visit.phase == VisitPhase::Here => {
-                if incoming.as_ref().is_none_or(|incoming| incoming.id != visit.visitor.id) {
-                    self.end_visit(now);
-                }
+            (Some(visit), incoming)
+                if visit.phase == VisitPhase::Here
+                    && incoming.as_ref().is_none_or(|incoming| incoming.id != visit.visitor.id) =>
+            {
+                self.end_visit(now);
             }
             _ => {}
         }

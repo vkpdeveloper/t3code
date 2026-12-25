@@ -107,7 +107,7 @@ fn mention(word: &str) -> Option<usize> {
         .rmatch_indices('@')
         .map(|(at, _)| at)
         .find(|at| word[..*at].chars().next_back().is_some_and(is_script_punctuation));
-    let at = later.or_else(|| match word.as_bytes() {
+    let at = later.or(match word.as_bytes() {
         [b'@', ..] => Some(0),
         [b'(', b'@', ..] => Some(1),
         _ => None,

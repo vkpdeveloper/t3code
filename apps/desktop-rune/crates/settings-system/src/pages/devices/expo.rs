@@ -110,7 +110,7 @@ pub fn open(app: &mut App, tx: &mut Tx, environment: EnvironmentId, saved: Optio
         asked: None,
         host,
     };
-    devices_mut(app).editing = Some(Editing::Expo(draft));
+    devices_mut(app).editing = Some(Editing::Expo(Box::new(draft)));
     t3_ui::open(app, tx, DIALOG);
     // Shows a rejected token, and names the saved project, before anything changes.
     check(app, tx);

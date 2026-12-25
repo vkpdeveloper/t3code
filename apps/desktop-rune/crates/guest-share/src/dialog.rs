@@ -15,7 +15,7 @@ const COPY: &str = "guest-link-copy";
 pub enum Stage {
     Idle,
     Creating,
-    Created(TextEdit),
+    Created(Box<TextEdit>),
     Failed(String),
 }
 
@@ -36,7 +36,7 @@ fn create(app: &mut App, tx: &mut Tx) {
     let environment = thread.environment.clone();
     app.call(&environment, "guestShare.create", payload, move |app, tx, result| {
         let next = match result.map(|answer| answer["url"].as_str().map(str::to_owned)) {
-            Ok(Some(url)) => Stage::Created(TextEdit::new(url)),
+            Ok(Some(url)) => Stage::Created(Box::new(TextEdit::new(url))),
             Ok(None) => Stage::Failed(t(app, "Could not create a guest link.", &[])),
             Err(error) => Stage::Failed(reason(app, &error)),
         };

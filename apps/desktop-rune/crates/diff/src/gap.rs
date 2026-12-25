@@ -15,15 +15,19 @@ const HEIGHT: f32 = 32.0;
 /// Where rune-kit starts a line of code, from the end of the line numbers.
 const CODE_START: f32 = 12.0;
 
+type FileText = Rc<dyn Fn(&mut App, usize, &mut Tx)>;
+
+type HeaderKey = Rc<dyn Fn(&App, usize) -> String>;
+
 /// How a gap reaches the diff it is in.
 #[derive(Clone)]
 pub struct Opener {
     pub get: Rc<dyn Fn(&App) -> &DiffState>,
     pub get_mut: Rc<dyn Fn(&mut App) -> &mut DiffState>,
     /// Reads the whole text of a file, which the lines come from.
-    pub fetch: Rc<dyn Fn(&mut App, usize, &mut Tx)>,
+    pub fetch: FileText,
     /// The key of a file's header.
-    pub head: Rc<dyn Fn(&App, usize) -> String>,
+    pub head: HeaderKey,
 }
 
 impl Opener {

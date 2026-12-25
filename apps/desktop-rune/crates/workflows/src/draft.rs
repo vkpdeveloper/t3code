@@ -233,9 +233,7 @@ impl Draft {
 
     /// At least one day stays picked.
     pub fn toggle_weekday(&mut self, day: u8) {
-        if !self.weekdays.remove(&day) {
-            self.weekdays.insert(day);
-        } else if self.weekdays.is_empty() {
+        if !self.weekdays.remove(&day) || self.weekdays.is_empty() {
             self.weekdays.insert(day);
         }
     }

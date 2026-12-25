@@ -155,12 +155,12 @@ pub enum MemberContent {
     Password(bool),
     Failed(String),
     Text {
-        edit: TextEdit,
+        edit: Box<TextEdit>,
         truncated: bool,
     },
     Image {
         image: Image,
-        zoom: ImageZoom,
+        zoom: Box<ImageZoom>,
     },
 }
 

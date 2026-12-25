@@ -79,7 +79,7 @@ fn tailscale(app: &App) -> El {
         .on_change(|app, on, tx| {
             if on {
                 let port = t3_backend::settings(app).tailscale_serve_port;
-                state(app).tailscale_port = TextEdit::new(&port.to_string());
+                state(app).tailscale_port = TextEdit::new(port.to_string());
                 t3_ui::open(app, tx, SETUP);
             } else {
                 ask_tailscale_off(app, tx);

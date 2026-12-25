@@ -477,7 +477,7 @@ mod tests {
     fn the_status_line_waits_under_the_users_message_unless_they_stopped_it() {
         let mut item = Item::default();
         item.id = "m".into();
-        item.body = ItemBody::UserMessage(t3_store::UserMessage::default());
+        item.body = ItemBody::UserMessage(Box::default());
         let asked = Some((&item, true));
         assert!(status_row(&[], asked, None, None).is_some());
         assert_eq!(status_row(&[Row::Stopped(1)], asked, None, None), None);

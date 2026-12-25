@@ -33,7 +33,7 @@ pub enum Content {
     Unreadable,
     Image {
         pixels: Pixels,
-        sketch: Option<Sketch>,
+        sketch: Option<Box<Sketch>>,
     },
     Text {
         shown: String,
@@ -92,7 +92,7 @@ pub fn close(app: &mut App, tx: &mut Tx) {
 }
 
 /// The drawing on the open image, with the image it is on.
-pub fn drawing(app: &mut App) -> Option<(&Pixels, &mut Option<Sketch>)> {
+pub fn drawing(app: &mut App) -> Option<(&Pixels, &mut Option<Box<Sketch>>)> {
     match &mut app.get_mut::<Attachments>().viewer.as_mut()?.content {
         Content::Image { pixels, sketch } => Some((pixels, sketch)),
         _ => None,
@@ -160,7 +160,7 @@ fn close_button(app: &App, label: &str) -> El {
     Button::icon(Icon::X, t(app, label, &[]))
         .key("close")
         .size(ButtonSize::Md)
-        .on_press(|app, tx| dismiss(app, tx))
+        .on_press(dismiss)
         .build(app)
 }
 

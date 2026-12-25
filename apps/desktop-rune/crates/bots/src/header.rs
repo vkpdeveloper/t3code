@@ -258,7 +258,7 @@ fn ask_clear(app: &mut App, tx: &mut Tx, at: &BotRef) {
                  Its settings, routines, files and memory stay.";
     let question = t(app, words, &[("name", Arg::from(&*bot.name))]);
     // The first sentence asks; the rest says what happens.
-    let (title, body) = question.split_once("? ").map_or((&*question, ""), |it| it);
+    let (title, body) = question.split_once("? ").unwrap_or((&*question, ""));
     let title = if body.is_empty() { title.to_owned() } else { format!("{title}?") };
     let at = at.clone();
     let ask = Confirm::new(title).body(body).action(t(app, "Clear chat", &[])).danger().on_confirm(

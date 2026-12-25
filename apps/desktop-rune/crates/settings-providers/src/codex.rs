@@ -280,8 +280,8 @@ fn picker(app: &App, target: &Target, account: &Account, state: &State) {
             let names: Vec<(&str, &str)> = names.chain([(OTHER_ACCOUNT, other.as_str())]).collect();
             let list = radio_group(
                 app,
-                &target.key("chatgpt-choice"),
-                &t!(app, "Account"),
+                target.key("chatgpt-choice"),
+                t!(app, "Account"),
                 &names,
                 &chosen,
                 |app, id, _| app.get_mut::<Choice>().0 = Some(id.to_owned()),

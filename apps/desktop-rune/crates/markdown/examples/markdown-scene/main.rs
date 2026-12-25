@@ -32,7 +32,7 @@ fn setup(app: &mut App) {
     let store = app.get::<t3_store::Store>();
     let thread = store.threads().next().map(|(environment, thread)| ThreadRef {
         environment: environment.clone(),
-        thread: thread.id.clone().into(),
+        thread: thread.id.clone(),
     });
     let stream = std::env::var_os("T3_STREAM").is_some();
     let text =

@@ -190,8 +190,7 @@ fn spare(app: &mut App) -> &mut TextEdit {
 fn small_field(
     app: &App,
     target: &Target,
-    key: String,
-    label: String,
+    (key, label): (String, String),
     edit: &TextEdit,
     placeholder: String,
     is_mono: bool,
@@ -240,13 +239,13 @@ fn option_card(app: &App, target: &Target, driver: &str, index: usize, option: &
         let label = t!(app, "Option id");
         let hint = "optionId".to_owned();
         let find = as_find(move |draft| Some(&mut draft.option(key)?.id));
-        let field = small_field(app, target, part("id"), label, &option.id, hint, true, find);
+        let field = small_field(app, target, (part("id"), label), &option.id, hint, true, find);
         el().w(136.0).child(field)
     });
     let find = as_find(move |draft| Some(&mut draft.option(key)?.label));
     let hint = t_in(app, "noun, display name", "Label", &[]);
     let name = t!(app, "Option label");
-    let label = small_field(app, target, part("label"), name, &option.label, hint, false, find);
+    let label = small_field(app, target, (part("label"), name), &option.label, hint, false, find);
     let to = target.clone();
     let kind = Select::new(target.key(&part("type")), t!(app, "Option type"))
         .option("select", t!(app, "Choices"))
@@ -336,11 +335,11 @@ fn choice_line(app: &App, target: &Target, option: u64, choice: &Choice) -> El {
     let find = as_find(move |draft| Some(&mut draft.choice(option, key)?.id));
     let hint = t_in(app, "placeholder for a choice's stored value", "value", &[]);
     let label = t!(app, "Choice value");
-    let value = small_field(app, target, part("value"), label, &choice.id, hint, true, find);
+    let value = small_field(app, target, (part("value"), label), &choice.id, hint, true, find);
     let find = as_find(move |draft| Some(&mut draft.choice(option, key)?.label));
     let hint = t_in(app, "noun, display name", "Label", &[]);
     let label = t!(app, "Choice label");
-    let name = small_field(app, target, part("label"), label, &choice.label, hint, false, find);
+    let name = small_field(app, target, (part("label"), label), &choice.label, hint, false, find);
     let to = target.clone();
     let default =
         Toggle::new(target.key(&part("default")), t!(app, "Default choice"), choice.is_default)

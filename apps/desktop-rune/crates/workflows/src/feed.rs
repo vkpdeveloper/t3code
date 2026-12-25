@@ -133,7 +133,7 @@ fn focus(shown: &Shown, result: &serde_json::Value) -> Option<String> {
         // A finished run opens on what it came to: its result when that says more than the last
         // answer, else the last agent's reply. The header already says it is done.
         let lines = story::result_lines(result);
-        let answered = beats().filter(|beat| beat.step.kind == StepKind::Ask).last();
+        let answered = beats().rfind(|beat| beat.step.kind == StepKind::Ask);
         let answered = answered.and_then(|beat| story::answer(&beat.step.result));
         let repeats =
             answered.is_some_and(|said| matches!(&*lines, [(_, line)] if *line == said.choice));
@@ -156,7 +156,7 @@ fn focus(shown: &Shown, result: &serde_json::Value) -> Option<String> {
         let quiet = [StepKind::Ask, StepKind::Sleep, StepKind::Wait, StepKind::Queue];
         !beat.running() && !quiet.contains(&beat.step.kind)
     };
-    let before = last_agent().or_else(|| beats().filter(left).last());
+    let before = last_agent().or_else(|| beats().rfind(left));
     let quick = || shown.rows.iter().rev().find_map(quick_key);
     before.map(|beat| format!("step:{}", beat.step.name)).or_else(quick)
 }

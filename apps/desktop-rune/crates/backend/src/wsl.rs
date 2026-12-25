@@ -222,7 +222,7 @@ fn parse_distros(output: &[u8]) -> Vec<WslDistro> {
     let zeros = output.iter().take(80).skip(1).step_by(2).filter(|byte| **byte == 0).count();
     let text = if output.starts_with(&[0xff, 0xfe]) || zeros > 10 {
         let units: Vec<u16> =
-            output.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+            output.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes).collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(output).into_owned()

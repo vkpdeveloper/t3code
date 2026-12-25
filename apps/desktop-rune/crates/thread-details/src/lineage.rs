@@ -86,10 +86,7 @@ fn is_newer(next: &Subagent, known: &Subagent) -> bool {
     (runs(next), at(next)) >= (runs(known), at(known))
 }
 
-fn latest_for<'a>(
-    agents: &'a [Subagent],
-    is_same: impl Fn(&Subagent) -> bool,
-) -> Option<&'a Subagent> {
+fn latest_for(agents: &[Subagent], is_same: impl Fn(&Subagent) -> bool) -> Option<&Subagent> {
     let own = agents.iter().filter(|agent| is_same(agent));
     own.fold(None, |known, next| match known {
         Some(known) if !is_newer(next, known) => Some(known),

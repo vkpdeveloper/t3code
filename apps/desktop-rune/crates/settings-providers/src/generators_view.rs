@@ -130,7 +130,7 @@ fn back(app: &mut App, tx: &mut Tx) {
 }
 
 /// Edits a field of the open dialog; one that has just closed takes the edit nowhere.
-fn field<'a>(app: &'a mut App, pick: fn(&mut Wizard) -> &mut TextEdit) -> &'a mut TextEdit {
+fn field(app: &mut App, pick: fn(&mut Wizard) -> &mut TextEdit) -> &mut TextEdit {
     let state = app.get_mut::<Generators>();
     let wizard = state.wizard.as_mut().expect("the dialog is never taken away, only replaced");
     wizard.problem = None;

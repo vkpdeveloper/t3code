@@ -29,7 +29,7 @@ pub fn bubble(reply: &str) -> Bubble {
     let text = one_line(reply);
     match text.chars().count() {
         ..=SHORT => sized(text, 260.0, false),
-        ..=MEDIUM => sized(text, 300.0, false),
+        n if n <= MEDIUM => sized(text, 300.0, false),
         _ => sized(opening(reply), 300.0, true),
     }
 }

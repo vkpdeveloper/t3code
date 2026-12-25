@@ -162,8 +162,8 @@ impl View<'_> {
         let turn = self.set(group, |choice, on| choice.enabled = on == "on");
         let on = switch(
             app,
-            &self.key(group, "use"),
-            &t(app, "Use {label} on {host}", &named),
+            self.key(group, "use"),
+            t(app, "Use {label} on {host}", &named),
             choice.enabled,
             move |app: &mut App, on, tx: &mut Tx| turn(app, if on { "on" } else { "" }, tx),
         );

@@ -102,13 +102,13 @@ fn status(app: &App, tasks: &Tasks, task: &Task) -> String {
 fn run_badge(app: &App, task: &Task) -> Option<El> {
     let (label, tone) = match task.run_status() {
         "never" => return None,
-        "queued" => return Some(outline_badge(app, &t(app, "Queued", &[]))),
+        "queued" => return Some(outline_badge(app, t(app, "Queued", &[]))),
         "running" => ("Running", Tone::Info),
         "succeeded" => ("Succeeded", Tone::Success),
         "failed" => ("Failed", Tone::Error),
         other => return Some(outline_badge(app, other)),
     };
-    Some(badge(app, &t(app, label, &[]), tone))
+    Some(badge(app, t(app, label, &[]), tone))
 }
 
 fn task_row(app: &App, environment: &EnvironmentId, tasks: &Tasks, task: &Arc<Task>) -> El {
@@ -205,7 +205,7 @@ fn controls(app: &App, environment: &EnvironmentId, task: &Arc<Task>) -> El {
             let input = json!({"id": id, "enabled": on});
             change(app, tx, &environment, &id, "scheduledTasks.setEnabled", input);
         };
-        switch(app, &format!("enable-{}", task.id), &label, task.enabled, flip)
+        switch(app, format!("enable-{}", task.id), &label, task.enabled, flip)
     };
     let trigger = Button::icon(Icon::Ellipsis, t(app, "Actions for {title}", &named))
         .kind(ButtonKind::GhostMuted)
@@ -335,7 +335,7 @@ fn templates(app: &App, environment: &EnvironmentId) -> El {
             .items_center()
             .child(icon(template.mark, 16.0).color(c.text_muted))
             .child(el().grow(1.0))
-            .child(badge(app, &t(app, template.when, &[]), Tone::Neutral));
+            .child(badge(app, t(app, template.when, &[]), Tone::Neutral));
         let title = text(t(app, template.title, &[])).font(font::BODY_MEDIUM).color(c.text).wrap();
         settings_card(app)
             .key(template.id)

@@ -204,7 +204,7 @@ fn power(app: &App, info: &ConnectionInfo, label: &str) -> El {
     let words = if info.enabled { "Switch off {label}" } else { "Switch on {label}" };
     let words = t(app, words, &[("label", label.into())]);
     let id = info.id.clone();
-    t3_ui::switch(app, &format!("power-{id}"), words, info.enabled, move |app, on, tx| {
+    t3_ui::switch(app, format!("power-{id}"), words, info.enabled, move |app, on, tx| {
         t3_backend::set_enabled(app, tx, &id, on);
         tx.animated();
     })

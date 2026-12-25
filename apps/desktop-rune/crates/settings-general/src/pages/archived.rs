@@ -328,7 +328,7 @@ fn ask_delete(app: &mut App, tx: &mut Tx, at: &ThreadRef) {
         }
     };
     if client::settings(app).confirm_thread_delete {
-        let title = title(app, &at).unwrap_or_default();
+        let title = title(app, at).unwrap_or_default();
         let question =
             Confirm::new(t(app, r#"Delete thread "{title}"?"#, &[("title", title.into())]))
                 .body(t(app, "This permanently clears conversation history for this thread.", &[]))

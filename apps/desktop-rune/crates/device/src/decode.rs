@@ -50,7 +50,7 @@ fn to_rgba(frame: &impl YUVSource, width: usize, height: usize, rgba: &mut [u8])
         for ((out, luma), (u, v)) in out.chunks_mut(8).zip(luma.chunks(2)).zip(u.iter().zip(v)) {
             let (u, v) = (i32::from(*u) - 128, i32::from(*v) - 128);
             let (red, green, blue) = (rv * v, gu * u + gv * v, bu * u);
-            for (out, luma) in out.chunks_exact_mut(4).zip(luma) {
+            for (out, luma) in out.as_chunks_mut::<4>().0.iter_mut().zip(luma) {
                 let light = (i32::from(*luma) - 16) * 76_309 + (1 << 15);
                 out[0] = ((light + red) >> 16).clamp(0, 255) as u8;
                 out[1] = ((light + green) >> 16).clamp(0, 255) as u8;

@@ -299,7 +299,7 @@ pub fn file_link(target: &str) -> Option<(String, Option<u32>)> {
     let line = parts.get(parts.len() - numbers).and_then(|line| line.parse().ok());
     let line = line.or_else(|| hash.trim_start_matches('L').split('-').next()?.parse().ok());
     let path = parts[..parts.len() - numbers].join(":");
-    (!path.is_empty()).then(|| (path, line))
+    (!path.is_empty()).then_some((path, line))
 }
 
 /// Where a conversation can go back to: how many of the person's turns stay.

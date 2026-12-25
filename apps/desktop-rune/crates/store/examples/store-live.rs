@@ -47,16 +47,15 @@ fn main() -> Result<(), Error> {
         client,
     };
     rt.state.environments.insert(home.clone(), environment);
-    let run = |then: Box<dyn FnOnce(&mut App, &mut rune::Tx) + Send>| handle.update(then);
 
     let id = home.clone();
-    run(Box::new(move |app, tx| app.emit(tx, intent::Connected(id))));
+    handle.update(move |app: &mut App, tx| app.emit(tx, intent::Connected(id)));
     wait(&mut rt, "the snapshot arrives", |store| {
         store.shell("local").is_some_and(|shell| shell.is_loaded())
     })?;
 
     let (id, root) = (home.clone(), folder.display().to_string());
-    run(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         let new = NewProject {
             title: "Demo".into(),
             workspace_root: root,
@@ -64,14 +63,14 @@ fn main() -> Result<(), Error> {
             ..NewProject::default()
         };
         create_project(app, tx, &id, new, |_, _, result| println!("          create: {result:?}"));
-    }));
+    });
     wait(&mut rt, "the project arrives on the stream", |store| store.projects().count() == 1)?;
     let project = rt.state.get::<Store>().projects().next().map(|(_, it)| it.id.clone());
     let project = project.ok_or("no project")?;
 
     let thread = ThreadRef { environment: home.clone(), thread: new_id() };
     let (target, owner) = (thread.clone(), project.clone());
-    run(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         let new = NewThread {
             project: owner,
             title: "First".into(),
@@ -85,7 +84,7 @@ fn main() -> Result<(), Error> {
         };
         create_thread(app, tx, &target.environment, new, quiet);
         open_thread(app, &target);
-    }));
+    });
     wait(&mut rt, "the thread arrives", |store| store.thread(&thread).is_some())?;
     // It was opened before the server had it, which the store recovers from by itself.
     wait(&mut rt, "its detail is live", |store| {
@@ -93,7 +92,7 @@ fn main() -> Result<(), Error> {
     })?;
 
     let target = thread.clone();
-    run(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         rename(app, tx, &target, "Renamed", |_, _, result| {
             println!("          rename: {result:?}")
         });
@@ -104,7 +103,7 @@ fn main() -> Result<(), Error> {
             println!("          refused, as nothing has run: {}", result.is_err());
         });
         archive(app, tx, &target, quiet);
-    }));
+    });
     wait(&mut rt, "rename and pin reach the open thread", |store| {
         store.detail(&thread).is_some_and(|it| {
             it.thread.title == "Renamed" && it.thread.is_pinned() && it.thread.is_archived()
@@ -113,19 +112,19 @@ fn main() -> Result<(), Error> {
     wait(&mut rt, "the archived thread leaves the list", |store| store.thread(&thread).is_none())?;
 
     let id = home.clone();
-    run(Box::new(move |app, _| load_archived(app, &id)));
+    handle.update(move |app: &mut App, _| load_archived(app, &id));
     wait(&mut rt, "the archive has it", |store| {
         let archived = store.shell("local").and_then(Shell::archived);
         archived.is_some_and(|mut threads| threads.any(|it| it.id == thread.thread))
     })?;
 
     let (id, target) = (home.clone(), project.clone());
-    run(Box::new(move |app, tx| {
+    handle.update(move |app: &mut App, tx| {
         let confirmed = app.get::<Store>().threads_to_confirm(&id, &target);
         delete_project(app, tx, &id, &target, confirmed.as_ref(), |_, _, result| {
             println!("          delete: {result:?}");
         });
-    }));
+    });
     wait(&mut rt, "the project is gone", |store| store.project("local", &project).is_none())?;
 
     rt.state.environments.clear();

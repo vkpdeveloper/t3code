@@ -42,6 +42,8 @@ type Commit = Rc<dyn Fn(&mut App, &mut Tx, String, Range<usize>)>;
 type Attach = Rc<dyn Fn(&mut App, &mut Tx, Vec<u8>)>;
 type Submit = Rc<dyn Fn(&mut App, &mut Tx)>;
 
+type ReadDraft = Rc<dyn Fn(&App) -> Option<Draft>>;
+
 /// The draft a recording belongs to, whichever thread is on screen when it ends.
 #[derive(Clone)]
 pub struct Target {
@@ -51,7 +53,7 @@ pub struct Target {
     pub project: Option<String>,
     pub project_name: Option<String>,
     /// `None` once the draft is gone. Selections are in bytes.
-    pub read_draft: Rc<dyn Fn(&App) -> Option<Draft>>,
+    pub read_draft: ReadDraft,
     /// Gets the draft's whole new text and selection.
     pub commit_draft: Commit,
     /// Set when the chosen model takes audio. Gets a WAV file, if the person turned raw audio on.

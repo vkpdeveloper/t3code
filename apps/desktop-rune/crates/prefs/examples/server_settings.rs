@@ -31,6 +31,8 @@ fn wait(rt: &mut Runtime<App>, what: &str, done: impl Fn(&App) -> bool) -> Resul
 }
 
 fn main() -> Result<(), Error> {
+    type Change = Box<dyn FnOnce(&mut App, &mut Tx, &str) + Send>;
+
     let (base, token) = (std::env::var("T3_URL")?, std::env::var("T3_TOKEN")?);
     let dir = std::env::temp_dir().join(format!("t3-prefs-example-{}", std::process::id()));
     let env: EnvironmentId = Arc::from("test");
@@ -59,7 +61,7 @@ fn main() -> Result<(), Error> {
         app
     });
     let mut rt = app.headless_runtime((200.0, 200.0), Env::default());
-    let change = |run: Box<dyn FnOnce(&mut App, &mut Tx, &str) + Send>| {
+    let change = |run: Change| {
         let env = env.clone();
         updates.update(move |app: &mut App, tx: &mut Tx| run(app, tx, &env));
     };

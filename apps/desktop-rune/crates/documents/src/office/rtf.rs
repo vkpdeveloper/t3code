@@ -454,7 +454,7 @@ impl Reader {
         self.settle();
         let blank = self.next.words.text.is_empty();
         let empty = self.state.para.paragraph(self.state.run.size());
-        let done = std::mem::replace(&mut self.next, Paragraph::default());
+        let done = std::mem::take(&mut self.next);
         let done = if blank { empty } else { done };
         if inside {
             self.blocks.push(Block::Paragraph(Box::new(done)));

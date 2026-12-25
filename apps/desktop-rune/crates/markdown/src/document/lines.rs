@@ -100,7 +100,7 @@ pub fn fence_info(info: &str) -> (String, Option<String>) {
     let named = || {
         let is_file = |word: &&str| {
             let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
-            let extension = name.rsplit_once('.').map(|(stem, extension)| (stem, extension));
+            let extension = name.rsplit_once('.');
             !word.contains(['=', '{', '}', '"'])
                 && extension.is_some_and(|(_, extension)| {
                     (1..=10).contains(&extension.len())

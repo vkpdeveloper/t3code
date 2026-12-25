@@ -113,10 +113,7 @@ fn new_bot(app: &App) -> El {
                     .disabled(dialogs::create::machines(app).is_empty())
                     .on_select(dialogs::create::with_chat),
             )
-            .item(
-                MenuItem::new(t(app, "Create manually", &[]))
-                    .on_select(|app, tx| dialogs::create::open(app, tx)),
-            )
+            .item(MenuItem::new(t(app, "Create manually", &[])).on_select(dialogs::create::open))
     })
 }
 

@@ -167,8 +167,7 @@ fn body(app: &App, form: &Form, host: &str) -> El {
         let placeholder = "https://box.example.ts.net".to_owned();
         let address = field(
             app,
-            "link-address",
-            "Address",
+            ("link-address", "Address"),
             placeholder,
             &form.address,
             form.busy,
@@ -186,8 +185,7 @@ fn body(app: &App, form: &Form, host: &str) -> El {
         let placeholder = t(app, "From Sharing & access there, or t3 pair", &[]);
         body = body.child(field(
             app,
-            "link-code",
-            "Pairing code",
+            ("link-code", "Pairing code"),
             placeholder,
             &form.code,
             form.busy,

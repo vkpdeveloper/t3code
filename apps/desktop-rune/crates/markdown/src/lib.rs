@@ -43,7 +43,7 @@ pub fn markdown(
     streaming: bool,
     thread: Option<&ThreadRef>,
 ) -> El {
-    view::draw(app, cx, key, text, streaming, thread, None, None)
+    view::draw(app, cx, key, text, streaming, (thread, None), None)
 }
 
 /// A Markdown file in full. Its links and images start at `folder`, where the file is.
@@ -56,7 +56,7 @@ pub fn document(
     folder: &str,
 ) -> El {
     let text = without_front_matter(text);
-    view::draw(app, cx, key, text, false, thread, Some(folder), None)
+    view::draw(app, cx, key, text, false, (thread, Some(folder)), None)
 }
 
 /// The text after a leading block of YAML between `---` lines.
@@ -76,18 +76,6 @@ fn without_front_matter(text: &str) -> &str {
     text
 }
 
-#[cfg(test)]
-mod tests {
-    use super::without_front_matter;
-
-    #[test]
-    fn only_a_closed_leading_block_is_front_matter() {
-        assert_eq!(without_front_matter("---\ntitle: A\n---\n# A"), "# A");
-        assert_eq!(without_front_matter("---\n\ntext"), "---\n\ntext");
-        assert_eq!(without_front_matter("# A\n---\nb\n---\n"), "# A\n---\nb\n---\n");
-    }
-}
-
 /// [`markdown`] with what find looks for marked, and nothing folded that may hold a match.
 pub fn searched(
     app: &App,
@@ -98,7 +86,7 @@ pub fn searched(
     thread: Option<&ThreadRef>,
     marks: Option<&Marks>,
 ) -> El {
-    view::draw(app, cx, key, text, streaming, thread, None, marks)
+    view::draw(app, cx, key, text, streaming, (thread, None), marks)
 }
 
 /// Changes when message `key` must be drawn again although its text is the same.
@@ -107,4 +95,16 @@ pub fn revision(app: &App, key: &str) -> u64 {
     let choices = state.find(key).map_or(0, |message| message.choices.borrow().revision);
     // The three only ever count up, so their sum changes whenever one of them does.
     choices + state.media.arrived.get() + state.formulas
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_front_matter;
+
+    #[test]
+    fn only_a_closed_leading_block_is_front_matter() {
+        assert_eq!(without_front_matter("---\ntitle: A\n---\n# A"), "# A");
+        assert_eq!(without_front_matter("---\n\ntext"), "---\n\ntext");
+        assert_eq!(without_front_matter("# A\n---\nb\n---\n"), "# A\n---\nb\n---\n");
+    }
 }

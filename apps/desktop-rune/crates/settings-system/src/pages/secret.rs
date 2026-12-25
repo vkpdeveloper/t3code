@@ -1,8 +1,6 @@
 //! A field for a secret: typed in, or read from a secret provider. Follows the one in
 //! `t3-settings-tools`, which keeps its own private.
 
-use std::rc::Rc;
-
 use rune::{El, TextEdit, Tx, col, row};
 use serde_json::{Value, json};
 use t3_core::App;
@@ -139,7 +137,7 @@ pub struct SecretField<'a> {
     pub secret: &'a Secret,
     pub disabled: bool,
     /// Runs after each edit.
-    pub changed: Rc<dyn Fn(&mut App, &mut Tx)>,
+    pub changed: t3_ui::Handler,
     /// Runs on Return.
     pub submit: Option<fn(&mut App, &mut Tx)>,
 }

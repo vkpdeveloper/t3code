@@ -67,9 +67,9 @@ struct Devices {
 }
 
 enum Editing {
-    Ssh(ssh::Draft),
-    Expo(expo::Draft),
-    Simlock(simlock::Draft),
+    Ssh(Box<ssh::Draft>),
+    Expo(Box<expo::Draft>),
+    Simlock(Box<simlock::Draft>),
 }
 
 fn devices(app: &App) -> &Devices {

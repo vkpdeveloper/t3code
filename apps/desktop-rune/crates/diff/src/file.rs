@@ -214,7 +214,7 @@ pub fn only_tests(app: &App, hidden: usize) -> El {
         if hidden == 1 { one } else { "{count} test files hidden" },
         &[("count", hidden.into())],
     );
-    let show = text_button(app, "diff-show-tests", &t(app, "Show test files", &[]), |app, tx| {
+    let show = text_button(app, "diff-show-tests", t(app, "Show test files", &[]), |app, tx| {
         crate::panel::set_hide_tests(app, tx, false);
     });
     col().w_full().grow(1.0).center().child(

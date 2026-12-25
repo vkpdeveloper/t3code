@@ -212,7 +212,7 @@ impl Facts<'_> {
             let left = wake_minutes(until, self.now);
             let shown = match left {
                 ..60 => left,
-                ..1440 => left.div_ceil(60) + 100,
+                60..1440 => left.div_ceil(60) + 100,
                 _ => left.div_ceil(1440) + 1000,
             };
             return (shown as i64, Some(MINUTE - self.now.0.rem_euclid(MINUTE)));

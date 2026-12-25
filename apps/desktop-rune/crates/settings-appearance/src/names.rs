@@ -63,9 +63,11 @@ fn without_appearance(label: &str) -> String {
     SPACES.replace_all(&stripped, " ").trim_matches(edge).to_owned()
 }
 
+type PairId<'a> = dyn Fn(&Theme, &Theme) -> String + 'a;
+
 /// Joins "Name Light" and "Name Dark" into one theme with both appearances. `id` names the pair;
 /// without it the pair's own name does.
-pub fn paired(themes: Vec<Theme>, id: Option<&dyn Fn(&Theme, &Theme) -> String>) -> Vec<Theme> {
+pub fn paired(themes: Vec<Theme>, id: Option<&PairId<'_>>) -> Vec<Theme> {
     let keys: Vec<Option<String>> = themes
         .iter()
         .map(|theme| {
