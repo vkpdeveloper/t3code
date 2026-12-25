@@ -164,8 +164,8 @@ pub(crate) fn machines<'a>(
 }
 
 /// The message names something only its machine has.
-pub(crate) fn keeps_machine(app: &App, place: &Place) -> bool {
-    app.get::<Branches>().keeps_machine.is_some_and(|reason| reason(app, place.thread))
+pub(crate) fn keeps_machine(app: &App, thread: &ThreadRef) -> bool {
+    app.get::<Branches>().keeps_machine.is_some_and(|reason| reason(app, thread))
 }
 
 /// Load balancing is on, and could find this thread another machine.
@@ -175,7 +175,7 @@ pub(crate) fn can_balance(app: &App, place: &Place) -> bool {
         && place.server.is_none()
         && place.worktree.is_none()
         && !place.is_scratch(app)
-        && !keeps_machine(app, place)
+        && !keeps_machine(app, place.thread)
         && machines(app, place).len() > 1
 }
 

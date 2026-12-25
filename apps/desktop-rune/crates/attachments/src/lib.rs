@@ -197,16 +197,6 @@ pub fn discard(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     tx.animated();
 }
 
-/// Moves the files along when a draft becomes a real thread.
-pub fn move_draft(app: &mut App, from: &ThreadRef, to: &ThreadRef) {
-    let state = app.get_mut::<Attachments>();
-    if let Some(items) = state.drafts.remove(from) {
-        state.drafts.entry(to.clone()).or_default().extend(items);
-        saved::save(app, from);
-        saved::save(app, to);
-    }
-}
-
 const RESIZE: &str = "attachments.resizeImages";
 
 /// Whether large PNG and JPEG images are made smaller before uploading. On unless turned off.

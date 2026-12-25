@@ -171,7 +171,7 @@ pub(crate) fn key(app: &mut App, tx: &mut Tx, thread: &ThreadRef, event: &KeyEve
     }
     let composer = app.get_mut::<Composer>();
     if event.key == Key::Escape
-        && (composer.held.remove(thread).is_some() || composer.finding.remove(thread))
+        && (composer.held.remove(thread).is_some() || composer.finding.remove(thread).is_some())
     {
         tx.animated();
         return true;

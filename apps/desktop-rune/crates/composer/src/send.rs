@@ -163,7 +163,7 @@ pub(crate) fn send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
     let files = t3_attachments::count(app, thread);
     let editing = t3_queue::is_editing(app, thread);
     let composer = app.get::<Composer>();
-    let waits = composer.held.contains_key(thread) || composer.finding.contains(thread);
+    let waits = composer.held.contains_key(thread) || composer.finding.contains_key(thread);
     if waits || t3_requests::waiting(app, thread) {
         return;
     }

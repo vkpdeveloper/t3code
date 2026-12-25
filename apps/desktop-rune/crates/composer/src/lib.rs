@@ -50,7 +50,7 @@ pub(crate) struct Composer {
     /// New threads whose least busy machine is being looked for.
     pub checks: HashMap<ThreadRef, balance::Check>,
     /// Sends that wait for that machine.
-    pub finding: HashSet<ThreadRef>,
+    pub finding: HashMap<ThreadRef, t3_store::Id>,
     /// Threads being resumed.
     pub resuming: HashSet<ThreadRef>,
     pub dictation: dictation::Dictation,
@@ -90,6 +90,10 @@ impl Composer {
     }
 }
 
+fn keeps_machine(app: &App, thread: &ThreadRef) -> bool {
+    t3_attachments::count(app, thread) > 0 || secrets::has_any(app, thread)
+}
+
 pub fn register(app: &mut App) {
     let composer = Composer {
         drafts: saved::load(app).into_iter().collect(),
@@ -99,7 +103,7 @@ pub fn register(app: &mut App) {
     };
     app.insert(composer);
     app.fill(Slot::Composer, view::composer);
-    t3_branch::keep_machine_while(app, secrets::has_any);
+    t3_branch::keep_machine_while(app, keeps_machine);
     clones::register(app);
     commands::register(app);
     dictation::register(app);
@@ -182,19 +186,24 @@ pub fn new_thread(
     environment: &EnvironmentId,
     project: &t3_store::Id,
 ) -> ThreadRef {
-    let thread = home::start(app, tx, environment, project);
+    let thread = home::start(app, tx, environment, project, false);
+    show_home(app, tx, &thread);
+    thread
+}
+
+fn show_home(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     if app.route == Route::Home {
-        focus(app, tx, &thread);
+        focus(app, tx, thread);
         tx.animated();
     } else {
         app.emit(tx, intent::Navigate(Route::Home));
     }
-    thread
 }
 
 /// [`new_thread`] in another thread's project, to work on that thread's branch.
 pub fn new_thread_on_branch(app: &mut App, tx: &mut Tx, other: &ThreadRef) {
     let Some(found) = app.get::<t3_store::Store>().thread(other).cloned() else { return };
-    let thread = new_thread(app, tx, &other.environment, &found.project_id);
+    let thread = home::start(app, tx, &other.environment, &found.project_id, true);
     t3_branch::start_beside(app, tx, &thread, &found);
+    show_home(app, tx, &thread);
 }

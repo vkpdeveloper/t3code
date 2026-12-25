@@ -47,6 +47,9 @@ pub enum Balancing {
 #[serde(rename_all = "camelCase", default)]
 pub struct Draft {
     pub project: Id,
+    /// Identifies this stay in the project, even after a move away and back.
+    #[serde(skip)]
+    pub generation: u64,
     pub mode: Mode,
     /// The branch to work on or, for a new worktree, to start from.
     pub branch: Option<String>,
@@ -70,7 +73,7 @@ pub struct PullRequestCheckout {
 }
 
 /// A draft changed project or machine. On another machine it is another thread, so its text and
-/// attachments have to move from `from` to `to`; the page has moved already.
+/// settings move from `from` to `to`; the page has moved already.
 pub struct DraftMoved {
     pub from: ThreadRef,
     pub to: ThreadRef,
@@ -132,8 +135,8 @@ pub fn balance_draft(
     project: &Id,
 ) -> ThreadRef {
     let to = ThreadRef { environment: environment.clone(), thread: thread.thread.clone() };
-    if to != *thread {
-        move_draft(app, tx, thread, environment, project);
+    if to != *thread && !move_draft(app, tx, thread, environment, project) {
+        return thread.clone();
     }
     settle(app, &to, Machine::Balanced);
     tx.animated();
@@ -243,18 +246,21 @@ pub fn move_draft(
     from: &ThreadRef,
     environment: &EnvironmentId,
     project: &Id,
-) {
-    let Some(before) = app.get::<Branches>().drafts.get(from).cloned() else { return };
+) -> bool {
+    let Some(before) = draft(app, from).cloned() else { return false };
+    if from.environment != *environment && place::keeps_machine(app, from) {
+        return false;
+    }
     let same =
         is_same_repository(app, (&from.environment, &before.project), (environment, project));
     let to = ThreadRef { environment: environment.clone(), thread: from.thread.clone() };
     end_draft(app, from);
     begin(app, tx, &to, project.clone());
-    if same {
+    if same && before.explicit {
         edit(app, &to, |draft| {
             draft.mode = before.mode;
             draft.start_from_origin = before.start_from_origin;
-            draft.explicit = before.explicit;
+            draft.explicit = true;
         });
         if let Some(branch) = before.branch.filter(|_| before.mode == Mode::Worktree) {
             checkout::carry_base(app, tx, &to, branch);
@@ -265,6 +271,7 @@ pub fn move_draft(
     }
     app.emit(tx, DraftMoved { from: from.clone(), to, project: project.clone() });
     tx.animated();
+    true
 }
 
 fn begin(app: &mut App, tx: &mut Tx, thread: &ThreadRef, project: Id) {
@@ -294,7 +301,9 @@ fn begin(app: &mut App, tx: &mut Tx, thread: &ThreadRef, project: Id) {
         !overridden && known.as_ref().is_none_or(|it| it.default_thread_env_mode.is_none());
     let fresh = known.as_ref().is_some_and(|known| is_new_folder(app, environment, known));
     let mode = if from_environment && fresh { Mode::Local } else { mode };
+    let generation = app.get_mut::<Branches>().ticket();
     let started = Draft {
+        generation,
         repositories: repositories::remembered(app, environment, &project),
         start_from_origin: mode == Mode::Worktree && configured.new_worktrees_start_from_origin,
         mode,
@@ -307,7 +316,7 @@ fn begin(app: &mut App, tx: &mut Tx, thread: &ThreadRef, project: Id) {
         && configured.default_thread_env_mode.is_none()
         && let Some(known) = known
     {
-        read_project_file(app, thread, &known.workspace_root);
+        read_project_file(app, thread, generation, &known.workspace_root);
     }
 }
 
@@ -321,7 +330,7 @@ fn is_new_folder(app: &App, environment: &str, project: &t3_store::Project) -> b
 }
 
 /// The repository's own default in `t3.json`. It lands late, so it gives way to anything chosen.
-fn read_project_file(app: &App, thread: &ThreadRef, root: &str) {
+fn read_project_file(app: &App, thread: &ThreadRef, generation: u64, root: &str) {
     let payload = json!({ "cwd": root, "relativePath": "t3.json", "allowMissing": true });
     let target = thread.clone();
     app.call(&thread.environment, "projects.readFile", payload, move |app, tx, reply| {
@@ -329,7 +338,10 @@ fn read_project_file(app: &App, thread: &ThreadRef, root: &str) {
             reply.ok().and_then(|reply| Some(reply.get("contents")?.as_str()?.to_owned()));
         let file: Option<Value> = contents.and_then(|text| serde_json::from_str(&text).ok());
         let mode = file.as_ref().and_then(|file| file.get("defaultThreadEnvMode")?.as_str());
-        if mode != Some("worktree") || draft(app, &target).is_none_or(|draft| draft.explicit) {
+        if mode != Some("worktree")
+            || draft(app, &target)
+                .is_none_or(|draft| draft.generation != generation || draft.explicit)
+        {
             return;
         }
         let from_origin =
@@ -384,13 +396,19 @@ pub(crate) fn saved(app: &App) -> HashMap<ThreadRef, Draft> {
 pub(crate) fn retire(app: &mut App, tx: &mut Tx, environment: &EnvironmentId) {
     let drafts = app.get::<Branches>().drafts.keys();
     let here = drafts.filter(|thread| thread.environment == *environment);
-    let started = |thread: &&ThreadRef| {
-        app.get::<Store>().thread(thread).is_some()
-            && Place::of(app, thread).is_none_or(|place| place.started)
+    let finished = |thread: &&ThreadRef| {
+        app.get::<Store>().thread(thread).is_some_and(|row| {
+            // Moving an empty server thread invalidates its old project's workspace choice.
+            draft(app, thread).is_some_and(|draft| draft.project != row.project_id)
+                || Place::of(app, thread).is_none_or(|place| place.started)
+        })
     };
-    let done: Vec<ThreadRef> = here.filter(started).cloned().collect();
+    let done: Vec<ThreadRef> = here.filter(finished).cloned().collect();
     for thread in done {
         let checkout = draft(app, &thread).and_then(|draft| {
+            if app.get::<Store>().thread(&thread)?.project_id != draft.project {
+                return None;
+            }
             draft.pull_request.clone().filter(|it| draft.branch.as_ref() == Some(&it.branch))
         });
         end_draft(app, &thread);
@@ -409,5 +427,61 @@ pub(crate) fn retire(app: &mut App, tx: &mut Tx, environment: &EnvironmentId) {
         if let Some(link) = link {
             link_pull_request(app, tx, &thread, &link, quiet);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup(id: &str) -> (App, ThreadRef) {
+        let mut app = App::default();
+        t3_store::register(&mut app);
+        let shown = t3_store::fixtures::fill(&mut app);
+        crate::register(&mut app);
+        let thread = ThreadRef { environment: shown.long.environment, thread: id.into() };
+        (app, thread)
+    }
+
+    #[test]
+    fn a_move_keeps_only_a_workspace_chosen_by_hand() {
+        let (mut app, thread) = setup("draft");
+        let mut tx = Tx::default();
+        let project = Id::from("atlas");
+        begin_draft(&mut app, &mut tx, &thread, project.clone());
+        let default = draft(&app, &thread).unwrap().mode;
+        let other = if default == Mode::Local { Mode::Worktree } else { Mode::Local };
+        for explicit in [false, true] {
+            edit(&mut app, &thread, |draft| {
+                draft.mode = other;
+                draft.explicit = explicit;
+            });
+            move_draft(&mut app, &mut tx, &thread, &thread.environment, &project);
+            assert_eq!(draft(&app, &thread).unwrap().mode, if explicit { other } else { default });
+        }
+    }
+
+    #[test]
+    fn a_moved_empty_thread_sends_in_its_server_workspace() {
+        let (mut app, thread) = setup("new");
+        let old = Draft { project: "atlas".into(), mode: Mode::Worktree, ..Default::default() };
+        app.get_mut::<Branches>().drafts.insert(thread.clone(), old);
+        app.emit(&mut Tx::default(), t3_store::ShellChanged(thread.environment.clone()));
+        assert!(!launches(&app, &thread));
+        assert_eq!(&*Place::of(&app, &thread).unwrap().project.id, "field-notes");
+    }
+
+    #[test]
+    fn choosing_a_base_cancels_the_carried_branch_lookup() {
+        let (mut app, thread) = setup("draft");
+        t3_ui::register(&mut app);
+        let mut tx = Tx::default();
+        begin_draft(&mut app, &mut tx, &thread, "atlas".into());
+        edit(&mut app, &thread, |it| it.mode = Mode::Worktree);
+        app.get_mut::<Branches>().carrying.insert(thread.clone());
+        let picked = logic::Ref { name: "chosen".into(), is_remote: true, ..Default::default() };
+        crate::actions::pick_ref(&mut app, &mut tx, &thread, picked);
+        assert!(!is_finding_base(&app, &thread));
+        assert_eq!(draft(&app, &thread).unwrap().branch.as_deref(), Some("chosen"));
     }
 }

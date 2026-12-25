@@ -104,7 +104,9 @@ pub(crate) fn pick_ref(app: &mut App, tx: &mut Tx, thread: &ThreadRef, item: Ref
     picker::close(app, tx);
     focus_composer(app, tx, thread);
     if base {
+        app.get_mut::<Branches>().carrying.remove(thread);
         edit(app, thread, |draft| {
+            draft.explicit = true;
             // Another machine may not have a local branch.
             if !item.is_remote {
                 draft.machine = Machine::Picked;
@@ -287,6 +289,7 @@ pub(crate) fn set_mode(app: &mut App, tx: &mut Tx, thread: &ThreadRef, mode: Mod
             draft.worktree_path = None;
         }
     });
+    app.get_mut::<Branches>().carrying.remove(thread);
     checkout::ensure(app, &environment, &root, "");
     checkout::apply_default_base(app, &environment, &root);
     tx.animated();

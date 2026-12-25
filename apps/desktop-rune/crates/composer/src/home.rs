@@ -43,6 +43,10 @@ pub(crate) fn register(app: &mut App) {
     app.on::<DraftMoved>(|app, tx, moved| {
         let listed = app.get::<Store>().project(&moved.to.environment, &moved.project).is_some();
         let composer = app.get_mut::<Composer>();
+        // A move ends the old project's pending work, even when the thread id stays the same.
+        composer.checks.remove(&moved.from);
+        composer.finding.remove(&moved.from);
+        composer.held.remove(&moved.from);
         if moved.from != moved.to
             && let Some(mut draft) = composer.drafts.remove(&moved.from)
         {
@@ -57,7 +61,6 @@ pub(crate) fn register(app: &mut App) {
             }
         }
         if moved.from != moved.to {
-            t3_attachments::move_draft(app, &moved.from, &moved.to);
             crate::saved::forget(app, &moved.from);
             crate::saved::touch(app, &moved.to);
             if app.route == Route::Home {
@@ -100,12 +103,11 @@ pub(crate) fn ensure(app: &mut App, tx: &mut Tx) {
     let Some((environment, project)) = project else { return };
     // What was written for a project that is gone goes on in the next one.
     if let Some(gone) = current(app).map(Home::thread_ref)
-        && t3_branch::draft(app, &gone).is_some()
+        && t3_branch::move_draft(app, tx, &gone, &environment, &project)
     {
-        t3_branch::move_draft(app, tx, &gone, &environment, &project);
         return;
     }
-    start(app, tx, &environment, &project);
+    start(app, tx, &environment, &project, false);
     if app.route == Route::Home
         && let Some(home) = current(app)
     {
@@ -119,14 +121,16 @@ pub(crate) fn start(
     tx: &mut Tx,
     environment: &EnvironmentId,
     project: &Id,
+    exact: bool,
 ) -> ThreadRef {
     let listed = app.get::<Store>().project(environment, project).is_some();
     // Load balancing may have taken what was written for it to another machine.
     let homes = &app.get::<Composer>().homes;
     let balanced = homes.iter().position(|home| {
         let there = (&*home.environment, &*home.project);
-        t3_branch::draft(app, &home.thread_ref())
-            .is_some_and(|draft| draft.machine == t3_branch::Machine::Balanced)
+        !exact
+            && t3_branch::draft(app, &home.thread_ref())
+                .is_some_and(|draft| draft.machine == t3_branch::Machine::Balanced)
             && t3_branch::is_same_repository(app, there, (&**environment, &**project))
     });
     let own = |home: &Home| home.environment == *environment && home.project == *project;
@@ -160,7 +164,7 @@ pub(crate) fn finish(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let homes = &mut app.get_mut::<Composer>().homes;
     let Some(at) = homes.iter().position(|home| home.thread_ref() == *thread) else { return };
     let Home { environment, project, .. } = homes.remove(at);
-    start(app, tx, &environment, &project);
+    start(app, tx, &environment, &project, false);
 }
 
 /// Drops a new thread. The one on the home page is replaced by an empty one.
@@ -197,4 +201,48 @@ pub(crate) fn reopen(app: &mut App, tx: &mut Tx, thread: &ThreadRef, project: &I
 
 fn remember(app: &mut App, environment: &EnvironmentId, project: &Id) {
     ui_state::set(app, LAST_PROJECT, &(environment, project));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_within_a_machine_cancels_the_pending_send() {
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        let dir = std::env::temp_dir().join(&*new_id());
+        t3_prefs::register_in(&mut app, &dir);
+        t3_store::register(&mut app);
+        t3_model_picker::register(&mut app);
+        t3_branch::register(&mut app);
+        app.insert(Composer::default());
+        register(&mut app);
+        let thread = ThreadRef { environment: "a".into(), thread: "t".into() };
+        t3_branch::begin_draft(&mut app, &mut tx, &thread, "one".into());
+        app.get_mut::<Composer>().finding.insert(thread.clone(), new_id());
+        t3_branch::move_draft(&mut app, &mut tx, &thread, &thread.environment, &"two".into());
+        assert!(!app.get::<Composer>().finding.contains_key(&thread));
+        drop(app);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_upload_pins_the_draft_to_its_machine() {
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        t3_store::register(&mut app);
+        t3_attachments::register(&mut app);
+        t3_branch::register(&mut app);
+        t3_branch::keep_machine_while(&mut app, crate::keeps_machine);
+        app.insert(Composer::default());
+        let thread = ThreadRef { environment: "a".into(), thread: "t".into() };
+        t3_branch::begin_draft(&mut app, &mut tx, &thread, "one".into());
+        let file =
+            t3_store::Attachment { id: "upload".into(), kind: "file".into(), ..Default::default() };
+        t3_attachments::put_back(&mut app, &mut tx, &thread, vec![file]);
+        t3_branch::move_draft(&mut app, &mut tx, &thread, &"b".into(), &"two".into());
+        assert!(t3_branch::draft(&app, &thread).is_some());
+        assert_eq!(t3_attachments::count(&app, &thread), 1);
+    }
 }

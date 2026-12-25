@@ -255,7 +255,7 @@ pub fn restore(app: &mut App, tx: &mut Tx, thread: &ThreadRef, id: &Id) {
 fn refusal(entry: &Entry, environment: &EnvironmentId) -> Option<(&'static str, &'static str)> {
     if entry.environment == *environment {
         None
-    } else if !entry.attachments.is_empty() {
+    } else if !entry.attachments.is_empty() || !t3_store::saved_secrets(&entry.prompt).is_empty() {
         Some((
             "Stashed files belong to another environment",
             "Restore this prompt in the environment that received its files.",
@@ -415,6 +415,12 @@ mod tests {
         assert!(refusal(&entry, &"away".into()).unwrap().0.contains("files"));
         entry.attachments.clear();
         assert!(refusal(&entry, &"away".into()).unwrap().0.contains("thread mentions"));
+        entry.prompt = t3_store::saved_secret_text(
+            "API_KEY",
+            "/secrets/files/0123456789abcdef0123456789abcdef",
+        );
+        assert!(refusal(&entry, &"home".into()).is_none());
+        assert!(refusal(&entry, &"away".into()).is_some());
         entry.prompt = "plain".into();
         assert!(refusal(&entry, &"away".into()).is_none());
     }

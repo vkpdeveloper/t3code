@@ -162,7 +162,7 @@ fn badge(app: &App, place: &Place, item: &Ref) -> Option<String> {
 
 fn machines(app: &App, place: &Place) -> Vec<Row> {
     let all = place::machines(app, place);
-    let kept = place::keeps_machine(app, place);
+    let kept = place::keeps_machine(app, place.thread);
     let can_balance = place::can_balance(app, place);
     let balanced = can_balance && place.draft.is_some_and(|it| it.machine != Machine::Picked);
     let row = |(environment, project): (&EnvironmentId, &std::sync::Arc<Project>)| Row {
@@ -214,6 +214,7 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
         groups[at].members.push((environment, project));
     }
     groups.sort_by_key(|group| std::cmp::Reverse(group.latest));
+    let kept = place::keeps_machine(app, place.thread);
     let row = |group: Group| {
         let here = |(environment, _): &&(&EnvironmentId, _)| *environment == place.environment();
         let is_own = |(environment, project): &&(&EnvironmentId, &std::sync::Arc<Project>)| {
@@ -226,7 +227,11 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
         let act = Act::Move((*environment).clone(), project.id.clone());
         let key = format!("{environment}/{}", project.id);
         let row = Row::new(key, project.title.to_string(), lead, act);
-        Some(Row { selected: own.is_some(), ..row })
+        Some(Row {
+            selected: own.is_some(),
+            disabled: kept && *environment != place.environment(),
+            ..row
+        })
     };
     groups.into_iter().filter_map(row).collect()
 }
@@ -279,6 +284,9 @@ fn go(
     if Place::of(app, thread).is_some_and(here) {
         return thread.clone();
     }
-    move_draft(app, tx, thread, &environment, project);
-    ThreadRef { environment, thread: thread.thread.clone() }
+    if move_draft(app, tx, thread, &environment, project) {
+        ThreadRef { environment, thread: thread.thread.clone() }
+    } else {
+        thread.clone()
+    }
 }

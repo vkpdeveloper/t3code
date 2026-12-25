@@ -71,8 +71,9 @@ fn choose(readings: &[Reading]) -> Option<&Reading> {
 
 /// Finds a machine for the new thread while it is on screen and has none, or lost the one it had.
 pub(crate) fn watch(app: &App, thread: &ThreadRef) -> Option<El> {
-    let machine = t3_branch::draft(app, thread)?.machine;
-    if machine == Machine::Picked || t3_attachments::count(app, thread) > 0 {
+    let draft = t3_branch::draft(app, thread)?;
+    let machine = draft.machine;
+    if machine == Machine::Picked || app.get::<Composer>().finding.contains_key(thread) {
         return None;
     }
     let machines = eligible(app, thread);
@@ -82,7 +83,7 @@ pub(crate) fn watch(app: &App, thread: &ThreadRef) -> Option<El> {
         return None;
     }
     let names: Vec<&str> = machines.iter().map(|(environment, _)| &**environment).collect();
-    let key = format!("balance:{}:{}", thread.thread, names.join("\n"));
+    let key = format!("balance:{}:{}:{}", thread.thread, draft.generation, names.join("\n"));
     let of = thread.clone();
     Some(el().key(key).absolute(0.0, 0.0).on_mount(move |app: &mut App, tx: &mut Tx| {
         check(app, tx, &of, None);
@@ -131,8 +132,7 @@ fn is_always_on(app: &App, environment: &str) -> bool {
 pub(crate) fn before_send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) -> bool {
     let machine = t3_branch::draft(app, thread).map(|draft| draft.machine);
     let balances = matches!(machine, Some(Machine::Unsettled | Machine::Balanced))
-        && t3_branch::balanced_machines(app, thread).is_some()
-        && t3_attachments::count(app, thread) == 0;
+        && t3_branch::balanced_machines(app, thread).is_some();
     if balances {
         check(app, tx, thread, Some(how));
     }
@@ -150,7 +150,7 @@ fn check(app: &mut App, tx: &mut Tx, thread: &ThreadRef, then: Option<How>) {
         return finish(app, tx, thread, &id);
     }
     if then.is_some() {
-        app.get_mut::<Composer>().finding.insert(thread.clone());
+        app.get_mut::<Composer>().finding.insert(thread.clone(), id.clone());
     } else {
         t3_branch::show_balancing(app, thread, Some(Balancing::Checking));
     }
@@ -182,7 +182,7 @@ fn finish(app: &mut App, tx: &mut Tx, thread: &ThreadRef, id: &Id) {
     }
     let Some(check) = composer.checks.remove(thread) else { return };
     // An edit or Escape has called a send off.
-    let sends = check.then.filter(|_| composer.finding.remove(thread));
+    let sends = check.then.filter(|_| composer.finding.remove(thread).is_some());
     let is_empty = check.readings.is_empty();
     tx.animated();
     // A machine may have been picked by hand meanwhile, or have left.
@@ -210,23 +210,25 @@ fn finish(app: &mut App, tx: &mut Tx, thread: &ThreadRef, id: &Id) {
     }
     let to = t3_branch::balance_draft(app, tx, thread, &found.environment, &found.project);
     if let Some(how) = sends {
-        app.get_mut::<Composer>().finding.insert(to.clone());
-        send_when_ready(app, tx, to, how, TRIES);
+        app.get_mut::<Composer>().finding.insert(to.clone(), id.clone());
+        send_when_ready(app, tx, to, id.clone(), how, TRIES);
     }
 }
 
 /// Sends once the branch to start from is known on the machine.
-fn send_when_ready(app: &mut App, tx: &mut Tx, thread: ThreadRef, how: How, tries: u32) {
+fn send_when_ready(app: &mut App, tx: &mut Tx, thread: ThreadRef, id: Id, how: How, tries: u32) {
+    if app.get::<Composer>().finding.get(&thread) != Some(&id) {
+        return;
+    }
     if tries > 0 && t3_branch::is_finding_base(app, &thread) {
         return after(app, Duration::from_millis(200), move |app, tx| {
             tx.live_only();
-            send_when_ready(app, tx, thread, how, tries - 1);
+            send_when_ready(app, tx, thread, id, how, tries - 1);
         });
     }
-    if app.get_mut::<Composer>().finding.remove(&thread) {
-        send::send_from_here(app, tx, &thread, how);
-        tx.animated();
-    }
+    app.get_mut::<Composer>().finding.remove(&thread);
+    send::send_from_here(app, tx, &thread, how);
+    tx.animated();
 }
 
 fn warn(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {

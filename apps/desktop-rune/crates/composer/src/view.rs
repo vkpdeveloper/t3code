@@ -175,7 +175,7 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let draft = composer.drafts.get(thread);
     let error = draft.and_then(|draft| draft.error.clone());
     let held = composer.held.contains_key(thread)
-        || composer.finding.contains(thread)
+        || composer.finding.contains_key(thread)
         || t3_queue::is_saving_edit(app, thread);
     let strip = t3_attachments::strip(app, cx, thread);
     let strip = col().w_full().px(12.0).pt(12.0).child(strip);
@@ -378,7 +378,7 @@ fn send_button(app: &App, thread: &ThreadRef, primary: Primary) -> El {
     let empty = crate::is_empty(app, thread)
         && t3_attachments::count(app, thread) == 0
         && !dictation::is_busy(app, thread);
-    let held = composer.held.contains_key(thread) || composer.finding.contains(thread);
+    let held = composer.held.contains_key(thread) || composer.finding.contains_key(thread);
     let saving = t3_queue::is_saving_edit(app, thread);
     let label = if saving { t(app, "Updating queued message", &[]) } else { label };
     let preparing = || t(app, "Preparing voice input", &[]);
