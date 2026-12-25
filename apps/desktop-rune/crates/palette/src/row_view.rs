@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use rune::{Color, El, Span, TextStyle, Tx, col, el, row, text};
-use t3_core::{App, EnvironmentId, ThreadRef};
+use t3_core::{App, EnvironmentId, Route, ThreadRef};
 use t3_prefs::{server, t};
 use t3_store::{Project, Store, Thread};
 use t3_ui::{
@@ -12,7 +12,7 @@ use t3_ui::{
 
 use crate::item::{Item, Lead, Line, Pin, Row, Under};
 use crate::keys::choose;
-use crate::state::{palette, palette_mut, place};
+use crate::state::{palette, palette_mut};
 use crate::{paths, search};
 
 /// The most that words beside the title or the match take.
@@ -229,7 +229,7 @@ fn details(app: &App, id: &ThreadRef) -> Option<El> {
             row().gap(4.0).min_w(0.0).shrink().items_center().child(mark).child(word(branch)),
         );
     }
-    if place(app).is_some_and(|place| place.thread == *id) {
+    if matches!(&app.route, Route::Thread(thread) if thread == id) {
         parts.push(word(&t(app, "Current thread", &[])));
     }
     let agent = agent(app, &id.environment, thread);

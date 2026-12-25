@@ -8,7 +8,6 @@ use rune::{TextEdit, Tx};
 use rune_kit::list_nav::TypeAhead;
 use t3_core::{App, EnvironmentId, Subscription, ThreadRef};
 use t3_prefs::ui_state;
-use t3_store::Store;
 
 use crate::changes::Changes;
 use crate::selection::Selection;
@@ -215,10 +214,7 @@ pub fn browser_mut<'a>(app: &'a mut App, root: &Root) -> Option<&'a mut Browser>
 
 /// The folder a thread works in, and its project's name.
 pub fn root_of(app: &App, thread: &ThreadRef) -> Option<(Root, String)> {
-    let store = app.try_get::<Store>()?;
-    let shown = store.thread(thread)?;
-    let project = store.project(&thread.environment, &shown.project_id)?;
-    let cwd = shown.worktree_path.as_deref().unwrap_or(&project.workspace_root);
+    let (project, cwd) = t3_branch::project_folder(app, thread)?;
     let root = Root { environment: thread.environment.clone(), cwd: cwd.into() };
     Some((root, project.title.clone()))
 }

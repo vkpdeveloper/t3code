@@ -74,7 +74,7 @@ pub(crate) fn register(app: &mut App) {
 }
 
 pub(crate) fn current(app: &App) -> Option<&Home> {
-    app.get::<Composer>().homes.first()
+    app.try_get::<Composer>()?.homes.first()
 }
 
 /// Makes sure the home page has a thread to write, in a project that exists.

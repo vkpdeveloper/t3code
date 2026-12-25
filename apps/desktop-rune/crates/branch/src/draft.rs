@@ -66,7 +66,7 @@ pub fn begin_draft(app: &mut App, tx: &mut Tx, thread: &ThreadRef, project: Id) 
 }
 
 pub fn draft<'a>(app: &'a App, thread: &ThreadRef) -> Option<&'a Draft> {
-    app.get::<Branches>().drafts.get(thread)
+    app.try_get::<Branches>()?.drafts.get(thread)
 }
 
 /// Whether the next message has to go through [`t3_store::launch_thread`]: the thread is not on

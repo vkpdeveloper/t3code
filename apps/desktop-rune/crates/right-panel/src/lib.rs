@@ -14,8 +14,9 @@ mod titles;
 use std::collections::HashMap;
 
 use rune::{Cx, Spring, Tx};
+use t3_composer::current;
 use t3_core::intent::{Navigate, OpenPanel};
-use t3_core::{App, Route, Slot, ThreadRef};
+use t3_core::{App, Slot, ThreadRef};
 use t3_prefs::{keys, ui_state};
 
 use state::{Surface, Tabs};
@@ -55,6 +56,23 @@ pub fn register(app: &mut App) {
     app.fill(Slot::RightPanel, frame::docked);
     app.fill(Slot::Overlay("right-panel"), frame::sheet);
     app.on::<OpenPanel>(|app, tx, open| show(app, tx, &open.thread, (&open.panel).into()));
+    app.on::<t3_branch::DraftMoved>(|app, tx, moved| {
+        // The draft keeps its id, but a relative path now names a different file.
+        update(app, tx, &moved.from, |tabs| {
+            if matches!(tabs.active(), Some(Surface::File { .. })) {
+                let open = tabs.open;
+                tabs.show(Surface::Files);
+                tabs.open = open;
+            }
+            tabs.surfaces.retain(|tab| !matches!(tab, Surface::File { .. }));
+        });
+        if moved.from != moved.to
+            && tabs(app, &moved.from).is_some_and(|tabs| tabs.is_showing(&Surface::Files))
+        {
+            update(app, tx, &moved.from, Tabs::hide);
+            show(app, tx, &moved.to, Surface::Files);
+        }
+    });
     app.on_per_window::<Navigate>(|app, _, _| {
         let shown = app.get_mut::<Shown>();
         shown.selected.clear();
@@ -93,10 +111,12 @@ pub fn register(app: &mut App) {
             .and_then(|thread| tabs(app, &thread))
             .is_some_and(|tabs| tabs.open && tabs.active().is_some())
     });
-    for command in ["rightPanel.toggle", "rightPanel.toggleMaximized", "diff.toggle"] {
+    keys::only_when(app, "diff.toggle", |app, _| {
+        current(app).is_some_and(|thread| tabs::has_project(app, &thread))
+    });
+    for command in ["rightPanel.toggle", "rightPanel.toggleMaximized", "preview.toggle"] {
         keys::only_when(app, command, |app, _| current(app).is_some());
     }
-    keys::only_when(app, "preview.toggle", |app, _| current(app).is_some());
 }
 
 /// Whether the thread's panel is open, docked or as a sheet.
@@ -119,13 +139,6 @@ pub fn toggle(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     update(app, tx, thread, Tabs::toggle);
 }
 
-fn current(app: &App) -> Option<ThreadRef> {
-    match &app.route {
-        Route::Thread(thread) => Some(thread.clone()),
-        _ => None,
-    }
-}
-
 fn storage_key(thread: &ThreadRef) -> String {
     format!("{}:{}", thread.environment, thread.thread)
 }
@@ -142,7 +155,9 @@ fn show(app: &mut App, tx: &mut Tx, thread: &ThreadRef, surface: Surface) {
 }
 
 fn toggle_surface(app: &mut App, tx: &mut Tx, surface: Surface) {
-    if let Some(thread) = current(app) {
+    if let Some(thread) = current(app)
+        && (surface != Surface::Diff || tabs::has_project(app, &thread))
+    {
         update(app, tx, &thread, |tabs| tabs.toggle_surface(surface));
     }
 }

@@ -5,8 +5,8 @@ use std::ops::Range;
 use rune::Tx;
 use serde::Deserialize;
 use serde_json::json;
-use t3_core::App;
 use t3_core::intent::{OpenPanel, Panel};
+use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
 
 use crate::item::{Line, Row};
@@ -27,6 +27,7 @@ pub enum Toggle {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Asked {
+    environment: EnvironmentId,
     folder: String,
     text: String,
     case: bool,
@@ -115,13 +116,18 @@ pub fn ask(app: &mut App) {
         return content.forget();
     };
     let asked = Asked {
+        environment: place.environment.clone(),
         folder: place.folder,
         text,
         case: content.case,
         word: content.word,
         regex: content.regex,
     };
-    if content.of.as_ref().is_some_and(|of| of.folder != asked.folder) {
+    if content
+        .of
+        .as_ref()
+        .is_some_and(|of| of.environment != asked.environment || of.folder != asked.folder)
+    {
         content.forget();
     }
     content.waiting = content.of.as_ref() != Some(&asked);

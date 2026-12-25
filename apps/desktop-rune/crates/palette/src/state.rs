@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use rune::{TextEdit, Tx};
-use t3_core::{App, EnvironmentId, Route, ThreadRef};
+use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_store::Id;
 
 use crate::add_project::{CloneOf, Hosts, Source};
@@ -311,16 +311,13 @@ pub struct Place {
 }
 
 pub fn place(app: &App) -> Option<Place> {
-    let Route::Thread(thread) = &app.route else { return None };
-    let store = app.get::<t3_store::Store>();
-    let row = store.thread(thread)?;
-    let project = store.project(&thread.environment, &row.project_id)?;
-    let folder = row.worktree_path.as_ref().map(|path| path.to_string());
+    let thread = t3_composer::current(app)?;
+    let (project, folder) = t3_branch::project_folder(app, &thread)?;
     Some(Place {
         environment: thread.environment.clone(),
-        thread: thread.clone(),
-        folder: folder.unwrap_or_else(|| project.workspace_root.clone()),
+        folder: folder.to_owned(),
         title: project.title.clone(),
+        thread,
     })
 }
 

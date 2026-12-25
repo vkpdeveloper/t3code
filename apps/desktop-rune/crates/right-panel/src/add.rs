@@ -53,7 +53,7 @@ fn actions(app: &App, thread: &ThreadRef) -> Vec<Action> {
             'F',
             Icon::Files,
             "Files",
-            needs(in_project, Surface::Files),
+            needs(t3_branch::project_folder(app, thread).is_some(), Surface::Files),
             "Files are only available when a project is open.",
         ),
         action(

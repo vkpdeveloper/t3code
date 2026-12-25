@@ -46,7 +46,10 @@ pub fn all(app: &App) -> Vec<Item> {
     let mut items = Vec::new();
     starting(app, &mut items);
     if let Some(place) = place(app) {
-        open_thread(app, &place, &mut items);
+        if matches!(app.route, Route::Thread(_)) {
+            open_thread(app, &place, &mut items);
+        }
+        file_search(app, &mut items);
     }
     projects(app, &mut items);
     places(app, &mut items);
@@ -237,6 +240,10 @@ fn open_thread(app: &App, place: &Place, items: &mut Vec<Item>) {
         })
         .more(),
     );
+}
+
+fn file_search(app: &App, items: &mut Vec<Item>) {
+    let t = |text| t(app, text, &[]);
     let terms = ["go to file", "open file", "file picker", "find file", "quick open"];
     items.push(
         page("open-file-picker", t("Go to file"), Icon::FileSearch, &terms, Page::Files)

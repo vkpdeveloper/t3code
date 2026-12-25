@@ -141,22 +141,16 @@ fn open_in_browser(app: &mut App, _tx: &mut Tx, key: &FileKey) {
     let thread = file.thread.clone();
     // Pages in the project may load what sits beside them; other files stand alone.
     let purpose = if key.is_host() { Purpose::Page } else { Purpose::ProjectPage };
-    asset::create(
-        app,
-        &thread.clone(),
-        &key.absolute(),
-        purpose,
-        move |app, tx, asset| match asset {
-            Ok(asset) => {
-                app.emit(tx, OpenPanel { thread, panel: Panel::Browser { url: Some(asset.url) } });
-            }
-            Err(error) => {
-                let title = t(app, "Unable to open file in browser", &[]);
-                let toasted = Toast::error(title).description(reason(app, &error));
-                toast(app, tx, toasted);
-            }
-        },
-    );
+    asset::create(app, &thread.clone(), key, purpose, move |app, tx, asset| match asset {
+        Ok(asset) => {
+            app.emit(tx, OpenPanel { thread, panel: Panel::Browser { url: Some(asset.url) } });
+        }
+        Err(error) => {
+            let title = t(app, "Unable to open file in browser", &[]);
+            let toasted = Toast::error(title).description(reason(app, &error));
+            toast(app, tx, toasted);
+        }
+    });
 }
 
 /// Saves the file as it is on the server to a place the person picks.
@@ -166,13 +160,8 @@ fn save_copy(tx: &mut Tx, key: &FileKey) {
         let Some(file) = app.get_mut::<Files>().file_mut(&of) else { return };
         file.saving_copy = true;
         let thread = file.thread.clone();
-        let path = of.absolute();
-        asset::create(
-            app,
-            &thread,
-            &path,
-            Purpose::Attachment,
-            move |app, tx, asset| match asset {
+        asset::create(app, &thread, &of.clone(), Purpose::Attachment, move |app, tx, asset| {
+            match asset {
                 Ok(asset) => {
                     asset::save(app, asset.url, to, move |app, tx, saved| {
                         saved_copy(app, tx, &of, saved);
@@ -182,8 +171,8 @@ fn save_copy(tx: &mut Tx, key: &FileKey) {
                     let reason = reason(app, &error);
                     saved_copy(app, tx, &of, Err(reason));
                 }
-            },
-        );
+            }
+        });
     });
 }
 

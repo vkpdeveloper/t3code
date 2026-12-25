@@ -362,7 +362,7 @@ fn draggable(app: &App, owner: &ThreadRef, tab: El, id: &str, index: usize, widt
     })
 }
 
-/// Whether the store knows the thread's project, which files, changes and terminals need.
+/// Whether the store knows the thread's project, which changes and terminals need.
 pub fn has_project(app: &App, thread: &ThreadRef) -> bool {
     let store = app.get::<Store>();
     let project = store.thread(thread).map(|row| &row.project_id);

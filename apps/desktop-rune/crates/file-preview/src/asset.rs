@@ -8,6 +8,8 @@ use serde::Deserialize;
 use serde_json::json;
 use t3_core::{App, EnvironmentId, RpcError, ThreadRef};
 
+use crate::state::FileKey;
+
 pub const MB: u64 = 1024 * 1024;
 
 /// What this connection may do with the server's files.
@@ -47,25 +49,30 @@ pub enum Failure {
 pub fn create(
     app: &App,
     thread: &ThreadRef,
-    path: &str,
+    key: &FileKey,
     purpose: Purpose,
     done: impl FnOnce(&mut App, &mut Tx, Result<Asset, RpcError>) + Send + 'static,
 ) {
-    let resource = match purpose {
-        Purpose::Show => {
-            json!({ "_tag": "media-file", "threadId": thread.thread, "path": path, "hostOnly": true })
+    let path = key.absolute();
+    let mut resource = match purpose {
+        _ if t3_branch::draft(app, thread).is_some() => {
+            // Absolute paths include the file revision. HTML needs a relative path for sibling assets.
+            let path = if purpose == Purpose::ProjectPage { key.path.as_ref() } else { &path };
+            json!({ "_tag": "draft-workspace-file", "cwd": key.cwd, "path": path })
         }
-        Purpose::Attachment => json!({
-            "_tag": "media-file", "threadId": thread.thread, "path": path,
-            "disposition": "attachment",
+        Purpose::Show => json!({
+            "_tag": "media-file", "threadId": thread.thread, "path": path, "hostOnly": true
         }),
-        Purpose::Page => {
+        Purpose::Page | Purpose::Attachment => {
             json!({ "_tag": "media-file", "threadId": thread.thread, "path": path })
         }
         Purpose::ProjectPage => {
             json!({ "_tag": "workspace-file", "threadId": thread.thread, "path": path })
         }
     };
+    if purpose == Purpose::Attachment {
+        resource["disposition"] = json!("attachment");
+    }
     let environment = thread.environment.clone();
     let reply = move |app: &mut App, tx: &mut Tx, result: Result<serde_json::Value, RpcError>| {
         let base = app.environments.get(&environment).map(|it| it.http_base.clone());
