@@ -2,8 +2,10 @@
 //! `PAGE=labs cargo run -p t3-settings-general --example settings-general-scene -- --settle --snap out.png`.
 //! Under `scripts/test-server.sh` it shows that server (`--realtime --at 6` instead of
 //! `--settle`), and `SEED=1` puts a project with an archived thread there. Otherwise projects are
-//! made up. `DESKTOP=1` adds the app's own update state.
+//! made up. `DESKTOP=1` adds the app's own update state. `MIC=ask` or `MIC=denied` is the system's
+//! answer about the microphone.
 
+use rune::privacy::{self, Permission, PermissionStatus};
 use rune::{Cx, El, Tx, el};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, Slot, ThreadRef, demo};
@@ -29,6 +31,12 @@ fn setup(app: &mut App) {
     t3_settings_general::register(app);
     if std::env::var_os("DESKTOP").is_some() {
         t3_desktop::register(app);
+    }
+    if let Ok(answer) = std::env::var("MIC") {
+        let asks = answer == "ask";
+        let status = if asks { PermissionStatus::NotDetermined } else { PermissionStatus::Denied };
+        privacy::set_headless_status(Permission::Microphone, status);
+        privacy::set_headless_request_result(Permission::Microphone, PermissionStatus::Granted);
     }
     let page = std::env::var("PAGE").unwrap_or_else(|_| "general".into());
     let route = Route::Settings(page.leak());
