@@ -31,6 +31,7 @@ t3-backend = { path = "../backend" }
 t3-sidebar-chrome = { path = "../sidebar-chrome" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 # Asks the desktop portal for a picture of a window.
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 

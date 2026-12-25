@@ -10,6 +10,8 @@ mod snapshot;
 mod sound;
 mod updates;
 mod window;
+#[cfg(target_os = "linux")]
+mod xauth;
 
 use rune::{Key, KeyEvent, Mods, SharedWindowSpec, Tx};
 use t3_core::App;
@@ -44,6 +46,9 @@ pub fn register(app: &mut App) {
 /// Window-level wiring that has to happen before the app starts. A second copy of the app ends
 /// here, after handing its links to the first.
 pub fn configure(app: rune::App<App>) -> rune::App<App> {
+    // Before anything here starts a thread.
+    #[cfg(target_os = "linux")]
+    xauth::prepare();
     let app = links::configure(app);
     let app = crash::configure(app);
     let app = window::configure(app);
