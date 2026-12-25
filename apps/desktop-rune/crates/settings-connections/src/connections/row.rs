@@ -74,7 +74,7 @@ pub fn view(app: &App, info: &ConnectionInfo) -> El {
     let is_told = !wrong && !(is_updating && info.status.phase != Phase::Connected);
     let facts = [Some(transport(app, info)), is_told.then(|| words.clone()), version];
     let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let facts = text(facts).font(font::SMALL).color(c.text_muted).truncate().shrink();
+    let facts = text(facts).font(font::SMALL).color(c.text_muted).wrap().shrink().min_w(0.0);
     let unfolded = app.get::<Connections>().unfolded.contains(&*info.id);
     let mut subtitle = row().gap(4.0).items_center().child(facts);
     if online.is_some() {
