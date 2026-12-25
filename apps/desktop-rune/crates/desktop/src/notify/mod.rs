@@ -2,6 +2,7 @@
 //! notification and badge. Follows `ThreadNotificationCoordinator.tsx`, without the bots' own
 //! notices.
 
+mod answer;
 mod gate;
 mod present;
 
@@ -13,7 +14,8 @@ use t3_core::intent::{Connected, Disconnected, Navigate};
 use t3_core::{App, EnvironmentId, Route, ThreadRef};
 use t3_prefs::client::{self, ClientSettings, ClientSettingsChanged, NotificationMode};
 use t3_store::{
-    ChildRequest, Shell, ShellChanged, Status, Store, TaskKind, Thread, ThreadStatus, Timestamp,
+    ChildRequest, DetailChanged, Shell, ShellChanged, Status, Store, TaskKind, Thread,
+    ThreadStatus, Timestamp,
 };
 
 use gate::{GRACE, Gate, Kind, Seen, Silence, Verdict};
@@ -49,6 +51,9 @@ struct Notices {
     /// The thread the toast on screen is about.
     toast: Option<ThreadRef>,
     posted: u64,
+    /// System notifications that wait to learn what their thread asks.
+    waiting: Vec<answer::Waiting>,
+    tickets: u64,
 }
 
 pub(crate) fn register(app: &mut App) {
@@ -56,6 +61,7 @@ pub(crate) fn register(app: &mut App) {
     app.on::<ShellChanged>(|app, tx, ShellChanged(environment)| look(app, tx, environment));
     app.on::<Connected>(|app, tx, Connected(environment)| look(app, tx, environment));
     app.on::<Disconnected>(|app, _, Disconnected(environment)| pause(app, environment));
+    app.on::<DetailChanged>(|app, _, DetailChanged(thread)| answer::known(app, thread));
     app.on::<Navigate>(|app, tx, _| {
         if let Route::Thread(thread) = app.route.clone() {
             present::opened(app, tx, &thread);
@@ -175,7 +181,9 @@ fn tell(app: &mut App, tx: &mut Tx, thread: &ThreadRef, kind: Kind) {
     };
     let (status, title) = (state.status, state.thread.title.clone());
     let visited = state.thread.last_visited_at;
-    present::present(app, tx, thread, kind, status, title, visited);
+    // One of a subagent is answered in its own thread.
+    let request = state.thread.pending_runtime_request.as_ref().map(|request| request.id.clone());
+    present::present(app, tx, thread, kind, status, title, visited, request);
 }
 
 /// No run works or waits, and no background work holds the last one open.

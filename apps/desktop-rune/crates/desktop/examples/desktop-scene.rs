@@ -1,7 +1,8 @@
 //! The parts around the window over a plain page, with the app's own wiring:
 //! `T3_URL=http://127.0.0.1:9 T3_TOKEN=x cargo run -p t3-desktop --example desktop-scene -- --snap out.png`.
 //! `SCENE=news` runs against a stand-in server in this process whose thread finishes, fails and
-//! then asks for approval. It needs `--realtime`.
+//! then asks for approval. It needs `--realtime`. Answers given to it are printed as `COMMAND ..`,
+//! so run it without `--snap` to try the buttons of a system notification.
 
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
@@ -40,6 +41,7 @@ fn setup(app: &mut App) {
     t3_prefs::register(app);
     t3_ui::register(app);
     t3_backend::register(app);
+    t3_sidebar_chrome::register(app);
     t3_desktop::register(app);
     app.insert(Scene(TextEdit::default()));
     app.on::<Navigate>(|_, _, page| eprintln!("PAGE {:?}", page.0));
@@ -91,13 +93,24 @@ fn serve(mut socket: WebSocket<TcpStream>) {
     while let Ok(message) = socket.read() {
         let Message::Text(frame) = message else { continue };
         let request: Value = serde_json::from_str(&frame).expect("JSON");
-        if request["tag"] != "orchestration.subscribeShell" {
+        if request["tag"] == "orchestration.dispatchCommand" {
+            eprintln!("COMMAND {}", request["payload"]);
+            continue;
+        }
+        let asks = request["tag"] == "orchestration.subscribeThread";
+        if !asks && request["tag"] != "orchestration.subscribeShell" {
             continue;
         }
         let mut send = |value: Value| {
             let chunk = json!({ "_tag": "Chunk", "requestId": request["id"], "values": [value] });
             socket.send(Message::text(chunk.to_string())).expect("the app listens");
         };
+        if asks {
+            let shown =
+                json!({ "snapshotSequence": 9, "kind": "snapshot", "projection": asking() });
+            send(shown);
+            continue;
+        }
         let threads = json!([thread("running", None, false)]);
         let snapshot = json!({ "snapshotSequence": 1, "projects": [], "threads": threads });
         send(json!({ "kind": "snapshot", "snapshot": snapshot }));
@@ -125,5 +138,22 @@ fn thread(status: &str, completed_at: Option<&str>, asks: bool) -> Value {
         "modelSelection": { "instanceId": "codex", "model": "gpt" },
         "lineage": { "rootThreadId": "one" },
         "pendingRuntimeRequest": asks.then_some(request),
+    })
+}
+
+/// The whole thread, at its approval.
+fn asking() -> Value {
+    let item = json!({
+        "id": "i1", "threadId": "one", "runId": "now", "type": "approval_request",
+        "status": "waiting", "ordinal": 1, "createdAt": AT, "updatedAt": AT, "requestId": "r1",
+        "requestKind": "command", "prompt": "bun run export:billing --month december",
+    });
+    let request = json!({
+        "id": "r1", "nodeId": "n1", "kind": "command", "status": "pending", "createdAt": AT,
+        "responseCapability": { "type": "live" },
+    });
+    json!({
+        "thread": thread("running", None, true), "updatedAt": AT, "runtimeRequests": [request],
+        "visibleTurnItems": [{ "item": item }],
     })
 }

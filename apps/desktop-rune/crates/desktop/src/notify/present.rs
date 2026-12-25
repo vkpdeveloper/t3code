@@ -6,9 +6,10 @@ use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::client::{self, NotificationMode};
 use t3_prefs::t;
-use t3_store::{ThreadStatus, Timestamp};
+use t3_store::{Id, ThreadStatus, Timestamp};
 use t3_ui::{Toast, dismiss_toast, toast};
 
+use super::answer::{self, Answer, Ask, Waiting};
 use super::gate::Kind;
 use super::{Notices, Pending};
 use crate::sound::{self, Sound};
@@ -36,18 +37,19 @@ pub(crate) fn configure(app: rune::App<App>) -> rune::App<App> {
                 return;
             };
             let thread = ThreadRef { environment: environment.into(), thread: thread.into() };
+            if let Some(answer) = Answer::of(&click) {
+                return handle.update(move |app: &mut App, tx: &mut Tx| {
+                    withdraw(app, &thread);
+                    answer.send(app, tx, &thread);
+                });
+            }
             match click.activation_token() {
                 Some(token) => handle.activate(token),
                 None => handle.focus(),
             }
             handle.update(move |app: &mut App, tx: &mut Tx| {
                 withdraw(app, &thread);
-                let route = Route::Thread(thread);
-                if let Some(window) = app.window_of(&route) {
-                    return tx.focus_window(&**window);
-                }
-                crate::raise(app);
-                app.emit(tx, Navigate(route));
+                crate::links::show_thread(app, tx, thread);
             });
         });
     }
@@ -69,6 +71,7 @@ fn title(kind: Kind, status: ThreadStatus) -> &'static str {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "all of it is about one notice")]
 pub(super) fn present(
     app: &mut App,
     tx: &mut Tx,
@@ -77,6 +80,7 @@ pub(super) fn present(
     status: ThreadStatus,
     body: String,
     visited: Option<Timestamp>,
+    request: Option<Id>,
 ) {
     let settings = client::settings(app);
     // Only toasts have their own setting. This one quiets finished turns everywhere else.
@@ -97,7 +101,15 @@ pub(super) fn present(
     let system =
         matches!(mode, NotificationMode::Notifications | NotificationMode::NotificationsAndSound);
     if system && !rune::is_headless() {
-        post(app, thread, &title, body, visited);
+        match (kind, status, request) {
+            (Kind::Completion, ..) => post(app, thread, &title, body, visited, &Ask::Message),
+            (_, ThreadStatus::Approval | ThreadStatus::Input, Some(request)) => {
+                let thread = thread.clone();
+                let waiting = Waiting { thread, request, title, body, visited, ticket: 0 };
+                answer::post_when_known(app, waiting);
+            }
+            _ => post(app, thread, &title, body, visited, &Ask::Nothing),
+        }
     }
 }
 
@@ -141,7 +153,15 @@ fn tag(thread: &ThreadRef) -> String {
     format!("{hash:016x}")
 }
 
-fn post(app: &mut App, thread: &ThreadRef, title: &str, body: String, visited: Option<Timestamp>) {
+pub(super) fn post(
+    app: &mut App,
+    thread: &ThreadRef,
+    title: &str,
+    body: String,
+    visited: Option<Timestamp>,
+    ask: &Ask,
+) {
+    let body = ask.body(app, body);
     let notices = app.get_mut::<Notices>();
     notices.posted += 1;
     // Withdrawing the earlier banner must not take its replacement with it.
@@ -151,6 +171,8 @@ fn post(app: &mut App, thread: &ThreadRef, title: &str, body: String, visited: O
         .info("environment", &*thread.environment)
         .info("thread", &*thread.thread)
         .sound(false);
+    let notification = ask.add_to(app, notification);
+    let notices = app.get_mut::<Notices>();
     if !rune_notify::post(&notification) {
         return;
     }

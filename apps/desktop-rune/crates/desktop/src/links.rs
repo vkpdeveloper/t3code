@@ -112,6 +112,11 @@ fn visible(raw: &str) -> Result<Option<String>, Refused> {
     clean(raw).map(|(text, _)| (!text.is_empty()).then_some(text))
 }
 
+/// Whether every character of a text is one a person can see.
+pub(crate) fn shows_as_written(text: &str) -> bool {
+    clean(text).is_ok_and(|(_, hidden)| hidden == 0)
+}
+
 fn clean(raw: &str) -> Result<(String, usize), Refused> {
     if raw.encode_utf16().count() > MAX_PROMPT {
         return Err(Refused::TooLong);
@@ -145,6 +150,16 @@ fn is_hidden(c: char) -> bool {
 
 fn is_emoji(c: char) -> bool {
     matches!(c, '\u{1F000}'..='\u{1FAFF}' | '\u{2190}'..='\u{2BFF}' | '\u{FE0F}')
+}
+
+/// Brings the app up with a thread open, in the thread's own window if it has one.
+pub fn show_thread(app: &mut App, tx: &mut Tx, thread: ThreadRef) {
+    let route = Route::Thread(thread);
+    if let Some(window) = app.window_of(&route) {
+        return tx.focus_window(&**window);
+    }
+    crate::raise(app);
+    app.emit(tx, Navigate(route));
 }
 
 fn open(app: &mut App, link: &str, tx: &mut Tx) {

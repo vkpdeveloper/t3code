@@ -6,6 +6,7 @@ mod links;
 mod menu;
 mod notify;
 mod quit;
+mod shortcut;
 mod snapshot;
 mod sound;
 mod updates;
@@ -16,7 +17,9 @@ mod xauth;
 use rune::{Key, KeyEvent, Mods, SharedWindowSpec, Tx};
 use t3_core::App;
 
-pub use links::{AppLink, link_prompt, take_pairing_link};
+pub use links::{AppLink, link_prompt, show_thread, take_pairing_link};
+pub use menu::keep_from_menu;
+pub use shortcut::{GlobalShortcut, listen as listen_everywhere};
 pub use snapshot::{capture_window, set_snapshot_target, snapshot_available, snapshot_problem};
 pub use sound::{Sound, play as play_sound};
 pub use updates::{
