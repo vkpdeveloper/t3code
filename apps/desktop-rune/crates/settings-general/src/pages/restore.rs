@@ -30,6 +30,7 @@ const ITEMS: &[Item] = items! {
     "Glass opacity": glass_opacity;
     "Diff colors": diff_color_scheme;
     "Chat width": chat_width;
+    "HTML preview width": html_preview_width;
     "Effort display": effort_display;
     "Render math": math_rendering_enabled;
     "Panel animations": panel_animation_duration_ms;

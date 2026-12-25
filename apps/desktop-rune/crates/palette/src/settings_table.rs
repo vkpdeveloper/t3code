@@ -41,6 +41,7 @@ pub const SETTINGS: &[Setting] = &[
     all("Glass opacity", "appearance", "transparent transparency solid menus dialogs composer"),
     all("Diff colors", "diffs", "red green blue orange additions deletions changes counts palette colorblind"),
     all("Chat width", "appearance", "wide full width column layout messages composer monitor"),
+    mac("HTML preview width", "appearance", "wide full width inline page render chart dashboard artifact centered"),
     all("Thread details", "appearance", "customize show hide panel card environment editor scripts branch pull request git changes servers automations lineage usage limits 5 hour weekly quota tokens context window"),
     all("Sidebar thread rows", "appearance", "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move"),
     all("Effort display", "appearance", "reasoning effort thinking bars graph word label level composer"),
