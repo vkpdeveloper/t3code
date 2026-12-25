@@ -6,9 +6,13 @@ use rune_kit::syntax::Highlighter;
 use t3_core::App;
 use t3_prefs::client::{self, ClientSettings};
 use t3_prefs::t;
-use t3_ui::{SearchSelect, Select, SettingsRow, SettingsSection, Toast, font, toast};
+use t3_settings_general::advanced;
+use t3_ui::{
+    CONTROL_HEIGHT, FieldSize, SearchSelect, Select, SettingsRow, SettingsSection, Toast, font,
+    toast,
+};
 
-use crate::interface::{fold, setting, switch};
+use crate::interface::{setting, switch};
 use crate::{fonts, library};
 
 type Set<T> = fn(&mut App, &mut Tx, T);
@@ -98,7 +102,7 @@ pub(crate) fn section(app: &App) -> El {
     SettingsSection::new(t(app, "Typography", &[]))
         .rows(faces)
         .row(wrap.build(app))
-        .row(fold(app, "typography", &["separate-fonts", "font-smoothing"], folded))
+        .row(advanced(app, "typography", &["separate-fonts", "font-smoothing"], folded))
         .build(app)
 }
 
@@ -225,7 +229,8 @@ impl Face {
         let family = row().w(176.0).justify_end().child(self.families(app, &title));
         let set = self.set_size;
         let mut sizes = Select::new(format!("{}-size", self.id), t(app, self.size_label, &[]))
-            .width(88.0)
+            .size(FieldSize::Sm)
+            .width(76.0)
             .current(self.size.to_string());
         for size in self.sizes {
             sizes = sizes.option(size.to_string(), format!("{size} px"));
@@ -283,6 +288,7 @@ impl Face {
             set(app, tx, name.to_owned());
         })
         .build(app)
+        .h(CONTROL_HEIGHT)
     }
 }
 

@@ -3,7 +3,7 @@
 use rune::{Cx, El, Key, KeyEvent, Tx, col, el, row, text};
 use t3_core::App;
 use t3_prefs::{now_ms, t, tr};
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, keycaps, motion, text_area};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion, text_area};
 
 use crate::common::scroller;
 use crate::feed;
@@ -54,10 +54,7 @@ fn header(app: &App, list: &Workflows, row_: &Row, ask: &Ask, narrow: bool) -> E
     let links = list.links();
     let chips = (!links.in_app.is_empty() || !links.external.is_empty()).then(|| {
         let shown = |found: &_| list.linked.as_ref().is_some_and(|open| open.same(found));
-        let inner = links.in_app.iter().enumerate().flat_map(|(index, found)| {
-            let key = (index == 0).then(|| keycaps(app, "l"));
-            std::iter::once(reference(app, found, shown(found), false)).chain(key)
-        });
+        let inner = links.in_app.iter().map(|found| reference(app, found, shown(found), false));
         let web = links.external.iter().map(|(label, url)| external(app, label, url));
         row().w_full().mt(6.0).gap(6.0).items_center().flex_wrap().children(inner).children(web)
     });
@@ -70,12 +67,11 @@ fn header(app: &App, list: &Workflows, row_: &Row, ask: &Ask, narrow: bool) -> E
             })
             .build(app)
     });
-    let title = text(row_.title().to_owned()).font(font::BODY_MEDIUM).color(c.text_strong).wrap();
+    let title = text(row_.title().to_owned()).font(font::HEADING).color(c.text).wrap();
     let open = Button::new(t(app, "Open run", &[]))
         .key("open-run")
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
-        .trail_el(keycaps(app, "o"))
         .on_press(page::open_run)
         .build(app);
     let words =
@@ -83,11 +79,12 @@ fn header(app: &App, list: &Workflows, row_: &Row, ask: &Ask, narrow: bool) -> E
     row()
         .key("question-header")
         .w_full()
-        .px(16.0)
-        .py(10.0)
+        .pl(20.0)
+        .pr(12.0)
+        .pt(4.0)
+        .pb(8.0)
         .gap(8.0)
         .items_start()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .children(back)
         .child(words)
         .child(open)
@@ -96,7 +93,7 @@ fn header(app: &App, list: &Workflows, row_: &Row, ask: &Ask, narrow: bool) -> E
 fn about(app: &App, cx: &mut Cx<App>, list: &Workflows, ask: &Ask) -> El {
     let c = &app.colors;
     let mut content =
-        col().w_full().max_w(680.0).px(16.0).py(14.0).gap(8.0).child(
+        col().w_full().max_w(680.0).px(20.0).py(12.0).gap(8.0).child(
             text(&ask.view.title).font(font::BODY_MEDIUM).color(c.text).wrap().selectable(true),
         );
     if let Some(body) = &ask.view.body {
@@ -109,10 +106,8 @@ fn about(app: &App, cx: &mut Cx<App>, list: &Workflows, ask: &Ask) -> El {
         let title = text(t(app, "What the run did", &[])).font(font::SMALL_MEDIUM);
         let evidence = col()
             .w_full()
-            .mt(10.0)
-            .pt(12.0)
-            .gap(5.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
+            .mt(16.0)
+            .gap(6.0)
             .child(title.color(c.text_muted))
             .children(steps.into_iter().map(|step| evidence(app, step)));
         content = content.child(evidence.transition(motion::rise()));
@@ -158,10 +153,9 @@ fn decision(app: &App, list: &Workflows, ask: &Ask) -> El {
     let foot = col()
         .key("decision")
         .w_full()
-        .px(16.0)
+        .px(20.0)
         .py(12.0)
         .gap(8.0)
-        .fill(c.surface)
         .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline);
     if let Some((choice, _)) = &deciding.answered {
         let line = "Answered {choice}. The run goes on without you.";
@@ -171,7 +165,7 @@ fn decision(app: &App, list: &Workflows, ask: &Ask) -> El {
         return foot.child(line.transition(motion::rise()));
     }
     if !list.is_open(&ask.key) {
-        let line = "This question was closed somewhere else, so nothing here can answer it. Press J for the next one.";
+        let line = "This question was closed somewhere else, so nothing here can answer it.";
         let line = text(t(app, line, &[])).font(font::ROW).color(c.text_muted).wrap();
         return foot.child(line.key("closed").transition(motion::rise()));
     }
@@ -187,7 +181,7 @@ fn decision(app: &App, list: &Workflows, ask: &Ask) -> El {
     let title = t(app, "Reason for {title}", &[("title", (&ask.view.title).into())]);
     let key = ask.key.clone();
     let reason = text_area(&deciding.reason, title, 2, 6)
-        .placeholder(t(app, "Reason (r). Goes with whichever answer you pick.", &[]))
+        .placeholder(t(app, "Reason. Goes with whichever answer you pick.", &[]))
         .on_edit(move |app: &mut App| &mut change(app).asks.entry(key.clone()).or_default().reason)
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| match event.key {
             Key::Escape => {
@@ -220,38 +214,33 @@ fn choice(app: &App, list: &Workflows, deciding: &Deciding, at: usize, choice: &
         .description
         .as_ref()
         .map(|about| text(about).font(font::SMALL).color(c.text_muted).wrap().max_lines(2));
-    let number = (at < 9).then(|| keycaps(app, &(at + 1).to_string()));
     let sent = sending.then(|| icon(Icon::Send, 14.0).color(c.text_muted));
     let title = row()
         .w_full()
         .gap(8.0)
         .items_center()
-        .children(number)
         .child(text(&choice.value).font(font::ROW_MEDIUM).color(c.text).truncate().shrink())
         .children(sent);
-    let mut button = col()
+    let button = col()
         .key(format!("choice-{at}"))
         .grow(1.0)
         .flex_basis(0.0)
         .min_w(0.0)
-        .px(10.0)
+        .px(12.0)
         .py(8.0)
-        .gap(3.0)
+        .gap(2.0)
         .radius(8.0)
-        .border(1.0, if armed { c.accent } else { c.border })
+        .fill(if armed { c.accent_soft() } else { c.hover() })
         .role("button")
         .label(choice.value.clone())
         .child(title)
         .children(about);
-    if armed {
-        button = button.fill(c.row_selected);
-    }
     if locked {
         return button.opacity(0.6);
     }
     let value = choice.value.clone();
     button
-        .hover_fill(c.row_hover)
+        .hover_fill(if armed { c.accent_soft() } else { c.row_highlight })
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
@@ -260,7 +249,7 @@ fn choice(app: &App, list: &Workflows, deciding: &Deciding, at: usize, choice: &
 
 fn status(app: &App, list: &Workflows, ask: &Ask, deciding: &Deciding) -> El {
     let c = &app.colors;
-    let line = row().w_full().min_h(24.0).gap(8.0).items_center();
+    let line = row().w_full().min_h(28.0).gap(8.0).items_center();
     let words = |words: String, color| text(words).font(font::SMALL).color(color).wrap().shrink();
     if let Some(pending) = &deciding.pending {
         let said = t(app, "Sending {choice}…", &[("choice", pending.into())]);
@@ -272,21 +261,25 @@ fn status(app: &App, list: &Workflows, ask: &Ask, deciding: &Deciding) -> El {
     }
     let armed = list.armed.as_ref();
     let armed = armed.and_then(|armed| ask.view.choices.iter().find(|found| found.value == *armed));
-    let Some(armed) = armed else {
-        let said = "Pick with a number, then confirm with Enter, or click a choice.";
-        return line.child(words(t(app, said, &[]), c.text_faint));
-    };
+    let Some(armed) = armed else { return line };
     let needs = armed.needs_reason && deciding.reason.text.trim().is_empty();
     let said = match needs {
-        true => "{choice} needs a reason. Write it, then press",
-        false => "Answer {choice}? Press",
+        true => "{choice} needs a reason.",
+        false => "Answer {choice}?",
     };
-    let keys = keycaps(app, if needs { "mod+enter" } else { "enter" });
+    let choice = armed.value.clone();
+    let confirm = Button::new(t(app, "Answer", &[]))
+        .key("confirm")
+        .primary()
+        .size(ButtonSize::Compact)
+        .shortcut("enter")
+        .disabled(needs)
+        .on_press(move |app, tx| page::answer(app, tx, &choice))
+        .build(app);
     let cancel = Button::new(t(app, "Cancel", &[]))
         .key("disarm")
         .kind(ButtonKind::GhostMuted)
-        .size(ButtonSize::Xs)
-        .trail_el(keycaps(app, "escape"))
+        .size(ButtonSize::Compact)
         .on_press(|app, tx| {
             change(app).armed = None;
             tx.animated();
@@ -294,8 +287,9 @@ fn status(app: &App, list: &Workflows, ask: &Ask, deciding: &Deciding) -> El {
         })
         .build(app);
     line.child(words(t(app, said, &[("choice", (&armed.value).into())]), c.text))
-        .child(keys)
+        .child(row().grow(1.0))
         .child(cancel)
+        .child(confirm)
 }
 
 /// An issue or pull request a run is about, in its own panel over the run or question.
@@ -309,7 +303,6 @@ pub fn linked(app: &App, cx: &mut Cx<App>, list: &Workflows, over_run: bool) -> 
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .lead(Icon::ArrowLeft)
-        .trail_el(keycaps(app, "escape"))
         .on_press(|app, tx| {
             page::back(app, tx);
         })
@@ -317,16 +310,16 @@ pub fn linked(app: &App, cx: &mut Cx<App>, list: &Workflows, over_run: bool) -> 
     let web = open.url.clone().filter(|url| crate::run::is_web_url(url)).map(|url| {
         Button::icon(Icon::ExternalLink, t(app, "Open on the web", &[]))
             .key("link-web")
+            .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Sm)
             .on_press(move |app, tx| t3_ui::open_link(app, tx, &url))
             .build(app)
     });
     let bar = row()
         .w_full()
-        .h(40.0)
-        .px(8.0)
+        .h(44.0)
+        .px(12.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .child(back)
         .child(row().grow(1.0))
         .children(web);
@@ -340,9 +333,9 @@ pub fn linked(app: &App, cx: &mut Cx<App>, list: &Workflows, over_run: bool) -> 
                 facts = format!("{facts} · {state}");
             }
             col()
-                .padding(16.0)
+                .padding(20.0)
                 .gap(6.0)
-                .child(text(title).font(font::HEADING).color(c.text_strong).wrap())
+                .child(text(title).font(font::HEADING).color(c.text).wrap())
                 .child(text(facts).font(font::SMALL).color(c.text_muted))
         }
     };

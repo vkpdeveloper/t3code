@@ -5,12 +5,14 @@ use rune::{Color, El, GrowthSpec, PointerPress, Span, Tx, col, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{now_ms, t, tr};
 use t3_store::Store;
-use t3_ui::font;
+use t3_ui::{font, motion};
 
 use super::{Found, Message, Progress, Results, ThreadMenu, hold, open};
 
 /// Letters kept before the first match of a snippet, so a narrow row still shows it.
 const LEAD: usize = 18;
+/// A title and its icon share this height, so they stay level above a snippet.
+const LINE: f32 = 20.0;
 
 /// The results as rows, for a scroller to hold. `icon` draws a thread's project, 16 wide.
 pub fn list(
@@ -68,6 +70,7 @@ fn result(app: &App, found: &Found, on: bool, icon: fn(&App, &ThreadRef) -> El) 
         .map(|number| text(format!("#{number}")).font(font::TINY).color(c.text_strong));
     let top = row()
         .w_full()
+        .h(LINE)
         .gap(6.0)
         .items_center()
         .child(title)
@@ -81,11 +84,10 @@ fn result(app: &App, found: &Found, on: bool, icon: fn(&App, &ThreadRef) -> El) 
         .w_full()
         .min_h(36.0)
         .px(8.0)
-        .py(if found.message.is_some() { 6.0 } else { 0.0 })
+        .py(if found.message.is_some() { 6.0 } else { 8.0 })
         .gap(8.0)
-        .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("option")
         .label(label)
         .a11y_selected(on)
@@ -93,21 +95,20 @@ fn result(app: &App, found: &Found, on: bool, icon: fn(&App, &ThreadRef) -> El) 
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             app.emit(tx, ThreadMenu { thread: menu.clone(), point: [press.x, press.y] });
         })
-        .child(icon(app, &found.thread))
+        .child(row().h(LINE).items_center().child(icon(app, &found.thread)))
         .child(body);
-    if on { line.fill(c.row_selected) } else { line }
+    line.children(on.then(|| motion::selection(app, "thread-search", 8.0)))
 }
 
 fn quote(app: &App, message: &Message) -> El {
     let c = &app.colors;
-    let (who, ink) =
-        if message.by_user { (t!(app, "You:"), c.link) } else { (t!(app, "Agent:"), c.success) };
+    let who = if message.by_user { t!(app, "You:") } else { t!(app, "Agent:") };
     let (snippet, marks) = trimmed(message);
     let said = text(snippet).font(font::SMALL).color(c.text_muted).spans(bold(&marks, c.text));
     row()
         .w_full()
         .gap(4.0)
-        .child(text(who).font(font::SMALL).color(ink))
+        .child(text(who).font(font::SMALL).color(c.text_faint))
         .child(said.truncate().grow(1.0).w(0.0))
 }
 

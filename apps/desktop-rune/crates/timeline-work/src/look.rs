@@ -12,10 +12,14 @@ use t3_ui::{Icon, font, icon, text_button};
 
 use crate::{paths, state};
 
-pub const MARK: f32 = 24.0;
-pub const GAP: f32 = 6.0;
+/// How tall a row is. Its icon starts where the prose around it does.
+pub const LINE: f32 = 28.0;
+pub const MARK: f32 = 16.0;
+pub const GAP: f32 = 8.0;
 /// Where a row's text starts, and what it opens to.
 pub const INDENT: f32 = MARK + GAP;
+/// The space inside a panel, left and right.
+pub const PAD: f32 = 12.0;
 pub const TEXT: TextStyle = TextStyle::new(13.5, 400.0).lh(22.0);
 pub const TEXT_MEDIUM: TextStyle = TextStyle::new(13.5, 500.0).lh(22.0);
 
@@ -24,10 +28,9 @@ pub fn code_font(app: &App) -> TextStyle {
     TextStyle::new(size, 400.0).lh((size * 1.55).round()).mono()
 }
 
-/// The box around code, output and results.
+/// The surface under code, output and results.
 pub fn panel(app: &App) -> El {
-    let c = &app.colors;
-    col().w_full().radius(8.0).fill(c.code_background).border(1.0, c.code_border).clip_rounded(8.0)
+    col().w_full().radius(12.0).fill(t3_markdown::code_fill(&app.colors)).clip_rounded(12.0)
 }
 
 /// Where paths of a thread are shown from: its worktree, or its project's folder.
@@ -70,7 +73,7 @@ pub fn note(app: &App, words: &str, color: Color) -> El {
 pub fn show_more(app: &App, key: &str) -> El {
     let target = key.to_owned();
     let label = t(app, "Show more", &[]);
-    row().w_full().px(12.0).py(6.0).child(text_button(
+    row().w_full().px(PAD).pt(4.0).pb(10.0).child(text_button(
         app,
         format!("{key}-more"),
         label,

@@ -150,7 +150,7 @@ fn entry(app: &App, kind: &str, mark: Icon, title: String, detail: String, url: 
         .items_center()
         .radius(8.0)
         .hover_group()
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .role("button")
         .label(title.clone())

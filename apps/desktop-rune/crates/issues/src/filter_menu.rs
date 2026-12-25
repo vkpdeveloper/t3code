@@ -3,11 +3,12 @@
 use rune::{El, Tx, col, el, row, text};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Popover, count_badge, font, icon};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Popover, count_badge, font, icon, motion};
 
 use crate::candidates::{label_choices, people_choices, search_people};
 use crate::filters::{Involvement, StateFilter};
 use crate::model::ScopeRef;
+use crate::page::tool;
 use crate::picker::{Choice, Picker, option_row, query};
 use crate::state::{
     change_filters, environments, issues, issues_mut, load_candidates, offered, projects,
@@ -46,12 +47,10 @@ const INVOLVEMENTS: [(Involvement, &str); 4] = [
     (Involvement::Mentioned, "Mentioning me"),
 ];
 
-pub fn button(app: &App) -> El {
+pub fn button(app: &App, words: bool) -> El {
     let active = issues(app).filters.active();
-    let button = Button::new(t(app, "Filters", &[]))
-        .key(KEY)
-        .kind(ButtonKind::Outline)
-        .lead(Icon::ListFilter);
+    // Filters in use keep their count in view, so the words stay with it.
+    let button = tool(Icon::ListFilter, t(app, "Filters", &[]), words || active > 0).key(KEY);
     let button =
         if active > 0 { button.trail_el(count_badge(app, active)) } else { button }.build(app);
     Popover::new(KEY).label(t(app, "Filters", &[])).padding(6.0).width(480.0).build(
@@ -68,13 +67,16 @@ fn panel(app: &App) -> El {
         let line = row()
             .key(format!("issue-filter-pane-{name}"))
             .w_full()
-            .h(30.0)
+            .h(32.0)
             .px(8.0)
             .gap(8.0)
             .items_center()
-            .radius(6.0)
+            .radius(8.0)
             .role("tab")
             .a11y_selected(state.pane == pane)
+            .children(
+                (state.pane == pane).then(|| motion::selection(app, "issue-filter-panes", 8.0)),
+            )
             .focusable(true)
             .press_on_return()
             .focus_ring(1.5, -1.5, c.focus)
@@ -85,7 +87,7 @@ fn panel(app: &App) -> El {
             .child(
                 text(current(app, pane)).font(font::SMALL).color(c.text_faint).truncate().shrink(),
             );
-        if state.pane == pane { line.fill(c.row_highlight) } else { line.hover_fill(c.row_hover) }
+        if state.pane == pane { line } else { line.hover_fill(c.hover()) }
     }));
     let choices = match state.pane {
         Pane::State => radio(app, &STATES, state.filters.status, |filters, it| filters.status = it),

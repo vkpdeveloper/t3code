@@ -4,7 +4,7 @@
 use rune::{Align, El, TextEdit, Tx, col, row, text};
 use t3_core::App;
 use t3_prefs::t;
-use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, font};
+use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, font, icon};
 
 use crate::state::{self, Id};
 
@@ -22,12 +22,19 @@ pub fn loading(app: &App) -> El {
 
 pub fn failure(app: &App, message: &str) -> El {
     let line = text(t(app, message, &[]))
-        .font(font::SMALL)
-        .color(app.colors.error)
+        .font(font::ROW)
+        .color(app.colors.text)
         .wrap()
         .align(Align::Center)
         .role("alert");
-    centered(app).key("failure").child(col().max_w(420.0).child(line))
+    centered(app).key("failure").child(
+        col()
+            .max_w(420.0)
+            .gap(8.0)
+            .items_center()
+            .child(icon(Icon::TriangleAlert, 20.0).color(app.colors.attention))
+            .child(line),
+    )
 }
 
 pub fn empty(app: &App, message: &str) -> El {
@@ -95,9 +102,13 @@ pub fn notice(app: &App, line: &str) -> El {
         .w_full()
         .px(12.0)
         .py(6.0)
-        .fill(app.colors.attention.alpha(0.05))
+        .gap(8.0)
+        .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], app.colors.hairline)
-        .child(text(t(app, line, &[])).font(font::TINY).color(app.colors.attention).wrap().shrink())
+        .child(icon(Icon::TriangleAlert, 14.0).color(app.colors.attention))
+        .child(
+            text(t(app, line, &[])).font(font::SMALL).color(app.colors.text_muted).wrap().shrink(),
+        )
 }
 
 pub fn tool(

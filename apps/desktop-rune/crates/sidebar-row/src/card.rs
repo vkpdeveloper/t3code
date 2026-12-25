@@ -1,6 +1,6 @@
 //! The details that open beside a row once the pointer rests on it.
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 use rune_kit::Placement;
 use rune_kit::headless::FloatingPlacement;
 use t3_core::{App, ThreadRef};
@@ -28,10 +28,10 @@ pub fn draw(app: &App) {
     let panel = col()
         .key(state::card_key(target))
         .max_w(320.0)
-        .radius(8.0)
+        .radius(12.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
-        .shadow(8.0, 24.0, Color::BLACK.alpha(0.5))
+        .shadow(8.0, 24.0, c.shade())
         .padding(12.0)
         .child(content)
         .on_hover_change(move |app: &mut App, inside, tx: &mut Tx| {
@@ -193,8 +193,8 @@ fn pull_request(app: &App, target: &ThreadRef, link: &PullRequestLink) -> El {
         .px(4.0)
         .gap(6.0)
         .items_center()
-        .radius(4.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("link")
         .label(label)
         .focusable(true)

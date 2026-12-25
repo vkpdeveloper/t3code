@@ -5,7 +5,7 @@ use t3_prefs::server::{
     WorktreeSubmodules,
 };
 use t3_prefs::{t, t_in};
-use t3_ui::{SettingsRow, SettingsSection, Toggle, text_area};
+use t3_ui::{CONTROL_WIDTH, SettingsRow, SettingsSection, Toggle, text_area};
 
 use super::controls::{advanced, draft, drafting, take_draft, text_field};
 use super::retention::retention;
@@ -50,7 +50,7 @@ fn creation(app: &App, scoped: &Scoped) -> El {
             scoped
                 .row(app, "storage-worktrees-location", &title, "worktreesDirectory", field)
                 .description(t(app, about, &[]))
-                .control(el().w(256.0).child(input))
+                .control(el().w(CONTROL_WIDTH).child(input))
                 .build(app),
         );
     }
@@ -91,17 +91,10 @@ fn submodules(app: &App, scoped: &Scoped) -> El {
     let current = shown.value.unwrap_or_default();
     let current = (!shown.mixed).then_some(&current);
     let change = scoped.clone();
-    let select = choice(
-        app,
-        "worktree-submodules",
-        &title,
-        options,
-        current,
-        160.0,
-        move |app, value, tx| {
+    let select =
+        choice(app, "worktree-submodules", &title, options, current, move |app, value, tx| {
             change.set(app, tx, field, Some(value));
-        },
-    );
+        });
     let about = match scoped.in_project() {
         true => "How new worktrees in this project populate git submodules.",
         false => {
@@ -123,17 +116,10 @@ fn branches(app: &App, scoped: &Scoped) -> El {
     ];
     let current = (!shown.mixed).then_some(&shown.value);
     let change = scoped.clone();
-    let select = choice(
-        app,
-        "worktree-branch-naming",
-        &title,
-        options,
-        current,
-        180.0,
-        move |app, mode, tx| {
+    let select =
+        choice(app, "worktree-branch-naming", &title, options, current, move |app, mode, tx| {
             change.set(app, tx, field, mode);
-        },
-    );
+        });
     let mut naming = scoped
         .row(app, "worktree-branch-naming", &title, "branchNamingMode", field)
         .description(t(
@@ -169,7 +155,7 @@ fn prefix(app: &App, scoped: &Scoped) -> El {
     scoped
         .row(app, "branch-prefix-row", &title, "branchNamePrefix", field)
         .description(t(app, about, &[]))
-        .control(el().w(180.0).child(input))
+        .control(el().w(CONTROL_WIDTH).child(input))
         .build(app)
 }
 
@@ -283,21 +269,16 @@ fn project_mode(app: &App, scoped: &Scoped, mode: Mode, mixed: bool) -> El {
     ];
     let change = scoped.clone();
     let current = (!mixed).then_some(&mode);
-    let select = choice(
-        app,
-        "worktree-cleanup-mode",
-        &title,
-        options,
-        current,
-        140.0,
-        move |app, mode, tx| match mode {
-            Mode::Inherit => change.clear_overrides(app, tx, "worktreeCleanup"),
-            Mode::Off => {
-                change.update(app, tx, |s| s.worktree_cleanup = Some(WorktreeCleanup::Off))
+    let select =
+        choice(app, "worktree-cleanup-mode", &title, options, current, move |app, mode, tx| {
+            match mode {
+                Mode::Inherit => change.clear_overrides(app, tx, "worktreeCleanup"),
+                Mode::Off => {
+                    change.update(app, tx, |s| s.worktree_cleanup = Some(WorktreeCleanup::Off))
+                }
+                Mode::Custom => update(&change, app, tx, |_| {}),
             }
-            Mode::Custom => update(&change, app, tx, |_| {}),
-        },
-    );
+        });
     SettingsRow::new("worktree-cleanup-mode", title)
         .description(t(app, about, &[]))
         .locked(scoped.locked(app, "worktreeCleanup"))
@@ -407,17 +388,10 @@ fn rule_rows(app: &App, scoped: &Scoped) -> Vec<El> {
         let change = scoped.clone();
         let shown = (!mixed).then_some(&keep);
         let label = t(app, title, &[]);
-        let select = choice(
-            app,
-            "worktree-keep-when",
-            &label,
-            options,
-            shown,
-            190.0,
-            move |app, keep, tx| {
+        let select =
+            choice(app, "worktree-keep-when", &label, options, shown, move |app, keep, tx| {
                 update(&change, app, tx, |rules| rules.worktree_keep_when = keep);
-            },
-        );
+            });
         more.push(row(
             "storage-worktree-keep-when",
             title,

@@ -8,8 +8,8 @@ use t3_settings_general::scope::{self, Selection};
 use t3_sidebar_chrome::{self as chrome, Member};
 use t3_store::{ConfirmedThreads, Store, delete_project};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Confirm, FieldSize, Icon, Select, SettingsRow, SettingsSection,
-    confirm, font,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Confirm, FieldSize, Icon, Select, SettingsRow,
+    SettingsSection, confirm, font,
 };
 
 use super::{Chosen, environment_label, failure};
@@ -100,7 +100,7 @@ fn grouping(app: &App, member: &Member) -> El {
     };
     let mut select = Select::new(format!("grouping:{}", member.key), t(app, "Grouping rule", &[]))
         .size(FieldSize::Sm)
-        .width(250.0)
+        .width(CONTROL_WIDTH)
         .current(own.map_or("inherit", ProjectGrouping::as_str))
         .option("inherit", inherit);
     for (mode, _) in MODES {

@@ -144,7 +144,7 @@ fn gone(app: &App) -> El {
         })
         .build(app);
     let title = t(app, "This environment is no longer available.", &[]);
-    t3_ui::card(app).child(SettingsRow::new("access-gone", title).control(back).build(app))
+    t3_ui::settings_card(app).child(SettingsRow::new("access-gone", title).control(back).build(app))
 }
 
 fn nothing(app: &App) -> El {
@@ -160,8 +160,8 @@ fn create_button(app: &App, envs: &[live::Env]) -> Option<El> {
     let able: Vec<_> = envs.iter().filter(|env| env.online && env.can_create_link).collect();
     let button = Button::new(t(app, "Create link", &[]))
         .key("access-create")
-        .primary()
-        .size(ButtonSize::Xs)
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Sm)
         .lead(Icon::Plus);
     match able[..] {
         [] => None,

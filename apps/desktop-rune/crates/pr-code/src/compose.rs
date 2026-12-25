@@ -1,6 +1,6 @@
 //! The box for a comment on the selected lines.
 
-use rune::{El, Key as Press, KeyEvent, Tx, col, el, row};
+use rune::{El, Key as Press, KeyEvent, Tx, el, row};
 use t3_core::{App, motion};
 use t3_prefs::t;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, text_area};
@@ -14,7 +14,6 @@ pub const FIELD: &str = "line-composer";
 pub fn composer(app: &App, key: &Key) -> El {
     let Some(review) = find(app, key) else { return el() };
     let Some(draft) = &review.notes.draft else { return el() };
-    let c = &app.colors;
     let empty = draft.text.text.trim().is_empty();
     let can_review = review.can_comment_on_lines();
     let agent = handoff::is_available(app, key);
@@ -97,17 +96,12 @@ pub fn composer(app: &App, key: &Key) -> El {
         .child(cancel.build(app))
         .children(hand)
         .child(send.build(app));
-    let card = col()
+    let card = t3_diff::card(app)
         .key("line-composer-card")
-        .w_full()
-        .max_w(760.0)
         .gap(8.0)
         .padding(8.0)
-        .radius(12.0)
-        .fill(c.overlay)
-        .border(1.0, c.overlay_border)
         .transition(motion::rise())
         .child(field)
         .child(buttons);
-    col().w_full().px(12.0).py(6.0).child(card)
+    t3_diff::under_line(card)
 }

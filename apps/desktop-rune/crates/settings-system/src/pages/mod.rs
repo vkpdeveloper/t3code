@@ -62,10 +62,10 @@ fn page(sections: impl IntoIterator<Item = El>) -> El {
 
 /// A card of rows without a title.
 fn untitled(app: &App, rows: impl IntoIterator<Item = El>) -> El {
-    let mut card = t3_ui::card(app);
+    let mut card = t3_ui::settings_card(app);
     for (at, row) in rows.into_iter().enumerate() {
         if at > 0 {
-            card = card.child(t3_ui::separator(app));
+            card = card.child(t3_ui::settings_line(app));
         }
         card = card.child(row);
     }

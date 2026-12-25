@@ -24,7 +24,7 @@ impl Words<'_> {
         match &item.body {
             ItemBody::SystemNotice(body) => body.message.clone(),
             ItemBody::Reasoning(body) => {
-                let thought = thought::plain(&body.text);
+                let thought = thought::line(&body.text);
                 if thought.is_empty() { self.thinking() } else { one_line(&thought) }
             }
             ItemBody::CommandExecution(body) => {

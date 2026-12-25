@@ -3,7 +3,7 @@
 use rune::{Cx, El, Key, KeyEvent, Tx, col, row, text};
 use serde::Deserialize;
 use serde_json::json;
-use t3_core::intent::{Connected, Navigate};
+use t3_core::intent::{Connected, ModalChanged};
 use t3_core::{App, Route};
 use t3_prefs::types::KeyShortcut;
 use t3_prefs::{client, keys, server, t};
@@ -47,15 +47,15 @@ struct Drift {
 pub fn register(app: &mut App) {
     app.insert(Drift::default());
     // Pressing the shortcut being recorded must not run it.
-    keys::suspend(app, |app, _| app.get::<Drift>().recording);
-    app.on::<Navigate>(|app, _, Navigate(route)| {
+    keys::suspend(app, |app, tx| app.get::<Drift>().recording && tx.focus_within(RECORDER));
+    app.on::<ModalChanged>(|app, _, ModalChanged(route)| {
         *app.get_mut::<Drift>() = Drift::default();
-        if *route == PAGE {
+        if *route == Some(PAGE) {
             follow(app);
         }
     });
     app.on::<Connected>(|app, _, _| {
-        if app.route == PAGE {
+        if app.shows(&PAGE) {
             follow(app);
         }
     });
@@ -100,7 +100,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
         let below = [shortcut(app), computer_use(app), voice(app), model(app)];
         rows.extend(below.map(|setting| nested(app, setting)));
     }
-    let mut sections = vec![section(app, "Drift", rows)];
+    let mut sections = vec![section(app, "", rows)];
     if on && !state.recent.is_empty() {
         let recent = state.recent.iter().rev().map(|request| said(app, request));
         sections.push(section(app, "Recent", recent));

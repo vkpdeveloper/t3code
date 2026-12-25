@@ -1,12 +1,13 @@
 //! The page heading, the scroller and the navigation beside it.
 
 use rune::{
-    Cx, El, Key, KeyEvent, ScrollPos, ScrollSpec, SpringPair, Transition, Tx, col, el, row, text,
+    Cx, El, Key, KeyEvent, ScrollPos, ScrollSpec, SpringPair, TextEdit, Transition, Tx, col, row,
+    text,
 };
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, motion};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font};
 
 use crate::{Settings, jump, nav, notice, pages, scope_menus, sections};
 
@@ -14,20 +15,22 @@ pub const FRAME: &str = "settings-frame";
 pub const CONTENT: &str = "settings-content";
 /// Below this the navigation shrinks to icons.
 const RAIL_BELOW: f32 = 768.0;
-const PAGE_WIDTH: f32 = 896.0;
+pub const HEADER: f32 = 56.0;
+const PAGE_WIDTH: f32 = 760.0;
+const GUTTER: f32 = 24.0;
 
 pub fn scroller_key(section: &str) -> String {
     format!("settings-scroll-{section}")
 }
 
-/// Runs on every change of page.
-pub fn arrive(app: &mut App, tx: &mut Tx, route: &Route) {
+/// Runs when settings open, change page or close.
+pub fn arrive(app: &mut App, tx: &mut Tx, route: Option<&Route>) {
     let settings = app.get_mut::<Settings>();
-    let Route::Settings(section) = route else {
-        settings.back = Some(route.clone());
+    let Some(Route::Settings(section)) = route else {
         settings.jump = None;
         settings.mark = None;
         settings.search_open = false;
+        settings.query = TextEdit::default();
         return;
     };
     let section = sections::find(section).map_or(*section, |section| section.id);
@@ -43,11 +46,8 @@ pub fn arrive(app: &mut App, tx: &mut Tx, route: &Route) {
     if !tx.focus_within(FRAME) {
         tx.focus_when_shown(FRAME, false);
     }
-}
-
-pub fn leave(app: &mut App, tx: &mut Tx) {
-    let back = app.get::<Settings>().back.clone().unwrap_or(Route::Home);
-    app.emit(tx, Navigate(back));
+    // The list has to be on screen before it can scroll.
+    tx.after_presented(move |_: &mut App, _, tx| nav::reveal(tx, section));
 }
 
 /// Navigation and search around a settings page.
@@ -56,20 +56,15 @@ pub fn frame(app: &App, cx: &mut Cx<App>, section: &'static str, content: El) ->
         .layout_with(FRAME, |[_, _, width, _]: [f32; 4]| width > 0.0 && width < RAIL_BELOW)
         .unwrap_or(cx.window_width() < RAIL_BELOW);
     let section = sections::find(section).map_or(section, |section| section.id);
-    let inset = t3_sidebar_chrome::content_inset(app, cx);
     let page = col()
         .key("settings-main")
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .child(header(app, cx, section))
+        .child(header(app, section))
         .child(page(app, section, content));
-    let body = row()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(nav::view(app, section, narrow, inset > 0.0))
-        .child(page);
+    let body =
+        row().w_full().grow(1.0).min_h(0.0).child(nav::view(app, section, narrow)).child(page);
     let frame = col()
         .key(FRAME)
         .w_full()
@@ -79,10 +74,9 @@ pub fn frame(app: &App, cx: &mut Cx<App>, section: &'static str, content: El) ->
         .role("group")
         .label(t(app, "Settings", &[]))
         .on_key(on_key)
-        .on_escape(leave)
         .child(body);
     if narrow && app.get::<Settings>().search_open {
-        return frame.child(nav::overlay(app, section, inset > 0.0));
+        return frame.child(nav::overlay(app, section));
     }
     frame
 }
@@ -96,60 +90,50 @@ fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn header(app: &App, cx: &Cx<App>, section: &'static str) -> El {
+fn header(app: &App, section: &'static str) -> El {
     let c = &app.colors;
     let here = sections::find(section);
     let title = here.map_or_else(String::new, |section| t(app, section.label, &[]));
-    let words = |label: String| text(label).font(font::BODY).color(c.text_muted);
-    let crumb = |label: String, to: &'static str| {
-        words(label)
-            .key(format!("settings-crumb-{to}"))
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .radius(4.0)
-            .hover_group()
-            .group_color(c.text)
-            .focus_ring(1.5, 1.0, c.focus)
-            .cursor(rune::Cursor::Pointer)
-            .no_window_drag()
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                app.emit(tx, Navigate(Route::Settings(to)));
-            })
-    };
-    let chevron = || icon(Icon::ChevronRight, 14.0).color(c.text_faint);
-    let parent = sections::parent(section);
-    let path = row()
-        .gap(6.0)
-        .min_w(0.0)
+    let back = sections::parent(section).map(|parent| {
+        Button::icon(Icon::ChevronLeft, t(app, parent.label, &[]))
+            .key(format!("settings-crumb-{}", parent.id))
+            .size(ButtonSize::Sm)
+            .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings(parent.id))))
+            .build(app)
+            // Its mark, not its box, stands on the line the cards start from.
+            .ml(-8.0)
+    });
+    let title = text(title.clone())
+        .key(title)
+        .font(font::TITLE)
+        .color(c.text_strong)
+        .truncate()
         .shrink()
-        .items_center()
-        .child(crumb(t(app, "Settings", &[]), "general"))
-        .child(chevron())
-        .children(parent.map(|parent| crumb(t(app, parent.label, &[]), parent.id)))
-        .children(parent.map(|_| chevron()))
-        .child(
-            text(title).font(font::BODY_MEDIUM).color(c.text).truncate().shrink().role("heading"),
-        );
+        .role("heading");
     let restore = (section == "general").then(|| pages::restore::button(app));
     let close = Button::icon(Icon::X, t(app, "Close settings", &[]))
         .key("settings-close")
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
-        .on_press(leave)
-        .build(app)
-        .no_window_drag();
-    let bar = row()
-        .w_full()
-        .h(t3_sidebar_chrome::TOP_BAR_HEIGHT)
-        .gap(8.0)
+        .on_press(App::close_modal)
+        .build(app);
+    let buttons = row()
+        .pin(None, Some(0.0), Some(12.0), Some(0.0))
+        .gap(4.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
-        .child(path)
-        .child(el().grow(1.0))
         .children(restore)
         .child(close);
-    t3_sidebar_chrome::fit_bar(app, cx, "settings-header", [20.0, 8.0], bar)
+    // The title stands over the cards, which keep to the middle of a wide window.
+    let title = row()
+        .w_full()
+        .max_w(PAGE_WIDTH)
+        .h_full()
+        .pr(if section == "general" { 176.0 } else { 32.0 })
+        .gap(4.0)
+        .items_center()
+        .children(back)
+        .child(title);
+    col().w_full().h(HEADER).px(GUTTER).items_center().child(title).child(buttons)
 }
 
 fn page(app: &App, section: &'static str, content: El) -> El {
@@ -173,10 +157,11 @@ fn page(app: &App, section: &'static str, content: El) -> El {
         .w_full()
         .h_full()
         .items_center()
-        .px(20.0)
-        .pt(20.0)
+        .px(GUTTER)
+        .pt(8.0)
         .pb(40.0)
         .scroll(ScrollSpec::default())
+        .scroll_edge_fade(16.0)
         .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             tx.live_only();
             app.get_mut::<Settings>().offsets.insert(section, at.offset[1]);

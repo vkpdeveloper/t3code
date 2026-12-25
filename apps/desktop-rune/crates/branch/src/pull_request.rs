@@ -343,9 +343,8 @@ fn card(app: &App, found: &PullRequest) -> El {
         .padding(12.0)
         .gap(12.0)
         .items_start()
-        .radius(12.0)
-        .fill(c.raised)
-        .border(1.0, c.hairline)
+        .radius(8.0)
+        .fill(c.text.alpha(0.05))
         .child(
             col()
                 .min_w(0.0)

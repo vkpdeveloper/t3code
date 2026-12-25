@@ -40,12 +40,13 @@ pub fn sentence(app: &App, section: &str) -> Option<El> {
     let mut line = row().w_full().px(16.0).gap(8.0).flex_wrap().items_center();
     for part in words.split_inclusive(['\u{1}', '\u{2}', '\u{3}']) {
         let said = part.trim_end_matches(['\u{1}', '\u{2}', '\u{3}']);
-        if !said.trim().is_empty() {
-            let said = said.trim().to_owned();
-            line = line.child(text(said).font(font::BODY).color(c.text_muted));
-        }
         let menu = part[said.len()..].bytes().next().map(|mark| usize::from(mark) - 1);
-        line = line.children(menu.and_then(|at| menus[at].take()));
+        let said = said.trim();
+        let said =
+            (!said.is_empty()).then(|| text(said.to_owned()).font(font::BODY).color(c.text_muted));
+        // A menu wraps to the next line with the words before it.
+        let piece = row().gap(8.0).items_center().children(said);
+        line = line.child(piece.children(menu.and_then(|at| menus[at].take())));
     }
     Some(line)
 }

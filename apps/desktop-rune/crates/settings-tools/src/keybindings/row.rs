@@ -92,7 +92,7 @@ fn pill(app: &App, row_of: &Row, label: &str) -> El {
         .px(6.0)
         .items_center()
         .radius(6.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, -1.5, c.focus)
         .role("button")
@@ -199,7 +199,7 @@ fn line(app: &App, key: String, title: El, below: El, control: El) -> El {
         .min_h(56.0)
         .px(16.0)
         .py(8.0)
-        .hover_fill(app.colors.row_hover.alpha(0.5));
+        .hover_fill(app.colors.hover().alpha(0.5));
     let content = if narrow(&key, STACK_BELOW) {
         col().w_full().gap(6.0).child(words.w_full()).child(control)
     } else {

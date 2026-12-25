@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use t3_core::intent::Navigate;
+use t3_core::intent::ModalChanged;
 use t3_core::{App, EnvironmentId, Route, StreamEvent, Subscription};
 use t3_device::codec;
 use t3_prefs::{t, t_in};
@@ -82,8 +82,8 @@ fn devices_mut(app: &mut App) -> &mut Devices {
 
 pub fn register(app: &mut App) {
     app.insert(Devices::default());
-    app.on::<Navigate>(|app, _, to| {
-        if to.0 != Route::Settings("devices") {
+    app.on::<ModalChanged>(|app, _, to| {
+        if to.0 != Some(Route::Settings("devices")) {
             *devices_mut(app) = Devices::default();
         }
     });
@@ -207,9 +207,7 @@ fn settings(app: &App, scoped: &Scoped) -> El {
                 .children((work == Some(Work::Agent)).then(|| waits(app)))
                 .child(toggle.switch(app)),
         );
-    let mut section = SettingsSection::new(t(app, "Devices", &[]))
-        .row(hub_row.build(app))
-        .row(agent_row.build(app));
+    let mut section = SettingsSection::new("").row(hub_row.build(app)).row(agent_row.build(app));
     if let Some(local) = first.as_ref().zip(state).and_then(|(id, state)| local(app, id, state)) {
         section = section.row(local);
     }

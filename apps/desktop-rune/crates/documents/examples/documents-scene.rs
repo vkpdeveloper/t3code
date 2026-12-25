@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use rune::{Cx, El, col, text};
+use rune::{Cx, El, Tx, col, text};
 use t3_core::App;
+use t3_settings_appearance::library::Mode;
 use t3_ui::font;
 
 struct Scene {
@@ -21,6 +22,10 @@ fn setup(app: &mut App) {
     let folder = format!("documents-scene-{}", std::process::id());
     t3_prefs::register_in(app, &std::env::temp_dir().join(folder));
     t3_documents::register(app);
+    t3_settings_appearance::register(app);
+    let light = std::env::var("THEME").is_ok_and(|theme| theme == "light");
+    let mode = if light { Mode::Light } else { Mode::Dark };
+    t3_settings_appearance::library::set_mode(app, &mut Tx::default(), mode);
     let path = std::env::var("FILE").unwrap_or_default();
     let bytes = std::fs::read(&path).unwrap_or_default().into();
     app.insert(Scene { path, bytes });

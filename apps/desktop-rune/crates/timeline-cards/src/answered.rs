@@ -114,19 +114,19 @@ pub(crate) fn questions(
     let words = row()
         .gap(8.0)
         .items_center()
-        .w_full()
+        .min_w(0.0)
+        .shrink()
         .child(line::words(app, label.clone()).shrink_by(0.0))
-        .child(text(preview).font(line::TEXT).color(c.text_faint).truncate().w(0.0).grow(1.0))
-        .children(request.answered_by.as_ref().map(|by| {
-            row()
-                .shrink()
-                .gap(4.0)
-                .items_center()
-                .child(text(t(app, "answered by", &[])).font(font::SMALL).color(c.text_faint))
-                .child(lifecycle::thread_link(app, &item.id, thread, by))
-        }));
+        .child(text(preview).font(line::TEXT).color(c.text_faint).truncate().shrink());
+    let by = request.answered_by.as_ref().map(|by| {
+        row()
+            .gap(4.0)
+            .items_center()
+            .child(text(t(app, "answered by", &[])).font(font::SMALL).color(c.text_faint))
+            .child(lifecycle::thread_link(app, &item.id, thread, by))
+    });
     let mark = line::mark(app, Icon::MessageCircleQuestion);
-    let line = Line::new(format!("questions-{}", item.id), mark, words, label);
+    let line = Line::new(format!("questions-{}", item.id), mark, words, label).end_opt(by);
     line.detail(app, || {
         let entries = request.questions.iter().zip(given).map(|(question, given)| {
             let answer = match (given.is_empty(), answers.is_some()) {
@@ -151,10 +151,13 @@ pub(crate) fn approval(app: &App, item: &Item, request: &ApprovalRequest) -> El 
     let kind = request.request_kind.as_str().replace(['_', '-'], " ");
     let prompt = request.prompt.as_deref().map(str::trim).filter(|prompt| !prompt.is_empty());
     let what = plain::one_line(prompt.unwrap_or(&kind));
-    let words =
-        row().gap(8.0).items_center().w_full().child(line::words(app, label.clone())).child(
-            text(what).font(line::TEXT).color(app.colors.text_faint).truncate().w(0.0).grow(1.0),
-        );
+    let words = row()
+        .gap(8.0)
+        .items_center()
+        .min_w(0.0)
+        .shrink()
+        .child(line::words(app, label.clone()))
+        .child(text(what).font(line::TEXT).color(app.colors.text_faint).truncate().shrink());
     let line = Line::new(
         format!("approval-{}", item.id),
         line::mark(app, Icon::ShieldCheck),
@@ -268,12 +271,11 @@ pub(crate) fn output(app: &App, value: &str) -> El {
     col()
         .w_full()
         .max_h(320.0)
-        .radius(8.0)
-        .fill(c.code_background)
-        .border(1.0, c.code_border)
+        .radius(12.0)
+        .fill(t3_markdown::code_fill(c))
         .scroll(rune::ScrollSpec::default())
         .child(
-            el().w_full().padding(10.0).child(
+            el().w_full().px(12.0).py(10.0).child(
                 text(plain::cut(value, 20_000, "\n..."))
                     .font(style)
                     .color(c.text_muted)

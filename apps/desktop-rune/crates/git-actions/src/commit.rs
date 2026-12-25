@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use rune::{El, GrowthSpec, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{El, GrowthSpec, ScrollFade, ScrollSpec, TextEdit, Tx, col, el, row, text};
 use serde_json::json;
 use t3_core::{App, RpcError, StreamEvent, Subscription};
 use t3_prefs::{t, t_in, tr};
@@ -231,9 +231,9 @@ fn summary(app: &App, commit: &Commit) -> El {
     let branch =
         row().grow(1.0).w(0.0).gap(12.0).child(branch.grow(1.0).w(0.0)).children(on_default);
     let folder = text(&commit.folder).font(font::ROW_MEDIUM).color(c.text).truncate();
-    t3_ui::card(app)
-        .padding(12.0)
-        .gap(6.0)
+    col()
+        .w_full()
+        .gap(4.0)
         .child(fact(
             t_in(app, "the folder Git actions run in", "Folder", &[]),
             folder.grow(1.0).w(0.0),
@@ -247,6 +247,9 @@ fn files_header(app: &App, commit: &Commit) -> El {
     let c = &app.colors;
     let total = commit.files().unwrap_or_default().len();
     let selected = commit.selected().count();
+    let (added, removed) = commit
+        .selected()
+        .fold((0, 0), |(added, removed), file| (added + file.insertions, removed + file.deletions));
     let everything = (commit.editing && total > 0).then(|| {
         Toggle::new("git-files-all", t!(app, "Include all files"), selected == total)
             .mixed(selected > 0 && selected < total)
@@ -290,6 +293,7 @@ fn files_header(app: &App, commit: &Commit) -> El {
         .child(text(t!(app, "Files")).font(font::ROW).color(c.text_muted))
         .children(count)
         .child(el().grow(1.0))
+        .children((total > 0).then(|| counts(app, added, removed)))
         .children(edit)
 }
 
@@ -319,23 +323,16 @@ fn files(app: &App, commit: &Commit) -> El {
             None => el(),
         },
     );
-    let frame = col()
+    col()
         .key("git-files-scroll")
         .w_full()
         .h((files.len() as f32 * ROW + 8.0).min(176.0))
         .py(4.0)
         .radius(8.0)
-        .border(1.0, c.hairline)
+        .fill(c.raised)
         .scroll(ScrollSpec::default())
-        .child(list);
-    let (added, removed) = commit
-        .selected()
-        .fold((0, 0), |(added, removed), file| (added + file.insertions, removed + file.deletions));
-    col()
-        .w_full()
-        .gap(8.0)
-        .child(frame)
-        .child(row().w_full().px(8.0).justify_end().child(counts(app, added, removed)))
+        .scroll_fade(ScrollFade::strength(16.0))
+        .child(list)
 }
 
 fn file_at(app: &App, index: usize) -> Option<(&Commit, &ChangedFile)> {
@@ -390,7 +387,7 @@ fn file_row(app: &App, commit: &Commit, file: &ChangedFile) -> El {
         .on_change(move |app, _, _| toggle(app))
         .checkbox(app);
     line.radius(6.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .on_press(move |app: &mut App, _: &mut Tx| press(app))
         .child(mark)
         .children(words)

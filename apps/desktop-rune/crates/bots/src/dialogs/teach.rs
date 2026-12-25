@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::{Arg, t};
 use t3_store::Id;
-use t3_ui::{Button, ButtonKind, ButtonSize, Dialog, close, font, labelled};
+use t3_ui::{Button, ButtonKind, ButtonSize, Dialog, close, font, labelled, motion as moves};
 
 use super::{fields, held, held_mut};
 use crate::data::{BotRef, bot, bots, load_pets};
@@ -123,8 +123,8 @@ pub fn draw(app: &App) {
             let starters = starters.into_iter().map(|motion| {
                 Button::new(motion)
                     .key(motion)
-                    .kind(ButtonKind::Outline)
-                    .size(ButtonSize::Xs)
+                    .kind(ButtonKind::Secondary)
+                    .size(ButtonSize::Compact)
                     .pill()
                     .disabled(state.busy || drawing)
                     .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -249,12 +249,13 @@ fn learned_row(app: &App, state: &Teaching, motion: &Id) -> El {
     row()
         .key(format!("learned-{motion}"))
         .w_full()
-        .h(30.0)
-        .px(6.0)
+        .h(32.0)
+        .hover_group()
+        .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .on_hover_change(move |app: &mut App, enters, tx: &mut Tx| {
             let shown = &mut teaching(app).shown;
             if enters {
@@ -272,5 +273,5 @@ fn learned_row(app: &App, state: &Teaching, motion: &Id) -> El {
                 .grow(1.0)
                 .shrink(),
         )
-        .child(remove.build(app))
+        .child(moves::reveal_on_hover(remove.build(app), format!("learned-{motion}")))
 }

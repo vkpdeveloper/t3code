@@ -4,7 +4,7 @@ use rune::El;
 use t3_core::{App, EnvironmentId};
 use t3_prefs::client;
 use t3_prefs::{t, t_in};
-use t3_ui::{FieldSize, Select, SelectOption, SettingsRow};
+use t3_ui::{CONTROL_WIDTH, FieldSize, Select, SelectOption, SettingsRow};
 
 use super::models::quiet;
 use super::{VoicePage, engine, switch_row};
@@ -81,7 +81,7 @@ fn picker(app: &App, spoken: &[String], detects: bool) -> El {
     known.sort_by_key(|code| languages::name(code));
     let mut select = Select::new("speech-language-select", t(app, "Transcription language", &[]))
         .size(FieldSize::Sm)
-        .width(200.0)
+        .width(CONTROL_WIDTH)
         .current(asked);
     if asked == "auto" {
         select = select.option("auto", label);

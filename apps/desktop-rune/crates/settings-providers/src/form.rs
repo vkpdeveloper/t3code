@@ -7,7 +7,8 @@ use serde_json::{Map, Value, json};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, FieldSize, Icon, Select, SettingsRow, card, font, separator,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, Select, SettingsRow, font,
+    settings_card, settings_line,
 };
 
 use crate::catalog::{ACP_REGISTRY, Driver, Field, FieldKind, field_value, is_visible, store};
@@ -29,7 +30,7 @@ pub struct Form<'a> {
     pub change: Change,
 }
 
-const WIDE: f32 = 224.0;
+const WIDE: f32 = CONTROL_WIDTH;
 const SECRET: f32 = 320.0;
 
 impl Form<'_> {
@@ -60,7 +61,7 @@ impl Form<'_> {
                 let change = self.change.clone();
                 let select = Select::new(key.clone(), title.clone())
                     .current(field_value(self.driver.fields, self.config, field.key))
-                    .size(FieldSize::Md)
+                    .size(FieldSize::Sm)
                     .fill_width()
                     .on_change(move |app, picked, tx| {
                         let picked = picked.to_owned();
@@ -203,9 +204,9 @@ pub fn note(app: &App, words: String) -> El {
 
 /// Rows in a card of their own, for dialogs.
 pub fn panel(app: &App, rows: impl IntoIterator<Item = El>) -> El {
-    let mut panel = card(app);
+    let mut panel = settings_card(app);
     for (index, row) in rows.into_iter().enumerate() {
-        panel = panel.children((index > 0).then(|| separator(app))).child(row);
+        panel = panel.children((index > 0).then(|| settings_line(app))).child(row);
     }
     panel
 }

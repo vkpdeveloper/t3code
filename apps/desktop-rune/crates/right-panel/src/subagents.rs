@@ -305,7 +305,7 @@ fn line(app: &App, cx: &mut Cx<App>, owner: &ThreadRef, agent: Agent) -> El {
     match agent.child {
         Some(child) => {
             let owner = owner.clone();
-            line.hover_fill(c.row_hover).label(agent.title).on_press(
+            line.hover_fill(c.hover()).label(agent.title).on_press(
                 move |app: &mut App, tx: &mut Tx| show(app, tx, &owner, Surface::thread(&child)),
             )
         }

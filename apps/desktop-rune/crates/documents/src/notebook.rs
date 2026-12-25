@@ -329,11 +329,12 @@ fn draw(app: &App, cell: &Cell, language: &str, index: usize) -> El {
         Body::Raw(_) => "raw",
         Body::Code { .. } => language,
     };
-    let header = row().w_full().px(12.0).py(6.0).fill(c.surface).child(
+    let header = row().w_full().px(16.0).child(
         text(format!("{label} · {}", index + 1))
             .font(font::SMALL.features("'tnum' 1"))
-            .color(c.text_muted),
+            .color(c.text_faint),
     );
+    let block = || col().w_full().radius(12.0).fill(t3_markdown::code_fill(c));
     let mono = |words: &str| {
         text(words.to_owned())
             .font(TextStyle::new(12.0, 400.0).lh(18.0).mono())
@@ -347,25 +348,24 @@ fn draw(app: &App, cell: &Cell, language: &str, index: usize) -> El {
     let follow = flow::open_web();
     let blocks = |blocks: &[Block]| {
         let drawn = blocks.iter().map(|block| flow::draw(block, &paper, WIDTH - 34.0, &follow));
-        col().w_full().px(16.0).pt(12.0).pb(4.0).children(drawn.collect::<Vec<_>>())
+        col().w_full().px(16.0).children(drawn.collect::<Vec<_>>())
     };
     let body = match &cell.body {
         Body::Markdown(page) => blocks(page),
-        Body::Raw(words) => col().w_full().padding(16.0).child(mono(words)),
+        Body::Raw(words) => block().padding(16.0).child(mono(words)),
         Body::Code { text, highlights } => {
             let spans = syntax_theme(app).spans(highlights, 0);
             let code = col().w_full().padding(16.0).child(mono(text).spans(spans));
-            col()
+            block()
                 .key(format!("code-{index}"))
-                .w_full()
                 .max_h(360.0)
                 .scroll(ScrollSpec::default())
                 .child(code)
         }
     };
     let outputs = cell.outputs.iter().map(|output| {
-        let inner = match output {
-            Output::Text(words) => col().w_full().padding(16.0).child(mono(words)),
+        match output {
+            Output::Text(words) => col().w_full().px(16.0).py(6.0).child(mono(words)),
             Output::Page(page) => blocks(page),
             Output::Picture(picture) => {
                 let [width, height] = picture.size;
@@ -376,19 +376,11 @@ fn draw(app: &App, cell: &Cell, language: &str, index: usize) -> El {
                     .aspect_ratio(width.max(1.0) / height.max(1.0))
                     .pixels(&picture.pixels);
                 // Plots are drawn for a white page.
-                col().w_full().padding(16.0).items_start().child(image.fill(rune::Color::WHITE))
+                col().w_full().px(16.0).py(6.0).items_start().child(image.fill(rune::Color::WHITE))
             }
-        };
-        inner.border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
+        }
     });
-    col()
-        .w_full()
-        .radius(8.0)
-        .clip_rounded(8.0)
-        .border(1.0, c.hairline)
-        .child(header)
-        .child(body)
-        .children(outputs)
+    col().w_full().gap(6.0).child(header).child(body).children(outputs)
 }
 
 #[cfg(test)]

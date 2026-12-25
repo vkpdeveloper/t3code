@@ -4,14 +4,14 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Cx, El, GrowthSpec, ScrollSpec, VisibleRows, col, el, row, text};
+use rune::{Cx, El, GrowthSpec, ScrollSpec, VisibleRows, col, el, row};
 use rune_kit::ScrollBar;
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::client::{self, ChatWidth};
 use t3_prefs::t;
 use t3_settings_appearance::library::themed;
 use t3_store::{DetailState, Store};
-use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, font, motion};
+use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, motion};
 
 use crate::derive::RowKind;
 use crate::minimap;
@@ -27,17 +27,9 @@ const SIDE: f32 = 20.0;
 pub fn timeline(app: &App, cx: &mut Cx<App>) -> El {
     match &app.route {
         Route::Home if t3_onboarding::shows_home(app) => t3_onboarding::home(app, cx),
-        Route::Home => home(app),
         Route::Thread(thread) => themed(app, cx, |cx| conversation(app, cx, thread)),
         _ => el(),
     }
-}
-
-fn home(app: &App) -> El {
-    let heading = text(t(app, "What should we build?", &[]));
-    col().w_full().h_full().center().padding(SIDE).child(
-        heading.font(font::TITLE).color(app.colors.text_strong).wrap().align(rune::Align::Center),
-    )
 }
 
 fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
@@ -67,7 +59,7 @@ fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     el().key(FRAME)
         .w_full()
         .h_full()
-        .child(list(app, cx, thread, &laid, lane))
+        .child(list(app, cx, thread, &laid, lane, size.unwrap_or_default()))
         .children(minimap)
         .children(jump_button(app, thread))
 }
@@ -83,7 +75,14 @@ fn failed(app: &App, thread: &ThreadRef, reason: &str) -> El {
     col().w_full().h_full().center().child(error)
 }
 
-fn list(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Rc<Laid>, lane: f32) -> El {
+fn list(
+    app: &App,
+    cx: &mut Cx<App>,
+    thread: &ThreadRef,
+    laid: &Rc<Laid>,
+    lane: f32,
+    size: [f32; 2],
+) -> El {
     tick(app, cx, laid);
     let timeline = app.get::<Timeline>();
     // A row that opens a popup hands it to the window while the window is put together, which is
@@ -111,7 +110,8 @@ fn list(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Rc<Laid>, lane: 
     let estimates = {
         let (laid, thread) = (Rc::clone(laid), thread.clone());
         move |app: &App, index: usize| {
-            laid.row(index).map_or(40.0, |row| rows::estimate(app, &thread, row))
+            let row = laid.row(index);
+            row.map_or(40.0, |row| rows::estimate(app, &thread, row, laid.row(index + 1)))
         }
     };
     let visible = {
@@ -127,11 +127,12 @@ fn list(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Rc<Laid>, lane: 
             if let Some(first) = first {
                 t3_thread_find::set_viewport(app, &thread, first);
             }
+            let rail = |app: &App| minimap::shown(app, &laid, size, lane + 2.0 * SIDE);
+            let before = rail(app);
             let timeline = app.get_mut::<Timeline>();
-            let before = minimap::in_view(&laid, &timeline.visible);
             timeline.visible = seen.overlapping;
             timeline.whole = seen.fully_visible;
-            before != minimap::in_view(&laid, &timeline.visible)
+            before != rail(app)
         }
     };
     let rows = col()
@@ -188,11 +189,11 @@ fn jump_button(app: &App, thread: &ThreadRef) -> Option<El> {
     let finding = t3_thread_find::query(app, thread).is_some();
     let shown = app.get::<Timeline>().far && !finding;
     let button = shown.then(|| {
-        let button = Button::new(t(app, "Scroll to end", &[]))
+        let button = Button::icon(Icon::ArrowDown, t(app, "Scroll to end", &[]))
             .key("scroll-to-end")
             .kind(ButtonKind::Secondary)
-            .size(ButtonSize::Compact)
-            .lead(Icon::ChevronDown)
+            .size(ButtonSize::Md)
+            .tooltip_side(rune::Side::Top)
             .pill()
             .on_press(place::jump_to_end)
             .build(app);

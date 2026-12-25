@@ -160,7 +160,7 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>, chat: &Chat) -> El {
         .fill(c.composer)
         .border(1.0, c.composer_border)
         .children(chat.reply.as_ref().map(|reply| answering(app, reply)))
-        .child(t3_attachments::strip(app, cx, &chat.thread))
+        .child(el().w_full().px(8.0).child(t3_attachments::strip(app, cx, &chat.thread)))
         .child(line);
     t3_attachments::drop_target(app, &chat.thread, field)
 }

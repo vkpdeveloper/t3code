@@ -1,10 +1,10 @@
 //! What can be opened in the panel: the menu behind the plus, and the list an empty panel shows.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{keys, t};
 use t3_store::Store;
-use t3_ui::{Button, ButtonSize, Icon, MenuItem, font, icon};
+use t3_ui::{Button, ButtonSize, Icon, MenuItem, font, icon, motion};
 
 use crate::state::{Surface, Tabs};
 use crate::{Shown, current, show, subagents, tabs};
@@ -123,7 +123,7 @@ pub fn launcher(app: &App, thread: &ThreadRef) -> El {
     let actions = actions(app, thread);
     let highlight = app.get::<Shown>().highlight;
     let rows = actions.iter().enumerate().map(|(index, action)| {
-        let can = action.opens.is_ok();
+        let chosen = index == highlight && action.opens.is_ok();
         let line = row()
             .key(format!("panel-open-{}", action.letter))
             .w_full()
@@ -131,31 +131,26 @@ pub fn launcher(app: &App, thread: &ThreadRef) -> El {
             .px(8.0)
             .gap(10.0)
             .items_center()
-            .radius(6.0)
+            .radius(8.0)
             .role("button")
             .label(action.label.clone())
-            .child(icon(action.icon, 16.0).color(c.text_muted))
+            .children(chosen.then(|| motion::selection(app, LAUNCHER, 8.0)))
+            .child(icon(action.icon, 16.0).color(c.text_muted).key("mark"))
             .child(
                 text(action.label.clone())
+                    .key("title")
                     .font(font::ROW)
                     .color(c.text)
                     .truncate()
                     .grow(1.0)
                     .min_w(0.0),
             );
-        let line = if index == highlight && can {
-            line.child(el().w(0.0)).fill(c.row_highlight)
-        } else {
-            line
-        };
         match &action.opens {
             Ok(surface) => {
                 let (thread, surface) = (thread.clone(), surface.clone());
-                line.child(t3_ui::keycaps(app, &action.letter.to_lowercase().to_string()))
-                    .hover_fill(c.row_hover)
-                    .on_press(move |app: &mut App, tx: &mut Tx| {
-                        show(app, tx, &thread, surface.clone());
-                    })
+                line.hover_fill(c.hover()).on_press(move |app: &mut App, tx: &mut Tx| {
+                    show(app, tx, &thread, surface.clone());
+                })
             }
             Err(reason) => line.opacity(0.5).aria_disabled(true).help(reason.clone()),
         }

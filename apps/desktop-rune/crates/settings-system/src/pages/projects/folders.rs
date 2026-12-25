@@ -10,8 +10,8 @@ use t3_prefs::{t, t_in};
 use t3_sidebar_chrome::Member;
 use t3_store::{ProjectChange, TrackedFolder, update_project};
 use t3_ui::{
-    Button, ButtonSize, Dialog, FieldSize, Icon, SettingsRow, SettingsSection, Tone, badge, font,
-    input, labelled, outline_badge,
+    Button, ButtonKind, ButtonSize, Dialog, FieldSize, Icon, SettingsRow, SettingsSection, Tone,
+    badge, font, input, labelled, outline_badge,
 };
 
 use super::{environment_label, failure};
@@ -194,7 +194,8 @@ fn checkout(app: &App, member: &Member) -> Vec<El> {
         Button::new(t(app, "Add folder", &[]))
             .key(format!("add-folder:{}", member.key))
             .lead(Icon::Plus)
-            .size(ButtonSize::Xs)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
             .disabled(busy || folders.len() >= MOST_FOLDERS)
             .on_press(move |app, tx| open(app, tx, &member))
             .build(app)
@@ -486,7 +487,7 @@ fn entries(app: &App, adding: &Adding) -> El {
             .focusable(true)
             .press_on_return()
             .cursor(rune::Cursor::Pointer)
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .focus_ring(1.5, -1.5, c.focus)
             .on_press(move |app: &mut App, _: &mut Tx| go(app, to.clone()))
             .child(icon(Icon::Folder.glyph(), 16.0).color(c.text_faint))

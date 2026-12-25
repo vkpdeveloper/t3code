@@ -100,7 +100,7 @@ pub fn section(app: &App, home: &str) -> Option<El> {
         .child(steps)
         .children(code);
     let rows = col().w_full().child(header).child(motion::expand("phone-steps", open, body));
-    Some(band(app, t(app, "Phone", &[]), rows))
+    Some(band(app, t(app, "Phone", &[]), None, rows))
 }
 
 fn words(app: &App, words: &str) -> El {

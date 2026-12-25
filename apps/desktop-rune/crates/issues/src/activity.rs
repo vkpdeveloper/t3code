@@ -61,7 +61,7 @@ pub fn activity(
         row().child(
             Button::new(t(app, label, &[]))
                 .key("load-older")
-                .kind(ButtonKind::Outline)
+                .kind(ButtonKind::GhostMuted)
                 .size(ButtonSize::Sm)
                 .disabled(issue.loading_older)
                 .on_press(move |app, tx| load_older(app, tx, &at))
@@ -115,7 +115,7 @@ fn card(app: &App, cx: &mut Cx<App>, place: &Place, comment: &Comment, replies: 
             .mt(4.0)
             .pl(12.0)
             .gap(12.0)
-            .border_sides([0.0, 0.0, 0.0, 1.0], c.border)
+            .border_sides([0.0, 0.0, 0.0, 2.0], c.hairline)
             .children(answers)
     });
     let card = col()
@@ -123,15 +123,11 @@ fn card(app: &App, cx: &mut Cx<App>, place: &Place, comment: &Comment, replies: 
         .w_full()
         .padding(12.0)
         .gap(8.0)
-        .radius(8.0)
-        .border(1.0, c.hairline)
+        .radius(12.0)
+        .fill(c.surface)
         .child(own)
         .children(answers);
-    if comment.internal {
-        card.fill(c.attention.alpha(0.06)).border(1.0, c.attention.alpha(0.32))
-    } else {
-        card
-    }
+    if comment.internal { card.fill(c.surface.mix(c.attention, 0.1)) } else { card }
 }
 
 fn content(app: &App, cx: &mut Cx<App>, place: &Place, comment: &Comment) -> El {
@@ -161,7 +157,7 @@ fn content(app: &App, cx: &mut Cx<App>, place: &Place, comment: &Comment) -> El 
         .h(24.0)
         .gap(8.0)
         .items_center()
-        .child(person(app, comment.author.as_ref(), font::SMALL_MEDIUM))
+        .child(person(app, comment.author.as_ref(), font::SMALL_MEDIUM, app.colors.text))
         .children(internal)
         .child(time)
         .children(edited)
@@ -267,18 +263,17 @@ pub fn reactions(
             .gap(5.0)
             .items_center()
             .radius(12.0)
-            .border(1.0, if mine { c.accent } else { c.border })
+            .fill(if mine { c.accent_soft() } else { c.hover() })
             .role("button")
             .label(format!("{} {}", t(app, name, &[]), reaction.count))
             .child(text(emoji).font(font::SMALL))
-            .child(text(tr(app).count(reaction.count)).font(font::TINY_MEDIUM).color(c.text));
-        let pill = if mine { pill.fill(c.accent.alpha(0.14)) } else { pill };
+            .child(text(tr(app).count(reaction.count)).font(font::SMALL).color(c.text));
         let pill = if who.is_empty() { pill } else { pill.help(who) };
         Some(if can_react {
             pill.focusable(true)
                 .press_on_return()
                 .focus_ring(1.5, 0.0, c.focus)
-                .hover_fill(c.row_hover)
+                .hover_fill(if mine { c.accent_soft() } else { c.row_highlight })
                 .on_press(move |app: &mut App, tx: &mut Tx| react(app, tx, &at, on.as_deref(), id))
         } else {
             pill
@@ -300,8 +295,8 @@ pub fn reactions(
                     .key(format!("react {id}"))
                     .size(32.0, 32.0)
                     .center()
-                    .radius(6.0)
-                    .hover_fill(c.row_hover)
+                    .radius(8.0)
+                    .hover_fill(c.hover())
                     .role("button")
                     .label(t(app, name, &[]))
                     .help(t(app, name, &[]))
@@ -353,10 +348,10 @@ fn event_line(app: &App, place: &Place, event: &Event) -> El {
     row()
         .key(format!("event {}", event.id))
         .w_full()
-        .px(4.0)
+        .px(12.0)
         .gap(6.0)
         .items_center()
-        .child(person(app, event.actor.as_ref(), font::SMALL))
+        .child(person(app, event.actor.as_ref(), font::SMALL, app.colors.text))
         .child(sentence)
         .child(when(app, &event.created_at))
 }

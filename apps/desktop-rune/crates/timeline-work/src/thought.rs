@@ -44,6 +44,11 @@ fn push_words(out: &mut String, line: &str) {
     out.push_str(rest);
 }
 
+/// The line that stands for a finished thought: its last heading, or all of its words.
+pub fn line(markdown: &str) -> String {
+    plain(latest_heading(markdown).unwrap_or(markdown))
+}
+
 /// The line that stands for a thought while it grows: its latest finished heading, or its first
 /// sentence.
 pub fn live_line(markdown: &str) -> String {

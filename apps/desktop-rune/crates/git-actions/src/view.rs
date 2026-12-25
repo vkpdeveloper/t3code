@@ -53,9 +53,12 @@ fn buttons(app: &App, target: &Target) -> Option<El> {
     }
     let main = main_button(app, target, status, busy);
     let menu = options(app, target, repo, busy.is_some());
-    let split = vertical_separator(app, 14.0).fill(app.colors.hairline);
-    let group = row().key("git").items_center().role("group").label(t!(app, "Git actions"));
-    Some(group.child(main).child(split).child(menu))
+    let ready = busy.is_some() || main_offer(status, false).block.is_none();
+    let group = row().key("git").items_center().radius(8.0).role("group");
+    let group = group.label(t!(app, "Git actions")).animate_layout();
+    let group = if ready { group.fill(app.colors.row_highlight) } else { group };
+    let split = vertical_separator(app, 14.0).fill(app.colors.border);
+    Some(group.child(main).children(ready.then_some(split)).child(menu))
 }
 
 fn init_button(app: &App, target: &Target, busy: bool) -> El {
@@ -77,9 +80,9 @@ fn main_button(app: &App, target: &Target, status: Option<&Status>, busy: Option
     let term = words::term_of(status);
     let button = Button::new(words::step(app, step, term))
         .key("git-main")
-        .kind(ButtonKind::GhostMuted)
+        .kind(if offer.block.is_none() { ButtonKind::Ghost } else { ButtonKind::GhostMuted })
         .size(ButtonSize::Sm)
-        .lead_el(mark(app, step, status, 14.0).group_opacity(0.7, 1.0))
+        .lead_el(mark(app, step, status, 14.0))
         .busy(busy.is_some());
     let button = match offer.block.filter(|_| busy.is_none()) {
         Some(block) => button.disabled(true).tooltip(words::main_block(app, block, term)),
@@ -128,9 +131,10 @@ fn options(app: &App, target: &Target, repo: &Repo, busy: bool) -> El {
     let (key, at) = ("git-menu", target.checkout.clone());
     let trigger = Button::icon(Icon::ChevronDown, t!(app, "Git action options"))
         .size(ButtonSize::Sm)
-        .kind(ButtonKind::GhostMuted)
+        .lead_el(icon(Icon::ChevronDown, 12.0).color(app.colors.text_muted))
         .disabled(busy || !usable)
-        .build(app);
+        .build(app)
+        .w(24.0);
     let fill = |menu: Menu| {
         let look = at.clone();
         let opened = el().key("opened").on_mount(move |app: &mut App, _: &mut Tx| {

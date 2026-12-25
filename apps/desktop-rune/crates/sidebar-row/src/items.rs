@@ -1,6 +1,6 @@
 //! The pieces a row is made of, in whatever order the person's layout puts them.
 
-use rune::{Color, El, Side, TextStyle, Tx, row, text};
+use rune::{El, TextStyle, Tx, row, text};
 use t3_core::intent::Panel;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{server, t};
@@ -70,15 +70,6 @@ impl RowView<'_> {
         }
     }
 
-    pub fn recedes(&self) -> bool {
-        !self.look.selected && !self.look.marked && self.facts.recedes()
-    }
-
-    /// Steps back until the pointer is on the row, when the thread asks for nothing.
-    pub fn quiet(&self, item: El) -> El {
-        if self.recedes() { item.group_opacity(0.6, 1.0) } else { item }
-    }
-
     /// Any item but the title and the time, which the row places itself.
     pub fn item(&self, token: Token) -> Option<El> {
         let (app, thread) = (self.app, self.facts.thread);
@@ -86,12 +77,12 @@ impl RowView<'_> {
         if !self.has(token.item) {
             return None;
         }
-        let drawn = match token.item {
+        Some(match token.item {
             Item::Title | Item::Time => return None,
             Item::Spacer => return Some(row().grow(1.0).min_w(0.0)),
             Item::Terminals => return None,
             Item::ProjectIcon => {
-                t3_images::project(app, &self.target.environment, self.facts.project?, 16.0)
+                t3_images::project(app, &self.target.environment, self.facts.project?, 14.0)
             }
             Item::ProjectName => text(self.facts.project?.title.clone())
                 .font(font::SMALL)
@@ -110,8 +101,7 @@ impl RowView<'_> {
             Item::Issues => self.issues()?,
             Item::Agents => self.agents(),
             Item::Subagents => self.subagents(),
-        };
-        Some(self.quiet(drawn))
+        })
     }
 
     /// A glyph with its words, or the glyph alone with the words on hover.
@@ -120,7 +110,7 @@ impl RowView<'_> {
         if compact {
             return row().center().child(glyph).role("img").label(words).help(words);
         }
-        let words = text(words).font(font::SMALL).color(c.text_muted).shrink().min_w(0.0);
+        let words = text(words).font(font::SMALL).color(c.text_faint).shrink().min_w(0.0);
         let words = if path { words.elide_middle() } else { words.truncate() };
         row().gap(4.0).items_center().shrink().min_w(0.0).child(glyph).child(words)
     }
@@ -129,9 +119,8 @@ impl RowView<'_> {
     fn badge(
         &self,
         key: &str,
-        glyph: Option<El>,
+        glyph: El,
         words: String,
-        color: Color,
         label: String,
         open: impl Fn(&mut App, &mut Tx, &ThreadRef) + 'static,
     ) -> El {
@@ -142,8 +131,8 @@ impl RowView<'_> {
             .gap(3.0)
             .items_center()
             .radius(4.0)
-            .children(glyph)
-            .child(text(words).font(numbers(font::TINY)).color(color))
+            .child(glyph)
+            .child(text(words).font(numbers(font::SMALL)).color(self.app.colors.text_muted))
             .role("link")
             .label(label.clone())
             .help(label)
@@ -160,7 +149,7 @@ impl RowView<'_> {
         let open = move |app: &mut App, tx: &mut Tx, thread: &ThreadRef| {
             actions::open_pull_request(app, tx, thread, &url);
         };
-        Some(self.badge("pull-request", Some(glyph), badge.text, badge.color, badge.label, open))
+        Some(self.badge("pull-request", glyph, badge.text, badge.label, open))
     }
 
     fn issues(&self) -> Option<El> {
@@ -177,22 +166,10 @@ impl RowView<'_> {
         let c = &self.app.colors;
         let url = first.url.clone();
         let glyph = icon(Icon::CircleDot, 12.0).color(c.text_faint);
-        Some(self.badge(
-            "issue",
-            Some(glyph),
-            words,
-            c.text_muted,
-            label,
-            move |app, tx, thread| {
-                let environment = thread.environment.clone();
-                actions::open_beside(
-                    app,
-                    tx,
-                    thread,
-                    Panel::Issue { environment, url: url.clone() },
-                );
-            },
-        ))
+        Some(self.badge("issue", glyph, words, label, move |app, tx, thread| {
+            let environment = thread.environment.clone();
+            actions::open_beside(app, tx, thread, Panel::Issue { environment, url: url.clone() });
+        }))
     }
 
     fn subagents(&self) -> El {
@@ -205,7 +182,7 @@ impl RowView<'_> {
             .gap(3.0)
             .items_center()
             .child(icon(Icon::Bot, 12.0).color(c.link))
-            .child(text(count.to_string()).font(numbers(font::TINY)).color(c.text_muted))
+            .child(text(count.to_string()).font(numbers(font::SMALL)).color(c.text_muted))
             .role("img")
             .label(label.clone())
             .help(label)
@@ -215,32 +192,34 @@ impl RowView<'_> {
         let last = self.providers.len().saturating_sub(1);
         let logos = self.providers.iter().enumerate().map(|(at, driver)| {
             if at == last {
-                row().child(agent_icon(self.app, driver, 14.0)).opacity(0.7)
+                row().child(agent_icon(self.app, driver, 14.0)).group_opacity(0.45, 0.9)
             } else {
-                row().child(agent_icon(self.app, driver, 12.0)).opacity(0.35)
+                row().child(agent_icon(self.app, driver, 12.0)).group_opacity(0.25, 0.5)
             }
         });
         row().gap(2.0).items_center().children(logos)
     }
 
-    /// What stands in the corner: what the thread is doing, or when it last did something.
-    pub fn corner(&self, icon_only: bool) -> El {
+    /// What the row says at its end: what the person should not miss, how long the agent has been
+    /// at work, or when it last did something.
+    pub fn corner(&self) -> El {
         let c = &self.app.colors;
-        let line = row().key("status").h(20.0).gap(4.0).items_center();
-        let Some(mark) = self.facts.mark(self.app) else {
-            let ago = text(self.facts.ago(self.app)).font(numbers(font::TINY)).color(c.text_faint);
-            return self.quiet(line.child(ago));
-        };
-        let glyph = icon(mark.icon, 14.0).color(mark.color);
-        if icon_only {
-            return line.child(glyph).role("img").label(mark.label.clone()).help_side(Side::Top);
+        let facts = &self.facts;
+        if let Some(left) = facts.wakes_in(self.app) {
+            return row()
+                .gap(4.0)
+                .items_center()
+                .child(icon(Icon::AlarmClock, 12.0).color(c.text_faint))
+                .child(text(left).font(numbers(font::SMALL)).color(c.text_muted));
         }
-        let since = mark.since.map(|since| {
-            let words = self.facts.duration(self.app, since);
-            text(words).font(numbers(font::TINY_MEDIUM)).color(mark.color)
-        });
-        let words = text(mark.label).font(font::TINY_MEDIUM).color(mark.color);
-        line.child(glyph).child(words).children(since)
+        if let Some(mark) = facts.mark(self.app).filter(|mark| mark.in_words) {
+            return text(mark.label).font(font::SMALL_MEDIUM).color(mark.color);
+        }
+        let (words, color) = match facts.since() {
+            Some(since) => (facts.duration(self.app, since), c.text_muted),
+            None => (facts.ago(self.app), c.text_faint),
+        };
+        text(words).font(numbers(font::SMALL)).color(color)
     }
 }
 

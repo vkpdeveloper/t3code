@@ -6,7 +6,7 @@ use rune::{Cx, El, Tx, col, row, text};
 use serde_json::json;
 use t3_core::App;
 use t3_prefs::t;
-use t3_ui::{Brand, Button, ButtonSize, Icon, brand, font, motion};
+use t3_ui::{Brand, Button, ButtonKind, ButtonSize, Icon, brand, font, motion};
 
 use crate::tasks::{Chosen, change, chosen, state};
 use crate::tracker::Task;
@@ -35,20 +35,20 @@ pub fn panel(app: &App, cx: &mut Cx<App>, chosen: &Chosen, task: &Task) -> El {
     let name = text(chosen.scope.name.clone()).font(font::ROW_MEDIUM).color(c.text).truncate();
     let bar = row()
         .w_full()
-        .h(40.0)
+        .h(52.0)
         .gap(8.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .child(brand(app, Brand::Plane, 14.0))
         .child(row().grow(1.0).w(0.0).child(name.shrink()))
         .child(
             Button::icon(Icon::X, t(app, "Close task", &[]))
                 .key("task-close")
-                .size(ButtonSize::Xs)
+                .kind(ButtonKind::GhostMuted)
+                .size(ButtonSize::Sm)
                 .on_press(close)
                 .build(app),
         );
-    let bar = t3_sidebar_chrome::fit_bar(app, cx, "task-bar", [12.0; 2], bar);
+    let bar = t3_sidebar_chrome::fit_bar(app, cx, "task-bar", [20.0, 12.0], bar);
     let issue = t3_issues::panel(app, cx, chosen.environment, &task.url);
     col()
         .key(format!("task-panel {}", task.key))

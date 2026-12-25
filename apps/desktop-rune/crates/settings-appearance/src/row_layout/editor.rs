@@ -59,7 +59,7 @@ pub(super) fn view(app: &App, layout: &Layout) -> El {
     let lines = Line::ALL.into_iter().fold(col().w_full().gap(6.0), |lines, line| {
         lines.child(lane(app, layout, line, dragging))
     });
-    let status = "A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.";
+    let status = "A thread's status, such as Approval or Failed, shows in place of its time. With the time hidden, the status stays at the end of the top line.";
     let body = col()
         .w_full()
         .gap(20.0)
@@ -221,7 +221,7 @@ fn item_word(app: &App, id: &str) -> String {
         "subagents" => t(app, "Running subagents", &[]),
         "time" => t_in(
             app,
-            "how long ago a thread was active, or its status such as Working",
+            "how long ago a thread was active, or its status such as Failed",
             "Time and status",
             &[],
         ),
@@ -450,7 +450,7 @@ fn height(app: &App, layout: &Layout) -> El {
             .radius(8.0)
             .fill(if on { c.accent.alpha(0.1) } else { c.accent.alpha(0.0) })
             .border(1.0, if on { c.focus.alpha(0.6) } else { c.border })
-            .hover(if on { c.accent.alpha(0.1) } else { c.row_hover })
+            .hover(if on { c.accent.alpha(0.1) } else { c.hover() })
             .cursor(Cursor::Pointer)
             .role("radio")
             .checked(on)
@@ -482,8 +482,8 @@ fn height(app: &App, layout: &Layout) -> El {
 /// Three threads: a full one, one with only a title, and one without a last line.
 fn sketch(app: &App, same: bool) -> El {
     let c = &app.colors;
-    let threads = [[true, true, true], [false, true, false], [true, true, false]];
-    let widths = [0.6, 1.0, 0.8];
+    let threads = [[true, true, true], [true, false, false], [true, true, false]];
+    let widths = [1.0, 0.6, 0.8];
     let card = |lines: [bool; 3]| {
         let mut card = col()
             .w_full()
@@ -495,7 +495,7 @@ fn sketch(app: &App, same: bool) -> El {
             .border(1.0, c.border);
         for (at, has) in lines.into_iter().enumerate() {
             if has || same {
-                let tone = if at == 1 { c.text.alpha(0.7) } else { c.text_muted.alpha(0.5) };
+                let tone = if at == 0 { c.text.alpha(0.7) } else { c.text_muted.alpha(0.5) };
                 let tone = if has { tone } else { tone.alpha(0.0) };
                 card = card.child(el().w_frac(widths[at]).h(4.0).radius(2.0).fill(tone));
             }

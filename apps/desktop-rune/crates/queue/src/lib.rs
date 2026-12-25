@@ -15,7 +15,7 @@ mod thumbs;
 mod workflow;
 
 pub use chips::without_context;
-use rune::{Cx, El, Tx, col};
+use rune::{Cx, El, Tx};
 pub use stash::{
     Composer, Draft, EndEdit, STASH_LIMIT, connect_composer, stash_or_open, toggle_stash,
 };
@@ -58,20 +58,20 @@ pub fn register(app: &mut App) {
     keys(app, "composer.stash", |app, _| written_in(app).is_some());
 }
 
-/// Queued and stashed messages above the composer.
-pub fn stack(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
-    stack_of(app, cx, thread, &queue::flow(app, thread))
+/// The queued messages, for the top of the composer's box. None when nothing waits.
+pub fn queued(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> Option<El> {
+    queued_of(app, cx, thread, &queue::flow(app, thread))
 }
 
-/// [`stack`] with these messages, for the examples to show ones the fixtures do not have.
+/// [`queued`] with these messages, for the examples to show ones the fixtures do not have.
 #[doc(hidden)]
-pub fn stack_of(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, flow: &Workflow) -> El {
-    col()
-        .w_full()
-        .max_w(736.0)
-        .self_center()
-        .child(card::section(app, cx, thread, flow))
-        .child(stash_view::stash(app, cx, thread))
+pub fn queued_of(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, flow: &Workflow) -> Option<El> {
+    (!flow.items.is_empty()).then(|| card::section(app, cx, thread, flow))
+}
+
+/// The stashed prompts, above the composer.
+pub fn stash(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    stash_view::stash(app, cx, thread)
 }
 
 /// Sends the first queued message now. False when nothing is queued, so the key can do something

@@ -20,7 +20,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
         (DiffColorScheme::BlueOrange, say("Blue & orange")),
     ];
     let diffs = [
-        device_choice(app, "diff-layout", field!(diff_layout), layouts, 130.0)
+        device_choice(app, "diff-layout", field!(diff_layout), layouts)
             .description(say(
                 "Show diffs stacked or side by side. The toggle in the diff toolbar changes this too.",
             ))
@@ -31,12 +31,12 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
             "Set whether the diff panel ignores whitespace-only edits by default.",
             field!(diff_ignore_whitespace),
         ),
-        device_choice(app, "default-diff-file-state", field!(diff_files_collapsed), states, 130.0)
+        device_choice(app, "default-diff-file-state", field!(diff_files_collapsed), states)
             .description(say(
                 "Start with files expanded or collapsed when opening diffs or a pull request's Code tab.",
             ))
             .build(app),
-        device_choice(app, "diff-color-scheme", field!(diff_color_scheme), colors, 200.0)
+        device_choice(app, "diff-color-scheme", field!(diff_color_scheme), colors)
             .description(say("Choose colors for additions and deletions, including change counts."))
             .build(app),
     ];

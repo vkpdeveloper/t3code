@@ -4,7 +4,7 @@ use rune::{Cx, El, Key, KeyEvent, TextStyle, Tx, col, el, row, text};
 use rune_kit::CodeEditor;
 use t3_core::App;
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, card, font, icon, input, motion};
+use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, font, icon, input, motion};
 
 use crate::common::{environment_label, is_connected, scroller};
 use crate::definitions::{self, Definitions, Draft, File, Folder, Problem};
@@ -13,9 +13,9 @@ use crate::workflows::change;
 const CODE: TextStyle = TextStyle::new(12.0, 400.0).lh(18.0).mono();
 const BODY: &str = "workflow-file-body";
 
-/// The open file's state and what can be done with it, for the page's header.
+/// What can be done with the open file, or with the list, for the page's header.
 pub fn actions(app: &App, open: &Definitions) -> Option<El> {
-    let draft = open.open.as_ref()?;
+    let Some(draft) = &open.open else { return new_file(app, open) };
     let c = &app.colors;
     let online = is_connected(app, &open.environment);
     let on_disk = open.file();
@@ -57,7 +57,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, open: &Definitions) -> El {
     let c = &app.colors;
     let quiet = |line: String| {
         let line = text(line).font(font::ROW).color(c.text_muted).wrap();
-        col().w_full().padding(24.0).child(line)
+        col().w_full().px(20.0).py(8.0).child(line)
     };
     let Some(folder) = &open.folder else {
         return match &open.error {
@@ -71,7 +71,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, open: &Definitions) -> El {
     let mut page = col().w_full().grow(1.0).min_h(0.0).children(between(app, open, folder));
     page = match &open.open {
         Some(draft) => page.child(editor(app, cx, draft, open.file())),
-        None => page.child(list(app, open, folder)),
+        None => page.child(list(app, folder)),
     };
     page
 }
@@ -114,11 +114,10 @@ fn bar(app: &App, key: &str, line: String, action: Option<Button>) -> El {
     row()
         .key(key.to_owned())
         .w_full()
-        .px(16.0)
+        .px(20.0)
         .py(8.0)
         .gap(12.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .child(
             col().grow(1.0).w(0.0).child(text(line).font(font::SMALL).color(c.text_muted).wrap()),
         )
@@ -143,29 +142,24 @@ fn problems(app: &App, key: &str, title: String, problems: &[Problem]) -> El {
     col()
         .key(format!("problems-{key}"))
         .w_full()
-        .px(16.0)
+        .px(20.0)
         .py(8.0)
         .gap(4.0)
         .role("alert")
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .child(text(title).font(font::SMALL_MEDIUM).color(c.error).wrap())
         .children(problems.iter().map(line))
         .transition(motion::rise())
 }
 
-fn list(app: &App, open: &Definitions, folder: &Folder) -> El {
-    let c = &app.colors;
-    let about = t(
-        app,
-        "Every file in {directory} defines workflows. A change to one is picked up without a restart.",
-        &[("directory", (&folder.directory).into())],
-    );
-    let about = text(about).font(font::SMALL).color(c.text_muted).wrap();
-    let add = match &open.naming {
+/// The button for a new file, and in its place the file's name while it is being typed.
+fn new_file(app: &App, open: &Definitions) -> Option<El> {
+    let folder = open.folder.as_ref()?;
+    match &open.naming {
         _ if folder.single => None,
         None => Some(
             Button::new(t(app, "New file", &[]))
                 .key("new-file")
+                .primary()
                 .lead(Icon::Plus)
                 .size(ButtonSize::Sm)
                 .on_press(|app, tx| {
@@ -197,6 +191,7 @@ fn list(app: &App, open: &Definitions, folder: &Folder) -> El {
                 .key("file-name");
             let create = Button::new(t_in(app, "verb, create the workflow file", "Create", &[]))
                 .key("create-file")
+                .primary()
                 .size(ButtonSize::Sm)
                 .disabled(name.text.trim().is_empty())
                 .on_press(definitions::create)
@@ -204,29 +199,32 @@ fn list(app: &App, open: &Definitions, folder: &Folder) -> El {
             let field = el().w(200.0).child(field.w_full());
             Some(row().key("naming").gap(6.0).items_center().child(field).child(create))
         }
-    };
-    let head = row()
-        .w_full()
-        .gap(16.0)
-        .items_center()
-        .child(col().grow(1.0).w(0.0).child(about))
-        .children(add);
+    }
+}
+
+fn list(app: &App, folder: &Folder) -> El {
+    let c = &app.colors;
+    let about = t(
+        app,
+        "Every file in {directory} defines workflows. A change to one is picked up without a restart.",
+        &[("directory", (&folder.directory).into())],
+    );
+    let about = text(about).font(font::SMALL).color(c.text_muted).wrap();
+    let head = col().w_full().px(20.0).pb(4.0).child(about);
     let files = if folder.files.is_empty() {
         let line = "No workflows yet. Make the first file here, or ask an agent to write one in that folder.";
         let line = text(t(app, line, &[])).font(font::ROW).color(c.text_muted).wrap();
-        card(app).key("no-files").padding(24.0).child(line)
+        col().key("no-files").w_full().px(20.0).py(24.0).child(line)
     } else {
-        let count = folder.files.len();
         let rows = folder.files.iter().enumerate();
-        let rows = rows
-            .map(|(index, file)| motion::list_item(file_row(app, file, index + 1 == count), index));
-        card(app).key("files").clip_rounded(12.0).children(rows)
+        let rows = rows.map(|(index, file)| motion::list_item(file_row(app, file), index));
+        col().key("files").w_full().px(8.0).children(rows)
     };
-    let content = col().w_full().max_w(768.0).gap(12.0).child(head).child(files);
-    scroller("workflow-files").child(col().w_full().padding(24.0).items_center().child(content))
+    let content = col().w_full().pb(40.0).gap(8.0).child(head).child(files);
+    scroller("workflow-files").child(content)
 }
 
-fn file_row(app: &App, file: &File, last: bool) -> El {
+fn file_row(app: &App, file: &File) -> El {
     let c = &app.colors;
     let names: Vec<_> =
         file.workflows.iter().map(|tag| tag.split('@').next().unwrap_or(tag)).collect();
@@ -246,12 +244,12 @@ fn file_row(app: &App, file: &File, last: bool) -> El {
     row()
         .key(format!("file-{}", file.name))
         .w_full()
-        .px(14.0)
-        .py(10.0)
+        .h(48.0)
+        .px(12.0)
         .gap(12.0)
         .items_center()
-        .border_sides([0.0, 0.0, if last { 0.0 } else { 1.0 }, 0.0], c.hairline)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("button")
         .label(file.name.clone())
         .focusable(true)
@@ -270,7 +268,7 @@ fn editor(app: &App, cx: &mut Cx<App>, draft: &Draft, file: Option<&File>) -> El
         let load = Button::new(t(app, "Load the file and drop my changes", &[]))
             .key("load-file")
             .kind(ButtonKind::Outline)
-            .size(ButtonSize::Xs)
+            .size(ButtonSize::Compact)
             .disabled(draft.saving.is_some())
             .on_press(definitions::reload);
         parts.push(bar(app, "stale", t(app, line, &[]), Some(load)));

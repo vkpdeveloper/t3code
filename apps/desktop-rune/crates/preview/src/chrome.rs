@@ -54,7 +54,7 @@ pub fn tabs(app: &App) -> Option<El> {
     Some(
         row()
             .w_full()
-            .h(34.0)
+            .h(36.0)
             .px(8.0)
             .gap(4.0)
             .items_center()
@@ -83,8 +83,8 @@ fn tab(
         .size(16.0, 16.0)
         .center()
         .radius(4.0)
-        .group_opacity(if active { 1.0 } else { 0.0 }, 1.0)
-        .hover_fill(c.row_selected)
+        .group_opacity(0.0, 1.0)
+        .hover_fill(c.hover())
         .role("button")
         .label(label)
         .child(icon(Icon::X, 12.0).color(c.text_muted))
@@ -106,9 +106,14 @@ fn tab(
         .press_on_return()
         .on_press(open)
         .on_middle_press(close);
-    let tab = if active { tab.fill(c.row_selected) } else { tab.hover_fill(c.row_hover) };
+    let tab = if active {
+        tab.child(t3_ui::motion::selection(app, "browser-tabs", 6.0))
+    } else {
+        tab.hover_fill(c.hover())
+    };
     let ink = if active { c.text } else { c.text_muted };
     let name = text(title.clone())
+        .key("title")
         .font(font::SMALL)
         .color(ink)
         .truncate()

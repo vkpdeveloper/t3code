@@ -62,7 +62,7 @@ fn theirs(app: &App, cx: &mut Cx<App>, chat: &Chat, item: &Item, bubble: &Bubble
         .shrink()
         .min_w(0.0)
         .corners(corners(bubble))
-        .fill(c.text.alpha(0.11))
+        .fill(c.text.alpha(0.09))
         .px(14.0)
         .py(10.0)
         .gap(8.0);
@@ -133,7 +133,7 @@ fn mine(app: &App, chat: &Chat, item: &Item, bubble: &Bubble) -> El {
     let seen = bubble.seen.then(|| {
         text(t(app, "Seen", &[]))
             .key("seen")
-            .font(font::TINY)
+            .font(font::SMALL)
             .color(app.colors.text_muted)
             .pt(4.0)
             .transition(motion::rise())
@@ -180,7 +180,7 @@ impl Side<'_> {
                 .key("words")
                 .min_w(0.0)
                 .corners(corners(self.bubble))
-                .fill(c.message)
+                .fill(c.accent_soft())
                 .px(14.0)
                 .py(10.0)
                 .gap(8.0)
@@ -200,7 +200,7 @@ impl Side<'_> {
             .items_end()
             .gap(4.0)
             .children(self.sender.map(|sender| {
-                text(sender).font(font::TINY).color(c.text_muted).truncate().key("sender")
+                text(sender).font(font::SMALL).color(c.text_muted).truncate().key("sender")
             }))
             .children(self.quote.map(|quote| quoted(app, quote)))
             .children(words)
@@ -266,11 +266,10 @@ fn actions(app: &App, key: &str, said_at: i64, buttons: Vec<Button>, words: &str
         .gap(2.0)
         .padding(2.0)
         .radius(14.0)
-        .fill(c.canvas)
-        .border(1.0, c.border)
+        .fill(c.raised)
         .child(
             text(tr.time(said_at))
-                .font(font::TINY)
+                .font(font::SMALL)
                 .color(c.text_muted)
                 .px(6.0)
                 .help(tr.full_time(said_at)),
@@ -330,5 +329,5 @@ fn file_chip(app: &App, source: Source, name: &str, bytes: u64) -> El {
         })
         .child(icon(Icon::FileText, 14.0).color(c.text_muted))
         .child(text(name).font(font::ROW).color(c.text).truncate().shrink())
-        .child(text(tr(app).bytes(bytes)).font(font::TINY).color(c.text_muted))
+        .child(text(tr(app).bytes(bytes)).font(font::SMALL).color(c.text_muted))
 }

@@ -11,7 +11,7 @@ use crate::welcome::{self, Welcome};
 use crate::{account, agents, agents_view, home, import_view, phone};
 
 pub const HEADLINE: TextStyle = TextStyle::new(24.0, 600.0).lh(32.0).tracking(-0.4);
-const COLUMN: f32 = 768.0;
+const COLUMN: f32 = 656.0;
 const PRIVACY_POLICY: &str = "https://t3.codes/privacy-policy";
 
 /// The column every row's mark sits in, so names line up down the page.
@@ -19,18 +19,18 @@ pub fn row_icon(mark: El) -> El {
     el().size(20.0, 20.0).center().a11y_hidden().child(mark)
 }
 
-/// One part of the page: its name on the left, its rows on the right.
-pub fn band(app: &App, title: String, rows: El) -> El {
+/// One part of the page: its name over its rows, and what acts on all of them.
+pub fn band(app: &App, title: String, action: Option<El>, rows: El) -> El {
     let c = &app.colors;
-    let title = text(title).font(font::BODY.lh(40.0)).color(c.text_muted).w(96.0);
-    row()
+    let title = text(title).font(font::ROW_MEDIUM).color(c.text_faint);
+    let head = row()
         .w_full()
-        .gap(40.0)
-        .py(16.0)
-        .items_start()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
+        .h(28.0)
+        .items_center()
         .child(title.role("heading"))
-        .child(col().grow(1.0).min_w(0.0).child(rows))
+        .child(el().grow(1.0))
+        .children(action);
+    col().w_full().gap(4.0).child(head).child(rows)
 }
 
 pub fn page(app: &App, cx: &mut Cx<App>) -> El {
@@ -46,8 +46,8 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
     let bands =
         col()
             .w_full()
-            .mt(40.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], app.colors.hairline)
+            .mt(24.0)
+            .gap(24.0)
             .child(agents_view::section(app, cx, environment, &groups))
             .children(projects.then(|| import_view::section(app, &picks)).flatten().map(
                 |section| el().key("projects").w_full().transition(motion::rise()).child(section),
@@ -125,7 +125,7 @@ fn footer(app: &App, ready: bool, projects: bool, picks: &Picks) -> El {
         .build(app);
     row()
         .w_full()
-        .mt(24.0)
+        .mt(32.0)
         .gap(12.0)
         .items_center()
         .flex_wrap()

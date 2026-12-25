@@ -18,5 +18,6 @@ t3-markdown = { path = "../markdown" }
 t3-timeline-user = { path = "../timeline-user" }
 
 [dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }
 t3-rpc = { path = "../rpc" }
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

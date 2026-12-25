@@ -23,7 +23,7 @@ pub fn button(app: &App, words: bool) -> El {
         None => t(app, "Views", &[]),
     };
     let trigger = if words {
-        Button::new(name).lead(Icon::Bookmark).kind(ButtonKind::GhostMuted).chevron()
+        Button::new(name).lead(Icon::Bookmark).kind(ButtonKind::GhostMuted)
     } else {
         Button::icon(Icon::Bookmark, name)
     };

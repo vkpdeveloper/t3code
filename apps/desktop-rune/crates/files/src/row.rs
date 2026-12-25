@@ -15,9 +15,12 @@ use crate::tree::{Kind, Path, Row};
 use crate::view::TREE;
 use crate::{menu, path};
 
-pub const ROW: f32 = 24.0;
+pub const ROW: f32 = 28.0;
 const TOP_SPACE: f32 = 4.0;
 const INDENT: f32 = 14.0;
+const START: f32 = 8.0;
+/// From the start of a row to its name: the chevron, the icon and the room after each.
+const NAME: f32 = 14.0 + 6.0 + 16.0 + 6.0;
 /// What is wrong with a name, under its field.
 const PROBLEM: f32 = 20.0;
 
@@ -80,13 +83,13 @@ fn draw(app: &App, browser: &Browser, row: &Row, leaving: bool) -> El {
 }
 
 fn line(row_: &Row) -> El {
-    row().w_full().h(ROW).items_center().gap(6.0).pl(6.0 + row_.depth as f32 * INDENT).pr(8.0)
+    row().w_full().h(ROW).items_center().gap(6.0).pl(START + row_.depth as f32 * INDENT).pr(8.0)
 }
 
 /// The chevron of a folder, or as much room, so names line up.
 fn chevron(app: &App, row: &Row) -> El {
-    let place = el().w(12.0).h(12.0);
-    if row.is_folder() { place.child(disclosure_chevron(app, row.is_open(), 12.0)) } else { place }
+    let place = el().w(14.0).h(14.0);
+    if row.is_folder() { place.child(disclosure_chevron(app, row.is_open(), 14.0)) } else { place }
 }
 
 fn mark(app: &App, name: &str, is_folder: bool) -> El {
@@ -98,12 +101,11 @@ fn entry(app: &App, browser: &Browser, row: &Row, leaving: bool) -> El {
     let changes = browser.changes.as_ref();
     let change = changes.and_then(|changes| changes.file(&row.path));
     let has_changes = row.is_folder() && changes.is_some_and(|c| c.is_inside(&row.path));
-    let ink = match change {
-        _ if row.ignored => c.text_faint,
-        Some(Change::Added) => c.success,
-        Some(Change::Edited) => c.attention,
-        None => c.text,
-    };
+    let ink = if row.ignored { c.text_faint } else { c.text };
+    let letter = change.map(|change| match change {
+        Change::Added => ("A", c.success),
+        Change::Edited => ("M", c.attention),
+    });
     let label = match change.is_some() || has_changes {
         true => t!(app, "{name}, changed", name = row.name()),
         false => row.name().to_owned(),
@@ -116,8 +118,8 @@ fn entry(app: &App, browser: &Browser, row: &Row, leaving: bool) -> El {
     let is_loading = matches!(row.kind, Kind::Folder { loading: true, .. });
     // The marks at either end come and go. The keys keep one from turning into another.
     let mut line = line(row)
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .cursor(Cursor::Pointer)
         .role("treeitem")
         .label(label)
@@ -130,11 +132,11 @@ fn entry(app: &App, browser: &Browser, row: &Row, leaving: bool) -> El {
         line = line.focus_ring_for(TREE, 1.5, -1.5, c.focus);
     }
     if is_target {
-        line = line.fill(c.row_selected).border(1.0, c.row_selected_border);
+        line = line.fill(c.accent_soft()).border(1.0, c.row_selected_border);
     } else if is_selected && browser.selection.len() == 1 {
-        line = line.child(motion::selection(app, TREE, 6.0));
+        line = line.child(motion::selection(app, TREE, 8.0));
     } else if is_selected {
-        line = line.fill(c.row_highlight).hover_fill(c.row_highlight);
+        line = line.fill(c.accent_soft()).hover_fill(c.accent_soft());
     }
     let line = line
         .child(chevron(app, row).key("chevron"))
@@ -146,8 +148,18 @@ fn entry(app: &App, browser: &Browser, row: &Row, leaving: bool) -> El {
             let mark = icon(t3_ui::Icon::LoaderCircle, 12.0).color(c.text_faint);
             mark.help(t!(app, "Loading\u{2026}")).key("loading")
         }))
-        .children(has_changes.then(|| el().key("dot").w(5.0).h(5.0).radius(2.5).fill(c.attention)));
+        .children(letter.map(|(letter, hue)| {
+            end(text(letter).font(font::TINY_MEDIUM).color(hue)).key("letter")
+        }))
+        .children(
+            has_changes.then(|| end(el().size(5.0, 5.0).radius(2.5).fill(c.attention)).key("dot")),
+        );
     interactive(line, browser, row)
+}
+
+/// The marks at the end of the rows stand in one column.
+fn end(mark: El) -> El {
+    rune::row().w(14.0).h_full().center().child(mark)
 }
 
 fn interactive(line: El, browser: &Browser, row: &Row) -> El {
@@ -295,13 +307,15 @@ fn failed(app: &App, browser: &Browser, row: &Row, reason: &str) -> El {
         reason => reason.to_owned(),
     };
     line(row)
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .cursor(Cursor::Pointer)
         .help(reason.clone())
         .child(chevron(app, row))
-        .child(icon(t3_ui::Icon::RefreshCw, 12.0).color(c.error))
-        .child(text(reason).font(font::SMALL).color(c.error).truncate().shrink())
+        .child(
+            rune::row().w(16.0).center().child(icon(t3_ui::Icon::RefreshCw, 12.0).color(c.error)),
+        )
+        .child(text(reason).font(font::SMALL).color(c.text_muted).truncate().shrink())
         .on_press(move |app: &mut App, tx: &mut Tx| set_open(app, tx, &root, &folder, true))
 }
 
@@ -314,7 +328,7 @@ fn name_field(app: &App, browser: &Browser, row: &Row, naming: &Naming) -> El {
     };
     let [edited, submitted, left, keyed] = std::array::from_fn(|_| browser.root.clone());
     let field = input(&naming.edit, label, FieldSize::Compact)
-        .height(22.0)
+        .height(24.0)
         .invalid(naming.error.is_some())
         .autofocus()
         .on_edit_opt(move |app: &mut App| {
@@ -337,7 +351,7 @@ fn name_field(app: &App, browser: &Browser, row: &Row, naming: &Naming) -> El {
         .child(mark(app, naming.edit.text.trim(), is_folder))
         .child(el().grow(1.0).min_w(0.0).child(field));
     let problem = naming.error.as_ref().map(|problem| {
-        let start = 6.0 + row.depth as f32 * INDENT + 40.0;
+        let start = START + row.depth as f32 * INDENT + NAME;
         let words = text(problem.clone()).font(font::TINY).color(app.colors.error);
         rune::row().w_full().h(PROBLEM).items_center().pl(start).child(words.truncate().shrink())
     });

@@ -330,7 +330,6 @@ pub(crate) fn created(app: &App, thread: &ThreadRef, item: &Item, created: &Thre
 /// A created thread as a card, for the summary at the end of a turn. Empty for other items.
 pub fn created_thread_card(app: &App, thread: &ThreadRef, item: &Item) -> El {
     let ItemBody::ThreadCreated(created) = &item.body else { return rune::el() };
-    let c = &app.colors;
     let title = item.title.clone().filter(|title| !title.trim().is_empty());
     let title = title.unwrap_or_else(|| t(app, "Created thread", &[]));
     let target = ThreadRef {
@@ -338,27 +337,12 @@ pub fn created_thread_card(app: &App, thread: &ThreadRef, item: &Item) -> El {
         thread: created.target_thread_id.clone(),
     };
     let key = format!("created-card-{}", item.id);
-    let mark = row()
-        .size(36.0, 36.0)
-        .center()
-        .radius(8.0)
-        .fill(c.raised)
-        .child(icon(Icon::MessageSquare, 16.0).color(c.text_muted));
     let open = Button::new(t(app, "Open chat", &[]))
         .key(format!("{key}-open"))
         .size(ButtonSize::Xs)
         .on_press(move |app, tx| go(app, tx, &target))
         .build(app)
         .label(t(app, "Open {title}", &[("title", (&title).into())]));
-    row()
-        .key(key)
-        .w_full()
-        .padding(12.0)
-        .gap(12.0)
-        .items_center()
-        .radius(8.0)
-        .border(1.0, c.hairline)
-        .child(mark)
-        .child(text(title).font(font::BODY_MEDIUM).color(c.text).truncate().shrink().grow(1.0))
-        .child(open)
+    let named = text(title.clone()).truncate().shrink();
+    line::card(app, key, Icon::MessageSquare, named, &title, Some(open), None)
 }

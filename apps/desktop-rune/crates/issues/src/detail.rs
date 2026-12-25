@@ -1,13 +1,12 @@
 //! One issue: its title, description and properties, above its activity.
 
-use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextStyle, Tx, col, el, row, text};
+use rune::{Cx, El, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text};
 use t3_core::{App, Route, ThreadRef};
 use t3_markdown::markdown;
 use t3_prefs::t;
 use t3_ui::{
     Button, ButtonKind, ButtonSize, Empty, FieldSize, Icon, MenuItem, Tone, busy, collapsible,
-    copy_button, font, icon, input, menu, motion, notice, open_link, outline_badge,
-    pull_request_mark, text_area,
+    copy_button, font, icon, input, menu, motion, notice, open_link, pull_request_mark, text_area,
 };
 
 use crate::activity::{activity, reactions};
@@ -24,6 +23,14 @@ use crate::words::{
     Access, access, day_range, key_names_scope, priority_mark, state_mark, tracker_name,
 };
 
+/// Left and right of everything in the detail.
+pub const PAD: f32 = 20.0;
+/// From here on the properties have a column of their own.
+const WIDE: f32 = 860.0;
+/// The widest the words and the conversation get.
+pub const READABLE: f32 = 760.0;
+const SIDE: f32 = 248.0;
+
 /// Why this issue cannot be written to at all.
 pub fn blocked(app: &App, detail: &Detail) -> Option<String> {
     let words = "This issue is outside every project's own scope, so it is read-only here.";
@@ -33,8 +40,11 @@ pub fn blocked(app: &App, detail: &Detail) -> Option<String> {
 /// The issue at `key`, beside `thread` when it is open in a thread's panel.
 pub fn view(app: &App, cx: &mut Cx<App>, key: &DetailKey, thread: Option<&ThreadRef>) -> El {
     let at = key.clone();
+    let id = format!("issue {} {}", key.0, key.1);
+    let wide = cx.layout_with(&id, |[_, _, width, _]| width >= WIDE);
+    let wide = wide.unwrap_or_else(|| cx.window_width() >= WIDE);
     let frame = col()
-        .key(format!("issue {} {}", key.0, key.1))
+        .key(id)
         .w_full()
         .h_full()
         .min_h(0.0)
@@ -53,8 +63,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, key: &DetailKey, thread: Option<&Thread
     });
     let head = col()
         .w_full()
-        .px(16.0)
-        .pt(8.0)
+        .pt(12.0)
         .gap(6.0)
         .child(top_row(app, key, issue, detail, thread))
         .children(failure)
@@ -65,18 +74,25 @@ pub fn view(app: &App, cx: &mut Cx<App>, key: &DetailKey, thread: Option<&Thread
         let rows = detail.linked_pull_requests.iter();
         let rows = rows.map(|link| pull_request(app, key, link, &detail.issue.scope, thread));
         let title = t(app, "Linked pull requests", &[]);
-        section(app, "linked", &title, None, col().w_full().gap(2.0).children(rows))
+        section(app, "linked", &title, None, el().w_full().child(col().mx(-8.0).children(rows)))
     });
-    let content = col()
-        .w_full()
-        .pb(24.0)
-        .gap(12.0)
-        .child(head)
+    let about = properties(app, key, issue, detail, &access, wide);
+    let (above, beside) = if wide { (None, Some(about)) } else { (Some(about), None) };
+    let main = col()
+        .gap(16.0)
+        .children(above)
         .child(description)
-        .child(properties(app, key, issue, detail, &access))
         .children(attachments(app, detail))
         .children(linked)
         .child(activity(app, cx, key, issue, detail, &access, thread));
+    let body = row()
+        .w_full()
+        .gap(48.0)
+        .items_start()
+        .justify_between()
+        .child(main.grow(1.0).w(0.0).max_w(if wide { READABLE } else { f32::INFINITY }))
+        .children(beside.map(|about| about.w(SIDE).pt(6.0)));
+    let content = col().w_full().px(PAD).pb(24.0).gap(16.0).child(head).child(body);
     let scroller = col()
         .key("issue-scroll")
         .w_full()
@@ -100,13 +116,13 @@ fn unread(app: &App, key: &DetailKey, issue: &Issue) -> El {
             let issue = &row.entry.issue;
             col()
                 .w_full()
-                .px(16.0)
-                .pt(34.0)
+                .px(PAD)
+                .pt(46.0)
                 .gap(8.0)
                 .child(text(issue.title.clone()).font(font::HEADING).wrap())
                 .child(faint(app, issue.scope.clone()))
         });
-        let wait = row().px(16.0).child(busy(app, t(app, "Loading…", &[])));
+        let wait = row().px(PAD).child(busy(app, t(app, "Loading…", &[])));
         return col().w_full().gap(16.0).children(known).child(wait);
     };
     let tracker = issue.reference.as_ref().map_or("", |reference| &reference.tracker);
@@ -197,8 +213,8 @@ fn title(app: &App, key: &DetailKey, held: &Issue, detail: &Detail, can_edit: bo
             .hover_group()
             .child(
                 text(detail.issue.title.clone())
-                    .font(TextStyle::new(16.0, 600.0).lh(22.0))
-                    .color(c.text_strong)
+                    .font(font::TITLE)
+                    .color(c.text)
                     .role("heading")
                     .selectable(true)
                     .wrap()
@@ -230,7 +246,7 @@ fn title(app: &App, key: &DetailKey, held: &Issue, detail: &Detail, can_edit: bo
         .child(
             Button::new(t(app, "Cancel", &[]))
                 .key("cancel-title")
-                .kind(ButtonKind::Outline)
+                .kind(ButtonKind::Ghost)
                 .size(ButtonSize::Sm)
                 .disabled(*saving)
                 .on_press(move |app, tx| {
@@ -262,7 +278,7 @@ fn meta(app: &App, detail: &Detail) -> El {
         .gap(8.0)
         .items_center()
         .flex_wrap()
-        .child(person(app, issue.author.as_ref(), font::SMALL))
+        .child(person(app, issue.author.as_ref(), font::SMALL, app.colors.text))
         .child(ago("opened {0}", &issue.created_at))
         .children(issue.closed_at.as_ref().map(|at| ago("closed {0}", at)))
         .children((!detail.writable).then(|| faint(app, t(app, "Read-only", &[]))))
@@ -279,7 +295,8 @@ pub fn section(
     let open = !issues(app).folded.contains(key);
     let content = col().w_full().px(8.0).pt(6.0).child(content);
     let name = format!("issue-{key}");
-    col().w_full().px(8.0).child(collapsible(
+    // The heading's own padding, so its words line up with the title above.
+    col().w_full().mx(-8.0).child(collapsible(
         app,
         &name,
         title,
@@ -382,7 +399,7 @@ pub fn editor(
         .child(
             Button::new(t(app, "Cancel", &[]))
                 .key(format!("{key}-cancel"))
-                .kind(ButtonKind::Outline)
+                .kind(ButtonKind::Ghost)
                 .size(ButtonSize::Sm)
                 .disabled(editing.saving)
                 .on_press(cancel)
@@ -400,7 +417,14 @@ pub fn editor(
     col().w_full().gap(8.0).child(field).child(buttons)
 }
 
-fn properties(app: &App, key: &DetailKey, held: &Issue, detail: &Detail, access: &Access) -> El {
+fn properties(
+    app: &App,
+    key: &DetailKey,
+    held: &Issue,
+    detail: &Detail,
+    access: &Access,
+    wide: bool,
+) -> El {
     let c = &app.colors;
     let issue = &detail.issue;
     let wrap = || row().min_w(0.0).shrink().gap(6.0).items_center().flex_wrap();
@@ -441,7 +465,9 @@ fn properties(app: &App, key: &DetailKey, held: &Issue, detail: &Detail, access:
         );
     let assignees = wrap()
         .children(issue.assignees.is_empty().then(|| none("no assignees")))
-        .children(issue.assignees.iter().map(|it| person(app, Some(it), font::ROW)))
+        .children(
+            issue.assignees.iter().map(|it| person(app, Some(it), font::ROW, app.colors.text)),
+        )
         .children(
             detail
                 .capabilities
@@ -459,24 +485,24 @@ fn properties(app: &App, key: &DetailKey, held: &Issue, detail: &Detail, access:
             .items_center()
             .child(icon(mark, 14.0).color(color))
             .child(text(name).font(font::ROW).color(c.text));
-        property(app, Icon::Flag, t(app, "Priority", &[]), value)
+        property(app, Icon::Flag, t(app, "Priority", &[]), value, wide)
     });
     let dates = day_range(app, issue).map(|days| {
         let value = text(days).font(font::ROW).color(c.text);
-        property(app, Icon::Calendar, t(app, "Dates", &[]), value)
+        property(app, Icon::Calendar, t(app, "Dates", &[]), value, wide)
     });
     col()
         .w_full()
-        .px(16.0)
-        .gap(6.0)
+        .gap(if wide { 16.0 } else { 4.0 })
         .child(property(
             app,
             Icon::CircleDot,
             t3_prefs::t_in(app, "issue status, such as Backlog or Done", "State", &[]),
             state_control(app, key, issue, access),
+            wide,
         ))
-        .child(property(app, Icon::Tag, t(app, "Labels", &[]), labels))
-        .child(property(app, Icon::Users, t(app, "Assignees", &[]), assignees))
+        .child(property(app, Icon::Tag, t(app, "Labels", &[]), labels, wide))
+        .child(property(app, Icon::Users, t(app, "Assignees", &[]), assignees, wide))
         .children(priority)
         .children(dates)
 }
@@ -524,7 +550,7 @@ fn attachments(app: &App, detail: &Detail) -> Option<El> {
         );
         row()
             .w_full()
-            .h(26.0)
+            .h(28.0)
             .gap(8.0)
             .items_center()
             .child(icon(Icon::Paperclip, 14.0).color(app.colors.text_muted))
@@ -555,8 +581,8 @@ fn pull_request(
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("button")
         .label(link.title.clone())
         .focusable(true)
@@ -567,7 +593,7 @@ fn pull_request(
         })
         .child(icon(mark, 14.0).color(color))
         .child(text(link.title.clone()).font(font::ROW).color(c.text).truncate().shrink().grow(1.0))
-        .children(link.closes_issue.then(|| outline_badge(app, t(app, "Closes this issue", &[]))))
+        .children(link.closes_issue.then(|| faint(app, t(app, "Closes this issue", &[]))))
         .child(faint(app, format!("{repository}#{}", link.number)))
 }
 

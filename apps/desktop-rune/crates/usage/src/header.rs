@@ -1,6 +1,6 @@
 //! The page's top row: which environments and agents, which period, and what to show.
 
-use rune::{Cx, El, col, el, row, text};
+use rune::{El, col, el, row, text};
 use t3_core::App;
 use t3_prefs::{keys, t, t_in, tr};
 use t3_ui::{
@@ -19,31 +19,29 @@ pub const METRIC_COMMANDS: [&str; 3] = ["usage.cost", "usage.tokens", "usage.lim
 pub const PERIOD_COMMANDS: [&str; 4] =
     ["usage.period.day", "usage.period.week", "usage.period.month", "usage.period.quarter"];
 
-pub fn view(app: &App, cx: &mut Cx<App>, width: f32) -> El {
+pub fn view(app: &App, width: f32) -> El {
     let c = &app.colors;
     let usage = app.get::<Usage>();
     let limits = usage.showing_limits();
-    let slash = || text("/").font(font::BODY).color(c.text_faint);
-    let title = text(t!(app, "Usage")).font(font::HEADING).color(c.text_strong).role("heading");
+    let title = text(t!(app, "Usage")).font(font::TITLE).color(c.text_strong).role("heading");
     let path = row()
         .items_center()
         .min_w(0.0)
         .shrink()
         .gap(4.0)
-        .child(title.mr(4.0))
-        .child(slash())
+        .child(title.mr(8.0))
         .child(environments(app).min_w(0.0).shrink())
-        .child(slash())
         .child(providers(app).min_w(0.0).shrink());
     let range = usage.shown.as_ref().filter(|_| !limits && width >= 1280.0);
     let range =
         range.map(|shown| muted(app, shown.window.range(&tr(app))).truncate().shrink().ml(8.0));
     let row = row()
         .w_full()
-        .h(52.0)
+        .h(56.0)
+        .pl(24.0)
+        .pr(12.0)
         .gap(8.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .child(path)
         .children(range)
         .child(el().grow(1.0));
@@ -67,9 +65,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, width: f32) -> El {
         .key("usage-close")
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
-        .on_press(state::leave)
+        .on_press(App::close_modal)
         .build(app);
-    t3_sidebar_chrome::fit_bar(app, cx, "usage-bar", [20.0, 8.0], row.child(refresh).child(close))
+    row.child(refresh).child(close)
 }
 
 fn metric_labels(app: &App) -> [String; 3] {
@@ -159,13 +157,13 @@ fn trigger(app: &App, key: &str, label: String, mark: El) -> El {
         .min_w(40.0)
         .shrink()
         .items_center()
-        .hover_fill(c.row_hover)
-        .child(text(label).font(font::BODY).color(c.text).truncate().shrink())
+        .hover_fill(c.hover())
+        .child(text(label).font(font::ROW).color(c.text_muted).truncate().shrink())
         .child(mark)
 }
 
 fn chevron(app: &App) -> El {
-    icon(Icon::ChevronDown, 14.0).color(app.colors.text_muted)
+    icon(Icon::ChevronDown, 14.0).color(app.colors.text_faint)
 }
 
 fn providers(app: &App) -> El {

@@ -6,7 +6,7 @@ use t3_core::App;
 use t3_prefs::server::{ModelOptionDescriptor as Control, SelectChoice};
 use t3_prefs::types::OptionValue;
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonSize, Icon, Popover, Segmented, font, icon, switch};
+use t3_ui::{Button, ButtonSize, Icon, Popover, Segmented, font, icon, motion, switch};
 
 use crate::choice::shown_controls;
 use crate::options::{self, Speed, Ultrathink, choices, groups, is_on, speed};
@@ -251,8 +251,8 @@ fn plain_row(app: &App, key: String) -> El {
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(4.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .focusable(true)
         .press_on_return()
@@ -261,7 +261,7 @@ fn plain_row(app: &App, key: String) -> El {
 fn level(app: &App, key: String, label: String, is_current: bool, is_default: bool) -> El {
     let c = &app.colors;
     let end = if is_current {
-        Some(icon(Icon::Check, 14.0).color(c.text))
+        Some(icon(Icon::Check, 14.0).color(c.link))
     } else {
         is_default.then(|| default_word(app))
     };
@@ -270,6 +270,7 @@ fn level(app: &App, key: String, label: String, is_current: bool, is_default: bo
         .role("radio")
         .label(label.clone())
         .checked(is_current)
+        .children(is_current.then(|| motion::selection(app, "model-level", 8.0)))
         .child(text(label).font(font::BODY).color(c.text).truncate().shrink().grow(1.0))
         .children(end)
 }

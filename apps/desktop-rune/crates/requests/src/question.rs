@@ -193,7 +193,7 @@ pub fn view(app: &App, thread: &ThreadRef, pending: &PendingQuestion, room: f32)
     let page = col()
         .key(format!("page-{}", question.id))
         .w_full()
-        .px(6.0)
+        .px(8.0)
         .pb(10.0)
         .gap(8.0)
         .child(row().w_full().px(8.0).child(prose(app, &question.question, "question").shrink()))
@@ -213,7 +213,7 @@ pub fn view(app: &App, thread: &ThreadRef, pending: &PendingQuestion, room: f32)
             takes_text(question)
                 .then(|| pages("fields", asking.backwards, field(app, &ask, question, off))),
         )
-        .children(problem(app, &ask.key).map(|line| row().w_full().px(14.0).pb(8.0).child(line)))
+        .children(problem(app, &ask.key).map(|line| row().w_full().px(16.0).pb(8.0).child(line)))
         .child(footer(app, &ask, answered, off));
     let line = question.question.split_whitespace().collect::<Vec<_>>().join(" ");
     let closed = text(line).font(font::ROW).color(c.text).truncate();
@@ -222,7 +222,7 @@ pub fn view(app: &App, thread: &ThreadRef, pending: &PendingQuestion, room: f32)
         .child(motion::expand(
             "closed",
             asking.collapsed,
-            row().w_full().px(14.0).pb(12.0).child(closed.shrink()),
+            row().w_full().px(16.0).pb(12.0).child(closed.shrink()),
         ))
         .child(motion::expand("open", !asking.collapsed, open))
 }
@@ -275,10 +275,10 @@ fn header(app: &App, ask: &Ask, answered: &Answered, question: &Question, dismis
     });
     row()
         .w_full()
-        .pl(14.0)
+        .pl(16.0)
         .pr(8.0)
-        .pt(8.0)
-        .pb(4.0)
+        .pt(10.0)
+        .pb(6.0)
         .gap(8.0)
         .items_center()
         .child(icon(Icon::MessageCircleQuestion, 16.0).color(c.attention))
@@ -315,32 +315,21 @@ fn option(
     let c = &app.colors;
     let answered = app.get::<Requests>().answered.get(&ask.key);
     let on = answered.is_some_and(|it| it.asking.is_selected(question, option));
-    let (ink, edge) = if on { (Color::WHITE, c.accent) } else { (c.text_muted, c.overlay_border) };
-    let number =
-        row()
-            .size(20.0, 20.0)
-            .center()
-            .radius(5.0)
-            .fill(if on { c.accent } else { c.raised })
-            .border(1.0, edge)
-            .children((index < 9).then(|| {
-                text((index + 1).to_string()).font(font::TINY_MEDIUM).color(ink).label("")
-            }));
     let same = option.description.trim() == option.label.trim();
     let detail = Some(option.description.trim()).filter(|words| !words.is_empty() && !same);
     let words = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .child(
-            text(&option.label)
-                .font(font::BODY_MEDIUM)
-                .color(if on { c.text_strong } else { c.text })
-                .wrap(),
-        )
+        .child(text(&option.label).font(font::BODY_MEDIUM).color(c.text).wrap())
         .children(detail.map(|it| text(it).font(font::ROW).color(c.text_muted).wrap()));
     let mark = mark(app, on, question.multi_select);
     let ask = ask.clone();
+    // The one choice slides. Several stay where they are.
+    let slides = on && !question.multi_select;
+    let group = format!("answer-{}", question.id);
+    let selection = slides.then(|| motion::selection(app, &group, 8.0));
+    let still = if on && !slides { c.accent_soft() } else { Color::TRANSPARENT };
     let choice = row()
         .key(format!("option-{index}"))
         .w_full()
@@ -349,8 +338,8 @@ fn option(
         .py(7.0)
         .items_start()
         .radius(8.0)
-        .fill(if on { c.row_selected } else { Color::TRANSPARENT })
-        .hover_fill(if on { c.row_selected } else { c.row_hover })
+        .fill(still)
+        .hover_fill(if on { still } else { c.hover() })
         .focus_ring(1.5, -1.5, c.focus)
         .role(if question.multi_select { "checkbox" } else { "radio" })
         .label(option.label.clone())
@@ -359,13 +348,13 @@ fn option(
         .press_on_return()
         .cursor(Cursor::Pointer)
         .disabled(off)
-        .child(number)
-        .child(words)
+        .children(selection)
         .child(row().h(20.0).center_y().child(mark))
+        .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &ask, index));
     let preview = option.preview.as_deref().filter(|it| !it.trim().is_empty()).map(|preview| {
         let key = format!("preview-{}", value(option));
-        row().w_full().pl(38.0).pr(8.0).pb(6.0).child(prose(app, preview, &key).shrink())
+        row().w_full().pl(34.0).pr(8.0).pb(6.0).child(prose(app, preview, &key).shrink())
     });
     col().key(format!("choice-{index}")).w_full().child(choice).children(preview)
 }
@@ -425,7 +414,7 @@ fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
             send
         });
     let (key, answer) = (format!("field-{}", question.id), answer_key(&question));
-    row().key(key).w_full().px(14.0).pb(10.0).child(area.build(&app.kit).key(answer).grow(1.0))
+    row().key(key).w_full().px(16.0).pb(10.0).child(area.build(&app.kit).key(answer).grow(1.0))
 }
 
 fn footer(app: &App, ask: &Ask, answered: &Answered, off: bool) -> El {
@@ -453,7 +442,7 @@ fn footer(app: &App, ask: &Ask, answered: &Answered, off: bool) -> El {
     let stop = stop.map(|stop| stop.kind(ButtonKind::GhostMuted).size(ButtonSize::Sm).build(app));
     row()
         .w_full()
-        .px(14.0)
+        .px(16.0)
         .pb(12.0)
         .gap(8.0)
         .items_center()

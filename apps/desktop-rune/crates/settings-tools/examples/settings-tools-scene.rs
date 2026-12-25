@@ -12,7 +12,7 @@ fn main() {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let Route::Settings(page) = app.route else { return col() };
+    let Some(Route::Settings(page)) = app.modal else { return col() };
     let page = app.slot(&Slot::Settings(page), cx).unwrap_or_else(col);
     let page = col().w_full().max_w(832.0).padding(24.0).child(page);
     col()
@@ -32,15 +32,14 @@ fn setup(app: &mut App) {
     t3_settings_general::register(app);
     t3_settings_tools::register(app);
     app.on_key = Some(t3_prefs::keys::on_key);
-    app.on::<intent::Navigate>(|app, _, to| app.route = to.0.clone());
     app.on::<t3_prefs::SaveFailed>(|_, _, failed| eprintln!("save failed: {}", failed.message));
-    app.route = Route::Settings(match std::env::var("PAGE").as_deref() {
+    app.modal = Some(Route::Settings(match std::env::var("PAGE").as_deref() {
         Ok("keybindings") => "keybindings",
         Ok("source-control") => "source-control",
         Ok("scheduled-tasks") => "scheduled-tasks",
         Ok("secrets") => "secrets",
         _ => "tools",
-    });
+    }));
     if let (Ok(url), Ok(token)) = (std::env::var("T3_URL"), std::env::var("T3_TOKEN")) {
         connect(app, url, &token, folder.join("project"));
     }

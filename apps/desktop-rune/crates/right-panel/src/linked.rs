@@ -89,7 +89,7 @@ fn line(app: &App, key: String, mark: El, title: &str, detail: String) -> El {
         .radius(8.0)
         .role("button")
         .label(title)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .child(mark)
         .child(
             col()

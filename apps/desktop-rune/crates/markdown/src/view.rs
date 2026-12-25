@@ -320,9 +320,11 @@ impl Painter<'_> {
                         };
                         table::open(app, tx, table);
                     });
-                let copy = copy.group_opacity(0.6, 1.0);
-                let under = row().w_full().pt(2.0).child(el().grow(1.0)).child(copy);
-                col().w_full().hover_group().child(card).child(under)
+                // Its button hangs into the gap below the table, which keeps the rhythm of the text.
+                let group = format!("{button}-group");
+                let copy = t3_ui::motion::reveal_on_hover(copy, group.clone());
+                let under = row().w_full().h(12.0).child(el().grow(1.0)).child(copy);
+                col().key(group).w_full().hover_group().child(card).child(under)
             })
             .table_frame_key(version)
             .link_style(move |href| match links::target(href) {
@@ -366,7 +368,7 @@ impl Painter<'_> {
                 }
                 picture.on_press(move |app: &mut App, tx: &mut Tx| match &link {
                     Some(href) => open::follow(app, tx, &look.key, look.thread.as_ref(), href),
-                    None => open::enlarge(app, look.thread.as_ref(), &source, &alt),
+                    None => open::enlarge(app, tx, look.thread.as_ref(), &source, &alt),
                 })
             })
     }
@@ -394,7 +396,7 @@ impl Painter<'_> {
         let head = row()
             .key("summary")
             .w_full()
-            .py(6.0)
+            .min_h(28.0)
             .gap(6.0)
             .items_center()
             .role("button")
@@ -403,19 +405,15 @@ impl Painter<'_> {
             .press_on_return()
             .radius(4.0)
             .focus_ring(1.5, 0.0, c.focus)
-            .child(t3_ui::disclosure_chevron(self.app, open, 14.0))
+            .child(t3_ui::disclosure_chevron(self.app, open, 12.0))
             .child(summary.shrink())
             .on_press(move |app: &mut App, _: &mut Tx| {
                 choose(app, &key, |choices| {
                     choices.details.insert(id, !open);
                 });
             });
-        let body = col().w_full().pl(20.0).pb(8.0).child(self.parts(&details.body, growing));
-        col()
-            .w_full()
-            .border_sides([1.0, 0.0, 1.0, 0.0], c.hairline)
-            .child(head)
-            .child(t3_ui::motion::expand("body", open, body))
+        let body = col().w_full().pl(18.0).py(4.0).child(self.parts(&details.body, growing));
+        col().w_full().child(head).child(t3_ui::motion::expand("body", open, body))
     }
 
     fn alert(&self, alert: &Alert, growing: bool) -> El {

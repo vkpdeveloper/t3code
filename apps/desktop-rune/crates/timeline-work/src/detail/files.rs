@@ -11,9 +11,10 @@ use super::Open;
 use super::code::{code, found};
 use crate::content::Code;
 use crate::labels::filled;
-use crate::look::{self, file_link};
+use crate::look::{self, PAD, file_link};
 use crate::patch::Edit;
 
+const HEADER: f32 = 32.0;
 const EDIT_HEIGHT: f32 = 420.0;
 const READ_HEIGHT: f32 = 256.0;
 const RESULTS_HEIGHT: f32 = 384.0;
@@ -41,12 +42,11 @@ pub fn edit(app: &App, open: &Open, item: &Item, body: &FileChange, edit: &Edit)
         .build(app);
     let header = row()
         .w_full()
-        .min_h(34.0)
-        .pl(12.0)
+        .h(HEADER)
+        .pl(PAD)
         .pr(6.0)
-        .gap(10.0)
+        .gap(8.0)
         .items_center()
-        .fill(c.raised)
         .child(row().grow(1.0).w(0.0).child(file_link(
             app,
             open.thread,
@@ -69,13 +69,11 @@ pub fn edit(app: &App, open: &Open, item: &Item, body: &FileChange, edit: &Edit)
             };
             text(words).font(look::code_font(app)).color(c.text_muted).wrap_anywhere().shrink()
         });
-        panel = panel
-            .child(t3_ui::separator(app))
-            .child(col().w_full().px(12.0).py(8.0).children(lines));
+        panel = panel.child(col().w_full().px(PAD).pb(8.0).children(lines));
     }
     if !diff.is_empty() {
         let limit = open.row.limit;
-        let mut lines = col().w_full().py(4.0).child(t3_diff::inline(
+        let mut lines = col().w_full().pb(4.0).child(t3_diff::inline(
             app,
             format!("{}-lines", open.key),
             diff,
@@ -84,16 +82,15 @@ pub fn edit(app: &App, open: &Open, item: &Item, body: &FileChange, edit: &Edit)
         if diff.line_count() > limit {
             lines = lines.child(look::show_more(app, open.key));
         }
-        panel = panel.child(t3_ui::separator(app)).child(scroller(app, open, EDIT_HEIGHT, lines));
+        panel = panel.child(scroller(app, open, EDIT_HEIGHT, lines));
     } else if let Some(words) = &edit.words {
         let color = if item.status == Status::Failed { c.error } else { c.text_muted };
         let words = text(words).font(look::code_font(app)).color(color).wrap().wrap_anywhere();
-        let words = words.w_full().px(12.0).py(8.0).selectable(true);
-        panel = panel.child(t3_ui::separator(app)).child(scroller(app, open, EDIT_HEIGHT, words));
+        let words = words.w_full().px(PAD).pb(10.0).selectable(true);
+        panel = panel.child(scroller(app, open, EDIT_HEIGHT, words));
     } else if open.loading {
         let words = look::aside(app, &t(app, "Loading diff…", &[]));
-        panel =
-            panel.child(t3_ui::separator(app)).child(row().w_full().px(12.0).py(8.0).child(words));
+        panel = panel.child(row().w_full().px(PAD).pb(10.0).child(words));
     }
     panel
 }
@@ -119,11 +116,10 @@ pub fn read(
     });
     let header = row()
         .w_full()
-        .min_h(32.0)
-        .px(12.0)
-        .gap(10.0)
+        .h(HEADER)
+        .px(PAD)
+        .gap(8.0)
         .items_center()
-        .fill(c.raised)
         .child(row().grow(1.0).w(0.0).child(file_link(
             app,
             open.thread,
@@ -133,10 +129,9 @@ pub fn read(
             is_part.then_some(first as u32),
         )))
         .children(range);
-    let note = note.map(|note| row().w_full().px(12.0).py(6.0).child(look::aside(app, note)));
+    let note = note.map(|note| row().w_full().px(PAD).pb(10.0).child(look::aside(app, note)));
     look::panel(app)
         .child(header)
-        .child(t3_ui::separator(app))
         .child(code(app, open.key, item.revision, lines, open.row, READ_HEIGHT))
         .children(note)
 }
@@ -218,8 +213,8 @@ fn results(app: &App, open: &Open, results: &[FileSearchResult], pattern: Option
         list = list.child(
             row()
                 .w_full()
-                .px(12.0)
-                .pt(if index > 0 { 9.0 } else { 3.0 })
+                .px(PAD)
+                .pt(if index > 0 { 10.0 } else { 4.0 })
                 .pb(3.0)
                 .gap(8.0)
                 .items_center()
@@ -251,7 +246,7 @@ fn results(app: &App, open: &Open, results: &[FileSearchResult], pattern: Option
                 .justify_end()
                 .child(text(number).font(mono).color(c.text_faint).selectable(false));
             list = list
-                .child(row().w_full().px(12.0).gap(12.0).items_start().child(number).child(words));
+                .child(row().w_full().px(PAD).gap(12.0).items_start().child(number).child(words));
         }
     }
     if shown < results.len() {

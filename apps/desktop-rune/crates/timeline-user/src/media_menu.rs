@@ -26,7 +26,9 @@ pub(crate) fn with_menu(
             };
             menu = menu.item(copies(label, path));
         }
-        if let Source::Url(url) = &item.source {
+        if let Source::Url(url) = &item.source
+            && !media::is_written_out(url)
+        {
             menu = menu.item(copies(t!(app, "Copy URL"), url));
         }
         if let Some((path, thread)) = item.path.clone().zip(thread.cloned()) {

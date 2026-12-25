@@ -6,9 +6,10 @@ use t3_core::intent::Navigate;
 use t3_core::{App, EnvironmentId, Route};
 use t3_prefs::{server, t};
 use t3_store::Store;
-use t3_ui::{Button, ButtonSize, Icon, font, motion};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, motion};
 
 use crate::connection;
+use crate::welcome_view::HEADLINE;
 
 /// A computer that keeps a folder for threads without a project.
 fn scratch_environment(app: &App) -> Option<EnvironmentId> {
@@ -52,7 +53,7 @@ pub fn page(app: &App, _: &mut Cx<App>) -> El {
     };
     let add = Button::new(t(app, "Add project", &[]))
         .key("add-project")
-        .size(ButtonSize::Sm)
+        .size(ButtonSize::Md)
         .lead(Icon::Plus)
         .primary()
         .on_press(run("project.add"))
@@ -60,7 +61,8 @@ pub fn page(app: &App, _: &mut Cx<App>) -> El {
     let without = scratch.then(|| {
         Button::new(t(app, "Start without a project", &[]))
             .key("start-without-project")
-            .size(ButtonSize::Sm)
+            .kind(ButtonKind::Secondary)
+            .size(ButtonSize::Md)
             .lead(Icon::MessageSquareDashed)
             .on_press(run("chat.newWithoutProject"))
             .build(app)
@@ -72,7 +74,7 @@ pub fn page(app: &App, _: &mut Cx<App>) -> El {
         .px(32.0)
         .py(48.0)
         .items_center()
-        .child(title.font(font::TITLE).color(c.text).role("heading"))
+        .child(title.font(HEADLINE).color(c.text).role("heading"))
         .child(text(t(app, help, &[])).font(font::BODY).color(c.text_muted).mt(8.0).wrap())
         .child(row().mt(24.0).gap(8.0).child(add).children(without))
         .transition(motion::rise());
@@ -84,7 +86,7 @@ fn unreachable(app: &App) -> Option<El> {
     let Some(info) = t3_backend::connections(app).find(|info| info.enabled) else {
         let environments = Button::new(t(app, "Open Environments", &[]))
             .key("open-environments")
-            .size(ButtonSize::Sm)
+            .size(ButtonSize::Md)
             .primary()
             .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("connections"))));
         let words = t(app, "Turn it back on, or connect a different computer.", &[]);

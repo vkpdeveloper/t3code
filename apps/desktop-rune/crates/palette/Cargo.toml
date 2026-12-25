@@ -23,3 +23,6 @@ t3-model-picker = { path = "../model-picker" }
 t3-desktop = { path = "../desktop" }
 # Reads new thread links. Same revision as the workspace's rune.
 rune-url = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+
+[dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }

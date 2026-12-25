@@ -1,6 +1,6 @@
 //! What the bot does right now and what waits for the user.
 
-use rune::{Color, El, Tx, col, row, text};
+use rune::{Color, El, Tx, col, el, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{Arg, t, t_in};
 use t3_store::{Id, Store, Subagent};
@@ -31,7 +31,7 @@ pub fn line(
         .py(4.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .child(mark)
         .child(
             col()
@@ -39,7 +39,7 @@ pub fn line(
                 .grow(1.0)
                 .child(text(title.clone()).font(font::ROW).color(c.text).truncate())
                 .children(detail.map(|(words, tint)| {
-                    text(words.clone()).font(font::TINY).color(tint).truncate().help(words)
+                    text(words.clone()).font(font::SMALL).color(tint).truncate().help(words)
                 })),
         );
     match open {
@@ -51,7 +51,7 @@ pub fn line(
 fn pressed(app: &App, line: El, label: String) -> El {
     line.role("link")
         .label(label)
-        .hover_fill(app.colors.row_hover)
+        .hover_fill(app.colors.hover())
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, app.colors.focus)
@@ -67,6 +67,65 @@ pub fn helper_thread(at: &BotRef, helper: &Subagent) -> Option<ThreadRef> {
     Some(ThreadRef { environment: at.environment.clone(), thread })
 }
 
+/// The bot itself, over everything about it. Pressing its pet strokes it.
+pub fn portrait(app: &App, at: &BotRef, bot: &Bot) -> El {
+    let c = &app.colors;
+    let store = app.get::<Store>();
+    let thread = thread_of(at, bot);
+    let asks = t3_requests::waiting(app, &thread);
+    let works = store.thread(&thread).is_some_and(|it| it.active_run_id.is_some());
+    let status = if works && !asks {
+        let step = store.detail(&thread).and_then(rules::step);
+        let since = store.thread(&thread).and_then(|it| it.working_since()).map(|at| at.0);
+        BotStatus::Working { step, since }
+    } else {
+        rules::status(app, at, bot)
+    };
+    // What else waits for the user has its own place below.
+    let label = copy::status(app, at, &status).filter(|_| asks || status != BotStatus::NeedsYou);
+    let words: Vec<String> = label.into_iter().chain(crate::header::muted(app, bot)).collect();
+    let tint = match status {
+        BotStatus::Working { .. } => c.link,
+        BotStatus::NeedsYou if asks => c.attention,
+        _ => c.text_muted,
+    };
+    let words = (!words.is_empty())
+        .then(|| motion::label(words.join(" · "), font::SMALL, tint).key("status"));
+    let (stroked, over, pet) = (at.clone(), at.clone(), bot.pet.clone());
+    let state = rules::pet_state(app, at, bot, false);
+    let pet = el()
+        .key("portrait-pet")
+        .radius(16.0)
+        .role("button")
+        .label(t_in(app, "stroke a bot's pet", "Pet", &[]))
+        .focusable(true)
+        .press_on_return()
+        .press_scale(0.92)
+        .focus_ring(1.5, 2.0, c.focus)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let motion = pets::care_motion(app, &stroked, &pet, false);
+            pets::play(app, tx, &stroked, motion);
+        })
+        .on_hover_change(move |app: &mut App, on, tx: &mut Tx| {
+            if on {
+                pets::play(app, tx, &over, "greeting");
+            }
+        })
+        .child(pets::of_bot(app, at, &bot.pet, &state, 72.0));
+    let name = text(bot.name.clone()).font(font::HEADING).color(c.text).wrap().max_lines(2);
+    col()
+        .key("portrait")
+        .w_full()
+        .px(40.0)
+        .pt(20.0)
+        .items_center()
+        .gap(2.0)
+        .child(pet)
+        .child(name.align(rune::Align::Center).pt(6.0))
+        .children(words)
+}
+
+/// The helpers the bot has at work.
 pub fn view(app: &App, at: &BotRef, bot: &Bot) -> Option<El> {
     let c = &app.colors;
     let store = app.get::<Store>();
@@ -77,30 +136,16 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> Option<El> {
         .flat_map(|detail| &detail.subagents)
         .filter(|helper| helper.status.is_active())
         .collect();
-    let works = store.thread(&thread).is_some_and(|it| it.active_run_id.is_some());
-    if !works && !bot.paused && helpers.is_empty() {
+    if helpers.is_empty() {
         return None;
     }
-    let paused = bot.paused.then(|| {
-        let words = t_in(app, "a bot's status", "Paused", &[]);
-        let mark = icon(Icon::Pause, 14.0).color(c.text_muted);
-        line(app, "paused".into(), mark, words, None, None)
-    });
-    let working = works.then(|| {
-        let step = detail.and_then(|detail| rules::step(detail));
-        let since = store.thread(&thread).and_then(|it| it.working_since()).map(|at| at.0);
-        let words = copy::status(app, at, &BotStatus::Working { step, since }).unwrap_or_default();
-        let pet = pets::avatar(app, &at.environment, &bot.pet, "thinking", 16.0);
-        line(app, "working".into(), pet, words, None, None)
-    });
     let helpers = helpers.into_iter().map(|helper| {
         let mark = icon(Icon::CornerDownRight, 14.0).color(c.text_muted);
         let title = helper_title(app, helper);
         let key = format!("helper-{}", helper.id);
         line(app, key, mark, title, None, helper_thread(at, helper))
     });
-    let rows = paused.into_iter().chain(working).chain(helpers);
-    Some(section(app, "now", t(app, "Now", &[]), None).children(rows))
+    Some(section(app, "now", t(app, "Now", &[]), None).children(helpers))
 }
 
 pub fn needs_you(app: &App, at: &BotRef, bot: &Bot) -> Option<El> {

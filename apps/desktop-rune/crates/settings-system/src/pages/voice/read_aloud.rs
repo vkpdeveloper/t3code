@@ -11,8 +11,8 @@ use t3_core::{App, EnvironmentId, Route};
 use t3_prefs::client::{self, ReadAloudProvider};
 use t3_prefs::{t, t_in};
 use t3_ui::{
-    ComboboxOption, Icon, MenuItem, Placement, SearchSelect, SettingsRow, SettingsSection, after,
-    menu,
+    CONTROL_WIDTH, ComboboxOption, Icon, MenuItem, Placement, SearchSelect, SettingsRow,
+    SettingsSection, after, menu,
 };
 
 use super::destination::{Trigger, brand_of, manage, servers};
@@ -182,7 +182,7 @@ pub fn refresh(app: &mut App) {
 
 /// Asks again each second while a model downloads.
 fn follow(app: &mut App) {
-    let shown = app.route == Route::Settings("voice");
+    let shown = app.shows(&Route::Settings("voice"));
     let speech = speech(app);
     let mut installs = speech.catalog.models.iter().filter_map(|model| model.install.as_ref());
     let working = speech.requested.is_some() || installs.any(Install::working);
@@ -556,7 +556,7 @@ fn model_row(app: &App, provider: &str, catalog: &Catalog, model: &str) -> El {
         .placeholder(model)
         .search_placeholder(t(app, "Search speech models", &[]))
         .empty(t(app, "No speech model matches.", &[]))
-        .width(240.0)
+        .width(CONTROL_WIDTH)
         .on_change(move |app, model, tx| {
             if model != now {
                 pick(app, tx, model.to_owned());
@@ -567,6 +567,6 @@ fn model_row(app: &App, provider: &str, catalog: &Catalog, model: &str) -> El {
     SettingsRow::new("read-aloud-model", t_in(app, "text-to-speech model setting", "Model", &[]))
         .description(about)
         .locked(device_locked(app))
-        .control(picker.build(app))
+        .control(picker.build(app).h(t3_ui::CONTROL_HEIGHT))
         .build(app)
 }

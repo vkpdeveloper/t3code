@@ -61,14 +61,14 @@ pub fn view(app: &App, key: &FileKey, view: &Database) -> El {
     let summary = format!("{} · {columns} · {size}", rows_label(table.count));
     let limits =
         "Read-only. Up to 50 columns and 1,024 characters per cell. Blob contents are omitted.";
-    let strip = |content: El| el().w_full().px(12.0).py(8.0).child(content);
-    let page = page
-        .child(bar(app, key, view, rows_label))
-        .child(line())
-        .child(strip(quiet(summary)))
-        .child(line())
-        .child(strip(quiet(t(app, limits, &[])).wrap()))
-        .child(line());
+    let about = col()
+        .w_full()
+        .px(12.0)
+        .pt(4.0)
+        .pb(8.0)
+        .child(quiet(summary))
+        .child(quiet(t(app, limits, &[])).wrap());
+    let page = page.child(bar(app, key, view, rows_label)).child(about).child(line());
     if let Some(error) = &view.error {
         return page.child(states::failure(app, key, error.clone(), false));
     }
@@ -131,7 +131,7 @@ fn bar(app: &App, key: &FileKey, view: &Database, rows_label: impl Fn(u64) -> St
     let next = ((view.page + 1) * PAGE < table.count).then_some(view.page + 1);
     row()
         .w_full()
-        .h(39.0)
+        .h(40.0)
         .gap(8.0)
         .px(12.0)
         .items_center()

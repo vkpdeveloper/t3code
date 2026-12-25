@@ -1,6 +1,6 @@
 //! Small pieces several of the views share.
 
-use rune::{Color, Cursor, El, TextStyle, Tx, el, row, text};
+use rune::{Color, Cursor, El, TextStyle, Tx, col, el, row, text};
 use t3_core::intent::{Navigate, OpenPanel, Panel};
 use t3_core::{App, Route, ThreadRef};
 use t3_ui::{Icon, font, icon, label_badge};
@@ -20,7 +20,7 @@ pub fn faint(app: &App, words: impl Into<String>) -> El {
     text(words.into()).font(font::SMALL).color(app.colors.text_muted).truncate().shrink()
 }
 
-pub fn person(app: &App, actor: Option<&Actor>, style: TextStyle) -> El {
+pub fn person(app: &App, actor: Option<&Actor>, style: TextStyle, ink: Color) -> El {
     let name = actor_name(actor);
     let picture = actor.and_then(|actor| actor.avatar_url.as_deref());
     row()
@@ -29,7 +29,7 @@ pub fn person(app: &App, actor: Option<&Actor>, style: TextStyle) -> El {
         .shrink()
         .min_w(0.0)
         .child(t3_images::person(app, name, picture, 16.0))
-        .child(text(name.to_owned()).font(style).color(app.colors.text).truncate().shrink())
+        .child(text(name.to_owned()).font(style).color(ink).truncate().shrink())
 }
 
 pub fn chip(app: &App, label: &Label) -> El {
@@ -131,9 +131,15 @@ pub fn faces(app: &App, people: &[Actor]) -> Option<El> {
     Some(el().size(width, 18.0).help(names.join(", ")).children(faces))
 }
 
-/// A row of the detail's properties: an icon, its name, then the value.
-pub fn property(app: &App, mark: Icon, name: String, value: El) -> El {
+/// One of the detail's properties: its name and then the value, or the value below in the column
+/// at the side.
+pub fn property(app: &App, mark: Icon, name: String, value: El, below: bool) -> El {
     let c = &app.colors;
+    if below {
+        let name = text(name).font(font::SMALL_MEDIUM).color(c.text_muted);
+        let value = row().w_full().min_h(24.0).items_center().child(value);
+        return col().w_full().gap(4.0).child(name).child(value);
+    }
     row()
         .w_full()
         .gap(8.0)

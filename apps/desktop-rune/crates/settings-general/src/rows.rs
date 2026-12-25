@@ -9,8 +9,8 @@ use t3_prefs::client::{self, ClientSettings};
 use t3_prefs::server::{self, PROJECT_SETTINGS, ServerSettings};
 use t3_prefs::{t, t_in};
 use t3_ui::{
-    FieldSize, Select, SettingsRow, SettingsSection, Toggle, disclosure_chevron, font, input,
-    motion,
+    CONTROL_WIDTH, FieldSize, Select, SettingsRow, SettingsSection, Toggle, disclosure_chevron,
+    font, input, motion,
 };
 
 use crate::scope::{self, Kind, Target};
@@ -94,10 +94,9 @@ pub fn device_choice<T: Copy + PartialEq + 'static>(
     id: &str,
     field: Field<ClientSettings, T>,
     options: Vec<(T, String)>,
-    width: f32,
 ) -> SettingsRow {
     let current = (field.get)(client::settings(app));
-    let control = choice(app, id, options, Some(current), width, false, move |app, value, tx| {
+    let control = choice(app, id, options, Some(current), false, move |app, value, tx| {
         client::update(app, tx, |s| (field.set)(s, value));
     });
     device(app, id, field).control(control)
@@ -109,13 +108,13 @@ pub fn choice<T: Clone + PartialEq + 'static>(
     id: &str,
     options: Vec<(T, String)>,
     current: Option<T>,
-    width: f32,
     disabled: bool,
     change: impl Fn(&mut App, T, &mut Tx) + 'static,
 ) -> El {
     let chosen = options.iter().position(|(value, _)| Some(value) == current.as_ref());
     let select = Select::new(format!("{id}-select"), index::title(app, id))
-        .width(width)
+        .size(FieldSize::Sm)
+        .width(CONTROL_WIDTH)
         .disabled(disabled)
         .placeholder(mixed_word(app));
     let select = options
@@ -343,14 +342,14 @@ pub fn advanced(app: &App, key: &'static str, ids: &[&str], rows: Vec<El>) -> El
         .px(16.0)
         .gap(6.0)
         .items_center()
-        .radius(10.0)
+        .radius(12.0)
         .role("button")
         .label(label.clone())
         .expanded(open)
         .focusable(true)
         .press_on_return()
         .cursor(rune::Cursor::Pointer)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let unfolded = &mut app.get_mut::<Settings>().unfolded;
@@ -365,7 +364,7 @@ pub fn advanced(app: &App, key: &'static str, ids: &[&str], rows: Vec<El>) -> El
         .child(disclosure_chevron(app, open, 14.0));
     let mut inside = rune::col().w_full();
     for row in rows {
-        inside = inside.child(t3_ui::separator(app)).child(row);
+        inside = inside.child(t3_ui::settings_line(app)).child(row);
     }
     rune::col().w_full().child(header).child(motion::expand(
         format!("{key}-advanced-rows"),

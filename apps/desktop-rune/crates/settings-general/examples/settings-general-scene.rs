@@ -31,7 +31,7 @@ fn setup(app: &mut App) {
     }
     let page = std::env::var("PAGE").unwrap_or_else(|_| "general".into());
     let route = Route::Settings(page.leak());
-    app.route = route.clone();
+    app.modal = Some(route.clone());
     let handle = app.handle.clone().expect("a running app");
     handle.update(move |app: &mut App, tx: &mut Tx| {
         app.emit(tx, Navigate(route));
@@ -82,7 +82,7 @@ fn seed(app: &mut App, tx: &mut Tx) {
                 result.expect("creates a thread");
                 archive(app, tx, &at, |app, tx, result| {
                     result.expect("archives it");
-                    app.emit(tx, Navigate(app.route.clone()));
+                    app.emit(tx, Navigate(Route::Settings("archived")));
                 });
             });
         }
@@ -91,7 +91,7 @@ fn seed(app: &mut App, tx: &mut Tx) {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let Route::Settings(page) = app.route else { return el() };
+    let Some(Route::Settings(page)) = app.modal else { return el() };
     let content = app.slot(&Slot::Settings(page), cx).unwrap_or_else(el);
     t3_settings_general::frame(app, cx, page, content)
 }

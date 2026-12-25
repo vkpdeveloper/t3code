@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use rune::{Cx, El, Tx};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use t3_core::intent::{Connected, Disconnected, Navigate};
+use t3_core::intent::{Connected, Disconnected, ModalChanged};
 use t3_core::{App, EnvironmentId, Route};
 use t3_prefs::{client, t};
 use t3_rpc::{StreamEvent, Subscription};
@@ -30,16 +30,16 @@ struct Bots(BTreeMap<EnvironmentId, (Vec<Bot>, Option<Subscription>)>);
 
 pub fn register(app: &mut App) {
     app.insert(Bots::default());
-    app.on::<Navigate>(|app, _, Navigate(route)| {
+    app.on::<ModalChanged>(|app, _, ModalChanged(route)| {
         app.get_mut::<Bots>().0.clear();
-        if *route == PAGE {
+        if *route == Some(PAGE) {
             for environment in app.environments.keys().cloned().collect::<Vec<_>>() {
                 follow(app, environment);
             }
         }
     });
     app.on::<Connected>(|app, _, Connected(environment)| {
-        if app.route == PAGE {
+        if app.shows(&PAGE) {
             follow(app, environment.clone());
         }
     });
@@ -82,7 +82,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     let saved = settings.desktop_pet_key.as_ref();
     let chosen = bots.iter().find(|(key, ..)| Some(key) == saved).or_else(|| bots.first());
     let Some((key, _, bot)) = chosen.filter(|_| settings.desktop_pets_enabled) else {
-        return page([section(app, "Desktop pet", rows)]);
+        return page([section(app, "", rows)]);
     };
     let options = bots.iter().map(|(key, environment, bot)| {
         let machine = machines.iter().find(|machine| machine.id == **environment);
@@ -97,7 +97,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     });
     let current = Some(key.clone());
     let control =
-        choice(app, "desktop-pet-bot", options.collect(), current, 192.0, false, |app, key, tx| {
+        choice(app, "desktop-pet-bot", options.collect(), current, false, |app, key, tx| {
             client::update(app, tx, |settings| settings.desktop_pet_key = Some(key));
         });
     let which = device(app, "desktop-pet-bot", field!(desktop_pet_key)).control(control);
@@ -113,5 +113,5 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
         let brief = device_toggle(app, "pets-speak-brief", field!(pets_speak_brief), false);
         rows.push(nested(app, brief.build(app)));
     }
-    page([section(app, "Desktop pet", rows)])
+    page([section(app, "", rows)])
 }

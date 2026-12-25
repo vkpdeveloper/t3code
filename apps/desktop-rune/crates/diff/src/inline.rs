@@ -74,6 +74,8 @@ impl InlineDiff {
 
 struct Paints {
     hues: ChangeColors,
+    added: [Color; 3],
+    removed: [Color; 3],
     font: TextStyle,
     text: Color,
     faint: Color,
@@ -82,7 +84,7 @@ struct Paints {
     gap: Color,
     syntax: SyntaxTheme,
     wrap: bool,
-    digits: f32,
+    gutter: f32,
 }
 
 /// Draws at most `limit` lines of `diff` and says how many it left out. File names show when
@@ -98,8 +100,14 @@ pub fn inline(app: &App, key: impl Into<String>, diff: &InlineDiff, limit: usize
         n => t3_prefs::t(app, "{count} more lines", &[("count", n.into())]),
     });
     let last = diff.files.iter().flat_map(|f| f.hunks.last()).map(last_number).max().unwrap_or(1);
+    let mut lines = diff.files.iter().flat_map(|file| &file.hunks).flat_map(|hunk| &hunk.lines);
+    let numbered = lines.any(|line| line.new.or(line.old).is_some());
+    let digits = last.max(1).ilog10() as f32 + 1.0;
+    let ground = app.colors.canvas;
     let paints = Paints {
         hues,
+        added: look::tints(app, hues.added, ground),
+        removed: look::tints(app, hues.removed, ground),
         font,
         text: app.colors.text_prose,
         faint: app.colors.text_faint,
@@ -108,9 +116,10 @@ pub fn inline(app: &App, key: impl Into<String>, diff: &InlineDiff, limit: usize
         gap: app.colors.surface,
         syntax: syntax_theme(app),
         wrap,
-        digits: last.max(1).ilog10() as f32 + 1.0,
+        gutter: if numbered { digits * font.size * 0.62 + 20.0 } else { 12.0 },
     };
-    let version = (diff.id, limit, wrap, hues, font.size.to_bits(), more.clone());
+    let look = (hues, font.size.to_bits(), app.colors.is_dark());
+    let version = (diff.id, limit, wrap, look, more.clone());
     let files = diff.files.clone();
     rune::memo(format!("{key}-lines"), version, move || {
         let body = draw(&files, limit, &paints);
@@ -209,26 +218,29 @@ fn overlap(range: &Range<usize>, start: usize, len: usize) -> Option<Range<usize
 }
 
 fn line_row(line: &Line, spans: Vec<Span>, p: &Paints) -> El {
-    let hue = look::line_tint(p.hues, line.kind);
+    let tint = match line.kind {
+        LineKind::Added => Some((p.hues.added, p.added)),
+        LineKind::Removed => Some((p.hues.removed, p.removed)),
+        _ => None,
+    };
     let number = line.new.or(line.old).map_or_else(String::new, |n| n.to_string());
-    let width = p.digits * p.font.size * 0.62 + 20.0;
     let code = rich(line.text.clone(), spans).font(p.font).color(p.text).selectable(true);
-    let code = match hue {
-        Some(hue) => code.text_highlights(line.changes.iter().map(|change| {
-            TextHighlight::new(change.clone(), hue.alpha(0.38)).pad(0.0).radius(2.0)
-        })),
+    let code = match tint {
+        Some((_, [.., word])) => code.text_highlights(
+            line.changes
+                .iter()
+                .map(|change| TextHighlight::new(change.clone(), word).pad(0.0).radius(3.0)),
+        ),
         None => code,
     };
     let code =
         if p.wrap { code.wrap().wrap_anywhere().grow(1.0).shrink().min_w(0.0) } else { code };
-    let number = row()
-        .w(width)
-        .pr(10.0)
-        .justify_end()
-        .child(text(number).font(p.font).color(hue.unwrap_or(p.faint)).selectable(false));
+    let number = row().w(p.gutter).pr(10.0).justify_end().child(
+        text(number).font(p.font).color(tint.map_or(p.faint, |(hue, _)| hue)).selectable(false),
+    );
     let line = row().w_full().pr(12.0).child(number).child(code);
-    match hue {
-        Some(hue) => line.fill(hue.alpha(0.13)),
+    match tint {
+        Some((_, [behind, ..])) => line.fill(behind),
         None => line,
     }
 }

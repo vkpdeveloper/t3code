@@ -153,7 +153,7 @@ pub fn view(app: &App, thread: &ThreadRef, item: &Arc<Item>, request: &SecretReq
         .child(
             Button::new(t(app, "Decline", &[]))
                 .key("decline")
-                .kind(ButtonKind::Outline)
+                .kind(ButtonKind::Secondary)
                 .size(ButtonSize::Sm)
                 .disabled(sent)
                 .on_press(move |app, tx| decline(app, tx, &declined.0, &declined.1))
@@ -170,8 +170,9 @@ pub fn view(app: &App, thread: &ThreadRef, item: &Arc<Item>, request: &SecretReq
         );
     col()
         .w_full()
-        .px(14.0)
-        .py(12.0)
+        .px(16.0)
+        .pt(14.0)
+        .pb(12.0)
         .gap(10.0)
         .child(head)
         .children(

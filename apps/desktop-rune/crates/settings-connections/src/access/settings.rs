@@ -137,6 +137,6 @@ fn permissions_dialog(app: &App, cx: &Cx<App>, envs: &[Env]) {
             .children(rows);
         dialog
             .description(t(app, "What this client may do on each environment.", &[]))
-            .child(t3_ui::card(app).child(framed("permissions-table", table)))
+            .child(t3_ui::settings_card(app).child(framed("permissions-table", table)))
     });
 }

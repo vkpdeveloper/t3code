@@ -10,7 +10,7 @@ use t3_ui::{
     Button, ButtonKind, ButtonSize, Confirm, Icon, MenuItem, confirm, font, menu, motion, switch,
 };
 
-use super::{details, details_mut, opens, row_button, section, set_saving, small};
+use super::{details, details_mut, opens, row_actions, row_button, section, set_saving, small};
 use crate::data::{BotRef, ask, bots, change};
 use crate::model::{Bot, Task};
 use crate::{clock, copy, dialogs, events};
@@ -72,18 +72,15 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
     let to = at.clone();
     let add = Button::new(t(app, "Add a routine", &[]))
         .key("add")
-        .kind(ButtonKind::Outline)
+        .kind(ButtonKind::GhostMuted)
+        .lead(Icon::Plus)
         .size(ButtonSize::Xs)
         .on_press(move |app: &mut App, tx: &mut Tx| dialogs::routine::open(app, tx, &to));
     section(app, "routines", t(app, "Routines", &[]), None).child(
         col()
             .w_full()
-            .px(8.0)
-            .gap(4.0)
-            .child(brief(app, at, bot))
-            .children(rows)
-            .children(waiting)
-            .child(row().pt(4.0).child(add.build(app))),
+            .child(col().w_full().child(brief(app, at, bot)).children(rows).children(waiting))
+            .child(row().child(add.build(app))),
     )
 }
 
@@ -105,7 +102,10 @@ fn brief(app: &App, at: &BotRef, bot: &Bot) -> El {
         let field = TimeField::new(field)
             .key("brief-time")
             .label(t(app, "Morning brief time", &[]))
-            .width(Some(104.0))
+            .width(Some(76.0))
+            .height(28.0)
+            .text_style(font::ROW)
+            .leading_icon(false)
             .on_edit(|app: &mut App| {
                 let brief = &mut details_mut(app).brief;
                 &mut brief.get_or_insert_with(|| (String::new(), clock::field(""))).1
@@ -132,8 +132,9 @@ fn brief(app: &App, at: &BotRef, bot: &Bot) -> El {
     row()
         .key(BRIEF)
         .w_full()
-        .min_h(32.0)
-        .gap(8.0)
+        .min_h(36.0)
+        .px(8.0)
+        .gap(10.0)
         .items_center()
         .child(text(name.clone()).font(font::ROW).color(c.text).truncate().grow(1.0).shrink())
         .children(field)
@@ -156,7 +157,8 @@ fn row_of(app: &App, at: &BotRef, task: &Task) -> El {
         Last::Failed => Some(ran("Failed {time}")),
     };
     let when = copy::schedule(app, &task.schedule);
-    let detail = [Some(when), result].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let detail = [Some(when.clone()), result.clone()];
+    let detail = detail.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let titled = |words: &str| t(app, words, &[("title", Arg::from(&*task.title))]);
 
     let (to, id) = (at.clone(), task.id.clone());
@@ -196,18 +198,29 @@ fn row_of(app: &App, at: &BotRef, task: &Task) -> El {
     row()
         .key(format!("routine-{}", task.id))
         .w_full()
-        .min_h(38.0)
+        .hover_group()
+        .min_h(44.0)
+        .px(8.0)
         .gap(6.0)
         .items_center()
+        .radius(8.0)
+        .hover_fill(c.hover())
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .child(row().child(opens(app, task.title.clone(), font::ROW, c.text, edit)))
-                .child(text(detail).font(font::TINY).color(tint).truncate().help(tip)),
+                .child(
+                    row()
+                        .w_full()
+                        .help(tip)
+                        .child(small(app, when).truncate().shrink())
+                        .children(result.is_some().then(|| small(app, " · ".into())))
+                        .children(result.map(|it| small(app, it).color(tint).truncate().shrink())),
+                ),
         )
+        .child(row_actions(&format!("routine-{}", task.id), vec![more]))
         .child(toggle)
-        .child(more)
 }
 
 /// Calls a routine's method, with its row held until the answer.

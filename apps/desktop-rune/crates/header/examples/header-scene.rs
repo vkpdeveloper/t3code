@@ -2,7 +2,7 @@
 //! `scripts/test-server.sh` it shows a project on that server instead of the fixtures (add
 //! `--realtime`).
 
-use rune::{Cx, El, KeyEvent, Tx, col, el};
+use rune::{Cx, El, KeyEvent, Tx, col, el, row};
 use t3_core::{App, Environment, EnvironmentId, Route, Slot, ThreadRef, demo, intent};
 use t3_store::*;
 
@@ -13,15 +13,20 @@ fn main() {
 fn view(app: &App, cx: &mut Cx<App>) -> El {
     let header = app.slot(&Slot::Header, cx).unwrap_or_else(el);
     let line = el().w_full().h(1.0).fill(app.colors.hairline);
+    let panel = app.slot(&Slot::RightPanel, cx).unwrap_or_else(el);
+    // Stands in for the sidebar, whose button is drawn over the window's corner.
+    let sidebar = el().w(240.0).h_full().fill(app.colors.surface);
+    let thread = col().key("thread").grow(1.0).min_w(0.0).h_full().child(header).child(line);
     // The demo window does not pass keys to `app.on_key`, as the app's own does.
-    col()
+    row()
         .w_full()
         .h_full()
         .key("window")
         .focusable(true)
         .on_key(|app: &mut App, key: &KeyEvent, tx: &mut Tx| t3_prefs::keys::on_key(app, key, tx))
-        .child(header)
-        .child(line)
+        .child(sidebar.key("sidebar"))
+        .child(thread)
+        .child(panel)
 }
 
 fn setup(app: &mut App) {
@@ -29,9 +34,17 @@ fn setup(app: &mut App) {
     t3_store::register(app);
     t3_prefs::register_in(app, &folder.join("prefs"));
     t3_ui::register(app);
+    t3_sidebar_chrome::register(app);
     t3_git_actions::register(app);
+    t3_terminal::register(app);
+    t3_right_panel::register(app);
     t3_thread_details::register(app);
     t3_header::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut rune::Tx::default(), light);
+    }
     app.on::<intent::Navigate>(|app, _, to| app.route = to.0.clone());
     app.on::<t3_prefs::SaveFailed>(|_, _, failed| eprintln!("save failed: {}", failed.message));
     if let (Ok(url), Ok(token)) = (std::env::var("T3_URL"), std::env::var("T3_TOKEN")) {

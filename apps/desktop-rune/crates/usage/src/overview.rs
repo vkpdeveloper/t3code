@@ -5,9 +5,10 @@ use t3_core::App;
 use t3_prefs::{Translator, t, t_in, tr};
 use t3_ui::{
     Button, ButtonKind, ButtonSize, Icon, Placement, Popover, font, hover_card, icon, open_link,
+    settings_card,
 };
 
-use crate::chart::{Chart, measure, write};
+use crate::chart::{self, Chart, measure, write};
 use crate::look::{self, MEDIUM, figure, figures, heading, muted, tabular};
 use crate::merge::{self, Merged, ProviderTotals, SavingsStatus};
 use crate::notices::CHATGPT_USAGE;
@@ -54,6 +55,12 @@ pub fn view(app: &App, cx: &mut Cx<App>, shown: &Shown, width: f32) -> El {
         metric,
         providers: &active,
         waiting: &waiting,
+        // As tall as the list of providers beside it, about 61 points each.
+        height: if width >= 900.0 {
+            (active.len() as f32 * 61.0).clamp(chart::HEIGHT, 400.0)
+        } else {
+            chart::HEIGHT
+        },
     };
     let title = match (shown.window.hourly(), metric) {
         (true, Metric::Tokens) => t!(app, "Hourly processed tokens"),
@@ -296,7 +303,7 @@ fn totals(app: &App, merged: &Merged, waiting: &Waiting, width: f32) -> El {
         let value = figures(value, waiting.any());
         col().min_w(0.0).gap(2.0).child(muted(app, label)).child(value)
     });
-    stat_section(app).child(stat_grid(width).children(stats))
+    stat_section(app).child(stat_grid(app, width, stats))
 }
 
 pub fn labels(app: &App) -> [String; 5] {
@@ -313,8 +320,9 @@ fn stat_section(app: &App) -> El {
     col().key("usage-totals").w_full().gap(8.0).child(heading(app, t!(app, "Totals")))
 }
 
-fn stat_grid(width: f32) -> El {
-    columns(if width >= 700.0 { 5 } else { 2 }, 16.0, 24.0).py(4.0)
+fn stat_grid(app: &App, width: f32, stats: impl IntoIterator<Item = El>) -> El {
+    let grid = columns(if width >= 700.0 { 5 } else { 2 }, 16.0, 24.0);
+    settings_card(app).padding(16.0).child(grid.children(stats))
 }
 
 /// The page's shape while the first figures are read. It holds still.
@@ -350,7 +358,7 @@ pub fn skeleton(app: &App, width: f32) -> El {
         .w_full()
         .gap(24.0)
         .child(top)
-        .child(stat_section(app).child(stat_grid(width).children(stats)))
+        .child(stat_section(app).child(stat_grid(app, width, stats)))
         .child(
             col().w_full().gap(12.0).child(heading(app, t!(app, "Breakdown"))).child(wide(176.0)),
         )

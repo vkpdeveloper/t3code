@@ -11,7 +11,7 @@ use super::Open;
 use super::code::code;
 use crate::content::Code;
 use crate::labels::{arguments, filled};
-use crate::look;
+use crate::look::{self, PAD};
 use crate::output::Argument;
 
 const OUTPUT_HEIGHT: f32 = 320.0;
@@ -52,13 +52,7 @@ pub fn call(
     } else if !item.status.is_active() {
         parts.push(aside(app, "No output."));
     }
-    let mut panel = look::panel(app);
-    for (index, part) in parts.into_iter().enumerate() {
-        if index > 0 {
-            panel = panel.child(t3_ui::separator(app));
-        }
-        panel = panel.child(part);
-    }
+    let panel = look::panel(app).children(parts);
     match linked_thread(app, open.thread, body) {
         Some(thread) => {
             col().w_full().gap(6.0).items_start().child(panel).child(open_chat(app, open, thread))
@@ -68,7 +62,7 @@ pub fn call(
 }
 
 fn aside(app: &App, words: &str) -> El {
-    row().w_full().px(12.0).py(8.0).child(look::aside(app, &t(app, words, &[])))
+    row().w_full().px(PAD).py(8.0).child(look::aside(app, &t(app, words, &[])))
 }
 
 fn given(app: &App, arguments: &[Argument]) -> El {
@@ -92,7 +86,7 @@ fn given(app: &App, arguments: &[Argument]) -> El {
             row().w_full().gap(8.0).items_start().child(name).child(words.grow(1.0).w(0.0))
         }
     };
-    col().w_full().px(12.0).py(8.0).gap(2.0).children(arguments.iter().map(line))
+    col().w_full().px(PAD).pt(10.0).pb(4.0).gap(2.0).children(arguments.iter().map(line))
 }
 
 fn answer(app: &App, open: &Open, item: &Item, output: &Code) -> El {
@@ -111,7 +105,7 @@ fn answer(app: &App, open: &Open, item: &Item, output: &Code) -> El {
         .hover_group()
         .child(code(app, open.key, item.revision, output, open.row, OUTPUT_HEIGHT))
         .child(motion::reveal_on_hover(
-            row().absolute(0.0, 6.0).w_full().pr(10.0).justify_end().child(copy),
+            row().absolute(0.0, 6.0).w_full().pr(PAD).justify_end().child(copy),
             group,
         ))
 }

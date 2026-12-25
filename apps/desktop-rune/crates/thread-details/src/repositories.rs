@@ -273,7 +273,7 @@ fn others(app: &App, thread: &ThreadRef, listed: &[Repository]) -> El {
         .child(name(app, label.clone()).color(app.colors.text_muted))
         .role("button")
         .label(label)
-        .hover_fill(app.colors.row_highlight)
+        .hover_fill(app.colors.hover())
         .focusable(true)
         .press_on_return();
     if is_adding {

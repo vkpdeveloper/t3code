@@ -9,7 +9,7 @@ use t3_ui::{
 };
 
 use super::comments::{self, Editor, card, pencil, reactions};
-use super::{Scene, checks, faint, muted, people, prose, remark};
+use super::{PAD, Scene, checks, faint, muted, people, prose, remark};
 use crate::actions::{self, BODY};
 use crate::logic::{self, visible_body};
 use crate::state;
@@ -28,19 +28,10 @@ pub fn tab(scene: &Scene, cx: &mut Cx<App>) -> El {
         None => "\u{2026}".to_owned(),
     };
     let comments = t(scene.app, "Comments ({count})", &[("count", count.into())]);
-    col()
-        .w_full()
-        .pt(12.0)
-        .pb(72.0)
-        .child(
-            col()
-                .w_full()
-                .px(16.0)
-                .pb(6.0)
-                .gap(4.0)
-                .child(people::reviewers(scene))
-                .children(people::labels(scene)),
-        )
+    let about = |gap: f32| {
+        col().w_full().gap(gap).child(people::reviewers(scene)).children(people::labels(scene))
+    };
+    let main = col()
         .child(section(scene, "description", &scene.t("Description"), true, None, description))
         .child(section(
             scene,
@@ -57,8 +48,26 @@ pub fn tab(scene: &Scene, cx: &mut Cx<App>) -> El {
             true,
             Some(controls(scene)),
             talk.unwrap_or_else(el),
-        ))
+        ));
+    if scene.wide() {
+        return row()
+            .w_full()
+            .px(PAD)
+            .pt(8.0)
+            .pb(72.0)
+            .gap(48.0)
+            .items_start()
+            .justify_between()
+            .child(main.grow(1.0).w(0.0).max_w(READABLE))
+            .child(about(20.0).w(SIDE).pt(6.0));
+    }
+    col().w_full().px(PAD).pt(8.0).pb(72.0).gap(6.0).child(about(4.0)).child(main.w_full())
 }
+
+/// The widest the words and the conversation get.
+const READABLE: f32 = 760.0;
+/// The column of people and labels beside them.
+const SIDE: f32 = 248.0;
 
 const COMMENTS: &str = "comments";
 
@@ -79,7 +88,7 @@ fn section(
         .grow(1.0)
         .gap(5.0)
         .items_center()
-        .radius(4.0)
+        .radius(6.0)
         .hover_group()
         .role("button")
         .label(title)
@@ -96,12 +105,11 @@ fn section(
                 .nowrap(),
         )
         .child(disclosure_chevron(app, open, 12.0));
-    let header =
-        row().w_full().px(16.0).py(6.0).gap(8.0).items_center().child(heading).children(beside);
+    let header = row().w_full().py(6.0).gap(8.0).items_center().child(heading).children(beside);
     col().key(format!("pr-{key}")).w_full().child(header).child(motion::expand(
         format!("pr-{key}-body"),
         open,
-        el().w_full().px(16.0).pt(2.0).pb(14.0).child(content),
+        el().w_full().pt(2.0).pb(14.0).child(content),
     ))
 }
 

@@ -10,10 +10,10 @@ use t3_ui::{Icon, font, motion};
 
 use crate::open::enlarge_diagram;
 use crate::state::{Block, Mark, choose, copied};
-use crate::style::{CODE_FONT, RADIUS};
+use crate::style::{CODE_FONT, RADIUS, code_fill};
 use crate::view::Look;
 
-const HEADER: f32 = 34.0;
+const HEADER: f32 = 32.0;
 
 pub fn code(look: &Look, piece: usize, title: Option<&str>, card: El, frame: &CodeFrame) -> El {
     let block = (piece, frame.index);
@@ -81,7 +81,7 @@ fn lead(look: &Look, title: Option<&str>, language: Option<&str>) -> El {
         (None, Some(language)) => (language, extension(language).map(|end| format!("a.{end}"))),
         (None, None) => ("text", None),
     };
-    let label = text(name.to_owned()).font(font::SMALL).color(c.text_muted).max_lines(1);
+    let label = text(name.to_owned()).font(font::SMALL).color(c.text_faint).max_lines(1);
     let mut lead = row().gap(7.0).items_center().grow(1.0).min_w(0.0);
     if let Some(file) = file {
         lead = lead.child(t3_ui::file_icon(&file, 14.0));
@@ -97,6 +97,8 @@ fn boxed<const N: usize>(
     content: El,
 ) -> El {
     let c = &look.colors;
+    let (piece, index) = id.1;
+    let group = format!("{}-frame-{:?}-{piece}-{index}", look.key, id.0);
     let open = !look.choices.folded.contains(&id);
     let (which, label) = if open {
         (Icon::ChevronsDownUp, &look.words.fold)
@@ -116,19 +118,20 @@ fn boxed<const N: usize>(
         .h(HEADER)
         .pl(14.0)
         .pr(6.0)
+        .pt(4.0)
         .gap(8.0)
         .items_center()
         .child(lead)
-        .child(tools.group_opacity(0.6, 1.0));
+        .child(motion::reveal_on_hover(tools, group.clone()));
     col()
+        .key(group)
         .w_full()
         .radius(RADIUS)
         .clip_rounded(RADIUS)
-        .fill(c.code_background)
-        .border(1.0, c.code_border)
+        .fill(code_fill(c))
         .hover_group()
         .child(header)
-        .child(motion::expand("content", open, col().w_full().pb(6.0).child(content)))
+        .child(motion::expand("content", open, col().w_full().pb(8.0).child(content)))
 }
 
 fn copy(look: &Look, id: (Mark, Block), source: String) -> El {

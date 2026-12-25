@@ -21,3 +21,8 @@ t3-sidebar-chrome = { path = "../sidebar-chrome" }
 t3-git-actions = { path = "../git-actions" }
 t3-thread-details = { path = "../thread-details" }
 t3-guest-share = { path = "../guest-share" }
+t3-right-panel = { path = "../right-panel" }
+t3-terminal = { path = "../terminal" }
+
+[dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }

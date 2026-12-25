@@ -1,4 +1,4 @@
-//! Notices, then settings and the pages without a tile.
+//! Notices, then settings and the pages without a line above the list.
 
 use rune::{El, Side, Tx, col, el, row, text};
 use t3_core::intent::Navigate;
@@ -37,19 +37,13 @@ pub fn set_link_hidden(app: &mut App, tx: &mut Tx, link: &str, hidden: bool) {
 
 pub fn view(app: &App) -> El {
     let notices: Vec<El> = provider_updates::pill(app).into_iter().chain(warning(app)).collect();
-    let mut footer = col().w_full().padding(8.0).gap(4.0);
+    let mut footer = col().w_full().px(10.0).pt(6.0).pb(10.0).gap(6.0);
     if !notices.is_empty() {
         footer = footer.child(col().w_full().gap(8.0).children(notices));
     }
-    // Settings has a list of its own that shows it.
-    let account = (!matches!(app.route, Route::Settings(_)))
-        .then(|| t3_cloud::sidebar_account(app))
-        .flatten();
+    let account = t3_cloud::sidebar_account(app);
     // The bots page is a chat, which has the same footer as any other thread.
-    let on_page = match app.route {
-        Route::Page(page) => page != "bots",
-        ref route => matches!(route, Route::Settings(_)),
-    };
+    let on_page = matches!(app.route, Route::Page(page) if page != "bots");
     let links = if on_page { vec![back(app)] } else { links(app) };
     footer.child(
         row()
@@ -74,12 +68,12 @@ fn back(app: &App) -> El {
         .grow(1.0)
         .w(0.0)
         .h(28.0)
-        .px(8.0)
+        .px(6.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(label.clone())
         .focusable(true)
@@ -150,8 +144,7 @@ fn warning(app: &App) -> Option<El> {
             .gap(8.0)
             .items_start()
             .radius(8.0)
-            .fill(c.attention.alpha(0.06))
-            .border(1.0, c.attention.alpha(0.24))
+            .fill(c.raised)
             .child(icon(Icon::TriangleAlert, 16.0).color(c.attention))
             .child(lines),
     )

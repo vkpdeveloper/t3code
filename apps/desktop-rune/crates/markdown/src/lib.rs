@@ -16,9 +16,11 @@ mod style;
 mod table;
 mod view;
 
+pub use media::written_out;
 pub use plain::plain_text;
 use rune::{Cx, El};
 use state::State;
+pub use style::code_fill;
 use t3_core::{App, Slot, ThreadRef};
 use t3_thread_find::Marks;
 

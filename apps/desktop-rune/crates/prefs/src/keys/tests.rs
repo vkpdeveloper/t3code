@@ -87,7 +87,7 @@ fn a_later_rule_takes_the_keys_from_an_earlier_label() {
 }
 
 #[test]
-fn server_rules_read_and_unreadable_ones_are_dropped() {
+fn server_rules_read_except_unreadable_ones_and_escape_to_stop() {
     let shortcut = |key: &str| {
         json!({"key": key, "metaKey": false, "ctrlKey": false, "shiftKey": true,
             "altKey": false, "modKey": true})
@@ -97,6 +97,7 @@ fn server_rules_read_and_unreadable_ones_are_dropped() {
         {"command": "b", "shortcut": shortcut("+")},
         {"command": "c", "shortcut": shortcut("k"), "whenAst": {"type": "from-the-future"}},
         {"command": "d", "shortcut": shortcut(" ")},
+        {"command": "thread.stop", "shortcut": shortcut("escape")},
     ]);
     let texts: Vec<_> = bindings_from_wire(Some(&rules))
         .iter()

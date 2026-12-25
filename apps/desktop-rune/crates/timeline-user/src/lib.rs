@@ -33,7 +33,7 @@ mod zoom;
 mod tests;
 
 use rune::{Cx, El};
-use t3_core::intent::Connected;
+use t3_core::intent::{Connected, OpenPicture};
 use t3_core::{App, Slot, ThreadRef};
 use t3_store::DetailChanged;
 
@@ -54,6 +54,7 @@ pub fn register(app: &mut App) {
     app.fill(Slot::Overlay("message-file"), preview::overlay);
     app.fill(Slot::Overlay("edit-from-here"), actions::overlay);
     app.on::<Connected>(|app, _, Connected(environment)| media::reconnected(app, environment));
+    app.on::<OpenPicture>(viewer::open_picture);
     app.on::<DetailChanged>(|app, tx, DetailChanged(thread)| {
         actions::settle(app, tx, Some(thread));
     });

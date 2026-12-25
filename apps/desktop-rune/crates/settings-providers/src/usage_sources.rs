@@ -40,8 +40,8 @@ pub fn view(app: &App, env: &EnvironmentId) -> El {
         let to = env.clone();
         Button::new(t!(app, label))
             .key(format!("usage-add-{}", kind(is_http)))
-            .size(ButtonSize::Xs)
-            .kind(ButtonKind::Outline)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
             .lead(Icon::Plus)
             .on_press(move |app, tx| {
                 *app.get_mut::<Adding>() =

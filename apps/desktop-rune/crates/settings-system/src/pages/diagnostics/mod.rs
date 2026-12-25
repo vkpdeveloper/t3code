@@ -19,7 +19,7 @@ use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
 use t3_rpc::{StreamEvent, Subscription};
 use t3_settings_general::scope;
-use t3_ui::{Button, ButtonSize, Confirm, Empty, Toast, confirm, toast};
+use t3_ui::{Button, ButtonSize, Confirm, Empty, Icon, Toast, confirm, toast};
 
 use super::{on_open, page, words};
 use data::{Identity, Live, Past, Signalled, Snapshot, Timeline, Traces};
@@ -106,7 +106,7 @@ fn state_mut(app: &mut App) -> &mut Diagnostics {
 pub fn view(app: &App, _: &mut Cx<App>) -> El {
     let Some(environment) = scope::environment(app) else {
         let nothing = t!(app, "Connect an environment to see diagnostics.");
-        return Empty::new(nothing).build(app);
+        return Empty::new(nothing).icon(Icon::Server).build(app);
     };
     let ready = scope::is_ready(app, &environment);
     let open = {

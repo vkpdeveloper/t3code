@@ -37,7 +37,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, chat: &Chat, card: &OkCard) -> El {
         .min_w(0.0)
         .radius(16.0)
         .fill(c.text.alpha(0.07))
-        .border(1.0, c.border)
         .px(14.0)
         .py(12.0)
         .gap(6.0)
@@ -64,7 +63,7 @@ pub fn answer(app: &App, chat: &Chat, card: &OkCard) -> El {
                 Button::new(t(app, label, &[]))
                     .key(if approve { "do" } else { "not-now" })
                     .size(ButtonSize::Sm)
-                    .kind(if approve { ButtonKind::Primary } else { ButtonKind::Outline })
+                    .kind(if approve { ButtonKind::Primary } else { ButtonKind::Ghost })
                     .disabled(waits)
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         let payload = json!({ "cardId": id, "approve": approve });

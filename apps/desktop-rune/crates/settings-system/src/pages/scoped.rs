@@ -9,7 +9,7 @@ use t3_prefs::client::{self, ClientSettings};
 use t3_prefs::server::{self, PROJECT_SETTINGS, ServerSettings};
 use t3_prefs::{t, t_in};
 use t3_settings_general::scope::{self, Kind, Target};
-use t3_ui::{FieldSize, Select, SettingsRow, Toggle, font};
+use t3_ui::{CONTROL_WIDTH, FieldSize, Select, SettingsRow, Toggle, font};
 
 use super::Pages;
 
@@ -233,13 +233,12 @@ pub fn choice<T: Clone + PartialEq + 'static>(
     label: &str,
     options: Vec<(T, String)>,
     current: Option<&T>,
-    width: f32,
     change: impl Fn(&mut App, T, &mut Tx) + 'static,
 ) -> El {
     let chosen = options.iter().position(|(value, _)| Some(value) == current);
     let mut select = Select::new(format!("{id}-select"), label)
         .size(FieldSize::Sm)
-        .width(width)
+        .width(CONTROL_WIDTH)
         .placeholder(t_in(app, "setting has different values across targets", "Mixed", &[]));
     for (at, (_, label)) in options.iter().enumerate() {
         select = select.option(at.to_string(), label);

@@ -1,5 +1,5 @@
 //! Every kind of block, and with `T3_STREAM` set, the same message arriving a few letters a frame.
-//! `T3_TEXT` names another file to show.
+//! `T3_TEXT` names another file to show, and `T3_MODE=light` draws it on the light theme.
 
 use rune::{Cx, El, Tx, col, el};
 use rune_kit::ScrollBar;
@@ -24,6 +24,11 @@ fn setup(app: &mut App) {
     t3_store::register(app);
     t3_store::fixtures::fill(app);
     t3_markdown::register(app);
+    if std::env::var("T3_MODE").is_ok_and(|mode| mode == "light") {
+        use t3_settings_appearance::library::{Mode, set_mode};
+        t3_settings_appearance::register(app);
+        set_mode(app, &mut Tx::default(), Mode::Light);
+    }
     let store = app.get::<t3_store::Store>();
     let thread = store.threads().next().map(|(environment, thread)| ThreadRef {
         environment: environment.clone(),

@@ -337,7 +337,12 @@ pub(crate) fn bindings_from_wire(rules: Option<&Value>) -> Vec<Binding> {
             None | Some(Value::Null) => None,
             Some(when) => Some(serde_json::from_value(when.clone()).ok()?),
         };
-        Some(Binding { command: rule["command"].as_str()?.into(), chord: shortcut.chord()?, when })
+        let binding =
+            Binding { command: rule["command"].as_str()?.into(), chord: shortcut.chord()?, when };
+        // Escape closes things. Pressed once too often it must not stop the agent, though the
+        // server's own defaults say so.
+        let stops = &*binding.command == "thread.stop" && binding.chord.key() == ChordKey::Escape;
+        (!stops).then_some(binding)
     };
     rules.iter().filter_map(binding).collect()
 }

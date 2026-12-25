@@ -39,15 +39,27 @@ pub enum Line {
 pub struct Layout {
     lines: [Vec<Token>; 3],
     hidden: Vec<Token>,
+    /// The person has not arranged anything.
+    pub standard: bool,
     /// Lines with nothing to show keep their height.
     pub keep: bool,
 }
 
 const LINES: [&str; 4] = ["top", "middle", "bottom", "hidden"];
 const DEFAULT: [&[&str]; 4] = [
-    &["projectIcon", "projectName", "spacer", "time"],
-    &["title"],
-    &["environment", "spacer", "terminals", "subagents", "pullRequest", "issues", "agents"],
+    &["title", "time"],
+    &[
+        "projectIcon",
+        "projectName",
+        "environment",
+        "spacer",
+        "terminals",
+        "subagents",
+        "pullRequest",
+        "issues",
+        "agents",
+    ],
+    &[],
     &["branch"],
 ];
 
@@ -81,6 +93,7 @@ impl Layout {
         let line = |name: &str| stored.get(name).map_or(&[][..], Vec::as_slice);
         let mut layout = Self::default();
         let has_stored = LINES.iter().any(|name| !line(name).is_empty());
+        layout.standard = !has_stored;
         if has_stored {
             layout.keep = line("keep").iter().any(|kept| kept == "middle" || kept == "bottom");
             for (index, name) in LINES.iter().enumerate() {
@@ -129,77 +142,54 @@ impl Layout {
     /// The lines of a card, `None` where a line folds away because this thread has nothing for it.
     pub fn card(&self, has: impl Fn(Item) -> bool) -> [Option<Vec<Token>>; 3] {
         let title = self.title_line();
-        let quiet = |item| matches!(item, Item::Agents | Item::Spacer);
         let folds = |line: Line| {
             let tokens = self.line(line);
             line != Line::Top
                 && line != title
                 && !(self.keep && !tokens.is_empty())
-                && !tokens.iter().any(|token| !quiet(token.item) && has(token.item))
+                && !tokens.iter().any(|token| !is_quiet(token.item) && has(token.item))
         };
-        // A provider logo alone does not hold a line open; it joins the title.
         let folded = [Line::Middle, Line::Bottom].into_iter().filter(|line| folds(*line));
         let agents: Vec<Token> = folded
             .flat_map(|line| self.line(line).iter().copied())
             .filter(|token| token.item == Item::Agents)
             .collect();
         [Line::Top, Line::Middle, Line::Bottom].map(|line| {
-            let joining = if line == title { &agents[..] } else { &[] };
             let shown = |token: &Token| token.item == Item::Spacer || has(token.item);
-            let tokens = self.line(line).iter().chain(joining).copied();
-            (!folds(line)).then(|| tokens.filter(shown).collect())
+            let mut tokens = self.line(line).to_vec();
+            if line == title {
+                let time = tokens.iter().position(|token| token.item == Item::Time);
+                let at = time.unwrap_or(tokens.len());
+                tokens.splice(at..at, agents.iter().copied());
+            }
+            tokens.retain(shown);
+            (!folds(line)).then_some(tokens)
         })
     }
 
-    /// The one line under the title of a row in a group or a project folder, whose heading already
-    /// says what the project is.
-    pub fn under_title(&self, outline: bool, has: impl Fn(Item) -> bool) -> Option<Vec<Token>> {
-        let implied = |item| {
-            matches!(item, Item::Title | Item::ProjectIcon | Item::ProjectName | Item::Time)
-                || outline && ends_outline(item)
-        };
+    /// The one line under the title of a row in a project folder, whose heading already says what
+    /// the project is.
+    pub fn under_title(&self, has: impl Fn(Item) -> bool, news: bool) -> Option<Vec<Token>> {
+        let implied =
+            |item| matches!(item, Item::Title | Item::ProjectIcon | Item::ProjectName | Item::Time);
         let title = self.title_line();
         let others = [Line::Top, Line::Middle, Line::Bottom].into_iter().filter(|l| *l != title);
-        let own = |token: &Token| token.item != Item::Spacer && has(token.item);
         let line = others
             .flat_map(|line| self.line(line).iter().copied())
             .filter(|token| !implied(token.item));
-        let end = if outline { self.outline_end(&has) } else { Vec::new() };
-        let mut line = without_stray_spacers(line.chain(end.iter().copied()));
-        if !line.iter().any(own) && !self.keep {
+        let mut line = without_stray_spacers(line);
+        let own = |token: &Token| !is_quiet(token.item) && has(token.item);
+        if !line.iter().any(own) && !news && !self.keep {
             return None;
-        }
-        if let Some(last) = end.last()
-            && self.sits_right(last.item)
-            && !line.iter().any(|token| token.item == Item::Spacer)
-        {
-            line.insert(line.len() - end.len(), Token { item: Item::Spacer, second: false });
         }
         line.retain(|token| token.item == Item::Spacer || has(token.item));
         Some(line)
     }
-
-    fn outline_end(&self, has: impl Fn(Item) -> bool) -> Vec<Token> {
-        [Item::PullRequest, Item::Agents]
-            .into_iter()
-            .filter(|item| self.shows(*item) && has(*item))
-            .map(|item| Token { item, second: false })
-            .collect()
-    }
-
-    /// Whether free space pushes the item to the right edge of its line.
-    fn sits_right(&self, item: Item) -> bool {
-        let line = self.lines.iter().find(|line| line.iter().any(|token| token.item == item));
-        line.is_some_and(|line| {
-            let has_spacer = line.iter().any(|token| token.item == Item::Spacer);
-            let pushes = if has_spacer { Item::Spacer } else { Item::Title };
-            line.iter().take_while(|token| token.item != item).any(|token| token.item == pushes)
-        })
-    }
 }
 
-fn ends_outline(item: Item) -> bool {
-    matches!(item, Item::PullRequest | Item::Agents)
+/// A provider logo alone does not hold a line open; it joins the title.
+fn is_quiet(item: Item) -> bool {
+    matches!(item, Item::Agents | Item::Spacer)
 }
 
 /// Lines joined into one keep a spacer only where the layout has an item on both its sides.
@@ -253,21 +243,22 @@ mod tests {
     #[test]
     fn a_line_with_only_a_logo_folds_into_the_title() {
         let layout = Layout::resolve(&Stored::new());
-        let [_, middle, bottom] = layout.card(|item| {
-            matches!(item, Item::Title | Item::Agents | Item::Time | Item::ProjectName)
-        });
-        assert_eq!(items(&middle), Some(vec![Item::Title, Item::Agents]));
-        assert_eq!(bottom, None);
+        let has = |item| matches!(item, Item::Title | Item::Agents | Item::Time);
+        let [top, middle, bottom] = layout.card(has);
+        assert_eq!(items(&top), Some(vec![Item::Title, Item::Agents, Item::Time]));
+        assert_eq!((middle, bottom), (None, None));
     }
 
     #[test]
-    fn a_group_row_keeps_its_end_items_on_the_right() {
+    fn a_folder_row_leaves_out_what_its_heading_says() {
         let layout = Layout::resolve(&Stored::new());
-        let has = |item| matches!(item, Item::Title | Item::Environment | Item::Agents);
-        let line = layout.under_title(true, has);
+        let has = |item| {
+            matches!(item, Item::Title | Item::ProjectName | Item::Environment | Item::Agents)
+        };
+        let line = layout.under_title(has, false);
         assert_eq!(items(&line), Some(vec![Item::Environment, Item::Spacer, Item::Agents]));
-        assert_eq!(layout.under_title(true, |item| item == Item::Title), None);
-        let alone = layout.under_title(true, |item| item == Item::Agents);
-        assert_eq!(items(&alone), Some(vec![Item::Spacer, Item::Agents]));
+        let logo = |item| matches!(item, Item::ProjectName | Item::Agents);
+        assert_eq!(layout.under_title(logo, false), None);
+        assert!(layout.under_title(logo, true).is_some());
     }
 }

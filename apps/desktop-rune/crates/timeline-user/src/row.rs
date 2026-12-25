@@ -1,6 +1,6 @@
 //! The rows: the person's own messages, and those that came from agents, guests and automations.
 
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, ScrollSpec, TextStyle, Tx, col, el, row, text};
 use rune_kit::markdown::Dialect;
 use rune_kit::{Markdown, MarkdownStyle};
 use t3_core::intent::Navigate;
@@ -15,11 +15,13 @@ use t3_ui::{
 use crate::actions::{ask_edit, can_edit, fork_from_run, plain_text};
 use crate::attachments::{cards, gallery, line, small_gallery, sound};
 use crate::chips::{self, SCHEME, follow, prepare, quote_card};
+use crate::folds::TALL;
 use crate::note::{Files, Note};
 use crate::text::{Delivery, Sender, delivery, is_steer, presentation, prompt_link, summary};
 use crate::{Folds, media};
 
-const TALL: f32 = 352.0;
+/// The same words as the agent's, a little closer together.
+const TEXT: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0);
 const FOLDED: f32 = 176.0;
 
 /// One of the person's messages.
@@ -172,8 +174,10 @@ impl Body<'_> {
         let measured = key.clone();
         let words = col().key("words").w_full().child(self.words(note, files)).on_layout_tx(
             move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
-                if app.get_mut::<Folds>().measured(&measured, rect[3]) {
+                if app.get_mut::<Folds>().measured(&measured, rect[3], long) {
                     tx.instant();
+                } else {
+                    tx.live_only();
                 }
             },
         );
@@ -184,7 +188,8 @@ impl Body<'_> {
         let mut bubble = col()
             .key("bubble")
             .max_w_frac(0.8)
-            .padding(12.0)
+            .px(16.0)
+            .py(10.0)
             .corners(corners)
             .fill(c.message)
             .child(frame);
@@ -199,7 +204,8 @@ impl Body<'_> {
                     app.get_mut::<Folds>().toggle(&key);
                     tx.motion(motion::LAYOUT);
                 });
-            bubble = bubble.child(row().w_full().mt(6.0).justify_end().child(button.build(app)));
+            bubble = bubble
+                .child(row().w_full().mt(6.0).justify_end().child(button.build(app).mr(-7.0)));
         }
         bubble
     }
@@ -253,7 +259,8 @@ impl Body<'_> {
         col()
             .key("bubble")
             .max_w_frac(0.8)
-            .padding(12.0)
+            .px(16.0)
+            .py(10.0)
             .radius(16.0)
             .fill(self.app.colors.message)
             .child(self.contents(note, files))
@@ -308,26 +315,20 @@ impl Body<'_> {
             .child(icon(glyph, 14.0).color(c.text_muted))
             .child(label)
             .child(line)
-            .child(disclosure_chevron(app, open, 14.0));
-        let mut card = col()
-            .key("bubble")
-            .w_frac(0.8)
-            .radius(16.0)
-            .clip_rounded(16.0)
-            .fill(c.message)
-            .child(head);
-        if open {
-            card = card.child(
-                col()
-                    .key("open")
-                    .w_full()
-                    .max_h(384.0)
-                    .px(12.0)
-                    .pb(12.0)
-                    .scroll(ScrollSpec::default())
-                    .child(self.contents(note, files)),
-            );
-            if sender == Sender::Automation {
+            .focus_ring(1.5, -1.5, c.focus)
+            .child(disclosure_chevron(app, open, 12.0));
+        // Kept once opened, so that it can also close in motion.
+        let drawn = open || app.get::<Folds>().was_opened(&key);
+        let below = drawn.then(|| {
+            let words = col()
+                .key("open")
+                .w_full()
+                .max_h(384.0)
+                .px(12.0)
+                .pb(12.0)
+                .scroll(ScrollSpec::default())
+                .child(self.contents(note, files));
+            let automation = (sender == Sender::Automation).then(|| {
                 let button = Button::new(t!(app, "Open automation"))
                     .key("open-automation")
                     .kind(ButtonKind::GhostMuted)
@@ -335,10 +336,19 @@ impl Body<'_> {
                     .on_press(|app, tx| {
                         app.emit(tx, Navigate(Route::Settings("scheduled-tasks")));
                     });
-                card = card.child(row().px(8.0).pb(8.0).child(button.build(app)));
-            }
-        }
-        card
+                row().px(4.0).pb(8.0).child(button.build(app))
+            });
+            col().w_full().child(words).children(automation)
+        });
+        let below = below.unwrap_or_else(el);
+        col()
+            .key("bubble")
+            .w_frac(0.8)
+            .radius(16.0)
+            .clip_rounded(16.0)
+            .fill(c.message)
+            .child(head)
+            .child(motion::expand(format!("{key}-below"), open, below))
     }
 
     fn sender_thread(&self) -> Option<(ThreadRef, String)> {
@@ -360,8 +370,8 @@ impl Body<'_> {
         let (app, c) = (self.app, &self.app.colors);
         let write = tr(app);
         let time = text(write.day_time(self.sent, now_ms()))
-            .font(font::SMALL)
-            .color(c.text_muted)
+            .font(font::SMALL.features("'tnum' 1"))
+            .color(c.text_faint)
             .help(write.full_time(self.sent));
         let mut line = row().key("actions").gap(2.0).items_center().child(time.mr(6.0));
         let button = |glyph, label: String, key: &str| {
@@ -419,7 +429,7 @@ impl Body<'_> {
                     .build(app),
             );
         }
-        motion::reveal_on_hover(line.h(24.0), format!("message-{}", self.key))
+        motion::reveal_on_hover(line.h(24.0).mr(-5.0), format!("message-{}", self.key))
     }
 }
 
@@ -448,14 +458,16 @@ fn decorate(
 fn style(app: &App) -> MarkdownStyle {
     let c = &app.colors;
     MarkdownStyle::from_kit(&app.kit)
-        .body_font(font::BODY)
+        .body_font(TEXT)
+        .list(22.0, 6.0)
         .text(c.text)
         .strong_color(c.text_strong)
         .link(c.link)
         .link_hover(c.link_hover)
-        .code_block(c.code_background, c.code_border)
+        .code_block(c.hover(), rune::Color::TRANSPARENT)
         .inline_code_text(c.inline_code)
         .selection(c.selection)
+        .code_block_radius(8.0)
         .paragraph_margin(0.0, 8.0)
 }
 

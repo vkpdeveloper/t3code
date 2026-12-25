@@ -98,5 +98,5 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         .px(16.0)
         .py(16.0)
         .scroll(ScrollSpec::default())
-        .child(t3_queue::stack_of(app, cx, thread, flow))
+        .children(t3_queue::queued_of(app, cx, thread, flow))
 }

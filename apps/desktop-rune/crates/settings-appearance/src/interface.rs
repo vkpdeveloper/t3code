@@ -8,15 +8,11 @@ use t3_prefs::client::{
     self, ChatWidth, ClientSettings, EffortDisplay, EnvironmentIdentification, HtmlPreviewWidth,
 };
 use t3_prefs::{server, t, t_in};
-use t3_ui::{
-    Select, SelectOption, SettingsRow, SettingsSection, Toggle, disclosure_chevron, font, motion,
-    separator,
-};
+use t3_settings_general::advanced;
+use t3_ui::{CONTROL_WIDTH, Select, SelectOption, SettingsRow, SettingsSection, Toggle, font};
 
 use crate::page::Page;
 use crate::{details, row_layout};
-
-pub(crate) const SELECT_WIDTH: f32 = 200.0;
 
 /// A setting's row, with a reset while it is not at its default.
 pub(crate) fn setting(
@@ -57,7 +53,7 @@ fn choice<T: Copy + PartialEq + 'static>(
     current: T,
     set: impl Fn(&mut ClientSettings, T) + 'static,
 ) -> El {
-    let mut select = Select::new(format!("{id}-select"), t(app, label, &[])).width(SELECT_WIDTH);
+    let mut select = Select::new(format!("{id}-select"), t(app, label, &[])).width(CONTROL_WIDTH);
     for (at, (value, name)) in options.iter().enumerate() {
         select = select.item(SelectOption::new(at.to_string(), name));
         if *value == current {
@@ -94,8 +90,8 @@ fn measure(
         .items_center()
         .justify_center()
         .radius(6.0)
-        .fill(c.raised)
-        .child(text(shown.clone()).font(font::MONO).color(c.text));
+        .fill(c.accent_soft())
+        .child(text(shown.clone()).font(font::MONO).color(c.link));
     let slide = Slider::new(key, value as f32)
         .label(t(app, label, &[]))
         .hide_label()
@@ -110,45 +106,6 @@ fn measure(
     row().w_full().gap(12.0).items_center().child(number).child(el().w(0.0).grow(1.0).child(slide))
 }
 
-/// Settings few people change, folded away. They open by themselves when search leads to one.
-pub(crate) fn fold(app: &App, key: &'static str, ids: &[&str], rows: Vec<El>) -> El {
-    let c = &app.colors;
-    let open = app.get::<Page>().unfolded.contains(key)
-        || ids.iter().any(|id| t3_settings_general::is_wanted(app, id));
-    let label = t(app, "Advanced", &[]);
-    let header = row()
-        .key(format!("{key}-advanced"))
-        .w_full()
-        .h(40.0)
-        .px(16.0)
-        .gap(6.0)
-        .items_center()
-        .radius(10.0)
-        .role("button")
-        .label(label.clone())
-        .expanded(open)
-        .focusable(true)
-        .press_on_return()
-        .cursor(Cursor::Pointer)
-        .hover_fill(c.row_hover)
-        .focus_ring(1.5, -1.5, c.focus)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let unfolded = &mut app.get_mut::<Page>().unfolded;
-            if open {
-                unfolded.remove(key);
-            } else {
-                unfolded.insert(key);
-            }
-            tx.animated();
-        })
-        .child(text(label).font(font::BODY_MEDIUM).color(c.text_muted))
-        .child(disclosure_chevron(app, open, 14.0));
-    let inside = rows
-        .into_iter()
-        .fold(col().w_full(), |inside, row| inside.child(separator(app)).child(row));
-    col().w_full().child(header).child(motion::expand(format!("{key}-advanced-rows"), open, inside))
-}
-
 pub(crate) fn section(app: &App) -> El {
     let now = client::settings(app);
     let default = ClientSettings::default();
@@ -161,7 +118,7 @@ pub(crate) fn section(app: &App) -> El {
         contrast != default.appearance_contrast,
         |s, d| s.appearance_contrast = d.appearance_contrast,
     )
-    .control(el().w(208.0).child(measure(
+    .control(el().w(CONTROL_WIDTH).child(measure(
         app,
         "contrast-slider",
         "Contrast",
@@ -268,7 +225,12 @@ pub(crate) fn section(app: &App) -> El {
         .row(row_layout::setting(app))
         .row(effort.build(app))
         .row(math.build(app))
-        .row(fold(app, "interface", &["panel-animations", "environment-identification"], folded))
+        .row(advanced(
+            app,
+            "interface",
+            &["panel-animations", "environment-identification"],
+            folded,
+        ))
         .build(app)
 }
 
@@ -290,7 +252,7 @@ fn panel_animations(app: &App) -> El {
         .gap(12.0)
         .items_center()
         .child(el().w(112.0).child(panels(app, duration)))
-        .child(el().w(208.0).child(slide));
+        .child(el().w(CONTROL_WIDTH).child(slide));
     setting(
         app,
         "panel-animations",

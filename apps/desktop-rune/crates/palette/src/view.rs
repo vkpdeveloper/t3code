@@ -2,20 +2,24 @@
 
 use std::borrow::Cow;
 
-use rune::{Align, Cx, El, GrowthSpec, ScrollSpec, Transition, Tx, col, el, row, text, text_input};
+use rune::{
+    Align, Cx, El, GrowthSpec, ScrollFade, ScrollSpec, TextStyle, Transition, Tx, Vec2, col, el,
+    row, text, text_input,
+};
 use rune_kit::headless;
 use t3_core::{App, motion};
 use t3_prefs::{server, t};
-use t3_ui::{Button, ButtonSize, Icon, font, icon, keycaps, text_button};
+use t3_ui::{Button, ButtonSize, Icon, font, icon, text_button};
 
 use crate::add_project;
 use crate::content::{self, Toggle};
 use crate::state::{FIELD, LIST, Page, Purpose, back, close, edited, palette, palette_mut};
 use crate::{browse, keys, pages, row_view};
 
-const WIDTH: f32 = 576.0;
+const WIDTH: f32 = 640.0;
 const HEIGHT: f32 = 440.0;
 const GUTTER: f32 = 16.0;
+const QUERY: TextStyle = TextStyle::new(17.0, 400.0).lh(24.0);
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if palette(app).open {
@@ -46,7 +50,7 @@ fn dialog(app: &App, width: f32, height: f32) {
             _ if palette(app).rows.is_empty() => empty(app),
             _ => list(app),
         })
-        .child(footer(app))
+        .children(footer(app))
         .on_mount(|_: &mut App, _: &mut Tx| {});
     let dialog = headless::Dialog::new("palette")
         .open(true)
@@ -56,12 +60,16 @@ fn dialog(app: &App, width: f32, height: f32) {
         .scrim(
             el().fill(app.kit.c.scrim).transition(Transition::opacity().springs(motion::OVERLAY)),
         )
-        .layer_box(
-            col().w_full().h_full().pt(top).items_center().transition(motion::popup(0.5, 0.3)),
-        )
+        .layer_box(col().w_full().h_full().pt(top).items_center().transition(arrival()))
         .content(panel)
         .on_close_tx(|app: &mut App, tx: &mut Tx| close(app, tx));
     app.popups(|layer| dialog.build(layer));
+}
+
+/// It settles in from almost its full size but is never see-through, so the first frame can be read.
+fn arrival() -> Transition {
+    let grow = Transition::scale_anchor(0.98, Vec2::new(0.5, 0.0));
+    Transition::asymmetric(grow, Transition::opacity()).springs(motion::OVERLAY)
 }
 
 fn header(app: &App) -> El {
@@ -76,10 +84,10 @@ fn header(app: &App) -> El {
             .build(app);
         row().key("lead").size(24.0, 24.0).center().child(button)
     } else {
-        let mark = icon(pages::icon(state.page()), 16.0).color(c.text_muted);
+        let mark = icon(pages::icon(state.page()), 18.0).color(c.text_muted);
         row().key("lead").size(24.0, 24.0).center().child(mark)
     };
-    let field = text_input(&state.input, font::BODY)
+    let field = text_input(&state.input, QUERY)
         .color(c.text)
         .key(FIELD)
         .label(pages::placeholder(app))
@@ -95,7 +103,7 @@ fn header(app: &App) -> El {
     row()
         .key("header")
         .w_full()
-        .h(48.0)
+        .h(56.0)
         .px(12.0)
         .gap(6.0)
         .items_center()
@@ -123,14 +131,12 @@ fn accessory(app: &App) -> Option<El> {
         }
         _ => return None,
     };
-    let keys = if state.at.is_some() { "mod+enter" } else { "enter" };
     let label = if state.working { busy } else { label };
     let button = Button::new(label)
         .key("submit")
         .size(ButtonSize::Compact)
         .disabled(!ready)
         .busy(state.working)
-        .trail_el(keycaps(app, keys))
         .on_press(keys::submit);
     Some(button.build(app))
 }
@@ -179,12 +185,13 @@ fn list(app: &App) -> El {
     let rows = col()
         .key("rows")
         .w_full()
-        .py(6.0)
+        .pt(4.0)
+        .pb(8.0)
         .growth(GrowthSpec::default())
         .role("listbox")
         .virtual_rows(
             palette(app).rows.len(),
-            34.0,
+            32.0,
             |app: &App, i| Cow::Borrowed(palette(app).rows.get(i).map_or("", |row| row.key())),
             row_view::row_at,
         )
@@ -197,6 +204,7 @@ fn list(app: &App) -> El {
         .shrink()
         .scroll(ScrollSpec::default())
         .scroll_margin(24.0)
+        .scroll_fade(ScrollFade::strength(16.0))
         .child(rows)
 }
 
@@ -209,46 +217,20 @@ fn empty(app: &App) -> El {
     col().key("empty").w_full().grow(1.0).min_h(0.0).px(32.0).center().child(line)
 }
 
-fn footer(app: &App) -> El {
+fn footer(app: &App) -> Option<El> {
     let c = &app.colors;
-    let state = palette(app);
-    let t = |text| t(app, text, &[]);
-    let hint = |key: &str, caps: El, label: String| {
-        let label = text(label).font(font::SMALL).color(c.text_muted);
-        row().key(key).gap(6.0).items_center().child(caps).child(label)
-    };
-    let arrows = row().gap(4.0).children([Icon::ArrowUp, Icon::ArrowDown].map(|arrow| {
-        let mark = icon(arrow, 11.0).color(c.text_muted);
-        row().size(18.0, 18.0).center().radius(4.0).border(1.0, c.text.alpha(0.1)).child(mark)
-    }));
-    let enter = match state.page() {
-        Page::Files | Page::Content => t("Open file"),
-        _ if state.at.is_some() => t("Select"),
-        Page::NewProject(_) => t("Create"),
-        Page::Repository(_, add_project::Source::Url) => t("Continue"),
-        Page::Repository(..) => t("Lookup"),
-        Page::Folder(environment, purpose) => add_project::folder_label(app, environment, purpose),
-        _ => t("Select"),
-    };
-    let nested = state.has_parent();
-    let escape = if nested { t("Back") } else { t("Close") };
-    row()
-        .key("footer")
-        .w_full()
-        .h(40.0)
-        .px(14.0)
-        .gap(14.0)
-        .items_center()
-        .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
-        .child(hint("move", arrows, t("Navigate")))
-        .child(hint("enter", keycaps(app, "enter"), enter))
-        .children(
-            (nested && state.typed().is_empty())
-                .then(|| hint("back", keycaps(app, "backspace"), t("Back"))),
-        )
-        .child(hint("escape", keycaps(app, "escape"), escape))
-        .child(el().grow(1.0))
-        .children(trailing(app))
+    let trailing = trailing(app)?;
+    Some(
+        row()
+            .key("footer")
+            .w_full()
+            .h(40.0)
+            .px(14.0)
+            .items_center()
+            .justify_end()
+            .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
+            .child(trailing),
+    )
 }
 
 fn trailing(app: &App) -> Option<El> {

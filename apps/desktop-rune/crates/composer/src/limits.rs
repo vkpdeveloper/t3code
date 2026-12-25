@@ -1,7 +1,7 @@
 //! What is left of the account a thread spends, shown above the composer by `/usage-limits`.
 
 use rune::{El, Tx, col, el, row, text};
-use t3_core::{App, ThreadRef, motion};
+use t3_core::{App, ThreadRef};
 use t3_model_picker::choice;
 use t3_prefs::{server, t};
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Toast, font, icon, toast};
@@ -51,9 +51,9 @@ pub(crate) fn banner(app: &App, thread: &ThreadRef) -> Option<El> {
     let title = text(t(app, "Usage limits", &[])).font(font::ROW).color(c.text);
     let head = row()
         .w_full()
-        .pl(12.0)
+        .pl(16.0)
         .pr(8.0)
-        .gap(10.0)
+        .gap(8.0)
         .items_center()
         .child(icon(Icon::Gauge, 16.0).color(c.text_muted))
         .child(title)
@@ -67,11 +67,7 @@ pub(crate) fn banner(app: &App, thread: &ThreadRef) -> Option<El> {
         .w_full()
         .py(6.0)
         .gap(2.0)
-        .radius(12.0)
-        .fill(c.surface)
-        .border(1.0, c.hairline)
-        .transition(motion::rise())
         .child(head)
-        .child(col().w_full().px(4.0).child(body));
+        .child(col().w_full().px(8.0).child(body));
     Some(banner)
 }

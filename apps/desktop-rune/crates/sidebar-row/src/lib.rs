@@ -45,8 +45,9 @@ pub enum Place {
     List,
     /// Under a group's heading, hanging off its line. `active` when the group holds the open thread.
     Group { last: bool, active: bool },
-    /// Under a project's heading.
-    Folder,
+    /// Under a project's heading, on one line. `foreign` rows stand elsewhere, so they show which
+    /// project they belong to.
+    Folder { foreign: bool },
 }
 
 /// Someone clicked a row with Shift (`range`) or Ctrl held.
@@ -84,7 +85,7 @@ pub fn register(app: &mut App) {
 /// One thread row, in the place the person's sidebar setting says.
 pub fn row(app: &App, _cx: &mut Cx<App>, thread: &ThreadRef, selected: bool) -> El {
     let folders = t3_prefs::client::settings(app).boring_sidebar_enabled;
-    let place = if folders { Place::Folder } else { Place::List };
+    let place = if folders { Place::Folder { foreign: false } } else { Place::List };
     lazy_row(app, thread, RowLook { selected, place, ..RowLook::default() })
 }
 

@@ -64,13 +64,18 @@ pub fn register(app: &mut App) {
         }
     });
     app.on::<scope::ScopeChanged>(|app, tx, _| {
-        if app.route == Route::Settings(PAGE) {
+        if app.shows(&Route::Settings(PAGE)) {
             load(app, tx);
         }
     });
-    app.on::<intent::Navigate>(|app, _, to| {
-        if to.0 != Route::Settings(PAGE) {
-            forget_typed(app);
+    app.on::<intent::ModalChanged>(|_, tx, to| {
+        if to.0 != Some(Route::Settings(PAGE)) {
+            // The field with the keyboard saves as it leaves the screen, on the next frame.
+            tx.after_presented(|app: &mut App, _, _| {
+                if !app.shows(&Route::Settings(PAGE)) {
+                    forget_typed(app);
+                }
+            });
         }
     });
 }

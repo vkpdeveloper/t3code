@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rune::TextEdit;
 use rune_kit::diff::{Annotation, DiffMode, DiffState, FileDiff, LineRange, LineRef};
 use t3_core::{App, EnvironmentId, Subscription};
-use t3_diff::DiffId;
+use t3_diff::{DiffId, Outline};
 use t3_prefs::{client, ui_state};
 
 use crate::act::Place;
@@ -137,7 +137,29 @@ pub struct Code {
     pub near: Range<usize>,
     /// Resolved conversations put away at the end of their line.
     pub resolved: HashMap<(usize, LineRef), Vec<usize>>,
-    pub tree_folded: HashSet<String>,
+    closed: HashSet<String>,
+    /// The files as the tree beside the diff lists them.
+    pub outline: Outline,
+}
+
+impl Code {
+    fn lay_out_tree(&mut self) {
+        self.outline = t3_diff::outline(self.files.iter().map(File::path), &self.closed);
+    }
+
+    /// Opens or closes one folder of the tree.
+    pub fn fold_folder(&mut self, path: &str) {
+        if !self.closed.remove(path) {
+            self.closed.insert(path.to_owned());
+        }
+        self.lay_out_tree();
+    }
+
+    pub fn fold_folders(&mut self, folded: bool) {
+        let all = || t3_diff::folders(self.files.iter().map(File::path));
+        self.closed = if folded { all() } else { HashSet::new() };
+        self.lay_out_tree();
+    }
 }
 
 #[derive(Clone, Default)]
@@ -262,6 +284,7 @@ impl Review {
             }
         }
         self.code.files = files;
+        self.code.lay_out_tree();
         let mode = if shape.split { DiffMode::Split } else { DiffMode::Unified };
         self.code.state.set_mode(mode);
         self.code.state.set_wrap(shape.wrap);
@@ -352,7 +375,8 @@ impl Review {
         if !tests_hidden {
             sets.tests.set_all(folded);
         }
-        for index in 0..self.code.files.len() {
+        // From the end, as each one moves the rows after it.
+        for index in (0..self.code.files.len()).rev() {
             self.code.state.set_collapsed(index, folded);
         }
     }

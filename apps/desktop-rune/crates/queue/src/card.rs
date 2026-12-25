@@ -2,12 +2,12 @@
 
 use std::rc::Rc;
 
-use rune::{Anim, Cursor, Cx, El, ScrollSpec, Side, Tx, col, el, row, text};
+use rune::{Anim, Color, Cursor, Cx, El, ScrollSpec, Side, Tx, col, el, row, text};
 use t3_core::{App, Route, ThreadRef, intent, motion};
 use t3_prefs::{keys, t, t_in};
 use t3_store::{Attachment, Id, Store};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, attachment_icon, disclosure_chevron, font, icon, keycaps,
+    Button, ButtonKind, ButtonSize, Icon, attachment_icon, disclosure_chevron, font, icon,
 };
 
 use crate::edit::{self, Edit};
@@ -16,7 +16,8 @@ use crate::thumbs::{is_image, thumbnail};
 use crate::workflow::{Queued, Sender, Workflow};
 use crate::{chips, drag};
 
-const CARD_GAP: f32 = 12.0;
+/// The controls of a row, which its first line of text stands beside.
+const LINE: f32 = 24.0;
 
 /// What every card of one thread shares.
 struct Deck<'a> {
@@ -58,9 +59,10 @@ pub fn section(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, flow: &Workflow)
         .w_full()
         .role("list")
         .label(label)
+        .px(8.0)
+        .py(6.0)
         .children(cards)
         .children(fold)
-        .pb(if count > 0 { 16.0 - CARD_GAP } else { 0.0 })
 }
 
 fn card_key(item: &Queued) -> String {
@@ -89,7 +91,13 @@ fn fold_button(app: &App, thread: &ThreadRef, count: usize, expanded: bool) -> E
         .trail_el(chevron)
         .expanded(expanded)
         .on_press(move |app, tx| queue::set_expanded(app, tx, &thread, !expanded));
-    el().key("queue-fold-row").self_end().pb(CARD_GAP).animate_layout().child(button.build(app))
+    // Its words start where the messages do.
+    el().key("queue-fold-row")
+        .self_start()
+        .pl(25.0)
+        .py(2.0)
+        .animate_layout()
+        .child(button.build(app))
 }
 
 impl Deck<'_> {
@@ -102,31 +110,56 @@ impl Deck<'_> {
             Sender::Guest(name) => Some(name.clone()),
             _ => None,
         };
-        let above = above.map(|name| text(name).font(font::TINY).color(c.text_faint).pr(4.0));
+        let above = above.map(|name| text(name).font(font::SMALL).color(c.text_faint).truncate());
         let place = t!(
             self.app,
             "Queued message {position} of {total}, not sent",
             position = index + 1,
             total = self.flow.items.len(),
         );
-        let card = col()
+        let is_held = self.is_held(index);
+        let fill = match editing {
+            Some(_) => c.accent_soft(),
+            None if is_held => c.raised,
+            None => Color::TRANSPARENT,
+        };
+        let glyph = match &item.sender {
+            Sender::Agent { .. } => Icon::MessagesSquare,
+            Sender::Automation => Icon::CalendarClock,
+            _ => Icon::Clock3,
+        };
+        let time = t3_prefs::tr(self.app).time(item.at.0);
+        let mark = row()
+            .h(LINE)
+            .center_y()
+            .help(time.clone())
+            .label(time)
+            .child(icon(glyph, 16.0).color(c.text_faint));
+        let message = self.message(index, item).child(
+            col().w_full().min_h(LINE).py(2.0).gap(6.0).children(above).child(self.body(item)),
+        );
+        let card = row()
             .key(key.clone())
             .w_full()
-            .items_end()
-            .gap(4.0)
-            .pb(CARD_GAP)
+            .px(8.0)
+            .py(4.0)
+            .gap(8.0)
+            .items_start()
+            .radius(8.0)
+            .fill(fill)
             .hover_group()
             .role("listitem")
             .label(place)
-            .children(above)
-            .child(self.bubble(index, item, editing.is_some()))
+            .child(mark)
+            .child(message)
             .child(match editing {
                 Some(edit) => self.editing(edit),
-                None if self.is_held(index) => self.actions(index, item, &key).opacity(0.0),
+                None if is_held => self.actions(index, item, &key).opacity(0.0),
                 None => self.actions(index, item, &key),
             })
             .transition(motion::rise())
             .animate_layout();
+        let card = if editing.is_some() || is_held { card } else { card.hover_fill(c.hover()) };
         self.held(card, index)
     }
 
@@ -154,44 +187,40 @@ impl Deck<'_> {
         }
     }
 
-    fn bubble(&self, index: usize, item: &Queued, is_edited: bool) -> El {
-        let c = &self.app.colors;
-        let edge = if is_edited { c.accent.alpha(0.6) } else { c.text_muted.alpha(0.4) };
-        let bubble = col()
-            .key("bubble")
-            .max_w_frac(0.8)
-            .radius(16.0)
-            .fill(c.canvas)
-            .border(1.0, edge)
-            .border_dash(4.0, 3.0);
-        let folds = matches!(item.sender, Sender::Automation | Sender::Agent { .. });
-        let bubble = if folds {
-            self.folded(bubble, item)
-        } else {
-            self.contents(bubble.px(12.0).py(8.0), item)
-        };
+    /// What a pointer takes hold of to move the message.
+    fn message(&self, index: usize, item: &Queued) -> El {
+        let message = col().key("message").grow(1.0).w(0.0);
         let can_move =
             item.run.is_some() && self.queued > 1 && !self.is_busy && self.edit.is_none();
         if !can_move {
-            return bubble;
+            return message;
         }
         let (thread, heights) = (self.thread.clone(), self.heights.clone());
-        bubble.cursor(Cursor::Grab).on_drag(move |app: &mut App, drag, tx| {
+        message.cursor(Cursor::Grab).on_drag(move |app: &mut App, drag, tx| {
             queue::drag(app, drag, tx, &thread, index, &heights);
         })
     }
 
-    fn contents(&self, bubble: El, item: &Queued) -> El {
+    fn body(&self, item: &Queued) -> El {
+        match item.sender {
+            Sender::Automation | Sender::Agent { .. } => self.folded(item),
+            _ => self.contents(item, Some(3)),
+        }
+    }
+
+    fn contents(&self, item: &Queued, lines: Option<usize>) -> El {
         let files =
             (!item.attachments.is_empty()).then(|| self.files(&item.attachments, &item.text));
         let words = (!item.preview.is_empty()).then(|| {
-            text(item.preview.clone())
-                .font(font::BODY)
-                .color(self.app.colors.text_muted)
-                .wrap()
-                .wrap_anywhere()
+            let words =
+                text(item.preview.clone()).font(font::BODY).color(self.app.colors.text_prose);
+            let words = words.wrap().wrap_anywhere();
+            match lines {
+                Some(lines) => words.max_lines(lines).help_when_truncated(item.preview.clone()),
+                None => words,
+            }
         });
-        bubble.gap(8.0).children(files).children(words)
+        col().w_full().gap(6.0).children(files).children(words)
     }
 
     /// Pictures, and the files the text does not already name.
@@ -209,7 +238,7 @@ impl Deck<'_> {
                     .gap(6.0)
                     .center_y()
                     .radius(6.0)
-                    .border(1.0, c.hairline)
+                    .fill(c.hover())
                     .child(attachment_icon(&file.name, &file.mime_type, 14.0))
                     .child(
                         text(file.name.clone())
@@ -231,20 +260,20 @@ impl Deck<'_> {
     }
 
     /// A message from an agent or a schedule: one line until it is opened.
-    fn folded(&self, bubble: El, item: &Queued) -> El {
+    fn folded(&self, item: &Queued) -> El {
         let app = self.app;
         let c = &app.colors;
         let is_open =
             strip(app, self.thread).is_some_and(|strip| strip.unfolded.contains(&item.message));
-        let (glyph, label, sender) = match &item.sender {
+        let (label, sender) = match &item.sender {
             Sender::Agent { thread, title } => {
                 let known = thread.as_ref().and_then(|thread| app.get::<Store>().thread(thread));
                 let title = known.map(|thread| thread.title.clone()).or_else(|| title.clone());
                 let fallback =
                     || t_in(app, "fallback name of the agent that sent a message", "Agent", &[]);
-                (Icon::MessagesSquare, title.unwrap_or_else(fallback), thread.clone())
+                (title.unwrap_or_else(fallback), thread.clone())
             }
-            _ => (Icon::CalendarClock, t(app, "Automation", &[]), None),
+            _ => (t(app, "Automation", &[]), None),
         };
         let toggle = label.clone();
         let name = match sender {
@@ -275,8 +304,7 @@ impl Deck<'_> {
         let header = row()
             .key("header")
             .hover_group()
-            .px(12.0)
-            .py(8.0)
+            .h(20.0)
             .gap(6.0)
             .center_y()
             .role("button")
@@ -284,8 +312,8 @@ impl Deck<'_> {
             .expanded(is_open)
             .focusable(true)
             .press_on_return()
-            .radius(16.0)
-            .focus_ring(1.5, 0.0, c.focus)
+            .radius(4.0)
+            .focus_ring(1.5, 2.0, c.focus)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let unfolded = &mut strip_mut(app, &thread).unfolded;
                 if !unfolded.remove(&message) {
@@ -294,39 +322,27 @@ impl Deck<'_> {
                 tx.animated();
                 tx.motion(motion::LAYOUT);
             })
-            .child(icon(glyph, 14.0).color(c.text_faint))
             .child(name)
             .child(
                 text(summary).font(font::SMALL).color(c.text_faint).truncate().min_w(0.0).shrink(),
             )
             .child(disclosure_chevron(app, is_open, 14.0));
-        let body = self.contents(col().px(12.0).pb(8.0), item);
+        let body = self.contents(item, None).pt(6.0).pb(2.0);
         let body = col().max_h(384.0).scroll(ScrollSpec::default()).child(body);
-        let bubble = if is_open { bubble.w_full() } else { bubble };
-        bubble.child(header).child(t3_ui::motion::expand("body", is_open, body))
+        col().w_full().child(header).child(t3_ui::motion::expand("body", is_open, body))
     }
 
     fn actions(&self, index: usize, item: &Queued, card: &str) -> El {
         let app = self.app;
         let c = &app.colors;
-        let time = t3_prefs::tr(app).time(item.at.0);
         let automation = (item.sender == Sender::Automation).then(|| {
-            t3_ui::text_button(app, "automation", t(app, "Open automation", &[]), |app, tx| {
-                app.emit(tx, intent::Navigate(Route::Settings("scheduled-tasks")));
-            })
+            let open =
+                t3_ui::text_button(app, "automation", t(app, "Open automation", &[]), |app, tx| {
+                    app.emit(tx, intent::Navigate(Route::Settings("scheduled-tasks")));
+                });
+            t3_ui::motion::reveal_on_hover(row().px(4.0).child(open), card)
         });
-        let about = row()
-            .center_y()
-            .gap(8.0)
-            .px(8.0)
-            .children(automation)
-            .child(text(time).font(font::SMALL).color(c.text_faint));
-        let line = row()
-            .h(24.0)
-            .pr(4.0)
-            .gap(2.0)
-            .center_y()
-            .child(t3_ui::motion::reveal_on_hover(about, card));
+        let line = row().h(LINE).gap(2.0).center_y().children(automation);
         let Some(run) = &item.run else {
             let saving = row()
                 .key("saving")
@@ -432,10 +448,6 @@ impl Deck<'_> {
         }
         let (thread, run) = (self.thread.clone(), run.clone());
         let button = Button::new(t(app, "Send now", &[]));
-        let button = match &shortcut {
-            Some(shortcut) => button.trail_el(keycaps(app, shortcut)),
-            None => button,
-        };
         button
             .key("send")
             .kind(ButtonKind::GhostMuted)
@@ -461,6 +473,6 @@ impl Deck<'_> {
             .label(t(app, "Cancel editing queued message", &[]));
         let words = t(app, "Editing in the composer", &[]);
         let words = text(words).font(font::SMALL).color(app.colors.text);
-        row().h(24.0).pr(4.0).gap(8.0).center_y().child(words).child(cancel)
+        row().h(LINE).gap(8.0).center_y().child(words).child(cancel)
     }
 }

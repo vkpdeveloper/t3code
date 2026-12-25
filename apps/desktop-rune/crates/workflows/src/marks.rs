@@ -1,9 +1,9 @@
 //! Small marks shared by the list, the question and the run: a run's track, a workflow's letters,
-//! what a run is about, and key hints.
+//! and what a run is about.
 
 use rune::{Color, El, Tx, col, el, row, text};
 use t3_core::App;
-use t3_ui::{Icon, font, icon, keycaps, motion, pull_request_mark, rgb};
+use t3_ui::{Icon, font, icon, motion, palette_color, pull_request_mark};
 
 use crate::run::{Node, Reference, ReferenceKind, RunTone};
 use crate::story;
@@ -46,10 +46,10 @@ pub fn track(app: &App, node: &Node) -> El {
 }
 
 /// Two letters that tell workflows apart at a glance.
-pub fn chip(name: &str) -> El {
-    const TONES: [u32; 5] = [0x38BDF8, 0xA78BFA, 0xFBBF24, 0x34D399, 0xFB7185];
+pub fn chip(app: &App, name: &str) -> El {
+    const TONES: [&str; 5] = ["sky", "violet", "amber", "emerald", "rose"];
     let (letters, tone) = story::chip(name, TONES.len() as u32);
-    let color = rgb(TONES[tone as usize]);
+    let color = palette_color(TONES[tone as usize]).unwrap_or(app.colors.text_muted);
     row()
         .size(20.0, 16.0)
         .center()
@@ -80,9 +80,8 @@ pub fn reference(app: &App, reference: &Reference, open: bool, small: bool) -> E
     let title = Some(reference.title.as_str()).filter(|title| !title.is_empty() && *title != label);
     let name = title.map_or_else(|| label.clone(), |title| format!("{label} {title}"));
     let (mark, color) = reference_mark(app, reference);
-    let style = if small { font::TINY } else { font::SMALL };
     let title = title.filter(|_| !small);
-    let title = title.map(|title| text(title).font(style).color(c.text).truncate().shrink());
+    let title = title.map(|title| text(title).font(font::SMALL).color(c.text).truncate().shrink());
     let target = reference.clone();
     row()
         .key(format!("ref-{}-{}", reference.kind, reference.key))
@@ -91,10 +90,9 @@ pub fn reference(app: &App, reference: &Reference, open: bool, small: bool) -> E
         .px(8.0)
         .gap(6.0)
         .items_center()
-        .radius(12.0)
-        .fill(c.surface)
-        .border(1.0, if open { c.accent } else { c.border })
-        .hover_fill(c.row_hover)
+        .radius(6.0)
+        .fill(if open { c.accent_soft() } else { c.surface })
+        .hover_fill(if open { c.accent_soft() } else { c.hover() })
         .role("button")
         .label(name.clone())
         .focusable(true)
@@ -105,7 +103,7 @@ pub fn reference(app: &App, reference: &Reference, open: bool, small: bool) -> E
             crate::workflows::open_reference(app, tx, &target);
         })
         .child(icon(mark, 12.0).color(color))
-        .child(text(label).font(style).color(c.text_muted))
+        .child(text(label).font(font::SMALL).color(c.text_muted))
         .children(title)
 }
 
@@ -116,10 +114,12 @@ pub fn external(app: &App, label: &str, url: &str) -> El {
     row()
         .key(format!("web-{url}"))
         .h(24.0)
-        .px(4.0)
+        .px(8.0)
         .gap(4.0)
         .items_center()
-        .radius(4.0)
+        .radius(6.0)
+        .fill(c.hover())
+        .hover_fill(c.row_highlight)
         .role("link")
         .label(label.to_owned())
         .focusable(true)
@@ -137,15 +137,6 @@ pub fn state_word(app: &App, node: &Node) -> El {
         .font(font::SMALL_MEDIUM)
         .color(tone(app, state))
         .transition(motion::pop())
-}
-
-pub fn hint(app: &App, keys: &[&str], does: String) -> El {
-    let c = &app.colors;
-    row()
-        .gap(5.0)
-        .items_center()
-        .children(keys.iter().map(|key| keycaps(app, key)))
-        .child(text(does).font(font::SMALL).color(c.text_faint))
 }
 
 /// A name and value per line, or plain lines when nothing has a name.

@@ -124,15 +124,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, key: &FileKey, view: &ArchiveView) -> E
     let size = format!("{entries} · {}", tr(app).bytes(view.bytes));
     let bar = row()
         .w_full()
-        .h(39.0)
+        .h(40.0)
         .gap(8.0)
         .px(12.0)
         .items_center()
         .child(back.build(app))
         .child(text(heading).font(font::SMALL).color(c.text).truncate().grow(1.0).shrink())
         .child(text(size).font(font::SMALL).color(c.text_muted));
-    let line = el().w_full().h(1.0).fill(c.hairline);
-    let page = col().w_full().grow(1.0).min_h(0.0).child(bar).child(line);
+    let page = col().w_full().grow(1.0).min_h(0.0).child(bar);
     match &view.member {
         None => page.children(listing(app, key, view)),
         Some(member) => page.child(inside(app, cx, key, view, member)),
@@ -143,15 +142,15 @@ fn cells(name: El, size: El, modified: El) -> El {
     row()
         .w_full()
         .items_center()
-        .child(row().grow(1.0).shrink().gap(8.0).px(12.0).items_center().child(name))
-        .child(row().w(88.0).px(12.0).justify_end().child(size))
-        .child(row().w(116.0).px(12.0).justify_end().child(modified))
+        .child(row().grow(1.0).shrink().gap(8.0).px(8.0).items_center().child(name))
+        .child(row().w(88.0).px(8.0).justify_end().child(size))
+        .child(row().w(116.0).px(8.0).justify_end().child(modified))
 }
 
 fn listing(app: &App, key: &FileKey, view: &ArchiveView) -> Vec<El> {
     let c = &app.colors;
     let title = |label| text(t(app, label, &[])).font(font::SMALL).color(c.text_muted);
-    let head = cells(title("Name"), title("Size"), title("Modified")).h(30.0);
+    let head = cells(title("Name"), title("Size"), title("Modified")).h(28.0).px(4.0);
     if view.rows.is_empty() {
         let empty = title("This folder is empty.");
         return vec![head, el().padding(24.0).child(empty)];
@@ -171,7 +170,7 @@ fn listing(app: &App, key: &FileKey, view: &ArchiveView) -> Vec<El> {
             move |app: &App, at| entry(app, &of, &rows[at]),
         );
     let scroll = el().key(format!("{}:in:{}", key.id(), view.folder)).w_full().grow(1.0);
-    vec![head, scroll.min_h(0.0).scroll(ScrollSpec::default()).child(list)]
+    vec![head, scroll.min_h(0.0).px(4.0).pb(8.0).scroll(ScrollSpec::default()).child(list)]
 }
 
 fn entry(app: &App, key: &FileKey, item: &Row) -> El {
@@ -189,7 +188,8 @@ fn entry(app: &App, key: &FileKey, item: &Row) -> El {
         .label(item.name.clone())
         .focusable(true)
         .press_on_return()
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, _: &mut Tx| {
             if !folder {

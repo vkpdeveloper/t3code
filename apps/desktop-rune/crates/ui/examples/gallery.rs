@@ -31,6 +31,9 @@ fn main() {
 
 fn setup(app: &mut App) {
     register(app);
+    if let Some(handle) = app.handle.clone() {
+        handle.update(|_: &mut App, tx: &mut Tx| font::apply(tx, None, None));
+    }
     app.insert(Gallery {
         on: true,
         wrap: false,

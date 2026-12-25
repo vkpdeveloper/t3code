@@ -129,9 +129,9 @@ pub fn button(app: &App) -> Option<El> {
         .key(BUTTON)
         .size(28.0, 28.0)
         .center()
-        .radius(6.0)
-        .fill(if on { c.row_highlight } else { Color::TRANSPARENT })
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .fill(if on { c.accent_soft() } else { Color::TRANSPARENT })
+        .hover_fill(c.hover())
         .hover_group()
         .role("button")
         .label(label.clone())
@@ -242,7 +242,7 @@ fn line(
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(4.0)
+        .radius(8.0)
         .hover_group()
         .role("option")
         .label(label.clone())
@@ -259,7 +259,7 @@ fn line(
         .child(el().size(16.0, 16.0).child(mark).children(check))
         .child(text(label).font(font::ROW).color(c.text).truncate().shrink());
     if at {
-        line = line.fill(c.row_highlight);
+        line = line.fill(c.accent_soft());
     }
     let Some(group) = group else { return line };
     let settings = group.clone();
@@ -361,8 +361,8 @@ fn environment_filter(app: &App, scope: &Scope, all: &[EnvironmentName]) -> El {
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(4.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("button")
         .label(label.clone())
         .expanded(open)
@@ -454,8 +454,8 @@ fn check_line(
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(4.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .on_press(move |app: &mut App, tx: &mut Tx| whole(app, !on, tx))
         .child(check)
         .children(mark)

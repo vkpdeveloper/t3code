@@ -90,7 +90,7 @@ pub fn follow(app: &mut App, _: &mut Tx) {
 fn recheck_later(app: &App) {
     t3_ui::after(app, RECHECK, |app, tx| {
         state(app).connect.rechecks = false;
-        if app.route == Route::Settings("access") {
+        if app.shows(&Route::Settings("access")) {
             follow(app, tx);
         }
     });

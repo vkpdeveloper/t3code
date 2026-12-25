@@ -91,8 +91,8 @@ fn skin(app: &App, kind: ButtonKind) -> Skin {
         }
         ButtonKind::Secondary => make(c.row_highlight, c.border, clear, c.text, c.text),
         ButtonKind::Outline => make(c.raised, c.row_highlight, c.overlay_border, c.text, c.text),
-        ButtonKind::Ghost => make(clear, c.row_highlight, clear, c.text, c.text),
-        ButtonKind::GhostMuted => make(clear, c.row_highlight, clear, c.text_muted, c.text),
+        ButtonKind::Ghost => make(clear, c.hover(), clear, c.text, c.text),
+        ButtonKind::GhostMuted => make(clear, c.hover(), clear, c.text_muted, c.text),
         ButtonKind::GhostDanger => make(clear, c.error.alpha(0.12), clear, c.error, c.error),
         ButtonKind::Danger => {
             let fill = c.error.mix(c.canvas, 0.3);
@@ -302,15 +302,18 @@ impl Button {
         let ink = if on { app.colors.text } else { look.ink };
         let muted_icon = matches!(self.kind, ButtonKind::Ghost | ButtonKind::Outline) && !on;
         let icon_ink = if muted_icon { app.colors.text_muted } else { ink };
-        let glyph =
-            |which: Icon, size: f32| icon(which, size).color(icon_ink).group_color(look.hover_ink);
+        // A lone icon answers the pointer itself. One beside words keeps still.
+        let lift = if self.icon_only && !self.disabled { 1.1 } else { 1.0 };
+        let glyph = |which: Icon, size: f32| {
+            icon(which, size).color(icon_ink).group_color(look.hover_ink).group_scale(lift)
+        };
 
         let mut button = row()
             .h(shape.height)
             .gap(shape.gap)
             .center()
             .radius(if self.pill { shape.height / 2.0 } else { shape.radius })
-            .fill(if on { app.colors.border } else { look.fill })
+            .fill(if on { app.colors.accent_soft() } else { look.fill })
             .hover_group()
             .role("button")
             .focusable(true)
@@ -325,8 +328,8 @@ impl Button {
         }
         if !self.disabled && !self.busy {
             button = button
-                .hover_fill(if on { app.colors.border } else { look.hover })
-                .press_scale(0.97);
+                .hover_fill(if on { app.colors.accent_soft() } else { look.hover })
+                .press_scale(if self.icon_only { 0.9 } else { 0.96 });
         }
         button = button.focus_ring(1.5, -1.5, app.colors.focus);
         let lead = if self.busy {

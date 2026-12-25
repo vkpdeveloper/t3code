@@ -10,6 +10,7 @@ use t3_prefs::{Arg, server, t};
 use t3_ui::{Button, ButtonSize, after, font, motion};
 
 use crate::first_run::{self, Decision, FirstRun};
+use crate::welcome_view::HEADLINE;
 
 /// A quick start shows only the mark.
 const QUIET: Duration = Duration::from_millis(800);
@@ -180,7 +181,7 @@ fn blocked(app: &App, own: &ConnectionInfo) -> El {
     };
     let environments = Button::new(t(app, "Open Environments", &[]))
         .key("start-environments")
-        .size(ButtonSize::Sm)
+        .size(ButtonSize::Md)
         .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("connections"))));
     let reason = failure.map(|failure| failure.message.show(app));
     message(app, "blocked", title, reason, vec![retry(app, own, again).primary(), environments])
@@ -189,7 +190,7 @@ fn blocked(app: &App, own: &ConnectionInfo) -> El {
 fn stuck(app: &App) -> El {
     let reload = Button::new(t(app, "Reload", &[]))
         .key("start-reload")
-        .size(ButtonSize::Sm)
+        .size(ButtonSize::Md)
         .on_press(reload);
     let reason = t(app, "T3 Code could not confirm this workspace.", &[]);
     message(app, "stuck", t(app, "Still connecting", &[]), Some(reason), vec![reload])
@@ -199,7 +200,7 @@ pub fn retry(app: &App, info: &ConnectionInfo, label: &str) -> Button {
     let id = info.id.clone();
     Button::new(t(app, label, &[]))
         .key("start-retry")
-        .size(ButtonSize::Sm)
+        .size(ButtonSize::Md)
         .on_press(move |app, tx| t3_backend::retry(app, tx, &id))
 }
 
@@ -212,7 +213,7 @@ pub fn message(
     actions: Vec<Button>,
 ) -> El {
     let c = &app.colors;
-    let title = text(title).font(font::TITLE).color(c.text).wrap().align(Align::Center);
+    let title = text(title).font(HEADLINE).color(c.text).wrap().align(Align::Center);
     let reason = reason.map(|reason| {
         text(reason)
             .font(font::BODY)
@@ -230,7 +231,7 @@ pub fn message(
         .center_y()
         .child(title.role("heading"))
         .children(reason)
-        .child(row().key("actions").mt(20.0).gap(8.0).children(actions))
+        .child(row().key("actions").mt(24.0).gap(8.0).children(actions))
         .transition(motion::rise());
     col().w_full().h_full().center().px(24.0).child(column)
 }

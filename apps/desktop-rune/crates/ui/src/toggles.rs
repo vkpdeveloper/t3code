@@ -95,11 +95,13 @@ impl Toggle {
 
     pub fn switch(self, app: &App) -> El {
         let next = self.mixed || !self.on;
-        Switch::new(self.on)
+        let track = app.colors.accent.alpha(if self.mixed { 0.45 } else { 1.0 });
+        Switch::new(self.on || self.mixed)
             .key(self.key)
             .label(self.label)
             .hide_label()
             .flat()
+            .track_on_color(track)
             .disabled(self.disabled)
             .on_toggle_tx(Self::handler(self.change, next))
             .build(&app.kit)

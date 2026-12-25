@@ -65,13 +65,7 @@ impl Waiting {
         let small = |line: String| {
             text(line).font(font::SMALL).color(c.text_muted).wrap().align(rune::Align::Center)
         };
-        let tile = el()
-            .size(48.0, 48.0)
-            .radius(12.0)
-            .border(1.0, c.border)
-            .fill(c.surface)
-            .center()
-            .child(icon(Icon::Smartphone, 24.0).color(c.text_muted));
+        let mark = icon(Icon::Smartphone, 24.0).color(c.text_faint);
         let names = col()
             .items_center()
             .gap(4.0)
@@ -102,7 +96,7 @@ impl Waiting {
             .shrink()
             .gap(12.0)
             .items_center()
-            .child(tile)
+            .child(mark)
             .child(names)
             .child(message)
             .children(self.action.map(|button| button.build(app)))
@@ -182,11 +176,8 @@ fn group(
         (Platform::Ios, true) => "iOS Devices",
         (Platform::Android, true) => "Android Devices",
     };
-    let title = row()
-        .gap(8.0)
-        .items_center()
-        .child(icon(Icon::Smartphone, 16.0).color(c.text_muted))
-        .child(text(t(app, title, &[])).font(font::BODY_MEDIUM).color(c.text_muted));
+    let title =
+        row().px(12.0).child(text(t(app, title, &[])).font(font::LABEL).color(c.text_muted));
     let mut card = t3_ui::card(app).w_full().role("list");
     for (index, device) in devices.iter().enumerate() {
         if index > 0 {
@@ -194,7 +185,7 @@ fn group(
         }
         card = card.child(entry(app, thread, environment, device));
     }
-    col().key(format!("devices-{}", platform.wire())).w_full().gap(12.0).child(title).child(card)
+    col().key(format!("devices-{}", platform.wire())).w_full().gap(8.0).child(title).child(card)
 }
 
 fn entry(app: &App, thread: &ThreadRef, environment: &Environment, device: &Device) -> El {
@@ -222,7 +213,7 @@ fn entry(app: &App, thread: &ThreadRef, environment: &Environment, device: &Devi
             t!(app, "Stop {name}", name = name),
         )
         .key(format!("stop-{key}"))
-        .kind(t3_ui::ButtonKind::Outline)
+        .kind(t3_ui::ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .tooltip(t_in(app, "verb, powers off a running device", "Stop", &[]))
         .disabled(stopping)
@@ -237,6 +228,7 @@ fn entry(app: &App, thread: &ThreadRef, environment: &Environment, device: &Devi
     let (of, opened) = (thread.clone(), device.clone());
     let open = Button::new(t_in(app, context, label, &[]))
         .key(format!("open-{key}"))
+        .kind(t3_ui::ButtonKind::Secondary)
         .size(ButtonSize::Sm)
         .lead(mark)
         .disabled(stopping)
@@ -246,12 +238,7 @@ fn entry(app: &App, thread: &ThreadRef, environment: &Environment, device: &Devi
         })
         .build(app)
         .label(t!(app, says, name = name));
-    let tile = el()
-        .size(32.0, 32.0)
-        .radius(6.0)
-        .border(1.0, c.border)
-        .center()
-        .child(icon(Icon::Smartphone, 16.0).color(c.text_muted));
+    let mark = icon(Icon::Smartphone, 16.0).color(c.text_muted);
     row()
         .key(key)
         .w_full()
@@ -260,7 +247,7 @@ fn entry(app: &App, thread: &ThreadRef, environment: &Environment, device: &Devi
         .items_center()
         .role("listitem")
         .transition(motion::rise())
-        .child(tile)
+        .child(mark)
         .child(words)
         .children(stop)
         .child(open)

@@ -1,24 +1,29 @@
 //! The composer on screen.
 
 use rune::{
-    ClipboardContent, Cx, El, Family, KeyEvent, PillStyle, PointerPress, RichStyle, TextEdit,
-    TextStyle, Tx, auto_grow, col, el, row, text, text_input,
+    ClipboardContent, Cx, El, Family, KeyEvent, Live, PillStyle, PointerPress, RichStyle, Spring,
+    TextEdit, TextStyle, Transition, Tx, auto_grow, col, el, row, text, text_input,
 };
-use t3_core::{App, Route, ThreadRef, intent, motion};
+use t3_core::{App, Route, ThreadRef, intent};
 use t3_prefs::client::{self, ChatWidth};
 use t3_prefs::{keys, t};
 use t3_store::Store;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion, separator};
 
 use crate::send::{self, How, Primary};
 use crate::stop::{self, Stop};
 use crate::tokens::{self, Kind};
-use crate::{Composer, current, dictation, input, limits};
+use crate::{Composer, current, dictation, input, limits, welcome};
 
 /// The box, which `composerFocus` asks about.
 pub(crate) const BOX: &str = "composer";
 const MIN_LINES: usize = 2;
 const MAX_LINES: usize = 9;
+const RADIUS: f32 = 16.0;
+/// Quick, so a new line is not held back from who types it.
+const GROW: Spring = Spring::new(0.16, 0.0);
+/// The send button coming alive: a touch past its size, then still.
+const READY: Spring = Spring::new(0.28, 0.35);
 
 pub(crate) fn field_key(thread: &ThreadRef) -> String {
     format!("composer-input-{}-{}", thread.environment, thread.thread)
@@ -35,17 +40,26 @@ pub(crate) fn composer(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(it) = subagent {
         return frame(&thread).child(limited(width).child(read_only(app, &thread, it)));
     }
-    let waiting = t3_requests::waiting(app, &thread);
+    let is_home = app.route == Route::Home;
+    // The list hangs over the page, so opening it moves nothing. On the home page the room is
+    // under the box and the heading over it.
+    let menu = t3_composer_menus::menu(app, cx, &thread);
+    let (top, bottom) = if is_home { (Some(8.0), None) } else { (None, Some(8.0)) };
+    let menu = el().key("menu").w_full().h(0.0).child(menu.pin(Some(0.0), top, Some(0.0), bottom));
+    let surface = surface(app, cx, &thread);
+    let boxed = col().w_full();
+    let boxed =
+        if is_home { boxed.child(surface).child(menu) } else { boxed.child(menu).child(surface) };
     let place = limited(width)
-        .child(t3_composer_menus::menu(app, cx, &thread))
+        .children(is_home.then(|| welcome::heading(app)))
+        .child(t3_queue::stash(app, cx, &thread))
         .children(t3_machines::handoff_notice(app, &thread))
-        .children(limits::banner(app, &thread))
-        .children(notice(app, &thread))
         .children(dictation::notice(app, &thread))
-        .child(t3_requests::card(app, cx, &thread))
-        .children((!waiting).then(|| editor_box(app, cx, &thread)));
+        .child(boxed);
     // Dropped files land on the page around it, which is one target for the whole thread.
-    frame(&thread).child(t3_queue::stack(app, cx, &thread)).child(place)
+    let frame = frame(&thread).child(place);
+    // A share of the page rather than its middle: the box grows down and its top stays put.
+    if is_home { frame.h(0.0).grow(welcome::SHARE) } else { frame }
 }
 
 fn frame(thread: &ThreadRef) -> El {
@@ -63,12 +77,42 @@ fn limited(width: f32) -> El {
     if width.is_finite() { place.max_w(width) } else { place }
 }
 
+/// The one box of the page's end: what waits or needs an answer on top, the editor under it.
+fn surface(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    let c = &app.colors;
+    let waiting = t3_requests::waiting(app, thread);
+    let failed = app.get::<Composer>().drafts.get(thread).is_some_and(|it| it.error.is_some());
+    let queued = t3_queue::queued(app, cx, thread);
+    let edge = if failed { c.error.alpha(0.5) } else { c.composer_border };
+    col()
+        .key("composer-surface")
+        .w_full()
+        .radius(RADIUS)
+        .fill(c.composer)
+        .border(1.0, edge)
+        .focus_within_ring(1.0, -1.0, c.text.alpha(0.14))
+        .child(part(app, "limits", limits::banner(app, thread)))
+        .child(part(app, "queued", queued))
+        .child(part(app, "notice", notice(app, thread)))
+        .child(t3_requests::docked(app, cx, thread))
+        .children((!waiting).then(|| editor_box(app, cx, thread)))
+}
+
+/// A part of the box over the editor. It opens and closes by its own height.
+fn part(app: &App, key: &str, content: Option<El>) -> El {
+    let open = content.is_some();
+    let content = content.map(|content| {
+        let part = col().key("part").w_full().child(content).child(separator(app));
+        part.transition(Transition::opacity())
+    });
+    col().key(key.to_owned()).w_full().animated_height_auto(open, motion::LAYOUT).children(content)
+}
+
 fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let c = &app.colors;
     let composer = app.get::<Composer>();
     let draft = composer.drafts.get(thread);
     let error = draft.and_then(|draft| draft.error.clone());
-    let edge = if error.is_some() { c.error.alpha(0.6) } else { c.composer_border };
     let held = composer.held.contains_key(thread) || t3_queue::is_saving_edit(app, thread);
     let strip = t3_attachments::strip(app, cx, thread);
     let has_files = t3_attachments::count(app, thread) > 0;
@@ -80,19 +124,19 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
             false
         })
         .w_full()
-        .radius(12.0)
-        .fill(c.composer)
-        .border(1.0, edge)
-        .transition(motion::rise())
-        .child(col().w_full().px(16.0).pt(if has_files { 12.0 } else { 0.0 }).child(strip))
+        .transition(Transition::opacity())
         .child(
             col()
                 .w_full()
-                .px(16.0)
-                .pt(if has_files { 0.0 } else { 14.0 })
+                .animated_height_auto(has_files, motion::LAYOUT)
+                .child(col().w_full().px(12.0).pt(12.0).child(strip)),
+        )
+        .child(
+            col()
+                .w_full()
                 .pb(8.0)
                 .opacity(if held { 0.65 } else { 1.0 })
-                .child(field),
+                .child(grown(app, cx, thread, field)),
         )
         .children(error.map(|error| {
             col()
@@ -104,6 +148,27 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
                 .child(text(error).font(font::SMALL).color(c.error).wrap().selectable(true))
         }))
         .child(footer(app, cx, thread))
+}
+
+/// Lets the box follow the text to its next height instead of jumping a line. The text stands on
+/// the bottom meanwhile, so a new line shows at once and only the space above it catches up.
+///
+/// `El::animated_height` would stay a line short: it forgets a new height when a second commit
+/// lands in the same frame, as quick typing makes happen.
+fn grown(app: &App, cx: &Cx<App>, thread: &ThreadRef, text: El) -> El {
+    const TOP: f32 = 14.0;
+    // Around the field, which itself knows nothing of its least and most lines.
+    let key = format!("{}-room", field_key(thread));
+    let height = cx.layout_size(&key).map(|[_, height]| height + TOP);
+    // The field would unroll a new line by itself, and hide what is typed into it meanwhile.
+    let field = col().key(key.clone()).w_full().shrink_by(0.0).instant_changes();
+    let field = field.child(text.shrink_by(0.0));
+    let holder = col().key(format!("{key}-grown")).w_full().px(16.0).pt(TOP).justify_end();
+    let Some(height) = height else { return holder.child(field) };
+    let mut rooms = app.get::<Composer>().rooms.borrow_mut();
+    let room = rooms.entry(thread.clone()).or_insert_with(|| Live::new(height));
+    room.set(height);
+    holder.live_height(room.smooth(GROW)).clip_y().child(field)
 }
 
 fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
@@ -177,26 +242,31 @@ fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     row()
         .key("footer")
         .w_full()
-        .px(8.0)
+        // The first icon stands under the first letter.
+        .pl(10.0)
+        .pr(8.0)
         .pb(8.0)
-        .gap(4.0)
+        .gap(2.0)
         .items_center()
         .child(t3_attachments::attach_button(app, thread))
         .child(row().grow(1.0).shrink().min_w(0.0).child(t3_branch::toolbar(app, cx, thread)))
         .child(row().shrink().min_w(0.0).child(t3_model_picker::control(app, cx, thread)))
         .children(dictation::button(app, thread))
-        .child(row().pl(4.0).gap(8.0).children(actions(app, thread)))
+        .child(row().pl(6.0).gap(6.0).children(actions(app, thread)))
 }
 
 fn actions(app: &App, thread: &ThreadRef) -> Vec<El> {
     let primary = send::primary(app, thread);
     let stop = app.get::<Composer>().stops.get(thread).copied();
-    if primary == Primary::Stop {
-        return vec![stop_button(app, thread, stop)];
-    }
-    let mut actions = vec![send_button(app, thread, primary)];
+    // One place for both, so one turns into the other.
+    let main = match primary {
+        Primary::Stop => stop_button(app, thread, stop),
+        _ => send_button(app, thread, primary),
+    };
+    let mut actions = vec![el().key("main").size(32.0, 32.0).child(main)];
     // A stop that has not landed stays in view while something else is written.
-    if stop.is_some_and(|stop| stop != Stop::Done) && stop::can_stop(app, thread) {
+    let landing = primary != Primary::Stop && stop.is_some_and(|stop| stop != Stop::Done);
+    if landing && stop::can_stop(app, thread) {
         actions.push(stop_button(app, thread, stop));
     }
     actions
@@ -218,7 +288,7 @@ fn stop_button(app: &App, thread: &ThreadRef, state: Option<Stop>) -> El {
     if let Some(keys) = keys::label(app, "thread.stop") {
         button = button.shortcut(keys);
     }
-    button.build(app).transition(motion::swap())
+    button.build(app).transition(motion::pop())
 }
 
 fn send_button(app: &App, thread: &ThreadRef, primary: Primary) -> El {
@@ -266,7 +336,10 @@ fn send_button(app: &App, thread: &ThreadRef, primary: Primary) -> El {
             send::send(app, tx, &of, how);
         })
         .build(app)
-        .transition(motion::swap())
+        .motion(motion::CONTROL)
+        .scale(if off { 0.9 } else { 1.0 })
+        .scale_motion(READY)
+        .transition(motion::pop())
 }
 
 fn alternate(app: &App, with: &str, without: &str) -> String {
@@ -285,14 +358,11 @@ fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
         row()
             .key(key.to_owned())
             .w_full()
-            .px(12.0)
+            .pl(16.0)
+            .pr(8.0)
             .py(8.0)
-            .gap(10.0)
+            .gap(8.0)
             .items_center()
-            .radius(12.0)
-            .fill(c.surface)
-            .border(1.0, c.hairline)
-            .transition(motion::rise())
             .child(icon(glyph, 16.0).color(c.text_muted))
             .child(
                 col()
@@ -357,7 +427,7 @@ fn read_only(app: &App, thread: &ThreadRef, it: &t3_store::Thread) -> El {
         .py(8.0)
         .gap(8.0)
         .items_center()
-        .radius(12.0)
+        .radius(RADIUS)
         .fill(c.composer)
         .border(1.0, c.composer_border)
         .child(

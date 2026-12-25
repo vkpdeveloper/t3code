@@ -179,21 +179,21 @@ pub fn field(app: &App) -> El {
         .grow(1.0)
         .w(0.0)
         .h(28.0)
-        .pl(10.0)
+        .pl(8.0)
         .pr(4.0)
         .center_y()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
-        .hover_fill(c.row_hover)
-        .focus_within_ring(1.0, -1.0, c.focus.alpha(0.7))
+        .hover_fill(c.hover())
         .on_focus_within_change(|app: &mut App, focused, _: &mut Tx| {
             app.get_mut::<Search>().focused = focused;
         })
-        .child(icon(Icon::Search, 14.0).color(c.text_faint).group_color(c.text))
-        .child(el().grow(1.0).w(0.0).child(edit.w_full()))
+        .child(icon(Icon::Search, 16.0).color(c.text_faint).group_color(c.text))
+        // The input keeps 11 of its own before the words, which start in line with the rows' words.
+        .child(el().ml(-3.0).grow(1.0).w(0.0).child(edit.w_full()))
         .children(clear);
     if search.focused {
-        field = field.fill(c.row_hover);
+        field = field.fill(c.hover());
     }
     field
 }
@@ -216,16 +216,16 @@ pub fn recent_searches(app: &App) -> Option<El> {
             .px(8.0)
             .gap(8.0)
             .center_y()
-            .radius(6.0)
+            .radius(8.0)
             .hover_group()
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .role("option")
             .label(query.clone())
             .a11y_selected(on)
             .on_press(move |app: &mut App, tx: &mut Tx| set_query(app, tx, &pick))
             .child(text(query.clone()).font(font::ROW).color(c.text).truncate().grow(1.0).w(0.0))
             .child(if on { mark } else { mark.group_opacity(0.6, 1.0) });
-        if on { line.fill(c.row_selected) } else { line }
+        if on { line.fill(c.accent_soft()) } else { line }
     });
     let forget = Button::new(t(app, "Clear search history", &[]))
         .key("sidebar-clear-search-history")

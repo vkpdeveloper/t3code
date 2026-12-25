@@ -72,6 +72,9 @@ pub fn go_forward(app: &mut App, tx: &mut Tx) {
 }
 
 fn step(app: &mut App, tx: &mut Tx, forward: bool) {
+    if app.modal.is_some() {
+        return app.close_modal(tx);
+    }
     if let Some(route) = app.get_mut::<History>().step(forward) {
         app.emit(tx, Navigate(route));
     }

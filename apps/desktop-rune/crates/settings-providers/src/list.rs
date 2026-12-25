@@ -17,7 +17,7 @@ use crate::{add, page, policy, updates};
 
 pub fn view(app: &App, env: &t3_core::EnvironmentId, rows: &[Row], selected: Option<&str>) -> El {
     let c = &app.colors;
-    let mut list = col().w_full();
+    let mut list = col().w_full().padding(6.0).gap(2.0);
     for (index, row) in rows.iter().enumerate() {
         let line = item(app, &Target::new(env, &row.id), row, selected == Some(&row.id));
         list = list.child(motion::list_item(line, index));
@@ -30,11 +30,12 @@ pub fn view(app: &App, env: &t3_core::EnvironmentId, rows: &[Row], selected: Opt
         let more = row()
             .key("providers-add-row")
             .w_full()
-            .h(44.0)
-            .px(16.0)
+            .h(40.0)
+            .px(10.0)
+            .radius(8.0)
             .gap(12.0)
             .items_center()
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .hover_group()
             .focusable(true)
             .focus_ring(1.5, -1.5, c.focus)
@@ -72,12 +73,12 @@ fn item(app: &App, target: &Target, row_now: &Row, selected: bool) -> El {
     row()
         .key(target.key("row"))
         .w_full()
-        .px(16.0)
-        .py(10.0)
+        .px(10.0)
+        .py(8.0)
         .gap(12.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, -1.5, c.focus)
         .press_on_return()
@@ -86,7 +87,7 @@ fn item(app: &App, target: &Target, row_now: &Row, selected: bool) -> El {
         .label(t!(app, "Select {provider}", provider = &name))
         .a11y_selected(selected)
         .on_press(move |app: &mut App, tx: &mut Tx| page::select(app, tx, &to))
-        .children(selected.then(|| motion::selection(app, "providers", 0.0)))
+        .children(selected.then(|| motion::selection(app, "providers", 8.0)))
         .child(words)
         .child(switches(app, target, row_now, &name, &on))
 }
@@ -178,7 +179,7 @@ fn layers(app: &App, target: &Target, on: &Enablement) -> El {
         .h(20.0)
         .center()
         .radius(6.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, 0.0, c.focus)
         .role("button")

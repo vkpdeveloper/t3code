@@ -88,7 +88,7 @@ pub fn scopes(app: &App, thread: &ThreadRef, target: &Target) -> El {
     let label = scope_label(app, thread, &target.scope);
     let trigger = Button::new(label.clone())
         .key("diff-scope-button")
-        .kind(ButtonKind::Secondary)
+        .ghost()
         .size(ButtonSize::Xs)
         .chevron()
         .build(app)

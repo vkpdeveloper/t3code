@@ -183,60 +183,31 @@ fn fields(
 ) -> El {
     let draft = &editor.draft;
     let offers = Offers::of(app, &draft.environment);
-    let mut form = col().w_full().gap(18.0);
+    let mut form = col().w_full().gap(28.0);
     if !connected {
         form = form.child(problem(app, "Reconnect this environment before saving.").key("offline"));
     }
     if missing {
         form = form.child(problem(app, "This scheduled task no longer exists.").key("missing"));
     }
-    form = form
-        .child(labelled(app, t(app, "Runs on", &[]), machine(app, draft), None))
-        .child(labelled(
-            app,
-            t(app, "Name", &[]),
-            input(&draft.title, t(app, "Name", &[]), FieldSize::Md)
-                .placeholder(t(app, "e.g. Check for Sentry issues", &[]))
-                .on_edit(|app: &mut App| &mut self::draft(app).title)
-                .build(&app.kit)
-                .key("title"),
-            None,
-        ))
-        .child(destination(app, draft, offers));
-    let sends = draft.thread_mode == ThreadMode::Continue
-        && (offers.send_mode || draft.send_mode == SendMode::Auto);
-    if sends {
-        form = form.child(delivery(app, draft));
-    }
-    form = form.child(
-        row()
-            .w_full()
-            .gap(12.0)
-            .items_start()
-            .child(half(labelled(app, t(app, "Project", &[]), project(app, draft), None)))
-            .child(half(labelled(app, t(app, "Workspace", &[]), workspace(app, draft), None))),
-    );
-    match draft.workspace {
-        WorkspaceKind::Worktree => form = form.child(base_branch(app, editor)),
-        WorkspaceKind::Checkout => {
-            let field = input(&draft.checkout, t(app, "Checkout path", &[]), FieldSize::Md)
-                .placeholder("/path/to/checkout")
-                .on_edit(|app: &mut App| &mut self::draft(app).checkout)
-                .build(&app.kit)
-                .key("checkout");
-            form = form.child(labelled(app, t(app, "Checkout path", &[]), field, None));
-        }
-        WorkspaceKind::Root => {}
-    }
+    let name = input(&draft.title, t(app, "Name", &[]), FieldSize::Md)
+        .placeholder(t(app, "e.g. Check for Sentry issues", &[]))
+        .on_edit(|app: &mut App| &mut self::draft(app).title)
+        .build(&app.kit)
+        .key("title");
     let prompt = text_area(&draft.prompt, t(app, "Prompt", &[]), 4, 12)
         .placeholder(t(app, "What should the agent do each time this runs?", &[]))
         .on_edit(|app: &mut App| &mut self::draft(app).prompt)
         .build(&app.kit)
         .key("prompt");
-    form = form
-        .child(labelled(app, t(app, "Prompt", &[]), prompt, None))
-        .child(labelled(app, t(app, "Model", &[]), model(app, draft), None))
-        .child(editor_schedule::section(app, draft, live, offers));
+    let what = col()
+        .w_full()
+        .gap(16.0)
+        .child(labelled(app, t(app, "Name", &[]), name, None))
+        .child(labelled(app, t(app, "Prompt", &[]), prompt, None));
+
+    let mut when =
+        col().w_full().gap(16.0).child(editor_schedule::section(app, draft, live, offers));
     if offers.gate && draft.mode != Mode::Webhook {
         let gate = input(&draft.gate, t(app, "Gate script", &[]), FieldSize::Md)
             .placeholder("test -n \"$(git status --porcelain)\"")
@@ -244,18 +215,56 @@ fn fields(
             .build(&app.kit)
             .key("gate");
         let why = "Runs before each scheduled run. The agent starts only if it exits 0.";
-        form = form.child(
+        when = when.child(
             labelled(app, t(app, "Gate script", &[]), gate, None)
                 .child(hint(app, t(app, why, &[]))),
         );
     }
-    form.child(toggle_row(
+
+    let pair = |left: El, right: El| {
+        row().w_full().gap(12.0).items_start().child(half(left)).child(half(right))
+    };
+    let mut place = col()
+        .w_full()
+        .gap(16.0)
+        .child(heading(app, t(app, "Where it runs", &[])))
+        .child(pair(
+            labelled(app, t(app, "Runs on", &[]), machine(app, draft), None),
+            labelled(app, t(app, "Project", &[]), project(app, draft), None),
+        ))
+        .child(labelled(app, t(app, "Workspace", &[]), workspace(app, draft), None));
+    match draft.workspace {
+        WorkspaceKind::Worktree => place = place.child(base_branch(app, editor)),
+        WorkspaceKind::Checkout => {
+            let field = input(&draft.checkout, t(app, "Checkout path", &[]), FieldSize::Md)
+                .placeholder("/path/to/checkout")
+                .on_edit(|app: &mut App| &mut self::draft(app).checkout)
+                .build(&app.kit)
+                .key("checkout");
+            place = place.child(labelled(app, t(app, "Checkout path", &[]), field, None));
+        }
+        WorkspaceKind::Root => {}
+    }
+    place = place
+        .child(labelled(app, t(app, "Model", &[]), model(app, draft), None))
+        .child(destination(app, draft, offers));
+    let sends = draft.thread_mode == ThreadMode::Continue
+        && (offers.send_mode || draft.send_mode == SendMode::Auto);
+    if sends {
+        place = place.child(delivery(app, draft));
+    }
+    form.child(what).child(when).child(place).child(toggle_row(
         app,
         "Enabled",
         "Disabled tasks stay saved but do not run.",
         draft.enabled,
         |draft, on| draft.enabled = on,
     ))
+}
+
+/// What one step of the form is about.
+pub fn heading(app: &App, title: String) -> El {
+    text(title).font(font::HEADING).color(app.colors.text).role("heading")
 }
 
 /// A switch with its name and what it does, across the form.

@@ -7,10 +7,11 @@ use t3_core::{App, Route, ThreadRef};
 use t3_prefs::t;
 use t3_store::{Id, InteractionMode, Item, NewMessage, NewThread, ProposedPlan, Store, Workspace};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Dialog, FieldSize, Icon, MenuItem, Toast, Tone, badge, font,
-    input, is_copied, labelled, menu, toast,
+    Button, ButtonKind, ButtonSize, Dialog, FieldSize, Icon, MenuItem, Toast, font, input,
+    is_copied, labelled, menu, toast,
 };
 
+use crate::line;
 use crate::plan_text;
 use crate::state::{self, cards};
 
@@ -33,19 +34,16 @@ pub(crate) fn card(
     item: &Item,
     plan: &ProposedPlan,
 ) -> El {
-    let c = &app.colors;
     let key = format!("plan-{}", item.id);
     let title = plan_text::title(&plan.markdown).unwrap_or_else(|| t(app, "Proposed plan", &[]));
     let marks = t3_thread_find::marks(app, thread, &item.id);
     let in_title = marks.as_ref().map(|marks| marks.highlight(&title)).unwrap_or_default();
     let named = text(title.clone()).text_highlights(in_title);
-    let head = row()
-        .w_full()
-        .gap(8.0)
+    let named = named.truncate().shrink();
+    let end = row()
+        .gap(4.0)
         .items_center()
-        .child(badge(app, t(app, "Plan", &[]), Tone::Neutral))
-        .child(named.font(font::BODY_MEDIUM).color(c.text_strong).truncate().shrink())
-        .child(el().grow(1.0))
+        .child(text(t(app, "Plan", &[])).font(font::SMALL).color(app.colors.text_faint))
         .child(actions(app, thread, &key, plan));
 
     let long = plan_text::is_long(&plan.markdown);
@@ -63,6 +61,7 @@ pub(crate) fn card(
         let toggled = key.clone();
         Button::new(label)
             .key(format!("{key}-fold"))
+            .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Sm)
             .expanded(!folded)
             .on_press(move |app, tx| state::set_open(app, tx, &toggled, folded))
@@ -78,15 +77,8 @@ pub(crate) fn card(
             .child(el().grow(1.0))
             .children(implement)
     });
-    t3_ui::card(app)
-        .key(key)
-        .role("group")
-        .label(title)
-        .padding(16.0)
-        .gap(12.0)
-        .child(head)
-        .child(content)
-        .children(foot)
+    let body = col().w_full().gap(12.0).child(content).children(foot);
+    line::card(app, key, Icon::ListTodo, named, &title, Some(end), Some(body))
 }
 
 /// The folder a plan can be saved in: the thread's worktree, or its project's folder.

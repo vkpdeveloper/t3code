@@ -1,11 +1,11 @@
 //! The page: colour scheme, themes, then the interface and typography settings.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use rune::{Cursor, Cx, El, Tx, col, el, row, text};
 use t3_core::{App, Slot, motion};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, section_label};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, settings_label};
 
 use crate::editor::{self, Session};
 use crate::library::{self, Mode};
@@ -20,8 +20,6 @@ pub(crate) struct Page {
     /// The variant a collection's card shows, once one was picked on it.
     pub variants: HashMap<String, usize>,
     pub removal: removal::Removal,
-    /// Advanced groups the person opened.
-    pub unfolded: HashSet<&'static str>,
     /// Whether the panel animation preview shows its panels closed.
     pub panels_closed: bool,
 }
@@ -44,7 +42,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     removal::dialog(app);
     import::dialog(app);
     let schemes =
-        col().w_full().gap(8.0).child(section_label(app, &t(app, "Color scheme", &[])).px(16.0));
+        col().w_full().gap(8.0).child(settings_label(app, t(app, "Color scheme", &[])).px(16.0));
     let themes = col()
         .key("appearance-themes")
         .w_full()
@@ -87,23 +85,16 @@ fn tiles(app: &App) -> El {
             Mode::Light => preview::window(&owner_colors(app, Appearance::Light)),
             Mode::Dark => preview::window(&owner_colors(app, Appearance::Dark)),
         };
-        let picture = el()
-            .w_full()
-            .h(140.0)
-            .radius(8.0)
-            .clip_rounded(8.0)
-            .border(1.0, c.border)
-            .child(picture);
+        let picture = el().w_full().h(128.0).radius(8.0).clip_rounded(8.0).child(picture);
         let word = text(cards::mode_word(app, mode)).font(font::SMALL_MEDIUM);
-        col()
-            .key(format!("color-scheme-{mode:?}"))
-            .padding(8.0)
-            .gap(6.0)
+        let tile = col().key(format!("color-scheme-{mode:?}"));
+        // The chosen fill slides under the other tiles, not over their pictures.
+        let tile = if on { tile.paint_order(-1) } else { tile.hover_fill(c.hover()) };
+        tile.padding(6.0)
+            .gap(8.0)
+            .pb(10.0)
             .items_center()
-            .radius(12.0)
-            .fill(if on { c.accent.alpha(0.1) } else { c.accent.alpha(0.0) })
-            .border(2.0, if on { c.focus } else { c.focus.alpha(0.0) })
-            .hover(if on { c.accent.alpha(0.1) } else { c.row_hover })
+            .radius(14.0)
             .cursor(Cursor::Pointer)
             .role("radio")
             .checked(on)
@@ -111,8 +102,9 @@ fn tiles(app: &App) -> El {
             .focusable(true)
             .press_on_return()
             .focus_ring(1.5, 1.0, c.focus)
+            .children(on.then(|| t3_ui::motion::selection(app, "color-scheme", 14.0)))
             .child(picture)
-            .child(word.color(if on { c.text } else { c.text_muted }))
+            .child(word.color(if on { c.link } else { c.text_muted }))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.motion(motion::CONTROL);
                 library::set_mode(app, tx, mode);
@@ -133,8 +125,8 @@ fn themes_header(app: &App) -> El {
         Button::new(t(app, label, &[]))
             .key(key)
             .lead(icon)
-            .kind(ButtonKind::Outline)
-            .size(ButtonSize::Xs)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
     };
     let create = button("Create theme", Icon::Paintbrush, "create-theme").on_press(|app, tx| {
         let seed = library::owner(app, library::appearance(app));
@@ -145,7 +137,7 @@ fn themes_header(app: &App) -> El {
         .pl(16.0)
         .gap(8.0)
         .items_center()
-        .child(section_label(app, &t(app, "Themes", &[])))
+        .child(settings_label(app, t(app, "Themes", &[])))
         .child(el().grow(1.0))
         .child(create.build(app))
         .child(

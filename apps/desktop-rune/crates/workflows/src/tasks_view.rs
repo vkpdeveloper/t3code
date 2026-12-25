@@ -1,11 +1,11 @@
 //! The tasks page: which Plane project is on screen, its board, and the task beside it.
 
-use rune::{Cx, El, Tx, col, row, text};
+use rune::{Cx, El, col, row, text};
 use t3_core::{App, Route, intent::Navigate};
 use t3_prefs::{t, t_in};
-use t3_ui::{Brand, Button, ButtonKind, ButtonSize, Icon, MenuItem, brand, font, menu, motion};
+use t3_ui::{Brand, Button, ButtonKind, ButtonSize, Empty, Icon, brand, font, motion};
 
-use crate::common::page_header;
+use crate::common::{self, page_header};
 use crate::tasks::{self, Chosen, Picked, Tasks, state};
 use crate::{board, linking, task};
 
@@ -78,7 +78,7 @@ fn header(app: &App, cx: &Cx<App>, list: &Tasks, chosen: Option<&Chosen>) -> El 
         .grow(1.0)
         .w(0.0)
         .h_full()
-        .gap(8.0)
+        .gap(4.0)
         .items_center()
         .scroll_x()
         .children(machine)
@@ -91,13 +91,14 @@ fn header(app: &App, cx: &Cx<App>, list: &Tasks, chosen: Option<&Chosen>) -> El 
         let label = t_in(app, "filter, tasks assigned to me", "Mine", &[]);
         let mine = Button::new(label)
             .key("tasks-mine")
-            .kind(ButtonKind::Outline)
-            .size(ButtonSize::Compact)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
             .lead(Icon::ListFilter)
             .pressed(mine)
             .on_press(move |app, tx| tasks::pick(app, tx, |picked| picked.mine = !mine));
         let refresh = Button::icon(Icon::RefreshCw, t(app, "Refresh tasks", &[]))
             .key("tasks-refresh")
+            .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Sm)
             .disabled(board.is_loading())
             .on_press(tasks::refresh);
@@ -106,7 +107,7 @@ fn header(app: &App, cx: &Cx<App>, list: &Tasks, chosen: Option<&Chosen>) -> El 
     page_header(app, cx, &title).child(picks).children(tools)
 }
 
-/// A button that names what is picked and opens the choices.
+/// Picks what `set` keeps of the choice.
 fn picker(
     app: &App,
     label: &'static str,
@@ -115,24 +116,8 @@ fn picker(
     options: Vec<(String, String)>,
     set: fn(&mut Picked, &str),
 ) -> El {
-    let label = t(app, label, &[]);
-    let shown = options.iter().find(|(id, _)| id == now).map_or(&label, |(_, name)| name);
-    let mut trigger = Button::new(shown.clone())
-        .key(format!("pick-{label}"))
-        .kind(ButtonKind::Outline)
-        .size(ButtonSize::Compact)
-        .chevron();
-    if let Some(lead) = lead {
-        trigger = trigger.lead_el(lead);
-    }
-    let trigger = trigger.build(app).max_w(224.0).label(format!("{label}: {shown}"));
-    menu(app, &format!("pick-menu-{label}"), trigger, |menu| {
-        menu.label(label.clone()).items(options.iter().map(|(id, name)| {
-            let picked = id.clone();
-            MenuItem::new(name.clone()).key(id).radio(id == now).on_select(
-                move |app: &mut App, tx: &mut Tx| tasks::pick(app, tx, |to| set(to, &picked)),
-            )
-        }))
+    common::picker(app, t(app, label, &[]), lead, now, options, move |app, tx, id| {
+        tasks::pick(app, tx, |to| set(to, id));
     })
 }
 
@@ -143,22 +128,21 @@ fn body(app: &App, list: &Tasks, chosen: Option<&Chosen>) -> El {
     let server = list.servers.get(environment);
     if server.is_none_or(|server| server.list.is_none()) {
         return match server.and_then(|server| server.error.clone()) {
-            Some(error) => blank().child(words(app, error)),
+            Some(error) => {
+                let title = t(app, "Could not load tasks", &[]);
+                blank().child(Empty::new(title).description(error).build(app))
+            }
             None => message(app, "Loading…"),
         };
     }
     if tasks::account(app).is_none() {
         let connect = Button::new(t(app, "Connect Plane", &[]))
             .key("connect-plane")
-            .kind(ButtonKind::Outline)
-            .size(ButtonSize::Sm)
-            .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("source-control"))))
-            .build(app);
+            .primary()
+            .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("source-control"))));
         let about = "Connect Plane with an API key to see your tasks here.";
-        return blank()
-            .child(brand(app, Brand::Plane, 24.0))
-            .child(words(app, t(app, about, &[])))
-            .child(connect);
+        let empty = Empty::new(t(app, about, &[])).action(connect).build(app).grow(0.0);
+        return blank().child(brand(app, Brand::Plane, 28.0)).child(empty);
     }
     let Some(chosen) = chosen else {
         return message(app, "This Plane account has no projects yet.");
@@ -188,7 +172,7 @@ fn blank() -> El {
 }
 
 fn words(app: &App, words: String) -> El {
-    text(words).font(font::ROW).color(app.colors.text_muted).wrap()
+    text(words).font(font::BODY).color(app.colors.text_muted).wrap()
 }
 
 fn message(app: &App, about: &'static str) -> El {

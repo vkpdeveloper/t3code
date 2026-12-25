@@ -79,7 +79,7 @@ fn content(app: &App, cx: &mut Cx<App>, shown: &Shown, detail: &Detail, focus: &
 
 fn head(app: &App, mark: Option<El>, name: &str, sub: Option<String>, action: Option<El>) -> El {
     let c = &app.colors;
-    let name = text(name.to_owned()).font(font::BODY_MEDIUM).color(c.text_strong).truncate();
+    let name = text(name.to_owned()).font(font::BODY_MEDIUM).color(c.text).truncate();
     let line = row()
         .w_full()
         .min_h(28.0)
@@ -220,7 +220,7 @@ fn step(app: &App, cx: &mut Cx<App>, shown: &Shown, beat: &Beat) -> El {
                 let word = node.map(|node| state_word(app, node));
                 let action = row().gap(10.0).items_center().children(word).child(open);
                 let sub = Some(format!("{} · {doing}", child.workflow));
-                head(app, Some(chip(&child.workflow)), &child.title, sub, Some(action))
+                head(app, Some(chip(app, &child.workflow)), &child.title, sub, Some(action))
             }
             None if running => {
                 let sub = t(app, "{duration} so far", &[("duration", length.into())]);
@@ -346,14 +346,10 @@ fn reply(app: &App, cx: &mut Cx<App>, shown: &Shown, beat: &Beat, length: String
         let shows = start.as_ref().filter(|_| !all).unwrap_or(&words);
         // The key says which text it is, so the shorter one is not read as the longer cut off.
         let id = format!("workflow-said-{key}-{all}");
-        let mut body = col()
-            .w_full()
-            .mt(12.0)
-            .pt(12.0)
-            .gap(6.0)
-            .items_start()
-            .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
-            .child(col().w_full().child(t3_markdown::markdown(app, cx, &id, shows, false, None)));
+        let mut body =
+            col().w_full().mt(12.0).gap(6.0).items_start().child(
+                col().w_full().child(t3_markdown::markdown(app, cx, &id, shows, false, None)),
+            );
         if start.is_some() {
             let label = t(app, if all { "Show less" } else { "Show more" }, &[]);
             body = body.child(t3_ui::text_button(app, "more", &label, move |app, tx| {

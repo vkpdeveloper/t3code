@@ -214,9 +214,9 @@ fn node(app: &App, id: &str, mark: El, name: String, state: Option<(Color, Strin
         .gap(10.0)
         .items_center()
         .radius(10.0)
-        .fill(if on { c.row_selected } else { c.surface })
-        .border(1.0, if on { c.row_selected_border } else { c.hairline })
-        .hover_fill(if on { c.row_selected } else { c.raised })
+        .fill(if on { c.accent_soft() } else { c.surface })
+        .border(1.0, if on { c.accent } else { c.hairline })
+        .hover_fill(if on { c.accent_soft() } else { c.raised })
         .role("button")
         .label(name)
         .a11y_selected(on)
@@ -279,7 +279,7 @@ fn details(app: &App, map: &Map) -> Option<El> {
         .size(ButtonSize::Sm)
         .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("connections"))));
     let title = text(name.to_owned()).font(font::BODY_MEDIUM).color(c.text_strong).truncate();
-    let card = t3_ui::card(app)
+    let card = t3_ui::settings_card(app)
         .key(format!("map-details-{picked}"))
         .w_full()
         .padding(16.0)

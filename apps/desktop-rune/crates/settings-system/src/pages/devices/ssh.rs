@@ -363,7 +363,7 @@ fn results(app: &App, draft: &Draft, busy: bool) -> El {
         .items_center()
         .child(row().grow(1.0).w(0.0).role("status").child(said))
         .child(try_it.build(app));
-    let mut card = t3_ui::card(app).padding(12.0).gap(10.0).child(line);
+    let mut card = t3_ui::settings_card(app).padding(12.0).gap(10.0).child(line);
     if let Some(all) = found.filter(|_| open) {
         for (id, name, check) in all {
             card = card.child(result(app, id, name, check));

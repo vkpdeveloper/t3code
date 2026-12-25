@@ -36,7 +36,7 @@ fn cells(app: &App, reading: Reading) -> [El; 3] {
             .h(24.0)
             .items_center()
             .hover_group_shared(format!("machine-load-{key}"))
-            .group_fill(c.row_highlight)
+            .group_fill(c.hover())
             .corners(corners)
             .help(tooltip.clone())
     };

@@ -11,7 +11,7 @@ use rune::credentials::Credentials;
 use rune::{Cx, El, ScrollSpec, col, row};
 use serde_json::{Value, json};
 use t3_core::session::Session;
-use t3_core::{App, Route, Slot, demo, intent};
+use t3_core::{App, Route, Slot, demo};
 
 fn main() {
     let width = std::env::var("WIDTH").ok().and_then(|width| width.parse().ok());
@@ -19,7 +19,7 @@ fn main() {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let Route::Settings(page) = app.route else { return col() };
+    let Some(Route::Settings(page)) = app.modal else { return col() };
     let page = app.slot(&Slot::Settings(page), cx).unwrap_or_else(col);
     let page = col().w_full().max_w(896.0).padding(24.0).child(page);
     col()
@@ -35,9 +35,8 @@ fn setup(app: &mut App) {
     t3_store::register(app);
     t3_prefs::register_in(app, &folder);
     t3_ui::register(app);
-    app.on::<intent::Navigate>(|app, _, to| app.route = to.0.clone());
     let access = std::env::var("PAGE").as_deref() != Ok("connections");
-    app.route = Route::Settings(if access { "access" } else { "connections" });
+    app.modal = Some(Route::Settings(if access { "access" } else { "connections" }));
     let named =
         |url: &str, token: &str| Some((std::env::var(url).ok()?, std::env::var(token).ok()?));
     let Some((url, token)) = named("T3_URL", "T3_TOKEN") else {

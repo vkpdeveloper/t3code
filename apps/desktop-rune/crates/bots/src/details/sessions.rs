@@ -3,11 +3,13 @@
 use rune::{El, Tx, col, el, row, text};
 use serde_json::json;
 use t3_core::{App, ThreadRef};
-use t3_prefs::{Arg, server, t, t_in};
+use t3_prefs::{Arg, server, t, t_in, tr};
 use t3_store::{ModelSelection, Status, Store, Subagent};
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion, text_button};
 
-use super::{details, details_mut, now, opens, row_button, section, set_saving, small};
+use super::{
+    details, details_mut, now, opens, row_actions, row_button, section, set_saving, small,
+};
 use crate::data::{BotRef, change, thread_of};
 use crate::list::{Shown, phrase, sessions_of};
 use crate::model::{Bot, BotSession};
@@ -44,12 +46,18 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
         let helpers = helpers.into_iter().take(HELPERS).map(|helper| helper_row(app, at, helper));
         body.children(watches).children(rows).children(helpers)
     } else if sessions.is_empty() {
-        body.px(8.0).child(none(app))
+        body.child(none(app))
     } else {
-        body.children(sessions.iter().take(SHOWN).enumerate().map(|(index, shown)| {
+        // Those that wait for the user are right above, so they only fill in for no others.
+        let calm = |it: &&Shown| it.status != SessionStatus::NeedsYou;
+        let waits = !sessions.iter().any(|it| calm(&it));
+        let rows = sessions.iter().filter(|it| waits || calm(it));
+        body.children(rows.take(SHOWN).enumerate().map(|(index, shown)| {
             let session = shown.session;
-            let parts =
-                [Some(phrase(app, at, shown)), session.goal.clone(), session.machine.clone()];
+            // What it was for matters while it lasts.
+            let lasts = matches!(shown.status, SessionStatus::NeedsYou | SessionStatus::Working);
+            let goal = session.goal.clone().filter(|_| lasts);
+            let parts = [Some(phrase(app, at, shown)), goal, session.machine.clone()];
             let parts: Vec<_> =
                 parts.into_iter().flatten().filter(|part| !part.is_empty()).collect();
             let activity = rules::live_activity(app, at, session).map(|it| &**it);
@@ -61,7 +69,11 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
                 Some((parts.join(" · "), c.text_muted)),
                 Some(rules::session_ref(at, session)),
             );
-            motion::list_item(line, index)
+            let thread = app.get::<Store>().thread(&rules::session_ref(at, session));
+            let ended = thread.and_then(|it| it.latest_run_completed_at).filter(|_| !lasts);
+            let ended = ended.map(|ended| tr(app).ago_short(ended.0, t3_prefs::now_ms()));
+            let ended = ended.map(|ended| text(ended).font(font::SMALL).color(c.text_faint));
+            motion::list_item(line.children(ended), index)
         }))
     };
     section(app, "sessions", t(app, "Sessions", &[]), toggle).child(body)
@@ -70,7 +82,8 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
 fn none(app: &App) -> El {
     let start = Button::new(t(app, "Start a session", &[]))
         .key("start")
-        .kind(ButtonKind::Outline)
+        .kind(ButtonKind::GhostMuted)
+        .lead(Icon::Plus)
         .size(ButtonSize::Xs)
         .on_press(|app: &mut App, tx: &mut Tx| {
             let context = "start of a message to a bot; a project's name follows";
@@ -78,7 +91,7 @@ fn none(app: &App) -> El {
             composer::write(app, tx, &words);
         });
     let words = small(app, t(app, "No sessions yet", &[]));
-    col().gap(8.0).child(words).child(row().child(start.build(app)))
+    col().gap(4.0).child(el().px(8.0).child(words)).child(row().child(start.build(app)))
 }
 
 fn watches_machine(app: &App, at: &BotRef) -> El {
@@ -132,22 +145,23 @@ fn entry(
         None => text(title).font(font::ROW).color(c.text).truncate(),
     };
     let facts = facts.join(" · ");
+    let actions = actions.into_iter().map(|button| button.build(app)).collect();
+    let actions = row_actions(&key, actions);
     row()
         .key(key)
+        .hover_group()
         .w_full()
-        .min_h(40.0)
+        .min_h(44.0)
         .pl(8.0)
         .pr(4.0)
         .py(4.0)
         .gap(8.0)
         .items_center()
         .child(mark)
-        .child(
-            col().min_w(0.0).grow(1.0).child(name).child(
-                text(facts.clone()).font(font::TINY).color(c.text_muted).truncate().help(facts),
-            ),
-        )
-        .children(actions.into_iter().map(|button| button.build(app)))
+        .child(col().min_w(0.0).grow(1.0).child(name).child(
+            text(facts.clone()).font(font::SMALL).color(c.text_muted).truncate().help(facts),
+        ))
+        .child(actions)
 }
 
 fn full(app: &App, at: &BotRef, bot: &Bot, shown: &Shown) -> El {

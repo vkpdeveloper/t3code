@@ -83,22 +83,40 @@ fn colors(p: &Palette, appearance: Appearance) -> Colors {
     let on_canvas = |role: Role| p[role].over(canvas);
     let surface = on_canvas(Role::Surface);
     let raised = on_canvas(Role::SurfaceRaised);
+    // Cards here have no outline, so one the colour of the page takes a little ink.
+    let shown = |card: Rgb, ink: f64| {
+        let gap = card.0.iter().zip(canvas.0).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        if gap < 6.0 { canvas.mix(p[Role::Text].rgb(), ink) } else { card }
+    };
+    let (panel, raised) = (shown(surface, 0.03), shown(raised, 0.05));
     let overlay = on_canvas(Role::SurfaceOverlay);
     let highlight = p[Role::AccentSurface].over(overlay);
     let row_hover = p[Role::SidebarRowHover].over(p[Role::Sidebar].over(canvas));
     let row_selected = p[Role::SidebarRowSelected].over(p[Role::Sidebar].over(canvas));
     let message = on_canvas(Role::MessageSurface);
     let code = on_canvas(Role::CodeBackground);
-    let everywhere =
-        [canvas, surface, raised, overlay, highlight, row_hover, row_selected, message, code];
+    let everywhere = [
+        canvas,
+        surface,
+        panel,
+        raised,
+        overlay,
+        highlight,
+        row_hover,
+        row_selected,
+        message,
+        code,
+    ];
     let lighter = appearance.is_dark();
     let legible = |color: Oklch, minimum: f64, on: &[Rgb]| {
         solid(Oklch { alpha: 1.0, ..color }.solve(on, minimum, lighter).rgb())
     };
     let text = |role: Role| legible(p[role], READABLE, &everywhere);
+    let cards = [canvas, surface, panel, raised, overlay, row_selected];
+    let signal = |role: Role| legible(p[role], READABLE, &cards);
     let status = |light: [f64; 3], dark: [f64; 3]| {
         let hue = Rgb(if appearance.is_dark() { dark } else { light }).oklch();
-        legible(hue, READABLE, &[canvas, surface, overlay, row_selected])
+        legible(hue, READABLE, &cards)
     };
 
     // Everything drawn on the accent is white, so the accent makes room for it.
@@ -109,7 +127,7 @@ fn colors(p: &Palette, appearance: Appearance) -> Colors {
     let ground = p[Role::TerminalBackground].over(canvas);
     Colors {
         canvas: solid(canvas),
-        surface: solid(surface),
+        surface: solid(panel),
         raised: solid(raised),
         overlay: solid(overlay),
         overlay_border: solid(p[Role::Border].over(overlay)),
@@ -134,8 +152,8 @@ fn colors(p: &Palette, appearance: Appearance) -> Colors {
         message: solid(message),
         composer: solid(surface),
         composer_border: solid(p[Role::Input].over(surface)),
-        attention: legible(p[Role::Warning], READABLE, &[canvas, surface, overlay, row_selected]),
-        error: legible(p[Role::Error], READABLE, &[canvas, surface, overlay, row_selected]),
+        attention: signal(Role::Warning),
+        error: signal(Role::Error),
         success: status([0.0, 122.0, 85.0], [0.0, 212.0, 146.0]),
         added: status([0.0, 153.0, 102.0], [0.0, 188.0, 125.0]),
         removed: status([231.0, 0.0, 11.0], [251.0, 44.0, 54.0]),
@@ -252,8 +270,7 @@ pub fn kit(tuned: &Kit, paint: &Paint) -> Kit {
     kit.motion.overlay = motion::OVERLAY.enter;
     kit.motion.disclosure = motion::LAYOUT;
 
-    let shade = Color::BLACK.alpha(if paint.appearance.is_dark() { 0.5 } else { 0.14 });
-    let shadow = Shadow { y: 8.0, blur: 24.0, color: shade, ..Shadow::default() };
+    let shadow = Shadow { y: 8.0, blur: 24.0, color: c.shade(), ..Shadow::default() };
     let ring = Shadow { spread: 1.0, color: c.overlay_border, ..Shadow::default() };
     kit.elevation.md = vec![shadow];
     kit.elevation.overlay = vec![shadow];
@@ -277,9 +294,9 @@ pub fn kit(tuned: &Kit, paint: &Paint) -> Kit {
     }
     if let Some(segmented) = &mut m.segmented_look {
         segmented.track_fill = c.raised;
-        segmented.indicator_fill = c.border;
+        segmented.indicator_fill = c.accent;
         segmented.hover_fill = c.row_highlight;
-        segmented.active_ink = c.text;
+        segmented.active_ink = Color::WHITE;
         segmented.inactive_ink = c.text_muted;
     }
     if let Some(keybind) = &mut m.keybind {

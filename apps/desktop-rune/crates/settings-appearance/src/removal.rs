@@ -89,7 +89,7 @@ fn tile(app: &App, theme: &Arc<Theme>, chosen: &[String]) -> El {
         .radius(8.0)
         .fill(if on { c.accent.alpha(0.12) } else { c.raised.alpha(0.5) })
         .border(1.0, if on { c.focus } else { c.hairline })
-        .hover(c.row_hover)
+        .hover(c.hover())
         .cursor(Cursor::Pointer)
         .role("checkbox")
         .label(theme.label.clone())

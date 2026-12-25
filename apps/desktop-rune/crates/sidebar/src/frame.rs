@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use rune::{Color, Cx, El, Tx, col, el};
+use rune::{Cx, El, Tx, col, el};
 use t3_core::{App, Route};
 use t3_prefs::{t, ui_state};
 use t3_sidebar_chrome::{TOP_BAR_HEIGHT, is_open, toggle};
@@ -14,7 +14,7 @@ use crate::drag;
 use crate::state::Sidebar;
 
 const WIDTH: &str = "sidebar.width";
-const DEFAULT: f32 = 256.0;
+const DEFAULT: f32 = 240.0;
 const MIN: f32 = 208.0;
 /// Dragged narrower than this, it hides.
 const HIDE: f32 = 140.0;
@@ -74,7 +74,7 @@ pub fn view(app: &App, cx: &Cx<App>, content: El, over: Option<El>) -> El {
         panel = panel.raise();
     }
     if peeking {
-        panel = panel.child(keep_open(app, cx)).shadow(0.0, 32.0, Color::BLACK.alpha(0.6));
+        panel = panel.child(keep_open(app, cx)).shadow(0.0, 32.0, app.colors.shade());
     } else if !open && !frame.resizing {
         panel = panel.inert();
     }

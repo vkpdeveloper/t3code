@@ -177,7 +177,7 @@ pub fn advisory_mark(
         .h(20.0)
         .center()
         .radius(6.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, 0.0, c.focus)
         .role("button")

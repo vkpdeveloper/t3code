@@ -1,6 +1,6 @@
 //! How much the agent may do without asking.
 
-use rune::{El, Tx, col, el, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::Placement;
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
@@ -70,8 +70,8 @@ pub fn menu(app: &App, thread: &ThreadRef, now: &Situation) -> El {
         .px(8.0)
         .gap(6.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .hover_group()
         .focus_ring(1.5, -1.5, c.focus)
         .focusable(true)
@@ -107,17 +107,7 @@ fn section(app: &App, thread: &ThreadRef, now: &Situation, mode: RuntimeMode) ->
             .focus_ring(1.5, -1.5, c.focus)
             .focusable(true)
             .press_on_return()
-            .children(is_on.then(|| {
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .radius(6.0)
-                    .fill(c.border)
-                    .matched("permission-selection")
-                    .matched_motion(motion::CONTROL)
-                    .matched_in_place()
-                    .a11y_hidden()
-            }))
+            .children(is_on.then(|| motion::selection(app, "permission", 6.0)))
             .child(icon(mark, 15.0).color(if is_on { c.text } else { c.text_muted }));
         if let Some(reason) = refused(app, thread, now, it).filter(|_| !is_on) {
             return segment.help(reason).aria_disabled(true).opacity(0.5);
@@ -145,7 +135,7 @@ fn section(app: &App, thread: &ThreadRef, now: &Situation, mode: RuntimeMode) ->
         .padding(2.0)
         .gap(2.0)
         .radius(8.0)
-        .fill(c.raised)
+        .fill(c.text.alpha(0.05))
         .role("radiogroup")
         .focus_group()
         .label(t(app, "Permissions", &[]))

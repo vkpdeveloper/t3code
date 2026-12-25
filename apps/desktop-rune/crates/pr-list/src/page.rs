@@ -94,7 +94,7 @@ fn detail_pane(
     };
     let bar = row()
         .w_full()
-        .h(48.0)
+        .h(52.0)
         .gap(4.0)
         .items_center()
         .child(el().grow(1.0))
@@ -120,7 +120,6 @@ fn detail_pane(
         .min_h(0.0)
         .fill(c.canvas)
         .child(bar)
-        .child(el().w_full().h(1.0).fill(c.hairline))
         .child(col().key(url.to_owned()).w_full().grow(1.0).min_h(0.0).child(content))
 }
 
@@ -152,13 +151,12 @@ fn rows(app: &App, cx: &mut Cx<App>, width: f32) -> El {
     let list = state(app);
     let known = list.overview();
     let shape = Shape {
+        columns: width >= 1080.0,
         narrow: width < 520.0,
-        labels: if width < 700.0 {
-            1
-        } else if width < 1000.0 {
-            2
-        } else {
-            3
+        labels: match width {
+            ..700.0 => 1,
+            1080.0..1280.0 => 1,
+            _ => 2,
         },
         hosts: known.is_some_and(|merged| merged.providers.len() > 1),
         environments: load::environments(app).len() > 1,
@@ -176,7 +174,7 @@ fn rows(app: &App, cx: &mut Cx<App>, width: f32) -> El {
         .growth(GrowthSpec::default())
         .virtual_rows(
             list.lines.len(),
-            row::HEIGHT,
+            shape.height(),
             |app: &App, at| match state(app).lines.get(at) {
                 Some(Line::Heading(group, _)) => format!("heading-{group:?}").into(),
                 Some(Line::Row(row)) => format!("line-{}", row.key()).into(),
@@ -219,15 +217,14 @@ fn heading(app: &App, group: Group, count: usize) -> El {
     row()
         .w_full()
         .h(36.0)
-        .px(21.0)
+        .px(20.0)
         .gap(8.0)
         .items_center()
         .fill(c.canvas)
         .role("heading")
         .child(icon(mark, 14.0).color(c.text_faint))
         .child(text(t(app, words, &[])).font(font::SMALL_MEDIUM).color(c.text_muted))
-        .child(text(count.to_string()).font(font::TINY).color(c.text_faint))
-        .child(el().h(1.0).grow(1.0).fill(c.hairline))
+        .child(text(count.to_string()).font(font::SMALL).color(c.text_faint))
 }
 
 /// One menu for every row, because rows are built after the window has collected its popups.

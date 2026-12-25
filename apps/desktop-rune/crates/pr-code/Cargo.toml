@@ -19,3 +19,6 @@ t3-markdown = { path = "../markdown" }
 t3-diff = { path = "../diff" }
 regex = "1"
 ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }

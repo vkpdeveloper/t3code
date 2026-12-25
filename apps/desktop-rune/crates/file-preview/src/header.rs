@@ -176,7 +176,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, key: &FileKey, file: Option<&OpenFile>)
     let header = row()
         .w_full()
         .h(39.0)
-        .px(12.0)
+        .pl(8.0)
+        .pr(8.0)
         .gap(8.0)
         .items_center()
         .child(strip)
@@ -196,7 +197,7 @@ fn crumb(
     let c = &app.colors;
     let name = text(label.to_owned()).truncate();
     let tip = if path.is_empty() { label } else { path };
-    let crumb = el().key(format!("crumb:{path}")).max_w(160.0).px(2.0).py(1.0).radius(3.0);
+    let crumb = el().key(format!("crumb:{path}")).max_w(160.0).px(4.0).py(2.0).radius(6.0);
     let crumb = crumb.help(tip.to_owned());
     if current {
         return crumb.child(name.font(font::SMALL_MEDIUM).color(c.text));
@@ -240,14 +241,14 @@ fn between(
         .key(button)
         .size(16.0, 20.0)
         .center()
-        .radius(3.0)
+        .radius(6.0)
         .hover_group()
         .role("button")
         .label(t!(app, "Browse {folder}", folder = label.to_owned()))
         .expanded(t3_ui::is_open(app, &popover))
         .focusable(true)
         .press_on_return()
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .child(icon(Icon::ChevronRight, 14.0).color(c.text_faint).group_color(c.text))
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -268,16 +269,14 @@ fn menu_row(app: &App, id: String, lead: El, label: &str, muted: bool) -> El {
         .gap(8.0)
         .px(8.0)
         .items_center()
-        .radius(5.0)
+        .radius(8.0)
         .child(lead)
         .child(text(label.to_owned()).font(font::SMALL).color(ink).truncate().grow(1.0).shrink())
 }
 
 fn pressable(app: &App, item: El, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let item = item.role("menuitem").focusable(true).press_on_return();
-    item.hover_fill(app.colors.row_highlight)
-        .focus_ring(1.5, -1.5, app.colors.focus)
-        .on_press(press)
+    item.hover_fill(app.colors.hover()).focus_ring(1.5, -1.5, app.colors.focus).on_press(press)
 }
 
 fn said(app: &App, message: &str) -> El {

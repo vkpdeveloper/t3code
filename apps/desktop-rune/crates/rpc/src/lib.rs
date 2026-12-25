@@ -39,7 +39,7 @@ impl std::fmt::Display for RpcError {
                 .find_map(|key| v.get(key).and_then(Value::as_str))
             {
                 Some(message) => f.write_str(message),
-                None => write!(f, "{v}"),
+                None => f.write_str(&spelled_out(v)),
             },
             Self::Interrupted => f.write_str("The request was cancelled."),
             Self::Disconnected(why) => write!(f, "Disconnected: {why}"),
@@ -48,6 +48,27 @@ impl std::fmt::Display for RpcError {
 }
 
 impl std::error::Error for RpcError {}
+
+/// An error that came without words, by its name: `VcsProcessExitError` as "Vcs process exit".
+fn spelled_out(error: &Value) -> String {
+    let name = error.get("_tag").and_then(Value::as_str).unwrap_or_default();
+    let name = name.strip_suffix("Error").unwrap_or(name);
+    if name.is_empty() {
+        return "The server could not do this.".into();
+    }
+    let mut words = String::new();
+    let mut after_small = false;
+    for letter in name.chars() {
+        if after_small && letter.is_uppercase() {
+            words.push(' ');
+            words.extend(letter.to_lowercase());
+        } else {
+            words.push(letter);
+        }
+        after_small = letter.is_lowercase();
+    }
+    words
+}
 
 pub enum StreamEvent {
     Values(Vec<Value>),

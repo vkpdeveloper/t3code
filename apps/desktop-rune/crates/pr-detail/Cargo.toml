@@ -16,3 +16,6 @@ t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
 t3-markdown = { path = "../markdown" }
 t3-pr-code = { path = "../pr-code" }
+
+[dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }

@@ -27,6 +27,11 @@ fn setup(app: &mut App) {
     t3_pr_code::register(app);
     t3_pr_detail::register(app);
     t3_images::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut Tx::default(), light);
+    }
     let shown = t3_store::fixtures::fill(app);
     let environment = shown.long.environment.clone();
     if std::env::var("BESIDE").is_ok() {

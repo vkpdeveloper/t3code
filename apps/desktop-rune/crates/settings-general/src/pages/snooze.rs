@@ -9,7 +9,7 @@ use rune::{El, Tx, col, el, row, text};
 use rune_i18n::NameWidth;
 use rune_kit::{TimeField, TimeFieldState, TimeValue};
 use t3_core::App;
-use t3_core::intent::Navigate;
+use t3_core::intent::ModalChanged;
 use t3_prefs::server::{ServerSettings, ServerSettingsChanged, SnoozeDay, SnoozePreset};
 use t3_prefs::{now_ms, t, t_in, tr};
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Select, font};
@@ -104,7 +104,7 @@ pub fn same(left: &[SnoozePreset], right: &[SnoozePreset]) -> bool {
 
 pub fn register(app: &mut App) {
     app.insert(Rows::default());
-    app.on::<Navigate>(|app, _, _| adopt(app));
+    app.on::<ModalChanged>(|app, _, _| adopt(app));
     app.on::<ScopeChanged>(|app, _, _| adopt(app));
     app.on::<ServerSettingsChanged>(|app, _, _| adopt(app));
 }

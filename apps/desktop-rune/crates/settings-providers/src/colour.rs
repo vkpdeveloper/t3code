@@ -73,18 +73,18 @@ pub fn picker(
     let c = &app.colors;
     let save: Save = Rc::new(save);
     let shown = current.and_then(parse).map(rgb);
-    let swatch = el().w(16.0).h(16.0).radius(5.0);
+    let swatch = el().w(16.0).h(16.0).radius(8.0);
     let swatch = match shown {
         Some(color) => swatch.fill(color),
         None => swatch.border(1.0, c.border),
     };
     let label = t!(app, if shown.is_some() { "Accent color" } else { "Add color" });
     let trigger = row()
-        .w(32.0)
-        .h(32.0)
+        .w(28.0)
+        .h(28.0)
         .center()
         .radius(8.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, 0.0, c.focus)
         .role("button")

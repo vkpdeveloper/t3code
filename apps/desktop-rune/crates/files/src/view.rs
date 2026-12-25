@@ -153,7 +153,7 @@ fn body(app: &App, browser: &Browser) -> El {
         .key(SCROLLER)
         .w_full()
         .h_full()
-        .px(6.0)
+        .px(8.0)
         .pb(8.0)
         .scroll(ScrollSpec::default())
         .child(list);

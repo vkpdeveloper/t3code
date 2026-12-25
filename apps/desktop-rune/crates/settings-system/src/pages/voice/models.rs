@@ -292,7 +292,7 @@ pub fn list(app: &App, key: &str, label: &str, cards: Vec<El>, none: bool) -> El
     }
     for (at, card) in cards.into_iter().enumerate() {
         if at > 0 || none {
-            inside = inside.child(t3_ui::separator(app));
+            inside = inside.child(t3_ui::settings_line(app));
         }
         inside = inside.child(card);
     }

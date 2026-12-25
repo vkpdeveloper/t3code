@@ -1,4 +1,4 @@
-use rune::{Align, El, Tx, col, el, row, text};
+use rune::{Align, El, Tx, col, row, text};
 use rune_kit::{Progress, ProgressCircle};
 use t3_core::App;
 
@@ -64,29 +64,8 @@ impl Empty {
     pub fn build(self, app: &App) -> El {
         let c = &app.colors;
         let mark = self.icon.map(|mark| {
-            let ink = if self.tone == Tone::Neutral { c.text } else { self.tone.color(app) };
-            let card = |turn: f32, x: f32| {
-                el().absolute(x, 0.0)
-                    .size(36.0, 36.0)
-                    .radius(6.0)
-                    .fill(c.surface)
-                    .border(1.0, c.hairline)
-                    .rotate(turn)
-            };
-            el().size(56.0, 38.0)
-                .a11y_hidden()
-                .child(card(-0.17, 5.0))
-                .child(card(0.17, 15.0))
-                .child(
-                    row()
-                        .absolute(10.0, 0.0)
-                        .size(36.0, 36.0)
-                        .center()
-                        .radius(6.0)
-                        .fill(c.raised)
-                        .border(1.0, c.border)
-                        .child(icon(mark, 18.0).color(ink)),
-                )
+            let ink = if self.tone == Tone::Neutral { c.text_faint } else { self.tone.color(app) };
+            icon(mark, if self.compact { 22.0 } else { 28.0 }).color(ink)
         });
         let title = if self.compact { font::HEADING } else { font::TITLE };
         let words = col()
@@ -102,7 +81,7 @@ impl Empty {
         let content = col()
             .max_w(384.0)
             .shrink()
-            .gap(if self.compact { 14.0 } else { 20.0 })
+            .gap(if self.compact { 12.0 } else { 16.0 })
             .center_y()
             .children(mark)
             .child(words)
@@ -145,8 +124,7 @@ pub fn notice(app: &App, tone: Tone, message: impl Into<String>, action: Option<
         .py(8.0)
         .items_center()
         .radius(8.0)
-        .fill(ink.alpha(0.06))
-        .border(1.0, ink.alpha(0.24))
+        .fill(ink.alpha(0.1))
         .child(icon(mark, 16.0).color(ink))
         .child(text(message.into()).font(font::ROW).color(c.text).wrap().shrink().grow(1.0))
         .children(action.map(|button| button.size(ButtonSize::Xs).build(app)))

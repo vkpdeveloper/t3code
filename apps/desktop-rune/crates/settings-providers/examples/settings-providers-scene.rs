@@ -1,14 +1,15 @@
 //! The Providers page over a stand-in server in this process, so no real provider is started.
 //!
 //! `cargo run -p t3-settings-providers --example settings-providers-scene -- --realtime --at 2 --snap out.png`
-//! `SELECT=codex_work` picks an instance and `STATE=empty|loading` shows those states.
+//! `SELECT=codex_work` picks an instance and `STATE=empty|loading` shows those states. `MODE=light` is the light theme.
 
 use std::net::{TcpListener, TcpStream};
 
 use rune::{AppSpec, Cx, El, KeyEvent, ScrollSpec, Tx, col, row};
 use serde_json::{Map, Value, json};
-use t3_core::intent::{Connected, Navigate};
+use t3_core::intent::Connected;
 use t3_core::{App, Environment, EnvironmentId, Route, Slot};
+use t3_settings_appearance::library;
 use tungstenite::{Message, WebSocket};
 
 fn state() -> String {
@@ -17,7 +18,7 @@ fn state() -> String {
 
 fn main() {
     let window = |app: &App, cx: &mut Cx<App>| {
-        let body = view(app, cx).fill(app.colors.canvas);
+        let body = library::themed(app, cx, |cx| view(app, cx)).fill(app.colors.canvas);
         app.compose(body, cx)
     };
     let spec = AppSpec::new("Providers", (1000.0, 1000.0), App::default, window);
@@ -53,11 +54,14 @@ fn setup(app: &mut App) {
     t3_sidebar_chrome::register(app);
     t3_model_picker::register(app);
     t3_settings_general::register(app);
+    t3_settings_appearance::register(app);
     t3_settings_providers::register(app);
+    if std::env::var("MODE").as_deref() == Ok("light") {
+        library::set_mode(app, &mut Tx::default(), library::Mode::Light);
+    }
     app.on_key = Some(t3_prefs::keys::on_key);
-    app.on::<Navigate>(|app, _, to| app.route = to.0.clone());
     app.on::<t3_prefs::SaveFailed>(|_, _, failed| eprintln!("save failed: {}", failed.message));
-    app.route = Route::Settings("providers");
+    app.modal = Some(Route::Settings("providers"));
 
     let home = EnvironmentId::from("local");
     let client = t3_rpc::Client::connect(&serve(), |_| {}).expect("the stand-in server is up");

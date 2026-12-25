@@ -70,7 +70,7 @@ pub fn register(app: &mut App) {
     app.insert(Keybindings::default());
     app.fill(Slot::Settings(PAGE), view);
     keys::suspend(app, |app, tx| {
-        let shown = app.route == Route::Settings(PAGE);
+        let shown = app.shows(&Route::Settings(PAGE));
         shown && app.get::<Keybindings>().recording.is_some() && tx.focus_within(row::CAPTURE)
     });
     app.on::<KeybindingsChanged>(|app, tx, _| {
@@ -80,7 +80,7 @@ pub fn register(app: &mut App) {
         } else if let Some(saved) = saved {
             state(app).drafts.remove(&saved);
         }
-        if app.route == Route::Settings(PAGE) {
+        if app.shows(&Route::Settings(PAGE)) {
             load(app, tx);
             tx.animated();
         }
@@ -266,8 +266,6 @@ fn tools(app: &App, blocked: bool) -> El {
         .build(app);
     across()
         .w_full()
-        .px(16.0)
-        .py(10.0)
         .gap(8.0)
         .items_center()
         .child(el().grow(1.0).shrink().min_w(0.0).child(search))
@@ -281,7 +279,7 @@ fn view(app: &App, _: &mut Cx<App>) -> El {
     let locked = why.is_some();
     when_editor::build(app);
 
-    let bar = SettingsSection::new(t(app, "Keybindings", &[])).row(tools(app, locked)).build(app);
+    let bar = tools(app, locked);
     let mut sections = vec![("keybindings", bar)];
     sections.extend(why.map(|why| ("note", muted(app, why))));
     if keybindings.adding.is_some() && !locked {

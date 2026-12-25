@@ -36,6 +36,11 @@ fn setup(app: &mut App) {
     t3_ui::register(app);
     t3_prefs::register_in(app, &std::env::temp_dir().join("device-scene"));
     t3_device::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut rune::Tx::default(), light);
+    }
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {

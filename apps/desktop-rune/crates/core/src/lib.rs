@@ -52,6 +52,13 @@ pub enum Route {
     Settings(&'static str),
 }
 
+impl Route {
+    /// Whether it opens over the page the person is on, instead of taking its place.
+    pub fn is_modal(&self) -> bool {
+        matches!(self, Route::Settings(_) | Route::Page("usage"))
+    }
+}
+
 pub type View = fn(&App, &mut Cx<App>) -> El;
 pub type Command = fn(&mut App, &mut Tx);
 
@@ -88,6 +95,8 @@ pub struct App {
     pub kit: Kit,
     pub colors: theme::Colors,
     pub route: Route,
+    /// The page open over `route` in the main window. Change it with [`intent::Navigate`].
+    pub modal: Option<Route>,
     pub environments: HashMap<EnvironmentId, Environment>,
     pub handle: Option<AppHandle<App>>,
     /// Set by the feature that owns keyboard shortcuts. Returns whether it used the key.
@@ -116,6 +125,7 @@ impl Default for App {
             kit: theme::midnight(),
             colors: theme::colors(),
             route: Route::Home,
+            modal: None,
             environments: HashMap::new(),
             handle: None,
             on_key: None,
@@ -184,17 +194,18 @@ impl App {
     /// Puts overlays and popups above the window body. Confirmations and toasts can come from any
     /// other overlay, so the `ui` one goes last.
     pub fn compose(&self, body: El, cx: &mut Cx<App>) -> El {
-        let ui = Slot::Overlay("ui");
-        let above = |slot: &Slot| {
-            matches!(slot, Slot::Overlay(name) if self.shows_overlay(name)) && *slot != ui
+        let shown = |(slot, view): &(Slot, View)| match slot {
+            Slot::Overlay(name) if self.shows_overlay(name) => {
+                Some((App::overlay_layer(name), *view))
+            }
+            _ => None,
         };
-        let mut overlays: Vec<View> =
-            self.views.iter().filter(|(slot, _)| above(slot)).map(|(_, view)| *view).collect();
-        overlays.extend(self.views.iter().find(|(slot, _)| *slot == ui).map(|(_, view)| *view));
-        let body = overlays.into_iter().fold(body, |body, view| body.child(view(self, cx)));
-        // Rune sends input to stacked dialogs by memory slot, not by what is on top, until
-        // something in the window has a paint order.
-        let body = body.child(el().child(el().paint_order(1)));
+        let mut overlays: Vec<_> = self.views.iter().filter_map(shown).collect();
+        overlays.sort_by_key(|(layer, _)| *layer);
+        let body = overlays.into_iter().fold(body, |body, (_, view)| body.child(view(self, cx)));
+        // Rune sends input to stacked dialogs and menus by memory slot, not by what is on top,
+        // unless a paint order changes something. The second one is what this moves past.
+        let body = body.child(el().child(el().paint_order(1)).child(el()));
         rune_kit::root(body, self.popups.take())
     }
 
@@ -223,6 +234,19 @@ impl App {
     /// Hears every [`App::emit`] of `T`. The shared ones are in [`intent`].
     pub fn on<T: 'static>(&mut self, hear: impl Fn(&mut App, &mut Tx, &T) + 'static) {
         self.listeners.entry(TypeId::of::<T>()).or_default().push(Listener::new(hear));
+    }
+
+    /// Whether `route` is on screen, as the page or as the one open over it.
+    pub fn shows(&self, route: &Route) -> bool {
+        self.route == *route || self.modal.as_ref() == Some(route)
+    }
+
+    /// Goes back to the page under the one that is open over it.
+    pub fn close_modal(&mut self, tx: &mut Tx) {
+        if self.modal.take().is_some() {
+            tx.animated();
+            self.emit(tx, intent::ModalChanged(None));
+        }
     }
 
     pub fn emit<T: 'static>(&mut self, tx: &mut Tx, event: T) {

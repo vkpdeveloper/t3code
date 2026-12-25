@@ -7,8 +7,9 @@ use t3_core::{App, EnvironmentId};
 use t3_prefs::server::{self, AuthStatus};
 use t3_prefs::{t, t_in};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Dialog, FieldSize, Icon, SettingsRow, Tone, agent_icon, badge,
-    close, disclosure_chevron, font, icon, input, link, motion, notice, open_link, separator,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Dialog, FieldSize, Icon, SettingsRow, Tone,
+    agent_icon, badge, close, disclosure_chevron, font, icon, input, link, motion, notice,
+    open_link, separator,
 };
 
 use crate::accounts::{self, Auth};
@@ -88,8 +89,7 @@ fn grid(app: &App, draft: &Draft, label: String, options: &[&'static Driver]) ->
 fn tile(app: &App, draft: &Draft, driver: &'static Driver) -> El {
     let c = &app.colors;
     let selected = draft.driver.id == driver.id;
-    let (fill, line) =
-        if selected { (c.row_selected, c.row_selected_border) } else { (c.canvas, c.hairline) };
+    let (fill, line) = if selected { (c.accent_soft(), c.accent) } else { (c.canvas, c.hairline) };
     let number = draft.number;
     row()
         .key(format!("add-driver-{}", driver.id))
@@ -102,7 +102,7 @@ fn tile(app: &App, draft: &Draft, driver: &'static Driver) -> El {
         .radius(8.0)
         .fill(fill)
         .border(1.0, line)
-        .hover_fill(if selected { fill } else { c.row_hover })
+        .hover_fill(if selected { fill } else { c.hover() })
         .focusable(true)
         .focus_ring(1.5, 0.0, c.focus)
         .press_on_return()
@@ -290,7 +290,7 @@ fn identity(app: &App, draft: &Draft) -> El {
         .key("add-label");
     let label = SettingsRow::new("add-label-row", title)
         .description(t!(app, "Shown in the provider list."))
-        .control(el().w(224.0).child(label));
+        .control(el().w(CONTROL_WIDTH).child(label));
 
     let derived = draft.id(app);
     let shown = identity.id.clone().unwrap_or_else(|| TextEdit::new(derived.as_str()));
@@ -317,7 +317,7 @@ fn identity(app: &App, draft: &Draft) -> El {
         .key("add-id");
     let id = SettingsRow::new("add-id-row", title)
         .description(t!(app, "Letters, digits, '-', or '_'."))
-        .control(el().w(224.0).child(id));
+        .control(el().w(CONTROL_WIDTH).child(id));
     let id = match problem {
         Some(problem) => id.status(error_line(app, problem)),
         None => id,

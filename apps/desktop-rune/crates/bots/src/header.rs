@@ -26,13 +26,14 @@ pub fn view(app: &App, cx: &Cx<App>, at: &BotRef, bot: &Bot, details_open: bool)
         .pressed(details_open)
         .on_press(move |app: &mut App, tx: &mut Tx| details::set_open(app, tx, !details_open))
         .build(app);
-    let line = row()
-        .w_full()
-        .h(HEIGHT)
-        .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], app.colors.hairline)
-        .child(bar(app, at, bot, Shows::Chat { details_open }, toggle));
-    t3_sidebar_chrome::fit_bar(app, cx, "bot-header", [12.0; 2], line)
+    let line = row().w_full().h(HEIGHT).items_center().child(bar(
+        app,
+        at,
+        bot,
+        Shows::Chat { details_open },
+        toggle,
+    ));
+    t3_sidebar_chrome::fit_bar(app, cx, "bot-header", [16.0, 12.0], line)
 }
 
 /// What is under the bar.
@@ -48,10 +49,11 @@ pub enum Shows {
 /// The bar's content, around the caller's own button for the details.
 pub fn bar(app: &App, at: &BotRef, bot: &Bot, shows: Shows, details: El) -> El {
     let c = &app.colors;
+    // The open details say the same beside it.
+    let alone = shows != Shows::Chat { details_open: true };
     let status = copy::status(app, at, &rules::status(app, at, bot));
-    let muted = bot.muted.then(|| t_in(app, "a bot's notifications are off", "Muted", &[]));
-    let words: Vec<String> = status.into_iter().chain(muted).collect();
-    let words = (!words.is_empty()).then(|| {
+    let words: Vec<String> = status.into_iter().chain(muted(app, bot)).collect();
+    let words = (alone && !words.is_empty()).then(|| {
         col().min_w(0.0).shrink().child(motion::label(words.join(" · "), font::SMALL, c.text_muted))
     });
     row()
@@ -62,9 +64,13 @@ pub fn bar(app: &App, at: &BotRef, bot: &Bot, shows: Shows, details: El) -> El {
         .gap(8.0)
         .child(name(app, at, bot, shows))
         .children(words)
-        .children(pet_jobs::line(app, at, &bot.pet))
+        .children(pet_jobs::line(app, at, &bot.pet).filter(|_| alone))
         .child(el().grow(1.0))
         .child(tools(app, at, bot, shows, details))
+}
+
+pub fn muted(app: &App, bot: &Bot) -> Option<String> {
+    bot.muted.then(|| t_in(app, "a bot's notifications are off", "Muted", &[]))
 }
 
 fn name(app: &App, at: &BotRef, bot: &Bot, shows: Shows) -> El {
@@ -73,15 +79,15 @@ fn name(app: &App, at: &BotRef, bot: &Bot, shows: Shows) -> El {
     let state = rules::pet_state(app, at, bot, false);
     row()
         .key("bot-name")
-        .min_w(48.0)
-        .shrink()
+        // Keeps its room: what the bot does now is cut first when the bar is narrow.
+        .max_w(208.0)
         .h(36.0)
         .items_center()
         .gap(8.0)
         .pl(4.0)
         .pr(8.0)
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("button")
         .label(bot.name.clone())
         .focusable(true)
@@ -99,7 +105,7 @@ fn name(app: &App, at: &BotRef, bot: &Bot, shows: Shows) -> El {
             }
         })
         .child(pets::of_bot(app, at, &bot.pet, &state, 28.0))
-        .child(text(bot.name.clone()).font(font::BODY_MEDIUM).color(c.text_strong).truncate())
+        .child(text(bot.name.clone()).font(font::HEADING).color(c.text).truncate())
 }
 
 fn tools(app: &App, at: &BotRef, bot: &Bot, shows: Shows, details: El) -> El {

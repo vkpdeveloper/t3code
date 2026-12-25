@@ -102,7 +102,7 @@ fn environments(app: &App) -> El {
     let add = Button::new(t(app, "Add environment", &[]))
         .key("add-environment")
         .kind(ButtonKind::GhostMuted)
-        .size(ButtonSize::Xs)
+        .size(ButtonSize::Sm)
         .lead(Icon::Plus)
         .on_press(add::open)
         .build(app);

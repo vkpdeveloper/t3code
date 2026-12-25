@@ -6,7 +6,7 @@ use t3_core::App;
 use t3_prefs::{Arg, t, t_in};
 use t3_ui::{Button, ButtonKind, ButtonSize, Confirm, Icon, confirm, font, icon, open_link};
 
-use super::{Part, details, listed, opens, read_part, row_button, set_saving, small};
+use super::{Part, details, listed, opens, read_part, row_actions, row_button, set_saving, small};
 use crate::data::{BotRef, ask, thread_of};
 use crate::model::{Bot, Skill};
 use crate::{composer, events};
@@ -21,7 +21,8 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
 }
 
 fn none(app: &App) -> El {
-    let button = |button: Button| button.kind(ButtonKind::Outline).size(ButtonSize::Xs).build(app);
+    let button =
+        |button: Button| button.kind(ButtonKind::Secondary).size(ButtonSize::Xs).build(app);
     let teach = Button::new(t(app, "Teach it something", &[])).key("teach").on_press(
         |app: &mut App, tx: &mut Tx| {
             let context = "start of a message to a bot; what it should learn follows";
@@ -56,8 +57,10 @@ fn row_of(app: &App, at: &BotRef, bot: &Bot, skill: &Skill) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             ask_delete(app, tx, &to, &bot_name, &skill_name);
         });
+    let actions = row_actions(&key, vec![remove.build(app)]);
     row()
         .key(key)
+        .hover_group()
         .w_full()
         .h(28.0)
         .gap(6.0)
@@ -66,7 +69,7 @@ fn row_of(app: &App, at: &BotRef, bot: &Bot, skill: &Skill) -> El {
         .child(name)
         .child(el().grow(1.0))
         .child(text(uses).font(font::SMALL).color(c.text_muted))
-        .child(remove.build(app))
+        .child(actions)
 }
 
 fn ask_delete(app: &mut App, tx: &mut Tx, at: &BotRef, bot: &str, skill: &str) {

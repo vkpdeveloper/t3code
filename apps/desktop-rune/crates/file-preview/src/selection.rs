@@ -144,7 +144,7 @@ pub fn overlay(app: &App, cx: &mut Cx<App>, key: &FileKey, text: &TextFile) -> O
 }
 
 fn surface(app: &App, content: El) -> El {
-    content.fill(app.colors.overlay).border(1.0, app.colors.overlay_border).radius(8.0)
+    content.fill(app.colors.overlay).border(1.0, app.colors.overlay_border).radius(12.0)
 }
 
 fn toolbar(app: &App, key: &FileKey) -> El {

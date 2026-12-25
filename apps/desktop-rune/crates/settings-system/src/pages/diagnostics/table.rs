@@ -51,7 +51,7 @@ pub fn table(
     for (id, cells) in rows {
         let cells = columns.iter().zip(cells).map(|(column, inside)| cell(column, inside));
         let line = row().key(id).w_full().min_h(36.0).py(6.0).px(4.0).items_center();
-        let line = line.hover_fill(c.row_hover).role("row").children(cells);
+        let line = line.hover_fill(c.hover()).role("row").children(cells);
         body = body.child(separator(app)).child(line);
     }
     if nothing {

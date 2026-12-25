@@ -9,7 +9,7 @@ use t3_prefs::t_in;
 use t3_store::Store;
 use t3_ui::{
     Button, ButtonKind, ButtonSize, Confirm, Empty, Icon, MenuItem, Placement, SettingsSection,
-    Tone, badge, card, confirm, error_state, font, icon, menu, outline_badge, switch,
+    Tone, badge, confirm, error_state, font, icon, menu, outline_badge, settings_card, switch,
 };
 
 use super::form::{Form, When};
@@ -25,7 +25,7 @@ pub fn view(app: &App, _: &mut Cx<App>) -> El {
 }
 
 fn sections(app: &App) -> Vec<(&'static str, El)> {
-    let title = t(app, "Scheduled tasks", &[]);
+    let title = "";
     let empty = |mark: Icon, title: &str, line: &str| {
         Empty::new(t(app, title, &[])).description(t(app, line, &[])).icon(mark).build(app)
     };
@@ -78,7 +78,7 @@ fn new_button(app: &App, environment: &EnvironmentId) -> El {
     Button::new(t(app, "New task", &[]))
         .key("new-task")
         .kind(ButtonKind::GhostMuted)
-        .size(ButtonSize::Xs)
+        .size(ButtonSize::Sm)
         .lead(Icon::Plus)
         .on_press(move |app, tx| {
             let project = editor::first_project(app, &environment);
@@ -337,7 +337,7 @@ fn templates(app: &App, environment: &EnvironmentId) -> El {
             .child(el().grow(1.0))
             .child(badge(app, &t(app, template.when, &[]), Tone::Neutral));
         let title = text(t(app, template.title, &[])).font(font::BODY_MEDIUM).color(c.text).wrap();
-        card(app)
+        settings_card(app)
             .key(template.id)
             .padding(16.0)
             .gap(8.0)

@@ -192,10 +192,9 @@ pub fn rows(app: &App) -> [El; 1] {
     let tier = lock.as_ref().map_or(client::settings(app).telemetry_tier, |(host, _)| host.sends);
     let listed = hosts(app);
     let levels = Tier::ALL.iter().map(|tier| (*tier, label(app, *tier))).collect();
-    let control =
-        choice(app, "telemetry", levels, Some(tier), 160.0, lock.is_some(), |app, tier, tx| {
-            choose(app, tier, tx);
-        });
+    let control = choice(app, "telemetry", levels, Some(tier), lock.is_some(), |app, tier, tx| {
+        choose(app, tier, tx);
+    });
     let description = match &lock {
         Some((_, note)) => format!("{note}."),
         None => about(app, tier),

@@ -15,3 +15,6 @@ t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
 trash = "5.4"
 ureq = "3"
+
+[dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }

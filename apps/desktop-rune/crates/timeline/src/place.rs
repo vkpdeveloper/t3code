@@ -246,7 +246,7 @@ fn land_on(app: &mut App, tx: &mut Tx, thread: &ThreadRef, row: Key, item: &str)
         return;
     }
     let tall = laid(app, thread)
-        .and_then(|laid| laid.find(&row).map(|row| crate::rows::estimate(app, thread, row)))
+        .and_then(|laid| laid.find(&row).map(|row| crate::rows::estimate(app, thread, row, None)))
         .is_some_and(|height| height > 400.0);
     if tall {
         tx.scroll_key_to(row_key(&row), JUMP_GAP);
@@ -275,18 +275,18 @@ pub enum Step {
 /// The turn a step goes to, as a place in [`Laid::turns`]. `whole` holds the rows wholly on screen
 /// and `visible` those in sight, counted as the list counts them.
 fn step_target(
-    turns: &[usize],
+    mut turns: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
     visible: &std::ops::Range<usize>,
     whole: &std::ops::Range<usize>,
     step: Step,
 ) -> Option<usize> {
     let at = if whole.is_empty() { visible.end } else { whole.start };
     match step {
-        Step::Previous => turns.iter().rposition(|row| *row < at),
+        Step::Previous => turns.rposition(|row| row < at),
         // A tall message on screen in part stands where the person reads, so the next is after it.
         Step::Next => {
             let after = if whole.is_empty() { visible.start } else { whole.start };
-            turns.iter().position(|row| *row > after)
+            turns.position(|row| row > after)
         }
     }
 }
@@ -297,8 +297,8 @@ pub fn neighbour(app: &App, laid: &Laid, step: Step) -> Option<usize> {
     if step == Step::Next && !timeline.far {
         return None;
     }
-    let turns: Vec<usize> = laid.turns.iter().map(|turn| turn.row + laid.offset()).collect();
-    step_target(&turns, &timeline.visible, &timeline.whole, step)
+    let turns = laid.turns.iter().map(|turn| turn.row + laid.offset());
+    step_target(turns, &timeline.visible, &timeline.whole, step)
 }
 
 pub fn step(app: &mut App, tx: &mut Tx, step: Step) {
@@ -327,7 +327,7 @@ mod tests {
     #[test]
     fn steps_go_to_the_messages_around_the_top_of_the_screen() {
         let turns = [1, 5, 9];
-        let to = |visible, whole, step| step_target(&turns, &visible, &whole, step);
+        let to = |visible, whole, step| step_target(turns.into_iter(), &visible, &whole, step);
         // Standing on the second message.
         assert_eq!(to(4..8, 5..7, Step::Previous), Some(0));
         assert_eq!(to(4..8, 5..7, Step::Next), Some(2));

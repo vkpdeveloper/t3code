@@ -14,7 +14,7 @@ use crate::state::{Metric, Usage, Waiting};
 use crate::window::Window;
 use crate::wire::Provider;
 
-const HEIGHT: f32 = 224.0;
+pub const HEIGHT: f32 = 224.0;
 /// Room above the highest gridline, for half of a line's width and its label.
 const TOP: f32 = 7.0;
 const TICKS: usize = 4;
@@ -38,6 +38,7 @@ pub struct Chart<'a> {
     pub metric: Metric,
     pub providers: &'a [Provider],
     pub waiting: &'a Waiting,
+    pub height: f32,
 }
 
 pub fn measure(amount: &Amount, metric: Metric) -> f64 {
@@ -169,7 +170,7 @@ impl Chart<'_> {
         };
         let top = ticks.last().copied().unwrap_or(0.0);
         let height_of = |value: f64| if top > 0.0 { (value / top) as f32 } else { 0.0 };
-        let y = |value: f64| HEIGHT - height_of(value) * (HEIGHT - TOP);
+        let y = |value: f64| self.height - height_of(value) * (self.height - TOP);
 
         let labels = ticks.iter().enumerate().filter(|_| !empty).map(|(index, &tick)| {
             let label = if tick == 0.0 { "0".into() } else { write(app, tick, self.metric) };
@@ -179,7 +180,7 @@ impl Chart<'_> {
                 .color(c.text_muted)
                 .pin(None, Some(y(tick) - 6.0), Some(0.0), None)
         });
-        let axis = el().w(56.0).h(HEIGHT).a11y_hidden().children(labels);
+        let axis = el().w(56.0).h(self.height).a11y_hidden().children(labels);
 
         let mut grid = Vec::new();
         for (index, &tick) in ticks.iter().enumerate() {
@@ -228,7 +229,7 @@ impl Chart<'_> {
             .key(format!("{chart}-plot"))
             .grow(1.0)
             .min_w(0.0)
-            .h(HEIGHT)
+            .h(self.height)
             .label(self.spoken(app))
             .role("img")
             .on_mount(move |app: &mut App, tx: &mut Tx| {
@@ -261,9 +262,9 @@ impl Chart<'_> {
             let index = (hover.at[0] / hover.size[0] * last as f32).round() as usize;
             let x = index as f32 / last.max(1) as f32 * hover.size[0];
             let line =
-                Shape::new().line([0.5, TOP], [0.5, HEIGHT], 1.0, LineCap::Butt, c.text_muted);
+                Shape::new().line([0.5, TOP], [0.5, self.height], 1.0, LineCap::Butt, c.text_muted);
             plot = plot
-                .child(el().key("cursor").w(1.0).h(HEIGHT).absolute(x - 0.5, 0.0).shape(line))
+                .child(el().key("cursor").w(1.0).h(self.height).absolute(x - 0.5, 0.0).shape(line))
                 .child(self.tip(app, cx, hover, index.min(last)));
         }
 

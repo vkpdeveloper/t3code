@@ -15,35 +15,35 @@ use crate::state::{set_prefs, state, state_mut};
 use crate::views;
 
 pub const SEARCH: &str = "pull-request-search";
-/// Below this the search takes a line of its own.
-const ONE_LINE: f32 = 860.0;
+/// Below this the controls are icons.
+const WORDS: f32 = 640.0;
 
 pub fn view(app: &App, cx: &Cx<App>, width: f32) -> El {
     let c = &app.colors;
-    let one_line = width >= ONE_LINE;
-    let words = width >= 620.0;
+    let words = width >= WORDS;
     let title = text(t(app, "Pull requests", &[])).font(font::HEADING).color(c.text_strong);
+    let bar = row()
+        .w_full()
+        .h(52.0)
+        .items_center()
+        .child(title.role("heading"))
+        .child(el().grow(1.0))
+        .child(refresh(app));
+    let bar = t3_sidebar_chrome::fit_bar(app, cx, "pull-requests-bar", [20.0, 12.0], bar);
     let controls = row()
+        .w_full()
+        .pl(20.0)
+        .pr(12.0)
+        .pb(8.0)
         .gap(4.0)
         .items_center()
-        .no_window_drag()
+        .child(search(app).grow(1.0).w(0.0).max_w(360.0))
+        .child(el().grow(0.001))
         .children(filters::host_button(app, words))
         .child(views::button(app, words))
         .child(sort(app, words))
-        .child(filters::button(app, words))
-        .child(refresh(app));
-    let bar = row().w_full().h(48.0).gap(12.0).items_center().child(title);
-    let bar = if one_line {
-        bar.child(el().grow(1.0)).child(search(app).w(320.0).no_window_drag())
-    } else {
-        bar.child(el().grow(1.0))
-    };
-    let bar = t3_sidebar_chrome::fit_bar(app, cx, "pull-requests-bar", [16.0; 2], bar);
-    col()
-        .w_full()
-        .child(bar.child(controls))
-        .children((!one_line).then(|| row().w_full().px(16.0).pb(10.0).child(search(app).w_full())))
-        .child(el().w_full().h(1.0).fill(c.hairline))
+        .child(filters::button(app, words));
+    col().w_full().child(bar).child(controls)
 }
 
 fn search(app: &App) -> El {

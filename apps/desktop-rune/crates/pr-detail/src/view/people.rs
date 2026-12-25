@@ -15,8 +15,13 @@ use crate::wire::*;
 
 const LABEL_WIDTH: f32 = 88.0;
 
-fn meta(scene: &Scene, mark: Icon, label: &str, content: El) -> El {
+fn meta(scene: &Scene, mark: Icon, label: &str, content: El, picker: Option<El>) -> El {
     let c = &scene.app.colors;
+    if scene.wide() {
+        let name = text(scene.t(label)).font(font::SMALL_MEDIUM).color(c.text_muted);
+        let head = row().w_full().h(24.0).items_center().child(name).child(el().grow(1.0));
+        return col().w_full().gap(6.0).child(head.children(picker)).child(content.w_full());
+    }
     row()
         .w_full()
         .gap(8.0)
@@ -30,7 +35,7 @@ fn meta(scene: &Scene, mark: Icon, label: &str, content: El) -> El {
                 .child(icon(mark, 13.0).color(c.text_faint))
                 .child(muted(scene.app, scene.t(label))),
         )
-        .child(content.grow(1.0).shrink().min_w(0.0))
+        .child(content.children(picker).grow(1.0).shrink().min_w(0.0))
 }
 
 fn line() -> El {
@@ -80,6 +85,9 @@ pub fn reviewers(scene: &Scene) -> El {
         faint(app, if waiting { "\u{2026}".to_owned() } else { scene.t("None") })
     });
     let faces = (!people.is_empty()).then(|| {
+        if scene.wide() {
+            return col().w_full().children(people.iter().map(|person| named(scene, person)));
+        }
         row().gap(4.0).items_center().children(people.iter().map(|person| reviewer(scene, person)))
     });
     let can = &detail.capabilities.reviewers;
@@ -89,9 +97,29 @@ pub fn reviewers(scene: &Scene) -> El {
         let trigger = trigger(scene, "Request a review", Icon::UserPlus, allowed, why);
         list(scene, PickerKind::Reviewers, trigger)
     });
-    let content =
-        line().children(nobody).children(faces).children(decision(scene)).children(picker);
-    meta(scene, Icon::User, "Reviewers", content)
+    // Beside a list of names and verdicts, the sum of them says nothing new.
+    let sum = decision(scene).filter(|_| !scene.wide() || people.is_empty());
+    let content = line().children(nobody).children(faces).children(sum);
+    meta(scene, Icon::User, "Reviewers", content, picker)
+}
+
+/// A reviewer's line in the column at the side: the face, the name, and what they said.
+fn named(scene: &Scene, person: &Reviewer) -> El {
+    let app = scene.app;
+    let said = person.outcome.map(|outcome| {
+        let label = scene.t(outcome_label(outcome, person.freshness));
+        faint(app, label.clone()).truncate().help_when_truncated(label).shrink().min_w(0.0)
+    });
+    let name = text(person.login.clone()).font(font::ROW).color(app.colors.text);
+    row()
+        .w_full()
+        .h(30.0)
+        .gap(8.0)
+        .items_center()
+        .child(reviewer(scene, person))
+        .child(name.truncate().shrink().min_w(0.0))
+        .child(el().grow(1.0))
+        .children(said)
 }
 
 /// A face with the verdict on its corner.
@@ -144,7 +172,7 @@ pub fn labels(scene: &Scene) -> Option<El> {
         let trigger = trigger(scene, "Change labels", Icon::Pencil, allowed, why);
         list(scene, PickerKind::Labels, trigger)
     });
-    Some(meta(scene, Icon::Tag, "Labels", line().children(none).children(chips).children(picker)))
+    Some(meta(scene, Icon::Tag, "Labels", line().children(none).children(chips), picker))
 }
 
 fn tint(app: &App, color: Option<&str>) -> Color {
@@ -298,12 +326,12 @@ fn choice(scene: &Scene, picker: &Picker, candidate: &Candidate) -> El {
     row()
         .key(format!("pick-{id}"))
         .w_full()
-        .min_h(30.0)
+        .min_h(32.0)
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("checkbox")
         .label(name.clone())
         .focusable(true)
@@ -315,6 +343,6 @@ fn choice(scene: &Scene, picker: &Picker, candidate: &Candidate) -> El {
         .children(about.map(|about| faint(app, about).truncate().shrink().min_w(0.0)))
         .child(el().grow(1.0))
         .children(
-            on.then(|| icon(Icon::Check, 14.0).color(c.text).transition(t3_ui::motion::pop())),
+            on.then(|| icon(Icon::Check, 14.0).color(c.accent).transition(t3_ui::motion::pop())),
         )
 }

@@ -245,7 +245,7 @@ impl Bar<'_> {
             .gap(8.0)
             .radius(6.0)
             .items_center()
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .child(
                 row().size(16.0, 16.0).radius(4.0).center().fill(color.alpha(0.35)).child(number),
             )

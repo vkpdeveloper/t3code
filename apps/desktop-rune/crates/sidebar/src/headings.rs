@@ -27,13 +27,13 @@ fn heading(app: &App, key: &str, label: String, open: bool) -> El {
     row()
         .key(focus_key(key))
         .w_full()
-        .h(32.0)
-        .px(10.0)
+        .h(28.0)
+        .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(label)
         .expanded(open)
@@ -43,10 +43,15 @@ fn heading(app: &App, key: &str, label: String, open: bool) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| state::toggle(app, tx, &toggled))
 }
 
-fn count(app: &App, count: usize) -> El {
-    text(tr(app).count(count as i64))
-        .font(font::TINY.features("'tnum' 1"))
-        .color(app.colors.text_faint)
+/// How many threads a heading stands over. Its digits roll as they come and go.
+fn count(app: &App, key: &str, count: usize) -> El {
+    let count = tr(app).count(count as i64);
+    motion::number(app, format!("{key}-count"), count, font::SMALL, app.colors.text_faint)
+}
+
+/// The chevron under the ends of the rows.
+fn chevron(app: &App, open: bool) -> El {
+    row().h(16.0).w(12.0).shrink_by(0.0).center().child(disclosure_chevron(app, open, 12.0))
 }
 
 pub fn shelf(app: &App, section: Section, threads: usize, open: bool, target: bool) -> El {
@@ -54,12 +59,14 @@ pub fn shelf(app: &App, section: Section, threads: usize, open: bool, target: bo
     let name = section_name(app, section);
     let ink = if target { c.link } else { c.text_muted };
     let words = text(name.clone()).font(font::SMALL_MEDIUM).color(ink).group_color(c.text);
-    let line = heading(app, &shelf_key(section), name, open)
+    let key = shelf_key(section);
+    let line = heading(app, &key, name, open)
+        .gap(6.0)
         .child(words)
+        .child(count(app, &key, threads))
         .child(el().grow(1.0))
-        .child(count(app, threads))
-        .child(disclosure_chevron(app, open, 12.0));
-    el().w_full().pt(4.0).child(line)
+        .child(chevron(app, open));
+    el().w_full().pt(8.0).pb(2.0).child(line)
 }
 
 /// The most pressing thing among threads a closed folder hides.
@@ -80,7 +87,7 @@ fn folder_dot(app: &App, folder: &Folder) -> Option<El> {
         }
     });
     let color = [c.attention, c.error, c.link, c.success][rank.min()?];
-    Some(status_dot(color, 6.0))
+    Some(status_dot(color, 8.0))
 }
 
 pub fn folder(app: &App, folder: &Folder) -> El {
@@ -101,28 +108,39 @@ pub fn folder(app: &App, folder: &Folder) -> El {
         .ghost()
         .on_press(move |app, tx| new_thread(app, tx, &start))
         .build(app);
-    let over = row().absolute(0.0, 0.0).w_full().h_full().pr(26.0).items_center().justify_end();
-    let over = over.child(row().fill(c.row_hover).child(new));
+    let over = row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(new);
+    let count = hidden.then(|| count(app, &key, folder.members.len()));
+    let dot = hidden.then(|| folder_dot(app, folder)).flatten();
+    let rest = row().gap(6.0).items_center().children(pin).children(dot).children(count);
+    let rest = rest.group_opacity(1.0, 0.0).group_focus_within(focus_key(&key));
+    // The button lies in their place, which is wide enough for both.
+    let end = row().h(24.0).min_w(24.0).shrink_by(0.0).items_center().justify_end();
+    let end = end.child(rest).child(motion::reveal_on_hover(over, focus_key(&key)));
+    // The arrow takes the icon's place under the pointer, so it costs the list no room.
+    let place = || row().absolute(0.0, 0.0).size(16.0, 16.0).center();
+    let project = group.map(|group| place().child(group_icon(app, group, 16.0)));
+    let arrow = place().child(disclosure_chevron(app, folder.open, 12.0));
+    let mark = el()
+        .size(16.0, 16.0)
+        .shrink_by(0.0)
+        .children(project.map(|icon| icon.group_opacity(1.0, 0.0)))
+        .child(arrow.group_opacity(0.0, 1.0));
     let line = heading(app, &key, folder.label.clone(), folder.open)
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             menus::open_folder(app, tx, &menu, [press.x, press.y]);
         })
-        .children(group.map(|group| group_icon(app, group, 16.0)))
+        .child(mark)
         .child(
             text(folder.label.clone())
-                .font(font::ROW_MEDIUM)
+                .font(font::ROW_STRONG)
                 .color(c.text_strong)
                 .truncate()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0),
         )
-        .children(pin)
-        .children(hidden.then(|| folder_dot(app, folder)).flatten())
-        .children(hidden.then(|| count(app, folder.members.len()).group_opacity(1.0, 0.0)))
-        .child(disclosure_chevron(app, folder.open, 12.0))
-        .child(motion::reveal_on_hover(over, focus_key(&key)));
-    el().w_full().pt(8.0).child(line)
+        .child(end);
+    el().w_full().pt(10.0).child(line)
 }
 
 /// Starts a thread in a folder's main checkout.
@@ -134,24 +152,21 @@ pub fn new_thread(app: &mut App, tx: &mut Tx, folder: &str) {
     }
 }
 
-fn more(
-    app: &App,
-    key: &str,
-    label: String,
-    inset: f32,
-    press: impl Fn(&mut App, &mut Tx) + 'static,
-) -> El {
+/// Where the titles of threads start.
+const TITLES: f32 = 32.0;
+
+fn more(app: &App, key: &str, label: String, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let c = &app.colors;
     let words = text(label.clone()).font(font::SMALL).color(c.text_faint).group_color(c.text);
     row()
         .key(format!("{key}-button"))
         .w_full()
         .h(28.0)
-        .pl(inset)
+        .pl(TITLES)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(label)
         .focusable(true)
@@ -163,7 +178,7 @@ fn more(
 
 pub fn more_settled(app: &App, key: &str, hidden: usize) -> El {
     let label = t(app, "Show {count} more", &[("count", (hidden.min(SETTLED_PAGE) as i64).into())]);
-    more(app, key, label, 10.0, |app, tx| {
+    more(app, key, label, |app, tx| {
         let sidebar = app.get_mut::<Sidebar>();
         sidebar.settled_shown += SETTLED_PAGE;
         sidebar.touch();
@@ -177,7 +192,7 @@ pub fn more_in_folder(app: &App, key: &str, folder: &str, hidden: Option<usize>)
         None => t(app, "Show less", &[]),
     };
     let folder = folder.to_owned();
-    more(app, key, label, 34.0, move |app, tx| {
+    more(app, key, label, move |app, tx| {
         app.get_mut::<Sidebar>().toggle_all_in_folder(&folder);
         tx.animated();
     })
@@ -187,16 +202,17 @@ pub fn more_in_folder(app: &App, key: &str, folder: &str, hidden: Option<usize>)
 pub fn marker(app: &App, section: Section, target: bool) -> El {
     let c = &app.colors;
     if section == Section::Settled {
-        let (edge, ink) = if target { (c.accent, c.link) } else { (c.border, c.text_muted) };
-        let words = text(section_name(app, section)).font(font::SMALL).color(ink);
-        let area = row().w_full().h(36.0).center().radius(6.0).border(1.0, edge).child(words);
-        return el().w_full().pt(4.0).child(area);
+        let (ground, ink) =
+            if target { (c.accent_soft(), c.text) } else { (c.hover(), c.text_muted) };
+        let words = text(section_name(app, section)).font(font::SMALL_MEDIUM).color(ink);
+        let area = row().w_full().h(36.0).center().radius(8.0).fill(ground).child(words);
+        return el().w_full().pt(8.0).child(area);
     }
-    let (ink, line) = if target { (c.link, c.accent) } else { (c.text_muted, c.border) };
+    let (ink, line) = if target { (c.link, c.accent) } else { (c.text_muted, c.hairline) };
     row()
         .w_full()
         .h(24.0)
-        .px(10.0)
+        .px(8.0)
         .gap(8.0)
         .items_center()
         .child(text(section_name(app, section)).font(font::SMALL_MEDIUM).color(ink))

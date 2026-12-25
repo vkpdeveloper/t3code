@@ -483,7 +483,7 @@ fn shortcut(app: &App) -> El {
         (VoiceShortcutMode::Toggle, toggle),
     ];
     let label = t(app, "Dictation shortcut mode", &[]);
-    let picker = choice(app, id, &label, options, Some(mode), 120.0, |app, mode, tx| {
+    let picker = choice(app, id, &label, options, Some(mode), |app, mode, tx| {
         client::update(app, tx, |settings| settings.voice_shortcut_mode = mode);
     });
     let changed = *mode != VoiceShortcutMode::Auto;

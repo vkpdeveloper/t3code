@@ -5,7 +5,7 @@ use rune::{Color, Cx, El, Tx, col, el, row, text};
 use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_prefs::{now_ms, server, t, t_in, tr};
 use t3_store::{RequestKind, Status as ThreadStatus, Store};
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, agent_icon, font, icon, keycaps, motion};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, agent_icon, font, icon, motion};
 
 use crate::common::scroller;
 use crate::marks::{chip, external, reference, state_word};
@@ -80,7 +80,7 @@ fn view(
         .key(format!("feed-{}", node.run.run_id))
         .w_full()
         .px(20.0)
-        .pt(16.0)
+        .pt(4.0)
         .pb(40.0)
         .child(header(app, list, node, narrow, now));
     let content = content.children(elsewhere(app, list, node, now));
@@ -107,12 +107,7 @@ fn view(
     let steps = if beside { steps.w(STEPS.max(width * 0.4)) } else { steps.w_full() };
     let panel = cards::panel(app, cx, &shown, detail);
     let body = if beside {
-        let panel = col()
-            .grow(1.0)
-            .w(0.0)
-            .pl(24.0)
-            .border_sides([0.0, 0.0, 0.0, 1.0], c.hairline)
-            .child(panel);
+        let panel = col().grow(1.0).w(0.0).pl(32.0).child(panel);
         row().w_full().mt(16.0).child(steps).child(panel)
     } else {
         let under = col().w_full().mt(16.0).pt(16.0).border_sides([1.0, 0.0, 0.0, 0.0], c.hairline);
@@ -191,7 +186,6 @@ fn header(app: &App, list: &Workflows, node: &Node, narrow: bool, now: i64) -> E
             .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Sm)
             .lead(Icon::ArrowLeft)
-            .trail_el(keycaps(app, "escape"))
             .on_press(|app, tx| {
                 page::back(app, tx);
             })
@@ -216,7 +210,7 @@ fn header(app: &App, list: &Workflows, node: &Node, narrow: bool, now: i64) -> E
             .on_press(move |app, tx| page::cancel(app, tx, id.clone(), &title))
             .build(app)
     });
-    let name = text(&run.title).font(font::HEADING).color(c.text_strong).wrap().role("heading");
+    let name = text(&run.title).font(font::HEADING).color(c.text).wrap().role("heading");
     let title = row()
         .w_full()
         .gap(10.0)
@@ -240,7 +234,7 @@ fn header(app: &App, list: &Workflows, node: &Node, narrow: bool, now: i64) -> E
     let facts = row()
         .gap(6.0)
         .items_center()
-        .child(chip(&run.workflow))
+        .child(chip(app, &run.workflow))
         .child(small(facts.join(" · ")).truncate().shrink());
     let Links { in_app, external: web } = list.links();
     let own = list.other_run.is_none();
@@ -275,7 +269,8 @@ fn elsewhere(app: &App, list: &Workflows, node: &Node, now: i64) -> Vec<El> {
         let to = key.clone();
         let go = Button::new(t(app, "Go to decision", &[]))
             .key("decide")
-            .size(ButtonSize::Xs)
+            .kind(ButtonKind::Secondary)
+            .size(ButtonSize::Compact)
             .on_press(move |app, tx| {
                 page::show_queue(app, tx, true);
                 page::pick(app, tx, &to);
@@ -288,12 +283,13 @@ fn elsewhere(app: &App, list: &Workflows, node: &Node, now: i64) -> Vec<El> {
             .key(format!("asks-{key}"))
             .w_full()
             .mt(12.0)
-            .px(12.0)
-            .py(8.0)
+            .pl(12.0)
+            .pr(8.0)
+            .py(6.0)
             .gap(12.0)
             .items_center()
             .radius(8.0)
-            .border(1.0, c.border)
+            .fill(c.hover())
             .child(text(needs).font(font::SMALL_MEDIUM).color(c.attention))
             .child(col().grow(1.0).w(0.0).child(title))
             .child(age)
@@ -481,10 +477,10 @@ fn line(app: &App, shown: &Shown, line: Line, first: bool, last: bool) -> El {
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(7.0)
-        .hover_fill(c.row_hover);
+        .radius(8.0)
+        .hover_fill(c.hover());
     if picked {
-        body = body.fill(c.row_selected);
+        body = body.child(motion::selection(app, "run-steps", 8.0));
     }
     let body = body
         .child(words)
@@ -595,7 +591,7 @@ fn beat_line(app: &App, shown: &Shown, beat: &Beat, sub: bool) -> Line {
     };
     let driver = agent.as_ref().and_then(|agent| agent.driver.as_deref());
     let lead = match &beat.child {
-        Some(child) => Some(chip(&child.workflow)),
+        Some(child) => Some(chip(app, &child.workflow)),
         None => driver.map(|driver| agent_icon(app, driver, 14.0)),
     };
     Line {

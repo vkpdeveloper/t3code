@@ -1,4 +1,4 @@
-//! The tools at the right of the bar. They stay dim until the pointer or the keyboard is on it.
+//! The tools at the right of the bar: what runs in the folder, the next git step, then the panels.
 
 use std::sync::Arc;
 
@@ -6,16 +6,14 @@ use rune::{Cx, El, row};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{t, t_in};
 use t3_store::{Project, ProjectScript};
-use t3_thread_details::POPUP as DETAILS;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Placement, Popover, menu, vertical_separator};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Placement, icon, menu};
 
-use crate::{BAR, Width, open_in, scripts, shortcut};
+use crate::{Width, open_in, scripts, shortcut};
 
 const OPEN: &str = "header-open-in";
 const SCRIPTS: &str = "header-scripts";
 const MORE: &str = "header-more";
 const TOGGLE_DETAILS: &str = "threadPanel.toggle";
-const REST: f32 = 0.6;
 
 pub fn tools(
     app: &App,
@@ -25,24 +23,20 @@ pub fn tools(
     width: Width,
 ) -> El {
     let own = scripts::model::of_project(app, &reference.environment, project);
-    let busy = [DETAILS, OPEN, SCRIPTS, MORE].iter().any(|key| t3_ui::is_open(app, key));
     let folder = if width == Width::Narrow {
         vec![more(app, reference, project, &own)]
     } else {
         vec![
             scripts::control(app, SCRIPTS, reference, project, &own, width),
-            open_control(app, reference, width),
+            open_control(app, reference),
         ]
     };
     row()
         .key("tools")
-        .gap(if width == Width::Wide { 6.0 } else { 2.0 })
+        .gap(if width == Width::Wide { 12.0 } else { 6.0 })
         .items_center()
-        .group_opacity(if busy { 1.0 } else { REST }, 1.0)
-        .group_focus_within(BAR)
-        .children(folder)
+        .child(row().gap(2.0).items_center().children(folder))
         .child(t3_git_actions::control(app, cx, reference))
-        .child(row().px(4.0).child(vertical_separator(app, 16.0)))
         .child(panels(app, cx, reference))
 }
 
@@ -53,14 +47,14 @@ pub fn split(main: El, chevron: El) -> El {
 
 pub fn chevron(app: &App, label: String) -> El {
     Button::icon(Icon::ChevronDown, label)
-        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Compact)
+        .lead_el(icon(Icon::ChevronDown, 12.0).color(app.colors.text_faint))
         .build(app)
-        .w(18.0)
+        .w(16.0)
 }
 
-pub fn button(label: String, width: Width, icon: El) -> Button {
-    let button = if width == Width::Wide {
+pub fn button(label: String, named: bool, icon: El) -> Button {
+    let button = if named {
         Button::new(label).lead_el(icon)
     } else {
         // The icon given here is replaced; it only makes the button a square one.
@@ -69,7 +63,7 @@ pub fn button(label: String, width: Width, icon: El) -> Button {
     button.kind(ButtonKind::GhostMuted).size(ButtonSize::Compact)
 }
 
-fn open_control(app: &App, reference: &ThreadRef, width: Width) -> El {
+fn open_control(app: &App, reference: &ThreadRef) -> El {
     let editors = open_in::editors(app, &reference.environment);
     let preferred = open_in::preferred(app, &editors);
     let verb = "verb, opens the project in the preferred editor";
@@ -83,7 +77,7 @@ fn open_control(app: &App, reference: &ThreadRef, width: Width) -> El {
         None => t(app, "No installed editors found", &[]),
     };
     let thread = reference.clone();
-    let main = button(label, width, mark)
+    let main = button(label, false, mark)
         .key("open-in")
         .tooltip(tip)
         .shortcut(shortcut(app, "editor.openFavorite"))
@@ -112,14 +106,8 @@ fn more(app: &App, reference: &ThreadRef, project: &Arc<Project>, own: &[Project
     })
 }
 
-/// Shows and hides the thread's details, which float below the button where there is no room to pin
-/// them.
-pub fn details(app: &App, cx: &mut Cx<App>, reference: &ThreadRef) -> El {
-    Popover::new(DETAILS)
-        .label(t(app, "Thread details", &[]))
-        .placement(Placement::BottomEnd)
-        .padding(0.0)
-        .build_beside(app, TOGGLE_DETAILS, || t3_thread_details::card(app, cx, reference));
+/// Shows and hides the thread's details, which float below the button.
+pub fn details(app: &App, reference: &ThreadRef) -> El {
     let thread = reference.clone();
     Button::icon(Icon::SquareMenu, t(app, "Toggle thread details", &[]))
         .key(TOGGLE_DETAILS)
@@ -139,8 +127,9 @@ fn panels(app: &App, cx: &mut Cx<App>, reference: &ThreadRef) -> El {
             .size(ButtonSize::Compact)
             .shortcut(shortcut(app, command))
     };
-    let run = |button: Button, command: &'static str| {
+    let run = |button: Button, command: &'static str, on: bool| {
         button
+            .pressed(on)
             .on_press(move |app, tx| {
                 app.run_command(command, tx);
             })
@@ -148,9 +137,12 @@ fn panels(app: &App, cx: &mut Cx<App>, reference: &ThreadRef) -> El {
     };
     let terminal = toggle(Icon::PanelBottom, "Toggle terminal drawer", "terminal.toggle");
     let panel = toggle(Icon::PanelRight, "Toggle right panel", "rightPanel.toggle");
+    // Beside the conversation, the panel's own bar has this button at the same end of the window.
+    let docked = t3_right_panel::is_docked(app, cx, reference);
+    let open = t3_right_panel::is_open(app, reference);
     row()
         .gap(2.0)
-        .child(details(app, cx, reference))
-        .child(run(terminal, "terminal.toggle"))
-        .child(run(panel, "rightPanel.toggle"))
+        .child(details(app, reference))
+        .child(run(terminal, "terminal.toggle", t3_terminal::is_open(app)))
+        .children((!docked).then(|| run(panel, "rightPanel.toggle", open)))
 }

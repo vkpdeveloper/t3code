@@ -15,8 +15,7 @@ pub fn reactions(app: &App, key: &Key, review: &Review, comment: &Comment) -> El
     let can = review.detail.as_ref().is_some_and(|detail| detail.capabilities.reactions);
     let pills = comment.reactions.iter().filter(|reaction| reaction.count > 0).map(|reaction| {
         let (content, on) = (reaction.content, reaction.viewer_has_reacted);
-        let (fill, edge) =
-            if on { (c.focus.alpha(0.16), c.focus.alpha(0.5)) } else { (c.raised, c.hairline) };
+        let fill = if on { c.accent_soft() } else { c.hover() };
         let mut names = reaction.actors.join(", ");
         if names.is_empty() {
             names = t(app, content.name(), &[]);
@@ -29,7 +28,6 @@ pub fn reactions(app: &App, key: &Key, review: &Review, comment: &Comment) -> El
             .items_center()
             .radius(10.0)
             .fill(fill)
-            .border(1.0, edge)
             .label(format!("{} {}", t(app, content.name(), &[]), reaction.count))
             .help(names)
             .transition(t3_ui::motion::pop())
@@ -45,12 +43,10 @@ pub fn reactions(app: &App, key: &Key, review: &Review, comment: &Comment) -> El
             return pill;
         }
         let (key, id) = (key.clone(), comment.id.clone());
-        pill.role("button").hover_fill(c.row_hover).press_scale(0.96).on_press(
-            move |app: &mut App, tx: &mut Tx| {
-                act::react(app, &key, &id, content, !on);
-                tx.motion(motion::CONTROL);
-            },
-        )
+        pill.role("button").press_scale(0.96).on_press(move |app: &mut App, tx: &mut Tx| {
+            act::react(app, &key, &id, content, !on);
+            tx.motion(motion::CONTROL);
+        })
     });
     let add = can.then(|| {
         let (key, id) = (key.clone(), comment.id.clone());
@@ -82,8 +78,8 @@ pub fn picker(app: &App, key: &Key, comment: &Comment) -> El {
             .size(28.0, 28.0)
             .center()
             .radius(8.0)
-            .fill(if on { c.row_selected } else { c.row_selected.alpha(0.0) })
-            .hover_fill(c.row_hover)
+            .fill(if on { c.accent_soft() } else { c.accent_soft().alpha(0.0) })
+            .hover_fill(c.hover())
             .press_scale(0.9)
             .role("button")
             .label(name.clone())
@@ -102,13 +98,5 @@ pub fn picker(app: &App, key: &Key, comment: &Comment) -> El {
             })
             .child(text(content.glyph()).font(font::BODY))
     });
-    row().w_full().justify_end().child(
-        row()
-            .gap(2.0)
-            .padding(3.0)
-            .radius(10.0)
-            .fill(c.raised)
-            .border(1.0, c.border)
-            .children(choices),
-    )
+    row().w_full().justify_end().child(row().gap(2.0).children(choices))
 }

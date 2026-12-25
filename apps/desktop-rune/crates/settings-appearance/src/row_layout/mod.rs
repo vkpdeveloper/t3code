@@ -70,7 +70,7 @@ pub(crate) fn setting(app: &App) -> El {
         .size(ButtonSize::Sm)
         .on_press(|app, tx| open(app, tx, DIALOG))
         .build(app)
-        .w(crate::interface::SELECT_WIDTH);
+        .w(t3_ui::CONTROL_WIDTH);
     let row = SettingsRow::new("sidebar-row-layout", t(app, "Sidebar thread rows", &[]))
         .description(t(app, "Choose what sidebar thread cards show, and where.", &[]))
         .control(customize);

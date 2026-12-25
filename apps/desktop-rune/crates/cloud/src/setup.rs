@@ -8,8 +8,8 @@ use t3_core::App;
 use t3_prefs::server::{self, primary_environment};
 use t3_prefs::{t, ui_state};
 use t3_ui::{
-    Button, Dialog, SettingsRow, Toast, Toggle, card, close, font, is_open, open, separator, tabs,
-    toast,
+    Button, Dialog, SettingsRow, Toast, Toggle, close, font, is_open, open, settings_card,
+    settings_line, tabs, toast,
 };
 
 use crate::account::{AccountChanged, account};
@@ -292,10 +292,10 @@ fn publish_step(app: &App, setup: &Setup, environment: &str, busy: bool) -> El {
             |setup, on| setup.approval = on,
         ));
     }
-    let mut list = card(app).w_full();
+    let mut list = settings_card(app).w_full();
     for (index, row) in rows.into_iter().enumerate() {
         if index > 0 {
-            list = list.child(separator(app));
+            list = list.child(settings_line(app));
         }
         list = list.child(row);
     }

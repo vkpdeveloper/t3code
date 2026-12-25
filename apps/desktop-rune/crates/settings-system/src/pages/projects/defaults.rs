@@ -83,15 +83,10 @@ fn workspace(app: &App, scoped: &Scoped) -> El {
     let current = (!shown.mixed).then(|| shown.value.unwrap_or_default());
     let change = scoped.clone();
     let label = t(app, "Default workspace", &[]);
-    let select = choice(
-        app,
-        "new-threads",
-        &label,
-        options,
-        current.as_ref(),
-        180.0,
-        move |app, mode, tx| change.set(app, tx, field, Some(mode)),
-    );
+    let select =
+        choice(app, "new-threads", &label, options, current.as_ref(), move |app, mode, tx| {
+            change.set(app, tx, field, Some(mode))
+        });
     scoped
         .row(app, "new-threads", &t(app, "Workspace", &[]), "defaultThreadEnvMode", field)
         .description(t(app, "Where new threads in this project start.", &[]))

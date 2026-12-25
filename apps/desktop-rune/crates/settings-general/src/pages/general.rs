@@ -7,7 +7,7 @@ use t3_prefs::client::{
 };
 use t3_prefs::{LANGUAGES, t, t_in, ui_state};
 use t3_sidebar_chrome as chrome;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, MenuItem, Toggle, menu};
+use t3_ui::{Icon, MenuItem, Toggle, menu, settings_menu_button};
 
 use super::{page, telemetry_view};
 use crate::index;
@@ -37,7 +37,7 @@ fn notifications(app: &App) -> Vec<El> {
     let off = client::settings(app).notification_mode == NotificationMode::Off;
     let about = "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while T3 Code is open.";
     vec![
-        device_choice(app, "thread-notifications", field!(notification_mode), modes, 200.0)
+        device_choice(app, "thread-notifications", field!(notification_mode), modes)
             .description(say(about))
             .build(app),
         device_toggle(
@@ -78,12 +78,8 @@ fn navigation_entries(app: &App) -> El {
     let links = links(app);
     let shown = links.iter().filter(|(link, ..)| !hidden(link)).count();
     let count = [("shown", (shown as i64).into()), ("total", (links.len() as i64).into())];
-    let trigger = Button::new(t(app, "{shown} of {total} on", &count))
-        .key("navigation-entries-trigger")
-        .kind(ButtonKind::Outline)
-        .size(ButtonSize::Sm)
-        .chevron()
-        .build(app);
+    let name = t(app, "{shown} of {total} on", &count);
+    let trigger = settings_menu_button(app, "navigation-entries", name.clone(), name, None);
     let items = links.map(|(link, mark, label)| {
         let hide = !hidden(link);
         MenuItem::new(label)
@@ -142,7 +138,7 @@ fn sidebar(app: &App) -> Vec<El> {
             .description(say("Combine matching repositories across environments."))
             .control(grouping)
             .build(app),
-        device_choice(app, "project-order", field!(sidebar_project_sort_order), orders, 180.0)
+        device_choice(app, "project-order", field!(sidebar_project_sort_order), orders)
             .description(say(
                 "Order of projects in the sidebar project picker and command palette.",
             ))
@@ -187,7 +183,7 @@ fn confirmations(app: &App) -> Vec<El> {
             "Ask before closing terminals and stopping their running processes.",
             field!(confirm_terminal_close),
         ),
-        device_choice(app, "quit-confirmation", field!(confirm_quit), quits, 150.0)
+        device_choice(app, "quit-confirmation", field!(confirm_quit), quits)
             .description(t(app, "Hold mode also quits on two quick presses.", &[]))
             .build(app),
     ]
@@ -204,7 +200,6 @@ fn display(app: &App) -> Vec<El> {
         "language",
         languages,
         Some(client::settings(app).language.clone()),
-        200.0,
         false,
         |app, code, tx| client::update(app, tx, |s| s.language = code),
     );
@@ -224,7 +219,7 @@ fn display(app: &App) -> Vec<El> {
             .description(say("System default follows your browser or OS language."))
             .control(language)
             .build(app),
-        device_choice(app, "time-format", field!(timestamp_format), clocks, 160.0)
+        device_choice(app, "time-format", field!(timestamp_format), clocks)
             .description(say("System default follows your browser or OS clock preference."))
             .build(app),
     ]

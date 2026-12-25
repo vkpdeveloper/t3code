@@ -8,7 +8,7 @@ use t3_ui::{
     hover_card, icon, input, is_copied, notice, open_link,
 };
 
-use super::{Scene, face, faint, menu, merge, muted, stack, stat, state_mark};
+use super::{PAD, Scene, face, faint, menu, merge, muted, stack, stat, state_mark};
 use crate::actions::{self, TITLE};
 use crate::logic;
 use crate::state;
@@ -18,9 +18,8 @@ pub fn header(scene: &Scene) -> El {
     let folded = scene.pr.condensed && scene.pr.title.is_none();
     let details = col()
         .w_full()
-        .px(16.0)
-        .pt(2.0)
-        .pb(10.0)
+        .px(PAD)
+        .pb(8.0)
         .gap(8.0)
         .child(title(scene))
         .child(byline(scene))
@@ -90,8 +89,8 @@ fn crumbs(scene: &Scene, folded: bool) -> El {
     };
     row()
         .w_full()
-        .h(44.0)
-        .pl(16.0)
+        .h(52.0)
+        .pl(PAD)
         .pr(12.0)
         .gap(8.0)
         .items_center()
@@ -354,7 +353,7 @@ pub fn new_commits(scene: &Scene) -> Option<El> {
     Some(
         el().key("pr-new-commits")
             .w_full()
-            .px(16.0)
+            .px(PAD)
             .pb(8.0)
             .transition(motion::rise())
             .child(notice(app, Tone::Info, words, Some(load))),

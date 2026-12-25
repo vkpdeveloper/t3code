@@ -26,7 +26,7 @@ struct Recorder {
 
 pub fn register(app: &mut App) {
     app.insert(Recorder::default());
-    keys::suspend(app, |app, _| app.get::<Recorder>().on);
+    keys::suspend(app, |app, tx| app.get::<Recorder>().on && tx.focus_within(RECORDER));
     app.on::<ClientSettingsChanged>(|app, _, change| {
         if change.before.snap_shot_shortcut != client::settings(app).snap_shot_shortcut {
             *app.get_mut::<Recorder>() = Recorder::default();
@@ -59,7 +59,7 @@ pub fn view(app: &App, _: &mut Cx<App>) -> El {
             |settings, on| settings.snap_shot_enabled = on,
         ));
     }
-    let mut section = SettingsSection::new(t(app, "SnapShots", &[])).row(enabled.build(app));
+    let mut section = SettingsSection::new("").row(enabled.build(app));
     if on && available {
         section = section.row(shortcut(app).build(app)).row(sound(app).build(app));
     }

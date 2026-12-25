@@ -155,7 +155,7 @@ pub(crate) fn control(app: &App, place: &Place) -> Option<El> {
     let trigger = Button::new(label.clone())
         .lead(Icon::FolderGit)
         .kind(kind)
-        .size(ButtonSize::Xs)
+        .size(ButtonSize::Sm)
         .build(app)
         .label(t!(app, "Repositories in the new worktree: {selection}", selection = label));
     Some(menu(app, "branch-repositories", trigger, |menu| {

@@ -281,7 +281,7 @@ fn section(app: &App) -> El {
         let environment = environment.clone();
         let add = Button::new(t(app, "Add provider", &[]))
             .key("add-secret-provider")
-            .kind(ButtonKind::Outline)
+            .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Sm)
             .lead(Icon::Plus)
             .on_press(move |app, tx| begin(app, tx, environment.clone(), None));

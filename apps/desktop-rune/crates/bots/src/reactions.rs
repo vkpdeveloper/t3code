@@ -133,7 +133,7 @@ fn content(app: &App, chat: &Chat, open: &Reacting) -> El {
             .label(emoji)
             .a11y_selected(on)
             .fill(if on { c.accent.alpha(0.2) } else { c.overlay.alpha(0.0) })
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .press_scale(0.9)
             .focusable(true)
             .press_on_return()

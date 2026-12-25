@@ -145,7 +145,7 @@ impl Catalog {
 
 /// Asks again each second for as long as something downloads and the page is there to show it.
 fn follow(app: &mut App, environment: &EnvironmentId) {
-    let shown = app.route == Route::Settings("voice");
+    let shown = app.shows(&Route::Settings("voice"));
     let state = catalog(app, environment);
     if state.following || !shown || !state.downloading() {
         return;

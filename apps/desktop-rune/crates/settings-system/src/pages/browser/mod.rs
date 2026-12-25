@@ -12,8 +12,8 @@ use t3_prefs::client::{
 };
 use t3_prefs::{t, t_in};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, FieldSize, Icon, Select, SelectOption, SettingsRow,
-    SettingsSection, font,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, Select, SelectOption,
+    SettingsRow, SettingsSection, font,
 };
 
 use super::controls::{advanced, text_field};
@@ -111,10 +111,9 @@ fn link_target(app: &App, settings: &ClientSettings) -> El {
     let about = "Where links in the chat and terminal open. Hold ⌘ or Ctrl while clicking a link \
                  to open it in your default browser either way.";
     let changed = current != BrowserLinkTarget::default();
-    let pick =
-        choice(app, id, &t(app, title, &[]), options, Some(&current), 208.0, |app, it, tx| {
-            client::update(app, tx, |settings| settings.browser_link_target = it);
-        });
+    let pick = choice(app, id, &t(app, title, &[]), options, Some(&current), |app, it, tx| {
+        client::update(app, tx, |settings| settings.browser_link_target = it);
+    });
     device_row(app, id, title, about, changed, |settings| {
         settings.browser_link_target = BrowserLinkTarget::default();
     })
@@ -149,10 +148,9 @@ fn search_engine(app: &App, settings: &ClientSettings) -> El {
     let current = settings.browser_search_engine;
     let changed =
         current != BrowserSearchEngine::default() || !settings.browser_custom_search_url.is_empty();
-    let pick =
-        choice(app, id, &t(app, title, &[]), options, Some(&current), 160.0, |app, it, tx| {
-            client::update(app, tx, |settings| settings.browser_search_engine = it);
-        });
+    let pick = choice(app, id, &t(app, title, &[]), options, Some(&current), |app, it, tx| {
+        client::update(app, tx, |settings| settings.browser_search_engine = it);
+    });
     let about = "What the address bar searches when you type something that isn't a URL.";
     device_row(app, id, title, about, changed, |settings| {
         settings.browser_search_engine = BrowserSearchEngine::default();
@@ -179,7 +177,7 @@ fn custom_search(app: &App, settings: &ClientSettings) -> El {
     );
     let about = "Use %s where the search terms go.";
     let mut row = device_row(app, "browser-custom-search-row", title, about, false, |_| {})
-        .control(rune::el().w(288.0).child(field));
+        .control(rune::el().w(CONTROL_WIDTH).child(field));
     if !is_search_url(saved) {
         let words = "Enter an http or https URL containing %s. Searches use DuckDuckGo until then.";
         row = row.status(super::words::faint(app, t(app, words, &[])));
@@ -220,7 +218,7 @@ fn viewport(app: &App, settings: &ClientSettings) -> El {
     });
     let select = Select::new(format!("{id}-select"), t(app, title, &[]))
         .size(FieldSize::Sm)
-        .width(176.0)
+        .width(CONTROL_WIDTH)
         .option(FILL, t(app, "Fill panel", &[]))
         .option(RESPONSIVE, t(app, "Responsive", &[]))
         .items(presets)
@@ -306,10 +304,9 @@ fn zoom(app: &App, settings: &ClientSettings) -> El {
     let label = |zoom: f64| format!("{}%", (zoom * 100.0).round());
     let options = BROWSER_ZOOM_STEPS.map(|zoom| (zoom, label(zoom))).to_vec();
     let current = settings.browser_default_zoom_factor;
-    let pick =
-        choice(app, id, &t(app, title, &[]), options, Some(&current), 112.0, |app, it, tx| {
-            client::update(app, tx, |settings| settings.browser_default_zoom_factor = it);
-        });
+    let pick = choice(app, id, &t(app, title, &[]), options, Some(&current), |app, it, tx| {
+        client::update(app, tx, |settings| settings.browser_default_zoom_factor = it);
+    });
     let about = "Page zoom applied to new browser tabs.";
     device_row(app, id, title, about, current != 1.0, |settings| {
         settings.browser_default_zoom_factor = 1.0;
@@ -326,10 +323,9 @@ fn appearance(app: &App, settings: &ClientSettings) -> El {
         (BrowserAppearance::Dark, t_in(app, "appearance", "Dark", &[])),
     ];
     let current = settings.browser_default_appearance;
-    let pick =
-        choice(app, id, &t(app, title, &[]), options, Some(&current), 128.0, |app, it, tx| {
-            client::update(app, tx, |settings| settings.browser_default_appearance = it);
-        });
+    let pick = choice(app, id, &t(app, title, &[]), options, Some(&current), |app, it, tx| {
+        client::update(app, tx, |settings| settings.browser_default_appearance = it);
+    });
     let about = "The color scheme pages are told to prefer. System follows your OS setting.";
     device_row(app, id, title, about, current != BrowserAppearance::System, |settings| {
         settings.browser_default_appearance = BrowserAppearance::System;
@@ -342,10 +338,9 @@ fn frame_rate(app: &App, settings: &ClientSettings) -> El {
     let (id, title) = ("browser-recording-frame-rate", "Browser recording frame rate");
     let options = [30, 60].map(|rate| (rate, format!("{rate} fps"))).to_vec();
     let current = settings.browser_recording_frame_rate;
-    let pick =
-        choice(app, id, &t(app, title, &[]), options, Some(&current), 112.0, |app, it, tx| {
-            client::update(app, tx, |settings| settings.browser_recording_frame_rate = it);
-        });
+    let pick = choice(app, id, &t(app, title, &[]), options, Some(&current), |app, it, tx| {
+        client::update(app, tx, |settings| settings.browser_recording_frame_rate = it);
+    });
     let about = "Maximum recording rate. 30 fps saves CPU and storage; 60 fps is smoother.";
     device_row(app, id, title, about, current != 30, |settings| {
         settings.browser_recording_frame_rate = 30;

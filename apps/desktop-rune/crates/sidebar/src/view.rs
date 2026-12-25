@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cx, Drag, DragAutoScroll, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, text,
+    Cx, Drag, DragAutoScroll, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, text,
 };
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
@@ -22,8 +22,9 @@ use crate::navigate::open_thread_of;
 use crate::state::{self, LIST, Sidebar};
 use crate::{drafts, frame, headings, menus, select};
 
-/// Between the common one line and three line rows. Rows are measured once they are near.
-const ROW_ESTIMATE: f32 = 60.0;
+/// The common row, on two lines or in folders on one. Rows are measured once they are near.
+const ROW_ESTIMATE: f32 = 52.0;
+const FOLDER_ROW_ESTIMATE: f32 = 28.0;
 
 pub fn sidebar(app: &App, cx: &mut Cx<App>) -> El {
     if !frame::is_shown(app) {
@@ -61,6 +62,7 @@ fn body(app: &App) -> El {
     let count = list.rows.len();
     let version = list.version;
     let settled_only = list.is_all_settled();
+    let estimate = if list.in_folders { FOLDER_ROW_ESTIMATE } else { ROW_ESTIMATE };
     let keys = list.clone();
     let rows = col()
         .key("sidebar-rows")
@@ -68,7 +70,7 @@ fn body(app: &App) -> El {
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
-            ROW_ESTIMATE,
+            estimate,
             move |_: &App, index| keys.rows[index].key.clone().into(),
             move |app: &App, index| list_row(app, &list, index),
         )
@@ -91,6 +93,7 @@ fn viewport(content: El) -> El {
         .grow(1.0)
         .min_h(0.0)
         .px(8.0)
+        .pb(8.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_anchor_off_top()
         .scroll_drag_auto_scroll(DragAutoScroll::default().on_pointer_drag(true))
@@ -109,7 +112,7 @@ fn list_row(app: &App, list: &Rc<List>, index: usize) -> El {
             );
             let place = match group {
                 Some(group) => Place::Group { last, active: holds_open_thread(app, group) },
-                None if list.in_folders && *section == Section::Active => Place::Folder,
+                None if list.in_folders => Place::Folder { foreign: *section != Section::Active },
                 None => Place::List,
             };
             thread_row(app, thread, place)
@@ -199,7 +202,7 @@ fn ghost(app: &App) -> Option<El> {
         .radius(8.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
-        .shadow(8.0, 24.0, Color::BLACK.alpha(0.6))
+        .shadow(8.0, 24.0, c.shade())
         .raise()
         .inert()
         .a11y_hidden()
@@ -223,7 +226,7 @@ fn results(app: &App) -> El {
 /// Quiet words where the list would be, and a way out.
 fn note(app: &App, words: String, action: Option<Button>) -> El {
     let c = &app.colors;
-    let words = text(words).font(font::SMALL).color(c.text_faint).wrap().align(rune::Align::Center);
+    let words = text(words).font(font::SMALL).color(c.text_muted).wrap().align(rune::Align::Center);
     col()
         .w_full()
         .grow(1.0)

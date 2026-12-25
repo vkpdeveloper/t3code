@@ -63,7 +63,7 @@ pub fn mark(icon: &ProjectIcon) -> Option<ProjectMark> {
     }
 }
 
-/// The group's heading: 36 points high, 4 of them the gap above it.
+/// The group's heading: 32 points high, 2 of them the gap above it.
 pub fn group_row(app: &App, heading: &GroupHeading) -> El {
     let members: Vec<Facts> = heading.threads.iter().filter_map(|it| facts(app, it)).collect();
     let menu_open = is_open(app, GROUP_MENU)
@@ -97,19 +97,19 @@ fn draw(
     let c = &app.colors;
     let name = &heading.group.name;
     let plus = if heading.partial { "+" } else { "" };
-    let small = |words: String, color| text(words).font(numbers(font::TINY)).color(color);
+    let small = |words: String, color| text(words).font(numbers(font::SMALL)).color(color);
     let saved = heading.group.icon.as_ref();
     let saved =
         saved.or_else(|| members.iter().find_map(|it| it.thread.group.as_ref()?.icon.as_ref()));
     let mark = saved.map(|icon| project_icon(app, name, mark(icon).as_ref(), 16.0));
-    let ink = if heading.active { c.text_strong } else { c.text.alpha(0.75) };
+    let ink = if heading.active { c.text } else { c.text_prose };
 
     let wakes = wakes.map(|until| {
         row()
             .gap(4.0)
             .items_center()
-            .child(icon(Icon::Clock, 12.0).color(c.link))
-            .child(small(wake_label(&tr(app), until, Timestamp::now()), c.link))
+            .child(icon(Icon::AlarmClock, 12.0).color(c.text_faint))
+            .child(small(wake_label(&tr(app), until, Timestamp::now()), c.text_muted))
     });
     let links = members.iter().flat_map(|it| it.thread.shown_pull_requests());
     let links: HashSet<&str> = links.map(|link| link.url.as_str()).collect();
@@ -127,29 +127,37 @@ fn draw(
     let urgent = members.iter().filter_map(|it| Some((urgency(it)?, it))).min_by_key(|it| it.0);
     let urgent = urgent.filter(|_| !heading.open).and_then(|(_, it)| it.mark(app));
     let end = match urgent {
-        Some(mark) => {
-            row().role("img").label(mark.label).child(icon(mark.icon, 14.0).color(mark.color))
-        }
-        None => small(format!("{}{plus}", heading.threads.len()), c.text_muted),
+        Some(mark) => mark.draw(),
+        None => small(format!("{}{plus}", heading.threads.len()), c.text_faint),
     };
-    let end = row().min_w(14.0).center().child(end);
-    let end = if menu_open { end.opacity(0.0) } else { end.group_opacity(1.0, 0.0) };
-
     let key = format!("{}-row", heading.key());
+    let end = if menu_open {
+        end.opacity(0.0)
+    } else {
+        end.group_opacity(1.0, 0.0).group_focus_within(key.clone())
+    };
+    // The button lies in the count's place, which is wide enough for both.
+    let end = row()
+        .h(24.0)
+        .min_w(24.0)
+        .shrink_by(0.0)
+        .items_center()
+        .justify_end()
+        .child(end)
+        .child(more(app, heading, &key, menu_open));
     let toggle = heading.on_toggle.clone();
     let spot = heading.clone();
     let line = row()
         .key(key.clone())
         .w_full()
-        .h(32.0)
-        .pl(6.0)
-        .pr(10.0)
+        .h(30.0)
+        .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
-        .fill(if menu_open { c.row_hover } else { Color::TRANSPARENT })
-        .hover_fill(c.row_hover)
+        .fill(if menu_open { c.hover() } else { Color::TRANSPARENT })
+        .hover_fill(c.hover())
         .role("button")
         .label(name.clone())
         .expanded(heading.open)
@@ -160,13 +168,13 @@ fn draw(
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             open_menu(app, tx, &spot, [press.x, press.y]);
         })
-        .child(disclosure_chevron(app, heading.open, 12.0))
+        .child(row().size(16.0, 16.0).center().child(disclosure_chevron(app, heading.open, 12.0)))
         .children(mark)
         .child(
             text(name.clone())
                 .font(font::ROW_MEDIUM)
                 .color(ink)
-                .group_color(c.text_strong)
+                .group_color(c.text)
                 .truncate()
                 .grow(1.0)
                 .shrink()
@@ -174,9 +182,8 @@ fn draw(
         )
         .children(wakes)
         .children(requests)
-        .child(end)
-        .child(more(app, heading, &key, menu_open));
-    el().w_full().h(36.0).pt(4.0).child(line)
+        .child(end);
+    el().w_full().h(32.0).pt(2.0).child(line)
 }
 
 /// The button over the count.
@@ -195,9 +202,9 @@ fn more(app: &App, heading: &GroupHeading, row_key: &str, menu_open: bool) -> El
                 }
             });
         });
-    let ground = row().fill(app.colors.row_hover).child(button.build(app));
-    let over = row().absolute(0.0, 0.0).w_full().h_full().pr(4.0).items_center().justify_end();
-    let over = over.child(ground);
+    let over = row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end();
+    // Its icon ends where the count did.
+    let over = over.child(button.build(app).mr(-5.0));
     if menu_open { over } else { motion::reveal_on_hover(over, row_key.to_owned()) }
 }
 

@@ -12,8 +12,8 @@ use t3_core::{App, Route, ThreadRef};
 use t3_prefs::{t, t_in, tr};
 use t3_store::Id;
 use t3_ui::{
-    Icon, MenuItem, context_menu, font, icon, label_badge, motion, open_link, open_menu_at, rgb,
-    status_dot,
+    Icon, MenuItem, context_menu, font, icon, label_badge, motion, open_link, open_menu_at,
+    pull_request_mark, rgb, status_dot,
 };
 
 use crate::task;
@@ -43,8 +43,10 @@ pub fn dot(app: &App, state: &State) -> El {
         return status_dot(color, 8.0);
     }
     let (mark, color) = match (state.category, state.close_reason.as_deref()) {
-        (Category::Open, _) => (Icon::CircleDot, rgb(0x5EE9B5)),
-        (Category::Closed, Some("completed") | None) => (Icon::CircleCheck, rgb(0xC4B4FF)),
+        (Category::Open, _) => (Icon::CircleDot, app.colors.success),
+        (Category::Closed, Some("completed") | None) => {
+            (Icon::CircleCheck, pull_request_mark(app, "merged").1)
+        }
         (Category::Closed, Some(_)) => (Icon::CircleSlash, app.colors.text_muted),
     };
     icon(mark, 14.0).color(color)
@@ -67,10 +69,9 @@ pub fn board(app: &App, list: &Tasks, chosen: &Chosen, tasks: Vec<Arc<Task>>) ->
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(16.0)
-        .pt(12.0)
-        .pb(16.0)
-        .gap(12.0)
+        .px(12.0)
+        .pt(4.0)
+        .gap(8.0)
         .scroll_x()
         .children(columns);
     // Cards open it themselves, so a press beside them opens nothing.
@@ -157,19 +158,20 @@ fn column(
         .child(
             text(state.name.clone())
                 .font(font::ROW_MEDIUM)
-                .color(c.text_strong)
+                .color(c.text)
                 .role("heading")
                 .truncate()
                 .shrink(),
         )
-        .child(text(count).font(font::ROW).color(c.text_muted));
+        .child(text(count).font(font::SMALL).color(c.text_faint));
     let is_closed = state.category == Category::Closed;
     let selected = list.open.as_ref().map(|open| &*open.key);
     // Not virtual rows: several of those on one page trip an assertion in Rune's debug builds, and
     // the reads are capped at a few hundred cards.
-    let cards = tasks.iter().map(|task| {
+    let cards = tasks.iter().enumerate().map(|(index, task)| {
         let picked = selected == Some(&*task.key);
-        card(app, task, is_closed, picked, threads.get(&*task.key))
+        let card = card(app, task, is_closed, picked, threads.get(&*task.key));
+        motion::list_item(card, index)
     });
     let body = col()
         .key(format!("task-column-body {}", state.name))
@@ -178,8 +180,8 @@ fn column(
         .min_h(0.0)
         .px(4.0)
         .pt(4.0)
-        .pb(8.0)
-        .gap(8.0)
+        .pb(16.0)
+        .gap(if is_closed { 2.0 } else { 8.0 })
         .scroll(ScrollSpec::default())
         .children(cards);
     let (name, to) = (state.name.clone(), state.clone());
@@ -206,7 +208,7 @@ fn column(
         .child(head)
         .child(body)
         .transition(motion::rise());
-    if list.over.as_deref() == Some(&*state.name) { column.fill(c.row_hover) } else { column }
+    if list.over.as_deref() == Some(&*state.name) { column.fill(c.accent_faint()) } else { column }
 }
 
 fn card(
@@ -222,7 +224,7 @@ fn card(
         let title = text(task.title.clone()).font(font::ROW).color(c.text_muted).truncate();
         row()
             .w_full()
-            .h(36.0)
+            .h(32.0)
             .pl(12.0)
             .pr(8.0)
             .gap(8.0)
@@ -238,21 +240,21 @@ fn card(
             .h(20.0)
             .gap(8.0)
             .items_center()
-            .child(row().grow(1.0).w(0.0).child(key().truncate().shrink()))
+            .child(key().truncate().shrink())
             .children(task.priority.map(|level| priority(app, level)))
+            .child(row().grow(1.0))
             .child(actions(app, task));
         let title = text(task.title.clone()).font(font::ROW_MEDIUM).color(c.text);
+        let tags = (!task.labels.is_empty())
+            .then(|| row().w_full().flex_wrap().gap(4.0).children(labels(app, task)));
         let days = day_chip(app, task);
-        let tags = (!task.labels.is_empty() || days.is_some()).then(|| {
-            let labels = row().grow(1.0).w(0.0).flex_wrap().gap(4.0).children(labels(app, task));
-            row().w_full().gap(4.0).items_start().child(labels).children(days)
-        });
-        let people = (!task.assignees.is_empty() || thread.is_some()).then(|| {
+        let foot = !task.assignees.is_empty() || thread.is_some() || days.is_some();
+        let people = foot.then(|| {
             let faces = task.assignees.iter().take(4).enumerate().map(|(index, person)| {
                 let face =
                     t3_images::person(app, person.shown(), person.avatar_url.as_deref(), 20.0);
                 // A ring in the card's own colour sets apart the ones that overlap.
-                let face = row().padding(2.0).radius(12.0).fill(c.surface).child(face);
+                let face = row().padding(2.0).radius(12.0).fill(c.raised).child(face);
                 if index > 0 { face.ml(-8.0) } else { face.ml(-2.0) }
             });
             row()
@@ -260,7 +262,11 @@ fn card(
                 .h(20.0)
                 .gap(8.0)
                 .items_center()
-                .child(row().grow(1.0).items_center().children(faces))
+                .children(
+                    (!task.assignees.is_empty()).then(|| row().items_center().children(faces)),
+                )
+                .children(days)
+                .child(row().grow(1.0))
                 .children(thread.map(|thread| chip(app, task, thread)))
         });
         col()
@@ -279,9 +285,13 @@ fn card(
         .label(format!("{} {}", task.display_key, task.title))
         .focusable(true)
         .press_on_return()
-        .radius(12.0)
-        .fill(if selected { c.row_selected } else { c.surface })
-        .border(1.0, if selected { c.border } else { c.hairline })
+        .radius(if is_closed { 8.0 } else { 12.0 })
+        .fill(match () {
+            () if selected => c.accent_soft(),
+            () if is_closed => c.surface.alpha(0.0),
+            () => c.raised,
+        })
+        .hover_group()
         .focus_ring(1.5, -1.5, c.focus)
         .drag_payload(TaskDrag(drag))
         .drag_preview_label(format!("{} {}", task.display_key, task.title))
@@ -293,7 +303,11 @@ fn card(
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             show_menu(app, tx, &menu, true, [press.x, press.y]);
         });
-    if selected { card } else { card.hover_fill(c.row_hover) }
+    if selected {
+        card
+    } else {
+        card.hover_fill(if is_closed { c.hover() } else { c.row_highlight })
+    }
 }
 
 fn show_menu(app: &mut App, tx: &mut Tx, task: &Arc<Task>, right: bool, at: [f32; 2]) {
@@ -303,26 +317,28 @@ fn show_menu(app: &mut App, tx: &mut Tx, task: &Arc<Task>, right: bool, at: [f32
 
 fn actions(app: &App, task: &Arc<Task>) -> El {
     let c = &app.colors;
+    let of = task.key.clone();
     let label = t(app, "Actions for {task}", &[("task", (&*task.display_key).into())]);
     let task = task.clone();
-    row()
+    let shown = row()
         .key(format!("task-actions {}", task.key))
         .size(20.0, 20.0)
         .center()
-        .radius(5.0)
+        .radius(6.0)
         .role("button")
         .label(label)
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, 0.0, c.focus)
         .hover_group()
-        .hover_fill(c.row_selected)
+        .hover_fill(c.hover())
         .child(icon(Icon::Ellipsis, 14.0).color(c.text_muted).group_color(c.text))
         .on_press(move |app: &mut App, tx: &mut Tx| match tx.press_point() {
             Some(at) => show_menu(app, tx, &task, false, [at.window_x, at.window_y]),
             // From the keyboard there is no place to open it, and the task has the same choices.
             None => task::open(app, tx, &task),
-        })
+        });
+    motion::reveal_on_hover(shown, format!("task {of}"))
 }
 
 fn chip(app: &App, task: &Task, (thread, title): &(ThreadRef, String)) -> El {
@@ -336,18 +352,18 @@ fn chip(app: &App, task: &Task, (thread, title): &(ThreadRef, String)) -> El {
         .gap(4.0)
         .items_center()
         .radius(6.0)
-        .border(1.0, c.hairline)
+        .fill(c.hover())
         .role("button")
         .label(t(app, "Open linked thread: {title}", &[("title", (&**title).into())]))
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
         .hover_group()
-        .hover_fill(c.canvas)
+        .hover_fill(c.accent_soft())
         .child(icon(Icon::MessageSquare, 12.0).color(c.text_muted))
         .child(
             text(title.clone())
-                .font(font::TINY)
+                .font(font::SMALL)
                 .color(c.text_muted)
                 .group_color(c.text)
                 .truncate()
@@ -371,7 +387,7 @@ pub fn priority(app: &App, level: Priority) -> El {
         .gap(4.0)
         .items_center()
         .child(icon(Icon::Flag, 14.0).color(color))
-        .child(text(label).font(font::TINY).color(color))
+        .child(text(label).font(font::SMALL).color(color))
 }
 
 pub fn labels(app: &App, task: &Task) -> Vec<El> {
@@ -385,7 +401,7 @@ pub fn labels(app: &App, task: &Task) -> Vec<El> {
 pub fn day_chip(app: &App, task: &Task) -> Option<El> {
     let c = &app.colors;
     let days = task.days(&tr(app))?;
-    let words = text(days).font(font::TINY).color(c.text_muted);
+    let words = text(days).font(font::SMALL).color(c.text_muted);
     let mark = icon(Icon::Calendar, 14.0).color(c.text_muted);
     Some(row().gap(4.0).items_center().child(mark).child(words))
 }

@@ -238,7 +238,7 @@ fn select_menu(app: &App, menu: &SelectMenu, placed: Placed, page: Size) -> El {
         if option.disabled {
             return option_row;
         }
-        option_row.hover_fill(c.row_highlight).on_press(move |app: &mut App, _: &mut Tx| {
+        option_row.hover_fill(c.hover()).on_press(move |app: &mut App, _: &mut Tx| {
             choose_option(app, json!({ "type": "selectMenu", "id": id, "index": index }));
         })
     });

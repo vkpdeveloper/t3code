@@ -29,5 +29,6 @@ t3-timeline-user = { path = "../timeline-user" }
 t3-timeline-work = { path = "../timeline-work" }
 
 [dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }
 t3-documents = { path = "../documents" }
 t3-pr-code = { path = "../pr-code" }

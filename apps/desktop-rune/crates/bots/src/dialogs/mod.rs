@@ -44,13 +44,5 @@ pub fn draw(app: &App, _: &mut Cx<App>) -> El {
     add_pet::draw(app);
     watch::draw(app);
     routine::draw(app);
-    let stacks = [create::DIALOG, settings::DIALOG].iter().any(|key| t3_ui::is_open(app, key));
-    if stacks { ordered() } else { el() }
-}
-
-/// Rune ranks open dialogs by slot number unless something in the window sets a paint order, and
-/// a dialog opened after a menu closed takes the menu's low slots: it shows on top, but the one
-/// under it gets the input. These two draw nothing.
-fn ordered() -> El {
-    el().child(el().paint_order(1)).child(el())
+    el()
 }

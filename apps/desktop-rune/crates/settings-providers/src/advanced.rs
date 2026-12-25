@@ -7,7 +7,8 @@ use t3_prefs::server::{
 };
 use t3_prefs::t;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, Select, SettingsRow, SettingsSection, font, icon, switch,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Icon, Select, SettingsRow, SettingsSection,
+    font, icon, switch,
 };
 
 use crate::fields::saved_field;
@@ -105,7 +106,7 @@ fn compaction(app: &App, env: &EnvironmentId) -> El {
     let current = choices.iter().find(|(.., mode)| *mode == now).map_or("onReturn", |it| it.0);
     let select = Select::new("compact-idle-threads-select", title.clone())
         .current(current)
-        .width(224.0)
+        .width(CONTROL_WIDTH)
         .on_change(move |app, picked, tx| {
             let Some((.., mode)) = choices.iter().find(|(id, ..)| *id == picked) else { return };
             server::update(app, tx, &to, |settings| settings.idle_compaction = *mode);

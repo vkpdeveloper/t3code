@@ -8,7 +8,7 @@ use t3_core::App;
 use t3_prefs::{t, tr};
 use t3_ui::{Button, Dialog, close};
 
-use crate::chart::Chart;
+use crate::chart::{self, Chart};
 use crate::look::{self, muted, tabular};
 use crate::merge::ModelTotals;
 use crate::overview::columns;
@@ -72,6 +72,7 @@ pub fn dialog(app: &App, cx: &mut Cx<App>) {
             metric,
             providers: &[*provider],
             waiting: &Waiting::default(),
+            height: chart::HEIGHT,
         }
         .build(app, &mut cx.borrow_mut());
         let by_cost = (!unknown)

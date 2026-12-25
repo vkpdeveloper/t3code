@@ -11,7 +11,7 @@ use crate::state::{Menu, Menus, accept_item, light};
 use crate::trigger::Kind;
 
 const ROW: f32 = 32.0;
-const PADDING: f32 = 6.0;
+const PADDING: f32 = 4.0;
 /// The row at the end is cut in half, which says there is more.
 const TALLEST: f32 = PADDING + 8.5 * ROW;
 /// Enough rows to fill it.
@@ -45,7 +45,7 @@ pub fn menu(app: &App, _cx: &mut Cx<App>, thread: &ThreadRef) -> El {
 
 fn note(app: &App, menu: &Menu) -> El {
     let words = text(menu.note.clone()).font(font::SMALL).color(app.colors.text_muted).truncate();
-    row().key("note").w_full().h(ROW + 2.0 * PADDING).px(16.0).center_y().child(words.shrink())
+    row().key("note").w_full().h(ROW + 2.0 * PADDING).px(12.0).center_y().child(words.shrink())
 }
 
 fn list(app: &App, menu: &Menu, thread: &ThreadRef) -> El {
@@ -101,8 +101,8 @@ fn highlight(app: &App, lit: usize) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h(ROW)
-        .radius(7.0)
-        .fill(app.colors.row_highlight)
+        .radius(8.0)
+        .fill(app.colors.accent_soft())
         .offset(0.0, lit as f32 * ROW)
         .offset_motion(CONTROL)
         .a11y_hidden()
@@ -125,7 +125,7 @@ fn suggestion(app: &App, thread: &ThreadRef, item: Item, lit: bool) -> El {
         .w(0.0)
         .help_when_truncated(item.description.clone());
     let mut content =
-        row().w_full().h_full().px(10.0).gap(8.0).center_y().children(mark(app, &item.mark));
+        row().w_full().h_full().px(8.0).gap(8.0).center_y().children(mark(app, &item.mark));
     content = content.child(label).child(description);
     if let Some((mark, source)) = &item.source {
         content = content.child(

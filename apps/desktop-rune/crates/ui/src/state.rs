@@ -74,6 +74,17 @@ pub fn close(app: &mut App, tx: &mut Tx, key: &str) {
     tx.animated();
 }
 
+/// Closes what was open on the page before, when another page opens over it or goes away.
+pub(crate) fn close_all(app: &mut App) {
+    let ui = app.get_mut::<Ui>();
+    ui.points.clear();
+    ui.hovering = None;
+    ui.hover_card = None;
+    ui.popups.values_mut().for_each(MenuState::close);
+    ui.selects.values_mut().for_each(SelectState::close);
+    ui.comboboxes.values_mut().for_each(ComboboxState::close);
+}
+
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
     if is_open(app, key) { close(app, tx, key) } else { open(app, tx, key) }
 }

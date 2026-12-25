@@ -70,9 +70,22 @@ impl Provider {
     }
 }
 
-/// Text mixed over the canvas, for parts of a whole that belong to no provider.
-pub fn ink(app: &App, share: f32) -> Color {
+/// Text mixed over the canvas, for a provider without a colour of its own.
+fn ink(app: &App, share: f32) -> Color {
     app.colors.canvas.mix(app.colors.text, share)
+}
+
+/// Five steps of the accent, for parts of a whole that belong to no provider. The last stands out most.
+pub fn shade(app: &App, step: usize) -> Color {
+    let c = &app.colors;
+    let (low, middle) = if c.is_dark() { (0.18, 0.45) } else { (0.35, 0.6) };
+    match step {
+        0 => c.canvas.mix(c.accent, low),
+        1 => c.canvas.mix(c.accent, middle),
+        2 => c.accent,
+        3 => c.accent.mix(c.text, 0.35),
+        _ => c.accent.mix(c.text, 0.7),
+    }
 }
 
 pub fn driver_color(app: &App, driver: &str) -> Color {

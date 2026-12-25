@@ -257,9 +257,9 @@ pub fn panel(app: &App, at: &BotRef, bot: &Bot, inline: bool) -> El {
             col()
                 .w_full()
                 .px(8.0)
-                .pt(8.0)
-                .pb(20.0)
-                .gap(14.0)
+                .pb(24.0)
+                .gap(20.0)
+                .child(now::portrait(app, at, bot))
                 .children(now::view(app, at, bot))
                 .children(now::needs_you(app, at, bot))
                 .child(sessions::view(app, at, bot))
@@ -274,8 +274,10 @@ pub fn panel(app: &App, at: &BotRef, bot: &Bot, inline: bool) -> El {
         .fill(c.canvas)
         .border_sides([0.0, 0.0, 0.0, 1.0], c.hairline)
         .transition(motion::panel())
-        .child(top(app))
-        .child(body);
+        .role("region")
+        .label(t(app, "Details", &[]))
+        .child(body)
+        .child(close(app));
     if inline {
         return panel;
     }
@@ -286,22 +288,16 @@ pub fn panel(app: &App, at: &BotRef, bot: &Bot, inline: bool) -> El {
     )
 }
 
-fn top(app: &App) -> El {
-    let c = &app.colors;
+/// Level with the buttons of the bar beside it.
+fn close(app: &App) -> El {
     let close = Button::icon(Icon::X, t(app, "Close", &[]))
         .key("details-close")
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
-        .on_press(|app: &mut App, tx: &mut Tx| set_open(app, tx, false));
-    row()
-        .w_full()
-        .h(crate::header::HEIGHT)
-        .items_center()
-        .pl(16.0)
-        .pr(12.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
-        .child(text(t(app, "Details", &[])).font(font::BODY_MEDIUM).color(c.text).grow(1.0))
-        .child(close.build(app))
+        .on_press(|app: &mut App, tx: &mut Tx| set_open(app, tx, false))
+        .build(app);
+    let line = row().h(crate::header::HEIGHT).items_center().child(close);
+    line.pin(None, Some(0.0), Some(12.0), None)
 }
 
 /// A titled block of rows.
@@ -334,8 +330,8 @@ fn disclosure(
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("button")
         .label(title.clone())
         .expanded(open)
@@ -354,7 +350,7 @@ fn disclosure(
         .child(text(title).font(font::ROW).color(c.text).grow(1.0))
         .children(detail.map(|it| text(it).font(font::SMALL).color(c.text_muted)))
         .child(disclosure_chevron(app, open, 14.0));
-    let body = col().w_full().px(8.0).pt(4.0).pb(10.0);
+    let body = col().w_full().px(8.0).pt(4.0).pb(12.0);
     let body = if open { body.child(content()) } else { body };
     let key = format!("part-{part:?}");
     col().key(key).w_full().child(head).child(motion::expand("body", open, body))
@@ -396,7 +392,7 @@ fn listed<T>(app: &App, part: Part, list: &Loaded<T>, view: impl FnOnce(&T) -> E
         Some(Err(why)) => {
             let retry = Button::new(t(app, "Try again", &[]))
                 .key("retry")
-                .kind(ButtonKind::Outline)
+                .kind(ButtonKind::GhostMuted)
                 .size(ButtonSize::Xs)
                 .on_press(move |app: &mut App, _: &mut Tx| read_part(app, part));
             row()
@@ -407,6 +403,12 @@ fn listed<T>(app: &App, part: Part, list: &Loaded<T>, view: impl FnOnce(&T) -> E
                 .child(retry.build(app))
         }
     }
+}
+
+/// What can be done with the row called `row_key`, out of sight until it is pointed at.
+fn row_actions(row_key: &str, actions: Vec<El>) -> El {
+    let shown = row().gap(2.0).items_center().children(actions);
+    motion::reveal_on_hover(shown, row_key.to_owned())
 }
 
 /// A small icon button at the end of a row.

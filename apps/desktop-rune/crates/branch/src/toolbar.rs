@@ -93,11 +93,11 @@ fn button(app: &App, place: &Place) -> El {
     let thread = place.thread.clone();
     summary(app, place, branch, open)
         .key(ANCHOR)
-        .h(24.0)
-        .px(7.0)
-        .radius(6.0)
-        .fill(if open { c.row_highlight } else { rune::Color::TRANSPARENT })
-        .hover_fill(c.row_highlight)
+        .h(28.0)
+        .px(8.0)
+        .radius(8.0)
+        .fill(if open { c.hover() } else { rune::Color::TRANSPARENT })
+        .hover_fill(c.hover())
         .hover_group()
         .focus_ring(1.5, -1.5, c.focus)
         .focusable(true)
@@ -195,7 +195,7 @@ fn words(app: &App, place: &Place) -> El {
         })
     });
     let path = place.cwd().to_owned();
-    let strip = summary(app, place, branch, false).key("branch-place-text").h(28.0).px(6.0);
+    let strip = summary(app, place, branch, false).key("branch-place-text").h(28.0).px(8.0);
     context_menu(app, "branch-path-menu", strip, |menu| {
         menu.item(
             MenuItem::new(t(app, "Copy full path", &[]))

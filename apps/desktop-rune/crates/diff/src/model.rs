@@ -15,6 +15,7 @@ use t3_prefs::{client, client::DiffLayout, ui_state};
 
 use crate::look::DiffId;
 use crate::menus::Lists;
+use crate::outline::{Outline, outline};
 use crate::paths;
 use crate::scope::{Query, Repository, Scope};
 
@@ -276,7 +277,8 @@ pub struct Panel {
     pub reading: usize,
     pub lists: Lists,
     /// Folders closed in the file tree.
-    pub closed: HashSet<String>,
+    closed: HashSet<String>,
+    pub outline: Outline,
 }
 
 /// How much of an unchanged range was open.
@@ -327,6 +329,19 @@ impl Panel {
         }
     }
 
+    /// Closes a folder of the file tree, or opens it again.
+    pub fn fold_folder(&mut self, path: &str) {
+        if !self.closed.remove(path) {
+            self.closed.insert(path.to_owned());
+        }
+        self.lay_out_tree();
+    }
+
+    fn lay_out_tree(&mut self) {
+        let files = self.shown.iter().map(|&entry| &*self.entries[entry].path);
+        self.outline = outline(files, &self.closed);
+    }
+
     pub fn hidden_tests(&self) -> usize {
         self.entries.len() - self.shown.len()
     }
@@ -342,6 +357,7 @@ impl Panel {
         self.entries.clear();
         self.shown.clear();
         self.diff.set_files(Vec::new());
+        self.lay_out_tree();
         self.draft = None;
         self.cut = false;
         self.ends = Ends::default();
@@ -414,6 +430,7 @@ impl Panel {
             self.layout = Some(layout);
         }
         self.diff.set_files(files);
+        self.lay_out_tree();
 
         for file in (0..self.shown.len()).rev() {
             let entry = &self.entries[self.shown[file]];

@@ -117,7 +117,8 @@ impl Person {
     /// A point in the drawer's text: columns and rows from the top left.
     fn at(&self, col: f32, row: f32) -> (f32, f32) {
         let [x, y, ..] = DRAWER.with_borrow(|at| *at);
-        (x + 6.0 + col * 7.0, y + 6.0 + row * 16.0)
+        // The tabs above the text are 36 high.
+        (x + 6.0 + col * 7.0, y + 42.0 + row * 16.0)
     }
 
     fn picture(&mut self, name: &str) -> Result<(), Error> {
@@ -468,7 +469,7 @@ fn panes(me: &mut Person) -> Result<(), Error> {
     me.wait("dragging the edge makes the drawer taller", 3, taller)?;
     me.pause(0.5)?;
     me.write("printf '\\a'; stty size > tall.txt\n")?;
-    me.file("the shell hears the new size", "tall.txt", "21 155\n")?;
+    me.file("the shell hears the new size", "tall.txt", "19 155\n")?;
     me.press(Key::Command('d'), CTRL)?;
     me.pause(0.8)?;
     me.write("echo $((6*7)) > split.txt; tty\n")?;

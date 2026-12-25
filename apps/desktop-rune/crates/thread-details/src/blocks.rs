@@ -5,7 +5,7 @@ use std::cell::Cell;
 use rune::{Color, Cursor, Cx, Drag, El, KeyEvent, Phase, Tx, col, el, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
-use t3_ui::{Icon, font, icon, menu, motion, separator};
+use t3_ui::{Icon, font, icon, menu, motion};
 
 use crate::items::{self, Block, Group, shows};
 use crate::state::{BlockDrag, Details, state};
@@ -70,13 +70,9 @@ pub(crate) fn blocks(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
             _ => units.push((block.id.to_owned(), block.group, vec![content])),
         }
     }
-    let units = units.into_iter().enumerate().map(|(index, (key, group, blocks))| {
+    let units = units.into_iter().map(|(key, group, blocks)| {
         let body = if group.is_some() { rows::unit() } else { col().w_full() }.children(blocks);
-        col()
-            .key(format!("thread-details-unit-{key}"))
-            .w_full()
-            .children((index > 0).then(|| separator(app)))
-            .child(body)
+        col().key(format!("thread-details-unit-{key}")).w_full().child(body)
     });
     col().w_full().children(units)
 }
@@ -90,7 +86,7 @@ fn empty(app: &App) -> El {
         .label(label)
         .focusable(true)
         .press_on_return()
-        .hover_fill(app.colors.row_highlight);
+        .hover_fill(app.colors.hover());
     rows::unit()
         .child(menu(app, "thread-details-choices", trigger, |menu| card::choices(app, menu)))
 }
@@ -197,7 +193,7 @@ fn chip(app: &App, cx: &mut Cx<App>, drag: &BlockDrag) {
         .radius(8.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
-        .shadow(4.0, 12.0, Color::BLACK.alpha(0.5))
+        .shadow(4.0, 12.0, Color::BLACK.alpha(0.2))
         .a11y_hidden()
         .child(icon(Icon::GripVertical, 12.0).color(c.text_muted))
         .child(text(t(app, block.label, &[])).font(font::ROW_MEDIUM).color(c.text_prose));

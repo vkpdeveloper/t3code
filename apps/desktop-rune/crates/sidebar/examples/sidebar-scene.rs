@@ -21,7 +21,7 @@ fn setup(app: &mut App) {
     t3_prefs::register_in(app, &settings);
     t3_ui::register(app);
     client::update(app, &mut Tx::default(), |settings| {
-        settings.boring_sidebar_enabled = scene("folders");
+        settings.boring_sidebar_enabled = !scene("list");
         settings.sidebar_working_shelf_enabled = scene("working");
         if scene("manual") {
             settings.sidebar_project_sort_order = client::ProjectSort::Manual;
@@ -32,9 +32,27 @@ fn setup(app: &mut App) {
         t3_prefs::ui_state::set(app, "sidebar.toggled", &shelves);
     }
     app.on_key = Some(t3_prefs::keys::on_key);
+    t3_bots::register(app);
+    t3_branch::register(app);
+    t3_composer_menus::register(app);
+    t3_model_picker::register(app);
+    t3_attachments::register(app);
+    t3_queue::register(app);
+    t3_requests::register(app);
+    t3_composer::register(app);
+    t3_machines::register(app);
+    t3_thread_find::register(app);
     t3_sidebar_row::register(app);
     t3_sidebar_chrome::register(app);
     t3_sidebar::register(app);
+    if scene("light") {
+        t3_settings_appearance::register(app);
+        t3_settings_appearance::library::set_mode(
+            app,
+            &mut Tx::default(),
+            t3_settings_appearance::library::Mode::Light,
+        );
+    }
     if !scene("empty") {
         let shown = t3_store::fixtures::fill(app);
         app.route = Route::Thread(shown.long);
@@ -49,6 +67,14 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn act(app: &mut App, tx: &mut Tx) {
+    if scene("drafts") {
+        let words =
+            ["Try the new checkout flow on a slow phone", "Why does the first deploy fail?"];
+        for (project, words) in ["atlas", "harbor"].into_iter().zip(words) {
+            let new = t3_composer::new_thread(app, tx, &"fixtures".into(), &project.into());
+            t3_composer::set_text(app, tx, &new, words);
+        }
+    }
     if scene("closed") {
         t3_sidebar_chrome::toggle(app, tx);
     }

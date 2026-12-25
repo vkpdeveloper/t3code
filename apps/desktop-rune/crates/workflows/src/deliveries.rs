@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::{now_ms, parse_time, t, t_in, tr};
 use t3_store::Id;
-use t3_ui::{Button, ButtonKind, Dialog, Tone, badge, close, font, motion, open};
+use t3_ui::{Button, ButtonKind, Dialog, Tone, close, font, motion, open, status_dot};
 
 use crate::automation::Automations;
 use crate::schedule::relative_run;
@@ -155,7 +155,7 @@ pub fn dialog(app: &App) {
                 .on_press(|app, tx| close(app, tx, DIALOG));
             dialog
                 .child(content.key(key).transition(motion::rise()))
-                .action(back.kind(ButtonKind::Outline))
+                .action(back.kind(ButtonKind::Ghost))
                 .action(done)
         });
 }
@@ -183,7 +183,12 @@ fn outcome(app: &App, delivery: &Delivery) -> El {
         "expired" => (t(app, "Too old", &[]), Tone::Warning),
         other => (other.replace('_', " "), Tone::Neutral),
     };
-    badge(app, &label, tone)
+    let color = tone.color(app);
+    row()
+        .gap(8.0)
+        .items_center()
+        .child(status_dot(color, 7.0))
+        .child(text(label).font(font::ROW).color(app.colors.text).truncate().shrink())
 }
 
 fn list(app: &App, shown: &Deliveries) -> El {
@@ -211,23 +216,28 @@ fn list(app: &App, shown: &Deliveries) -> El {
         let line = row()
             .key(format!("delivery-{id}"))
             .w_full()
-            .h(40.0)
+            .h(32.0)
             .px(8.0)
-            .gap(10.0)
+            .gap(12.0)
             .items_center()
-            .hover_fill(c.row_hover)
+            .radius(8.0)
+            .hover_fill(c.hover())
             .role("button")
             .focusable(true)
             .press_on_return()
             .focus_ring(1.5, -1.5, c.focus)
             .on_press(move |app: &mut App, tx: &mut Tx| read(app, tx, id.clone()))
-            .child(outcome(app, delivery))
-            .child(text(delivery.method.clone()).font(font::ROW).color(c.text))
-            .child(muted(when))
-            .children(reason.map(|why| muted(why).truncate().shrink()))
-            .children(empty);
-        let line =
-            if index > 0 { line.border_sides([1.0, 0.0, 0.0, 0.0], c.hairline) } else { line };
+            .child(row().w(140.0).child(outcome(app, delivery)))
+            .child(row().w(48.0).child(muted(delivery.method.clone())))
+            .child(
+                row()
+                    .grow(1.0)
+                    .w(0.0)
+                    .gap(12.0)
+                    .children(reason.map(|why| muted(why).truncate().shrink()))
+                    .children(empty),
+            )
+            .child(muted(when));
         column = column.child(motion::list_item(line, index));
     }
     column
@@ -307,7 +317,6 @@ fn block(app: &App, title: &str, content: String) -> El {
                 .padding(10.0)
                 .radius(8.0)
                 .fill(c.code_background)
-                .border(1.0, c.code_border)
                 .child(text(content).font(font::MONO).color(c.text_prose).wrap().selectable(true)),
         )
 }

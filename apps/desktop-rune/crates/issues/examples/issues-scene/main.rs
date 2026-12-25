@@ -28,10 +28,20 @@ fn setup(app: &mut App) {
     t3_store::register(app);
     t3_prefs::register_in(app, &folder);
     t3_ui::register(app);
+    t3_sidebar_chrome::register(app);
+    // The scene has no sidebar, so its bars make room for the button that brings one back.
+    if t3_sidebar_chrome::is_open(app) {
+        t3_sidebar_chrome::toggle(app, &mut Tx::default());
+    }
     t3_markdown::register(app);
     t3_pr_code::register(app);
     t3_pr_detail::register(app);
     t3_issues::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut Tx::default(), light);
+    }
     app.on_key = Some(t3_prefs::keys::on_key);
     app.on::<intent::Navigate>(|_, _, to| eprintln!("goes to {:?}", to.0));
     app.on::<intent::OpenPanel>(|_, _, _| eprintln!("opens a panel"));

@@ -4,7 +4,7 @@ use rune::{Cursor, El, Tx, col, row, text};
 use t3_core::App;
 use t3_prefs::t;
 use t3_sidebar_chrome as chrome;
-use t3_ui::{Icon, card, font, icon};
+use t3_ui::{Icon, font, icon, settings_card};
 
 use crate::index::{self, Scope};
 use crate::scope::{self, Kind, Selection};
@@ -79,13 +79,13 @@ fn notice(app: &App, message: String, choices: Vec<Choice>) -> El {
             .px(16.0)
             .gap(10.0)
             .items_center()
-            .radius(12.0)
+            .radius(8.0)
             .role("button")
             .label(choice.label.clone())
             .focusable(true)
             .press_on_return()
             .cursor(Cursor::Pointer)
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .focus_ring(1.5, -1.5, c.focus)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 scope_menus::choose(app, tx, selection.clone());
@@ -103,6 +103,6 @@ fn notice(app: &App, message: String, choices: Vec<Choice>) -> El {
             .child(icon(Icon::ChevronRight, 16.0).color(c.text_faint))
     });
     let message = text(message).px(16.0).font(font::BODY).color(c.text_muted).wrap();
-    let list = card(app).padding(4.0).children(rows);
+    let list = settings_card(app).padding(4.0).children(rows);
     col().key("settings-scope-notice").w_full().gap(16.0).child(message).child(list)
 }

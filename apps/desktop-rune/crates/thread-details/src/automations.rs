@@ -4,7 +4,7 @@ use rune::{Color, El, ScrollFade, ScrollSpec, Side, Tx, col, el, row, text};
 use serde_json::{Value, json};
 use t3_core::{App, Route, ThreadRef, intent};
 use t3_prefs::{now_ms, parse_time, t, t_in, tr};
-use t3_ui::{Button, Icon, Toast, Toggle, font, status_dot, toast};
+use t3_ui::{Button, Icon, Toast, Toggle, font, motion, status_dot, toast};
 
 use crate::feed::{Schedule, Task};
 use crate::row::{action, lines, mark, section};
@@ -131,16 +131,23 @@ fn line(app: &App, thread: &ThreadRef, task: &Task) -> El {
         .disabled(is_waiting)
         .on_change(move |app, _, tx| set(app, tx))
         .switch(app);
+    let key = format!("automation-{}", task.id);
+    let tools = row().px(4.0).items_center().fill(c.overlay).child(edit).children(run);
     row()
-        .key(format!("automation-{}", task.id))
+        .key(key.clone())
+        .hover_group()
         .w_full()
         .px(10.0)
         .py(6.0)
         .gap(6.0)
         .items_center()
         .child(clock(app, color))
-        .child(words.pl(4.0))
-        .child(row().items_center().child(edit).children(run))
+        .child(words.pl(4.0).child(motion::reveal_on_hover(tools, key).pin(
+            None,
+            Some(0.0),
+            Some(0.0),
+            Some(0.0),
+        )))
         .child(switch)
 }
 

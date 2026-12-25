@@ -18,5 +18,6 @@ t3-settings-general = { path = "../settings-general" }
 
 [dev-dependencies]
 t3-rpc = { path = "../rpc" }
+t3-settings-appearance = { path = "../settings-appearance" }
 t3-sidebar-chrome = { path = "../sidebar-chrome" }
 tungstenite = "0.30"

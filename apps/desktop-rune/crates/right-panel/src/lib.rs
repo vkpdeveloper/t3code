@@ -13,7 +13,7 @@ mod titles;
 
 use std::collections::HashMap;
 
-use rune::Tx;
+use rune::{Cx, Spring, Tx};
 use t3_core::intent::{Navigate, OpenPanel};
 use t3_core::{App, Route, Slot, ThreadRef};
 use t3_prefs::{keys, ui_state};
@@ -104,6 +104,11 @@ pub fn is_open(app: &App, thread: &ThreadRef) -> bool {
     tabs(app, thread).is_some_and(|tabs| tabs.open)
 }
 
+/// Whether the thread's panel is open beside or over the conversation, not as a sheet.
+pub fn is_docked(app: &App, cx: &Cx<App>, thread: &ThreadRef) -> bool {
+    tabs(app, thread).is_some_and(|tabs| tabs.open && !frame::is_sheet(cx, tabs))
+}
+
 /// Whether the panel covers the conversation.
 pub fn is_maximized(app: &App, thread: &ThreadRef) -> bool {
     tabs(app, thread).is_some_and(|tabs| tabs.open && tabs.maximized)
@@ -156,6 +161,7 @@ fn update(app: &mut App, tx: &mut Tx, thread: &ThreadRef, change: impl FnOnce(&m
         tx.scroll_into_view_in(tabs::STRIP, tabs::tab_key(active));
     }
     let empty = after.open && after.active().is_none();
+    let toggled = after.open != before.open;
     let saved = format!("{THREADS}{key}");
     for closed in before.surfaces.iter().filter(|surface| !after.surfaces.contains(surface)) {
         if let Surface::File { path } = closed {
@@ -170,6 +176,10 @@ fn update(app: &mut App, tx: &mut Tx, thread: &ThreadRef, change: impl FnOnce(&m
         app.get_mut::<RightPanel>().threads.insert(key, after);
     }
     tx.animated();
+    if toggled {
+        // The conversation takes its new width at once. Its rows would overlap on the way there.
+        tx.motion(Spring::NONE);
+    }
     if empty {
         tx.focus(add::LAUNCHER, false);
     }

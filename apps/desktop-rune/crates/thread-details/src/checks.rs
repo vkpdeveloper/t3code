@@ -150,7 +150,7 @@ pub(crate) fn button(app: &App, key: &str, rollup: Rollup, checks: &[Check]) -> 
         .label(t3_prefs::t!(app, "Open checks: {summary}", summary = summary.clone()))
         .focusable(true)
         .press_on_return()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focus_ring(1.5, 0.0, c.focus)
         .child(mark)
         .children(count_label(app, checks).map(|label| text(label).font(font::SMALL).color(words)));

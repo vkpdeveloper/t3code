@@ -136,7 +136,7 @@ fn list(app: &App, cx: &mut Cx<App>, chat: &Chat) -> El {
 fn draw(app: &App, cx: &mut Cx<App>, rows: &[(String, Row)], index: usize) -> El {
     let c = &app.colors;
     let Some(chat) = &bots(app).chat else { return el() };
-    let small = |words: String| text(words).font(font::TINY).color(c.text_muted);
+    let small = |words: String| text(words).font(font::SMALL).color(c.text_muted);
     match &rows[index].1 {
         Row::Older => older(app, chat),
         Row::Time(at) => row()

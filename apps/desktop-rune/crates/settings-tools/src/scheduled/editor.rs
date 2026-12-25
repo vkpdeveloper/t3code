@@ -52,8 +52,7 @@ fn end(app: &mut App, tx: &mut Tx) {
 fn forget(app: &mut App, _: &mut Tx) {
     state(app).form = None;
     state(app).refs = None;
-    let route = app.route.clone();
-    rest(app, &route);
+    rest(app);
 }
 
 pub fn on_the_clock(at: i64) -> Option<DateTimeValue> {

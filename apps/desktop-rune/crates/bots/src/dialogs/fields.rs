@@ -61,7 +61,7 @@ pub fn choices(
         let (id, pick) = (*id, pick.clone());
         Button::new(words.clone())
             .key(id)
-            .kind(ButtonKind::Outline)
+            .kind(ButtonKind::Secondary)
             .size(ButtonSize::Sm)
             .pressed(on == Some(id))
             .on_press(move |app: &mut App, tx: &mut Tx| {

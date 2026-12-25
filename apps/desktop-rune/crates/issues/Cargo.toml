@@ -21,4 +21,5 @@ t3-pr-detail = { path = "../pr-detail" }
 [dev-dependencies]
 t3-pr-code = { path = "../pr-code" }
 t3-rpc = { path = "../rpc" }
+t3-settings-appearance = { path = "../settings-appearance" }
 tungstenite = "0.30"

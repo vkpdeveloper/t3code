@@ -156,7 +156,7 @@ impl SecretInput<'_> {
         };
         let invalid = edit.typed() == Typed::InvalidReference && !edit.text.focused;
         let to_text = lens.clone();
-        let mut field = input(&edit.text, self.label.clone(), FieldSize::Md)
+        let mut field = input(&edit.text, self.label.clone(), FieldSize::Sm)
             .placeholder(placeholder)
             .invalid(invalid)
             .on_edit(move |app: &mut App| {

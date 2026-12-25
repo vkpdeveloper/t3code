@@ -20,8 +20,8 @@ use t3_settings_general::scope::{self, Kind};
 use t3_sidebar_chrome::{self as chrome, Member, ProjectGroup};
 use t3_store::{ProjectChange, update_project};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Empty, Icon, SettingsRow, SettingsSection, Toast, Tone, font,
-    notice, toast,
+    Button, ButtonKind, ButtonSize, Empty, Icon, MenuItem, SettingsRow, SettingsSection, Toast,
+    Tone, context_menu, font, notice, toast,
 };
 
 use super::{on_open, page, untitled, words};
@@ -36,6 +36,7 @@ pub fn register(app: &mut App) {
 }
 
 /// The chosen project with only the checkouts the settings window is narrowed to.
+#[derive(Clone)]
 struct Chosen {
     group: ProjectGroup,
     members: Vec<Member>,
@@ -190,11 +191,12 @@ fn list(app: &App) -> Option<El> {
     if groups.is_empty() {
         return None;
     }
-    let mut section = SettingsSection::new(t(app, "Your projects", &[])).plain();
+    let mut section = col().w_full().padding(6.0).gap(2.0);
     for group in &groups {
-        section = section.row(listed(app, group, &groups));
+        section = section.child(listed(app, group, &groups));
     }
-    Some(section.build(app))
+    let title = t(app, "Your projects", &[]);
+    Some(SettingsSection::new(title).row(section).build(app))
 }
 
 fn listed(app: &App, group: &ProjectGroup, all: &[ProjectGroup]) -> El {
@@ -210,7 +212,10 @@ fn listed(app: &App, group: &ProjectGroup, all: &[ProjectGroup]) -> El {
         .kind(ButtonKind::GhostDanger)
         .size(ButtonSize::Xs)
         .tooltip(t(app, word, &[]))
-        .on_press(move |app, tx| checkouts::ask_to_remove(app, tx, &chosen));
+        .on_press({
+            let chosen = chosen.clone();
+            move |app, tx| checkouts::ask_to_remove(app, tx, &chosen)
+        });
     let key = group.key.clone();
     let open = row()
         .key(format!("open:{}", group.key))
@@ -226,7 +231,7 @@ fn listed(app: &App, group: &ProjectGroup, all: &[ProjectGroup]) -> El {
         .focusable(true)
         .press_on_return()
         .cursor(rune::Cursor::Pointer)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let selection = scope::selection(app).with_project(Some(key.clone()));
@@ -242,13 +247,18 @@ fn listed(app: &App, group: &ProjectGroup, all: &[ProjectGroup]) -> El {
                 .color(c.text_muted)
                 .truncate(),
         );
-    row()
+    let line = row()
         .key(format!("project:{}", group.key))
         .w_full()
         .gap(4.0)
         .items_center()
+        .hover_group()
         .child(open)
-        .child(remove.build(app))
+        .child(row().group_opacity(0.0, 1.0).child(remove.build(app)));
+    context_menu(app, &format!("project-menu:{}", group.key), line, |menu| {
+        let item = MenuItem::new(t(app, word, &[])).icon(Icon::Trash2).danger();
+        menu.item(item.on_select(move |app, tx| checkouts::ask_to_remove(app, tx, &chosen)))
+    })
 }
 
 /// Changes every checkout, and says `failed` for each that could not be.

@@ -317,7 +317,7 @@ pub(super) fn long(now: Timestamp) -> Value {
         "providerThreads": [{
             "id": "provider-thread", "driver": "claude", "providerInstanceId": "claudeAgent",
             "appThreadId": "long", "status": "active",
-            "contextUsage": { "usedTokens": 124_500, "maxTokens": 200_000, "compactsAutomatically": true },
+            "contextUsage": { "usedTokens": 124_500, "maxTokens": 200_000, "inputTokens": 123_300, "cachedInputTokens": 104_000, "outputTokens": 1_200, "compactsAutomatically": true, "autoCompactThreshold": 167_000 },
         }],
     }))
 }

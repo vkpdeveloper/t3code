@@ -99,6 +99,7 @@ pub(crate) fn configure(app: rune::App<App>) -> rune::App<App> {
             handle.update_if(move |app: &mut App, _| {
                 app.get_mut::<Window>().handle = Some(window);
                 crate::snapshot::start(app);
+                crate::menu::install(app);
                 false
             });
         })

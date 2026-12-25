@@ -2,10 +2,12 @@
 
 use rune::{AppSpec, Cx, El, KeyEvent, Tx, col, el, row};
 use t3_core::{App, Route, Slot};
+use t3_prefs::t;
 
 fn main() {
     let spec = AppSpec {
         min_size: Some((840.0, 620.0)),
+        families: (t3_ui::font::SANS, t3_ui::font::CODE),
         ..AppSpec::new("T3 Code", (1100.0, 780.0), App::default, view)
     };
     let app = t3_desktop::configure(rune::App::new(spec)).on_key_capture(
@@ -56,6 +58,7 @@ fn register(app: &mut App) {
     t3_device::register(app);
     t3_terminal::register(app);
     t3_right_panel::register(app);
+    app.fill(Slot::Overlay("modal"), modal);
     t3_palette::register(app);
     t3_pr_list::register(app);
     t3_pr_code::register(app);
@@ -97,10 +100,8 @@ fn window(app: &App, cx: &mut Cx<App>) -> El {
     let main = match &app.route {
         Route::Home | Route::Thread(_) => thread(app, cx),
         Route::Page(page) => slot(Slot::Page(page), cx),
-        Route::Settings(section) => {
-            let content = slot(Slot::Settings(section), cx);
-            t3_settings_general::frame(app, cx, section, content)
-        }
+        // Drawn over the page by `modal`.
+        Route::Settings(_) => el(),
     };
     let mut window = row().w_full().h_full().fill(app.colors.canvas);
     if app.window().is_none() && !matches!(app.route, Route::Page("welcome" | "pair")) {
@@ -108,6 +109,22 @@ fn window(app: &App, cx: &mut Cx<App>) -> El {
     }
     let window = window.child(col().key("main").grow(1.0).min_w(0.0).h_full().child(main));
     app.compose(el().w_full().h_full().child(window), cx)
+}
+
+/// Settings or usage over the page.
+fn modal(app: &App, cx: &mut Cx<App>) -> El {
+    match app.modal {
+        Some(Route::Settings(section)) => {
+            let content = app.slot(&Slot::Settings(section), cx).unwrap_or_else(el);
+            let content = t3_settings_general::frame(app, cx, section, content);
+            t3_ui::page_modal(app, cx, "settings", &t(app, "Settings", &[]), content)
+        }
+        Some(Route::Page(page)) => {
+            let content = app.slot(&Slot::Page(page), cx).unwrap_or_else(el);
+            t3_ui::page_modal(app, cx, page, &t(app, "Usage", &[]), content)
+        }
+        _ => el().absolute(0.0, 0.0).w_full().h_full(),
+    }
 }
 
 fn thread(app: &App, cx: &mut Cx<App>) -> El {
@@ -119,16 +136,11 @@ fn thread(app: &App, cx: &mut Cx<App>) -> El {
     }
     let slot = |slot: Slot, cx: &mut Cx<App>| app.slot(&slot, cx).unwrap_or_else(el);
     let thread = t3_composer::current(app);
-    let inset = match &app.route {
-        Route::Thread(thread) => t3_thread_details::inset(app, cx, thread),
-        _ => 0.0,
-    };
     let chat = col()
         .key("chat")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .pr(inset)
         .child(col().w_full().grow(1.0).min_h(0.0).child(slot(Slot::Timeline, cx)))
         .child(slot(Slot::Composer, cx));
     let column = col()

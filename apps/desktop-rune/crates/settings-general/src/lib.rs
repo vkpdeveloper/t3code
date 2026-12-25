@@ -33,8 +33,8 @@ pub use jump::{is_wanted, open_setting};
 pub use rows::advanced;
 use rune::TextEdit;
 pub use scope::ScopeChanged;
-use t3_core::intent::Navigate;
-use t3_core::{App, Route};
+use t3_core::App;
+use t3_core::intent::ModalChanged;
 use t3_ui::{Toast, toast};
 
 /// What the settings window remembers while the app runs.
@@ -46,8 +46,6 @@ struct Settings {
     active: usize,
     /// The narrow layout's search, opened over the page.
     search_open: bool,
-    /// Where closing settings goes back to.
-    back: Option<Route>,
     offsets: HashMap<&'static str, f32>,
     jump: Option<jump::Jump>,
     mark: Option<jump::Mark>,
@@ -65,7 +63,7 @@ pub fn register(app: &mut App) {
     scope::register(app);
     models::register(app);
     pages::register(app);
-    app.on::<Navigate>(|app, tx, Navigate(route)| frame::arrive(app, tx, route));
+    app.on::<ModalChanged>(|app, tx, ModalChanged(route)| frame::arrive(app, tx, route.as_ref()));
     app.on::<t3_prefs::SaveFailed>(|app, tx, failed| {
         let title = t3_prefs::t(app, "Setting not saved", &[]);
         let failed = Toast::error(title).key("setting-not-saved").description(&failed.message);

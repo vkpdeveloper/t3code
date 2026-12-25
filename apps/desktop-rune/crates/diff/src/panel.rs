@@ -1,13 +1,16 @@
 //! The panel: pickers and view controls on top, the diff below, the file tree beside it.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
 
 use rune::{Cx, El, KeyEvent, Tx, col, el, row, text};
-use t3_core::{App, ThreadRef};
+use rune_kit::diff::DiffRowKind;
+use t3_core::{App, ThreadRef, motion};
 use t3_prefs::client::{self, DiffLayout};
 use t3_prefs::{t, ui_state};
 use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, SplitAxis, SplitHandle, font};
 
+use crate::gap::{Opener, gap};
 use crate::model::{DRAFT, Diffs, HIDE_TESTS, Panel, Phase, layout};
 use crate::scope::{self, Blocked, Scope, Target};
 use crate::{comment, file, load, look, menus, tree};
@@ -186,7 +189,10 @@ fn controls(app: &App, thread: &ThreadRef, panel: &Panel) -> El {
         .children(tests)
         .child(
             control(app, "diff-tree-toggle", Icon::FolderTree, tree_label, tree)
-                .on_press(move |app, _| ui_state::set(app, TREE_OPEN, &!tree))
+                .on_press(move |app, tx| {
+                    ui_state::set(app, TREE_OPEN, &!tree);
+                    tx.motion(motion::LAYOUT);
+                })
                 .build(app),
         )
 }
@@ -278,7 +284,7 @@ fn body(app: &App, thread: &ThreadRef, panel: &Panel, target: &Target, width: f3
             .reset(width * TREE_DEFAULT)
             .on_resize(move |app, size, _, _| ui_state::set(app, TREE_SHARE, &(size / width)))
             .build(app);
-        row().key("diff-beside").h_full().child(handle).child(
+        row().key("diff-beside").h_full().transition(motion::panel()).child(handle).child(
             col().key("diff-side").w(size).h_full().min_h(0.0).child(tree::view(app, thread)),
         )
     });
@@ -293,28 +299,38 @@ fn body(app: &App, thread: &ThreadRef, panel: &Panel, target: &Target, width: f3
 }
 
 fn diff(app: &App, thread: &ThreadRef, panel: &Panel, width: f32) -> El {
-    let owned = || thread.clone();
-    let (get, get_mut) = (owned(), owned());
+    let own = || thread.clone();
+    let (get, get_mut, text) = (own(), own(), own());
+    let opener = Opener {
+        get: Rc::new(move |app| {
+            &app.get::<Diffs>().panel(&get).expect("the diff shows only with a panel").diff
+        }),
+        get_mut: Rc::new(move |app| &mut app.get_mut::<Diffs>().panel_mut(&get_mut).diff),
+        fetch: Rc::new(move |app, file, tx| load::read_text(app, tx, &text, file)),
+        head: Rc::new(|_, file| file::head_key(file)),
+    };
+    let (get, get_mut) = (opener.get.clone(), opener.get_mut.clone());
+    let (head, note, mark, ask, rows, keys) = (own(), own(), own(), own(), own(), own());
     let drafting = panel.draft.is_some();
-    let (head, note, mark, ask, fetch, rows, keys) =
-        (owned(), owned(), owned(), owned(), owned(), owned(), owned());
-    let view = look::view(
-        app,
-        move |app| &app.get::<Diffs>().panel(&get).expect("the diff shows only with a panel").diff,
-        move |app| &mut app.get_mut::<Diffs>().panel_mut(&get_mut).diff,
-    )
-    .look(panel.id.look(app))
-    .key("diff-code")
-    .file_header(move |app, index, collapsed| file::header(app, &head, index, collapsed))
-    .file_note(move |app, index| file::note(app, &note, index, width))
-    .annotation(move |app, annotation| {
-        if annotation.id == DRAFT { comment::draft(app, &mark, annotation) } else { file::cut(app) }
-    })
-    .on_comment(move |app, range, tx| comment::start(app, tx, &ask, range))
-    .comment_filter(move |_, _| !drafting)
-    .on_fetch_text(move |app, index, tx| load::read_text(app, tx, &fetch, index))
-    .on_visible_rows(move |app, _| load::fill(app, &rows))
-    .build(app, &app.kit);
+    let view = look::view(app, panel.id, move |app| get(app), move |app| get_mut(app))
+        .key("diff-code")
+        .file_header(move |app, index, folded| file::header(app, &head, index, folded))
+        .file_note(move |app, index| file::note(app, &note, index, width))
+        .annotation(move |app, annotation| {
+            if annotation.id == DRAFT {
+                comment::draft(app, &mark, annotation)
+            } else {
+                file::cut(app)
+            }
+        })
+        .decorate_row(move |app, meta, line| match meta.kind {
+            DiffRowKind::Gap(at) => gap(app, meta.file, at, &opener),
+            _ => line,
+        })
+        .on_comment(move |app, range, tx| comment::start(app, tx, &ask, range))
+        .comment_filter(move |_, _| !drafting)
+        .on_visible_rows(move |app, _| load::fill(app, &rows))
+        .build(app, &app.kit);
     col().w_full().h_full().min_h(0.0).child(view).on_key(
         move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             app.get_mut::<Diffs>().panel_mut(&keys).diff.key(event, tx)

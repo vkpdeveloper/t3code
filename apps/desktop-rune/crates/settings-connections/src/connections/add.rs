@@ -100,9 +100,9 @@ fn mode(app: &App, mode: Mode, mark: Icon, title: String, words: &str) -> El {
         .gap(10.0)
         .items_start()
         .radius(10.0)
-        .border(1.0, if on { c.row_selected_border } else { c.hairline })
-        .fill(if on { c.row_selected } else { c.surface })
-        .hover_fill(if on { c.row_selected } else { c.row_hover })
+        .border(1.0, if on { c.accent } else { c.hairline })
+        .fill(if on { c.accent_soft() } else { c.text.alpha(0.0) })
+        .hover_fill(if on { c.accent_soft() } else { c.hover() })
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, 0.0, c.focus)
@@ -241,7 +241,7 @@ fn suggestions(app: &App, add: &Add) -> Option<El> {
             .gap(10.0)
             .items_center()
             .radius(6.0)
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .focusable(true)
             .press_on_return()
             .focus_ring(1.5, 0.0, c.focus)
@@ -260,7 +260,7 @@ fn suggestions(app: &App, add: &Add) -> Option<El> {
     });
     let list = col().w_full().padding(4.0).children(rows);
     Some(
-        t3_ui::card(app)
+        t3_ui::settings_card(app)
             .key("ssh-suggestions")
             .max_h(172.0)
             .scroll(ScrollSpec::default())

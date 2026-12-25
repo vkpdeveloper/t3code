@@ -57,8 +57,7 @@ pub fn view(
             .py(10.0)
             .gap(10.0)
             .items_start()
-            .radius(10.0)
-            .border(1.0, c.border)
+            .radius(12.0)
             .fill(c.surface)
             .child(el().pt(2.0).child(icon(Icon::Eye, 14.0).color(ink)))
             .child(
@@ -86,7 +85,7 @@ pub fn view(
         .min_w(0.0)
         .gap(20.0)
         .transition(motion::rise())
-        .child(head(app, key, at, guide.stops.len(), width, list))
+        .child(head(app, key, at, guide.stops.len(), list))
         .child(title)
         .children(attention)
         .children((!excerpts.is_empty()).then(|| col().w_full().gap(16.0).children(excerpts)))
@@ -106,7 +105,7 @@ fn prose(app: &App, cx: &mut Cx<App>, key: &str, words: &str) -> El {
     el().w_full().child(t3_markdown::markdown(app, cx, key, words, false, None))
 }
 
-fn head(app: &App, key: &Key, at: usize, count: usize, width: f32, list: Option<El>) -> El {
+fn head(app: &App, key: &Key, at: usize, count: usize, list: Option<El>) -> El {
     let c = &app.colors;
     let place = [("n", (at + 1).into()), ("m", count.into())];
     let place = t(app, "Stop {n} of {m}", &place);
@@ -134,15 +133,12 @@ fn head(app: &App, key: &Key, at: usize, count: usize, width: f32, list: Option<
         let key = key.clone();
         Button::icon(glyph, t(app, label, &[]))
             .key(name)
-            .kind(ButtonKind::Outline)
+            .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Xs)
             .disabled(off)
             .on_press(move |app, tx| step(app, tx, &key, forward))
             .build(app)
     };
-    let keys = (width >= 480.0).then(|| {
-        row().pl(4.0).gap(2.0).child(t3_ui::keycaps(app, "J")).child(t3_ui::keycaps(app, "K"))
-    });
     let line = row()
         .w_full()
         .gap(4.0)
@@ -150,8 +146,7 @@ fn head(app: &App, key: &Key, at: usize, count: usize, width: f32, list: Option<
         .child(place)
         .child(el().grow(1.0))
         .child(arrow("pr-guide-previous", Icon::ChevronUp, "Previous stop", at == 0, false))
-        .child(arrow("pr-guide-next", Icon::ChevronDown, "Next stop", at + 1 >= count, true))
-        .children(keys);
+        .child(arrow("pr-guide-next", Icon::ChevronDown, "Next stop", at + 1 >= count, true));
     let list = list.map(|list| t3_ui::motion::expand("pr-guide-list-room", open, list.pt(12.0)));
     col().w_full().child(line).children(list)
 }
@@ -161,7 +156,7 @@ fn quiet(app: &App, words: String) -> El {
 }
 
 fn boxed(app: &App) -> El {
-    col().w_full().radius(10.0).border(1.0, app.colors.hairline).clip_rounded(10.0)
+    col().w_full().radius(12.0).border(1.0, app.colors.hairline).clip_rounded(12.0)
 }
 
 fn is_loading(review: &Review) -> bool {
@@ -198,11 +193,12 @@ fn excerpt_box(app: &App, key: &Key, review: &Review, index: usize, excerpt: &Ex
         let (owner, path) = (key.clone(), excerpt.path.clone());
         let open = Button::icon(Icon::ArrowUpRight, open)
             .key(format!("guide-excerpt-open-{index}"))
+            .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Xs)
             .on_press(move |app, tx| open_in_code(app, tx, &owner, &path));
         let head = row()
             .w_full()
-            .h(34.0)
+            .h(36.0)
             .pl(12.0)
             .pr(6.0)
             .gap(8.0)
@@ -254,6 +250,7 @@ fn lines(app: &App, key: &Key, at: usize, card: &Card) -> El {
     let long = card.total > LONG && card.excerpt.is_none();
     let mut view = t3_diff::view(
         app,
+        card.id,
         move |app| {
             let card = find(app, &get).and_then(|review| review.guide.card(at));
             card.map_or(&app.get::<PrCode>().blank, |card| &card.state)
@@ -265,7 +262,6 @@ fn lines(app: &App, key: &Key, at: usize, card: &Card) -> El {
         },
     )
     .key(format!("guide-card-{at}-{}", card.path))
-    .look(card.id.look(app))
     .header_height(0.0)
     .sticky_headers(false)
     .whole(!long)
@@ -294,7 +290,7 @@ fn mark(app: &App, key: &Key, card: usize, note: &Annotation) -> El {
         .flat_map(|card| &card.letters)
         .filter(|(line, _)| here(*line))
         .flat_map(|(_, notes)| notes);
-    row().w_full().px(12.0).py(4.0).flex_wrap().gaps(4.0, 12.0).items_center().children(
+    row().w_full().px(12.0).py(6.0).flex_wrap().gaps(4.0, 12.0).items_center().children(
         letters.map(|(letter, title)| {
             row()
                 .gap(6.0)
@@ -401,7 +397,7 @@ fn file_row(app: &App, key: &Key, review: &Review, file: &StopFile) -> El {
         .py(8.0)
         .gap(8.0)
         .items_center()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(path.to_owned())
         .expanded(open)
@@ -464,14 +460,13 @@ fn questions(app: &App, cx: &mut Cx<App>, key: &Key, at: usize, stop: &Stop) -> 
             let (owner, asked) = (key.clone(), question.clone());
             row()
                 .key(format!("guide-question-{index}"))
-                .max_w(760.0)
-                .px(12.0)
-                .py(7.0)
+                .w_full()
+                .px(8.0)
+                .py(6.0)
                 .gap(8.0)
                 .items_start()
-                .radius(10.0)
-                .border(1.0, c.hairline)
-                .hover_fill(c.row_hover)
+                .radius(8.0)
+                .hover_fill(c.hover())
                 .press_scale(0.99)
                 .role("button")
                 .label(t(app, "Ask an agent: ", &[]) + question)
@@ -505,6 +500,15 @@ fn questions(app: &App, cx: &mut Cx<App>, key: &Key, at: usize, stop: &Stop) -> 
             .build(app)
     });
     let section = col().w_full().gap(6.0).items_start().children(heading);
+    let list = match (agent, list.is_empty()) {
+        (_, true) => None,
+        // One quiet group, as each question can be pressed.
+        (true, _) => {
+            let group = col().w_full().max_w(760.0).padding(4.0).radius(12.0).fill(c.surface);
+            Some(group.children(list))
+        }
+        (false, _) => Some(col().w_full().gap(6.0).children(list)),
+    };
     Some(section.children(list).children(open))
 }
 

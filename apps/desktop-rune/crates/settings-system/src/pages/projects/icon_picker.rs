@@ -265,11 +265,7 @@ fn cell(app: &App, key: String, name: String, chosen: bool, glyph: El) -> El {
         .focus_ring(1.5, -1.5, c.focus)
         .cursor(rune::Cursor::Pointer)
         .child(glyph);
-    if chosen {
-        cell.fill(c.row_selected).border(1.0, c.overlay_border)
-    } else {
-        cell.hover_fill(c.row_hover)
-    }
+    if chosen { cell.fill(c.accent_soft()) } else { cell.hover_fill(c.hover()) }
 }
 
 fn section(app: &App, name: String, cells: impl Iterator<Item = El>) -> El {

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Cx, El, Transition, Tx, col, el, row, text};
+use rune::{Cx, El, TextStyle, Transition, Tx, col, el, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::{now_ms, t, tr};
@@ -15,7 +15,10 @@ use crate::footer::{self, footer};
 use crate::place;
 use crate::state::{Laid, Lead, Timeline, row_key};
 
-const LINE: f32 = 21.6;
+/// A line of prose, and one that stands for work.
+const LINE: f32 = 23.0;
+const WORK: f32 = 28.0;
+const TEXT: TextStyle = TextStyle::new(13.5, 400.0).lh(22.0);
 
 fn item<'a>(app: &'a App, thread: &ThreadRef, id: &str) -> Option<&'a Arc<Item>> {
     app.get::<Store>().detail(thread)?.item(id)
@@ -27,12 +30,13 @@ pub fn list_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Laid, in
         let lead = laid.lead.as_ref().map(|lead| draw_lead(app, thread, lead));
         return col().key("lead").w_full().pb(16.0).no_scroll_anchor().children(lead);
     };
+    let below = gap(app, thread, it, laid.row(index + 1));
     let timeline = app.get::<Timeline>();
     let is_streaming = matches!(&it.kind, RowKind::Assistant { item: id, .. }
         if item(app, thread, id).is_some_and(|item| item.is_streaming()));
     let mark = (timeline.marked.as_ref() == Some(&it.key)).then(|| {
         el().key("mark")
-            .pin(Some(-10.0), Some(-6.0), Some(-10.0), Some(gap(app, thread, it) - 6.0))
+            .pin(Some(-10.0), Some(-6.0), Some(-10.0), Some(below - 6.0))
             .radius(8.0)
             .fill(app.colors.accent.alpha(0.12))
             .transition(Transition::opacity())
@@ -40,7 +44,7 @@ pub fn list_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Laid, in
     let whole = col()
         .key(row_key(&it.key))
         .w_full()
-        .pb(gap(app, thread, it))
+        .pb(below)
         .hover_group()
         .streaming(is_streaming)
         .children(mark)
@@ -48,31 +52,54 @@ pub fn list_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Laid, in
     if timeline.arrived.contains(&it.key) { whole.transition(motion::rise()) } else { whole }
 }
 
-/// The space below a row.
-fn gap(app: &App, thread: &ThreadRef, row: &Row) -> f32 {
+/// Work and news read as one list: their lines touch, and everything else keeps its distance.
+fn is_line(app: &App, thread: &ThreadRef, row: &Row) -> bool {
     match &row.kind {
-        RowKind::User { grouped: true, .. } => 0.0,
-        // The message keeps a line of its own below for its actions.
-        RowKind::User { .. } | RowKind::Sending { .. } => 4.0,
-        RowKind::Working { .. } | RowKind::TurnFold { .. } => 12.0,
         RowKind::Work { .. }
         | RowKind::Group { .. }
         | RowKind::Thinking { .. }
         | RowKind::Compaction { .. }
-        | RowKind::Card { .. }
         | RowKind::Subagents { .. }
-        | RowKind::AttemptFold { .. } => 8.0,
-        RowKind::Assistant { item: id, footer: false }
+        | RowKind::AttemptFold { .. } => true,
+        RowKind::Card { item: id } => item(app, thread, id).is_some_and(|item| {
+            !matches!(
+                item.body,
+                ItemBody::ProposedPlan(_)
+                    | ItemBody::FeedbackRequest(_)
+                    | ItemBody::HandoffRequest(_)
+                    | ItemBody::DynamicTool(_)
+            )
+        }),
+        _ => false,
+    }
+}
+
+/// The space below a row, given the one that follows.
+fn gap(app: &App, thread: &ThreadRef, row: &Row, next: Option<&Row>) -> f32 {
+    let asks = |row: &Row| matches!(row.kind, RowKind::User { .. } | RowKind::Sending { .. });
+    match &row.kind {
+        RowKind::User { grouped: true, .. } => 0.0,
+        // The message keeps a line of its own below for its actions.
+        RowKind::User { .. } | RowKind::Sending { .. } => 4.0,
+        RowKind::Assistant { footer: true, .. } => 16.0,
+        _ if next.is_some_and(asks) => 24.0,
+        RowKind::Working { .. } | RowKind::TurnFold { .. } => 8.0,
+        _ if is_line(app, thread, row) => match next {
+            Some(next) if !is_line(app, thread, next) => 12.0,
+            _ => 0.0,
+        },
+        RowKind::Card { .. } => 12.0,
+        RowKind::Assistant { item: id, .. }
             if item(app, thread, id).is_none_or(|item| item.status != Status::Interrupted) =>
         {
-            10.0
+            12.0
         }
         _ => 16.0,
     }
 }
 
 /// About how tall a row is, for the scroll bar and jumps to rows never drawn.
-pub fn estimate(app: &App, thread: &ThreadRef, row: &Row) -> f32 {
+pub fn estimate(app: &App, thread: &ThreadRef, row: &Row, next: Option<&Row>) -> f32 {
     let lines = |text: &str, width: usize| {
         let wrapped = text.lines().map(|line| 1 + line.len() / width);
         wrapped.sum::<usize>().max(1) as f32
@@ -84,14 +111,14 @@ pub fn estimate(app: &App, thread: &ThreadRef, row: &Row) -> f32 {
         RowKind::User { item, .. } => (length(item, 78) * LINE).min(260.0) + 46.0,
         RowKind::Sending { .. } => 68.0,
         RowKind::Assistant { item, footer } => {
-            length(item, 100) * (LINE + 4.0) + if *footer { 28.0 } else { 0.0 }
+            length(item, 100) * (LINE + 4.0) + if *footer { 32.0 } else { 0.0 }
         }
         RowKind::Footer { .. } => 24.0,
-        RowKind::Subagents { items, .. } => items.len() as f32 * 34.0,
+        RowKind::Subagents { items, .. } => items.len() as f32 * WORK,
         RowKind::Card { .. } => 60.0,
-        _ => 26.0,
+        _ => WORK,
     };
-    content + gap(app, thread, row)
+    content + gap(app, thread, row, next)
 }
 
 fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
@@ -138,7 +165,7 @@ fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
             let agents = items.iter().map(|id| t3_timeline_cards::row(app, cx, thread, id));
             let agents: Vec<El> = agents.collect();
             let more = more.as_ref().map(|more| show_more(app, row, more));
-            col().w_full().gap(4.0).children(agents).children(more)
+            col().w_full().children(agents).children(more)
         }
     }
 }
@@ -163,7 +190,7 @@ fn assistant(
     let below = if has_footer {
         Some(footer(app, thread, row, item, footer::Shown::OnHover))
     } else if item.status == Status::Interrupted {
-        Some(footer::status_badge(app, "interrupted"))
+        Some(footer::ended(app, item.status))
     } else {
         None
     };
@@ -185,18 +212,17 @@ pub fn next_tick(since: Timestamp) -> i64 {
 fn divider(app: &App, content: El) -> El {
     content
         .w_full()
-        .min_h(24.0)
+        .min_h(WORK)
         .gap(6.0)
         .center_y()
-        .pt(4.0)
-        .pb(8.0)
+        .pb(6.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], app.colors.hairline)
 }
 
 fn agents_text(app: &App, count: usize) -> El {
     let words = "{count, plural, one {{count} active agent} other {{count} active agents}}";
     let words = format!("· {}", t(app, words, &[("count", count.into())]));
-    text(words).font(font::ROW).color(app.colors.text_faint)
+    text(words).font(TEXT).color(app.colors.text_faint)
 }
 
 fn fold_line(app: &App, row_of: &Row, toggle: &Key, open: bool, label: String) -> El {
@@ -207,7 +233,7 @@ fn fold_line(app: &App, row_of: &Row, toggle: &Key, open: bool, label: String) -
         .label(label.clone())
         .child(
             text(label)
-                .font(font::ROW.features("'tnum' 1"))
+                .font(TEXT.features("'tnum' 1"))
                 .color(app.colors.text_muted)
                 .group_color(app.colors.text),
         )
@@ -245,7 +271,7 @@ fn turn_fold(
     let time = tr(app).day_time(row.at.0, now_ms());
     let line = fold_line(app, row, toggle, open, label)
         .children((!open && agents > 0).then(|| agents_text(app, agents)))
-        .child(t3_ui::disclosure_chevron(app, open, 14.0))
+        .child(t3_ui::disclosure_chevron(app, open, 12.0))
         .child(el().grow(1.0))
         .child(motion::reveal_on_hover(
             text(time).font(font::SMALL).color(app.colors.text_faint),
@@ -256,15 +282,15 @@ fn turn_fold(
 
 fn attempt_fold(app: &App, row: &Row, toggle: &Key, open: bool) -> El {
     fold_line(app, row, toggle, open, t(app, "Superseded attempt", &[]))
-        .min_h(24.0)
+        .min_h(WORK)
         .gap(6.0)
         .center_y()
         .child(
             text(format!("· {}", t(app, "Cut off by a steer", &[])))
-                .font(font::ROW)
+                .font(TEXT)
                 .color(app.colors.text_faint),
         )
-        .child(t3_ui::disclosure_chevron(app, open, 14.0))
+        .child(t3_ui::disclosure_chevron(app, open, 12.0))
 }
 
 fn working(
@@ -283,12 +309,12 @@ fn working(
         None => t(app, "Working...", &[]),
     };
     let Some(agents) = agents else {
-        let label = text(label).font(font::ROW.features("'tnum' 1")).color(app.colors.text_muted);
+        let label = text(label).font(TEXT.features("'tnum' 1")).color(app.colors.text_muted);
         return divider(app, row().child(label));
     };
     let line = fold_line(app, row_of, &agents.toggle, agents.open, label)
         .children((!agents.open && agents.count > 0).then(|| agents_text(app, agents.count)))
-        .child(t3_ui::disclosure_chevron(app, agents.open, 14.0));
+        .child(t3_ui::disclosure_chevron(app, agents.open, 12.0));
     divider(app, line)
 }
 
@@ -303,11 +329,11 @@ fn thinking(app: &App, waiting_on: usize) -> El {
     };
     let mark = if waiting_on == 0 { Icon::Brain } else { Icon::Bot };
     row()
-        .min_h(24.0)
-        .gap(6.0)
+        .min_h(WORK)
+        .gap(8.0)
         .center_y()
-        .child(row().size(24.0, 24.0).center().child(icon(mark, 14.0).color(app.colors.text_faint)))
-        .child(text(label).font(font::ROW).color(app.colors.text_muted))
+        .child(icon(mark, 16.0).color(app.colors.text_faint))
+        .child(text(label).font(TEXT).color(app.colors.text_muted))
 }
 
 fn compacting(app: &App, active: bool) -> El {
@@ -315,8 +341,8 @@ fn compacting(app: &App, active: bool) -> El {
     let rule = || el().grow(1.0).h(1.0).fill(app.colors.hairline);
     row()
         .w_full()
-        .min_h(24.0)
-        .gap(10.0)
+        .min_h(WORK)
+        .gap(12.0)
         .center_y()
         .child(rule())
         .child(text(t(app, label, &[])).font(font::SMALL).color(app.colors.text_muted))
@@ -337,7 +363,8 @@ fn show_more(app: &App, row_of: &Row, more: &MoreAgents) -> El {
         .trail(chevron)
         .on_press(move |app, tx| place::toggle(app, tx, &toggle, &key))
         .build(app);
-    row().pl(20.0).child(button)
+    // The button's own padding sits in the margin, so its words line up with the names above.
+    row().pl(17.0).child(button)
 }
 
 fn draw_lead(app: &App, thread: &ThreadRef, lead: &Lead) -> El {

@@ -1,29 +1,35 @@
 //! One thread row in each of its shapes.
 
-use rune::{El, Key, KeyEvent, PointerPress, Side, Tx, col, el, row, text};
+use std::f32::consts::FRAC_PI_2;
+
+use rune::{Color, El, Key, KeyEvent, PointerPress, Side, Tx, col, el, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{t, tr};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, FieldSize, Icon, context_menu, font, icon, input, is_open,
-    motion,
+    Button, ButtonSize, FieldSize, Icon, context_menu, font, icon, input, is_open, motion,
 };
 
-use crate::items::{RowView, machine, numbers, providers};
+use crate::items::{RowView, machine, providers};
 use crate::layout::{Item, Layout, Line, Token};
 use crate::state::{self, Rows, SNOOZE_MENU, THREAD_MENU, rows};
 use crate::status::facts;
 use crate::{Place, RowLook, SelectionMenu, actions, menu, row_key, snooze};
 
+/// The first column of every row: a thread's sign, a project's icon, a page's icon.
+const LEAD: f32 = 16.0;
+/// From a group's heading to the rows under it, with the line that ties them together.
+const RAIL: f32 = 20.0;
+/// Room at the end of a row for its two buttons, so they cover nothing when they appear.
+const CORNER: f32 = 42.0;
+/// How far a title takes to fade out under those buttons.
+const FADE: f32 = 16.0;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Shape {
-    /// Up to three lines.
+    /// The title over a quieter line, or whatever the person arranged.
     Card,
     /// One line, for threads out of the way.
     Slim,
-    Outline {
-        last: bool,
-        active: bool,
-    },
     Folder {
         details: bool,
     },
@@ -33,24 +39,24 @@ pub fn build(app: &App, target: &ThreadRef, look: RowLook) -> El {
     let Some(facts) = facts(app, target) else { return el() };
     let settings = t3_prefs::client::settings(app);
     let shape = match look.place {
-        Place::Group { last, active } => Shape::Outline { last, active },
-        Place::Folder => Shape::Folder { details: settings.boring_sidebar_multiline_rows },
-        Place::List if facts.snoozed || facts.thread.is_settled() => Shape::Slim,
-        Place::List => Shape::Card,
+        Place::Folder { .. } if !facts.snoozed && !facts.thread.is_settled() => {
+            Shape::Folder { details: settings.boring_sidebar_multiline_rows }
+        }
+        _ if facts.snoozed || facts.thread.is_settled() => Shape::Slim,
+        _ => Shape::Card,
     };
     let (tick, wait) = facts.tick();
     if let Some(wait) = wait {
         state::wake_at(app, facts.now.0 + wait.max(1));
     }
     let layout = state::layout(app);
-    let view = RowView {
-        app,
-        target,
-        providers: providers(app, target, &facts),
-        machine: machine(app, &target.environment),
-        facts,
-        look,
-    };
+    let mut machine = machine(app, &target.environment);
+    if layout.standard && app.environments.len() < 2 {
+        // Every row would say the same.
+        machine.label = "";
+    }
+    let view =
+        RowView { app, target, providers: providers(app, target, &facts), machine, facts, look };
     let id = format!("{}-box", row_key(target));
     if state::is_renaming(app, target) {
         return view.draw(shape, &layout, false).key(id);
@@ -67,35 +73,22 @@ pub fn build(app: &App, target: &ThreadRef, look: RowLook) -> El {
 }
 
 impl RowView<'_> {
-    /// The selected row's ground, which slides over from the row that had it. On the way it lies
-    /// over the rows between them, so it lets them through.
-    fn ground(&self) -> Option<El> {
-        let c = &self.app.colors;
-        self.look.selected.then(|| {
-            el().key("ground")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(6.0)
-                .fill(motion::sheer(c.row_selected, c.canvas))
-                .border(1.0, motion::sheer(c.row_selected_border, c.canvas))
-                .matched("sidebar-selection")
-                .matched_motion(motion::CONTROL)
-                .matched_in_place()
-                .a11y_hidden()
-        })
-    }
-
     fn draw(&self, shape: Shape, layout: &Layout, menu_open: bool) -> El {
         let body = match shape {
             Shape::Card => self.card(layout, menu_open),
             Shape::Slim => self.slim(layout, menu_open),
-            Shape::Outline { last, active } => {
-                return self.outline(layout, menu_open, last, active);
-            }
             Shape::Folder { details } => self.folder(layout, menu_open, details),
         };
-        col().w_full().py(2.0).child(self.press(body, menu_open))
+        // Lines of one project sit close, so the room between projects tells them apart.
+        let gap = if self.in_folder() { 0.0 } else { 1.0 };
+        let row = col().py(gap).child(self.press(body, menu_open));
+        match self.look.place {
+            Place::Group { last, active } => {
+                let row = row.grow(1.0).min_w(0.0);
+                rune::row().w_full().child(self.rail(last, active)).child(row)
+            }
+            _ => row.w_full(),
+        }
     }
 
     /// Makes `body` the row a person presses, renames and right-clicks.
@@ -104,9 +97,9 @@ impl RowView<'_> {
         let title = &self.facts.thread.title;
         let body = match (self.look.selected, self.look.marked) {
             (true, _) => body,
-            (_, true) => body.fill(c.row_highlight),
-            _ if menu_open => body.fill(c.row_hover),
-            _ => body.hover_fill(c.row_hover),
+            (_, true) => body.fill(c.accent_faint()),
+            _ if menu_open => body.fill(c.hover()),
+            _ => body.hover_fill(c.hover()),
         };
         let on = |run: fn(&mut App, &mut Tx, &ThreadRef)| {
             let target = self.target.clone();
@@ -117,7 +110,8 @@ impl RowView<'_> {
         let marked = self.look.marked;
         body.key(row_key(self.target))
             .w_full()
-            .radius(6.0)
+            .radius(8.0)
+            .press_scale(0.985)
             .hover_group()
             .role("button")
             .label(title.clone())
@@ -147,68 +141,93 @@ impl RowView<'_> {
             })
     }
 
-    fn card(&self, layout: &Layout, menu_open: bool) -> El {
-        let [top, middle, bottom] = layout.card(|item| self.has(item));
-        let mut top = top.unwrap_or_default();
-        if !layout.shows(Item::Time) {
-            top.push(Token { item: Item::Time, second: false });
-        }
-        let title_line = layout.title_line();
-        let wraps = layout.title_wraps();
-        let height =
-            |line: Line, own: f32| if line == title_line { 20.0_f32.max(own) } else { own };
-        let line = |line: Line, tokens: Vec<Token>, own: f32| {
-            let content = self.line(tokens, menu_open, line == Line::Top);
-            let content = if line == title_line && wraps {
-                content.min_h(height(line, own))
-            } else {
-                content.h(height(line, own))
-            };
-            content.key(["top", "middle", "bottom"][line as usize])
-        };
-        // Keyed, or the ground coming and going before them would pass each line for the next one,
-        // and both would show while one fades into the other.
-        let wrap = |key, top, line| el().key(key).w_full().pt(top).child(line);
-        let mut body =
-            col().px(10.0).py(8.0).children(self.ground()).child(line(Line::Top, top, 20.0));
-        body = body.children(
-            middle.map(|it| line(Line::Middle, it, 20.0)).map(|it| wrap("middle-box", 4.0, it)),
-        );
-        body.children(
-            bottom.map(|it| line(Line::Bottom, it, 16.0)).map(|it| wrap("bottom-box", 2.0, it)),
-        )
+    /// `lines` beside the first column, over the ground of the chosen row, which slides over from
+    /// the row that had it.
+    fn body(&self, lead: Option<El>, lines: Vec<El>) -> El {
+        let ground = self.look.selected.then(|| motion::selection(self.app, "sidebar", 8.0));
+        let lead = row().key("lead").size(LEAD, 20.0).shrink_by(0.0).center().children(lead);
+        // Keyed, or the ground coming and going before them would pass each for the next one, and
+        // both would show while one fades into the other.
+        let lines = col().key("lines").grow(1.0).w(0.0).gap(2.0).children(lines);
+        row().px(8.0).gap(8.0).items_start().children(ground).child(lead).child(lines)
     }
 
-    /// One line of items. The corner holds the hover controls on whichever line it is.
-    fn line(&self, mut tokens: Vec<Token>, menu_open: bool, top: bool) -> El {
+    fn in_folder(&self) -> bool {
+        matches!(self.look.place, Place::Folder { .. })
+    }
+
+    fn sign(&self) -> Option<El> {
+        self.facts.mark(self.app).map(|mark| mark.draw())
+    }
+
+    fn card(&self, layout: &Layout, menu_open: bool) -> El {
+        let mut lines = layout.card(|item| self.has(item));
+        if !layout.shows(Item::Time) {
+            lines[0].get_or_insert_default().push(Token { item: Item::Time, second: false });
+        }
+        let title_line = layout.title_line();
+        let all = [Line::Top, Line::Middle, Line::Bottom].into_iter().zip(lines);
+        let lines = all.filter_map(|(line, tokens)| {
+            let tokens = tokens?;
+            let holds_title = line == title_line;
+            let holds_corner = tokens.iter().any(|token| token.item == Item::Time);
+            let height = if holds_title || holds_corner { 20.0 } else { 16.0 };
+            let news = (layout.standard && !holds_title).then(|| self.news()).flatten();
+            let content = self.line(tokens, menu_open, holds_title, news);
+            let content = if holds_title && layout.title_wraps() {
+                content.min_h(height)
+            } else {
+                content.h(height)
+            };
+            Some(content.key(["top", "middle", "bottom"][line as usize]))
+        });
+        self.body(self.sign(), lines.collect()).py(6.0)
+    }
+
+    /// One line of items. `news` takes the line's free room.
+    fn line(
+        &self,
+        mut tokens: Vec<Token>,
+        menu_open: bool,
+        holds_title: bool,
+        mut news: Option<El>,
+    ) -> El {
         let has = |tokens: &[Token], item| tokens.iter().any(|token| token.item == item);
         let time_last = tokens.last().is_some_and(|token| token.item == Item::Time);
         let spaced = has(&tokens, Item::Spacer);
-        if time_last && !spaced && !has(&tokens, Item::Title) {
+        if time_last && !spaced && !holds_title {
             tokens.insert(tokens.len() - 1, Token { item: Item::Spacer, second: false });
         }
-        let corner = has(&tokens, Item::Time);
-        let pin_at = usize::from(tokens.first().is_some_and(|it| it.item == Item::ProjectIcon));
+        if news.is_some() {
+            // The project's mark still says which one it is.
+            tokens.retain(|token| token.item != Item::ProjectName);
+        }
+        // Beside a title of two lines the rest stays level with the first.
+        let wraps = has_wrapped_title(&tokens);
+        let level = |item: El| match wraps {
+            true => row().h(20.0).items_center().shrink().min_w(0.0).child(item),
+            false => item,
+        };
         let mut items = Vec::with_capacity(tokens.len() + 1);
         for token in tokens {
             match token.item {
-                Item::Title => items.push(self.title(token.second, !spaced)),
-                Item::Time => {
-                    let rest = self.corner(false);
-                    items.push(if menu_open {
-                        rest.opacity(0.0)
-                    } else {
-                        rest.group_opacity(1.0, 0.0)
-                    });
+                Item::Title => {
+                    items.push(self.title(token.second, !spaced));
+                    items.extend(self.pin().map(level));
                 }
-                _ => items.extend(self.item(token)),
+                Item::Time => items.push(self.corner_box(menu_open)),
+                Item::Spacer if news.is_some() => items.extend(news.take()),
+                Item::Spacer => items.extend(self.item(token)),
+                _ => items.extend(self.item(token).map(level)),
             }
         }
-        if top && let Some(pin) = self.pin() {
-            items.insert(pin_at.min(items.len()), pin);
-        }
-        let controls = corner.then(|| self.controls(true, menu_open));
-        row().w_full().gap(6.0).items_center().children(items).children(controls)
+        let line = row().w_full().gap(6.0).children(items);
+        if wraps { line.items_start() } else { line.items_center() }
+    }
+
+    fn news(&self) -> Option<El> {
+        let words = text(self.facts.news()?).font(font::SMALL).color(self.app.colors.text_faint);
+        Some(words.truncate().grow(1.0).w(0.0))
     }
 
     fn title(&self, wrap: bool, fill: bool) -> El {
@@ -216,11 +235,17 @@ impl RowView<'_> {
         if let Some(field) = self.rename_field() {
             return field;
         }
-        let style = if self.recedes() { font::ROW } else { font::ROW_MEDIUM };
-        let words = text(self.facts.thread.title.clone()).font(style).color(c.text_strong);
+        let calm = self.facts.is_calm() && !self.look.selected && !self.look.marked;
+        let (style, color) = match calm {
+            true => (font::ROW, c.text_prose),
+            // Only the project's name is heavier there.
+            false if self.in_folder() => (font::ROW, c.text),
+            false => (font::ROW_MEDIUM, c.text),
+        };
+        let words = text(self.facts.thread.title.clone()).font(style).color(color);
         let words = if wrap { words.wrap().max_lines(2) } else { words.truncate() };
         let words = words.key("title").shrink().min_w(0.0);
-        self.quiet(if fill { words.grow(1.0) } else { words })
+        if fill { words.grow(1.0) } else { words }
     }
 
     fn rename_field(&self) -> Option<El> {
@@ -251,7 +276,8 @@ impl RowView<'_> {
     }
 
     fn pin(&self) -> Option<El> {
-        if !self.facts.thread.is_pinned() {
+        // Above the projects there are only pinned threads.
+        if !self.facts.thread.is_pinned() || self.in_folder() {
             return None;
         }
         let c = &self.app.colors;
@@ -259,7 +285,7 @@ impl RowView<'_> {
         let target = self.target.clone();
         let glyph = |which, rest, over| {
             let glyph = row().absolute(0.0, 0.0).w_full().h_full().center();
-            glyph.child(icon(which, 12.0).color(c.text_muted)).group_opacity(rest, over)
+            glyph.child(icon(which, 12.0).color(c.text_faint)).group_opacity(rest, over)
         };
         let pin = el()
             .key("unpin")
@@ -279,10 +305,26 @@ impl RowView<'_> {
         Some(pin)
     }
 
-    /// The buttons that take the corner's place under the pointer. They lie over the line, so
-    /// nothing in it moves.
-    fn controls(&self, words: bool, menu_open: bool) -> El {
-        let c = &self.app.colors;
+    /// The end of a row: a status or a time, and under the pointer the row's buttons.
+    fn corner_box(&self, menu_open: bool) -> El {
+        let rest = self.corner();
+        let rest = if menu_open {
+            rest.opacity(0.0)
+        } else {
+            rest.group_opacity(1.0, 0.0).group_focus_within(row_key(self.target))
+        };
+        row()
+            .key("corner")
+            .h(20.0)
+            .min_w(if self.in_folder() { 0.0 } else { CORNER })
+            .shrink_by(0.0)
+            .items_center()
+            .justify_end()
+            .child(rest)
+            .child(self.controls(menu_open))
+    }
+
+    fn controls(&self, menu_open: bool) -> El {
         let button = |glyph, label: &str| {
             Button::icon(glyph, t(self.app, label, &[]))
                 .size(ButtonSize::Micro)
@@ -310,32 +352,29 @@ impl RowView<'_> {
                     actions::open_snooze_menu(app, tx, &target, key.clone());
                 }));
             }
-            let settle = if words {
-                Button::new(t(self.app, "Settle", &[]))
-                    .lead(Icon::Check)
-                    .kind(ButtonKind::GhostMuted)
-                    .size(ButtonSize::Micro)
-                    .tooltip(t(self.app, "Settle thread", &[]))
-                    .tooltip_side(Side::Right)
-            } else {
-                button(Icon::Check, "Settle thread")
-            };
-            buttons.push(settle.on_press(act(actions::settle)));
+            buttons.push(button(Icon::Check, "Settle thread").on_press(act(actions::settle)));
         }
-        let ground = match (self.look.selected, self.look.marked) {
-            (true, _) => c.row_selected,
-            (_, true) => c.row_highlight,
-            _ => c.row_hover,
+        let buttons = buttons.into_iter().map(|button| button.build(self.app));
+        let over = if self.in_folder() {
+            // They lie over the end of the title, so a title at rest has the whole line. The title
+            // fades out under their left edge.
+            let c = &self.app.colors;
+            let tint = if self.look.selected { c.accent_soft() } else { c.hover() };
+            let fade = |color: Color| {
+                let stops = [(0.0, color.alpha(0.0)), (1.0, color)];
+                el().absolute(0.0, 0.0).w(FADE).h_full().linear_gradient(FRAC_PI_2, stops)
+            };
+            let ground = |color| el().pin(Some(FADE), Some(0.0), Some(0.0), Some(0.0)).fill(color);
+            row().pin(None, Some(0.0), Some(0.0), Some(0.0)).pl(FADE + 2.0).children([
+                fade(c.canvas),
+                ground(c.canvas),
+                fade(tint),
+                ground(tint),
+            ])
+        } else {
+            row().absolute(0.0, 0.0).w_full().h_full()
         };
-        let group = row()
-            .h_full()
-            .pl(6.0)
-            .gap(2.0)
-            .items_center()
-            .fill(ground)
-            .children(buttons.into_iter().map(|button| button.build(self.app)));
-        let over = row().key("controls").absolute(0.0, 0.0).w_full().h_full().justify_end();
-        let over = over.child(group);
+        let over = over.key("controls").gap(2.0).items_center().justify_end().children(buttons);
         if menu_open { over } else { motion::reveal_on_hover(over, row_key(self.target)) }
     }
 
@@ -350,122 +389,72 @@ impl RowView<'_> {
         let lead = layout.shows(Item::ProjectIcon).then_some(self.facts.project).flatten();
         let lead = lead.map(|project| {
             t3_images::project(self.app, &self.target.environment, project, 16.0)
-                .group_opacity(0.4, 1.0)
+                .group_opacity(0.5, 1.0)
         });
-        let time = match self.facts.wakes_in(self.app) {
-            Some(left) => row()
-                .gap(4.0)
-                .items_center()
-                .child(icon(Icon::AlarmClock, 12.0).color(c.link))
-                .child(text(left).font(numbers(font::TINY)).color(c.link)),
-            None => {
-                let ago = self.facts.ago(self.app);
-                text(ago).font(numbers(font::TINY)).color(c.text_faint)
-            }
-        };
-        let time = if menu_open { time.opacity(0.0) } else { time.group_opacity(1.0, 0.0) };
         let title = self.rename_field().unwrap_or_else(|| {
-            let color = if self.look.selected { c.text_strong } else { c.text_muted };
+            let color = if self.look.selected { c.text } else { c.text_muted };
             let words = text(self.facts.thread.title.clone()).font(font::ROW).color(color);
-            words.key("title").group_color(c.text_strong).truncate().grow(1.0).shrink().min_w(0.0)
+            words.key("title").group_color(c.text).truncate().grow(1.0).shrink().min_w(0.0)
         });
-        row().h(36.0).px(10.0).items_center().children(self.ground()).child(
-            row()
-                .w_full()
-                .h(20.0)
-                .gap(10.0)
-                .items_center()
-                .children(lead)
-                .child(title)
-                .children(self.pin())
-                .children(self.extras(layout, &[Item::Terminals, Item::Issues]))
-                .child(time)
-                .child(self.controls(false, menu_open)),
-        )
-    }
-
-    /// The title with its marks, for rows under a heading.
-    fn heading_line(
-        &self,
-        layout: &Layout,
-        menu_open: bool,
-        icon_only: bool,
-        lead: Option<El>,
-    ) -> El {
-        let on_title = layout.line(layout.title_line()).iter().copied();
-        let implied = |item| {
-            matches!(
-                item,
-                Item::Title | Item::ProjectIcon | Item::ProjectName | Item::Time | Item::Spacer
-            ) || icon_only && matches!(item, Item::PullRequest | Item::Agents)
-        };
-        let extras = on_title.filter(|token| !implied(token.item)).filter_map(|it| self.item(it));
-        let shows_corner = !icon_only || self.facts.mark(self.app).is_some();
-        let corner = shows_corner.then(|| {
-            let corner = self.corner(icon_only);
-            if menu_open { corner.opacity(0.0) } else { corner.group_opacity(1.0, 0.0) }
-        });
-        row()
-            .key("top")
+        let line = row()
             .w_full()
-            .h(24.0)
+            .h(20.0)
             .gap(6.0)
             .items_center()
-            .children(lead)
+            .child(title)
+            .children(self.pin())
+            .children(self.extras(layout, &[Item::Terminals, Item::Issues]))
+            .child(self.corner_box(menu_open));
+        self.body(lead, vec![line]).py(4.0)
+    }
+
+    fn rail(&self, last: bool, active: bool) -> El {
+        let color = self.app.colors.text.alpha(if active { 0.28 } else { 0.12 });
+        let rail = col().w(RAIL).h_full().shrink_by(0.0).pl(15.5).a11y_hidden();
+        let rail = rail.pb(if last { 8.0 } else { 0.0 });
+        rail.child(el().w(1.0).grow(1.0).fill(color))
+    }
+
+    /// Under a project's heading, in line with it.
+    fn folder(&self, layout: &Layout, menu_open: bool, details: bool) -> El {
+        let news = (details && layout.standard).then(|| self.news()).flatten();
+        let has = |item| self.has(item);
+        let below = details.then(|| layout.under_title(has, news.is_some())).flatten();
+        let mut on_title = layout.line(layout.title_line()).to_vec();
+        let agents = Token { item: Item::Agents, second: false };
+        if details && below.is_none() && layout.shows(Item::Agents) && !on_title.contains(&agents) {
+            on_title.push(agents);
+        }
+        let own = |item| {
+            !matches!(
+                item,
+                Item::Title | Item::ProjectIcon | Item::ProjectName | Item::Time | Item::Spacer
+            )
+        };
+        let extras =
+            on_title.into_iter().filter(|token| own(token.item)).filter_map(|it| self.item(it));
+        let foreign = matches!(self.look.place, Place::Folder { foreign: true });
+        let project = foreign.then_some(Token { item: Item::ProjectIcon, second: false });
+        let project = project.and_then(|token| self.item(token));
+        let line = row()
+            .key("top")
+            .w_full()
+            .h(20.0)
+            .gap(6.0)
+            .items_center()
             .child(self.title(false, true))
             .children(extras)
             .children(self.pin())
-            .children(corner)
-            .child(self.controls(false, menu_open))
+            .children(project)
+            .child(self.corner_box(menu_open));
+        let below =
+            below.map(|tokens| self.line(tokens, menu_open, false, news).key("details").h(16.0));
+        self.body(self.sign(), std::iter::once(line).chain(below).collect()).py(4.0)
     }
+}
 
-    fn details(&self, layout: &Layout, outline: bool) -> Option<El> {
-        let tokens = layout.under_title(outline, |item| self.has(item))?;
-        let items = tokens.into_iter().filter_map(|token| self.item(token));
-        Some(row().key("details").w_full().h(16.0).gap(6.0).items_center().children(items))
-    }
-
-    fn outline(&self, layout: &Layout, menu_open: bool, last: bool, active: bool) -> El {
-        let lead = layout.shows(Item::ProjectIcon).then_some(self.facts.project).flatten();
-        let lead = lead.map(|project| {
-            self.quiet(t3_images::project(self.app, &self.target.environment, project, 14.0))
-        });
-        let body = col()
-            .pl(8.0)
-            .pr(10.0)
-            .py(4.0)
-            .children(self.ground())
-            .child(self.heading_line(layout, menu_open, true, lead))
-            .children(self.details(layout, true));
-        row()
-            .w_full()
-            .child(self.rail(last, active))
-            .child(col().grow(1.0).min_w(0.0).py(1.0).child(self.press(body, menu_open)))
-    }
-
-    /// The line that ties a row to its group's heading, ending in an elbow at the last one.
-    fn rail(&self, last: bool, active: bool) -> El {
-        const X: f32 = 11.0;
-        const ELBOW: f32 = 17.0;
-        let color = self.app.colors.text.alpha(if active { 0.4 } else { 0.2 });
-        let rail = el().w(20.0).h_full().a11y_hidden();
-        if last {
-            let elbow = el().absolute(X, 0.0).size(8.0, ELBOW).corners([0.0, 0.0, 0.0, 6.0]);
-            return rail.child(elbow.border_sides([0.0, 0.0, 1.0, 1.0], color));
-        }
-        rail.child(el().absolute(X, 0.0).w(1.0).h_full().fill(color))
-            .child(el().absolute(X, ELBOW - 1.0).size(8.0, 1.0).fill(color))
-    }
-
-    fn folder(&self, layout: &Layout, menu_open: bool, details: bool) -> El {
-        col()
-            .pl(34.0)
-            .pr(10.0)
-            .py(4.0)
-            .children(self.ground())
-            .child(self.heading_line(layout, menu_open, false, None))
-            .children(details.then(|| self.details(layout, false)).flatten())
-    }
+fn has_wrapped_title(tokens: &[Token]) -> bool {
+    tokens.iter().any(|token| token.item == Item::Title && token.second)
 }
 
 /// The menus rows open. Only the overlay draws them.

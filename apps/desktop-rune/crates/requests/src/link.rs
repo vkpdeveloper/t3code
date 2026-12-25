@@ -232,6 +232,7 @@ pub fn view(app: &App, thread: &ThreadRef, item: &Arc<Item>, request: &LinkReque
         .child(
             Button::new(t(app, "Decline", &[]))
                 .key("decline")
+                .kind(ButtonKind::Secondary)
                 .size(ButtonSize::Sm)
                 .disabled(sent)
                 .on_press(move |app, tx| {
@@ -256,8 +257,9 @@ pub fn view(app: &App, thread: &ThreadRef, item: &Arc<Item>, request: &LinkReque
     let reason = request.reason.trim();
     col()
         .w_full()
-        .px(14.0)
-        .py(12.0)
+        .px(16.0)
+        .pt(14.0)
+        .pb(12.0)
         .gap(10.0)
         .child(head)
         .children(
@@ -326,7 +328,8 @@ fn choose(
             .checked(on)
             .focusable(true)
             .press_on_return()
-            .hover_fill(c.row_hover)
+            .fill(if on { c.accent_soft() } else { rune::Color::TRANSPARENT })
+            .hover_fill(if on { c.accent_soft() } else { c.hover() })
             .focus_ring(1.5, -1.5, c.focus)
             .child(dot)
             .child(text(label).font(font::BODY).color(c.text).truncate().shrink())
