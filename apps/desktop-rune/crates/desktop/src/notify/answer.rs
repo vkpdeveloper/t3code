@@ -1,5 +1,4 @@
-//! Answering a thread from its notification. What waits for an answer is read first: nothing can
-//! be approved that the notification does not show in full.
+//! Notifications can decline a request. Approval always needs the full request in the app.
 
 use std::time::Duration;
 
@@ -24,7 +23,6 @@ const PATIENCE: Duration = Duration::from_secs(3);
 /// About what a banner shows without being opened.
 const MOST: usize = 140;
 
-const APPROVE: &str = "approve";
 const DECLINE: &str = "decline";
 const REPLY: &str = "reply";
 
@@ -47,7 +45,6 @@ pub(super) enum Ask {
 }
 
 impl Ask {
-    /// What the notification says: whose request it is, then all of the request.
     pub fn body(&self, app: &App, thread: String) -> String {
         match self {
             Self::Approval { kind, what, .. } => format!("{thread}\n{}: {what}", t(app, kind, &[])),
@@ -65,7 +62,7 @@ impl Ask {
             Self::Approval { request, .. } => {
                 let verb = |word| t_in(app, "verb, response to an approval request", word, &[]);
                 note.info("request", &**request)
-                    .action(APPROVE, verb("Approve"))
+                    .action("review", t(app, "Review", &[]))
                     .action(DECLINE, verb("Decline"))
             }
             Self::Question { request, question, .. } => {
@@ -208,7 +205,7 @@ fn question(request: &UserInputRequest) -> Option<(Id, String)> {
 
 /// What the user chose in a notification.
 pub(super) enum Answer {
-    Decide(Id, Decision),
+    Decline(Id),
     Question { request: Id, question: Id, words: String },
     Message(String),
 }
@@ -218,8 +215,7 @@ impl Answer {
     pub fn of(click: &Click) -> Option<Self> {
         let request = || click.get("request").map(Id::from);
         match click.action()? {
-            APPROVE => Some(Self::Decide(request()?, Decision::Accept)),
-            DECLINE => Some(Self::Decide(request()?, Decision::Decline)),
+            DECLINE => Some(Self::Decline(request()?)),
             REPLY => {
                 let words = click.input(REPLY)?.trim();
                 let words = (!words.is_empty()).then(|| words.to_owned())?;
@@ -236,12 +232,12 @@ impl Answer {
 
     pub fn send(self, app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
         match self {
-            Self::Decide(request, decision) => {
+            Self::Decline(request) => {
                 if !is_open(app, thread, &request) {
                     return;
                 }
                 let done = report(thread, "Failed to submit approval decision.", None);
-                respond(app, tx, thread, &request, decision, None, done);
+                respond(app, tx, thread, &request, Decision::Decline, None, done);
             }
             Self::Question { request, question, words } => {
                 let done = report(thread, "Failed to submit user input.", Some(words.clone()));
@@ -288,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn only_what_shows_in_full_can_be_approved_from_a_banner() {
+    fn only_short_plain_requests_get_banner_actions() {
         let shown = |request: &ApprovalRequest| approval(request).map(|(_, what)| what);
         assert_eq!(shown(&asks("bun run build")).as_deref(), Some("bun run build"));
         assert_eq!(shown(&asks(&"x".repeat(MOST + 1))), None);
