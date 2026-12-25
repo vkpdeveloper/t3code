@@ -100,7 +100,7 @@ pub fn download(app: &App, tx: &mut Tx, root: &Root, file: Path) {
         let key = format!("download:{}", to.display());
         let waiting = Toast::loading(t!(app, "Downloading file\u{2026}")).key(&key);
         toast(app, tx, waiting.description(path::name(&file)));
-        save(app, &root, &file, to, move |app, tx, saved| match saved {
+        save(app, &root, &file, to, Destination::SaveDialog, move |app, tx, saved| match saved {
             Ok(()) => dismiss_toast(app, tx, &key),
             Err(error) => {
                 let failed = Toast::error(t!(app, "Could not download file"));
@@ -110,12 +110,18 @@ pub fn download(app: &App, tx: &mut Tx, root: &Root, file: Path) {
     });
 }
 
+enum Destination {
+    SaveDialog,
+    Drop,
+}
+
 /// Fetches a file from the server and writes it to `to`.
 fn save(
     app: &mut App,
     root: &Root,
     file: &str,
     to: PathBuf,
+    destination: Destination,
     done: impl FnOnce(&mut App, &mut Tx, Result<(), String>) + Send + 'static,
 ) {
     let resource = json!({
@@ -133,7 +139,8 @@ fn save(
             Ok(base.unwrap_or_default() + link.ok_or("The server sent no address.")?)
         });
         tx.live_only();
-        let save = move || link.and_then(|link| fetch(&link, &to).map_err(|e| e.to_string()));
+        let save =
+            move || link.and_then(|link| fetch(&link, &to, destination).map_err(|e| e.to_string()));
         background(app, save, done);
     });
 }
@@ -157,7 +164,7 @@ pub fn carry(app: &App, browser: &Browser, paths: &[Path]) -> Option<DragItem> {
             let to = to.to_owned();
             handle.update(move |app: &mut App, tx: &mut Tx| {
                 tx.live_only();
-                save(app, &root, &path, to, move |_, tx, saved| {
+                save(app, &root, &path, to, Destination::Drop, move |_, tx, saved| {
                     tx.live_only();
                     let _ = told.send(saved);
                 });
@@ -176,18 +183,33 @@ pub fn quick_look(app: &App, tx: &mut Tx, root: &Root, file: &str) -> bool {
 }
 
 /// Writes beside the target first, so a download that breaks off leaves nothing half done.
-fn fetch(link: &str, to: &DiskPath) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+fn fetch(
+    link: &str,
+    to: &DiskPath,
+    destination: Destination,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut reply = ureq::get(link).call()?;
-    let mut part = to.as_os_str().to_owned();
-    part.push(".part");
-    let part = PathBuf::from(part);
-    let written = std::fs::File::create(&part)
-        .and_then(|mut file| std::io::copy(&mut reply.body_mut().as_reader(), &mut file))
-        .and_then(|_| std::fs::rename(&part, to));
-    if written.is_err() {
+    Ok(write_download(&mut reply.body_mut().as_reader(), to, destination)?)
+}
+
+fn write_download(
+    input: &mut impl std::io::Read,
+    to: &DiskPath,
+    destination: Destination,
+) -> std::io::Result<()> {
+    let part = to.with_file_name(format!(".{}.part", t3_store::new_id()));
+    let mut file = std::fs::File::create_new(&part)?;
+    let written = std::io::copy(input, &mut file);
+    drop(file);
+    let result = written.and_then(|_| match destination {
+        Destination::SaveDialog => std::fs::rename(&part, to),
+        // Finder gives us a name, but no permission to replace an existing file.
+        Destination::Drop => std::fs::hard_link(&part, to),
+    });
+    if result.is_err() || matches!(destination, Destination::Drop) {
         let _ = std::fs::remove_file(&part);
     }
-    Ok(written?)
+    result
 }
 
 /// Where an entry is on this machine.
@@ -453,3 +475,24 @@ fn fail_naming(app: &mut App, tx: &mut Tx, root: &Root, problem: String) {
 
 /// How long a drag rests on a closed folder before it opens.
 pub const SPRING_OPEN: Duration = Duration::from_millis(700);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drop_never_replaces_either_neighbor() {
+        let dir = std::env::temp_dir().join(&*t3_store::new_id());
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("report");
+        let part = dir.join("report.part");
+        std::fs::write(&part, "unrelated").unwrap();
+        write_download(&mut "first".as_bytes(), &file, Destination::Drop).unwrap();
+        let error = write_download(&mut "second".as_bytes(), &file, Destination::Drop).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), "unrelated");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
