@@ -41,12 +41,12 @@ struct Microphone {
 pub fn register(app: &mut App) {
     app.insert(Bots::default());
     app.insert(Microphone { status: PermissionStatus::Unsupported, visit: 0 });
-    app.on::<ModalChanged>(|app, tx, ModalChanged(route)| {
+    app.on::<ModalChanged>(|app, _, ModalChanged(route)| {
         app.get_mut::<Bots>().0.clear();
         if *route == Some(PAGE) {
             let visit = app.get::<Microphone>().visit + 1;
             app.get_mut::<Microphone>().visit = visit;
-            follow_microphone(app, tx, visit);
+            follow_microphone(app, None, visit);
             for environment in app.environments.keys().cloned().collect::<Vec<_>>() {
                 follow(app, environment);
             }
@@ -83,21 +83,25 @@ fn follow(app: &mut App, environment: EnvironmentId) {
 }
 
 /// Asks again while the page is open, as the answer may be given in the system's own settings.
-fn follow_microphone(app: &mut App, tx: &mut Tx, visit: u32) {
+fn follow_microphone(app: &mut App, tick: Option<&mut Tx>, visit: u32) {
     const EVERY: Duration = Duration::from_millis(1500);
     if !app.shows(&PAGE) || app.get::<Microphone>().visit != visit {
         return;
     }
     let status = privacy::status(Permission::Microphone);
     let known = &mut app.get_mut::<Microphone>().status;
-    if std::mem::replace(known, status) == status {
-        tx.live_only();
-    } else {
-        tx.animated();
+    let changed = std::mem::replace(known, status) != status;
+    // Opening the page must commit the navigation even if the permission stayed the same.
+    if let Some(tx) = tick {
+        if changed {
+            tx.animated();
+        } else {
+            tx.live_only();
+        }
     }
     // Only macOS keeps an answer for each app.
     if status.is_supported() {
-        after(app, EVERY, move |app, tx| follow_microphone(app, tx, visit));
+        after(app, EVERY, move |app, tx| follow_microphone(app, Some(tx), visit));
     }
 }
 
