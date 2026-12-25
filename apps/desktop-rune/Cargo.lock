@@ -3995,6 +3995,7 @@ dependencies = [
  "t3-terminal",
  "t3-thread-details",
  "t3-ui",
+ "ureq",
 ]
 
 [[package]]

@@ -53,6 +53,13 @@ pub(crate) fn show<R>(app: &App, inner: Vec<El>, build: impl FnOnce(&mut Vec<El>
 /// Opens the menu, popover, dialog or sheet drawn under `key`.
 pub fn open(app: &mut App, tx: &mut Tx, key: &str) {
     let ui = app.get_mut::<Ui>();
+    // Pressing a hover card's trigger hands it to the popover, including any pending hover.
+    if ui.hovering.as_deref() == Some(key) {
+        ui.hovering = None;
+    }
+    if ui.hover_card.as_deref() == Some(key) {
+        ui.hover_card = None;
+    }
     ui.popups.retain(|_, popup| popup.is_open());
     ui.popups.entry(key.to_owned()).or_default().open();
     tx.animated();

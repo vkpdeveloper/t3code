@@ -73,6 +73,8 @@ impl ThreadDetail {
         self.provider_sessions = detail.provider_sessions;
         self.provider_threads = detail.provider_threads;
         self.provider_turns = detail.provider_turns;
+        self.provider_turns_revision = next_revision();
+        self.bounded_snapshot = has_more.then_some(self.provider_turns_revision);
         (self.requests, self.plans) = (detail.requests, detail.plans);
         self.checkpoint_scopes = detail.checkpoint_scopes;
         (self.checkpoints, self.transfers) = (detail.checkpoints, detail.transfers);
@@ -189,6 +191,7 @@ impl ThreadDetail {
                     turn.token_usage = held.and_then(|held| held.token_usage.clone());
                 }
                 upsert(&mut self.provider_turns, *turn);
+                self.provider_turns_revision = next_revision();
             }
             Change::Request(request) => upsert(&mut self.requests, *request),
             Change::Message(message) => {

@@ -1,11 +1,14 @@
 //! The bar above a thread: where it belongs, its name and menu, and the tools for its folder.
 
+mod cost;
 mod open_in;
 mod scripts;
 mod snooze;
+mod spending;
 mod thread_menu;
 mod title;
 mod tools;
+mod usage;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -59,6 +62,7 @@ impl Width {
 
 pub fn register(app: &mut App) {
     app.insert(Header::default());
+    spending::register(app);
     t3_guest_share::register(app);
     app.fill(Slot::Header, view);
     thread_menu::register(app);
@@ -144,6 +148,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     let bar = bar
         .hover_group()
         .child(title::crumbs(app, reference, thread, project, width))
+        .child(usage::summary(app, cx, reference, thread))
         .children(guest)
         .child(el().grow(1.0))
         .child(tools::tools(app, cx, reference, project, width));

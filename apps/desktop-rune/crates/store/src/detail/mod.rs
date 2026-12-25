@@ -67,6 +67,9 @@ pub struct ThreadDetail {
     pub provider_sessions: Vec<ProviderSession>,
     pub provider_threads: Vec<ProviderThread>,
     pub provider_turns: Vec<ProviderTurn>,
+    /// History pages restore items, but never the turns omitted by a bounded snapshot.
+    pub bounded_snapshot: Option<u64>,
+    pub provider_turns_revision: u64,
     /// Answered ones too. [`ThreadDetail::pending_requests`] has those that wait.
     pub requests: Vec<RuntimeRequest>,
     pub plans: Vec<Plan>,
