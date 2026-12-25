@@ -23,6 +23,8 @@ use crate::state::{Laid, ROWS, Timeline, laid, row_key, viewport_key};
 const FRAME: &str = "timeline";
 /// Space beside the conversation in a narrow window.
 const SIDE: f32 = 20.0;
+/// The find bar with the space above it.
+const FIND_BAR: f32 = 52.0;
 
 pub fn timeline(app: &App, cx: &mut Cx<App>) -> El {
     match &app.route {
@@ -56,10 +58,16 @@ fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let size = cx.layout_size(FRAME);
     let minimap =
         size.and_then(|size| minimap::minimap(app, cx, thread, &laid, size, lane + 2.0 * SIDE));
+    let find_room = col()
+        .key("find-room")
+        .w_full()
+        .animated_height_auto(t3_thread_find::is_open(app), motion::LAYOUT)
+        .child(el().w_full().h(FIND_BAR));
+    let list = list(app, cx, thread, &laid, lane, size.unwrap_or_default());
     el().key(FRAME)
         .w_full()
         .h_full()
-        .child(list(app, cx, thread, &laid, lane, size.unwrap_or_default()))
+        .child(col().w_full().h_full().child(find_room).child(list))
         .children(minimap)
         .children(jump_button(app, thread))
 }
@@ -157,10 +165,10 @@ fn list(
     col()
         .key(viewport_key(thread))
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .scroll(ScrollSpec::stick_bottom())
-        // The find bar covers the top of the chat, and a match must not end up under it.
-        .scroll_margin(96.0)
+        .scroll_margin(44.0)
         .on_scroll_tail_gap_if(64.0, |app: &mut App, far| {
             std::mem::replace(&mut app.get_mut::<Timeline>().far, far) != far
         })
