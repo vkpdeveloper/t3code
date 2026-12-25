@@ -160,7 +160,6 @@ fn set(app: &mut App, tx: &mut Tx, status: Status, fresh: bool) {
 
 /// Signs out here at once, and tells Clerk in the background.
 pub fn sign_out(app: &mut App, tx: &mut Tx) {
-    crate::connections::forget_all(app);
     leave(app, tx);
 }
 

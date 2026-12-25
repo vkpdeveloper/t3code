@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use rune::{SpotlightItem, Tx};
 use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_prefs::ui_state;
-use t3_store::{Shell, Store, Thread};
+use t3_store::{Shell, ShellChanged, Store, Thread};
 
 use crate::{MAC, SPOTLIGHT};
 
@@ -19,6 +19,15 @@ struct Indexed(HashMap<EnvironmentId, u64>);
 
 pub fn register(app: &mut App) {
     app.insert(Indexed::default());
+    if MAC {
+        app.on::<ShellChanged>(|app, _, ShellChanged(id)| {
+            if app.get::<Store>().shell(id).is_none() {
+                app.get_mut::<Indexed>().0.remove(id);
+                // Queue deletion behind any pending writes, even for a previous launch's domain.
+                report(rune::spotlight_replace_domain(domain(id), &[]));
+            }
+        });
+    }
 }
 
 pub fn set(app: &mut App, on: bool) {
@@ -27,7 +36,7 @@ pub fn set(app: &mut App, on: bool) {
     if on {
         update(app);
     } else if MAC {
-        report(rune::spotlight_delete_domain(DOMAIN));
+        report(rune::spotlight_replace_domain(DOMAIN, &[]));
     }
 }
 
@@ -51,7 +60,7 @@ pub fn update(app: &mut App) {
         now.insert(environment.clone(), print);
     }
     for gone in indexed.keys().filter(|known| !now.contains_key(*known)) {
-        report(rune::spotlight_delete_domain(&domain(gone)));
+        report(rune::spotlight_replace_domain(domain(gone), &[]));
     }
     app.get_mut::<Indexed>().0 = now;
 }

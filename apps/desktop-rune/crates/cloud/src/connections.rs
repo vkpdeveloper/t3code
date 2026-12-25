@@ -1,6 +1,6 @@
 //! Environments this device reaches through T3 Connect, kept connected until they are removed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -67,9 +67,17 @@ struct Saved {
 pub(crate) fn register(app: &mut App) {
     app.insert(Connections::default());
     app.on::<AccountChanged>(|app, tx, _| {
-        let ids: Vec<String> = app.get::<Connections>().by_id.keys().cloned().collect();
+        let mut ids: HashSet<_> = app.get::<Connections>().by_id.keys().cloned().collect();
+        let signed_out = account(app).is_none();
+        if signed_out && let Some(list) = ui_state::get::<SavedList>(app, SAVED) {
+            ids.extend(list.environments.into_iter().map(|saved| saved.id));
+            ui_state::remove(app, SAVED);
+        }
         for id in ids {
             close(app, tx, &id);
+            if signed_out {
+                t3_store::forget_environment(app, tx, &id.into());
+            }
         }
         for saved in saved(app) {
             start(app, saved.id, saved.label, false);
@@ -92,10 +100,6 @@ fn save(app: &mut App, environments: Vec<Saved>) {
     if let Some(account) = account(app).map(|account| account.id.clone()) {
         ui_state::set(app, SAVED, &SavedList { account, environments });
     }
-}
-
-pub(crate) fn forget_all(app: &mut App) {
-    ui_state::remove(app, SAVED);
 }
 
 /// How the connection to an environment through T3 Connect is doing. `None` when there is none.
