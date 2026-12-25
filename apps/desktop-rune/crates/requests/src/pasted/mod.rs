@@ -28,7 +28,7 @@ pub trait Target: Clone + Send + 'static {
 pub struct Keys {
     pending: Vec<PastedKey>,
     busy: bool,
-    // Undo can bring a confirmed plain paste back. Keep it out of autosaved drafts too.
+    // Keys that went into the text on purpose. Undo can bring one back, so they are kept for good.
     plain: Vec<String>,
 }
 
@@ -57,6 +57,12 @@ impl Keys {
             line: it.line,
         }));
         Some(rest)
+    }
+
+    /// The keys of a paste that goes into the field as it is, so that no draft on disk gets them.
+    pub fn let_through(&mut self, text: &str) {
+        let found = detect::in_paste(text).map(|(found, _)| found).unwrap_or_default();
+        self.plain.extend(found.into_iter().map(|it| it.value));
     }
 
     pub fn can_stash(&self, prompt: &str) -> bool {
@@ -100,6 +106,11 @@ pub(crate) struct Details {
     revealed: bool,
     /// Asks whether the key may go into the message after all.
     confirming: bool,
+}
+
+/// Whether a pasted key has to wait. Until the server says what it can do, it might store keys.
+pub fn holds_keys(app: &App, thread: &ThreadRef) -> bool {
+    server::config(app, &thread.environment).is_none() || can_store(app, thread)
 }
 
 fn can_store(app: &App, thread: &ThreadRef) -> bool {
@@ -390,5 +401,26 @@ impl Details {
     fn of(key: &Id, name: &str) -> Self {
         let name = TextEdit::new(name);
         Self { key: key.clone(), name, revealed: false, confirming: false }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Keys;
+
+    #[test]
+    fn a_pasted_key_stays_out_of_the_saved_draft() {
+        let key = format!("ghp_{}", "aB3dEF".repeat(6));
+        let pasted = format!("use this\n{key}");
+
+        let mut held = Keys::default();
+        assert_eq!(held.intercept(&pasted).as_deref(), Some("use this\n"));
+        assert!(!held.is_empty());
+
+        let mut plain = Keys::default();
+        plain.let_through(&pasted);
+        assert!(plain.is_empty());
+        assert!(!plain.can_stash(&pasted));
+        assert_eq!(plain.for_disk(pasted), "use this\n");
     }
 }

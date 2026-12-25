@@ -440,7 +440,8 @@ fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
             move |app: &mut App| &mut edited.state(app).asking.draft_mut(&question).text
         })
         .on_input_paste(move |app: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
-            let handled = pasted.state(app).asking.paste(&into, content.text());
+            let handled = crate::pasted::holds_keys(app, &pasted.key.0)
+                && pasted.state(app).asking.paste(&into, content.text());
             if handled {
                 tx.animated();
             }

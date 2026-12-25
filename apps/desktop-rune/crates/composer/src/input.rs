@@ -249,13 +249,17 @@ pub(crate) fn paste(
     thread: &ThreadRef,
     content: &ClipboardContent,
 ) -> bool {
+    let holds_keys = t3_requests::pasted::holds_keys(app, thread);
     let composer = app.get_mut::<Composer>();
     let as_text = std::mem::take(&mut composer.paste_as_text);
     let edit = &composer.draft_mut(thread).edit;
     let (start, end) = edit.range();
     let around = [&edit.text[..start], &edit.text[end..]];
     let text_chars = around.iter().map(|text| text.encode_utf16().count()).sum();
-    if let Some(rest) = composer.draft_mut(thread).keys.intercept(content.text()) {
+    let keys = &mut composer.draft_mut(thread).keys;
+    if as_text || !holds_keys {
+        keys.let_through(content.text());
+    } else if let Some(rest) = keys.intercept(content.text()) {
         composer.held.remove(thread);
         composer.finding.remove(thread);
         if !rest.is_empty() || start != end {
@@ -300,23 +304,4 @@ pub(crate) fn append(
         written => format!("{}\n\n{prompt}", written.trim_end()),
     };
     crate::set_text(app, tx, thread, &whole);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn both_paste_shortcuts_keep_keys_out_of_text_before_config_arrives() {
-        let mut app = App::default();
-        app.insert(Composer::default());
-        let content = ClipboardContent::new(format!("ghp_{}", "aB3dEF".repeat(6)));
-        for plain in [true, false] {
-            let thread = ThreadRef { environment: "a".into(), thread: new_id() };
-            app.get_mut::<Composer>().paste_as_text = plain;
-            assert!(paste(&mut app, &mut Tx::default(), &thread, &content));
-            assert!(crate::text(&app, &thread).is_empty());
-            assert!(!app.get::<Composer>().drafts[&thread].keys.is_empty());
-        }
-    }
 }
