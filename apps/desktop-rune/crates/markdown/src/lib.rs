@@ -23,6 +23,7 @@ use state::State;
 pub use style::code_fill;
 use t3_core::{App, Slot, ThreadRef};
 use t3_thread_find::Marks;
+use view::Source;
 
 pub fn register(app: &mut App) {
     let state = State::new(app);
@@ -43,7 +44,18 @@ pub fn markdown(
     streaming: bool,
     thread: Option<&ThreadRef>,
 ) -> El {
-    view::draw(app, cx, key, text, streaming, (thread, None), None)
+    view::draw(app, cx, key, text, streaming, (thread, Source::Message), None)
+}
+
+/// Markdown in a temporary panel. Keep the parsed document, but release the view with the panel.
+pub fn preview(
+    app: &App,
+    cx: &mut Cx<App>,
+    key: &str,
+    text: &str,
+    thread: Option<&ThreadRef>,
+) -> El {
+    view::draw(app, cx, key, text, false, (thread, Source::Preview), None)
 }
 
 /// A Markdown file in full. Its links and images start at `folder`, where the file is.
@@ -56,7 +68,7 @@ pub fn document(
     folder: &str,
 ) -> El {
     let text = without_front_matter(text);
-    view::draw(app, cx, key, text, false, (thread, Some(folder)), None)
+    view::draw(app, cx, key, text, false, (thread, Source::File(folder)), None)
 }
 
 /// The text after a leading block of YAML between `---` lines.
@@ -86,7 +98,7 @@ pub fn searched(
     thread: Option<&ThreadRef>,
     marks: Option<&Marks>,
 ) -> El {
-    view::draw(app, cx, key, text, streaming, (thread, None), marks)
+    view::draw(app, cx, key, text, streaming, (thread, Source::Message), marks)
 }
 
 /// Changes when message `key` must be drawn again although its text is the same.
