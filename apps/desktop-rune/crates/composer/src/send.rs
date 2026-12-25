@@ -94,7 +94,9 @@ pub(crate) fn blocked(app: &App, thread: &ThreadRef) -> Option<String> {
     if is_offline(app, thread) {
         return Some(t(app, "Environment disconnected", &[]));
     }
-    crate::clones::blocks(app, thread).or_else(|| t3_model_picker::choice(app, thread).blocked)
+    crate::clones::blocks(app, thread)
+        .or_else(|| crate::secrets::blocks(app, thread))
+        .or_else(|| t3_model_picker::choice(app, thread).blocked)
 }
 
 /// The run that was cut off and can go on.

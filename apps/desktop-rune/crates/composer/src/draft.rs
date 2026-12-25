@@ -6,6 +6,7 @@ use rune::{Block, Mark, MarkRange, TextEdit};
 use serde_json::Value;
 
 use crate::markdown::{self, Doc};
+use crate::secrets::PastedKey;
 use crate::tokens;
 
 pub(crate) struct Draft {
@@ -19,6 +20,8 @@ pub(crate) struct Draft {
     /// The message shown from the history: its id, and the text as the editor holds it.
     pub recalled: Option<(t3_store::Id, String)>,
     pub unsaved: bool,
+    /// Pasted keys that wait to be stored.
+    pub keys: Vec<PastedKey>,
 }
 
 impl Draft {
@@ -30,6 +33,7 @@ impl Draft {
             fresh: false,
             recalled: None,
             unsaved: false,
+            keys: Vec::new(),
         }
     }
 

@@ -17,7 +17,7 @@ use crate::draft::splice;
 use crate::markdown::Doc;
 use crate::send::{self, How};
 use crate::typing::{self, Return};
-use crate::{dictation, history, limits, saved, suggestion, tokens, view};
+use crate::{dictation, history, limits, saved, secrets, suggestion, tokens, view};
 
 pub(crate) fn register(app: &mut App) {
     app.on::<Accepted>(accepted);
@@ -251,6 +251,9 @@ pub(crate) fn paste(
     let (start, end) = edit.range();
     let around = [&edit.text[..start], &edit.text[end..]];
     let text_chars = around.iter().map(|text| text.encode_utf16().count()).sum();
+    if !as_text && secrets::paste(app, tx, thread, content.text(), start..end) {
+        return true;
+    }
     let how = t3_attachments::Paste { text_chars, as_text };
     if t3_attachments::paste(app, tx, thread, content, how) {
         return true;

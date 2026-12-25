@@ -1,4 +1,5 @@
-//! Finds what a prompt shows as a chip: file mentions, skills, T3's tools and attached context.
+//! Finds what a prompt shows as a chip: file mentions, skills, T3's tools, attached context and
+//! stored keys.
 //! Prompts keep these as plain text, so the text of a chip is all it takes to restore it.
 
 use std::ops::Range;
@@ -13,6 +14,8 @@ pub(crate) enum Kind {
     Skill,
     Tool,
     Context,
+    /// A key the server keeps in a file.
+    Secret,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -26,9 +29,16 @@ pub(crate) struct Token {
 /// mention waits for the space after it, so `@src/ma` does not turn into a chip on the way.
 pub(crate) fn find(line: &str, open: bool) -> Vec<Token> {
     let mut found = Vec::new();
+    let mut secrets = t3_store::saved_secrets(line).into_iter().peekable();
     let mut at = 0;
-    while let Some(step) = line[at..].find(['[', '@', '$']) {
-        let start = at + step;
+    loop {
+        let start = line[at..].find(['[', '@', '$']).map(|step| at + step);
+        if let Some(it) = secrets.next_if(|it| start.is_none_or(|start| it.range.start <= start)) {
+            at = it.range.end;
+            found.push(Token { range: it.range, kind: Kind::Secret, label: it.name });
+            continue;
+        }
+        let Some(start) = start else { break };
         let token = match line.as_bytes()[start] {
             b'[' if after_opening(line, start) => link(line, start, open),
             b'@' if line[..start].chars().next_back().is_none_or(char::is_whitespace) => {

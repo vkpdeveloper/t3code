@@ -17,7 +17,9 @@ use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion, separator}
 use crate::send::{self, How, Primary};
 use crate::stop::{self, Stop};
 use crate::tokens::{self, Kind};
-use crate::{Composer, EditorPlace, clones, current, dictation, input, limits, suggestion, welcome};
+use crate::{
+    Composer, EditorPlace, clones, current, dictation, input, limits, secrets, suggestion, welcome,
+};
 
 /// The box, which `composerFocus` asks about.
 pub(crate) const BOX: &str = "composer";
@@ -194,6 +196,7 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
                 .transition(motion::rise())
                 .child(text(error).font(font::SMALL).color(c.error).wrap().selectable(true))
         }))
+        .child(secrets::row_of_keys(app, thread))
         .child(footer(app, cx, thread))
 }
 
@@ -246,6 +249,7 @@ fn editor(app: &App, thread: &ThreadRef, edit: &TextEdit) -> El {
             Some(Kind::File) => Icon::File,
             Some(Kind::Skill) => Icon::Zap,
             Some(Kind::Tool) => Icon::Globe,
+            Some(Kind::Secret) => Icon::Lock,
             Some(Kind::Context) | None => Icon::AtSign,
         };
         let ink = if kind == Some(Kind::Skill) { strong } else { ink };

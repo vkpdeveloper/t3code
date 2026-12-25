@@ -3760,6 +3760,7 @@ dependencies = [
 name = "t3-composer"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "rune",
  "rune-kit",
  "serde",
