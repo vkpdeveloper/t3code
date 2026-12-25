@@ -53,6 +53,7 @@ pub struct ThreadBrowser {
     pub listing: Listing,
     /// An empty tab nobody has given an address yet. The server only hears of it then.
     pub blank: bool,
+    blank_profile: Option<String>,
     pub opening: bool,
     /// Something changed while the list was being fetched.
     outdated: bool,
@@ -318,7 +319,17 @@ pub fn new_tab(app: &mut App, tx: &mut Tx) {
     let Some(thread) = browser(app).shown.clone() else {
         return;
     };
-    browser_mut(app).threads.entry(thread).or_default().blank = true;
+    start_tab(app, tx, &thread, None);
+}
+
+pub fn start_tab(app: &mut App, tx: &mut Tx, thread: &ThreadRef, profile: Option<String>) {
+    let entry = browser_mut(app).threads.entry(thread.clone()).or_default();
+    entry.blank = true;
+    entry.blank_profile = profile;
+    tx.focus_when_shown(crate::chrome::ADDRESS, false);
+    if browser(app).shown.as_ref() != Some(thread) {
+        return;
+    }
     sync(app, tx);
     let address = &mut browser_mut(app).address;
     *address = TextEdit::default();
@@ -401,14 +412,24 @@ pub fn go(app: &mut App, tx: &mut Tx, url: &str) {
         browser_mut(app).address = TextEdit::new(url);
         tx.focus(crate::surface::PAGE, false);
     } else {
-        open(app, tx, &thread, url);
+        let profile =
+            browser(app).thread().filter(|it| it.blank).and_then(|it| it.blank_profile.clone());
+        open(app, tx, &thread, url, profile);
     }
 }
 
 /// Opens a new tab in a thread's browser.
-pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str) {
+pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str, profile: Option<String>) {
     if web_tabs::usable(app, &thread.environment) {
-        return web_tabs::open(app, tx, thread, url, None);
+        let settings = client::settings(app);
+        let opener = profile.map(|profile| Session {
+            profile_id: Some(profile),
+            viewport: settings.browser_default_viewport.clone(),
+            color_scheme: Some(settings.browser_default_appearance.as_str().into()),
+            zoom_factor: Some(settings.browser_default_zoom_factor),
+            ..Session::default()
+        });
+        return web_tabs::open(app, tx, thread, url, opener);
     }
     let entry = browser_mut(app).threads.entry(thread.clone()).or_default();
     if std::mem::replace(&mut entry.opening, true) {
@@ -419,7 +440,7 @@ pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str) {
     let input = json!({
         "threadId": thread.thread,
         "runtime": "server",
-        "profileId": settings.browser_default_profile_id,
+        "profileId": profile.as_ref().unwrap_or(&settings.browser_default_profile_id),
         "zoomFactor": settings.browser_default_zoom_factor,
         "colorScheme": settings.browser_default_appearance.as_str(),
         "viewport": viewport.unwrap_or_default(),

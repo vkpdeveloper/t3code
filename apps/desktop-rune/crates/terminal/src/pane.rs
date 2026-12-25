@@ -156,6 +156,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, key: &Key) -> El {
         return base;
     };
 
+    if !session.attached_once && !app.environments.contains_key(&key.thread.environment) {
+        let message = t(app, "This environment is not connected.", &[]);
+        let notice = text(message)
+            .font(font::SMALL)
+            .color(app.colors.text_muted)
+            .w_full()
+            .wrap()
+            .align(rune::Align::Center);
+        return base.center().px(8.0).child(notice);
+    }
+
     // Cleared first: output that lands while the cells are read asks for another frame.
     session.shared.dirty.store(false, Ordering::Release);
     let pane = &session.pane;

@@ -1,5 +1,5 @@
 //! `cargo run -p t3-right-panel --example right-panel-scene -- --snap out.png`. `SCENE` picks what is open:
-//! `tabs` (default), `empty`, `closed`, `many`, `agents`, `links`, `issue` or `thread`.
+//! `tabs` (default), `empty`, `closed`, `many`, `agents`, `links`, `issue`, `drawer`, `browse` or `thread`.
 
 use rune::{Cx, El, KeyEvent, Tx, col, el, row, text};
 use t3_core::intent::{OpenPanel, Panel};
@@ -56,6 +56,17 @@ fn open(app: &mut App, tx: &mut Tx) {
     let pull = "https://github.com/acme/atlas/pull/218".to_owned();
     let panels = match &*std::env::var("SCENE").unwrap_or_default() {
         "closed" => return,
+        "drawer" => {
+            t3_terminal::open(app, tx, &thread);
+            return;
+        }
+        "browse" => {
+            app.emit(tx, OpenPanel { thread: thread.clone(), panel: Panel::Files });
+            for path in ["src/lib.rs", "src/index/tokenizer.rs"] {
+                app.emit(tx, t3_files::PreviewFile { thread: thread.clone(), path: path.into() });
+            }
+            return;
+        }
         // Reached the way a person would, from the empty panel.
         "empty" | "agents" | "links" | "issue" => {
             app.run_command("rightPanel.toggle", tx);
@@ -97,13 +108,15 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         text(words).font(font::BODY).color(c.text).wrap().w_full().key(format!("line-{index}"))
     });
     let start = Button::new("Open").key("open").on_press(open).build(app);
+    let drawer = app.slot(&Slot::Terminal, cx).unwrap_or_else(el);
     let thread = col()
         .key("thread")
         .grow(1.0)
         .min_w(0.0)
         .h_full()
         .child(row().h(52.0).px(16.0).items_center().child(start))
-        .child(col().w_full().grow(1.0).min_h(0.0).clip_y().px(24.0).gap(12.0).children(lines));
+        .child(col().w_full().grow(1.0).min_h(0.0).clip_y().px(24.0).gap(12.0).children(lines))
+        .child(drawer);
     let panel = app.slot(&Slot::RightPanel, cx).unwrap_or_else(el);
     let sidebar = el().w(200.0).h_full().fill(c.surface);
     row()

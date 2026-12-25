@@ -27,6 +27,7 @@ use t3_core::intent::{Connected, Disconnected, OpenPanel, Panel};
 use t3_core::{App, ThreadRef};
 use t3_prefs::keys;
 
+pub use state::start_tab;
 use state::{Browser, browser};
 
 #[cfg(target_os = "macos")]
@@ -67,7 +68,7 @@ pub fn open_url(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str) {
         );
     };
     if state::supported(app, &thread.environment) {
-        state::open(app, tx, thread, &url);
+        state::open(app, tx, thread, &url, None);
     } else {
         t3_ui::open_link(app, tx, &url);
     }

@@ -24,6 +24,9 @@ pub fn body(app: &App, thread: &ThreadRef) -> El {
         // Its own tabs need nothing from the server.
         _ if own && shown.tabs.active().is_none_or(Session::is_own) => {}
         Listing::Unasked | Listing::Asked if shown.tabs.active().is_none() => {
+            if !app.environments.contains_key(&thread.environment) {
+                return centred(prose(app, t(app, "This environment is not connected.", &[])));
+            }
             return centred(t3_ui::busy(app, t(app, "Loading…", &[])));
         }
         Listing::NotAllowed => {

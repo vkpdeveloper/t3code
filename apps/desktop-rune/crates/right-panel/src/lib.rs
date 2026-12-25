@@ -41,7 +41,7 @@ struct Shown {
     strip: tabs::Strip,
     widths: frame::Widths,
     /// The row of the empty panel's list that Enter opens.
-    highlight: usize,
+    highlight: Option<char>,
 }
 
 pub fn register(app: &mut App) {
@@ -96,7 +96,7 @@ pub fn register(app: &mut App) {
     app.on_per_window::<Navigate>(|app, _, _| {
         let shown = app.get_mut::<Shown>();
         shown.selected.clear();
-        shown.highlight = 0;
+        shown.highlight = None;
         shown.dragging = None;
         shown.rename = None;
     });
@@ -228,6 +228,6 @@ fn update(app: &mut App, tx: &mut Tx, thread: &ThreadRef, change: impl FnOnce(&m
         tx.motion(Spring::NONE);
     }
     if empty {
-        tx.focus(add::LAUNCHER, false);
+        tx.focus_when_shown(add::LAUNCHER, false);
     }
 }

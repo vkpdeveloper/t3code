@@ -26,14 +26,36 @@ pub fn tabs(app: &App) -> Option<El> {
         .visible()
         .map(|session| {
             let (open, shut) = (session.tab_id.clone(), session.tab_id.clone());
-            tab(
+            let button = tab(
                 app,
                 &session.tab_id,
                 tab_title(app, session),
                 active.as_ref() == Some(&session.tab_id),
                 move |app, tx| state::select(app, tx, &open),
                 move |app, tx| state::close(app, tx, &shut),
-            )
+            );
+            let key = format!("browser-context-{}", session.tab_id);
+            t3_ui::context_menu(app, &key, button, |menu| {
+                let url = session.url().and_then(|url| address::normalize(url).ok());
+                let profile = session.profile_id.clone();
+                let id = session.tab_id.clone();
+                menu.item(
+                    MenuItem::new(t(app, "Duplicate", &[])).disabled(url.is_none()).on_select(
+                        move |app, tx| {
+                            if let (Some(thread), Some(url)) =
+                                (browser(app).shown.clone(), url.as_deref())
+                            {
+                                state::open(app, tx, &thread, url, profile.clone());
+                            }
+                        },
+                    ),
+                )
+                .separator()
+                .item(
+                    MenuItem::new(t(app, "Close", &[]))
+                        .on_select(move |app, tx| state::close(app, tx, &id)),
+                )
+            })
         })
         .collect();
     if shown.is_empty() {
@@ -48,7 +70,7 @@ pub fn tabs(app: &App) -> Option<El> {
         .kind(ButtonKind::Ghost)
         .size(ButtonSize::Xs)
         .disabled(thread.blank)
-        .on_press(new_tab)
+        .on_press(state::new_tab)
         .build(app);
     let strip = row().key("browser-tabs").min_w(0.0).shrink().gap(2.0).items_center();
     Some(
@@ -61,11 +83,6 @@ pub fn tabs(app: &App) -> Option<El> {
             .child(strip.scroll_x().role("tablist").children(shown))
             .child(new),
     )
-}
-
-fn new_tab(app: &mut App, tx: &mut Tx) {
-    state::new_tab(app, tx);
-    tx.focus_when_shown(ADDRESS, false);
 }
 
 fn tab(
