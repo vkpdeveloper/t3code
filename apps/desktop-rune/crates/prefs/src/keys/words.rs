@@ -270,17 +270,21 @@ impl Said {
     }
 }
 
-/// When a shortcut works: "Not in the terminal". In English until the web app has these words,
-/// as its catalogs are where the translations come from.
+/// English source for the condition shown in settings, for example "Not in the terminal".
 pub fn when_label(when: &When) -> String {
     let text = say(when, true).text();
     let mut letters = text.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
+/// Conditions the shortcut editor can offer, including those no default uses.
+pub fn condition_names() -> impl Iterator<Item = &'static str> {
+    CONDITIONS.iter().map(|(name, ..)| *name)
+}
+
 /// Whether [`when_label`] has words for a condition.
 pub fn knows_condition(name: &str) -> bool {
-    CONDITIONS.iter().any(|(known, ..)| *known == name)
+    condition_names().any(|known| known == name)
 }
 
 #[cfg(test)]

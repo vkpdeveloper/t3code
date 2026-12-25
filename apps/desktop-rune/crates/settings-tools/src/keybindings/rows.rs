@@ -247,7 +247,10 @@ pub fn matches(row: &Row, query: &str, names: &[&str], translate: impl Fn(&str) 
         || names.iter().any(|name| has(name))
         || row.chord().is_some_and(on_keys)
         || (!when.is_empty() && has(&when))
-        || row.when().is_some_and(|when| has(&keys::when_label(when)))
+        || row.when().is_some_and(|when| {
+            let label = keys::when_label(when);
+            has(&label) || has(&translate(&label))
+        })
         || (row.unassigned && has(&translate("Unassigned")))
         || (!row.unassigned && when.is_empty() && has(&translate("Always")))
         || has(row.source.label())

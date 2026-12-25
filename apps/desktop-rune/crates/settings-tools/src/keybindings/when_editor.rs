@@ -1,6 +1,5 @@
 //! The panel that edits when a shortcut applies, as conditions and groups.
 
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use rune::{El, Tx, col, el, row, text};
@@ -17,20 +16,12 @@ use crate::common::t;
 
 pub const POPOVER: &str = "keybinding-when";
 
-/// Names the app answers beyond those the default shortcuts use.
-const CORE: [&str; 8] = [
-    "terminalFocus",
-    "terminalOpen",
-    "previewOpen",
-    "composerEmpty",
-    "isWeb",
-    "isDesktop",
-    "true",
-    "false",
-];
+fn condition_label(app: &App, when: &When) -> String {
+    t(app, &keys::when_label(when), &[])
+}
 
 pub fn trigger(app: &App, id: &str, when: Option<&When>, label: String) -> El {
-    let shown = when.map_or_else(|| t(app, "Always", &[]), keys::when_label);
+    let shown = when.map_or_else(|| t(app, "Always", &[]), |when| condition_label(app, when));
     let ink = if when.is_some() { app.colors.text } else { app.colors.text_muted };
     let owner = id.to_owned();
     let editing = app.get::<Keybindings>().editing.as_deref();
@@ -80,7 +71,7 @@ fn set(app: &mut App, tx: &mut Tx, when: Option<When>) {
 }
 
 fn condition() -> When {
-    When::Identifier { name: CORE[0].into() }
+    When::Identifier { name: "terminalFocus".into() }
 }
 
 fn not(node: When) -> When {
@@ -114,32 +105,6 @@ fn flat<'a>(node: &'a When, all: bool, into: &mut Vec<&'a When>) {
 fn joined(parts: impl IntoIterator<Item = When>, all: bool) -> When {
     let parts = parts.into_iter();
     parts.reduce(|left, right| join(all, left, right)).unwrap_or_else(condition)
-}
-
-fn names<'a>(node: &'a When, into: &mut BTreeSet<&'a str>) {
-    match node {
-        When::Identifier { name } => {
-            into.insert(name);
-        }
-        When::Not { node } => names(node, into),
-        When::And { left, right } | When::Or { left, right } => {
-            names(left, into);
-            names(right, into);
-        }
-    }
-}
-
-fn is_known(name: &str) -> bool {
-    CORE.contains(&name) || from_defaults().contains(name)
-}
-
-fn from_defaults() -> BTreeSet<String> {
-    let defaults = keys::defaults();
-    let mut found = BTreeSet::new();
-    for when in defaults.iter().filter_map(|binding| binding.when.as_ref()) {
-        names(when, &mut found);
-    }
-    found.into_iter().filter(|name| !CORE.contains(name)).map(str::to_owned).collect()
 }
 
 fn unknown_mark(app: &App, name: &str) -> El {
@@ -296,7 +261,7 @@ fn node(app: &App, when: &When, key: &str, depth: usize, put: Put, remove: Optio
         return one(app, name, negated, key, put, removal);
     }
     if let When::Not { node: inner } = when {
-        let label = keys::when_label(when);
+        let label = condition_label(app, when);
         let toggle = not_button(app, key, label, true, (**inner).clone(), &put);
         let inside: Put = Rc::new(move |when| put(not(when)));
         let bar = row().w_full().items_center().child(toggle).child(el().grow(1.0));
@@ -366,26 +331,24 @@ fn one(app: &App, name: &str, negated: bool, key: &str, put: Put, removal: Optio
         let plain = When::Identifier { name: name.to_owned() };
         if negated { not(plain) } else { plain }
     };
-    let label = keys::when_label(&with(name, true));
+    let label = condition_label(app, &with(name, true));
     let toggle = not_button(app, key, label, negated, with(name, !negated), &put);
     let mut select = Select::new(format!("{key}-name"), t(app, "Condition", &[]))
         .size(FieldSize::Compact)
         .fill_width()
         .current(name);
-    if !is_known(name) {
+    let known = keys::knows_condition(name);
+    if !known {
         select = select.option(name, name);
     }
-    let words = |name: &str| keys::when_label(&When::Identifier { name: name.to_owned() });
-    select = CORE.iter().fold(select, |select, name| select.option(*name, words(name)));
-    let select = from_defaults()
-        .into_iter()
-        .fold(select, |select, name| select.option(name.clone(), words(&name)))
+    let select = keys::condition_names()
+        .fold(select, |select, name| select.option(name, condition_label(app, &with(name, false))))
         .on_change(move |app, chosen, tx| {
             let next = put(with(chosen, negated));
             set(app, tx, Some(next));
         })
         .build(app);
-    let unknown = (!is_known(name)).then(|| unknown_mark(app, name));
+    let unknown = (!known).then(|| unknown_mark(app, name));
     row()
         .key(key.to_owned())
         .w_full()
