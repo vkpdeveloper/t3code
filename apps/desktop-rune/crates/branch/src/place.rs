@@ -7,7 +7,7 @@ use t3_prefs::{client, server, t};
 use t3_store::{Project, Store, Thread};
 
 use crate::draft::{Draft, Mode};
-use crate::{checkout, draft, repositories};
+use crate::{Branches, checkout, draft, repositories};
 
 /// The folder on disk now. A new worktree uses the project root until its first message creates it.
 pub fn project_folder<'a>(app: &'a App, thread: &'a ThreadRef) -> Option<(&'a Project, &'a str)> {
