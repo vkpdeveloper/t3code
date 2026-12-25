@@ -18,6 +18,7 @@ t3-sidebar-row = { path = "../sidebar-row" }
 t3-sidebar-chrome = { path = "../sidebar-chrome" }
 t3-composer = { path = "../composer" }
 t3-bots = { path = "../bots" }
+t3-native = { path = "../native" }
 t3-machines = { path = "../machines" }
 t3-thread-find = { path = "../thread-find" }
 

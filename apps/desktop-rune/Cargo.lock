@@ -4569,6 +4569,7 @@ dependencies = [
  "t3-images",
  "t3-machines",
  "t3-model-picker",
+ "t3-native",
  "t3-prefs",
  "t3-queue",
  "t3-requests",

@@ -130,5 +130,6 @@ fn shell(
         .child(pen.key("pen"))
         .child(col().key("lines").grow(1.0).w(0.0).gap(2.0).children(lines));
     let body = if open { body } else { body.hover_fill(c.hover()) };
+    let body = crate::drop_files::row(app, body, &draft.thread, Some(draft.project.clone()));
     el().w_full().py(1.0).child(body)
 }

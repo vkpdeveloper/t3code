@@ -35,6 +35,7 @@ pub struct Sidebar {
     /// The row the arrow keys are on. The open thread when None.
     pub cursor: Option<String>,
     pub drag: Option<Dragging>,
+    pub drop_target: Option<crate::drop_files::Target>,
     /// The unsent thread on the home page, as it was when it came there.
     pub on_home: RefCell<OnHome>,
     /// The unsent thread whose menu was last open.
@@ -83,6 +84,7 @@ impl Sidebar {
             selection: Selection::default(),
             cursor: None,
             drag: None,
+            drop_target: None,
             on_home: RefCell::default(),
             draft_menu: None,
             folder_menu: String::new(),

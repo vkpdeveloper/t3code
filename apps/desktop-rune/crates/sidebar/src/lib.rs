@@ -5,6 +5,7 @@
 mod actions;
 mod drafts;
 mod drag;
+mod drop_files;
 mod frame;
 mod headings;
 mod list;
