@@ -1,9 +1,11 @@
 //! Ready-made movements on top of [`t3_core::motion`], which is re-exported here. All of them
 //! answer a change in the view, can be interrupted, and leave an idle window still.
 
-use rune::{Color, El, TextStyle, Transition, Vec2, col, el, text};
+use rune::{Color, Cx, El, Live, TextStyle, Transition, Vec2, col, el, text};
 use t3_core::App;
 pub use t3_core::motion::*;
+
+use crate::state::Ui;
 
 /// Opens and closes `content` by its own height. Keep calling it with `open` false: the content
 /// stays mounted, clipped to nothing and out of reach.
@@ -13,6 +15,37 @@ pub fn expand(key: impl Into<String>, open: bool, content: El) -> El {
         .w_full()
         .animated_height_auto(open, LAYOUT)
         .child(content.disabled(!open).opacity(if open { 1.0 } else { 0.0 }))
+}
+
+/// Like [`expand`], for a part that comes and goes together with others around it: `content` may
+/// be gone once it is closed. Opening, it stands on its lower edge, so it uncovers upwards.
+/// `key` names one place of the whole window.
+///
+/// `El::animated_height_auto` would stay open there. It forgets to close when a second commit
+/// lands before the next frame, which measuring something new next to it causes.
+pub fn opening(
+    app: &App,
+    cx: &Cx<App>,
+    key: impl Into<String>,
+    open: bool,
+    content: impl IntoIterator<Item = El>,
+) -> El {
+    let key = key.into();
+    let inner = format!("{key}-content");
+    let measured = cx.layout_size(&inner).map(|[_, height]| height);
+    let content = col().key(inner).w_full().shrink_by(0.0).children(content);
+    let part = col().key(key.clone()).w_full().child(content);
+    // Closing, the lower edge would take along what fades out.
+    let part = if open { part.justify_end() } else { part };
+    let mut heights = app.get::<Ui>().openings.borrow_mut();
+    if measured.is_none() {
+        // Not on screen before, so it starts out as it is.
+        heights.remove(&key);
+    }
+    let Some(height) = (if open { measured } else { Some(0.0) }) else { return part };
+    let live = heights.entry(key).or_insert_with(|| Live::new(height));
+    live.set(height);
+    part.live_height(live.smooth(LAYOUT)).clip_y()
 }
 
 /// The fill behind the selected item of a list or tab row. Draw it as the first child of the

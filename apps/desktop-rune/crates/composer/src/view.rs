@@ -94,21 +94,22 @@ fn surface(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         .fill(c.composer)
         .border(1.0, edge)
         .focus_within_ring(1.0, -1.0, c.text.alpha(0.14))
-        .child(part(app, "limits", limits::banner(app, thread)))
-        .child(part(app, "queued", queued))
-        .child(part(app, "notice", notice(app, thread)))
+        .child(part(app, cx, thread, "limits", limits::banner(app, thread)))
+        .child(part(app, cx, thread, "queued", queued))
+        .child(part(app, cx, thread, "notice", notice(app, thread)))
         .child(t3_requests::docked(app, cx, thread))
         .children((!waiting).then(|| editor_box(app, cx, thread)))
 }
 
 /// A part of the box over the editor. It opens and closes by its own height.
-fn part(app: &App, key: &str, content: Option<El>) -> El {
+fn part(app: &App, cx: &Cx<App>, thread: &ThreadRef, key: &str, content: Option<El>) -> El {
     let open = content.is_some();
     let content = content.map(|content| {
         let part = col().key("part").w_full().child(content).child(separator(app));
         part.transition(Transition::opacity())
     });
-    col().key(key.to_owned()).w_full().animated_height_auto(open, motion::LAYOUT).children(content)
+    let key = format!("composer-{key}-{}-{}", thread.environment, thread.thread);
+    motion::opening(app, cx, key, open, content)
 }
 
 fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
@@ -118,6 +119,8 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let error = draft.and_then(|draft| draft.error.clone());
     let held = composer.held.contains_key(thread) || t3_queue::is_saving_edit(app, thread);
     let strip = t3_attachments::strip(app, cx, thread);
+    let strip = col().w_full().px(12.0).pt(12.0).child(strip);
+    let files = format!("composer-files-{}-{}", thread.environment, thread.thread);
     let has_files = t3_attachments::count(app, thread) > 0;
     let field = editor(app, thread, draft.map_or(&composer.blank, |draft| &draft.edit));
     col()
@@ -128,12 +131,7 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         })
         .w_full()
         .transition(Transition::opacity())
-        .child(
-            col()
-                .w_full()
-                .animated_height_auto(has_files, motion::LAYOUT)
-                .child(col().w_full().px(12.0).pt(12.0).child(strip)),
-        )
+        .child(motion::opening(app, cx, files, has_files, [strip]))
         .child(
             col()
                 .w_full()

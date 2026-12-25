@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use rune::{El, Tx};
+use rune::{El, Live, Tx};
 use rune_kit::{ComboboxState, MenuState, SelectState};
 use t3_core::App;
 
@@ -25,6 +25,8 @@ pub(crate) struct Ui {
     pub confirm: Option<Confirm>,
     pub toasts: Toasts,
     pub window_focused: Cell<bool>,
+    /// How far each [`crate::motion::opening`] is open.
+    pub openings: RefCell<HashMap<String, Live<f32>>>,
     /// Popups built inside the content of another one, while that content is being built.
     inner: RefCell<Option<Vec<El>>>,
 }

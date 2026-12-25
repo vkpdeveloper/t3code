@@ -75,7 +75,9 @@ pub fn docked(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
             .children(line)
             .transition(Transition::opacity())
     });
-    holder(cx, thread).animated_height_auto(open, motion::LAYOUT).children(content)
+    let holder = holder(cx, thread);
+    let key = format!("requests-room-{}-{}", thread.environment, thread.thread);
+    holder.child(motion::opening(app, cx, key, open, content))
 }
 
 /// How tall the list gets before it scrolls. In a low window the buttons under a question matter
