@@ -13,7 +13,7 @@ mod summary;
 
 pub use menu::copy_number;
 
-use rune::{Color, Cx, El, ScrollPos, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, Cx, El, ScrollPos, ScrollSpec, Spring, SpringPair, Tx, col, el, row, text};
 use t3_core::{App, EnvironmentId, motion};
 use t3_prefs::{now_ms, parse_time, t, tr};
 use t3_ui::{
@@ -176,7 +176,8 @@ fn content(app: &App, cx: &mut Cx<App>, key: &Key, width: f32) -> El {
         .key(format!("pr-tab-{tab:?}"))
         .w_full()
         .h_full()
-        .transition(motion::swap())
+        // Keeping the outgoing tab alive can break layout rollback when the dock becomes a sheet.
+        .transition(motion::swap().springs(SpringPair::new(motion::CONTROL, Spring::NONE)))
         .child(body);
     let review = t3_pr_code::review_button(app, cx, &key.environment, &key.url);
     col()
@@ -332,13 +333,16 @@ fn tab_bar(scene: &Scene, shown: Tab) -> El {
         .collect();
     let selected = tabs.iter().position(|tab| *tab == shown).unwrap_or(0);
     let key = scene.key.clone();
-    let strip = Segmented::new("pr-tabs", &labels, selected)
-        .on_change(move |app: &mut App, index, tx: &mut Tx| {
-            if let Some(tab) = tabs.get(index) {
-                state::show_tab(app, tx, &key, *tab);
-            }
-        })
-        .build(app);
+    let pick = move |app: &mut App, index, tx: &mut Tx| {
+        if let Some(tab) = tabs.get(index) {
+            state::show_tab(app, tx, &key, *tab);
+        }
+    };
+    let strip = if scene.narrow {
+        t3_ui::tabs(app, "pr-tabs", &labels, selected, pick).w_full().flex_wrap().gaps(0.0, 12.0)
+    } else {
+        Segmented::new("pr-tabs", &labels, selected).on_change(pick).build(app)
+    };
     let side = match shown {
         Tab::Summary => checks::status(scene),
         Tab::Timeline => Some(activity::controls(scene)),
