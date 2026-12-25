@@ -18,18 +18,20 @@ use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView,
 };
 use objc2_foundation::{
-    NSDictionary, NSError, NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration,
-    NSObjectProtocol, NSString, NSURL, NSURLRequest, NSUUID, ns_string,
+    NSDate, NSDictionary, NSError, NSKeyValueObservingOptions,
+    NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSSet, NSString, NSURL, NSURLRequest,
+    NSUUID, ns_string,
 };
 use objc2_web_kit::{
     WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFindConfiguration, WKFindResult,
     WKSnapshotConfiguration, WKUserScript, WKUserScriptInjectionTime, WKWebViewConfiguration,
-    WKWebsiteDataStore,
+    WKWebsiteDataStore, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
+    WKWebsiteDataTypeOfflineWebApplicationCache,
 };
 use rune::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rune::{El, NativeView};
 
-use crate::{Browser, Content, Emit, Event, Framed, Profile, WantsKey, origin, rules};
+use crate::{Browser, Content, Emit, Event, Framed, Profile, Stored, WantsKey, origin, rules};
 use delegate::Delegate;
 use view::PageView;
 
@@ -210,21 +212,45 @@ impl Page {
 
     /// There is no public way to open them, so this asks first whether the private one is there.
     /// The page's own menu has Inspect Element either way.
-    pub fn open_developer_tools(&self) {
-        // SAFETY: each selector is checked before it is sent, and takes no arguments.
+    pub fn toggle_developer_tools(&self) {
+        // SAFETY: each selector is checked before it is sent, and none takes arguments.
         unsafe {
             if !self.view.respondsToSelector(sel!(_inspector)) {
                 return;
             }
             let inspector: Option<Retained<AnyObject>> = msg_send![&*self.view, _inspector];
             let Some(inspector) = inspector else { return };
-            // Attached, it would take part of the page's place, which is Rune's to give.
-            for step in [sel!(show), sel!(detach)] {
-                let knows: bool = msg_send![&*inspector, respondsToSelector: step];
-                if knows {
-                    let _: *mut AnyObject = msg_send![&*inspector, performSelector: step];
-                }
+            let knows = |step| -> bool { msg_send![&*inspector, respondsToSelector: step] };
+            let is_open = knows(sel!(isVisible)) && msg_send![&*inspector, isVisible];
+            // Attached, they would take part of the page's place, which is Rune's to give.
+            let steps: &[_] = if is_open { &[sel!(close)] } else { &[sel!(show), sel!(detach)] };
+            for step in steps.iter().filter(|step| knows(**step)) {
+                let _: *mut AnyObject = msg_send![&*inspector, performSelector: *step];
             }
+        }
+    }
+
+    pub fn clear(&self, what: Stored) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        // SAFETY: the names are constants of the system's, and the store is live.
+        unsafe {
+            let caches = [
+                WKWebsiteDataTypeDiskCache,
+                WKWebsiteDataTypeMemoryCache,
+                WKWebsiteDataTypeOfflineWebApplicationCache,
+            ];
+            let names = match what {
+                Stored::Cache => NSSet::from_slice(&caches),
+                Stored::Cookies => {
+                    let all = WKWebsiteDataStore::allWebsiteDataTypes(mtm);
+                    let kept = all.iter().filter(|name| !caches.contains(&&**name));
+                    NSSet::from_retained_slice(&kept.collect::<Vec<_>>())
+                }
+            };
+            let store = self.view.configuration().websiteDataStore();
+            let done = RcBlock::new(|| {});
+            let always = NSDate::distantPast();
+            store.removeDataOfTypes_modifiedSince_completionHandler(&names, &always, &done);
         }
     }
 
@@ -233,9 +259,7 @@ impl Page {
         let shared = Rc::clone(&self.shared);
         let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
             // SAFETY: WebKit passes a live image or null.
-            if let Some(png) = unsafe { image.as_ref() }.and_then(png) {
-                shared.tell(Event::Picture(png));
-            }
+            shared.tell(Event::Picture(unsafe { image.as_ref() }.and_then(png)));
         });
         unsafe {
             let how = WKSnapshotConfiguration::new(mtm);

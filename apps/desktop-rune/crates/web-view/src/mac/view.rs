@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Instant;
 
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
@@ -44,6 +45,18 @@ define_class!(
         #[unsafe(method(performKeyEquivalent:))]
         fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
             self.takes_key(event)
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            self.note_use();
+            let _: () = unsafe { msg_send![super(self), mouseDown: event] };
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            self.note_use();
+            let _: () = unsafe { msg_send![super(self), keyDown: event] };
         }
 
         #[unsafe(method(mouseEntered:))]
@@ -118,6 +131,14 @@ impl PageView {
         let Some(action) = editing(event) else { return false };
         let app = NSApplication::sharedApplication(self.mtm());
         unsafe { app.sendAction_to_from(action, None, Some(self)) }
+    }
+
+    /// A framed page has a script of ours that tells, and leaves out Escape.
+    fn note_use(&self) {
+        let shared = &self.ivars().shared;
+        if !shared.framed {
+            shared.last_used.set(Some(Instant::now()));
+        }
     }
 
     fn has_focus(&self) -> bool {

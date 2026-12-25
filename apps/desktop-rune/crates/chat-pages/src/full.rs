@@ -5,11 +5,12 @@ use rune::{ChromeInsets, Cx, El, Transition, Tx, col, el, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
 use t3_ui::{Button, ButtonSize, Dialog, Icon, font, motion};
+use t3_web_view::app_shortcuts;
 
 use crate::html::note;
 use crate::html_page::HtmlPage;
 use crate::pages::{self, Pages, Stage, What};
-use crate::{links, tool_app};
+use crate::tool_app;
 
 const DIALOG: &str = "html-page";
 /// The dialog's width in the web app.
@@ -131,7 +132,7 @@ fn page(app: &App, cx: &Cx<App>, shown: &Shown) -> El {
         Some(view) => {
             view.set_zoom(shown.zoom);
             let host = el().key(format!("{key}:page")).w_full().h_full();
-            let host = view.place(host, app.colors.is_dark(), links::wants_key(app));
+            let host = view.place(host, app.colors.is_dark(), app_shortcuts(app));
             frame.child(host.opacity(if running.loaded { 1.0 } else { 0.0 }))
         }
         None if running.stage == Stage::Failed => {

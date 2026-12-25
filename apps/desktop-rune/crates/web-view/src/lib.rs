@@ -19,7 +19,9 @@ mod mac;
 #[cfg(not(target_os = "macos"))]
 mod pretend;
 mod rules;
+mod shortcuts;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -36,6 +38,7 @@ use mac as system;
 use pretend as system;
 #[cfg(not(target_os = "macos"))]
 pub use pretend::pretend;
+pub use shortcuts::app_shortcuts;
 
 /// Whether this computer can show web pages in the app.
 pub fn supported() -> bool {
@@ -86,6 +89,14 @@ pub enum Profile {
     Private,
 }
 
+/// What a profile keeps on this computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stored {
+    /// Sign-ins, and everything else sites save.
+    Cookies,
+    Cache,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub url: String,
@@ -130,8 +141,8 @@ pub enum Event {
     DownloadFailed(String),
     /// Whether [`WebView::find`] found anything.
     Found(bool),
-    /// The PNG [`WebView::take_picture`] asked for.
-    Picture(Vec<u8>),
+    /// The PNG [`WebView::take_picture`] asked for. `None` when the page could not be drawn.
+    Picture(Option<Vec<u8>>),
 }
 
 /// Sends events to the app from whichever callback they arrive in.
@@ -143,6 +154,7 @@ pub type WantsKey = Rc<dyn Fn(&KeyEvent) -> bool>;
 pub struct WebView {
     slot: NativeView,
     page: system::Page,
+    zoom: Cell<f32>,
 }
 
 impl WebView {
@@ -164,7 +176,7 @@ impl WebView {
         let slot = NativeView::new();
         let page = system::Page::new(&slot, content, emit)?;
         slot.set_occupied(true);
-        Some(Self { slot, page })
+        Some(Self { slot, page, zoom: Cell::new(1.0) })
     }
 
     /// Shows the page over `host`, which gives it its size. `wants_key` names the keys that go to
@@ -212,16 +224,24 @@ impl WebView {
         self.page.find(text, backwards);
     }
 
+    /// Cheap to call with the zoom it already has.
     pub fn set_zoom(&self, zoom: f32) {
-        self.page.set_zoom(zoom);
+        if self.zoom.replace(zoom) != zoom {
+            self.page.set_zoom(zoom);
+        }
     }
 
-    /// Opens the page's developer tools in their own window.
-    pub fn open_developer_tools(&self) {
-        self.page.open_developer_tools();
+    /// Opens or closes the page's developer tools, which have a window of their own.
+    pub fn toggle_developer_tools(&self) {
+        self.page.toggle_developer_tools();
     }
 
-    /// Answers with [`Event::Picture`] unless the page cannot be drawn.
+    /// Forgets what the page's profile keeps, for every site.
+    pub fn clear(&self, what: Stored) {
+        self.page.clear(what);
+    }
+
+    /// Answers with [`Event::Picture`].
     pub fn take_picture(&self) {
         self.page.take_picture();
     }

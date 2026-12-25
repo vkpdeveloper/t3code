@@ -54,6 +54,13 @@
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
   <key>NSSupportsAutomaticGraphicsSwitching</key>
   <true/>
   <key>NSAppleEventsUsageDescription</key>

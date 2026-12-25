@@ -16,6 +16,7 @@ use crate::capture::Recording;
 use crate::live::{self, Live};
 use crate::sessions::{Outcome, Session, TabId, Tabs};
 use crate::toolbar::DeviceFields;
+use crate::web_tabs::{self, WebTabs};
 use crate::{address, history};
 
 #[derive(Default)]
@@ -27,6 +28,7 @@ pub struct Browser {
     pub servers: Vec<LocalServer>,
     server_follow: Option<Subscription>,
     pub live: Option<Live>,
+    pub web: WebTabs,
     pub address: TextEdit,
     pub device: DeviceFields,
     pub annotation: Option<Annotation>,
@@ -86,10 +88,10 @@ impl Browser {
     }
 
     /// The tab on screen when it can be driven from here.
-    pub fn driven(&self) -> Option<(&Live, &Session)> {
-        let live = self.live.as_ref()?;
-        let tab = self.tab().filter(|tab| tab.tab_id == live.tab)?;
-        live.control.is_yours().then_some((live, tab))
+    pub fn driven(&self) -> Option<&Session> {
+        let tab = self.tab()?;
+        let live = self.live.as_ref().filter(|live| live.tab == tab.tab_id);
+        (tab.is_own() || live.is_some_and(|live| live.control.is_yours())).then_some(tab)
     }
 }
 
@@ -101,10 +103,11 @@ pub fn browser_mut(app: &mut App) -> &mut Browser {
     app.get_mut()
 }
 
-/// Whether the server can run pages for this app. Yes until its config has come: opening then
+/// Whether pages open in the panel. The server's say is yes until its config has come: opening then
 /// either works or says why, and no address goes to the system browser by mistake.
 pub fn supported(app: &App, environment: &str) -> bool {
-    server::config(app, environment).is_none()
+    web_tabs::usable(app, environment)
+        || server::config(app, environment).is_none()
         || server::capability(app, environment, "serverBrowser")
 }
 
@@ -200,6 +203,8 @@ pub fn show(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
         state.address = TextEdit::default();
     }
     state.threads.entry(thread.clone()).or_default();
+    web_tabs::shown_in(app);
+    let state = browser_mut(app);
     if !state.follows.contains_key(&thread.environment) {
         follow(app, &thread.environment);
     }
@@ -291,6 +296,7 @@ pub fn sync(app: &mut App, tx: &mut Tx) {
             live::open(app, tx, thread, tab);
         }
     }
+    web_tabs::settle(app);
     if !browser(app).address.focused {
         reset_address(app);
     }
@@ -343,7 +349,13 @@ pub fn close(app: &mut App, tx: &mut Tx, tab: &TabId) {
     let Some(thread) = browser(app).shown.clone() else {
         return;
     };
-    browser_mut(app).threads.entry(thread.clone()).or_default().tabs.close(tab);
+    let tabs = &mut browser_mut(app).threads.entry(thread.clone()).or_default().tabs;
+    if tabs.own_mut(tab).is_some() {
+        tabs.remove(tab);
+        web_tabs::end(app, tab);
+        return sync(app, tx);
+    }
+    tabs.close(tab);
     sync(app, tx);
     let input = json!({ "threadId": thread.thread, "tabId": tab });
     let (owner, tab) = (thread.clone(), tab.clone());
@@ -381,34 +393,38 @@ pub fn go(app: &mut App, tx: &mut Tx, url: &str) {
         reset_address(app);
         return;
     }
-    if browser(app).driven().is_some() {
+    if browser(app).tab().is_some_and(Session::is_own) {
+        web_tabs::go(app, url);
+        sync(app, tx);
+    } else if browser(app).driven().is_some() {
         live::send(app, json!({ "type": "navigate", "url": url }));
         browser_mut(app).address = TextEdit::new(url);
         tx.focus(crate::surface::PAGE, false);
     } else {
-        open(app, tx, &thread, Some(url));
+        open(app, tx, &thread, url);
     }
 }
 
 /// Opens a new tab in a thread's browser.
-pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: Option<&str>) {
+pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str) {
+    if web_tabs::usable(app, &thread.environment) {
+        return web_tabs::open(app, tx, thread, url, None);
+    }
     let entry = browser_mut(app).threads.entry(thread.clone()).or_default();
     if std::mem::replace(&mut entry.opening, true) {
         return;
     }
     let settings = client::settings(app);
     let viewport = serde_json::to_value(&settings.browser_default_viewport);
-    let mut input = json!({
+    let input = json!({
         "threadId": thread.thread,
         "runtime": "server",
         "profileId": settings.browser_default_profile_id,
         "zoomFactor": settings.browser_default_zoom_factor,
         "colorScheme": settings.browser_default_appearance.as_str(),
         "viewport": viewport.unwrap_or_default(),
+        "url": url,
     });
-    if let Some(url) = url {
-        input["url"] = url.into();
-    }
     report_profiles(app, &thread.environment);
     let owner = thread.clone();
     app.call(&thread.environment, "preview.open", input, move |app, tx, reply| {
@@ -446,6 +462,9 @@ pub fn is_incognito(app: &App, profile: Option<&str>) -> bool {
 
 /// Changes the tab's appearance, zoom or stored data.
 pub fn adjust(app: &mut App, change: Value) {
+    if web_tabs::adjust(app, &change) {
+        return;
+    }
     let (Some(thread), Some(tab)) = (browser(app).shown.clone(), browser(app).tab()) else {
         return;
     };
@@ -456,6 +475,10 @@ pub fn adjust(app: &mut App, change: Value) {
 }
 
 pub fn resize(app: &mut App, viewport: &BrowserViewport) {
+    if let Some(tab) = web_tabs::tab_mut(app) {
+        tab.viewport = viewport.clone();
+        return crate::toolbar::sync_fields(app);
+    }
     let (Some(thread), Some(tab)) = (browser(app).shown.clone(), browser(app).tab()) else {
         return;
     };

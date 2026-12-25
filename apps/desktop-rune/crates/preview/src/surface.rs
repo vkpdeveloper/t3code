@@ -26,15 +26,15 @@ pub struct Held {
 /// Where the page is drawn inside its room, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 impl Placed {
     /// Centres the page. A chosen device size shrinks to fit but never grows past itself.
-    fn new(room: [f32; 2], viewport: &BrowserViewport, page: Size) -> Self {
+    pub fn new(room: [f32; 2], viewport: &BrowserViewport, page: Size) -> Self {
         let device = toolbar::size(viewport).map(|size| size.map(|side| side as f32));
         let [width, height] = device.unwrap_or([page.width.max(1.0), page.height.max(1.0)]);
         let fit = (room[0] / width).min(room[1] / height);

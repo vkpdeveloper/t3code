@@ -4,10 +4,11 @@ use rune::{Cx, El, Tx, el, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font};
+use t3_web_view::app_shortcuts;
 
+use crate::full;
 use crate::html_page::{COLUMN, HtmlPage};
 use crate::pages::{self, Pages, Stage, What};
-use crate::{full, links};
 
 /// About how tall the page will be, for a list that has not drawn it yet.
 pub fn estimate(app: &App, page: &HtmlPage) -> f32 {
@@ -41,7 +42,7 @@ pub fn html(app: &App, cx: &Cx<App>, thread: &ThreadRef, page: &HtmlPage) -> El 
     match (&running.view, running.stage) {
         (Some(view), _) => {
             let host = el().key(format!("{key}:page")).w_full().h_full();
-            let host = view.place(host, app.colors.is_dark(), links::wants_key(app));
+            let host = view.place(host, app.colors.is_dark(), app_shortcuts(app));
             // An estimated height would show as a jump.
             let host = host.opacity(if shown { 1.0 } else { 0.0 });
             let expand = Button::icon(Icon::Maximize2, t(app, "Open full screen", &[]))

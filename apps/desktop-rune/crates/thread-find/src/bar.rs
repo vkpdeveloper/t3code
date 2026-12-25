@@ -25,6 +25,8 @@ pub enum Count {
         active: usize,
         total: usize,
     },
+    /// There is a match, and nothing says how many.
+    Found,
     Failed,
 }
 
@@ -125,7 +127,7 @@ impl FindBar<'_> {
             }
             true
         });
-        let still = !matches!(self.count, Count::Matches { total: 1.., .. });
+        let still = !matches!(self.count, Count::Found | Count::Matches { total: 1.., .. });
         let button = |name: &str, icon, label: String, disabled, run: Option<Handler>| {
             let button = Button::icon(icon, label)
                 .key(format!("{}-{name}", self.key))
@@ -173,7 +175,7 @@ impl FindBar<'_> {
     fn status(&self, app: &App) -> El {
         let c = &app.colors;
         let (label, ink) = match self.count {
-            Count::Idle => (String::new(), c.text_muted),
+            Count::Idle | Count::Found => (String::new(), c.text_muted),
             Count::Searching => (t!(app, "Searching…"), c.text_muted),
             Count::Counting => ("1/…".into(), c.text_muted),
             Count::Matches { total: 0, .. } => ("0/0".into(), c.error),

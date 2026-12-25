@@ -12,13 +12,13 @@ use t3_core::{App, ThreadRef};
 use t3_prefs::{t, tr};
 use t3_store::{DetailChanged, Id, Item, ItemBody, NewMessage, Store, new_id};
 use t3_ui::{Button, ButtonSize, Confirm, Toast};
-use t3_web_view::{Gone, Permissions, WebView};
+use t3_web_view::{Gone, Permissions, WebView, app_shortcuts};
 
+use crate::full;
 use crate::host::{self, Ask, File, From, Host, Out, Setup};
 use crate::html::note;
 use crate::pages::{self, Page, Pages, Stage, What};
 use crate::theme::PageTheme;
-use crate::{full, links};
 
 const FIRST_HEIGHT: f32 = 320.0;
 const SHORTEST: f32 = 80.0;
@@ -288,7 +288,7 @@ pub fn view(app: &App, cx: &Cx<App>, shown: &ToolApp) -> El {
 pub fn place(app: &App, cx: &Cx<App>, key: &str, view: &WebView) -> El {
     let slot = format!("{key}:app");
     let host = el().key(slot.clone()).w_full().h_full();
-    let host = view.place(host, app.colors.is_dark(), links::wants_key(app));
+    let host = view.place(host, app.colors.is_dark(), app_shortcuts(app));
     let [width, height] = cx.layout_size(&slot).unwrap_or_default();
     // Mounted anew for every size.
     let measure = el().key(format!("{slot}:{width}x{height}")).absolute(0.0, 0.0).on_mount({

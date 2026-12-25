@@ -1,6 +1,7 @@
-//! The browser panel. Pages run in the server's own headless browser, apart from this app and the
-//! person's browser profiles, and arrive as pictures. Agents drive those same tabs through the
-//! server, so this client registers no automation host.
+//! The browser panel. On this computer's own server, the pages the person opens run in the
+//! system's web view, right in the window. All others run in the server's own headless browser and
+//! arrive as pictures. Agents drive only those, through the server, so this client registers no
+//! automation host.
 
 mod address;
 mod annotate;
@@ -12,11 +13,14 @@ mod keyboard;
 mod live;
 mod overlays;
 mod pages;
+#[doc(hidden)]
+pub mod scene;
 mod sessions;
 mod state;
 mod stream;
 mod surface;
 mod toolbar;
+mod web_tabs;
 
 use rune::{Cx, El, Tx, col};
 use t3_core::intent::{Connected, Disconnected, OpenPanel, Panel};
@@ -37,9 +41,11 @@ pub fn register(app: &mut App) {
     keys::when(app, "previewOpen", |app, _| browser(app).shown.is_some());
     keys::when(app, "previewFocus", |app, tx| {
         browser(app).shown.is_some()
-            && [surface::PAGE, chrome::ADDRESS].iter().any(|key| tx.focus_within(key))
+            && ([surface::PAGE, chrome::ADDRESS].iter().any(|key| tx.focus_within(key))
+                || web_tabs::shown(app).is_some_and(t3_web_view::WebView::is_focused))
     });
-    app.command("preview.refresh", |app, _| chrome::refresh(app));
+    app.command("preview.refresh", |app, _| chrome::reload(app, false));
+    app.command("preview.find", web_tabs::open_find);
     app.command("preview.focusUrl", chrome::focus_address);
     app.command("preview.zoomIn", |app, _| state::zoom(app, 1));
     app.command("preview.zoomOut", |app, _| state::zoom(app, -1));
@@ -58,7 +64,7 @@ pub fn open_url(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str) {
         );
     };
     if state::supported(app, &thread.environment) {
-        state::open(app, tx, thread, Some(&url));
+        state::open(app, tx, thread, &url);
     } else {
         t3_ui::open_link(app, tx, &url);
     }

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use rune::{Color, El, NativeView, TextStyle, col, text};
 
-use crate::{Content, Emit, Event, WantsKey, shell_script};
+use crate::{Content, Emit, Event, State, Stored, WantsKey, shell_script};
 
 static PRETEND: AtomicBool = AtomicBool::new(false);
 
@@ -24,23 +24,30 @@ pub fn supported() -> bool {
 pub struct Page {
     emit: Emit,
     asked: RefCell<Vec<String>>,
-    url: RefCell<String>,
+    /// The addresses opened, and which one it is on.
+    visited: RefCell<(Vec<String>, usize)>,
     last_used: Cell<Option<Instant>>,
 }
 
 impl Page {
     pub fn new(_: &NativeView, content: Content, emit: Emit) -> Option<Self> {
-        let (url, first) = match content {
-            Content::Framed(page) => (page.url.clone(), shell_script(&page)),
-            Content::Browser(page) => (page.url.clone(), format!("open {}", page.url)),
-        };
+        if !supported() {
+            return None;
+        }
         let page = Self {
             emit,
-            asked: RefCell::new(vec![first]),
-            url: RefCell::new(url),
+            asked: RefCell::default(),
+            visited: RefCell::default(),
             last_used: Cell::new(None),
         };
-        supported().then_some(page)
+        match content {
+            Content::Framed(framed) => {
+                page.ask(shell_script(&framed));
+                page.visited.borrow_mut().0.push(framed.url);
+            }
+            Content::Browser(browser) => page.open(&browser.url),
+        }
+        Some(page)
     }
 
     fn ask(&self, what: impl Into<String>) {
@@ -58,7 +65,7 @@ impl Page {
 
     pub fn stand_in(&self, host: El) -> El {
         let ink = Color::srgb_u8(0x80, 0x80, 0x88);
-        let url = self.url.borrow().split(['?', '#']).next().unwrap_or_default().to_owned();
+        let url = self.url().split(['?', '#']).next().unwrap_or_default().to_owned();
         let words = |line: String| text(line).font(TextStyle::new(12.0, 400.0)).color(ink);
         let note = col()
             .w_full()
@@ -79,16 +86,45 @@ impl Page {
     }
 
     pub fn open(&self, url: &str) {
-        url.clone_into(&mut self.url.borrow_mut());
         self.ask(format!("open {url}"));
+        let (visited, at) = &mut *self.visited.borrow_mut();
+        visited.truncate(*at + 1);
+        visited.push(url.to_owned());
+        *at = visited.len() - 1;
+        self.tell_state(visited, *at);
+    }
+
+    fn url(&self) -> String {
+        let (visited, at) = &*self.visited.borrow();
+        visited.get(*at).cloned().unwrap_or_default()
+    }
+
+    fn go_to(&self, find: impl Fn(usize) -> Option<usize>) {
+        let (visited, at) = &mut *self.visited.borrow_mut();
+        if let Some(next) = find(*at).filter(|next| *next < visited.len()) {
+            *at = next;
+            self.tell_state(visited, next);
+        }
+    }
+
+    fn tell_state(&self, visited: &[String], at: usize) {
+        (self.emit)(Event::State(State {
+            url: visited[at].clone(),
+            title: String::new(),
+            loading: false,
+            can_go_back: at > 0,
+            can_go_forward: at + 1 < visited.len(),
+        }));
     }
 
     pub fn back(&self) {
         self.ask("back");
+        self.go_to(|at| at.checked_sub(1));
     }
 
     pub fn forward(&self) {
         self.ask("forward");
+        self.go_to(|at| Some(at + 1));
     }
 
     pub fn reload(&self, fresh: bool) {
@@ -107,8 +143,12 @@ impl Page {
         self.ask(format!("zoom {zoom}"));
     }
 
-    pub fn open_developer_tools(&self) {
+    pub fn toggle_developer_tools(&self) {
         self.ask("developer tools");
+    }
+
+    pub fn clear(&self, what: Stored) {
+        self.ask(format!("clear {what:?}"));
     }
 
     pub fn take_picture(&self) {

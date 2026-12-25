@@ -9,7 +9,7 @@ use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, MenuItem, font, ico
 
 use crate::sessions::Session;
 use crate::state::{self, browser, browser_mut};
-use crate::{address, annotate, capture, live, toolbar};
+use crate::{address, annotate, capture, live, toolbar, web_tabs};
 
 pub const ADDRESS: &str = "browser-address";
 
@@ -133,19 +133,23 @@ pub fn bar(app: &App) -> El {
     let loading = tab.is_some_and(Session::is_loading);
     let back = tool(Icon::ArrowLeft, t_in(app, "browser navigation", "Back", &[]), "browser-back")
         .disabled(!driven || !tab.is_some_and(|tab| tab.can_go_back))
-        .on_press(|app, _| live::send(app, json!({ "type": "history", "delta": -1 })))
+        .on_press(|app, tx| go_through_history(app, tx, -1))
         .build(app);
     let forward =
         tool(Icon::ArrowRight, t_in(app, "browser navigation", "Forward", &[]), "browser-forward")
             .disabled(!driven || !tab.is_some_and(|tab| tab.can_go_forward))
-            .on_press(|app, _| live::send(app, json!({ "type": "history", "delta": 1 })))
+            .on_press(|app, tx| go_through_history(app, tx, 1))
             .build(app);
     let reload = if loading {
-        tool(Icon::X, t_in(app, "stop loading the page", "Stop", &[]), "browser-reload")
-            .on_press(|app, _| live::send(app, json!({ "type": "stopLoading" })))
+        tool(Icon::X, t_in(app, "stop loading the page", "Stop", &[]), "browser-reload").on_press(
+            |app, _| match web_tabs::shown(app) {
+                Some(page) => page.stop(),
+                None => live::send(app, json!({ "type": "stopLoading" })),
+            },
+        )
     } else {
         tool(Icon::RefreshCw, t(app, "Refresh", &[]), "browser-reload")
-            .on_press(|app, _| refresh(app))
+            .on_press(|app, _| reload(app, false))
     };
     let reload = reload.disabled(!driven || tab.and_then(Session::url).is_none()).build(app);
     let drawn = driven && capture::can_capture(app);
@@ -175,8 +179,21 @@ pub fn bar(app: &App) -> El {
         .child(more(app, tab, driven))
 }
 
-pub fn refresh(app: &mut App) {
-    live::send(app, json!({ "type": "reload" }));
+pub fn go_through_history(app: &mut App, tx: &mut Tx, delta: i32) {
+    if web_tabs::shown(app).is_some() {
+        web_tabs::go_through_history(app, tx, delta);
+    } else {
+        live::send(app, json!({ "type": "history", "delta": delta }));
+    }
+}
+
+/// `fresh` leaves out what was kept from the last load.
+pub fn reload(app: &mut App, fresh: bool) {
+    if web_tabs::shown(app).is_some() {
+        web_tabs::reload(app, fresh);
+    } else {
+        live::send(app, json!({ "type": "reload", "ignoreCache": fresh }));
+    }
 }
 
 fn camera(app: &App) -> El {
@@ -186,7 +203,7 @@ fn camera(app: &App) -> El {
             .on_press(capture::toggle_recording)
             .build(app);
     }
-    let records = capture::can_record();
+    let records = capture::can_record(app);
     let hint = if records { "Screenshot · Shift-click to record" } else { "Screenshot" };
     tool(Icon::Camera, t(app, "Capture screenshot", &[]), "browser-capture")
         .tooltip(t(app, hint, &[]))
@@ -244,7 +261,7 @@ pub fn focus_address(app: &mut App, tx: &mut Tx) {
 fn more(app: &App, tab: Option<&Session>, driven: bool) -> El {
     let trigger = tool(Icon::MoreVertical, t(app, "Preview menu", &[]), "browser-more")
         .tooltip(t(app, "More", &[]))
-        .disabled(!tab.is_some_and(Session::on_server))
+        .disabled(!tab.is_some_and(|tab| tab.on_server() || tab.is_own()))
         .build(app);
     let Some(tab) = tab else {
         return trigger;
@@ -275,11 +292,11 @@ fn more(app: &App, tab: Option<&Session>, driven: bool) -> El {
         };
         let percent = (tab.zoom_factor.unwrap_or(1.0) * 100.0).round();
         let menu = menu
-            .item(MenuItem::new(t(app, "Hard reload", &[])).disabled(!driven).on_select(
-                |app, _| {
-                    live::send(app, json!({ "type": "reload", "ignoreCache": true }));
-                },
-            ))
+            .item(
+                MenuItem::new(t(app, "Hard reload", &[]))
+                    .disabled(!driven)
+                    .on_select(|app, _| reload(app, true)),
+            )
             .item(MenuItem::new(t(app, device, &[])).on_select(toolbar::toggle))
             .item(MenuItem::new(t(app, "Appearance", &[])).submenu(|menu| menu.items(appearance)))
             .separator()
@@ -287,6 +304,7 @@ fn more(app: &App, tab: Option<&Session>, driven: bool) -> El {
             .item(zoom("Zoom out", "preview.zoomOut", -1))
             .item(zoom("Reset zoom", "preview.resetZoom", 0).detail(format!("{percent}%")))
             .separator();
+        let menu = if tab.is_own() { menu.items(page_tools(app)).separator() } else { menu };
         let menu = match profile_name(app, tab) {
             Some(name) => menu.label(t3_prefs::t!(app, "Profile: {name}", name = name)),
             None => menu,
@@ -297,6 +315,20 @@ fn more(app: &App, tab: Option<&Session>, driven: bool) -> El {
         };
         menu.item(clear("Clear cookies", "cookies")).item(clear("Clear cache", "cache"))
     })
+}
+
+fn page_tools(app: &App) -> [MenuItem; 2] {
+    let find = MenuItem::new(t(app, "Find on page", &[])).on_select(web_tabs::open_find);
+    let find = match keys::label(app, "preview.find") {
+        Some(shortcut) => find.shortcut(shortcut),
+        None => find,
+    };
+    let tools = MenuItem::new(t(app, "Toggle DevTools", &[])).on_select(|app, _| {
+        if let Some(page) = web_tabs::shown(app) {
+            page.toggle_developer_tools();
+        }
+    });
+    [find, tools]
 }
 
 fn profile_name(app: &App, tab: &Session) -> Option<String> {

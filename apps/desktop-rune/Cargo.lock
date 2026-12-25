@@ -4313,12 +4313,15 @@ dependencies = [
  "rune-kit",
  "serde",
  "serde_json",
+ "t3-backend",
  "t3-cloud",
  "t3-core",
  "t3-prefs",
  "t3-settings-appearance",
  "t3-store",
+ "t3-thread-find",
  "t3-ui",
+ "t3-web-view",
  "tungstenite",
  "ureq",
  "url",
@@ -4805,6 +4808,7 @@ dependencies = [
  "rune",
  "serde_json",
  "t3-core",
+ "t3-prefs",
 ]
 
 [[package]]

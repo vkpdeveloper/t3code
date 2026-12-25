@@ -1,47 +1,11 @@
 //! What a page may ask for once the person has touched it: a link, a picture, a shortcut.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::rc::Rc;
 
-use rune::{KeyPlatform, Tx};
+use rune::Tx;
 use serde_json::{Value, json};
 use t3_core::{App, ThreadRef};
-use t3_prefs::keys;
 use t3_timeline_user::{Media, Source, open_media};
-use t3_web_view::WantsKey;
-
-/// The shortcuts that work while a page has focus. They only change what is on screen, since a
-/// page can lead someone into pressing a key.
-const SHORTCUTS: [&str; 15] = [
-    "commandPalette.toggle",
-    "filePicker.toggle",
-    "projectSearch.toggle",
-    "chat.find",
-    "preview.find",
-    "sidebar.toggle",
-    "rightPanel.toggle",
-    "rightPanel.toggleMaximized",
-    "threadPanel.toggle",
-    "terminal.toggle",
-    "preview.toggle",
-    "navigation.back",
-    "navigation.forward",
-    "thread.previous",
-    "thread.next",
-];
-
-pub fn wants_key(app: &App) -> WantsKey {
-    let bindings = keys::bindings(app);
-    Rc::new(move |event| {
-        if !event.mods.cmd && !event.mods.ctrl {
-            return false;
-        }
-        let mut hit = bindings.iter().filter(|it| it.chord.matches_on(event, KeyPlatform::Mac));
-        let allowed = |command: &str| SHORTCUTS.contains(&command) || command.contains(".jump.");
-        hit.next().is_some_and(|first| allowed(&first.command))
-            && hit.all(|it| allowed(&it.command))
-    })
-}
 
 /// Answers `ui/open-link` from a page.
 pub fn open_link(app: &mut App, tx: &mut Tx, thread: &ThreadRef, message: &Value) -> Option<Value> {
