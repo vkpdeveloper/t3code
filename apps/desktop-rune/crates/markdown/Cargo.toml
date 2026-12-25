@@ -1,0 +1,20 @@
+[package]
+name = "t3-markdown"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.23"
+rune = { workspace = true }
+rune-kit = { workspace = true, features = ["math"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-prefs = { path = "../prefs" }
+t3-settings-appearance = { path = "../settings-appearance" }
+t3-store = { path = "../store" }
+t3-thread-find = { path = "../thread-find" }
+t3-ui = { path = "../ui" }
+unicode-width = "0.2"
+ureq = "3"

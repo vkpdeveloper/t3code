@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>T3 Code Rune</string>
+  <key>CFBundleExecutable</key>
+  <string>t3code</string>
+  <key>CFBundleIconFile</key>
+  <string>icon.icns</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.t3tools.t3code.rune</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>T3 Code Rune</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>T3 Code</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>t3code</string>
+      </array>
+    </dict>
+  </array>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>T3 Code lets commands run by terminals and coding agents control other apps.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Commands you run in T3 Code may need to read and write your calendar events.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Commands you run in T3 Code may need access to your calendars.</string>
+  <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+  <string>Commands you run in T3 Code may need to add events to your calendars.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>T3 Code lets commands run by terminals and coding agents use the camera.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>T3 Code connects to devices on your local network for remote environments and commands run by terminals and coding agents.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>T3 Code lets commands run by terminals and coding agents use the microphone.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>T3 Code captures the active window when you use the window capture shortcut.</string>
+</dict>
+</plist>

@@ -1,0 +1,24 @@
+[package]
+name = "t3-issues"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-sidebar-chrome = { path = "../sidebar-chrome" }
+t3-images = { path = "../images" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-markdown = { path = "../markdown" }
+t3-pr-detail = { path = "../pr-detail" }
+
+[dev-dependencies]
+t3-pr-code = { path = "../pr-code" }
+t3-rpc = { path = "../rpc" }
+tungstenite = "0.30"

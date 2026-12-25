@@ -1,0 +1,12 @@
+[package]
+name = "t3-store"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+ureq = { version = "3", features = ["json"] }

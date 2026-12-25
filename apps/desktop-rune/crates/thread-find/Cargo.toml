@@ -1,0 +1,20 @@
+[package]
+name = "t3-thread-find"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+icu_normalizer = "2.4"
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+
+[dev-dependencies]
+t3-rpc = { path = "../rpc" }
+tungstenite = "0.30"

@@ -1,0 +1,157 @@
+//! The composer: writing a message, sending it, stopping the agent, and starting threads.
+//!
+//! It keeps a draft per thread. Neighbours reach it with [`text`], [`set_text`], [`insert`],
+//! [`focus`] and [`new_thread`], or without depending on it through `intent::InsertText` and
+//! `intent::AddContext`.
+
+mod commands;
+mod dictation;
+mod draft;
+mod history;
+mod home;
+mod input;
+mod limits;
+mod markdown;
+mod queued;
+mod saved;
+mod send;
+mod stop;
+mod tokens;
+mod typing;
+mod unsent;
+mod view;
+
+use std::collections::{HashMap, HashSet};
+
+use rune::{TextEdit, Tx};
+use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef, intent};
+use t3_prefs::client;
+
+use draft::Draft;
+pub use unsent::{Unsent, discard_unsent, unsent};
+
+#[derive(Default)]
+pub(crate) struct Composer {
+    pub drafts: HashMap<ThreadRef, Draft>,
+    /// The drafts of threads whose queued message is being edited.
+    pub aside: HashMap<ThreadRef, queued::Aside>,
+    /// New threads being written, one per project. The home page shows the first.
+    pub homes: Vec<home::Home>,
+    pub stops: HashMap<ThreadRef, stop::Stop>,
+    /// Sends that wait for their attachments.
+    pub held: HashMap<ThreadRef, send::How>,
+    /// Threads being resumed.
+    pub resuming: HashSet<ThreadRef>,
+    pub dictation: dictation::Dictation,
+    /// The thread that shows its usage limits.
+    pub limits: Option<ThreadRef>,
+    /// The next paste keeps long text in the message.
+    pub paste_as_text: bool,
+    pub rich: bool,
+    /// Shown for the moment before a thread's draft exists.
+    pub blank: TextEdit,
+}
+
+impl Composer {
+    pub fn draft_mut(&mut self, thread: &ThreadRef) -> &mut Draft {
+        let rich = self.rich;
+        self.drafts.entry(thread.clone()).or_insert_with(|| Draft::new("", Vec::new(), rich))
+    }
+}
+
+pub fn register(app: &mut App) {
+    let composer = Composer {
+        drafts: saved::load(app).into_iter().collect(),
+        homes: home::load(app),
+        rich: client::settings(app).composer_rich_text_enabled,
+        ..Composer::default()
+    };
+    app.insert(composer);
+    app.fill(Slot::Composer, view::composer);
+    commands::register(app);
+    dictation::register(app);
+    home::register(app);
+    input::register(app);
+    stop::register(app);
+    app.on::<intent::InsertText>(|app, tx, it| {
+        insert(app, tx, &it.thread, &it.text);
+        focus(app, tx, &it.thread);
+    });
+    app.on::<intent::AddContext>(|app, tx, it| {
+        input::add_context(app, tx, &it.thread, &it.label, &it.body);
+        focus(app, tx, &it.thread);
+    });
+    app.on::<intent::Navigate>(|app, tx, it| {
+        saved::save_all(app);
+        if matches!(it.0, Route::Home | Route::Thread(_)) {
+            home::ensure(app, tx);
+            if let Some(thread) = current(app) {
+                focus(app, tx, &thread);
+            }
+        }
+    });
+    app.on::<client::ClientSettingsChanged>(|app, _, _| {
+        let rich = client::settings(app).composer_rich_text_enabled;
+        let composer = app.get_mut::<Composer>();
+        if std::mem::replace(&mut composer.rich, rich) != rich {
+            let aside = composer.aside.values_mut().map(|aside| &mut aside.draft);
+            for draft in composer.drafts.values_mut().chain(aside) {
+                *draft = Draft::new(&draft.prompt(), std::mem::take(&mut draft.contexts), rich);
+            }
+        }
+    });
+}
+
+/// The thread whose composer is on screen: the open one, or on the home page the new one.
+pub fn current(app: &App) -> Option<ThreadRef> {
+    match &app.route {
+        Route::Thread(thread) => Some(thread.clone()),
+        Route::Home => home::current(app).map(home::Home::thread_ref),
+        _ => None,
+    }
+}
+
+/// What is written in a thread's composer, as the prompt it would send.
+pub fn text(app: &App, thread: &ThreadRef) -> String {
+    app.get::<Composer>().drafts.get(thread).map(Draft::prompt).unwrap_or_default()
+}
+
+pub fn is_empty(app: &App, thread: &ThreadRef) -> bool {
+    app.get::<Composer>().drafts.get(thread).is_none_or(Draft::is_empty)
+}
+
+/// Replaces what is written. Undo brings it back.
+pub fn set_text(app: &mut App, tx: &mut Tx, thread: &ThreadRef, text: &str) {
+    let all = 0..app.get_mut::<Composer>().draft_mut(thread).edit.text.len();
+    input::replace(app, tx, thread, all, text);
+}
+
+/// Types into a composer at the cursor.
+pub fn insert(app: &mut App, tx: &mut Tx, thread: &ThreadRef, text: &str) {
+    let (start, end) = app.get_mut::<Composer>().draft_mut(thread).edit.range();
+    input::replace(app, tx, thread, start..end, text);
+}
+
+pub fn focus(app: &App, tx: &mut Tx, thread: &ThreadRef) {
+    if !t3_requests::waiting(app, thread) {
+        tx.focus_when_shown(view::field_key(thread), false);
+    }
+}
+
+/// Opens the new thread page for a project, with whatever was written there before. Returns the
+/// thread its first message will make.
+pub fn new_thread(
+    app: &mut App,
+    tx: &mut Tx,
+    environment: &EnvironmentId,
+    project: &t3_store::Id,
+) -> ThreadRef {
+    let thread = home::start(app, tx, environment, project);
+    if app.route == Route::Home {
+        focus(app, tx, &thread);
+        tx.animated();
+    } else {
+        app.emit(tx, intent::Navigate(Route::Home));
+    }
+    thread
+}

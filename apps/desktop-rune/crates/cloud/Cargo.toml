@@ -1,0 +1,21 @@
+[package]
+name = "t3-cloud"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.23"
+ring = "0.17"
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-prefs = { path = "../prefs" }
+t3-rpc = { path = "../rpc" }
+t3-ui = { path = "../ui" }
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+t3-store = { path = "../store" }

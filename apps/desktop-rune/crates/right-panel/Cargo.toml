@@ -1,0 +1,33 @@
+[package]
+name = "t3-right-panel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+t3-sidebar-chrome = { path = "../sidebar-chrome" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
+t3-prefs = { path = "../prefs" }
+t3-diff = { path = "../diff" }
+t3-files = { path = "../files" }
+t3-file-preview = { path = "../file-preview" }
+t3-preview = { path = "../preview" }
+t3-device = { path = "../device" }
+t3-terminal = { path = "../terminal" }
+t3-pr-detail = { path = "../pr-detail" }
+t3-issues = { path = "../issues" }
+t3-markdown = { path = "../markdown" }
+t3-requests = { path = "../requests" }
+t3-timeline-cards = { path = "../timeline-cards" }
+t3-timeline-user = { path = "../timeline-user" }
+t3-timeline-work = { path = "../timeline-work" }
+
+[dev-dependencies]
+t3-documents = { path = "../documents" }
+t3-pr-code = { path = "../pr-code" }

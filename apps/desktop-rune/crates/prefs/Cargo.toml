@@ -1,0 +1,16 @@
+[package]
+name = "t3-prefs"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-kit = { workspace = true }
+# Plural rules, number and date formats per language. Same revision as the workspace's rune.
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+# Catalog keys are SHA-256 hashes of the English message.
+sha2 = "0.11"
+t3-core = { path = "../core" }
