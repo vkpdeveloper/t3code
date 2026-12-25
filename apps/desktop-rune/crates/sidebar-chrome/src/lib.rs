@@ -69,8 +69,3 @@ pub fn header(app: &App, cx: &mut Cx<App>) -> El {
 pub fn footer(app: &App, _cx: &mut Cx<App>) -> El {
     footer::view(app)
 }
-
-/// The keys of a command as [`t3_ui::Button::shortcut`] and [`t3_ui::keycaps`] take them.
-fn keys(app: &App, command: &str) -> Option<String> {
-    Some(t3_prefs::keys::keycaps(app, command).join("+")).filter(|keys| !keys.is_empty())
-}

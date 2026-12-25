@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use rune::{El, LiveRegion, Tx, row, text};
 use t3_core::App;
-use t3_prefs::{keys, t};
+use t3_prefs::t;
 use t3_ui::{Icon, after, font, icon};
 
 const SHOWN_FOR: Duration = Duration::from_secs(5);
@@ -83,10 +83,7 @@ pub fn view(app: &App) -> Option<El> {
         UndoAction::Discarded => "{count, plural, =1 {Discarded,} other {Discarded {count},}}",
     };
     let words = t(app, source, &[("count", (notice.reverts.len() as i64).into())]);
-    let label = match keys::label(app, "thread.undo") {
-        Some(shortcut) => t(app, "{shortcut} to undo", &[("shortcut", shortcut.into())]),
-        None => t(app, "Undo", &[]),
-    };
+    let label = t(app, "Undo", &[]);
     let c = &app.colors;
     // Lines too narrow for the words wrap, and only one of the two is in sight: the button without
     // its summary, then the icon without its label. The icon takes no room beside the label.

@@ -5,7 +5,7 @@ use t3_core::intent::Navigate;
 use t3_core::{App, Route};
 use t3_prefs::{t, t_in};
 use t3_store::Store;
-use t3_ui::{Icon, font, icon, motion, split_keys};
+use t3_ui::{Icon, font, icon, motion};
 
 use crate::{scope, scope_menu, search};
 
@@ -55,7 +55,6 @@ fn line(app: &App, key: String, mark: Icon, label: String, on: bool, ink: Color)
 /// A plain press starts where the person works now or asks; Shift stays in the current project.
 fn new_thread(app: &App) -> El {
     let ready = app.get::<Store>().projects().next().is_some();
-    let shortcut = crate::keys(app, "chat.new");
     let label = t(app, "New thread", &[]);
     let line = line(
         app,
@@ -65,11 +64,7 @@ fn new_thread(app: &App) -> El {
         false,
         app.colors.text,
     );
-    let button = line
-        .role("button")
-        .help(label)
-        .help_keys(shortcut.as_deref().map(split_keys).unwrap_or_default())
-        .disabled(!ready);
+    let button = line.role("button").help(label).disabled(!ready);
     if !ready {
         return button.opacity(0.5);
     }
