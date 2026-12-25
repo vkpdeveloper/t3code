@@ -5,17 +5,18 @@ use rune::{Color, Cx, El, Shadow, col};
 use rune_kit::{
     BadgeMetrics, CheckboxColors, FieldMetrics, FocusRingMetrics, KeybindMetrics,
     MenuCheckPlacement, MenuMetrics, PopoverMetrics, PopupRowMetrics, ProgressMetrics, RadioLook,
-    SegmentedLook, SegmentedMetrics, SelectMetrics, TextAreaMetrics,
+    SegmentedLook, SegmentedMetrics, SelectMetrics, SwitchLook, TextAreaMetrics,
 };
 use t3_core::App;
+use t3_core::theme::Colors;
 
 use crate::icons::Icon;
 use crate::state::Ui;
 use crate::{dialog, font, toast};
 
 /// One quiet shadow. Depth otherwise comes from the border and the lighter fill.
-pub(crate) fn popup_shadow() -> Shadow {
-    Shadow { y: 8.0, blur: 24.0, color: Color::BLACK.alpha(0.5), ..Shadow::default() }
+pub(crate) fn popup_shadow(c: &Colors) -> Shadow {
+    Shadow { y: 12.0, blur: 36.0, color: c.shade(), ..Shadow::default() }
 }
 
 pub(crate) fn apply(app: &mut App) {
@@ -25,7 +26,7 @@ pub(crate) fn apply(app: &mut App) {
     kit.radius.xs = 4.0;
     kit.radius.sm = 4.0;
     kit.radius.md = 6.0;
-    kit.radius.lg = 8.0;
+    kit.radius.lg = 10.0;
     kit.radius.xl = 12.0;
     kit.ty.ui = font::BODY;
     kit.ty.ui_medium = font::BODY_MEDIUM;
@@ -34,12 +35,12 @@ pub(crate) fn apply(app: &mut App) {
     kit.ty.small_medium = font::SMALL_MEDIUM;
     kit.ty.mono = font::MONO;
     // See-through, so it is as quiet on a black field as on a lighter popup.
-    kit.c.hover = c.text.alpha(0.07);
-    kit.elevation.md = vec![popup_shadow()];
-    kit.elevation.overlay = vec![popup_shadow()];
+    kit.c.hover = c.hover();
+    kit.elevation.md = vec![popup_shadow(&c)];
+    kit.elevation.overlay = vec![popup_shadow(&c)];
     // Menus and select lists take their edge from this ring, as a select's list has no border.
     let ring = Shadow { spread: 1.0, color: c.overlay_border, ..Shadow::default() };
-    kit.elevation.floating = vec![ring, popup_shadow()];
+    kit.elevation.floating = vec![ring, popup_shadow(&c)];
     kit.elevation.button_neutral = Vec::new();
     kit.elevation.elements = Vec::new();
     let edge = Shadow { spread: 1.0, color: c.overlay_border, inset: true, ..Shadow::default() };
@@ -94,14 +95,21 @@ pub(crate) fn apply(app: &mut App) {
         track_fill: c.raised,
         track_border_width: 0.0,
         track_border_color: Color::TRANSPARENT,
-        indicator_fill: c.border,
+        indicator_fill: c.accent,
         indicator_border_width: 0.0,
         indicator_border_color: Color::TRANSPARENT,
         indicator_elevated: false,
         hover_fill: c.row_highlight,
-        active_ink: c.text,
+        active_ink: Color::WHITE,
         inactive_ink: c.text_muted,
         flat: true,
+    };
+    // Off, the track is too close to a dark page to be seen by its fill alone.
+    let switch = SwitchLook {
+        track_border: 1.0,
+        track_border_off: c.text.alpha(0.28),
+        track_border_on: Color::TRANSPARENT,
+        ..SwitchLook::flat(kit)
     };
     let menu = MenuMetrics {
         padding: 4.0,
@@ -125,6 +133,7 @@ pub(crate) fn apply(app: &mut App) {
     metrics.segmented =
         Some(SegmentedMetrics { height: 28.0, padding_x: 10.0, radius: 8.0, inset: 2.0, gap: 2.0 });
     metrics.segmented_look = Some(segmented);
+    metrics.switch_look = Some(switch);
     metrics.progress = Some(ProgressMetrics {
         height: 4.0,
         border_width: 0.0,
@@ -143,7 +152,8 @@ pub(crate) fn apply(app: &mut App) {
     });
     metrics.badge =
         Some(BadgeMetrics { height: 18.0, padding_x: 4.0, radius: 4.0, border_width: 0.0 });
-    metrics.popup_row = Some(PopupRowMetrics { height: 28.0, radius: 4.0, selected_fill: None });
+    metrics.popup_row =
+        Some(PopupRowMetrics { height: 28.0, radius: 6.0, selected_fill: Some(c.accent_soft()) });
     metrics.select = Some(SelectMetrics { chevron: 14.0, chevron_box: 14.0 });
     metrics.popover = Some(popover);
     metrics.menu = Some(menu);
@@ -167,7 +177,7 @@ fn help_look(app: &App) -> rune::HelpLook {
         .fade(0.1, 0.08, 0.97)
         .keycaps(c.raised, c.text_muted, font::TINY_MEDIUM, false)
         .keycap_shape(16.0, 4.0, 4.0, 3.0, 8.0)
-        .shadows([popup_shadow()])
+        .shadows([popup_shadow(c)])
 }
 
 /// Sets the tooltip look and draws toasts and the confirm question over every other popup.

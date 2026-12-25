@@ -186,8 +186,8 @@ pub fn section(app: &App, host: &Host, several: bool) -> El {
         let id = host.id.clone();
         let link = Button::new(t_in(app, "verb, links an environment", "Link", &[]))
             .key(format!("link-{id}"))
-            .primary()
-            .size(ButtonSize::Xs)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
             .lead(Icon::Plus)
             .on_press(move |app, tx| link_dialog::open(app, tx, &id));
         section = section.action(link.build(app));

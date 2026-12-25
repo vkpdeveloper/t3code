@@ -178,7 +178,7 @@ fn files(app: &App, it: &Cloning) -> El {
                 let on = picked.contains_key(&file.path);
                 line(app, file, on, it.busy || (full && !on))
             });
-            t3_ui::card(app)
+            t3_ui::settings_card(app)
                 .key("clone-files")
                 .w_full()
                 .max_h(208.0)

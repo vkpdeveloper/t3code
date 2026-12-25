@@ -114,7 +114,7 @@ impl<'a> ModelSelect<'a> {
             .placeholder(t(app, "Select a model", &[]))
             .search_placeholder(t(app, "Search models...", &[]))
             .empty(t(app, "No models found", &[]))
-            .width(200.0)
+            .width(t3_ui::CONTROL_WIDTH)
             .list_width(300.0)
             .disabled(self.disabled);
         if let Some(current) = self.current {
@@ -142,7 +142,7 @@ impl<'a> ModelSelect<'a> {
             .gap(8.0)
             .items_center()
             .flex_wrap()
-            .child(select.build(app))
+            .child(select.build(app).h(t3_ui::CONTROL_HEIGHT))
             .children(self.traits(app))
     }
 
@@ -174,6 +174,7 @@ impl<'a> ModelSelect<'a> {
                 };
                 let set = set(id);
                 let select = Select::new(format!("{}-{id}", self.key), label)
+                    .size(t3_ui::FieldSize::Sm)
                     .width(120.0)
                     .disabled(self.disabled)
                     .placeholder(label)

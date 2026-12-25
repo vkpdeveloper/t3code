@@ -46,7 +46,7 @@ impl Gauge {
             .gap(12.0)
             .items_center()
             .radius(8.0)
-            .hover_fill(c.row_highlight)
+            .hover_fill(c.hover())
             .focusable(true)
             .focus_ring(1.5, -1.5, c.focus)
             .label(format!("{}: {}", self.label, self.value))

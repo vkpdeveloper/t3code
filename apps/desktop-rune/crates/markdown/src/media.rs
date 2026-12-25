@@ -9,9 +9,10 @@ use base64::Engine;
 use rune::image::Image;
 use rune::{AppHandle, ImageCache, Tx};
 use serde_json::json;
+use t3_core::intent::PictureSource;
 use t3_core::{App, ThreadRef};
 
-use crate::links::{self, ImageSource};
+use crate::links;
 use crate::paths;
 use crate::state::State;
 
@@ -120,13 +121,13 @@ pub fn want(app: &App, source: &str, root: Option<&str>, thread: Option<&ThreadR
         return;
     }
     match links::image_source(source, root) {
-        Some(ImageSource::Direct(url))
+        Some(PictureSource::Direct(url))
             if url.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("data:")) =>
         {
             media.finish(key, written_out(&url));
         }
-        Some(ImageSource::Direct(url)) => media.fetch(key, url, PICTURE_LIMIT),
-        Some(ImageSource::Host { path, relative }) => match thread {
+        Some(PictureSource::Direct(url)) => media.fetch(key, url, PICTURE_LIMIT),
+        Some(PictureSource::Host { path, relative }) => match thread {
             Some(thread) => sign(app, thread, key, &path, relative),
             None => media.finish(key, None),
         },
@@ -161,7 +162,7 @@ fn download(url: &str, limit: u64) -> Option<Vec<u8>> {
 }
 
 /// The bytes a `data:` address spells out.
-fn written_out(url: &str) -> Option<Vec<u8>> {
+pub fn written_out(url: &str) -> Option<Vec<u8>> {
     let (kind, data) = url.get(5..)?.split_once(',')?;
     if kind.to_ascii_lowercase().ends_with(";base64") {
         let engine = base64::engine::general_purpose::STANDARD;

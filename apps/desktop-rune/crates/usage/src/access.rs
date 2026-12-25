@@ -5,7 +5,8 @@ use serde_json::json;
 use t3_core::App;
 use t3_prefs::{server, t};
 use t3_ui::{
-    Button, ButtonKind, Dialog, Toast, Toggle, agent_icon, close, font, open, separator, toast,
+    Button, ButtonKind, Dialog, Toast, Toggle, agent_icon, close, font, open, settings_card,
+    settings_line, toast,
 };
 
 use crate::limits::driver_name;
@@ -91,9 +92,9 @@ fn rows(app: &App, prompts: &[AccessPrompt]) -> El {
             .child(switch)
     };
     let groups = groups.into_iter().map(|group| {
-        let mut card = col().w_full().radius(12.0).border(1.0, c.hairline).fill(c.surface);
+        let mut card = settings_card(app);
         for (index, prompt) in group.iter().enumerate() {
-            card = card.children((index > 0).then(|| separator(app))).child(agent(prompt));
+            card = card.children((index > 0).then(|| settings_line(app))).child(agent(prompt));
         }
         let label = several.then(|| {
             text(group[0].label.clone()).font(font::SMALL_MEDIUM).color(c.text_muted).px(4.0)

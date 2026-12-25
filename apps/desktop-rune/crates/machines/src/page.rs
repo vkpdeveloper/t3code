@@ -4,7 +4,9 @@ use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route};
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonSize, Icon, MenuItem, Placement, font, menu, motion};
+use t3_ui::{
+    Button, ButtonSize, Empty, Icon, MenuItem, Placement, font, menu, motion, settings_label,
+};
 
 use crate::health::Level;
 use crate::live::{self, Machine, Machines};
@@ -29,13 +31,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         ("silent", title("health of a computer", "No live data"), &groups.silent),
     ];
     let on_map = map::is_shown(app);
-    let mut body = col().w_full().gap(24.0).px(24.0).pt(16.0).pb(48.0);
+    let mut body = col().w_full().gap(24.0).px(24.0).pt(12.0).pb(48.0);
     if on_map {
         body = body.child(map::view(app));
     } else if groups.iter().next().is_none() {
         let nothing = t!(app, "No machines connected.");
-        let nothing = text(nothing).font(font::ROW).color(c.text_muted);
-        body = body.child(nothing.key("empty").transition(motion::rise()));
+        let nothing = Empty::new(nothing).icon(Icon::Server).build(app);
+        body = body.child(nothing.key("empty").pt(80.0).transition(motion::rise()));
     }
     for (key, title, machines) in sections {
         if !on_map && !machines.is_empty() {
@@ -70,6 +72,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
+                .scroll_edge_fade(16.0)
                 .child(body),
         )
 }
@@ -103,7 +106,6 @@ fn header(app: &App, cx: &Cx<App>) -> El {
         .h(52.0)
         .gap(12.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
         .child(text(title).font(font::HEADING).color(c.text_strong).role("heading"))
         .child(
             text(t!(app, "{count} online", count = online)).font(font::SMALL).color(c.text_muted),
@@ -115,7 +117,7 @@ fn header(app: &App, cx: &Cx<App>) -> El {
 }
 
 fn section_title(app: &App, title: String) -> El {
-    text(title).font(font::SMALL_MEDIUM).color(app.colors.text_muted).role("heading")
+    settings_label(app, title).role("heading")
 }
 
 fn section(

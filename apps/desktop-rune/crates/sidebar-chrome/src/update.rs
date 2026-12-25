@@ -32,8 +32,8 @@ pub fn button(app: &App) -> Option<El> {
     let update = app.try_get::<AppUpdate>()?;
     let (icon, kind) = match update.stage {
         UpdateStage::Idle | UpdateStage::Checking => (Icon::RefreshCw, ButtonKind::GhostMuted),
-        UpdateStage::Available => (Icon::CircleArrowUp, ButtonKind::Outline),
-        UpdateStage::Downloading(_) => (Icon::Download, ButtonKind::Outline),
+        UpdateStage::Available => (Icon::CircleArrowUp, ButtonKind::Ghost),
+        UpdateStage::Downloading(_) => (Icon::Download, ButtonKind::GhostMuted),
         UpdateStage::Ready => (Icon::CircleArrowUp, ButtonKind::Primary),
     };
     let waits = matches!(update.stage, UpdateStage::Checking | UpdateStage::Downloading(_));

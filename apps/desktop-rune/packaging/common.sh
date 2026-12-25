@@ -8,6 +8,9 @@
 #   ARCH      x64 or arm64
 #   OUT       output folder
 #   T3CODE_DESKTOP_UPDATE_REPOSITORY   owner/repo to update from. Without it updates stay off.
+#
+# People see "T3 Code". The IDs and update files keep `rune`: installed copies are found by them.
+# The packages share the Electron app's file names, so a release can hold only one of the two.
 
 set -euo pipefail
 

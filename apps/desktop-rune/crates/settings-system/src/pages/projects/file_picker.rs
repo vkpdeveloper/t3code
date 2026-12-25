@@ -182,7 +182,7 @@ fn list(app: &App, search: &Search) -> El {
                     .child(text(name).font(font::ROW).color(c.text).truncate())
                     .child(text(path.clone()).font(font::TINY).color(c.text_faint).truncate()),
             );
-        if at == search.at { row.fill(c.row_selected) } else { row.hover_fill(c.row_hover) }
+        if at == search.at { row.fill(c.accent_soft()) } else { row.hover_fill(c.hover()) }
     });
     let title = text(search.title.clone()).font(font::SMALL_MEDIUM).color(c.text_faint).truncate();
     col()

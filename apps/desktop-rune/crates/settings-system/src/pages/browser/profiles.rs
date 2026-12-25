@@ -42,6 +42,7 @@ pub fn section_row(app: &App) -> El {
     let add = Button::new(t(app, "Add profile", &[]))
         .key("browser-profile-add")
         .lead(Icon::Plus)
+        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .disabled(full)
         .on_press(create);

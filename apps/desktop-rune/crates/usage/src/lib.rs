@@ -39,7 +39,7 @@ pub fn register(app: &mut App) {
         access::dialog(app);
         rune::el()
     });
-    keys::when(app, "usagePageOpen", |app, _| app.route == state::PAGE);
+    keys::when(app, "usagePageOpen", |app, _| app.shows(&state::PAGE));
     app.command("usage.open", state::toggle_page);
     app.command("usage.cost", |app, tx| state::choose_metric(app, tx, state::Metric::Cost));
     app.command("usage.tokens", |app, tx| state::choose_metric(app, tx, state::Metric::Tokens));

@@ -50,9 +50,8 @@ pub fn position(app: &App, total: usize, current: usize) -> El {
     let args = [("step", (shown as i64).into()), ("total", (total as i64).into())];
     let segments = (0..total).map(|index| {
         let fill = match index.cmp(&current) {
-            std::cmp::Ordering::Less => c.success,
-            std::cmp::Ordering::Equal => c.text,
             std::cmp::Ordering::Greater => c.border,
+            _ => c.accent,
         };
         el().key(format!("segment-{index}"))
             .size(16.0, 2.0)
@@ -149,7 +148,7 @@ impl<'a> Body<'a> {
 }
 
 fn button(key: &str, label: String) -> Button {
-    Button::new(label).key(key).size(ButtonSize::Xs)
+    Button::new(label).key(key).size(ButtonSize::Sm)
 }
 
 fn body(open: Open, step: &Step, at: At) -> El {
@@ -263,7 +262,7 @@ fn install(open: Open, mut body: Body) -> El {
     let total = install.and_then(|it| it.total_bytes).filter(|total| running && *total > 0);
     if let (Some(total), Some(install)) = (total, install) {
         let done = (install.downloaded_bytes as f32 / total as f32).min(1.0);
-        let bar = el().h_full().w(192.0 * done).radius(1.0).fill(c.text).motion(motion::LAYOUT);
+        let bar = el().h_full().w(192.0 * done).radius(1.0).fill(c.accent).motion(motion::LAYOUT);
         body = body.child(
             el().mt(8.0).size(192.0, 2.0).radius(1.0).fill(c.border).a11y_hidden().child(bar),
         );
@@ -336,9 +335,8 @@ pub fn command_block(app: &App, command: &str) -> El {
         .pl(10.0)
         .pr(4.0)
         .py(4.0)
-        .radius(6.0)
-        .fill(c.code_background)
-        .border(1.0, c.code_border)
+        .radius(8.0)
+        .fill(c.text.alpha(0.05))
         .child(
             text(command)
                 .font(font::MONO)

@@ -3,7 +3,7 @@
 use rune::{Cx, El, Key as Press, KeyEvent, ScrollSpec, Tx, col, el, row, text};
 use t3_core::{App, motion};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Tone, badge, font, icon};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon};
 
 use super::{GuideState, Tour, go_to, step, stop, stop_files, write};
 use crate::handoff;
@@ -168,8 +168,8 @@ fn banner(app: &App, key: &Key, state: &GuideState) -> Option<El> {
         return None;
     };
     let (mark, ink) = match running {
-        true => (Icon::Info, Tone::Info.color(app)),
-        false => (Icon::TriangleAlert, Tone::Warning.color(app)),
+        true => (Icon::Info, c.text_muted),
+        false => (Icon::TriangleAlert, c.attention),
     };
     let line = row()
         .w_full()
@@ -193,9 +193,8 @@ fn banner(app: &App, key: &Key, state: &GuideState) -> Option<El> {
             .px(12.0)
             .py(8.0)
             .gap(8.0)
-            .radius(10.0)
-            .fill(ink.alpha(0.08))
-            .border(1.0, ink.alpha(0.24))
+            .radius(12.0)
+            .fill(c.surface)
             .transition(motion::rise())
             .child(line)
             .children(failure.map(|detail| details(app, key, detail, true))),
@@ -232,20 +231,25 @@ fn rail(app: &App, key: &Key, guide: &Guide, tour: &Tour) -> El {
 fn rail_row(app: &App, key: &Key, tour: &Tour, at: usize, stop: &Stop) -> El {
     let c = &app.colors;
     let (active, read) = (tour.at == at, tour.read.contains(&at));
-    let (edge, mark) = if read {
-        let check = icon(Icon::Check, 12.0).color(c.success).transition(t3_ui::motion::pop());
-        (c.success.alpha(0.4), check.key("read"))
+    let mark = if read {
+        let check = icon(Icon::Check, 14.0).color(c.success).transition(t3_ui::motion::pop());
+        check.key("read")
     } else {
-        let number = text((at + 1).to_string()).font(font::TINY).color(c.text_muted);
-        (c.overlay_border, number.key("unread"))
+        let number = text((at + 1).to_string()).font(font::SMALL.features("'tnum' 1"));
+        number.color(if active { c.text } else { c.text_faint }).key("unread")
     };
-    let bullet = row().size(20.0, 20.0).center().radius(10.0).border(1.0, edge).child(mark);
+    let bullet = row().size(16.0, 20.0).center().child(mark);
     let files = match stop_files(stop).len() {
         0 => t(app, "Context, no code", &[]),
         count => crate::counted(app, "{count} file", "{count} files", count),
     };
-    let close =
-        stop.attention.is_some().then(|| badge(app, t(app, "Look closely", &[]), Tone::Warning));
+    let close = stop.attention.is_some().then(|| {
+        row()
+            .gap(4.0)
+            .items_center()
+            .child(icon(Icon::Eye, 12.0).color(c.attention))
+            .child(text(t(app, "Look closely", &[])).font(font::SMALL).color(c.text_muted))
+    });
     let owner = key.clone();
     let line = row()
         .key(format!("pr-guide-stop-{at}"))
@@ -254,7 +258,7 @@ fn rail_row(app: &App, key: &Key, tour: &Tour, at: usize, stop: &Stop) -> El {
         .py(6.0)
         .gap(8.0)
         .items_start()
-        .radius(6.0)
+        .radius(8.0)
         .role("button")
         .label(stop.title.clone())
         .focusable(true)
@@ -262,17 +266,17 @@ fn rail_row(app: &App, key: &Key, tour: &Tour, at: usize, stop: &Stop) -> El {
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| go_to(app, tx, &owner, at));
     let line = if active {
-        line.child(t3_ui::motion::selection(app, "pr-guide", 6.0))
+        line.child(t3_ui::motion::selection(app, "pr-guide", 8.0))
     } else {
-        line.hover_fill(c.row_hover)
+        line.hover_fill(c.hover())
     };
     line.child(bullet).child(
         col()
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .gap(3.0)
-            .child(text(stop.title.clone()).font(font::BODY).color(c.text).wrap())
+            .gap(2.0)
+            .child(text(stop.title.clone()).font(font::ROW).color(c.text).wrap())
             .child(
                 row()
                     .flex_wrap()

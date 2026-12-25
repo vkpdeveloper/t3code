@@ -5,7 +5,9 @@ use serde_json::json;
 use t3_core::{App, EnvironmentId};
 use t3_prefs::server::{self, AuthStatus};
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonKind, Dialog, FieldSize, SettingsRow, Toast, close, input, toast};
+use t3_ui::{
+    Button, ButtonKind, CONTROL_WIDTH, Dialog, FieldSize, SettingsRow, Toast, close, input, toast,
+};
 
 use crate::add::create;
 use crate::add_view::accounts_note;
@@ -85,7 +87,7 @@ pub fn dialog(app: &App) {
             .key("chatgpt-name");
         let row = SettingsRow::new("chatgpt-name-row", label)
             .description(t!(app, "Shown in the provider list and model picker."))
-            .control(el().w(224.0).child(name));
+            .control(el().w(CONTROL_WIDTH).child(name));
         let go = if now.saving { "Adding account…" } else { "Continue" };
         let go = Button::new(t!(app, go))
             .key("chatgpt-continue")

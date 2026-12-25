@@ -6,8 +6,8 @@ use t3_core::App;
 use t3_prefs::server;
 use t3_store::Store;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, FieldSize, Icon, MenuItem, Select, font, icon, menu, separator,
-    switch,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, MenuItem, Select, font, icon,
+    menu, settings_line, switch,
 };
 
 use super::forges::{Logins, forge_label};
@@ -132,7 +132,7 @@ impl View<'_> {
     fn select(&self, group: &Group, key: String, label: String) -> Select {
         let accounts = group.selectable.iter().enumerate();
         accounts.fold(
-            Select::new(key, label).size(FieldSize::Sm).width(208.0),
+            Select::new(key, label).size(FieldSize::Sm).width(CONTROL_WIDTH),
             |select, (index, account)| {
                 select.option(account, login(self.app, self.revealed, account, index + 1))
             },
@@ -188,7 +188,7 @@ impl View<'_> {
             let label = t(app, "{label} account for {host}", &named);
             let base = Select::new(self.key(group, "account"), label)
                 .size(FieldSize::Sm)
-                .width(208.0)
+                .width(CONTROL_WIDTH)
                 .option(ACTIVE, active);
             let accounts = group.selectable.iter().enumerate();
             let select = accounts.fold(base, |select, (index, account)| {
@@ -316,7 +316,7 @@ impl View<'_> {
             .enumerate()
             .flat_map(|(index, (rule, name, login))| {
                 let line = self.rule(group, rule, name, login, locked);
-                [(index > 0).then(|| separator(app).key(format!("over-{name}"))), Some(line)]
+                [(index > 0).then(|| settings_line(app).key(format!("over-{name}"))), Some(line)]
             })
             .flatten()
             .collect();
@@ -442,7 +442,7 @@ pub fn project_row(app: &App) -> Option<El> {
     let owned = name.clone();
     let base = Select::new("project-login", title.clone())
         .size(FieldSize::Sm)
-        .width(208.0)
+        .width(CONTROL_WIDTH)
         .option(ACTIVE, follows);
     let accounts = group.selectable.iter().enumerate();
     let select = accounts

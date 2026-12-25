@@ -6,7 +6,7 @@ use t3_prefs::{server, t};
 use t3_ui::{Button, Empty, busy, motion};
 
 use crate::data::{self, bot, bots, state};
-use crate::{chat, details, dialogs, header, reactions};
+use crate::{chat, details, dialogs, header, pets, reactions};
 
 /// Where the details fit beside the chat rather than over it.
 const ROOM_FOR_DETAILS: f32 = 784.0;
@@ -69,6 +69,8 @@ fn nothing(app: &App) -> El {
         .key("make")
         .primary()
         .on_press(|app: &mut App, tx: &mut Tx| dialogs::create::open(app, tx));
-    let empty = Empty::new(t(app, "Make your first bot", &[])).action(make).build(app);
-    middle.child(empty.transition(motion::rise()))
+    let empty = Empty::new(t(app, "Make your first bot", &[])).action(make).build(app).grow(0.0);
+    let environment = bots.machines.keys().next().map_or("", |it| &**it);
+    let pet = pets::avatar(app, environment, "dog", "idle", 64.0);
+    middle.child(col().items_center().child(pet).child(empty).transition(motion::rise()))
 }

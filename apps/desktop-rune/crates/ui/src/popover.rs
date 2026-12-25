@@ -87,7 +87,7 @@ impl Popover {
     fn draw(&self, app: &App, anchor: &str, content: impl FnOnce() -> El) {
         let (content, inner) = gather(app, content);
         let key = self.key.clone();
-        let mut panel = surface(app, col(), 8.0)
+        let mut panel = surface(app, col(), 12.0)
             .key(format!("{}-popover", self.key))
             .role("dialog")
             .label(self.label.clone().unwrap_or_default())
@@ -124,7 +124,7 @@ pub fn hover_card(
     if app.get::<Ui>().hover_card.as_deref() == Some(key) {
         let (content, inner) = gather(app, content);
         let panel =
-            surface(app, col(), 8.0).key(format!("{key}-card")).padding(12.0).child(content);
+            surface(app, col(), 12.0).key(format!("{key}-card")).padding(12.0).child(content);
         let panel = FloatingPlacement::new(placement)
             .gap(6.0)
             .apply(hovers(panel), trigger_key.as_str())

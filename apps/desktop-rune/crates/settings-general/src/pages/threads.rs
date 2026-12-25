@@ -5,7 +5,7 @@ use t3_core::{App, EnvironmentId};
 use t3_prefs::server::{ResponseStreaming, RuntimeMode, ServerSettings, ThreadEnvMode};
 use t3_prefs::types::ModelSelection;
 use t3_prefs::{t, t_in};
-use t3_ui::{FieldSize, Select, Toggle, font, input, text_area};
+use t3_ui::{CONTROL_WIDTH, FieldSize, Select, Toggle, font, input, text_area};
 
 use super::{page, snooze};
 use crate::index;
@@ -84,7 +84,7 @@ fn new_projects(app: &App, scoped: &Scoped) -> Vec<El> {
         scoped
             .row(app, BASE_DIRECTORY, "addProjectBaseDirectory", folder)
             .description(t(app, about, &[]))
-            .control(rune::row().w(240.0).child(field.w_full()))
+            .control(rune::row().w(CONTROL_WIDTH).child(field.w_full()))
             .build(app),
         scoped
             .switch(
@@ -206,7 +206,8 @@ fn permissions(app: &App, scoped: &Scoped) -> El {
     ];
     let id = "default-permissions";
     let mut select = Select::new(format!("{id}-select"), index::title(app, id))
-        .width(180.0)
+        .size(FieldSize::Sm)
+        .width(CONTROL_WIDTH)
         .placeholder(mixed_word(app));
     for (at, (mode, label, about)) in modes.iter().enumerate() {
         let option = t3_ui::SelectOption::new(at.to_string(), label).detail(t(app, about, &[]));
@@ -243,10 +244,9 @@ fn workspace(app: &App, scoped: &Scoped) -> El {
     ];
     let current = (!shown.mixed).then(|| shown.value.unwrap_or_default());
     let change = scoped.clone();
-    let select =
-        choice(app, "new-threads", options, current, 180.0, false, move |app, mode, tx| {
-            change.set(app, tx, set, Some(mode));
-        });
+    let select = choice(app, "new-threads", options, current, false, move |app, mode, tx| {
+        change.set(app, tx, set, Some(mode));
+    });
     let about = if scoped.in_project() {
         "Where new threads in this project start."
     } else {
@@ -410,7 +410,7 @@ fn title_instructions(app: &App, scoped: &Scoped) -> El {
     if scoped.locked(app, "threadTitleInstructions").is_some() {
         return row.build(app);
     }
-    row.below(rune::row().w_full().max_w(672.0).child(area.w_full())).build(app)
+    row.below(rune::row().w_full().child(area.w_full())).build(app)
 }
 
 fn streaming(app: &App, scoped: &Scoped) -> El {
@@ -430,7 +430,7 @@ fn streaming(app: &App, scoped: &Scoped) -> El {
     let change = scoped.clone();
     let current = (!shown.mixed).then_some(shown.value);
     let select =
-        choice(app, "response-streaming", options, current, 224.0, false, move |app, mode, tx| {
+        choice(app, "response-streaming", options, current, false, move |app, mode, tx| {
             change.set(app, tx, set, mode);
         });
     scoped

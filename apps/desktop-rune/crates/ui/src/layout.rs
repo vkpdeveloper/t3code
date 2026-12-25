@@ -21,13 +21,9 @@ pub fn card(app: &App) -> El {
     col().w_full().radius(12.0).fill(app.colors.surface).border(1.0, app.colors.hairline)
 }
 
-/// Small capitals above a group.
+/// The quiet name above a group.
 pub fn section_label(app: &App, label: &str) -> El {
-    text(label.to_uppercase())
-        .font(font::LABEL)
-        .color(app.colors.text_faint)
-        .truncate()
-        .label(label)
+    text(label).font(font::LABEL).color(app.colors.text_faint).truncate().label(label)
 }
 
 /// A titled section that opens and closes in place. You keep `open`; `accessory` sits before the

@@ -1,13 +1,12 @@
 //! The code tab: the diff with its files, conversations and composer.
 
-use rune::{Cursor, Cx, El, KeyEvent, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::diff::{Annotation, FileStatus};
+use std::rc::Rc;
+
+use rune::{Cx, El, KeyEvent, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::diff::{Annotation, DiffRowKind};
 use t3_core::{App, motion};
 use t3_prefs::{t, ui_state};
-use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, SplitAxis, SplitHandle, Toggle, Tone, font, icon,
-    open_link, text_button,
-};
+use t3_ui::{Button, ButtonSize, Icon, SplitAxis, SplitHandle, font, icon, open_link, text_button};
 
 use crate::act::{self, Place};
 use crate::load::{self, Part};
@@ -19,7 +18,8 @@ use crate::{compose, toolbar, tree};
 const TREE_WIDTH: &str = "pr-code.file-tree-width";
 const TREE_DEFAULT: f32 = 320.0;
 const TREE_LEAST: f32 = 192.0;
-const HEADER: f32 = 36.0;
+/// Under the icon of the file in its header.
+const NOTE_START: f32 = 34.0;
 /// Rows drawn with their conversations before they scroll into view, in steps of this many.
 const STEP: usize = 100;
 
@@ -177,7 +177,6 @@ pub fn details(app: &App, key: &Key, error: &str, open_in_guide: bool) -> El {
                 .padding(10.0)
                 .radius(8.0)
                 .fill(c.surface)
-                .border(1.0, c.hairline)
                 .scroll(ScrollSpec::default())
                 .transition(motion::rise())
                 .child(words)
@@ -218,7 +217,7 @@ fn loose(app: &App, cx: &mut Cx<App>, key: &Key, review: &Review) -> Option<El> 
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(review) = find_mut(app, &toggled) {
                 review.notes.loose_open = !open;
@@ -358,37 +357,46 @@ fn diff(app: &App, cx: &mut Cx<App>, key: &Key, review: &Review) -> El {
     let own = || key.clone();
     let (get, get_mut, head, note, mark, line, select, fetch, rows, seen, keys) =
         (own(), own(), own(), own(), own(), own(), own(), own(), own(), own(), own());
-    let ask = own();
+    let (ask, heads) = (own(), own());
     let can_select = act::can_select(app, key, Place::Code);
-    let mut view = t3_diff::view(
-        app,
-        move |app| find(app, &get).map_or(&app.get::<PrCode>().blank, |it| &it.code.state),
-        move |app| {
+    let opener = t3_diff::Opener {
+        get: Rc::new(move |app| {
+            find(app, &get).map_or(&app.get::<PrCode>().blank, |it| &it.code.state)
+        }),
+        get_mut: Rc::new(move |app| {
             let all = app.get_mut::<PrCode>();
             match all.reviews.get_mut(&get_mut) {
                 Some(review) => &mut review.code.state,
                 None => &mut all.blank,
             }
-        },
-    )
-    .key("pr-code-diff")
-    .look(review.code.id.look(app))
-    .header_height(HEADER)
-    .file_header(move |app, file, folded| header(app, &head, file, folded))
-    .file_note(move |app, file| file_note(app, &note, file))
-    .annotation(move |app, annotation| annotated(app, &mark, annotation, &bodies))
-    .decorate_row(move |app, meta, el| threads::mark_resolved(app, &line, meta, el))
-    .on_fetch_text(move |app, file, tx| load::text(app, tx, &fetch, file))
-    .on_visible_file(move |app, _| {
-        // The tree and the header beside it follow the file being read.
-        let _ = find_mut(app, &seen);
-    })
-    .on_visible_rows(move |app, visible| {
-        let near = near(&visible);
-        let moved = find_mut(app, &rows)
-            .is_some_and(|review| std::mem::replace(&mut review.code.near, near.clone()) != near);
-        load::load_visible(app, &rows) || moved
-    });
+        }),
+        fetch: Rc::new(move |app, file, tx| load::text(app, tx, &fetch, file)),
+        head: Rc::new(move |app, file| {
+            let path = find(app, &heads).and_then(|it| it.code.files.get(file)).map(|it| it.path());
+            head_key(path.unwrap_or_default())
+        }),
+    };
+    let (get, get_mut) = (opener.get.clone(), opener.get_mut.clone());
+    let mut view = t3_diff::view(app, review.code.id, move |app| get(app), move |app| get_mut(app))
+        .key("pr-code-diff")
+        .file_header(move |app, file, folded| header(app, &head, file, folded))
+        .file_note(move |app, file| file_note(app, &note, file))
+        .annotation(move |app, annotation| annotated(app, &mark, annotation, &bodies))
+        .decorate_row(move |app, meta, el| match meta.kind {
+            DiffRowKind::Gap(at) => t3_diff::gap(app, meta.file, at, &opener),
+            _ => threads::mark_resolved(app, &line, meta, el),
+        })
+        .on_visible_file(move |app, _| {
+            // The tree and the header beside it follow the file being read.
+            let _ = find_mut(app, &seen);
+        })
+        .on_visible_rows(move |app, visible| {
+            let near = near(&visible);
+            let moved = find_mut(app, &rows).is_some_and(|review| {
+                std::mem::replace(&mut review.code.near, near.clone()) != near
+            });
+            load::load_visible(app, &rows) || moved
+        });
     if can_select {
         view = view
             .on_select(move |app, range, tx| {
@@ -423,6 +431,10 @@ pub fn annotated(app: &App, key: &Key, note: &Annotation, bodies: &Bodies) -> El
     pending.map_or_else(el, |comment| threads::pending(app, key, comment))
 }
 
+pub fn head_key(path: &str) -> String {
+    format!("pr-file-{path}")
+}
+
 fn toggle(app: &mut App, tx: &mut Tx, key: &Key, file: usize) {
     let Some(review) = find_mut(app, key) else { return };
     let Some(path) = review.code.files.get(file).map(|file| file.path().to_owned()) else {
@@ -454,22 +466,9 @@ fn set_viewed(app: &mut App, tx: &mut Tx, key: &Key, file: usize, on: bool) {
 }
 
 fn header(app: &App, key: &Key, index: usize, folded: bool) -> El {
-    let c = &app.colors;
     let Some(review) = find(app, key) else { return row() };
     let Some((file, shown)) = review.file_pair(index) else { return row() };
     let path = file.path();
-    let previous = (file.old_path() != path).then(|| {
-        row()
-            .min_w(0.0)
-            .shrink()
-            .gap(6.0)
-            .items_center()
-            .child(t3_diff::path_label(app, file.old_path()))
-            .child(icon(Icon::ArrowRight, 12.0).color(c.text_faint))
-    });
-    let (letter, hue) = t3_diff::status_mark(app, file.diff.status);
-    let status = (file.diff.status != FileStatus::Modified)
-        .then(|| text(letter).font(font::TINY_MEDIUM).color(hue));
     // A file the host left out still says how much changed in it.
     let left_out = file.is_withheld().then(|| {
         let mut stats = review
@@ -479,58 +478,41 @@ fn header(app: &App, key: &Key, index: usize, folded: bool) -> El {
             .flat_map(|page| &page.answer.omitted_file_stats);
         stats.find(|stat| stat.path == path).map(|stat| (stat.additions, stat.deletions))
     });
-    let (added, removed) =
-        left_out.flatten().unwrap_or_else(|| (shown.additions(), shown.deletions()));
-    let owner = key.clone();
-    let toggle_label = if folded { "Expand diff" } else { "Collapse diff" };
-    row()
-        .key(format!("pr-file-{path}"))
-        .w_full()
-        .h(HEADER)
-        .px(12.0)
-        .gap(8.0)
-        .items_center()
-        .fill(c.surface)
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
-        .hover_fill(c.row_hover)
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .label(t(app, toggle_label, &[]))
-        .expanded(!folded)
-        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &owner, index))
-        .child(t3_ui::disclosure_chevron(app, !folded, 14.0))
-        .child(t3_ui::file_icon(path, 16.0))
-        .children(previous)
-        .child(t3_diff::path_label(app, path))
-        .children(status)
-        .child(row().grow(1.0))
-        .child(t3_diff::stat(app, added, removed))
-        .children(review.tracks_viewed().then(|| viewed(app, key, review, index, path)))
-}
-
-fn viewed(app: &App, key: &Key, review: &Review, index: usize, path: &str) -> El {
+    let changed = left_out.flatten().unwrap_or_else(|| (shown.additions(), shown.deletions()));
     let state = review.viewed_state(path);
-    let changed = state == ViewedState::Dismissed;
-    let owner = key.clone();
-    let label = t(app, "Viewed", &[]);
-    let ink = if state == ViewedState::Viewed { app.colors.text_muted } else { app.colors.text };
-    let check =
-        Toggle::new(format!("pr-viewed-{path}"), label.clone(), state == ViewedState::Viewed)
-            .hide_label()
-            .on_change(move |app, on, tx| set_viewed(app, tx, &owner, index, on))
-            .checkbox(app)
-            .gap(6.0)
-            .items_center()
-            .child(text(label).font(font::SMALL).color(ink));
-    let mark = changed.then(|| {
+    let pushed = (state == ViewedState::Dismissed).then(|| {
         let why = "This file has been pushed to since you marked it viewed.";
         text(t(app, "Changed", &[]))
+            .key("pushed")
             .font(font::SMALL)
             .color(app.colors.attention)
             .help(t(app, why, &[]))
             .transition(motion::swap())
     });
-    row().gap(8.0).items_center().children(mark).child(check)
+    let is_viewed = state == ViewedState::Viewed;
+    let owner = key.clone();
+    let set = move |app: &mut App, on, tx: &mut Tx| set_viewed(app, tx, &owner, index, on);
+    let marks = if review.tracks_viewed() {
+        let mark = t3_diff::viewed_mark(app, format!("pr-viewed-{path}"), is_viewed, set);
+        pushed.into_iter().chain([mark]).collect()
+    } else {
+        Vec::new()
+    };
+    let head = t3_diff::FileHead {
+        key: head_key(path),
+        path,
+        previous: (file.old_path() != path).then(|| file.old_path()),
+        status: file.diff.status,
+        changed,
+        folded,
+        viewed: is_viewed,
+        open: None,
+        actions: Vec::new(),
+        marks,
+    };
+    let owner = key.clone();
+    t3_diff::file_head(app, head)
+        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &owner, index))
 }
 
 /// What a file without lines says in their place.
@@ -538,7 +520,7 @@ fn file_note(app: &App, key: &Key, index: usize) -> El {
     let c = &app.colors;
     let Some(review) = find(app, key) else { return row() };
     let Some((file, shown)) = review.file_pair(index) else { return row() };
-    let line = || row().w_full().px(16.0).py(10.0).gap(8.0).items_center();
+    let line = || row().w_full().px(NOTE_START).py(10.0).gap(8.0).items_center();
     let say = |words: &str| {
         line().child(text(t(app, words, &[])).font(font::SMALL).color(c.text_muted).wrap())
     };
@@ -563,16 +545,13 @@ fn file_note(app: &App, key: &Key, index: usize) -> El {
         let (key, path) = (key.clone(), file.path().to_owned());
         Button::new(t(app, label, &[]))
             .key(format!("pr-withheld-{path}"))
-            .kind(ButtonKind::WarningOutline)
-            .size(ButtonSize::Micro)
+            .size(ButtonSize::Xs)
             .disabled(matches!(extra, Some(Extra::Loading)))
             .on_press(move |app, _| load::withheld(app, &key, &path))
             .build(app)
     });
-    let ink = Tone::Warning.color(app);
     line()
-        .fill(ink.alpha(0.08))
-        .child(icon(Icon::TriangleAlert, 14.0).color(ink))
-        .child(text(t(app, words, &[])).font(font::SMALL).color(ink).wrap().shrink())
+        .child(icon(Icon::TriangleAlert, 14.0).color(c.attention))
+        .child(text(t(app, words, &[])).font(font::SMALL).color(c.text_muted).wrap().shrink())
         .children(action)
 }

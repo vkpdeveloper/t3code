@@ -4,7 +4,7 @@ use rune::{Cx, El, col, row, text};
 use t3_core::App;
 use t3_prefs::server::{self, ServerSettings};
 use t3_prefs::{client, t};
-use t3_ui::{Button, ButtonSize, Icon, Tone, card, font, icon};
+use t3_ui::{Button, ButtonSize, Icon, Tone, font, icon, settings_card};
 
 use super::{nested, page};
 use crate::rows::{Scoped, device_switch, field, number, section};
@@ -34,7 +34,7 @@ fn warning(app: &App) -> El {
         });
     let mark = icon(Icon::TriangleAlert, 16.0).color(Tone::Warning.color(app));
     let line = row().w_full().gap(12.0).px(16.0).py(12.0).child(mark).child(words);
-    card(app).child(line.child(dismiss.build(app)))
+    settings_card(app).child(line.child(dismiss.build(app)))
 }
 
 fn beta(app: &App) -> Vec<El> {

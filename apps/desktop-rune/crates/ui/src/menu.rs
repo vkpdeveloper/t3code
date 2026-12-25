@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use rune::{Color, El, PointerPress, Tx, row, text};
+use rune::{El, PointerPress, Tx, row, text};
 use rune_kit::{MenuEntry, MenuState, Placement};
 use t3_core::App;
 
@@ -351,13 +351,13 @@ pub(crate) fn grow_from_trigger(layer: &mut Vec<El>, placement: Placement) {
     );
 }
 
-/// The fill, border and shadow shared by every popup.
-pub(crate) fn surface(app: &App, content: El, radius: f32) -> El {
+/// The fill, border and shadow shared by everything that floats.
+pub fn surface(app: &App, content: El, radius: f32) -> El {
     let c = &app.colors;
-    let shadow = crate::look::popup_shadow();
+    let shadow = crate::look::popup_shadow(c);
     content.radius(radius).fill(c.overlay).border(1.0, c.overlay_border).shadow(
         shadow.y,
         shadow.blur,
-        Color::BLACK.alpha(0.5),
+        shadow.color,
     )
 }

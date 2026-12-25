@@ -44,7 +44,7 @@ pub(crate) fn register(app: &mut App) {
             stop::stop(app, tx, &thread);
         }
     });
-    // Escape closes find or the list, or calls off a waiting send or a recording, first.
+    // Someone's own key for it leaves find, the list, a waiting send and a recording alone.
     keys::only_when(app, "thread.stop", |app, _| {
         current(app).is_some_and(|thread| {
             stop::can_stop(app, &thread)

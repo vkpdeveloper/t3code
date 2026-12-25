@@ -285,12 +285,16 @@ pub(crate) fn line(note: &Note, file: &Attachment) -> El {
         .child(text(name.clone()).font(font::BODY).color(c.text).truncate().shrink().grow(1.0))
         .child(text(details(app, file, note.sending)).font(font::SMALL).color(c.text_muted))
         .child(
-            Button::icon(Icon::Eye, t!(app, "Preview {name}", name = &name))
-                .key(format!("view-{}", file.id))
-                .size(ButtonSize::Compact)
-                .kind(ButtonKind::GhostMuted)
-                .on_press(move |app, tx| open_file(app, tx, &thread, &opened))
-                .build(app),
+            row()
+                .mr(-6.0)
+                .child(
+                    Button::icon(Icon::Eye, t!(app, "Preview {name}", name = &name))
+                        .key(format!("view-{}", file.id))
+                        .size(ButtonSize::Compact)
+                        .kind(ButtonKind::GhostMuted)
+                        .on_press(move |app, tx| open_file(app, tx, &thread, &opened))
+                        .build(app),
+                )
+                .child(download(note, file, &name)),
         )
-        .child(download(note, file, &name))
 }

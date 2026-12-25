@@ -5,8 +5,11 @@
 //! stand-in server sends with 5000 items and then writes to 60 times a second.
 //! With `bulk`, `OLDER=1` leaves the history to load page by page, and `GROW=1` adds a message a
 //! second instead of writing. `BACK=1` leaves the thread for another after 4 s and returns.
+//! `MEASURE=1` opens no window and prints how long frames take.
+//! `T3_MODE=light` draws it on the light theme.
 //! `REVEAL=<item id>` jumps to an item, and `STREAM=1` writes to the long thread.
 
+mod measure;
 mod server;
 
 use std::time::Duration;
@@ -17,6 +20,9 @@ use t3_core::{App, Environment, Route, Slot, ThreadRef};
 use t3_store::fixtures;
 
 fn main() {
+    if std::env::var_os("MEASURE").is_some() {
+        return measure::run((1000.0, 860.0), setup, view);
+    }
     t3_core::demo::run("Timeline", (1000.0, 860.0), setup, view);
 }
 
@@ -35,6 +41,11 @@ fn setup(app: &mut App) {
     t3_timeline_cards::register(app);
     t3_timeline::register(app);
     t3_thread_find::register(app);
+    if std::env::var("T3_MODE").is_ok_and(|mode| mode == "light") {
+        use t3_settings_appearance::library::{Mode, set_mode};
+        t3_settings_appearance::register(app);
+        set_mode(app, &mut Tx::default(), Mode::Light);
+    }
     // The sidebar does this in the app.
     app.on::<Navigate>(|app, _, Navigate(route)| app.route = route.clone());
 

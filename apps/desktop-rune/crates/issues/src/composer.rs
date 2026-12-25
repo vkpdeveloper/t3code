@@ -1,13 +1,11 @@
 //! Writing a comment, or a reply to one.
 
-use rune::{Cursor, El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use t3_core::App;
 use t3_prefs::{t, t_in};
-use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, MenuItem, busy_mark, font, icon, menu, text_area,
-};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, MenuItem, font, menu, text_area};
 
-use crate::detail::blocked;
+use crate::detail::{PAD, READABLE, blocked};
 use crate::detail_state::{DetailKey, Issue, held_mut, post_comment};
 use crate::model::Detail;
 use crate::words::actor_name;
@@ -103,25 +101,15 @@ pub fn view(app: &App, key: &DetailKey, issue: &Issue, detail: &Detail, can_comm
     } else {
         t_in(app, "verb, posts the comment", "Comment", &[])
     };
-    let ink = if ready { c.canvas } else { c.text_faint };
-    let mark =
-        if issue.posting { busy_mark(app, 16.0) } else { icon(Icon::ArrowUp, 16.0).color(ink) };
-    let send = row()
+    let send = Button::icon(Icon::ArrowUp, label.clone())
         .key("post-comment")
-        .size(28.0, 28.0)
-        .center()
-        .radius(14.0)
-        .fill(if ready { c.text_strong } else { c.raised })
-        .role("button")
-        .label(label.clone())
-        .help(label)
-        .focusable(true)
-        .press_on_return()
-        .focus_ring(1.5, 2.0, c.focus)
+        .primary()
+        .pill()
+        .tooltip(label)
         .disabled(!ready)
-        .cursor(if ready { Cursor::Pointer } else { Cursor::Default })
-        .on_press(move |app: &mut App, tx: &mut Tx| post_comment(app, tx, &at))
-        .child(mark);
+        .busy(issue.posting)
+        .on_press(move |app, tx| post_comment(app, tx, &at))
+        .build(app);
     let card = col()
         .w_full()
         .px(12.0)
@@ -129,9 +117,10 @@ pub fn view(app: &App, key: &DetailKey, issue: &Issue, detail: &Detail, can_comm
         .gap(6.0)
         .radius(12.0)
         .fill(if internal { c.surface.mix(c.attention, 0.08) } else { c.surface })
-        .border(1.0, if internal { c.attention.alpha(0.32) } else { c.border })
+        .border(1.0, if internal { c.attention.alpha(0.24) } else { c.hairline })
         .children(answering)
         .child(field)
         .child(row().w_full().items_center().children(audience).child(el().grow(1.0)).child(send));
-    col().w_full().px(12.0).pt(8.0).pb(16.0).child(card)
+    // Its words start where the conversation's cards do.
+    col().w_full().px(PAD).pt(8.0).pb(16.0).child(card.max_w(READABLE))
 }

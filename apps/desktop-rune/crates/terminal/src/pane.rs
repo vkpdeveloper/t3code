@@ -8,11 +8,11 @@ use alacritty_terminal::index::Line;
 use alacritty_terminal::term::TermMode;
 use rune::{
     Cursor, Cx, Drag, El, Family, ImePurpose, KeyEvent, Phase, PointerButton, PointerEvent,
-    TextStyle, Tx, WheelEvent, el, grid, row, text,
+    TextStyle, Tx, WheelEvent, el, grid, row, text, text_input,
 };
 use t3_core::App;
 use t3_prefs::{client, keys, t};
-use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, MenuItem, context_menu, font, input};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, MenuItem, context_menu, font};
 
 use crate::emulator::Size;
 use crate::hover::Target;
@@ -372,27 +372,32 @@ fn find_bar(app: &App, find: &find::Find) -> El {
             .build(app)
     };
     let query = &app.get::<Terminals>().query;
-    let field = input(query, t(app, "Find in terminal", &[]), FieldSize::Compact)
-        .placeholder(t(app, "Find in terminal", &[]))
+    let field = text_input(query, font::SMALL)
+        .key(find::FIELD)
+        .color(c.text)
+        .label(t(app, "Find in terminal", &[]))
+        .placeholder(t(app, "Find in terminal", &[]), c.text_faint)
+        .caret_color(c.text)
+        .single_line()
         .on_edit(|app: &mut App| &mut app.get_mut::<Terminals>().query)
-        .on_change(|app: &mut App, _: &mut Tx| find::search(app, false))
-        .build(&app.kit)
-        .key(find::FIELD);
+        .on_input_change(|app: &mut App, _: &mut Tx| find::search(app, false))
+        .w_full();
     row()
         .key("terminal-find")
         .pin(None, Some(6.0), Some(8.0), None)
         .h(36.0)
-        .px(4.0)
+        .pl(12.0)
+        .pr(6.0)
         .gap(2.0)
         .items_center()
-        .radius(8.0)
+        .radius(12.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
         .cursor(Cursor::Default)
         .hit()
         .transition(t3_core::motion::popup(1.0, 0.0))
         .on_key_preview(keyboard::find_key)
-        .child(el().w(190.0).child(field))
+        .child(el().w(184.0).child(field))
         .child(
             row().min_w(44.0).px(4.0).justify_end().child(
                 text(format!("{place}/{count}"))

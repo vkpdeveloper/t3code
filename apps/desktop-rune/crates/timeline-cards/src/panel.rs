@@ -134,8 +134,6 @@ fn short_status(app: &App, status: Status) -> String {
 struct Row {
     key: String,
     depth: usize,
-    /// Part of a workflow, so a line runs down its side instead of an elbow.
-    member: bool,
     avatar: El,
     title: String,
     beside_title: Vec<El>,
@@ -279,7 +277,7 @@ impl View<'_> {
                 .key(format!("{key}-fold"))
                 .ghost()
                 .size(ButtonSize::Micro)
-                .lead_el(disclosure_chevron(app, unfolded, 14.0))
+                .lead_el(disclosure_chevron(app, unfolded, 12.0))
                 .expanded(unfolded)
                 .on_press(move |app, tx| state::set_open(app, tx, &toggled, !unfolded))
                 .build(app)
@@ -293,7 +291,6 @@ impl View<'_> {
         let line = self.row(Row {
             key: key.clone(),
             depth,
-            member: false,
             avatar: avatar(app, place, instance, driver, agent.status),
             title: title.clone(),
             beside_title,
@@ -383,7 +380,6 @@ impl View<'_> {
         let line = self.row(Row {
             key: key.clone(),
             depth,
-            member: true,
             avatar: avatar(app, &self.parent.environment, instance, driver, member.status),
             title: agent.label.clone(),
             beside_title: Vec::new(),
@@ -439,6 +435,7 @@ impl View<'_> {
                 text(line.title.clone()).font(font::ROW_MEDIUM).color(c.text).truncate().shrink(),
             )
             .children(line.beside_title)
+            .children(line.chevron)
             .child(el().grow(1.0))
             .children(line.end.map(times));
         let has_second = !line.second.is_empty() || line.updated.is_some();
@@ -465,22 +462,10 @@ impl View<'_> {
             .pr(6.0)
             .gap(10.0)
             .items_center()
-            .radius(6.0)
+            .radius(8.0)
             .hover_group()
-            .hover_fill(c.row_hover);
-        if line.member {
-            let left = steps as f32 * INDENT;
-            whole =
-                whole.child(el().absolute(left, 8.0).size(1.0, 28.0).fill(c.border).a11y_hidden());
-        } else if steps > 0 {
-            let left = 20.0 + (steps as f32 - 1.0) * INDENT;
-            let middle = height / 2.0;
-            whole = whole
-                .child(el().absolute(left, 0.0).size(1.0, middle).fill(c.border).a11y_hidden())
-                .child(el().absolute(left, middle).size(8.0, 1.0).fill(c.border).a11y_hidden());
-        }
-        let folds = line.chevron.is_some();
-        whole = whole.child(line.avatar).child(words).children(line.chevron);
+            .hover_fill(c.hover());
+        whole = whole.child(line.avatar).child(words);
         if !line.actions.is_empty() {
             let actions = row()
                 .gap(2.0)
@@ -488,8 +473,7 @@ impl View<'_> {
                 .children(line.actions)
                 .group_opacity(0.0, 1.0)
                 .group_focus_within(format!("{}-trigger", line.key));
-            let end = if folds { 32.0 } else { 6.0 };
-            whole = whole.child(actions.pin(None, Some(height / 2.0 - 10.0), Some(end), None));
+            whole = whole.child(actions.pin(None, Some(height / 2.0 - 10.0), Some(6.0), None));
         }
         if let Some(child) = line.open {
             let parent = self.parent.clone();
@@ -526,11 +510,11 @@ fn phase_row(app: &App, phase: &Phase, index: u32, key: &str, depth: usize, open
         .w_full()
         .h(28.0)
         .pl(8.0 + depth.min(3) as f32 * INDENT)
-        .pr(8.0)
+        .pr(6.0)
         .gap(6.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .on_press(move |app: &mut App, tx: &mut Tx| state::set_open(app, tx, &toggled, !open))
         .child(disclosure_chevron(app, open, 12.0))
         .child(
@@ -562,7 +546,6 @@ fn avatar(
         .center()
         .radius(12.0)
         .fill(c.raised)
-        .border(1.0, c.border)
         .a11y_hidden()
         .child(names::mark(app, environment, instance, driver, 14.0))
         .child(dot.child(status_dot(ink, 6.0)))

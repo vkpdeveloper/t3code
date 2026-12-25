@@ -487,7 +487,8 @@ pub fn read_text(app: &mut App, tx: &mut Tx, thread: &ThreadRef, file: usize) {
         let Some(file) = panel.file_of(&path).filter(|_| panel.ticket == ticket) else { return };
         let problem = match text {
             Ok(text) if fits(&panel.diff.files()[file], &text) => {
-                return panel.attach(file, text);
+                panel.attach(file, text);
+                return crate::head::spring_under(tx, crate::file::head_key(file));
             }
             Ok(_) => "This file changed since the diff was loaded. Refresh the diff to expand it.",
             Err(_) => "Diff file contents are unavailable for this selection.",

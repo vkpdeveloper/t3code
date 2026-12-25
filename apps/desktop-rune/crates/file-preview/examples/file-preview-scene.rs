@@ -4,6 +4,7 @@
 
 use rune::{Cx, El, Tx, col, el};
 use t3_core::{App, Environment, EnvironmentId, Route, ThreadRef, intent, session::Session};
+use t3_settings_appearance::library::Mode;
 use t3_store::{
     ModelSelection, NewProject, NewThread, Store, create_project, create_thread, new_id,
 };
@@ -36,6 +37,10 @@ fn setup(app: &mut App) {
     t3_markdown::register(app);
     t3_documents::register(app);
     t3_file_preview::register(app);
+    t3_settings_appearance::register(app);
+    let light = std::env::var("THEME").is_ok_and(|theme| theme == "light");
+    let mode = if light { Mode::Light } else { Mode::Dark };
+    t3_settings_appearance::library::set_mode(app, &mut Tx::default(), mode);
     app.on::<intent::AddContext>(|_, _, context| {
         println!("context: {}\n{}", context.label, context.body);
     });

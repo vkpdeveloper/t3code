@@ -5,7 +5,13 @@ use std::sync::Arc;
 use crate::{EnvironmentId, Route, ThreadRef};
 
 /// Always change pages through this, so history and focus follow.
+///
+/// A route that [`Route::is_modal`] opens over the page, which stays as it was. That is told with
+/// [`ModalChanged`] instead of this.
 pub struct Navigate(pub Route);
+
+/// Another page is open over the main one, or none is any more.
+pub struct ModalChanged(pub Option<Route>);
 
 /// Shows something in the right panel, opening the panel if it is closed.
 pub struct OpenPanel {
@@ -41,6 +47,36 @@ pub enum Panel {
         environment: EnvironmentId,
         url: String,
     },
+}
+
+/// Shows a picture that has already loaded over the whole window.
+pub struct OpenPicture {
+    pub thread: Option<ThreadRef>,
+    pub name: String,
+    pub from: PictureSource,
+    pub image: rune::image::Image,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PictureSource {
+    /// A web address or a `data:` one.
+    Direct(String),
+    /// A file on the thread's machine. `relative` ones were written against the workspace.
+    Host { path: String, relative: bool },
+}
+
+impl PictureSource {
+    /// What to call it when nothing else says. Empty for a `data:` address.
+    pub fn file_name(&self) -> String {
+        let place = match self {
+            Self::Direct(url) if url.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("data:")) => {
+                return String::new();
+            }
+            Self::Direct(url) => url.split(['?', '#']).next().unwrap_or(url),
+            Self::Host { path, .. } => path,
+        };
+        place.rsplit(['/', '\\']).next().unwrap_or(place).to_owned()
+    }
 }
 
 /// Types into a thread's composer at the cursor and focuses it.

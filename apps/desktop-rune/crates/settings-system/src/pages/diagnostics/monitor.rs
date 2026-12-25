@@ -303,8 +303,8 @@ fn host(app: &App, diagnostics: &Diagnostics) -> El {
     if needs_retry {
         let retry = Button::new(t!(app, "Retry monitor"))
             .key("telemetry-retry")
-            .kind(ButtonKind::Outline)
-            .size(ButtonSize::Micro)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
             .lead(Icon::RefreshCw)
             .disabled(diagnostics.retrying)
             .on_press(super::retry_monitor);
@@ -481,7 +481,7 @@ fn chart(app: &App, buckets: &[Bucket]) -> El {
             .min_w(3.0)
             .gap(1.0)
             .items_end()
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .role("img")
             .label(help.replace('\n', ", "))
             .help(help)

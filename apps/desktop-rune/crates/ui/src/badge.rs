@@ -48,7 +48,11 @@ pub fn outline_badge(app: &App, label: impl Into<String>) -> El {
 
 /// A tag in its own colour, such as an issue label.
 pub fn label_badge(app: &App, label: impl Into<String>, color: Color) -> El {
-    tag(label, color.mix(app.colors.text, 0.35)).fill(color.alpha(0.18))
+    // Pale colours need more ink on a light page, and dark ones on a dark page.
+    let light = color.luminance();
+    let ink =
+        if app.colors.is_dark() { 0.35 + (0.15 - light).max(0.0) * 2.0 } else { 0.4 + light * 0.6 };
+    tag(label, color.mix(app.colors.text, ink)).fill(color.alpha(0.18))
 }
 
 /// A count on a tab or row. Three digits and up read "99+".

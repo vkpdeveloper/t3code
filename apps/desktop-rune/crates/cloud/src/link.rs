@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use t3_core::{App, StreamEvent, Subscription};
 use t3_prefs::t;
-use t3_ui::{Button, Dialog, Icon, card, close, font, icon, open, progress};
+use t3_ui::{Button, Dialog, Icon, close, font, icon, open, progress, settings_card};
 use ureq::http::Uri;
 
 use crate::access::Route;
@@ -525,7 +525,7 @@ fn about(app: &App, version: &str) -> El {
         .child(title)
         .child(text(line).font(font::SMALL).color(c.text_muted).wrap());
     let mark = icon(Icon::Download, 16.0).color(c.text_muted);
-    card(app)
+    settings_card(app)
         .w_full()
         .padding(14.0)
         .child(row().w_full().gap(12.0).items_center().child(mark).child(words))

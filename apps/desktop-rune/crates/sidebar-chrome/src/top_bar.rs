@@ -1,11 +1,11 @@
-//! The first line of the window: hide the sidebar, home, back and forward, the command palette.
+//! The first line of the window: hide the sidebar, home, back and forward.
 
-use rune::{Cx, El, Icon as Glyph, Tx, col, el, row, text};
+use rune::{Cx, El, Icon as Glyph, Tx, el, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, Slot};
 use t3_prefs::client::{self, EnvironmentIdentification};
 use t3_prefs::{server, t, ui_state};
-use t3_ui::{Button, ButtonSize, Icon, font, keycaps};
+use t3_ui::{Button, ButtonSize, Icon, font};
 
 use crate::{history, keys};
 
@@ -102,12 +102,21 @@ fn command(app: &App, button: Button, command: &str) -> Button {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let c = &app.colors;
+    let code = font::BODY_MEDIUM.tracking(-0.35);
+    let code = text("Code").font(code).color(c.text_muted).group_color(c.text).nowrap();
     let brand = row()
         .key("sidebar-home")
         .h(CONTROL)
+        .px(2.0)
         .gap(4.0)
         .center_y()
-        .radius(6.0)
+        .shrink()
+        .min_w(0.0)
+        // Without room for both, "Code" wraps out of sight whole.
+        .flex_wrap()
+        .clip_y()
+        .radius(8.0)
+        .hover_group()
         .role("link")
         .label(t(app, "T3 Code home", &[]))
         .focusable(true)
@@ -115,8 +124,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .focus_ring(1.5, 1.0, c.focus)
         .no_window_drag()
         .on_press(|app: &mut App, tx: &mut Tx| app.emit(tx, Navigate(Route::Home)))
-        .child(rune::icon(&WORDMARK, 16.5).color(c.text))
-        .child(text("Code").font(font::BODY_MEDIUM.tracking(-0.35)).color(c.text_muted));
+        .child(row().h(CONTROL).center_y().child(rune::icon(&WORDMARK, 16.5).color(c.text)))
+        .child(row().h(CONTROL).center_y().child(code));
     let step = |icon, label: &str, id, enabled: bool, go: t3_core::Command| {
         command(app, Button::icon(icon, t(app, label, &[])).disabled(!enabled), id)
             .size(ButtonSize::Compact)
@@ -139,35 +148,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             history::can_go_forward(app),
             history::go_forward,
         ));
-    let palette = keys(app, "commandPalette.toggle").map(|keys| {
-        row()
-            .key("sidebar-palette")
-            .radius(6.0)
-            .role("button")
-            .label(t(app, "Search and commands", &[]))
-            .help(t(app, "Search and commands", &[]))
-            .focusable(true)
-            .press_on_return()
-            .focus_ring(1.5, 1.0, c.focus)
-            .no_window_drag()
-            .on_press(|app: &mut App, tx: &mut Tx| {
-                app.run_command("commandPalette.toggle", tx);
-            })
-            .child(keycaps(app, &keys))
-    });
     row()
         .w_full()
         .h(HEIGHT)
-        .pl(controls_end(cx))
-        .pr(12.0)
+        .pl(cx.chrome_insets().leading + LEFT + CONTROL)
+        .pr(10.0)
         .gap(4.0)
         .center_y()
         .window_drag()
         .child(brand)
-        .child(steps)
         .children(stage(app).map(|stage| t3_ui::badge(app, stage, t3_ui::Tone::Neutral)))
-        .child(col().grow(1.0).w(0.0))
-        .children(palette)
+        .child(el().grow(1.0))
+        .child(steps.shrink_by(0.0))
 }
 
 /// Marks builds that are not a release, for people who run several side by side.

@@ -2,12 +2,15 @@
 //! `cargo run -p t3-pr-code --example pr-code-scene -- --settle --snap out.png`.
 //! `SHOW=guide` opens the guide instead. `STATE=loading|failed|empty|raw|gitlab|read-only|unlinked`
 //! changes the pull request, and `STATE=none|running|broken|stale` its guide. `BESIDE=1` puts it
-//! next to a thread, `FOLDED=1` starts with the files folded, `TREE=1` opens the file tree, `SPLIT=1` draws the diff side by side.
+//! next to a thread, `FOLDED=1` starts with the files folded, `TREE=1` opens the file tree, `SPLIT=1`
+//! draws the diff side by side. `BIG=60` is a change of that many long files, to measure scrolling:
+//! `BIG=60 ... --script wheel.json --frames 240` prints the time a frame takes.
 
 use rune::{Cx, El, Tx, el};
 use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::{client, ui_state};
+use t3_settings_appearance::library::Mode;
 
 struct Scene {
     environment: EnvironmentId,
@@ -33,6 +36,10 @@ fn setup(app: &mut App) {
     t3_markdown::register(app);
     t3_diff::register(app);
     t3_pr_code::register(app);
+    t3_settings_appearance::register(app);
+    let light = std::env::var("THEME").is_ok_and(|theme| theme == "light");
+    let mode = if light { Mode::Light } else { Mode::Dark };
+    t3_settings_appearance::library::set_mode(app, &mut Tx::default(), mode);
     let shown = t3_store::fixtures::fill(app);
     let environment = shown.long.environment.clone();
     if !var("BESIDE").is_empty() {
@@ -69,6 +76,14 @@ fn arrive(app: &mut App, tx: &mut Tx) {
     feed("pullRequests.activity", activity());
     match state.as_str() {
         "loading" => {}
+        _ if big() > 0 => {
+            feed("diff", json!({ "patch": big_patch(), "truncated": false, "nextCursor": null }));
+            feed(
+                "pullRequests.diffFileContents",
+                json!({ "path": "src/area0/module7.ts",
+                "newContents": big_text() }),
+            );
+        }
         "failed" => feed("diff", json!("not a page")),
         "empty" => feed("diff", json!({ "patch": "", "truncated": false, "nextCursor": null })),
         "raw" => feed(
@@ -243,6 +258,66 @@ index 0000000..4444444
 {}",
         long.collect::<String>()
     )
+}
+
+fn big() -> usize {
+    var("BIG").parse().unwrap_or(0)
+}
+
+/// Files of twelve hunks, each with lines that stay, go and come.
+fn big_patch() -> String {
+    let mut patch = String::new();
+    for file in 1..=big() {
+        let path = format!("src/area{}/module{file}.ts", file % 7);
+        patch += &format!(
+            "diff --git a/{path} b/{path}\nindex 1111111..2222222 100644\n--- a/{path}\n+++ b/{path}\n"
+        );
+        for hunk in 0..12 {
+            let at = hunk * 60 + 1;
+            let to = at + hunk * 2;
+            patch += &format!("@@ -{at},16 +{to},18 @@ export function step{hunk}() {{\n");
+            for n in 0..4 {
+                patch += &format!(
+                    "   const kept{n} = await store.read(\"key-{n}\", {{ fresh: true }});\n"
+                );
+            }
+            for n in 0..8 {
+                patch +=
+                    &format!("-  if (kept{n}.size > {n}) return queue.add(kept{n}, \"slow\");\n");
+            }
+            for n in 0..10 {
+                patch += &format!(
+                    "+  if (kept{n}.size >= {n}) return queue.push(kept{n}, \"fast\", {n});\n"
+                );
+            }
+            for n in 0..4 {
+                patch += &format!("   log.debug(`step ${{kept{n}.name}} is done`);\n");
+            }
+        }
+    }
+    patch
+}
+
+/// The whole text of any file in [`big_patch`].
+fn big_text() -> String {
+    let mut text = String::new();
+    for hunk in 0..12 {
+        for n in 0..4 {
+            text +=
+                &format!("  const kept{n} = await store.read(\"key-{n}\", {{ fresh: true }});\n");
+        }
+        for n in 0..10 {
+            text +=
+                &format!("  if (kept{n}.size >= {n}) return queue.push(kept{n}, \"fast\", {n});\n");
+        }
+        for n in 0..4 {
+            text += &format!("  log.debug(`step ${{kept{n}.name}} is done`);\n");
+        }
+        for n in 0..44 {
+            text += &format!("  const same{n} = part({hunk}, {n});\n");
+        }
+    }
+    text
 }
 
 fn second_page() -> &'static str {

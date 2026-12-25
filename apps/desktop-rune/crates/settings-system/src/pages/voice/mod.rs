@@ -150,7 +150,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// The microphone closes and the sample voice stops with the page.
 fn leave(app: &mut App, _: &mut Tx) {
-    if app.route == t3_core::Route::Settings("voice") {
+    if app.shows(&t3_core::Route::Settings("voice")) {
         return;
     }
     let page = state(app);
@@ -167,7 +167,7 @@ fn group(app: &App, title: &str, rows: Vec<El>) -> El {
     let mut group = col().w_full().child(head);
     for (at, row) in rows.into_iter().enumerate() {
         if at > 0 {
-            group = group.child(t3_ui::separator(app));
+            group = group.child(t3_ui::settings_line(app));
         }
         group = group.child(row);
     }

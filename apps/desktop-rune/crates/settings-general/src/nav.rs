@@ -4,36 +4,30 @@ use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, r
 use t3_core::intent::Navigate;
 use t3_core::{App, Route};
 use t3_prefs::{t, t_in};
-use t3_sidebar_chrome::TOP_BAR_HEIGHT;
-use t3_ui::{
-    Button, ButtonSize, FieldSize, Icon, font, icon, input, keycaps, motion, section_label,
-};
+use t3_ui::{Button, ButtonSize, FieldSize, Icon, font, icon, input, motion};
 
+use crate::frame::HEADER;
 use crate::index::{self, Entry};
 use crate::sections::{self, GROUPS, Section};
 use crate::{Settings, jump};
 
 const WIDTH: f32 = 224.0;
+const SIDE: f32 = 10.0;
 pub const RAIL_WIDTH: f32 = 56.0;
 const FIELD: &str = "settings-search";
 const LIST: &str = "settings-nav-list";
 const RESULTS: &str = "settings-results";
 
-/// Keeps the top left corner free for the button that brings the main sidebar back.
-fn corner(taken: bool) -> Option<El> {
-    taken.then(|| el().w_full().h(TOP_BAR_HEIGHT).window_drag())
-}
-
-pub fn view(app: &App, section: &'static str, narrow: bool, corner_taken: bool) -> El {
+pub fn view(app: &App, section: &'static str, narrow: bool) -> El {
     let width = if narrow { RAIL_WIDTH } else { WIDTH };
     let nav = col()
         .key("settings-nav")
         .w(width)
         .h_full()
+        .fill(app.colors.text.alpha(if app.colors.is_dark() { 0.025 } else { 0.03 }))
         .border_sides([0.0, 1.0, 0.0, 0.0], app.colors.hairline)
         .role("navigation")
-        .label(t(app, "Settings", &[]))
-        .children(corner(corner_taken));
+        .label(t(app, "Settings", &[]));
     if narrow && app.get::<Settings>().search_open {
         // The search panel covers this and holds the same rows.
         return nav;
@@ -44,22 +38,20 @@ pub fn view(app: &App, section: &'static str, narrow: bool, corner_taken: bool) 
             .tooltip_side(Side::Right)
             .on_press(focus_search)
             .build(app);
-        let top = row().w_full().h(TOP_BAR_HEIGHT).justify_center().items_center().child(search);
+        let top = row().w_full().h(HEADER).justify_center().items_center().child(search);
         return nav.child(top).child(list(app, section, true));
     }
-    nav.child(col().w_full().padding(8.0).child(field(app)))
-        .child(body(app, section))
-        .children(account(app))
+    nav.child(search_bar(app)).child(body(app, section)).children(account(app))
 }
 
 /// Who is signed in to T3 Connect, or the way in.
 fn account(app: &App) -> Option<El> {
     let shown = t3_cloud::sidebar_account(app).or_else(|| t3_cloud::sidebar_sign_in(app))?;
-    Some(row().key("settings-account").w_full().padding(8.0).child(shown))
+    Some(row().key("settings-account").w_full().padding(SIDE).child(shown))
 }
 
 /// The narrow layout's search, with room for words, over the page.
-pub fn overlay(app: &App, section: &'static str, corner_taken: bool) -> El {
+pub fn overlay(app: &App, section: &'static str) -> El {
     let c = &app.colors;
     let away = |app: &mut App, tx: &mut Tx| {
         app.get_mut::<Settings>().search_open = false;
@@ -74,8 +66,7 @@ pub fn overlay(app: &App, section: &'static str, corner_taken: bool) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], c.overlay_border)
         .on_escape(away)
         .on_press(|_: &mut App, _: &mut Tx| {})
-        .children(corner(corner_taken))
-        .child(col().w_full().padding(8.0).child(field(app)))
+        .child(search_bar(app))
         .child(body(app, section));
     el().key("settings-search-layer")
         .absolute(0.0, 0.0)
@@ -107,6 +98,11 @@ fn clear(app: &mut App, tx: &mut Tx) {
     tx.animated();
 }
 
+/// As tall as the page's own header, so the field and the title share one middle line.
+fn search_bar(app: &App) -> El {
+    row().w_full().h(HEADER).px(SIDE).items_center().child(field(app))
+}
+
 fn field(app: &App) -> El {
     let c = &app.colors;
     let query = &app.get::<Settings>().query;
@@ -122,9 +118,7 @@ fn field(app: &App) -> El {
         .on_key_preview(on_key)
         .build(&app.kit)
         .key(FIELD);
-    let end = if query.text.is_empty() {
-        keycaps(app, "/")
-    } else {
+    let clear = (!query.text.is_empty()).then(|| {
         Button::icon(Icon::X, t(app, "Clear settings search", &[]))
             .key("settings-search-clear")
             .size(ButtonSize::Micro)
@@ -133,22 +127,20 @@ fn field(app: &App) -> El {
                 tx.focus(FIELD, false);
             })
             .build(app)
-    };
+    });
     row()
         .key("settings-search-field")
         .w_full()
         .h(28.0)
         .pl(8.0)
         .pr(4.0)
-        .gap(8.0)
         .items_center()
         .radius(8.0)
-        .fill(c.surface)
-        .border(1.0, c.hairline)
+        .fill(c.hover())
         .focus_within_ring(1.5, -1.5, c.focus)
         .child(icon(Icon::Search, 14.0).color(c.text_faint))
         .child(edit.grow(1.0).w(0.0))
-        .child(end)
+        .children(clear)
 }
 
 fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -181,17 +173,20 @@ fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// Scrolls the list of pages to the open one.
+pub fn reveal(tx: &mut Tx, section: &'static str) {
+    let current = sections::parent(section).map_or(section, |parent| parent.id);
+    tx.scroll_into_view_in(LIST, format!("settings-nav-{current}"));
+}
+
 fn list(app: &App, section: &'static str, rail: bool) -> El {
     let secrets = index::has_secrets(app);
     let current = sections::parent(section).map_or(section, |parent| parent.id);
     let groups = GROUPS.iter().map(|group| {
         let shown = group.sections.iter().filter(|section| section.id != "secrets" || secrets);
         let heading = (!group.quiet && !rail).then(|| {
-            row()
-                .h(24.0)
-                .px(8.0)
-                .items_center()
-                .child(section_label(app, &t(app, group.heading, &[])))
+            let name = text(t(app, group.heading, &[])).font(font::SMALL_MEDIUM);
+            row().h(24.0).px(8.0).items_center().child(name.color(app.colors.text_faint).truncate())
         });
         let here = group.sections.iter().any(|section| section.id == current);
         let rows = col().w_full().gap(2.0);
@@ -206,11 +201,11 @@ fn list(app: &App, section: &'static str, rail: bool) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(8.0)
-        .pt(if rail { 0.0 } else { 4.0 })
+        .px(SIDE)
         .pb(12.0)
         .gap(12.0)
         .scroll(ScrollSpec::default())
+        .scroll_margin(16.0)
         .scroll_edge_fade(16.0)
         .children(groups)
 }
@@ -248,10 +243,10 @@ fn item(app: &App, section: &'static Section, selected: bool, rail: bool) -> El 
         // The selection slides under the other rows, not over their words.
         item.child(motion::selection(app, "settings-nav", 8.0)).paint_order(-1)
     } else {
-        item.hover_fill(c.row_hover)
+        item.hover_fill(c.hover())
     };
     let mark =
-        icon(section.icon, 16.0).key("icon").color(if selected { c.text } else { c.text_faint });
+        icon(section.icon, 16.0).key("icon").color(if selected { c.link } else { c.text_muted });
     if rail {
         return item.justify_center().help(name).child(mark);
     }
@@ -304,14 +299,14 @@ fn results(app: &App) -> El {
             })
             .child(icon(mark, 16.0).color(c.text_faint).mt(2.0))
             .child(words);
-        if at == active { result.fill(c.row_highlight) } else { result }
+        if at == active { result.fill(c.accent_soft()) } else { result }
     });
     col()
         .key(RESULTS)
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(8.0)
+        .px(SIDE)
         .pb(12.0)
         .gap(2.0)
         .role("listbox")

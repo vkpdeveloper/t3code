@@ -12,6 +12,7 @@ pub use brands::{Brand, agent_mark, editor_mark, host_mark};
 pub use glyphs::Icon;
 use rune::{Color, El, Pixels, SurfaceFit, el};
 use t3_core::App;
+use t3_core::theme::Colors;
 
 use crate::rgb;
 
@@ -121,12 +122,23 @@ pub fn lucide_icons() -> &'static [rune::Icon] {
 
 /// A pull request's state mark and colour: `open`, `draft`, `closed` or `merged`.
 pub fn pull_request_mark(app: &App, state: &str) -> (Icon, Color) {
+    let c = &app.colors;
     match state {
-        "merged" => (Icon::GitMerge, rgb(0xc4b4ff)),
-        "closed" => (Icon::GitPullRequestClosed, rgb(0xffa2a2)),
-        "draft" => (Icon::GitPullRequestDraft, app.colors.text_muted),
-        _ => (Icon::GitPullRequestArrow, rgb(0x5ee9b5)),
+        "merged" => (Icon::GitMerge, merged_color(c)),
+        "closed" => (Icon::GitPullRequestClosed, if c.is_dark() { rgb(0xffa2a2) } else { c.error }),
+        "draft" => (Icon::GitPullRequestDraft, c.text_muted),
+        _ => (Icon::GitPullRequestArrow, open_color(c)),
     }
+}
+
+/// An open issue or pull request.
+pub fn open_color(c: &Colors) -> Color {
+    if c.is_dark() { rgb(0x5ee9b5) } else { c.success }
+}
+
+/// A merged pull request, or an issue closed as done.
+pub fn merged_color(c: &Colors) -> Color {
+    rgb(if c.is_dark() { 0xc4b4ff } else { 0x7c3aed })
 }
 
 /// The icon of a machine by its saved kind (`laptop`, `mac-mini`, `linux`).

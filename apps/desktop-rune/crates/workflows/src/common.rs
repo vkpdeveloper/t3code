@@ -8,7 +8,7 @@ use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use t3_core::{App, Environment, EnvironmentId, RpcError};
 use t3_prefs::server;
 use t3_store::Store;
-use t3_ui::{Toast, after, font, toast};
+use t3_ui::{Button, ButtonKind, ButtonSize, MenuItem, Toast, after, font, menu, toast};
 
 /// Every server the app knows, this machine's first, then by name.
 pub fn environments(app: &App) -> Vec<(&EnvironmentId, &Environment)> {
@@ -80,12 +80,41 @@ pub fn failed(app: &mut App, tx: &mut Tx, title: String, error: &RpcError) {
 pub fn page_header(app: &App, cx: &Cx<App>, title: &str) -> El {
     let bar = row()
         .w_full()
-        .h(48.0)
+        .h(52.0)
         .gap(10.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], app.colors.hairline)
-        .child(text(title).font(font::HEADING).color(app.colors.text_strong).role("heading"));
+        .child(text(title).font(font::HEADING).color(app.colors.text).role("heading"));
     t3_sidebar_chrome::fit_bar(app, cx, "page-header", [20.0; 2], bar)
+}
+
+/// A quiet button that names what is picked and opens the choices, each an id and a name.
+pub fn picker(
+    app: &App,
+    label: String,
+    lead: Option<El>,
+    now: &str,
+    options: Vec<(String, String)>,
+    pick: impl Fn(&mut App, &mut Tx, &str) + Clone + 'static,
+) -> El {
+    let shown = options.iter().find(|(id, _)| id == now).map_or(&label, |(_, name)| name);
+    let mut trigger = Button::new(shown.clone())
+        .key(format!("pick-{label}"))
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Sm)
+        .chevron();
+    if let Some(lead) = lead {
+        trigger = trigger.lead_el(lead);
+    }
+    let trigger = trigger.build(app).max_w(224.0).label(format!("{label}: {shown}"));
+    menu(app, &format!("pick-menu-{label}"), trigger, |menu| {
+        menu.label(label.clone()).items(options.iter().map(|(id, name)| {
+            let (picked, pick) = (id.clone(), pick.clone());
+            MenuItem::new(name.clone())
+                .key(id)
+                .radio(id == now)
+                .on_select(move |app: &mut App, tx: &mut Tx| pick(app, tx, &picked))
+        }))
+    })
 }
 
 /// A column that fills what is left and scrolls.

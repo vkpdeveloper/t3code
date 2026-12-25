@@ -142,7 +142,7 @@ impl Setup<'_> {
             el.role("button")
                 .focusable(true)
                 .press_on_return()
-                .hover_fill(c.row_hover)
+                .hover_fill(c.hover())
                 .on_press(self.go(index))
         };
         row()
@@ -150,7 +150,7 @@ impl Setup<'_> {
             .padding(4.0)
             .gap(4.0)
             .radius(12.0)
-            .border(1.0, c.hairline)
+            .fill(c.surface)
             .children(names.into_iter().enumerate().map(step))
     }
 
@@ -232,7 +232,7 @@ impl Setup<'_> {
                 .gap(8.0)
                 .items_start()
                 .radius(8.0)
-                .border(1.0, c.border)
+                .fill(c.raised)
                 .child(el().pt(2.0).child(mark))
                 .child(col().grow(1.0).w(0.0).gap(2.0).child(name).child(small(message)))
         };

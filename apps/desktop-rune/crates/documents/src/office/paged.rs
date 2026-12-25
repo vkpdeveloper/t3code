@@ -49,7 +49,11 @@ pub fn view(app: &App, id: Id, fit: &Fit, pages: Pages) -> El {
                 };
                 let [width, height] = size(doc, index);
                 let scale = doc.fit().map_or(1.0, |fit| fit.scale(width));
-                let sheet = el().key("sheet").w(width * scale).fill(Color::WHITE);
+                let sheet = el().key("sheet").w(width * scale).fill(Color::WHITE).shadow(
+                    1.0,
+                    6.0,
+                    app.colors.shade(),
+                );
                 let sheet = if fixed {
                     sheet.h(height * scale).clip_rounded(0.0)
                 } else {

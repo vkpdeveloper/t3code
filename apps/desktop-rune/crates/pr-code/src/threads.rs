@@ -6,7 +6,7 @@ use std::rc::Rc;
 use rune::{Cx, El, Key as Press, KeyEvent, TextEdit, Tx, col, el, row, text};
 use rune_kit::diff::{DiffRowKind, DiffRowMeta, FileDiff, FileStatus, LineRef, Side};
 use t3_core::{App, motion};
-use t3_diff::InlineDiff;
+use t3_diff::{InlineDiff, spring_under};
 use t3_prefs::{now_ms, parse_time, t, t_in, tr};
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, text_area};
 
@@ -16,9 +16,6 @@ use crate::load;
 use crate::model::{Comment, Pending, Thread};
 use crate::reactions::{picker, reactions};
 use crate::state::{Key, Review, find, find_mut};
-
-/// Wide enough for about 100 characters.
-const WIDTH: f32 = 760.0;
 
 /// Comments drawn ahead of time, by id: markdown needs the view's context, and the diff draws its
 /// rows without one.
@@ -100,34 +97,17 @@ fn suggestion(app: &App, key: &str, thread: &Thread, lines: &str) -> El {
     } else {
         t3_diff::inline(app, key, &InlineDiff::new(vec![file]), 200)
     };
-    col()
-        .w_full()
-        .radius(8.0)
-        .border(1.0, c.hairline)
-        .clip_rounded(8.0)
-        .child(
-            text(t(app, "Suggested change", &[]))
-                .font(font::TINY_MEDIUM)
-                .color(c.text_muted)
-                .px(10.0)
-                .py(5.0),
-        )
-        .child(el().w_full().h(1.0).fill(c.hairline))
-        .child(content)
-}
-
-/// The box every card under a line shares.
-fn frame(app: &App) -> El {
-    let c = &app.colors;
-    col().w_full().max_w(WIDTH).radius(12.0).fill(c.surface).border(1.0, c.border)
-}
-
-fn placed(card: El) -> El {
-    col().w_full().px(12.0).py(6.0).child(card)
+    let title = text(t(app, "Suggested change", &[])).font(font::SMALL).color(c.text_muted);
+    let lines = col().w_full().radius(8.0).fill(c.canvas).clip_rounded(8.0).child(content);
+    col().w_full().gap(4.0).child(title).child(lines)
 }
 
 fn quiet(key: String, label: String) -> Button {
     Button::new(label).key(key).kind(ButtonKind::GhostMuted).size(ButtonSize::Xs)
+}
+
+fn card_key(id: &str) -> String {
+    format!("pr-thread-{id}")
 }
 
 /// A conversation. `loose` ones have no line to sit on, and start folded once resolved.
@@ -138,20 +118,31 @@ pub fn card(app: &App, key: &Key, id: &str, bodies: &Bodies, loose: bool) -> El 
     let (comments, more) = review.comments(thread);
     let content = (!folded).then(|| {
         let list = comments.iter().map(|comment| self::comment(app, key, review, comment, bodies));
+        let mut buttons: Vec<El> =
+            more.then(|| load_more(app, key, review, id)).into_iter().collect();
+        let mut writing = None;
+        if review.can_reply() {
+            match review.notes.replies.get(id).filter(|_| review.notes.replying.contains(id)) {
+                Some(edit) => writing = Some(reply_writer(app, key, review, id, edit)),
+                None => buttons.push(reply(app, key, id)),
+            }
+        }
+        // A button's words line up with the comment's, so its own padding hangs outside.
+        let buttons = (!buttons.is_empty()).then(|| row().px(5.0).gap(2.0).children(buttons));
+        let bottom = if writing.is_none() && buttons.is_some() { 6.0 } else { 12.0 };
         col()
             .w_full()
-            .px(12.0)
-            .pb(10.0)
-            .gap(12.0)
-            .children(list)
-            .children(more.then(|| load_more(app, key, review, id)))
-            .children(review.can_reply().then(|| reply(app, key, review, id)))
+            .pb(bottom)
+            .gap(8.0)
+            .child(col().w_full().px(12.0).gap(12.0).children(list))
+            .children(buttons)
+            .children(writing.map(|writer| el().w_full().px(12.0).child(writer)))
     });
-    let card = frame(app)
-        .key(format!("pr-thread-{id}"))
+    let card = t3_diff::card(app)
+        .key(card_key(id))
         .child(head(app, key, review, thread, folded))
         .children(content);
-    placed(card)
+    t3_diff::under_line(card)
 }
 
 fn head(app: &App, key: &Key, review: &Review, thread: &Thread, folded: bool) -> El {
@@ -187,7 +178,7 @@ fn head(app: &App, key: &Key, review: &Review, thread: &Thread, folded: bool) ->
             if !review.notes.turned.remove(id) {
                 review.notes.turned.insert(id.to_owned());
             }
-            tx.motion(motion::LAYOUT);
+            spring_under(tx, card_key(id));
         }))
         .child(icon(mark, 14.0).color(hue))
         .child(
@@ -342,34 +333,34 @@ fn load_more(app: &App, key: &Key, review: &Review, id: &str) -> El {
     let loading = review.notes.more.get(id).is_some_and(|more| more.loading);
     let label = if loading { "Loading..." } else { "Load more comments" };
     let (key, thread) = (key.clone(), id.to_owned());
-    let button = quiet(format!("pr-thread-more-{id}"), t(app, label, &[]))
+    quiet(format!("pr-thread-more-{id}"), t(app, label, &[]))
         .disabled(loading)
-        .on_press(move |app, _| load::more_comments(app, &key, &thread));
-    row().child(button.build(app))
+        .on_press(move |app, _| load::more_comments(app, &key, &thread))
+        .build(app)
 }
 
-fn reply(app: &App, key: &Key, review: &Review, id: &str) -> El {
-    let label = t_in(app, "verb, button", "Reply", &[]);
-    let Some(edit) = review.notes.replies.get(id).filter(|_| review.notes.replying.contains(id))
-    else {
-        let (key, id) = (key.clone(), id.to_owned());
-        let button = quiet(format!("pr-thread-reply-{id}"), label).on_press(move |app, tx| {
+fn reply(app: &App, key: &Key, id: &str) -> El {
+    let (key, id) = (key.clone(), id.to_owned());
+    quiet(format!("pr-thread-reply-{id}"), t_in(app, "verb, button", "Reply", &[]))
+        .on_press(move |app, tx| {
             let Some(review) = find_mut(app, &key) else { return };
             review.notes.replying.insert(id.clone());
             review.notes.replies.entry(id.clone()).or_default();
             tx.motion(motion::LAYOUT);
             tx.focus(format!("pr-reply-{id}-field"), false);
             tx.scroll_into_view(format!("pr-reply-{id}-writer"));
-        });
-        return row().child(button.build(app));
-    };
+        })
+        .build(app)
+}
+
+fn reply_writer(app: &App, key: &Key, review: &Review, id: &str, edit: &TextEdit) -> El {
     writer(
         app,
         Writer {
             name: &format!("pr-reply-{id}"),
             label: t(app, "Reply to this conversation", &[]),
             placeholder: t_in(app, "noun, placeholder", "Reply", &[]),
-            send: label,
+            send: t_in(app, "verb, button", "Reply", &[]),
             edit,
             rows: 2,
             waiting: review.notes.busy.as_deref() == Some(id),
@@ -474,16 +465,15 @@ pub fn pending(app: &App, key: &Key, comment: &Pending) -> El {
         .child(text(words).font(font::SMALL).color(c.text_muted).truncate())
         .child(el().grow(1.0))
         .child(discard.build(app));
-    let card = frame(app)
+    let card = t3_diff::card(app)
         .key(format!("pr-pending-{}", comment.id))
-        .border_dash(4.0, 3.0)
         .px(12.0)
         .pt(6.0)
         .pb(12.0)
         .gap(4.0)
         .child(head)
         .child(text(comment.body.clone()).font(font::BODY).color(c.text_prose).wrap());
-    placed(card)
+    t3_diff::under_line(card)
 }
 
 /// Adds the people behind a line's resolved conversations to its end, to open them again.
@@ -530,8 +520,9 @@ pub fn mark_resolved(app: &App, key: &Key, row_meta: DiffRowMeta, line: El) -> E
             .child(face)
     });
     let key = key.clone();
+    let held = format!("pr-resolved-{}", ids[0]);
     let marks = el()
-        .key(format!("pr-resolved-{}", ids[0]))
+        .key(held.clone())
         .pin(None, Some(2.0), Some(12.0), None)
         .size(width, 16.0)
         .radius(8.0)
@@ -546,7 +537,7 @@ pub fn mark_resolved(app: &App, key: &Key, row_meta: DiffRowMeta, line: El) -> E
             if let Some(review) = find_mut(app, &key) {
                 review.show_resolved(&ids, !open);
             }
-            tx.motion(motion::LAYOUT);
+            spring_under(tx, held.clone());
         })
         .children(faces);
     line.child(marks)

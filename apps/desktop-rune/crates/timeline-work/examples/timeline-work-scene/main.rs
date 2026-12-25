@@ -2,7 +2,7 @@
 //! held back parts load through the real calls.
 //!
 //! `cargo run -p t3-timeline-work --example timeline-work-scene -- --settle --snap out.png`
-//! `SHOW=rows|group|live` picks what is drawn.
+//! `SHOW=rows|group|live` picks what is drawn, and `T3_MODE=light` draws it on the light theme.
 
 mod server;
 
@@ -32,6 +32,11 @@ fn setup(app: &mut App) {
     t3_ui::register(app);
     t3_markdown::register(app);
     t3_timeline_work::register(app);
+    if std::env::var("T3_MODE").is_ok_and(|mode| mode == "light") {
+        use t3_settings_appearance::library::{Mode, set_mode};
+        t3_settings_appearance::register(app);
+        set_mode(app, &mut Tx::default(), Mode::Light);
+    }
     // The fixture thread, whose items the server's snapshot replaces.
     let thread = fixtures::fill(app).long;
     let show = std::env::var("SHOW").unwrap_or_else(|_| "rows".into());

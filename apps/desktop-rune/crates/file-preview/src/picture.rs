@@ -103,10 +103,9 @@ pub fn image(
         .child(fit.pressed(!zoom.zoomed()).build(app))
         .child(actual.build(app));
     let label = text(label).font(font::SMALL).color(c.text_muted);
-    let bar = row().w_full().h(39.0).px(12.0).items_center();
+    let bar = row().w_full().h(40.0).pl(12.0).pr(8.0).items_center();
     let bar = bar.child(label).child(el().grow(1.0)).child(tools);
-    let line = el().w_full().h(1.0).fill(c.hairline);
-    let page = col().w_full().grow(1.0).min_h(0.0).child(bar).child(line);
+    let page = col().w_full().grow(1.0).min_h(0.0).child(bar);
     page.child(pane.unwrap_or_else(|| states::loading(app)))
 }
 

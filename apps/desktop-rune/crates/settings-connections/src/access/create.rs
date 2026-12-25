@@ -123,7 +123,7 @@ fn permissions(app: &App, held: &[String], picked: &[String], busy: bool) -> El 
         });
         col().w_full().px(12.0).py(9.0).child(toggle).children(warning)
     });
-    let list = t3_ui::card(app).w_full().py(3.0).children(list);
+    let list = t3_ui::settings_card(app).w_full().py(3.0).children(list);
     let access = SCOPES.iter().find(|scope| scope.id == "access:write");
     let access = access.and_then(|scope| scope.warning).map(|warning| {
         let on = scopes::has(picked, "access:write");

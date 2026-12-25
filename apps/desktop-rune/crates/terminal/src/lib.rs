@@ -47,6 +47,11 @@ pub fn panel(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     view::panel(app, cx, thread)
 }
 
+/// Whether the thread on screen has its drawer open.
+pub fn is_open(app: &App) -> bool {
+    actions::drawer_open(app)
+}
+
 /// Opens a thread's terminal drawer and moves the keyboard there, starting a shell if it has none.
 pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     actions::open(app, tx, thread);

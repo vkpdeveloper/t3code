@@ -90,18 +90,9 @@ fn state(app: &App, entry: &Entry) -> String {
 
 fn tab(app: &App, it: Tab, open: &Tab, label: String, mark: El) -> El {
     let is_open = it == *open;
-    let line = is_open.then(|| {
-        el().absolute(BUTTON - 3.0, (BUTTON - 20.0) / 2.0)
-            .size(3.0, 20.0)
-            .radius(1.5)
-            .fill(app.colors.accent)
-            .matched("model-tab-line")
-            .matched_motion(motion::CONTROL)
-            .matched_in_place()
-            .a11y_hidden()
-    });
-    button(app, key(&it), label, mark)
-        .children(line)
+    let selection = is_open.then(|| motion::selection(app, "model-tab", 8.0));
+    // The fill goes under the mark, so it has to be drawn first.
+    button(app, key(&it), label, el().size(BUTTON, BUTTON).center().children(selection).child(mark))
         .a11y_selected(is_open)
         .focus_selected(is_open)
         .on_press(move |app: &mut App, tx: &mut Tx| picker::show_tab(app, tx, it.clone()))
@@ -113,8 +104,8 @@ fn button(app: &App, key: String, label: String, mark: El) -> El {
         .key(key)
         .size(BUTTON, BUTTON)
         .center()
-        .radius(6.0)
-        .hover_fill(c.row_highlight)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .focusable(true)
         .press_on_return()

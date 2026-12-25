@@ -181,6 +181,7 @@ fn page(app: &App, id: Id, index: usize) -> El {
         .size(width, height)
         // Paper is white whatever the theme.
         .fill(rune::Color::WHITE)
+        .shadow(1.0, 6.0, app.colors.shade())
         .label(t(app, "Page {number}", &[("number", (index + 1).into())]));
     if let Some(drawn) = doc.drawn.get(&index) {
         match &drawn.pixels {
@@ -287,7 +288,7 @@ fn finder(app: &App, id: Id, find: &Find) -> El {
         .w(288.0)
         .padding(6.0)
         .gap(6.0)
-        .radius(10.0)
+        .radius(12.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
         .transition(motion::popup(1.0, 0.0))

@@ -3,7 +3,7 @@
 use rune::{Align, El, col, el, row, text};
 use t3_core::App;
 use t3_prefs::{t, tr};
-use t3_ui::{Button, ButtonKind, ButtonSize, busy_mark, font};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, busy_mark, font, icon};
 
 use crate::asset::Grants;
 use crate::state::{Content, Failed, FileKey, Files, OpenFile, TextFile};
@@ -34,8 +34,9 @@ pub fn failure(app: &App, key: &FileKey, message: String, retry: bool) -> El {
 pub fn failed(app: &App, key: &FileKey, failed: &Failed) -> El {
     let c = &app.colors;
     let message =
-        text(failed.message.clone()).font(font::SMALL).color(c.error).wrap().align(Align::Center);
-    let mut lines = col().gap(4.0).max_w(420.0).items_center().child(message);
+        text(failed.message.clone()).font(font::ROW).color(c.text).wrap().align(Align::Center);
+    let mark = el().pb(4.0).child(icon(Icon::TriangleAlert, 20.0).color(c.attention));
+    let mut lines = col().gap(4.0).max_w(420.0).items_center().child(mark).child(message);
     if let Some(reason) = &failed.reason {
         lines = lines.child(line(app, reason.clone()));
     }
@@ -55,11 +56,8 @@ pub fn failed(app: &App, key: &FileKey, failed: &Failed) -> El {
     let any_size = failed.too_large;
     let label = if any_size { "Load anyway" } else { "Try again" };
     let of = key.clone();
-    let action = Button::new(t(app, label, &[]))
-        .key("retry")
-        .kind(ButtonKind::Outline)
-        .size(ButtonSize::Xs)
-        .on_press(move |app, tx| {
+    let action = Button::new(t(app, label, &[])).key("retry").size(ButtonSize::Sm).on_press(
+        move |app, tx| {
             if let Some(file) = app.get_mut::<Files>().file_mut(&of) {
                 file.any_size |= any_size;
                 if !matches!(file.content, Content::Text(_)) {
@@ -67,16 +65,18 @@ pub fn failed(app: &App, key: &FileKey, failed: &Failed) -> El {
                 }
             }
             write::reload(app, tx, &of);
-        });
+        },
+    );
     let action = (!failed.fixed).then(|| action.build(app));
     centered(col().gap(12.0).items_center().role("alert").child(lines).children(action))
 }
 
 /// A strip under the header, for a limit the person should know about.
 pub fn notice(app: &App, message: String) -> El {
-    let ink = app.colors.attention;
-    let message = text(message).font(font::TINY).color(ink).wrap().shrink();
-    strip(app, row().child(message)).fill(ink.alpha(0.06)).role("status")
+    let c = &app.colors;
+    let mark = icon(Icon::TriangleAlert, 14.0).color(c.attention);
+    let message = text(message).font(font::SMALL).color(c.text_muted).wrap().shrink();
+    strip(app, row().gap(8.0).items_center().child(mark).child(message)).role("status")
 }
 
 pub fn strip(app: &App, content: El) -> El {
@@ -91,7 +91,7 @@ pub fn strips(app: &App, key: &FileKey, file: &OpenFile, content: Option<&TextFi
     let mut strips = Vec::new();
     if !key.is_host() && matches!(grants, Some(Grants { write: false, .. })) {
         let message = "Read-only connection. Unsaved edits are kept until write access returns.";
-        let message = text(t(app, message, &[])).font(font::TINY).color(c.text_muted);
+        let message = text(t(app, message, &[])).font(font::SMALL).color(c.text_muted);
         strips.push(strip(app, row().child(message.wrap().shrink())).key("read-only"));
     }
     let Some(content) = content else { return strips };

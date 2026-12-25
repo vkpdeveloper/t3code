@@ -7,7 +7,7 @@ use rune::{El, Tx};
 use t3_core::App;
 use t3_prefs::client;
 use t3_prefs::t;
-use t3_ui::{Button, ButtonKind, ButtonSize, MenuItem, Placement, SettingsRow, menu};
+use t3_ui::{MenuItem, Placement, SettingsRow, menu, settings_menu_button};
 
 /// Id, name, and whether it shows until someone chooses.
 const ITEMS: [(&str, &str, bool); 15] = [
@@ -81,14 +81,13 @@ pub(crate) fn row(app: &App) -> El {
     let changed =
         !now.thread_details_order.is_empty() || ITEMS.iter().any(|(id, _, shown)| on(id) != *shown);
     let counts = [("enabled", enabled.into()), ("total", ITEMS.len().into())];
-    let trigger = Button::new(t(app, "{enabled} of {total} on", &counts))
-        .key("thread-details-items-button")
-        .kind(ButtonKind::Outline)
-        .size(ButtonSize::Sm)
-        .chevron()
-        .build(app)
-        .w(crate::interface::SELECT_WIDTH)
-        .label(t(app, "Thread details: {enabled} of {total} on", &counts));
+    let trigger = settings_menu_button(
+        app,
+        "thread-details-items",
+        t(app, "Thread details: {enabled} of {total} on", &counts),
+        t(app, "{enabled} of {total} on", &counts),
+        None,
+    );
     let control = menu(app, "thread-details-items-menu", trigger, |menu| {
         let rows = ITEMS.iter().map(|(id, name, _)| {
             let shown = on(id);

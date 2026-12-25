@@ -81,7 +81,7 @@ fn opens(app: &App, content: El, label: String) -> El {
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .on_press(open_limits)
 }
 
@@ -140,7 +140,7 @@ fn section(app: &App, scope: &str, group: &Group) -> El {
         .gap(8.0)
         .radius(8.0)
         .items_center()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(group.title())
         .expanded(open)

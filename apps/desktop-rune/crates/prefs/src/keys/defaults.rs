@@ -42,11 +42,6 @@ pub const DEFAULTS: &[(&str, &str, &str)] = &[
     ("mod+alt+shift+a", "appearance.cycle", "!terminalFocus"),
     ("mod+alt+shift+t", "themeEditor.toggle", ""),
     ("mod+s", "composer.stash", "!terminalFocus"),
-    (
-        "escape",
-        "thread.stop",
-        "!terminalFocus && !previewFocus && (!editableFocus || (composerFocus && composerEmpty))",
-    ),
     ("mod+shift+enter", "thread.steerQueuedMessage", "!terminalFocus"),
     ("alt+arrowup", "thread.editQueuedMessage", "composerFocus"),
     ("mod+enter", "composer.sendAlternate", "composerFocus && turnRunning"),

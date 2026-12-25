@@ -139,7 +139,7 @@ fn delivery_row(app: &App, delivery: &Delivery) -> El {
         .items_center()
         .flex_wrap()
         .radius(6.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, -1.5, c.focus)
         .role("button")

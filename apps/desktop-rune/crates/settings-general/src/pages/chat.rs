@@ -82,7 +82,7 @@ fn composer(app: &App) -> Vec<El> {
             "Show formatted Markdown as you type.",
             field!(composer_rich_text_enabled),
         ),
-        device_choice(app, "send-shortcut", field!(send_shortcut), shortcuts, 240.0)
+        device_choice(app, "send-shortcut", field!(send_shortcut), shortcuts)
             .description(t(app, "Choose when Enter sends a prompt or inserts a new line", &[]))
             .build(app),
         resize.build(app),
@@ -106,7 +106,7 @@ fn follow_ups(app: &App) -> El {
         (FollowUpBehavior::Queue, t(app, "Queue", &[])),
         (FollowUpBehavior::Steer, t(app, "Steer", &[])),
     ];
-    device_choice(app, "follow-up-behavior", field!(follow_up_behavior), options, 120.0)
+    device_choice(app, "follow-up-behavior", field!(follow_up_behavior), options)
         .description(with_modifier(app, about))
         .build(app)
 }
@@ -124,7 +124,7 @@ fn side_threads(app: &App) -> El {
         (SideThreadTarget::Panel, t(app, "Side panel", &[])),
         (SideThreadTarget::Main, t(app, "Main view", &[])),
     ];
-    device_choice(app, "side-thread-open-target", field!(side_thread_open_target), options, 140.0)
+    device_choice(app, "side-thread-open-target", field!(side_thread_open_target), options)
         .description(with_modifier(app, about))
         .build(app)
 }
@@ -136,7 +136,7 @@ fn file_links(app: &App) -> El {
     ];
     let about =
         "Where a click on a file in the chat opens it. The dialog leaves the side panel as it is.";
-    device_choice(app, "file-link-open-target", field!(file_link_open_target), options, 140.0)
+    device_choice(app, "file-link-open-target", field!(file_link_open_target), options)
         .description(t(app, about, &[]))
         .build(app)
 }
@@ -158,7 +158,7 @@ fn tool_calls(app: &App) -> El {
         (ToolCallVisibility::Zen, t_in(app, "tool call visibility", "Zen", &[])),
     ];
     let about = "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.";
-    device_choice(app, "tool-call-visibility", field!(tool_call_visibility), options, 160.0)
+    device_choice(app, "tool-call-visibility", field!(tool_call_visibility), options)
         .description(t(app, about, &[]))
         .build(app)
 }
@@ -176,7 +176,6 @@ fn screen_reader(app: &App) -> Vec<El> {
             "screen-reader-announcements",
             field!(screen_reader_announcements),
             options,
-            192.0,
         )
         .description(t(app, about, &[]))
         .build(app),

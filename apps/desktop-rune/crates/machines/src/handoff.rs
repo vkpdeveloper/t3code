@@ -286,7 +286,7 @@ fn machines(app: &App, asking: &Asking, targets: &[Target]) -> El {
         if !able {
             return line.opacity(0.6);
         }
-        line.hover_fill(c.row_hover)
+        line.hover_fill(c.hover())
             .focusable(true)
             .press_on_return()
             .focus_ring(1.5, -1.5, c.focus)

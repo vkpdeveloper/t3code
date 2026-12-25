@@ -314,14 +314,14 @@ pub(crate) fn dialog(app: &App) {
 
 fn divider(app: &App) -> El {
     let line = || el().w(0.0).grow(1.0).child(separator(app));
-    let words = t(app, "or import a file", &[]).to_uppercase();
+    let words = t(app, "or import a file", &[]);
     row()
         .w_full()
         .gap(12.0)
         .items_center()
         .a11y_hidden()
         .child(line())
-        .child(text(words).font(font::LABEL).color(app.colors.text_faint))
+        .child(text(words).font(font::SMALL).color(app.colors.text_faint))
         .child(line())
 }
 

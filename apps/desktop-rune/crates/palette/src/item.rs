@@ -168,11 +168,11 @@ impl Row {
 
     pub fn height(&self) -> f32 {
         match self {
-            Row::Heading { .. } => 30.0,
+            Row::Heading { .. } => 32.0,
             Row::File { .. } => 32.0,
             Row::Line(_) => 26.0,
-            Row::Item(item) if matches!(item.under, Under::Nothing) => 34.0,
-            Row::Item(_) => 50.0,
+            Row::Item(item) if matches!(item.under, Under::Nothing) => 32.0,
+            Row::Item(_) => 48.0,
         }
     }
 }

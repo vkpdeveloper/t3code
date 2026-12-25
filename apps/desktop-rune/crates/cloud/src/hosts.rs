@@ -8,8 +8,8 @@ use t3_core::App;
 use t3_prefs::client::settings;
 use t3_prefs::{now_ms, parse_time, t, tr};
 use t3_ui::{
-    Button, ButtonSize, Dialog, Toast, Tone, after, card, close, dismiss_toast, font, notice,
-    section_label, toast,
+    Button, ButtonSize, Dialog, Toast, Tone, after, close, dismiss_toast, font, notice,
+    settings_card, settings_label, toast,
 };
 
 use crate::account::{AccountChanged, Query, account, work};
@@ -281,7 +281,7 @@ pub(crate) fn dialog(app: &App) {
 /// The requests on the account page. `None` when nobody is asking.
 pub(crate) fn section(app: &App) -> Option<El> {
     let requests = &app.get::<Hosts>().requests;
-    let title = section_label(app, &t!(app, "Machines waiting to join")).px(16.0);
+    let title = settings_label(app, t!(app, "Machines waiting to join")).px(16.0);
     let error = requests.error.as_ref().map(|failure| {
         let retry = Button::new(t!(app, "Retry"))
             .key("hosts-retry")
@@ -316,7 +316,7 @@ fn request_card(app: &App, request: &HostRequest) -> El {
         .items_center()
         .child(reject.size(ButtonSize::Sm).build(app))
         .child(last);
-    card(app)
+    settings_card(app)
         .key(format!("host-{}", request.request_id))
         .w_full()
         .padding(14.0)

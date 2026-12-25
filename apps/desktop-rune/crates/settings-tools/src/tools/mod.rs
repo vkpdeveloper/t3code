@@ -52,14 +52,14 @@ pub fn register(app: &mut App) {
     app.insert(Tools::default());
     app.fill(Slot::Settings(PAGE), view);
     app.on::<scope::ScopeChanged>(|app, tx, _| {
-        if app.route == Route::Settings(PAGE) {
+        if app.shows(&Route::Settings(PAGE)) {
             load(app, tx);
         }
     });
     app.on::<server::ServerSettingsChanged>(|app, tx, changed| {
         let tools = app.get::<Tools>();
         let shown = tools.environment.as_ref() == Some(&changed.environment);
-        if shown && app.route == Route::Settings(PAGE) {
+        if shown && app.shows(&Route::Settings(PAGE)) {
             if tools.asked_with != Some(servers_now(app, &changed.environment)) {
                 ask_servers(app, tx);
             }

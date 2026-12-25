@@ -7,7 +7,9 @@ use serde_json::json;
 use t3_core::{App, EnvironmentId, Route};
 use t3_prefs::client;
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonSize, FieldSize, Icon, Select, SettingsRow, after, outline_badge};
+use t3_ui::{
+    Button, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, Select, SettingsRow, after, outline_badge,
+};
 
 use super::catalog::{self, Catalog};
 use super::models::{self, Act, Card, Sort, fact, mark};
@@ -300,7 +302,7 @@ pub fn rows(app: &App, server: &EnvironmentId, status: &SpeechStatus) -> Vec<El>
     let on = server.clone();
     let mut hardware = Select::new("speech-hardware-select", t(app, "Transcription hardware", &[]))
         .size(FieldSize::Sm)
-        .width(180.0)
+        .width(CONTROL_WIDTH)
         .disabled(locked)
         .placeholder(t(app, "Selected GPU", &[]))
         .option("auto", t(app, "Auto", &[]))
@@ -320,7 +322,7 @@ pub fn rows(app: &App, server: &EnvironmentId, status: &SpeechStatus) -> Vec<El>
     let on = server.clone();
     let mut unload = Select::new("speech-unload-select", t(app, "Unload model", &[]))
         .size(FieldSize::Sm)
-        .width(160.0)
+        .width(CONTROL_WIDTH)
         .disabled(locked)
         .current(&status.model_unload_timeout);
     for id in UNLOADS {
@@ -371,7 +373,7 @@ fn watch(app: &App, server: &EnvironmentId) {
     let on = server.clone();
     after(app, Duration::from_secs(1), move |app: &mut App, tx: &mut Tx| {
         let open = app.get::<Pages>().unfolded.contains("voice-advanced");
-        if !open || app.route != Route::Settings("voice") {
+        if !open || !app.shows(&Route::Settings("voice")) {
             return tx.live_only();
         }
         if !state(app).catalogs.get(&on).is_none_or(Catalog::locked) {

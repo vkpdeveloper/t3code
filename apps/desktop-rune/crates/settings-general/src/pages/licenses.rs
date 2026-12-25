@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use rune::{Cx, El, GrowthSpec, TextEdit, Tx, col, row, text};
 use serde::Deserialize;
-use t3_core::intent::{Connected, Navigate};
+use t3_core::intent::{Connected, ModalChanged};
 use t3_core::{App, Route};
 use t3_prefs::{server, t};
 use t3_ui::{
-    Empty, FieldSize, Icon, SettingsSection, card, disclosure_chevron, error_state, font, link,
-    motion, search_input, separator,
+    Empty, FieldSize, Icon, SettingsSection, disclosure_chevron, error_state, font, link, motion,
+    search_input, settings_card, settings_line,
 };
 
 use super::page;
@@ -47,13 +47,13 @@ struct Licenses {
 
 pub fn register(app: &mut App) {
     app.insert(Licenses::default());
-    app.on::<Navigate>(|app, _, Navigate(route)| {
-        if *route == PAGE {
+    app.on::<ModalChanged>(|app, _, ModalChanged(route)| {
+        if *route == Some(PAGE) {
             load(app);
         }
     });
     app.on::<Connected>(|app, _, _| {
-        if app.route == PAGE {
+        if app.shows(&PAGE) {
             load(app);
         }
     });
@@ -165,7 +165,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     let section = SettingsSection::new(t(app, "Third-party notices", &[]))
         .action(count)
         .plain()
-        .rows([col().w_full().gap(12.0).child(field).child(card(app).child(list))]);
+        .rows([col().w_full().gap(12.0).child(field).child(settings_card(app).child(list))]);
     page([section.build(app)])
 }
 
@@ -177,7 +177,7 @@ fn rows(notices: &Rc<[Notice]>, shown: Rc<[usize]>) -> El {
         move |_: &App, at| keys[at].to_string().into(),
         move |app: &App, at| {
             let line = notice(app, shown[at], &notices[shown[at]]);
-            let line = if at == 0 { line } else { col().child(separator(app)).child(line) };
+            let line = if at == 0 { line } else { col().child(settings_line(app)).child(line) };
             line.w_full()
         },
     )
@@ -212,7 +212,7 @@ fn notice(app: &App, id: usize, notice: &Notice) -> El {
         .press_on_return()
         .radius(10.0)
         .cursor(rune::Cursor::Pointer)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.get_mut::<Licenses>().open = (!open).then_some(id);

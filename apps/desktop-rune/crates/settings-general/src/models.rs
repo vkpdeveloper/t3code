@@ -5,16 +5,17 @@ use std::rc::Rc;
 
 use rune::{El, Tx, row};
 use serde_json::{Value, json};
-use t3_core::intent::Navigate;
+use t3_core::intent::ModalChanged;
 use t3_core::{App, EnvironmentId, Route};
 use t3_prefs::server::{self, AuthStatus, ModelOptionDescriptor, ServerProvider, ServerSettings};
 use t3_prefs::t;
 use t3_prefs::types::{ModelOption, ModelSelection, OptionValue};
-use t3_ui::{ComboboxOption, SearchSelect, Select, Toggle};
+use t3_ui::{
+    CONTROL_HEIGHT, CONTROL_WIDTH, ComboboxOption, FieldSize, SearchSelect, Select, Toggle,
+};
 
 use crate::scope::ScopeChanged;
 
-const WIDTH: f32 = 200.0;
 const TRAIT_WIDTH: f32 = 120.0;
 
 type Change = Rc<dyn Fn(&mut App, ModelSelection, &mut Tx)>;
@@ -74,13 +75,13 @@ struct Generators(HashMap<(EnvironmentId, String), Vec<(String, String)>>);
 
 pub fn register(app: &mut App) {
     app.insert(Generators::default());
-    app.on::<Navigate>(|app, _, Navigate(route)| {
-        if *route == Route::Settings("threads") {
+    app.on::<ModalChanged>(|app, _, ModalChanged(route)| {
+        if *route == Some(Route::Settings("threads")) {
             load_generators(app);
         }
     });
     app.on::<ScopeChanged>(|app, _, _| {
-        if app.route == Route::Settings("threads") {
+        if app.shows(&Route::Settings("threads")) {
             load_generators(app);
         }
     });
@@ -207,7 +208,7 @@ impl<'a> ModelSelect<'a> {
             .placeholder(placeholder)
             .search_placeholder(t(app, "Search models...", &[]))
             .empty(t(app, "No models found", &[]))
-            .width(WIDTH)
+            .width(CONTROL_WIDTH)
             .list_width(300.0);
         if let Some(current) = self.current.as_ref().filter(|_| single) {
             let id = id(&current.instance_id, &current.model);
@@ -232,9 +233,12 @@ impl<'a> ModelSelect<'a> {
         // Beside a short description the menus take a second line instead of squeezing the words.
         let tight = rune::memo::layout_with(crate::frame::CONTENT, |rect| rect[2] < 640.0);
         let menus = row().gap(6.0).items_center().justify_end().flex_wrap().shrink();
-        let menus =
-            if tight == Some(true) { menus.max_w(WIDTH + 6.0 + TRAIT_WIDTH) } else { menus };
-        menus.child(select.build(app)).children(traits)
+        let menus = if tight == Some(true) {
+            menus.max_w(CONTROL_WIDTH + 6.0 + TRAIT_WIDTH)
+        } else {
+            menus
+        };
+        menus.child(select.build(app).h(CONTROL_HEIGHT)).children(traits)
     }
 
     /// Effort and the like, for the current model.
@@ -266,6 +270,7 @@ impl<'a> ModelSelect<'a> {
                 };
                 let set = set(id);
                 let select = Select::new(format!("{}-{id}", self.key), label)
+                    .size(FieldSize::Sm)
                     .width(TRAIT_WIDTH)
                     .placeholder(label)
                     .on_change(move |app, choice, tx| {

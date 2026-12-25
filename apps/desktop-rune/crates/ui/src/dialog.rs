@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use rune::{El, ScrollSpec, Side, Transition, Tx, col, el, row, text};
+use rune::{Cx, El, ScrollSpec, Side, Transition, Tx, col, el, row, text};
 use rune_kit::headless;
 use t3_core::App;
 
@@ -145,7 +145,6 @@ impl Dialog {
     }
 
     fn draw(self, app: &App, inner: Vec<El>) {
-        let c = &app.colors;
         let dismiss = self.dismiss();
         let closable = !self.alert && !self.locked;
         let mut panel = surface(app, col(), 16.0)
@@ -160,7 +159,7 @@ impl Dialog {
         if !self.body.is_empty() {
             let mut body = col().w_full().gap(16.0).children(self.body);
             if !self.flush {
-                body = body.px(24.0).pt(4.0).pb(24.0);
+                body = body.px(24.0).pt(4.0).pb(18.0);
             }
             let mut body = col()
                 .key("body")
@@ -168,6 +167,7 @@ impl Dialog {
                 .min_h(0.0)
                 .shrink()
                 .scroll(ScrollSpec::default())
+                .scroll_edge_fade(16.0)
                 .child(body);
             if self.height.is_some() {
                 body = body.grow(1.0);
@@ -179,10 +179,10 @@ impl Dialog {
                 .key("footer")
                 .w_full()
                 .px(24.0)
-                .py(14.0)
+                .pt(10.0)
+                .pb(20.0)
                 .gap(8.0)
                 .items_center()
-                .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
                 .children(self.footer_lead)
                 .child(el().grow(1.0))
                 .children(self.footer.into_iter().map(|button| button.build(app)));
@@ -205,8 +205,8 @@ fn header(app: &App, title: &str, description: Option<&str>) -> El {
         .gap(6.0)
         .pl(24.0)
         .pr(48.0)
-        .pt(22.0)
-        .pb(16.0)
+        .pt(20.0)
+        .pb(14.0)
         .child(text(title).font(font::TITLE).color(c.text_strong).wrap())
         .children(description.map(|line| text(line).font(font::BODY).color(c.text_muted).wrap()))
 }
@@ -245,6 +245,40 @@ impl Window<'_> {
         }
         show(app, inner, |layer| dialog.build(layer));
     }
+}
+
+/// The largest a page opened over another gets.
+const PAGE_SIZE: [f32; 2] = [1280.0, 960.0];
+
+/// A whole page over the one the person is on, for `Slot::Overlay("modal")`. Dialogs and menus
+/// that `content` opens draw above it.
+pub fn page_modal(app: &App, cx: &Cx<App>, key: &str, label: &str, content: El) -> El {
+    let gap: f32 = if cx.window_width() >= 1024.0 { 40.0 } else { 24.0 };
+    // The window's own buttons are drawn over everything, so the panel starts below them.
+    let chrome = cx.chrome_insets();
+    let top = gap.max(chrome.top).max(chrome.height);
+    let enter = Transition::opacity()
+        .combined(Transition::scale_anchor(0.96, rune::Vec2::new(0.5, 0.5)))
+        .springs(motion::OVERLAY);
+    let panel = surface(app, col(), 16.0)
+        .w_full()
+        .h_full()
+        .max_w(PAGE_SIZE[0])
+        .max_h(PAGE_SIZE[1])
+        .clip_rounded(16.0)
+        .child(content);
+    let mut layer = Vec::new();
+    headless::Dialog::new(key)
+        .open(true)
+        .label(label)
+        .scrim(
+            el().fill(app.kit.c.scrim).transition(Transition::opacity().springs(motion::OVERLAY)),
+        )
+        .layer_box(col().padding(gap).pt(top).center().transition(enter))
+        .content(panel)
+        .on_close_tx(App::close_modal)
+        .build(&mut layer);
+    el().absolute(0.0, 0.0).w_full().h_full().children(layer)
 }
 
 /// A panel as tall as the window that slides in from one side. Open it with [`crate::open`].

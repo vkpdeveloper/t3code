@@ -13,7 +13,7 @@ use super::comments::{
 };
 use super::header::when;
 use super::summary::{order_button, waiting};
-use super::{Scene, face, faint, muted, people, stat, state_mark};
+use super::{PAD, Scene, face, faint, muted, people, stat, state_mark};
 use crate::logic::{self, Outcome};
 use crate::state;
 use crate::talk::{Event, Item, Row, more_replies, timeline};
@@ -59,7 +59,7 @@ pub fn controls(scene: &Scene) -> El {
 
 pub fn tab(scene: &Scene, cx: &mut Cx<App>) -> El {
     let Some(activity) = scene.pr.activity.get() else {
-        return el().w_full().px(16.0).py(20.0).child(waiting(scene));
+        return el().w_full().px(PAD).py(20.0).child(waiting(scene));
     };
     let mut rows = timeline(scene.detail, activity);
     if rows.is_empty() {
@@ -92,7 +92,8 @@ pub fn tab(scene: &Scene, cx: &mut Cx<App>) -> El {
         .growth(GrowthSpec::default())
         .virtualize(64.0)
         .children(rows);
-    col().w_full().px(16.0).pt(18.0).pb(64.0).child(list)
+    // As wide as is comfortable to read; the times stay near what they are about.
+    col().w_full().max_w(880.0).px(PAD).pt(12.0).pb(64.0).child(list)
 }
 
 fn happened(scene: &Scene, cx: &mut Cx<App>, row: &Row) -> El {
@@ -280,7 +281,7 @@ fn fold(scene: &Scene, key: &str, open: bool, label: String, words: El) -> El {
         .min_h(MARK)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .role("button")
         .label(label)
         .expanded(open)

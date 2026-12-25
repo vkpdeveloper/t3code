@@ -130,6 +130,7 @@ pub fn view(app: &App) -> Option<El> {
             .w(0.0)
             .h(LINE)
             .items_end()
+            .pr(6.0)
             .clip_y()
             .live_region(LiveRegion::Polite)
             .transition(t3_ui::motion::swap())

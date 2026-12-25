@@ -85,7 +85,7 @@ fn steps(app: &App, publish: &Publish, host: Option<&Host>) -> El {
                     .color(c.text_faint)
                     .truncate(),
             );
-        let line = if here || done { c.accent } else { c.hairline };
+        let line = if here || done { c.accent } else { c.border };
         let step = col()
             .key(name.clone())
             .grow(1.0)
@@ -110,6 +110,7 @@ fn steps(app: &App, publish: &Publish, host: Option<&Host>) -> El {
 /// A card that is one of several exclusive choices.
 fn choice(
     app: &App,
+    group: &str,
     key: String,
     lead: El,
     words: El,
@@ -118,9 +119,12 @@ fn choice(
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     let c = &app.colors;
-    let (fill, edge) = if selected { (c.row_selected, c.accent) } else { (c.surface, c.hairline) };
-    let card = card(key).fill(fill).border(1.0, edge);
-    let card = if selected { card } else { card.hover_fill(c.row_hover) };
+    let card = card(key).fill(c.raised);
+    let card = if selected {
+        card.child(t3_ui::motion::selection(app, group, 8.0))
+    } else {
+        card.hover_fill(c.row_highlight)
+    };
     card.role("radio")
         .label(label)
         .checked(selected)
@@ -128,8 +132,8 @@ fn choice(
         .press_on_return()
         .focus_ring(1.5, 2.0, c.focus)
         .on_press(press)
-        .child(lead)
-        .child(words.grow(1.0).w(0.0))
+        .child(lead.key("lead"))
+        .child(words.key("words").grow(1.0).w(0.0))
 }
 
 fn card(key: String) -> El {
@@ -176,9 +180,18 @@ fn providers(app: &App, publish: &Publish, host: Option<&Host>) -> El {
         let missing = match publish.ready(it) {
             Ready::Yes => {
                 let selected = host.is_some_and(|host| host.kind == it.kind);
-                return choice(app, key, mark, name, it.label, selected, move |app, _| {
-                    pick(app, it);
-                });
+                return choice(
+                    app,
+                    "git-hosts",
+                    key,
+                    mark,
+                    name,
+                    it.label,
+                    selected,
+                    move |app, _| {
+                        pick(app, it);
+                    },
+                );
             }
             Ready::NotLooked => t!(
                 app,
@@ -200,8 +213,7 @@ fn providers(app: &App, publish: &Publish, host: Option<&Host>) -> El {
             .tooltip(missing)
             .on_press(open_settings);
         card(key)
-            .fill(c.surface)
-            .border(1.0, c.hairline)
+            .fill(c.raised)
             .child(mark.opacity(0.64))
             .child(name.color(c.text_muted).grow(1.0).w(0.0))
             .child(set_up.build(app))
@@ -232,10 +244,19 @@ fn repository(app: &App, publish: &Publish, host: Option<&Host>) -> El {
             .child(text(who).font(font::SMALL).color(c.text_muted).truncate());
         let key = format!("git-publish-{}", if private { "private" } else { "public" });
         let mark = icon(mark, 16.0).color(c.text_muted);
-        choice(app, key, mark, words, &title, publish.private == private, move |app, _| {
-            let publish = &mut app.get_mut::<Git>().publish;
-            publish.private = if publish.sending { publish.private } else { private };
-        })
+        choice(
+            app,
+            "git-visibility",
+            key,
+            mark,
+            words,
+            &title,
+            publish.private == private,
+            move |app, _| {
+                let publish = &mut app.get_mut::<Git>().publish;
+                publish.private = if publish.sending { publish.private } else { private };
+            },
+        )
     };
     let access = pairs(vec![
         access(true, Icon::Lock, t!(app, "Private"), t!(app, "Only invited people")),

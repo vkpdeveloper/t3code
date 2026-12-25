@@ -5,6 +5,7 @@
 use rune::{Cx, El, Tx, col, el, text};
 use t3_core::{App, Environment, EnvironmentId, Route, ThreadRef, intent, session::Session};
 use t3_diff::InlineDiff;
+use t3_settings_appearance::library::Mode;
 use t3_store::{
     ModelSelection, NewProject, NewThread, Store, create_project, create_thread, new_id,
 };
@@ -34,6 +35,10 @@ fn setup(app: &mut App) {
     t3_prefs::register_in(app, &prefs);
     t3_store::register(app);
     t3_diff::register(app);
+    t3_settings_appearance::register(app);
+    let light = std::env::var("THEME").is_ok_and(|theme| theme == "light");
+    let mode = if light { Mode::Light } else { Mode::Dark };
+    t3_settings_appearance::library::set_mode(app, &mut Tx::default(), mode);
     app.insert(Attached::default());
     app.on::<intent::AddContext>(|app, _, context| {
         println!("context: {}\n{}", context.label, context.body);

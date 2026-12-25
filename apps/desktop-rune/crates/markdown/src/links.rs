@@ -2,6 +2,7 @@
 //! renderer can tell a file, a thread and an address apart without looking anything up.
 
 use t3_core::ThreadRef;
+use t3_core::intent::PictureSource;
 
 use crate::paths::{self, FileLink, percent_decode, percent_encode};
 
@@ -210,27 +211,16 @@ pub fn destination(href: &str) -> Option<String> {
     }
 }
 
-/// Where an image's bytes come from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum ImageSource {
-    Direct(String),
-    /// A file on the thread's machine. `relative` ones were written against the workspace.
-    Host {
-        path: String,
-        relative: bool,
-    },
-}
-
 /// Ported from `classifyMarkdownImageSource`. A host path never reaches the network as written:
 /// the server signs an address for it first.
-pub fn image_source(source: &str, root: Option<&str>) -> Option<ImageSource> {
+pub fn image_source(source: &str, root: Option<&str>) -> Option<PictureSource> {
     let source = source.trim();
     let lower = source.get(..8).unwrap_or(source).to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("data:") {
-        return Some(ImageSource::Direct(source.to_owned()));
+        return Some(PictureSource::Direct(source.to_owned()));
     }
     if source.starts_with("//") {
-        return Some(ImageSource::Direct(format!("https:{source}")));
+        return Some(PictureSource::Direct(format!("https:{source}")));
     }
     if source.is_empty() || source.starts_with(['#', '?']) {
         return None;
@@ -245,12 +235,12 @@ pub fn image_source(source: &str, root: Option<&str>) -> Option<ImageSource> {
         return None;
     }
     if paths::is_absolute(&written) {
-        return Some(ImageSource::Host { path: written, relative: false });
+        return Some(PictureSource::Host { path: written, relative: false });
     }
     if written.starts_with("~/") || written.contains("://") || written.starts_with("javascript:") {
         return None;
     }
-    Some(ImageSource::Host { path: paths::join(root?, &written), relative: true })
+    Some(PictureSource::Host { path: paths::join(root?, &written), relative: true })
 }
 
 pub fn is_video(source: &str) -> bool {
@@ -308,7 +298,7 @@ mod tests {
         assert_eq!(image_source("shots/a.png", None), None);
         assert_eq!(
             image_source("shots/a.png", Some("/repo")),
-            Some(ImageSource::Host { path: "/repo/shots/a.png".into(), relative: true })
+            Some(PictureSource::Host { path: "/repo/shots/a.png".into(), relative: true })
         );
         assert_eq!(image_source("~/a.png", Some("/repo")), None);
     }

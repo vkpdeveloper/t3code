@@ -7,7 +7,7 @@ use rune::{Cx, El, ScrollSpec, Tx, col, el, row};
 use t3_core::{App, EnvironmentId, Route, intent};
 use t3_prefs::{next_ago_change, now_ms, server, t};
 use t3_settings_general::scope;
-use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, Tone, after, card, font};
+use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, Tone, after, font, settings_card};
 
 use crate::instances::{self, Row, Target, is_managed_codex};
 use crate::setup::{Kind, kind};
@@ -212,6 +212,6 @@ fn providers(app: &App, env: &EnvironmentId, window: f32) -> El {
     } else {
         col().w_full().child(list).child(editor)
     };
-    let body = card(app).key("providers-card").w_full().clip_rounded(12.0).child(body);
+    let body = settings_card(app).key("providers-card").w_full().clip_rounded(12.0).child(body);
     col().key("providers-section").w_full().gap(10.0).child(head).child(body)
 }

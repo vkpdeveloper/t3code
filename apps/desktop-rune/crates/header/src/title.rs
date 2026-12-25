@@ -52,58 +52,49 @@ pub fn crumbs(
     project: &Project,
     width: Width,
 ) -> El {
-    let slash =
-        |key: &str| text("/").key(key).font(font::BODY).color(app.colors.text_faint).a11y_hidden();
-    let mut crumbs = row()
-        .key("crumbs")
-        .min_w(0.0)
-        .shrink()
-        .gap(if width == Width::Wide { 8.0 } else { 6.0 })
-        .items_center();
-    if width > Width::Narrow {
-        crumbs = crumbs
-            .child(project_crumb(app, reference, project, width))
-            .child(slash("project-slash"));
-        if let Some(origin) = origin(app, reference, thread) {
-            crumbs = crumbs.child(origin.crumb(app)).child(slash("origin-slash"));
-        }
-    }
     let rename = app.get::<Header>().rename.as_ref();
     let name = match rename.filter(|(renaming, _)| renaming == reference) {
         Some((_, edit)) => rename_field(app, edit),
         None => title(app, thread),
     };
-    crumbs.child(name).children(origin_badge(app, thread).filter(|_| width == Width::Wide))
+    let crumbs = row().key("crumbs").min_w(0.0).shrink().gap(2.0).items_center();
+    if width == Width::Narrow {
+        return crumbs.child(name);
+    }
+    let wide = width == Width::Wide;
+    let project_name = text(project.title.clone())
+        .key("project")
+        .font(font::SMALL)
+        .color(app.colors.text_faint)
+        .truncate()
+        .px(4.0)
+        .max_w(160.0)
+        .shrink();
+    crumbs
+        .child(project_crumb(app, reference, project))
+        .child(name)
+        .children(wide.then_some(project_name))
+        .children(origin(app, reference, thread).map(|origin| origin.crumb(app, wide)))
+        .children(origin_badge(app, thread).filter(|_| wide))
 }
 
-fn project_crumb(app: &App, reference: &ThreadRef, project: &Project, width: Width) -> El {
+fn project_crumb(app: &App, reference: &ThreadRef, project: &Project) -> El {
     let label = t3_prefs::t!(app, "New thread in {project}", project = project.title.clone());
-    let icon = t3_images::project(app, &reference.environment, project, 14.0);
-    let button = if width == Width::Wide {
-        Button::new(project.title.clone())
-    } else {
-        Button::icon(Icon::Folder, project.title.clone())
-    };
-    button
+    let icon = t3_images::project(app, &reference.environment, project, 16.0);
+    Button::icon(Icon::Folder, label)
         .key("project-crumb")
-        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Compact)
         .lead_el(icon)
-        .tooltip(label.clone())
         .on_press(|app, tx| {
             app.run_command("chat.new", tx);
         })
         .build(app)
-        .label(label)
-        .min_w(28.0)
-        .max_w(180.0)
-        .shrink()
 }
 
 fn title(app: &App, thread: &Thread) -> El {
     let c = &app.colors;
     let label = t3_prefs::t!(app, "Thread actions for {title}", title = thread.title.clone());
-    let chevron = icon(Icon::ChevronDown, 14.0).color(c.text_muted);
+    let chevron = icon(Icon::ChevronDown, 12.0).color(c.text_muted);
     let shown = t3_ui::is_open(app, thread_menu::MENU);
     row()
         .key(TITLE)
@@ -115,7 +106,7 @@ fn title(app: &App, thread: &Thread) -> El {
         .gap(4.0)
         .items_center()
         .radius(6.0)
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .role("button")
         .label(label)
@@ -192,13 +183,19 @@ struct Origin {
 }
 
 impl Origin {
-    fn crumb(self, app: &App) -> El {
+    fn crumb(self, app: &App, named: bool) -> El {
         let tip = if self.forked {
             t3_prefs::t!(app, "Forked from {title}", title = self.title.clone())
         } else {
             t3_prefs::t!(app, "Open parent thread: {title}", title = self.title.clone())
         };
-        Button::new(self.title)
+        let mark = if self.forked { Icon::GitFork } else { Icon::CornerLeftUp };
+        let button = if named {
+            Button::new(self.title).lead_el(icon(mark, 12.0).color(app.colors.text_faint))
+        } else {
+            Button::icon(mark, self.title)
+        };
+        button
             .key("origin-crumb")
             .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Compact)

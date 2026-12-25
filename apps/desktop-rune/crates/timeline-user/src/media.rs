@@ -44,6 +44,18 @@ impl Source {
         Self::resource(&thread.environment, &resource)
     }
 
+    /// A picture a message points at. `relative` ones were written against the workspace.
+    pub(crate) fn written(thread: &ThreadRef, path: &str, relative: bool) -> Self {
+        if !relative {
+            return Self::media_file(thread, path);
+        }
+        let thread_id = &thread.thread;
+        let resource = json!({
+            "_tag": "media-file", "threadId": thread_id, "path": path, "hostOnly": true,
+        });
+        Self::resource(&thread.environment, &resource)
+    }
+
     /// Anything `assets.createUrl` accepts (`packages/contracts/src/assets.ts`).
     pub fn resource(environment: &EnvironmentId, resource: &Value) -> Self {
         Self::Asset(environment.clone(), resource.to_string().into())
@@ -195,6 +207,13 @@ pub(crate) fn any_loaded(app: &App, source: &Source) -> Option<Image> {
         loaded.images.iter().filter(|((from, _), held)| from == source && held.image.is_ready());
     let largest = sizes.max_by_key(|((_, side), _)| if *side == 0 { u32::MAX } else { *side });
     largest.map(|(_, held)| held.image.clone())
+}
+
+/// Keeps a picture another feature has already loaded, so showing it whole does not load it again.
+pub(crate) fn keep(app: &App, source: &Source, image: Image) {
+    let slot = (source.clone(), 0);
+    let held = Held { image, used: Instant::now() };
+    app.get::<Loads>().loaded.borrow_mut().images.entry(slot).or_insert(held);
 }
 
 /// Tries again after a failure.
@@ -387,9 +406,18 @@ pub(crate) fn away<T: Send + 'static>(
     });
 }
 
+/// Whether the address is the picture itself.
+pub(crate) fn is_written_out(url: &str) -> bool {
+    url.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("data:"))
+}
+
 fn read(place: &Place, most: usize) -> Fetched {
     let (url, token) = match place {
         Place::File(path) => return std::fs::read(path).map_err(|error| error.to_string()),
+        Place::Web { url, .. } if is_written_out(url) => {
+            return t3_markdown::written_out(url)
+                .ok_or_else(|| "This image could not be read.".to_owned());
+        }
         Place::Web { url, token } => (url, token),
     };
     let agent: ureq::Agent = ureq::Agent::config_builder()

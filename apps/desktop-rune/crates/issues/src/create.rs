@@ -369,7 +369,7 @@ fn picks(app: &App, draft: &Draft, kind: PickKind) -> El {
                 name: found.and_then(|person| person.name.clone()),
                 avatar_url: found.and_then(|person| person.avatar_url.clone()),
             };
-            person(app, Some(&actor), font::ROW)
+            person(app, Some(&actor), font::ROW, app.colors.text)
         }
     });
     let button = PickButton {
@@ -393,14 +393,18 @@ fn picks(app: &App, draft: &Draft, kind: PickKind) -> El {
         |_, _| {},
     );
     let name = if labels { "Labels" } else { "Assignees" };
-    row()
-        .w_full()
-        .gap(6.0)
-        .items_center()
-        .flex_wrap()
-        .child(text(t(app, name, &[])).font(font::BODY_MEDIUM).color(app.colors.text))
-        .children(chips)
-        .child(button)
+    let name = text(t(app, name, &[])).font(font::SMALL_MEDIUM).color(app.colors.text_muted);
+    row().w_full().items_start().child(row().w(88.0).h(28.0).items_center().child(name)).child(
+        row()
+            .grow(1.0)
+            .w(0.0)
+            .min_h(28.0)
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .children(chips)
+            .child(button),
+    )
 }
 
 #[cfg(test)]

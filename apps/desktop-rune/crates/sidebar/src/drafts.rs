@@ -3,7 +3,7 @@
 use rune::{El, PointerPress, Side, Tx, col, el, row, text};
 use t3_composer::Unsent;
 use t3_core::{App, Route, ThreadRef};
-use t3_prefs::{Arg, t};
+use t3_prefs::{Arg, client, t};
 use t3_store::Store;
 use t3_ui::{Button, ButtonSize, Icon, font, icon, motion};
 
@@ -49,9 +49,7 @@ pub fn section(app: &App) -> Option<El> {
         motion::list_item(card(app, draft, Some(&draft.thread) == here.as_ref()), index)
             .key(format!("draft-{}", draft.thread.thread))
     });
-    let line = el().w_full().h(1.0).fill(app.colors.hairline);
-    let line = el().w_full().px(10.0).py(6.0).child(line);
-    Some(col().key("sidebar-drafts").w_full().children(cards).child(line))
+    Some(col().key("sidebar-drafts").w_full().pb(8.0).children(cards))
 }
 
 fn card(app: &App, draft: &Unsent, open: bool) -> El {
@@ -72,37 +70,52 @@ fn card(app: &App, draft: &Unsent, open: bool) -> El {
         .tooltip_side(Side::Right)
         .on_press(move |app, tx| t3_composer::discard_unsent(app, tx, &gone))
         .build(app);
-    let top = row()
-        .w_full()
-        .h(20.0)
-        .gap(6.0)
-        .items_center()
-        .child(icon(Icon::SquarePen, 14.0).color(c.link))
-        .children(
-            project
-                .map(|project| t3_images::project(app, &draft.thread.environment, project, 16.0)),
-        )
-        .child(
-            text(name.clone())
-                .font(font::SMALL_MEDIUM)
-                .color(c.text_muted)
-                .truncate()
-                .grow(1.0)
-                .w(0.0),
-        )
-        .child(motion::reveal_on_hover(discard, key.clone()));
-    let line = text(words.clone()).font(font::ROW_MEDIUM).color(c.text_strong).truncate();
+    let ink = if open { c.text } else { c.text_prose };
+    let title = text(words.clone()).font(font::ROW).color(ink).truncate().grow(1.0).w(0.0);
+    let top = row().w_full().h(20.0).gap(6.0).items_center().child(title);
+    let discard = motion::reveal_on_hover(discard, key.clone());
+    let mark =
+        project.map(|project| t3_images::project(app, &draft.thread.environment, project, 14.0));
+    // One line, like the threads in their folders.
+    let slim = client::settings(app).boring_sidebar_enabled;
+    if slim {
+        let top = top.child(discard).children(mark);
+        return shell(app, draft, open, key, words, &name, 4.0, vec![top]);
+    }
+    let top = top.child(discard);
+    let place = text(name.clone()).font(font::SMALL).color(c.text_muted).truncate().shrink();
+    let place = row().w_full().h(16.0).gap(6.0).items_center().children(mark).child(place);
+    shell(app, draft, open, key, words, &name, 6.0, vec![top, place])
+}
+
+/// The row a person presses, around its lines.
+fn shell(
+    app: &App,
+    draft: &Unsent,
+    open: bool,
+    key: String,
+    words: String,
+    project: &str,
+    room: f32,
+    lines: Vec<El>,
+) -> El {
+    let c = &app.colors;
+    let pen = row().size(16.0, 20.0).center();
+    let pen = pen.child(icon(Icon::SquarePen, 14.0).color(c.text_faint).group_color(c.text));
+    let ground = open.then(|| motion::selection(app, "sidebar", 8.0));
     let (press, menu) = (draft.clone(), draft.thread.clone());
-    let body = col()
+    let body = row()
         .key(key)
         .w_full()
-        .px(10.0)
-        .py(8.0)
-        .gap(4.0)
-        .radius(6.0)
+        .px(8.0)
+        .py(room)
+        .gap(8.0)
+        .items_start()
+        .radius(8.0)
+        .press_scale(0.985)
         .hover_group()
         .role("button")
-        .label(format!("{words}, {}, {name}", t(app, "Unsent draft", &[])))
+        .label(format!("{words}, {}, {project}", t(app, "Unsent draft", &[])))
         .a11y_selected(open)
         .focusable(true)
         .press_on_return()
@@ -113,12 +126,9 @@ fn card(app: &App, draft: &Unsent, open: bool) -> El {
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             menus::open_draft(app, tx, &menu, [press.x, press.y]);
         })
-        .child(top)
-        .child(line.w_full());
-    let body = if open {
-        body.fill(c.row_selected).border(1.0, c.row_selected_border)
-    } else {
-        body.border(1.0, c.row_selected_border.alpha(0.0)).hover_fill(c.row_hover)
-    };
-    el().w_full().py(2.0).child(body)
+        .children(ground)
+        .child(pen.key("pen"))
+        .child(col().key("lines").grow(1.0).w(0.0).gap(2.0).children(lines));
+    let body = if open { body } else { body.hover_fill(c.hover()) };
+    el().w_full().py(1.0).child(body)
 }

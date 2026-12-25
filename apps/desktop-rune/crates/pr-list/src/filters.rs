@@ -446,8 +446,8 @@ fn option(
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .focusable(true)
         .role("option")
         .label(name.clone())
@@ -455,7 +455,7 @@ fn option(
         .child(text(name).font(font::ROW).color(c.text).truncate().shrink())
         .child(el().grow(1.0))
         .children(detail.map(faint))
-        .child(el().size(14.0, 14.0).children(on.then(|| icon(Icon::Check, 14.0).color(c.text))))
+        .child(el().size(14.0, 14.0).children(on.then(|| icon(Icon::Check, 14.0).color(c.accent))))
         .on_press(pick)
 }
 

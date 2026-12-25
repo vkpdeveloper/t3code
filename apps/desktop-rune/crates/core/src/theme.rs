@@ -50,6 +50,26 @@ impl Colors {
     pub fn is_dark(&self) -> bool {
         self.canvas.luminance() < self.text.luminance()
     }
+
+    /// The shadow of whatever floats. A light page needs far less of it.
+    pub fn shade(&self) -> Color {
+        Color::BLACK.alpha(if self.is_dark() { 0.5 } else { 0.14 })
+    }
+
+    /// Behind the chosen row, tab or option. Its words stay in `text`.
+    pub fn accent_soft(&self) -> Color {
+        self.accent.alpha(if self.is_dark() { 0.22 } else { 0.14 })
+    }
+
+    /// The same under the pointer, or for something chosen that is not in focus.
+    pub fn accent_faint(&self) -> Color {
+        self.accent.alpha(if self.is_dark() { 0.12 } else { 0.08 })
+    }
+
+    /// Behind a row under the pointer, on any surface.
+    pub fn hover(&self) -> Color {
+        self.text.alpha(if self.is_dark() { 0.07 } else { 0.05 })
+    }
 }
 
 fn rgb(hex: u32) -> Color {

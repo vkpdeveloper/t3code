@@ -185,7 +185,7 @@ pub fn open_to_pools(app: &App, members: &[EnvironmentId]) -> Vec<EnvironmentId>
 fn add(app: &App, scoped: &Scoped, expo: bool, pools: bool) -> El {
     let trigger = Button::new(t(app, "Add source", &[]))
         .key("device-source-add")
-        .kind(ButtonKind::Outline)
+        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .lead(Icon::Plus)
         .trail(Icon::ChevronDown)

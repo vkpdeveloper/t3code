@@ -1,17 +1,15 @@
 //! Pairing with a server: from a link another app opened, which is confirmed first, or from an
 //! address and a code typed here.
 
-use rune::{Cx, El, ScrollSpec, TextEdit, Transition, Tx, col, row, text};
+use rune::{Cx, El, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
 use t3_backend::PairingTarget;
 use t3_core::intent::Navigate;
 use t3_core::{App, Route};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonSize, FieldSize, font, input, labelled, motion};
-
-use crate::welcome_view::HEADLINE;
+use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, font, input, labelled, motion};
 
 const PAGE: Route = Route::Page("pair");
-const COLUMN: f32 = 400.0;
+const COLUMN: f32 = 440.0;
 
 #[derive(Default)]
 enum Stage {
@@ -170,12 +168,15 @@ pub fn page(app: &App, _: &mut Cx<App>) -> El {
         Stage::Paired => ("paired", paired(app)),
         Stage::Failed => ("failed", failed(app, pair)),
     };
-    let column = col()
-        .w_full()
-        .max_w(COLUMN + 48.0)
-        .px(24.0)
-        .py(48.0)
-        .child(stage.key(key).transition(onward()));
+    let column = col().w_full().max_w(COLUMN + 32.0).px(16.0).py(48.0).child(
+        el().w_full()
+            .radius(16.0)
+            .fill(c.composer)
+            .border(1.0, c.composer_border)
+            .clip_rounded(16.0)
+            .animate_layout()
+            .child(stage.key(key).padding(24.0).transition(onward())),
+    );
     col()
         .key("pair")
         .w_full()
@@ -186,7 +187,7 @@ pub fn page(app: &App, _: &mut Cx<App>) -> El {
 }
 
 fn title(app: &App, words: &str) -> El {
-    text(t(app, words, &[])).font(HEADLINE).color(app.colors.text).wrap().role("heading")
+    text(t(app, words, &[])).font(font::TITLE).color(app.colors.text).wrap().role("heading")
 }
 
 fn line(app: &App, words: String) -> El {
@@ -194,11 +195,14 @@ fn line(app: &App, words: String) -> El {
 }
 
 fn button(app: &App, key: &str, label: &str) -> Button {
-    Button::new(t(app, label, &[])).key(key.to_owned()).size(ButtonSize::Md)
+    Button::new(t(app, label, &[]))
+        .key(key.to_owned())
+        .size(ButtonSize::Md)
+        .kind(ButtonKind::Secondary)
 }
 
 fn buttons() -> El {
-    row().mt(24.0).gap(8.0).flex_wrap()
+    row().w_full().mt(24.0).gap(8.0).flex_wrap().justify_end()
 }
 
 /// The scheme stays visible, so a plain HTTP server is not mistaken for HTTPS.
@@ -212,8 +216,7 @@ fn host(app: &App, target: &PairingTarget) -> El {
         .gap(12.0)
         .items_center()
         .radius(8.0)
-        .border(1.0, c.hairline)
-        .fill(c.surface)
+        .fill(c.text.alpha(0.05))
         .child(text(t(app, "Host", &[])).font(font::SMALL).color(c.text_muted))
         .child(
             text(target.http_base.trim_end_matches('/').to_owned())
@@ -234,7 +237,7 @@ fn ask(app: &App, pair: &Pair) -> El {
         .w_full()
         .child(title(app, if busy { "Pairing backend" } else { "Add this backend?" }))
         .children(pair.target.as_ref().map(|target| host(app, target)))
-        .child(buttons().child(add).children(cancel))
+        .child(buttons().children(cancel).child(add))
 }
 
 fn paired(app: &App) -> El {
@@ -258,7 +261,7 @@ fn failed(app: &App, pair: &Pair) -> El {
         .child(title(app, "Could not add backend"))
         .children(pair.problem.clone().map(|words| line(app, words).selectable(true)))
         .children(pair.target.as_ref().map(|target| host(app, target)))
-        .child(buttons().children(again).child(close))
+        .child(buttons().child(close).children(again))
 }
 
 fn form(app: &App, pair: &Pair) -> El {
@@ -310,5 +313,5 @@ fn form(app: &App, pair: &Pair) -> El {
         .child(col().w_full().mt(24.0).gap(12.0).child(host).child(code))
         .child(text(hint).font(font::SMALL).color(c.text_muted).wrap().mt(8.0))
         .children(problem)
-        .child(buttons().child(add).child(cancel))
+        .child(buttons().child(cancel).child(add))
 }

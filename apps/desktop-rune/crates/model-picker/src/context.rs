@@ -1,11 +1,11 @@
 //! How full the agent's context window is.
 
-use rune::{El, col, row, text};
+use rune::{Color, El, col, el, row, text};
 use rune_kit::Placement;
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
-use t3_store::Store;
-use t3_ui::{Tone, font, hover_card, progress_ring};
+use t3_store::{ContextUsage, Store};
+use t3_ui::{Tone, font, hover_card, motion, progress_ring};
 
 /// None until the agent has said how much it used.
 pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
@@ -24,7 +24,8 @@ pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
         Some(share) if share >= 0.8 => Tone::Warning.color(app),
         _ => c.text_muted,
     };
-    let shown = percent.unwrap_or_else(|| used.clone());
+    let ink_strong = if ink == c.text_muted { c.text } else { ink };
+    let shown = percent.clone().unwrap_or_else(|| used.clone());
     let ring = share.map(|share| progress_ring(app, title.clone(), share, 14.0));
     let trigger = row()
         .h(28.0)
@@ -35,43 +36,129 @@ pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
         .label(title.clone())
         .children(ring)
         .child(text(shown).font(font::SMALL).font_features([(*b"tnum", 1)]).color(ink));
-    let line = |words: String| text(words).font(font::SMALL).color(c.text_muted).wrap();
+    let parts = parts(usage);
     let card = || {
-        let of_limit = limit.map(|max| {
-            let max = tokens(max);
-            let args = [("used", used.as_str().into()), ("max", max.as_str().into())];
-            line(t(app, "{used} of {max} tokens", &args))
-        });
-        let input = usage.input_tokens.map(|input| {
-            let input = tokens(input);
-            match usage.cached_input_tokens.filter(|cached| *cached > 0) {
-                Some(cached) => {
-                    let cached = tokens(cached);
-                    let args =
-                        [("tokens", input.as_str().into()), ("cached", cached.as_str().into())];
-                    line(t(app, "Input: {tokens}, {cached} cached", &args))
-                }
-                None => line(t(app, "Input: {tokens}", &[("tokens", input.as_str().into())])),
+        let head = row()
+            .w_full()
+            .items_center()
+            .child(text(t(app, "Context", &[])).font(font::SMALL_MEDIUM).color(c.text).grow(1.0))
+            .children(percent.as_ref().map(|percent| number(app, "percent", percent, ink_strong)));
+        let bar = limit.map(|max| bar(app, usage, &parts, max));
+        let of_limit = match limit {
+            Some(max) => {
+                let max = tokens(max);
+                let args = [("used", used.as_str().into()), ("max", max.as_str().into())];
+                t(app, "{used} of {max} tokens", &args)
             }
+            None => title.clone(),
+        };
+        let line = |mark: El, name: String, count: u64| {
+            row()
+                .w_full()
+                .h(20.0)
+                .gap(8.0)
+                .items_center()
+                .child(row().size(8.0, 8.0).center().items_center().child(mark))
+                .child(text(name.clone()).font(font::SMALL).color(c.text_muted).grow(1.0))
+                .child(number(app, &name, &tokens(count), c.text_prose))
+        };
+        let dot = |color: Color| el().size(8.0, 8.0).radius(2.5).fill(color);
+        let lines = parts
+            .iter()
+            .map(|(part, count)| line(dot(part.color(app)), t(app, part.name(), &[]), *count));
+        let free = limit.map(|max| {
+            let mark = dot(c.text.alpha(TRACK));
+            line(mark, t(app, "Available", &[]), max.saturating_sub(usage.used_tokens))
         });
-        let output = usage.output_tokens.map(|output| {
-            line(t(app, "Output: {tokens}", &[("tokens", tokens(output).as_str().into())]))
-        });
-        let compacts = usage.auto_compact_threshold.map(|at| {
-            let args = [("tokens", tokens(at))];
-            let args = args.each_ref().map(|(name, at)| (*name, at.as_str().into()));
-            line(t(app, "Compacts automatically at about {tokens} tokens.", &args))
+        let compacts = usage.auto_compact_threshold.filter(|at| *at > 0).map(|at| {
+            let mark = el().size(2.0, 10.0).radius(1.0).fill(c.text_prose);
+            line(mark, t(app, "Compacts at", &[]), at)
         });
         col()
-            .max_w(260.0)
-            .gap(2.0)
-            .child(text(title.clone()).font(font::SMALL_MEDIUM).color(c.text))
-            .children(of_limit)
-            .children(input)
-            .children(output)
-            .children(compacts)
+            .w(224.0)
+            .gap(8.0)
+            .child(head)
+            .children(bar)
+            .child(text(of_limit).font(font::SMALL).color(c.text_faint))
+            .child(col().w_full().children(lines).children(free).children(compacts))
     };
     Some(hover_card(app, "composer-context", trigger, Placement::Top, card))
+}
+
+/// How strong the empty part of the bar is, over the card.
+const TRACK: f32 = 0.12;
+
+/// What fills the context.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Part {
+    Cached,
+    New,
+    Output,
+    /// Not told apart by the agent.
+    Used,
+}
+
+impl Part {
+    fn name(self) -> &'static str {
+        match self {
+            Part::Cached => "Cached",
+            Part::New => "New",
+            Part::Output => "Output",
+            Part::Used => "Used",
+        }
+    }
+
+    fn color(self, app: &App) -> Color {
+        let c = &app.colors;
+        match self {
+            Part::Cached | Part::Used => c.accent,
+            Part::New => c.accent.alpha(0.5),
+            Part::Output => c.text_muted,
+        }
+    }
+}
+
+/// The parts add up to what is used. Some agents count a whole turn's tokens instead of what the
+/// context holds now; those say nothing about its parts.
+pub(crate) fn parts(usage: &ContextUsage) -> Vec<(Part, u64)> {
+    let used = usage.used_tokens;
+    let whole = vec![(Part::Used, used)];
+    let Some(cached) = usage.cached_input_tokens else { return whole };
+    let output = usage.output_tokens.unwrap_or(0);
+    match used.checked_sub(output).and_then(|input| input.checked_sub(cached)) {
+        Some(new) if usage.input_tokens.is_none_or(|input| input <= used) => {
+            vec![(Part::Cached, cached), (Part::New, new), (Part::Output, output)]
+        }
+        _ => whole,
+    }
+}
+
+/// The whole context from left to right, with a line where it compacts.
+fn bar(app: &App, usage: &ContextUsage, parts: &[(Part, u64)], max: u64) -> El {
+    let share = |count: u64| (count as f32 / max as f32).min(1.0);
+    let fills = parts.iter().filter(|(_, count)| *count > 0).map(|(part, count)| {
+        el().key(part.name()).w_frac(share(*count)).min_w(2.0).h_full().fill(part.color(app))
+    });
+    let track = row()
+        .absolute(0.0, 2.0)
+        .w_full()
+        .h(8.0)
+        .radius(4.0)
+        .clip_rounded(4.0)
+        .fill(app.colors.text.alpha(TRACK))
+        .children(fills);
+    let at = usage.auto_compact_threshold.filter(|at| *at > 0 && *at < max).map(|at| {
+        el().pin_frac(Some(share(at)), Some(0.0), None, None)
+            .w(2.0)
+            .h(12.0)
+            .radius(1.0)
+            .fill(app.colors.text_prose)
+    });
+    el().w_full().h(12.0).a11y_hidden().child(track).children(at)
+}
+
+fn number(app: &App, key: &str, value: &str, color: Color) -> El {
+    motion::number(app, format!("context-{key}"), value, font::SMALL_MEDIUM, color)
 }
 
 fn percent(share: f32) -> String {

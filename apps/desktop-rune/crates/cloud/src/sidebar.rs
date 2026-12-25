@@ -19,7 +19,7 @@ pub fn sidebar_account(app: &App) -> Option<El> {
         .size(28.0, 28.0)
         .center()
         .radius(6.0)
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .role("button")
         .label(label)
         .focusable(true)

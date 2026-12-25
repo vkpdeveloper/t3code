@@ -5,7 +5,7 @@ use t3_core::App;
 use t3_prefs::{server, t, t_in};
 use t3_sidebar_chrome::Member;
 use t3_store::ProjectChange;
-use t3_ui::{Button, ButtonSize, SettingsRow, Toast, Toggle, toast};
+use t3_ui::{Button, ButtonSize, CONTROL_WIDTH, SettingsRow, Toast, Toggle, toast};
 
 use super::{Chosen, file_picker, icon_picker, is_scratch, update};
 use crate::pages::controls::text_field;
@@ -46,7 +46,7 @@ fn name(app: &App, chosen: &Chosen) -> El {
     let about = "The shared name for this project group in the sidebar and thread lists.";
     let mut row = SettingsRow::new("project-name", t(app, "Name", &[]))
         .description(t(app, about, &[]))
-        .control(el().w(224.0).child(field));
+        .control(el().w(CONTROL_WIDTH).child(field));
     let scratch = chosen.members.iter().all(|member| is_scratch(app, member));
     if scratch && chosen.members.iter().any(|member| member.project.title != SCRATCH_TITLE) {
         let members = chosen.members.clone();

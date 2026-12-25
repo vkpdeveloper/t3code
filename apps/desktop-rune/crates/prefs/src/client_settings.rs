@@ -249,7 +249,7 @@ settings! {
         file_link_open_target: FileLinkTarget = FileLinkTarget::Dialog,
         proactive_panels_enabled: bool = false,
         show_skills_in_slash_menu: bool = true,
-        boring_sidebar_enabled: bool = false,
+        boring_sidebar_enabled: bool = true,
         boring_sidebar_multiline_rows: bool = false,
         desktop_pets_enabled: bool = true,
         desktop_pet_key: Option<String> = None,

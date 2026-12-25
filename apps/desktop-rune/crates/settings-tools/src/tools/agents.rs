@@ -6,8 +6,8 @@ use t3_core::App;
 use t3_prefs::server;
 use t3_store::Store;
 use t3_ui::{
-    Button, ButtonSize, FieldSize, Icon, Select, SettingsRow, SettingsSection, agent_icon, card,
-    collapsible, count_badge, font, icon, open, separator,
+    Button, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, Select, SettingsRow, SettingsSection,
+    agent_icon, collapsible, count_badge, font, icon, open, settings_card, settings_line,
 };
 
 use super::form::{Draft, suggest_name};
@@ -92,13 +92,13 @@ pub fn section(app: &App, environment: &str) -> El {
     });
     let mut table = rune::col().key(TABLE).w_full();
     for (index, line) in found.chain(gone).enumerate() {
-        table = table.children((index > 0).then(|| separator(app))).child(line);
+        table = table.children((index > 0).then(|| settings_line(app))).child(line);
     }
     let mut section = section.row(table);
     if drivers.len() > 1 {
         let select = Select::new("agent-filter", t(app, "Show servers from", &[]))
             .size(FieldSize::Sm)
-            .width(160.0)
+            .width(CONTROL_WIDTH)
             .option("", t(app, "All agents", &[]))
             .current(filter.unwrap_or_default())
             .on_change(|app, driver, _| state(app).agent_filter = driver.into());
@@ -265,9 +265,9 @@ pub fn approvals(app: &App, environment: &str) -> Option<El> {
         .on_press(revoke(shown.iter().map(|approval| (*approval).clone()).collect()))
         .build(app);
     let everything = row().w_full().px(16.0).py(8.0).justify_end().child(everything);
-    let mut body = card(app);
+    let mut body = settings_card(app);
     for (index, row) in rows.chain([everything]).enumerate() {
-        body = body.children((index > 0).then(|| separator(app))).child(row);
+        body = body.children((index > 0).then(|| settings_line(app))).child(row);
     }
     Some(collapsible(
         app,

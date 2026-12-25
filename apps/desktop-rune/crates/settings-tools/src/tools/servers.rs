@@ -1,11 +1,12 @@
 //! The servers T3 Code gives agents: the environment's, and the ones one project adds.
 
-use rune::{El, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 use serde_json::Value;
 use t3_core::App;
 use t3_prefs::server;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, SettingsRow, SettingsSection, font, icon, open, separator,
+    Button, ButtonKind, ButtonSize, Icon, MenuItem, SettingsRow, SettingsSection, context_menu,
+    font, icon, open, settings_line,
 };
 
 use super::form::Draft;
@@ -43,6 +44,7 @@ pub fn section(app: &App, environment: &str) -> El {
     let locked = policy_lock(app, environment, "mcpServers").or_else(|| edit_blocked(app));
     let add = Button::new(t(app, "Add server", &[]))
         .key("add-mcp-server")
+        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .lead(Icon::Plus)
         .on_press(|app, tx| {
@@ -117,7 +119,7 @@ fn rows(
     let mut table = col().key(key).w_full();
     for (index, (group, servers)) in groups.iter().enumerate() {
         if index > 0 {
-            table = table.child(separator(app));
+            table = table.child(settings_line(app));
         }
         if titled {
             let title = text(t(app, group.title(), &[]))
@@ -130,7 +132,7 @@ fn rows(
         }
         for (index, server) in servers.iter().enumerate() {
             if index > 0 {
-                table = table.child(separator(app));
+                table = table.child(settings_line(app));
             }
             table = table.child(server_row(app, environment, project, server, stacked));
         }
@@ -170,10 +172,12 @@ fn server_row(
     let blocked = locked.or_else(|| project.is_none().then(|| edit_blocked(app)).flatten());
     let sign_in = sign_in_control(app, environment, project, server);
     let edits = config.map(|config| {
-        explained(app, blocked, edit_controls(app, environment, project, server, config))
+        explained(app, blocked.clone(), edit_controls(app, environment, project, server, config))
     });
-    Line {
-        key: format!("mcp-{}-{}", project.unwrap_or_default(), server.name),
+    let key = format!("mcp-{}-{}", project.unwrap_or_default(), server.name);
+    let changes = config.is_some() && blocked.is_none();
+    let line = Line {
+        key: key.clone(),
         name: &server.name,
         command: config.is_some_and(|config| config["transport"]["type"] == "stdio"),
         dimmed: server.unavailable.as_deref() == Some("turned-off"),
@@ -182,7 +186,26 @@ fn server_row(
         note,
         actions: row().gap(6.0).items_center().children(sign_in).children(edits),
     }
-    .build(app, stacked)
+    .build(app, stacked);
+    if !changes {
+        return line;
+    }
+    // Edit and remove only show under the pointer, so a right click has them too.
+    let editable = is_editable(app, environment, project);
+    context_menu(app, &format!("{key}-menu"), line, |menu| {
+        let target = || (environment.to_owned(), project.map(str::to_owned), server.name.clone());
+        let (at, owner, name) = target();
+        let edit = MenuItem::new(t(app, "Edit", &[]))
+            .icon(Icon::Pencil)
+            .disabled(!editable)
+            .on_select(move |app, tx| start_edit(app, tx, &at, owner.as_deref(), &name));
+        let (at, owner, name) = target();
+        let remove = MenuItem::new(t(app, "Remove", &[]))
+            .icon(Icon::Trash2)
+            .danger()
+            .on_select(move |app, tx| ask_to_remove(app, tx, &at, owner.as_deref(), &name));
+        menu.item(edit).item(remove)
+    })
 }
 
 fn sign_in_control(
@@ -238,8 +261,7 @@ fn edit_controls(
 ) -> El {
     let named = [("server", server.name.as_str())];
     let target = || (environment.to_owned(), project.map(str::to_owned), server.name.clone());
-    let editable =
-        project.is_none() || server::capability(app, environment, "projectMcpServerEdits");
+    let editable = is_editable(app, environment, project);
     let turn_on = (editable && config["enabled"] == false).then(|| {
         let (environment, project, name) = target();
         Button::new(t(app, "Turn on", &[]))
@@ -256,13 +278,7 @@ fn edit_controls(
         Button::icon(Icon::Pencil, t(app, "Edit {server}", &named))
             .key(format!("edit-{}", server.name))
             .size(ButtonSize::Sm)
-            .on_press(move |app, tx| {
-                let settings = server::settings(app, &environment);
-                if let Some(draft) = Draft::edit(settings, project.as_deref(), &name) {
-                    state(app).draft = Some(draft);
-                    open(app, tx, dialog::DIALOG);
-                }
-            })
+            .on_press(move |app, tx| start_edit(app, tx, &environment, project.as_deref(), &name))
             .build(app)
     });
     let (environment, project, name) = target();
@@ -271,12 +287,26 @@ fn edit_controls(
         .key(format!("remove-{}", server.name))
         .size(ButtonSize::Sm)
         .disabled(busy)
-        .on_press(move |app, tx| {
-            let from = removal_of(server::settings(app, &environment), project.as_deref(), &name);
-            actions::ask_to_remove(app, tx, &environment, project.clone(), &name, from);
-        })
+        .on_press(move |app, tx| ask_to_remove(app, tx, &environment, project.as_deref(), &name))
         .build(app);
-    row().gap(6.0).items_center().children(turn_on).children(edit).child(remove)
+    let quiet = row().gap(6.0).group_opacity(0.0, 1.0).children(edit).child(remove);
+    row().gap(6.0).items_center().children(turn_on).child(quiet)
+}
+
+fn is_editable(app: &App, environment: &str, project: Option<&str>) -> bool {
+    project.is_none() || server::capability(app, environment, "projectMcpServerEdits")
+}
+
+fn start_edit(app: &mut App, tx: &mut Tx, environment: &str, project: Option<&str>, name: &str) {
+    if let Some(draft) = Draft::edit(server::settings(app, environment), project, name) {
+        state(app).draft = Some(draft);
+        open(app, tx, dialog::DIALOG);
+    }
+}
+
+fn ask_to_remove(app: &mut App, tx: &mut Tx, environment: &str, project: Option<&str>, name: &str) {
+    let from = removal_of(server::settings(app, environment), project, name);
+    actions::ask_to_remove(app, tx, environment, project.map(str::to_owned), name, from);
 }
 
 /// One server in either table: beside its address when there is room, above it when there is not.
@@ -311,7 +341,7 @@ impl Line<'_> {
             .py(if stacked { 8.0 } else { 6.0 })
             .gap(16.0)
             .items_center()
-            .hover_fill(c.row_hover);
+            .hover_group();
         if stacked {
             let words = col()
                 .gap(2.0)

@@ -4,14 +4,18 @@
 //! else, and [`view`] is the full diff view in the app's look for callers that keep a `DiffState`
 //! of their own.
 
+mod card;
 mod comment;
 mod editors;
 mod file;
+mod gap;
+mod head;
 mod inline;
 mod load;
 mod look;
 mod menus;
 mod model;
+mod outline;
 mod panel;
 mod paths;
 mod picture;
@@ -19,9 +23,13 @@ mod scope;
 mod tree;
 mod viewed;
 
+pub use card::{card, under_line};
 pub use comment::{Quote, quote};
+pub use gap::{Opener, gap};
+pub use head::{FileHead, file_head, spring_under, viewed_mark};
 pub use inline::{InlineDiff, inline};
 pub use look::{ChangeColors, DiffId, change_colors, look, path_label, stat, status_mark, view};
+pub use outline::{Node, Outline, folders, line_key, outline, tree as outline_tree};
 pub use panel::panel;
 
 use t3_core::intent::{Connected, OpenPanel, Panel};

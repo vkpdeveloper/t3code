@@ -10,8 +10,10 @@ use t3_ui::{Icon, disclosure_chevron, font, icon, motion};
 
 use crate::state;
 
-pub(crate) const MARK: f32 = 24.0;
-pub(crate) const GAP: f32 = 6.0;
+/// How tall a line is. Its mark starts where the prose around it does.
+pub(crate) const LINE: f32 = 28.0;
+pub(crate) const MARK: f32 = 16.0;
+pub(crate) const GAP: f32 = 8.0;
 /// Where text under a line starts.
 pub(crate) const INDENT: f32 = MARK + GAP;
 pub(crate) const TEXT: TextStyle = TextStyle::new(13.5, 400.0).lh(22.0);
@@ -112,26 +114,24 @@ impl Line {
     pub fn build(self, app: &App) -> El {
         let c = &app.colors;
         let open = self.expands && state::is_open(app, &self.key, false);
+        let chevron = self.expands.then(|| {
+            let chevron = disclosure_chevron(app, open, 12.0);
+            let group = format!("{}-line", self.key);
+            if open { chevron } else { motion::reveal_on_hover(chevron, group) }
+        });
+        let words = row().min_h(LINE).grow(1.0).w(0.0).items_center().gap(8.0);
+        let words = words.child(self.label).children(chevron);
         let mut head = row()
             .key(format!("{}-line", self.key))
             .w_full()
-            .min_h(MARK)
+            .min_h(LINE)
             .gap(GAP)
             .items_start()
             .radius(6.0)
-            .child(row().size(MARK, MARK).center().child(self.mark))
-            .child(row().min_h(MARK).grow(1.0).w(0.0).items_center().gap(8.0).child(self.label));
-        if !self.end.is_empty() || self.expands {
-            let mut end = row().h(MARK).items_center().gap(8.0).children(self.end);
-            if self.expands {
-                let chevron = disclosure_chevron(app, open, 12.0);
-                end = end.child(if open {
-                    chevron
-                } else {
-                    motion::reveal_on_hover(chevron, format!("{}-line", self.key))
-                });
-            }
-            head = head.child(end);
+            .child(row().size(MARK, LINE).center().child(self.mark))
+            .child(words);
+        if !self.end.is_empty() {
+            head = head.child(row().h(LINE).items_center().gap(8.0).children(self.end));
         }
         let press = match self.press {
             Some(press) => Some(press),
@@ -161,7 +161,8 @@ impl Line {
             }
         }
         let head = head.label(self.name);
-        let below = self.below.into_iter().map(|part| col().w_full().pl(INDENT).child(part));
+        let below =
+            self.below.into_iter().map(|part| col().w_full().pl(INDENT).pb(4.0).child(part));
         let mut line = col().key(self.key.clone()).w_full().child(head).children(below);
         if self.expands {
             let detail = self.detail.unwrap_or_else(el);
@@ -195,29 +196,46 @@ pub(crate) fn note_row(app: &App, note: Note) -> El {
     if let Some((_, press)) = note.action {
         line = line.on_press(move |app, tx| press(app, tx));
     }
-    let line = col().w_full().py(4.0).child(line.build(app));
+    let line = line.build(app);
     match help {
         Some(help) => line.help(help),
         None => line,
     }
 }
 
-/// A bordered card for something that waits on the person.
-pub(crate) fn sheet(app: &App, key: impl IntoMemoKey, glyph: Icon, title: &str, body: El) -> El {
+/// The one card of the conversation: a mark and a title over its content.
+/// `end` sits at the end of the title's line.
+pub(crate) fn card(
+    app: &App,
+    key: impl IntoMemoKey,
+    glyph: Icon,
+    title: El,
+    name: &str,
+    end: Option<El>,
+    body: Option<El>,
+) -> El {
     let c = &app.colors;
     let head = row()
         .w_full()
-        .min_h(36.0)
-        .px(12.0)
-        .gap(8.0)
+        .min_h(LINE)
+        .gap(GAP)
         .items_center()
-        .child(icon(glyph, 16.0).color(c.text_faint))
-        .child(text(title).font(font::BODY_MEDIUM).color(c.text_strong).wrap().shrink());
+        .child(icon(glyph, MARK).color(c.text_faint))
+        .child(row().grow(1.0).w(0.0).child(title.font(font::BODY_MEDIUM).color(c.text_strong)))
+        .children(end);
     t3_ui::card(app)
         .key(key)
         .role("group")
-        .label(title)
+        .label(name)
+        .px(16.0)
+        .py(12.0)
+        .gap(8.0)
         .child(head)
-        .child(t3_ui::separator(app))
-        .child(col().w_full().padding(12.0).gap(10.0).child(body))
+        .children(body)
+}
+
+/// A card for something that waits on the person.
+pub(crate) fn sheet(app: &App, key: impl IntoMemoKey, glyph: Icon, title: &str, body: El) -> El {
+    let named = text(title).wrap().shrink();
+    card(app, key, glyph, named, title, None, Some(body.pb(4.0)))
 }

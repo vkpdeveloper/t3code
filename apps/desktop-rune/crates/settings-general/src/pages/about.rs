@@ -23,7 +23,7 @@ pub fn register(app: &mut App) {
     // A press on the version row's button says when a check fails; background checks stay quiet.
     app.on::<desktop::UpdateChanged>(|app, tx, _| {
         let Some(updates) = app.try_get::<Updates>() else { return };
-        if app.route != Route::Settings("about") || updates.status != UpdateStatus::Failed {
+        if !app.shows(&Route::Settings("about")) || updates.status != UpdateStatus::Failed {
             return;
         }
         let failed = Toast::error(t(app, "Could not check for updates", &[])).key("update-check");
@@ -170,7 +170,7 @@ fn track(app: &App, updates: &Updates) -> El {
         .collect();
     let busy = matches!(updates.status, UpdateStatus::Downloading | UpdateStatus::Installing);
     let control =
-        choice(app, "update-track", tracks, Some(updates.track), 160.0, busy, |app, track, tx| {
+        choice(app, "update-track", tracks, Some(updates.track), busy, |app, track, tx| {
             desktop::set_track(app, tx, track);
         });
     let row = named(app, "update-track").control(control);

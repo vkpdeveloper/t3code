@@ -90,14 +90,14 @@ fn label(
     let style = if is_last { font::SMALL_MEDIUM } else { font::SMALL };
     let words =
         text(name).font(style).color(if is_last { c.text } else { c.text_muted }).truncate();
-    let label = row().max_w(160.0).px(2.0).radius(4.0).child(words.shrink());
+    let label = row().max_w(160.0).px(4.0).radius(6.0).child(words.shrink());
     let label = label.help(if crumb.is_empty() { name } else { crumb });
     if is_last || is_outside {
         return label;
     }
     let (thread, root, crumb) = (thread.clone(), root.clone(), Path::from(crumb));
     label
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(1.5, -1.5, c.focus)
@@ -133,7 +133,7 @@ fn browse(
         .h(20.0)
         .center()
         .radius(4.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(1.5, -1.5, c.focus)

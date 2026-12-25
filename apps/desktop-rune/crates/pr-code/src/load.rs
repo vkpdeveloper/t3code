@@ -477,25 +477,36 @@ pub fn text(app: &mut App, tx: &mut Tx, key: &Key, index: usize) {
         "newPath": path,
     });
     ask(app, key, "pullRequests.diffFileContents", more, move |app, tx, key, answer| {
-        let answer: Result<Value, String> = answer;
-        let text = answer.and_then(|value| {
-            let text = value.get("newContents").and_then(Value::as_str);
-            text.map(str::to_owned).ok_or_else(String::new)
-        });
-        let Some(review) = find_mut(app, key) else { return };
-        let Some(index) = review.code.state.file_index(&path) else { return };
-        match text {
-            Ok(text) => {
-                let text: std::sync::Arc<str> = text.into();
-                review.code.texts.insert(path, (object, text.clone()));
-                review.code.state.attach_file_text(index, text);
-            }
-            Err(error) => {
-                review.code.state.fail_file_text(index);
-                failed(app, tx, "Could not load the rest of this file", &error);
-            }
-        }
+        text_arrived(app, tx, key, path, object, answer);
     });
+}
+
+fn text_arrived(
+    app: &mut App,
+    tx: &mut Tx,
+    key: &Key,
+    path: String,
+    object: Option<String>,
+    answer: Result<Value, String>,
+) {
+    let text = answer.and_then(|value| {
+        let text = value.get("newContents").and_then(Value::as_str);
+        text.map(str::to_owned).ok_or_else(String::new)
+    });
+    let Some(review) = find_mut(app, key) else { return };
+    let Some(index) = review.code.state.file_index(&path) else { return };
+    match text {
+        Ok(text) => {
+            let text: std::sync::Arc<str> = text.into();
+            review.code.texts.insert(path.clone(), (object, text.clone()));
+            review.code.state.attach_file_text(index, text);
+            t3_diff::spring_under(tx, crate::tab::head_key(&path));
+        }
+        Err(error) => {
+            review.code.state.fail_file_text(index);
+            failed(app, tx, "Could not load the rest of this file", &error);
+        }
+    }
 }
 
 fn read_viewed(app: &mut App, key: &Key) {
@@ -608,6 +619,10 @@ pub fn feed(app: &mut App, tx: &mut Tx, key: &Key, method: &str, json: Value) {
         "pullRequests.detail" => detail(app, tx, key, decode(json)),
         "pullRequests.activity" => activity(app, tx, key, decode(json)),
         "pullRequests.filesViewed" => viewed(app, key, &Default::default(), decode(json)),
+        "pullRequests.diffFileContents" => {
+            let path = json["path"].as_str().unwrap_or_default().to_owned();
+            text_arrived(app, tx, key, path, None, Ok(json));
+        }
         "pullRequests.reviewGuide" => guide::arrived(app, tx, key, decode(json)),
         "diff" => {
             let Some(review) = find_mut(app, key) else { return };

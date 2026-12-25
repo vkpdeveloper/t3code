@@ -183,7 +183,7 @@ fn check_row(scene: &Scene, check: &Check, index: usize, fixes: bool) -> El {
     row()
         .key(id)
         .w_full()
-        .min_h(28.0)
+        .min_h(32.0)
         .gap(8.0)
         .items_center()
         .child(icon(mark(check.status), 14.0).color(tone_of(check.status).color(app)))
@@ -227,13 +227,7 @@ pub fn section(scene: &Scene) -> El {
         return muted(scene.app, scene.t("No checks reported."));
     }
     let stale = outdated(scene).map(|note| el().w_full().pb(6.0).child(note));
-    let rows = checks.iter().enumerate().map(|(at, check)| {
-        let line = if at == 0 { 0.0 } else { 1.0 };
-        el().w_full()
-            .py(2.0)
-            .border_sides([line, 0.0, 0.0, 0.0], scene.app.colors.hairline)
-            .child(check_row(scene, check, at, true))
-    });
+    let rows = checks.iter().enumerate().map(|(at, check)| check_row(scene, check, at, true));
     col().w_full().children(stale).children(rows)
 }
 

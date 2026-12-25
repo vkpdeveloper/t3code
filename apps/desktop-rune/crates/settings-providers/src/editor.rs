@@ -8,8 +8,9 @@ use t3_core::App;
 use t3_prefs::server::{self, AuthStatus, ServerProvider};
 use t3_prefs::t;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Confirm, Icon, SettingsRow, Toast, Tone, agent_icon, badge,
-    confirm, disclosure_chevron, font, motion, open_link, separator, status_dot, switch, toast,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Confirm, Icon, SettingsRow, Toast, Tone,
+    agent_icon, badge, confirm, disclosure_chevron, font, motion, open_link, settings_line,
+    status_dot, switch, toast,
 };
 
 use crate::catalog::find;
@@ -60,7 +61,7 @@ pub fn view(app: &App, target: &Target, row_now: &Row) -> El {
     col().w_full().py(16.0).gap(24.0).children(sections)
 }
 
-/// Rows from edge to edge under a heading, for the inside of a card.
+/// Rows under a heading, for the inside of a card.
 pub fn section(app: &App, mark: Option<El>, title: &str, action: Option<El>, rows: Vec<El>) -> El {
     let c = &app.colors;
     let header = row()
@@ -79,9 +80,9 @@ pub fn section(app: &App, mark: Option<El>, title: &str, action: Option<El>, row
 }
 
 fn group(app: &App, rows: Vec<El>) -> El {
-    let mut body = col().w_full().border_sides([1.0, 0.0, 1.0, 0.0], app.colors.hairline);
+    let mut body = col().w_full();
     for (index, row) in rows.into_iter().enumerate() {
-        body = body.children((index > 0).then(|| separator(app))).child(row);
+        body = body.children((index > 0).then(|| settings_line(app))).child(row);
     }
     body
 }
@@ -286,7 +287,9 @@ fn name_row(app: &App, target: &Target, row_now: &Row) -> El {
         },
     );
     SettingsRow::new(target.key("name"), label)
-        .control(row().gap(8.0).items_center().child(accent).child(el().w(224.0).child(field)))
+        .control(
+            row().gap(8.0).items_center().child(accent).child(el().w(CONTROL_WIDTH).child(field)),
+        )
         .build(app)
 }
 
@@ -394,7 +397,7 @@ fn folded(app: &App, target: &Target, title: &str, rows: Vec<El>) -> El {
         .gap(6.0)
         .items_center()
         .radius(6.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, 0.0, c.focus)

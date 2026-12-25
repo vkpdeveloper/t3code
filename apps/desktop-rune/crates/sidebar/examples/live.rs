@@ -71,6 +71,16 @@ fn main() -> Result<(), Error> {
     t3_store::register(&mut rt.state);
     t3_prefs::register_in(&mut rt.state, &folder);
     t3_ui::register(&mut rt.state);
+    t3_bots::register(&mut rt.state);
+    t3_branch::register(&mut rt.state);
+    t3_composer_menus::register(&mut rt.state);
+    t3_model_picker::register(&mut rt.state);
+    t3_attachments::register(&mut rt.state);
+    t3_queue::register(&mut rt.state);
+    t3_requests::register(&mut rt.state);
+    t3_composer::register(&mut rt.state);
+    t3_machines::register(&mut rt.state);
+    t3_thread_find::register(&mut rt.state);
     t3_sidebar_row::register(&mut rt.state);
     t3_sidebar_chrome::register(&mut rt.state);
     t3_sidebar::register(&mut rt.state);

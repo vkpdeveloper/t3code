@@ -64,7 +64,7 @@ pub fn trigger(app: &App, id: &str, when: Option<&When>, label: String) -> El {
         .shrink()
         .items_center()
         .radius(6.0)
-        .hover_fill(app.colors.row_hover)
+        .hover_fill(app.colors.hover())
         .focusable(true)
         .focus_ring(1.5, -1.5, app.colors.focus)
         .role("button")

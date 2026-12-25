@@ -13,3 +13,6 @@ t3-core = { path = "../core" }
 t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
+
+[dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }

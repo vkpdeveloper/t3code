@@ -169,7 +169,7 @@ fn photo(app: &App, state: &Adding) -> El {
             let media = Media::image("pet-photo", source, t(app, "Photo of your pet", &[]));
             thumbnail(app, &media, [64.0, 64.0], 8.0)
         }
-        None => el().w(64.0).h(64.0).radius(8.0).fill(app.colors.raised),
+        None => el().w(64.0).h(64.0).radius(8.0).fill(app.colors.hover()),
     };
     let words = if state.photo.is_some() { "Choose another photo" } else { "Choose a photo" };
     let choose = Button::new(t(app, words, &[]))

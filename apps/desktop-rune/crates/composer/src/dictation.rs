@@ -196,8 +196,8 @@ pub(crate) fn button(app: &App, thread: &ThreadRef) -> Option<El> {
     let pressed = thread.clone();
     let mut button = Button::icon(glyph, label)
         .key("dictation")
-        .kind(if is_recording { ButtonKind::DangerOutline } else { ButtonKind::GhostMuted })
-        .size(ButtonSize::Md)
+        .kind(if is_recording { ButtonKind::GhostDanger } else { ButtonKind::GhostMuted })
+        .size(ButtonSize::Sm)
         .disabled(!is_recording && (!is_idle || !available || is_off(app, thread)))
         .tooltip(tip)
         .on_press(move |app, tx| match voice::phase(app, &owner(&pressed)) {
@@ -212,7 +212,7 @@ pub(crate) fn button(app: &App, thread: &ThreadRef) -> Option<El> {
 
 fn pill(app: &App, key: &str, is_error: bool) -> El {
     let c = &app.colors;
-    let edge = if is_error { c.error.alpha(0.3) } else { c.overlay_border };
+    let edge = if is_error { c.error.alpha(0.3) } else { c.composer_border };
     row()
         .key(key.to_owned())
         .h(32.0)
@@ -220,7 +220,7 @@ fn pill(app: &App, key: &str, is_error: bool) -> El {
         .gap(8.0)
         .items_center()
         .radius(16.0)
-        .fill(c.surface)
+        .fill(c.composer)
         .border(1.0, edge)
         .transition(motion::rise())
 }
@@ -341,7 +341,7 @@ fn elsewhere(app: &App, _: &mut Cx<App>) -> El {
             .help(title)
             .focusable(true)
             .press_on_return()
-            .hover_fill(app.colors.raised)
+            .hover_fill(app.colors.hover())
             .focus_ring(1.5, -1.5, app.colors.focus)
             .on_press(open)
             .child(voice::meter(app, 28))

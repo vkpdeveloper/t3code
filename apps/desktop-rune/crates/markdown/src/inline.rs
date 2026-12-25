@@ -6,9 +6,10 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use t3_core::ThreadRef;
+use t3_core::intent::PictureSource;
 
 use crate::html::{self, Tag, Token};
-use crate::links::{self, ImageSource, ThreadLink, Written};
+use crate::links::{self, ThreadLink, Written};
 use crate::paths::{self, FileLink};
 
 /// How the text is read, from settings and from the store.
@@ -386,7 +387,7 @@ impl Writer<'_, '_> {
     /// An image source, made absolute when it was written against the file's folder.
     fn placed<'s>(&self, source: &'s str) -> Cow<'s, str> {
         match links::image_source(source, self.rules.folder) {
-            Some(ImageSource::Host { path, relative: true }) => Cow::Owned(
+            Some(PictureSource::Host { path, relative: true }) => Cow::Owned(
                 paths::tidy(&path).replace('%', "%25").replace('#', "%23").replace('?', "%3F"),
             ),
             _ => Cow::Borrowed(source),

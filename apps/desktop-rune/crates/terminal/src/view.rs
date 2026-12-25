@@ -1,7 +1,7 @@
 //! A thread's terminals in the bottom drawer or the right panel.
 
 use rune::live::Binding;
-use rune::{Cx, El, Live, ScrollSpec, Transition, Tx, col, el, row, text};
+use rune::{Cx, El, Live, Transition, Tx, col, el, row, text};
 use t3_core::{App, ThreadRef, motion};
 use t3_prefs::t;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, SplitAxis, SplitHandle, font, icon};
@@ -13,7 +13,8 @@ use crate::session;
 use crate::state::{self, Place, Surface, Terminals};
 
 const MIN_HEIGHT: f32 = 180.0;
-const SIDEBAR: f32 = 144.0;
+const BAR: f32 = 36.0;
+const TABS: &str = "terminal-tabs";
 
 /// Fills `Slot::Terminal`. The outer box holds the drawer's place below the chat and grows or
 /// shrinks; the drawer inside keeps its full height, so the shell is not resized on the way.
@@ -87,25 +88,12 @@ pub fn panel(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
 fn body(app: &App, cx: &mut Cx<App>, place: &Place, layout: &Layout) -> El {
     let content = row().w_full().grow(1.0).min_h(0.0).clip_rounded(0.0).child(pane::ruler(app));
     let Some(group) = layout.active_group() else {
-        return content.child(empty(app, place)).children(hide_only(app, place));
+        let content = content.child(empty(app, place));
+        let hide = hide_button(app, place).map(|button| bar().child(el().grow(1.0)).child(button));
+        return col().w_full().grow(1.0).min_h(0.0).children(hide).child(content);
     };
-    let several = layout.ids().nth(1).is_some();
     let content = content.child(panes(app, cx, place, group));
-    if several {
-        return content.child(sidebar(app, place, layout));
-    }
-    // The find bar takes the toolbar's corner while it is open.
-    let finding = app
-        .get::<Terminals>()
-        .find
-        .as_ref()
-        .is_some_and(|find| find.key.thread == place.thread && layout.contains(&find.key.id));
-    content.children((!finding).then(|| {
-        let mut buttons = tools(app, place, layout).into_iter();
-        let first = buttons.next();
-        let rest = buttons.flat_map(|button| [divider(app), button]);
-        toolbar(app).children(first).children(rest)
-    }))
+    col().w_full().grow(1.0).min_h(0.0).child(strip(app, place, layout)).child(content)
 }
 
 fn panes(app: &App, cx: &mut Cx<App>, place: &Place, group: &Group) -> El {
@@ -135,7 +123,7 @@ fn tool(
     let on = place.clone();
     Button::icon(mark, label)
         .key(format!("{}-{name}", place.surface.name()))
-        .size(ButtonSize::Micro)
+        .size(ButtonSize::Xs)
         .on_press(move |app, tx| press(app, tx, &on))
 }
 
@@ -144,10 +132,6 @@ fn hide_button(app: &App, place: &Place) -> Option<El> {
         let label = with_shortcut(app, "Hide Terminal", "terminal.toggle");
         tool(place, Icon::X, "hide", label, actions::hide).build(app)
     })
-}
-
-fn hide_only(app: &App, place: &Place) -> Option<El> {
-    hide_button(app, place).map(|button| toolbar(app).child(button))
 }
 
 fn tools(app: &App, place: &Place, layout: &Layout) -> Vec<El> {
@@ -181,10 +165,6 @@ fn tools(app: &App, place: &Place, layout: &Layout) -> Vec<El> {
             "terminal.splitVertical",
         ),
         {
-            let label = with_shortcut(app, "New Terminal", "terminal.new");
-            tool(place, Icon::Plus, "new", label, actions::new).build(app)
-        },
-        {
             let label = with_shortcut(app, "Close Terminal", "terminal.close");
             tool(place, Icon::Trash2, "close", label, |app, tx, place| {
                 if let Some(id) = state::layout(app, place).active {
@@ -198,20 +178,31 @@ fn tools(app: &App, place: &Place, layout: &Layout) -> Vec<El> {
     buttons
 }
 
-fn divider(app: &App) -> El {
-    el().w(1.0).h(16.0).fill(app.colors.hairline)
+fn bar() -> El {
+    row().key("terminal-bar").w_full().h(BAR).pl(8.0).pr(12.0).gap(8.0).items_center()
 }
 
-fn toolbar(app: &App) -> El {
-    row()
-        .key("terminal-toolbar")
-        .pin(None, Some(8.0), Some(8.0), None)
-        .items_center()
-        .radius(6.0)
-        .clip_rounded(6.0)
-        .fill(app.colors.canvas)
-        .border(1.0, app.colors.border)
-        .hit()
+/// The tabs, those that share the screen side by side, then what works on the one in front.
+fn strip(app: &App, place: &Place, layout: &Layout) -> El {
+    let new = {
+        let label = with_shortcut(app, "New Terminal", "terminal.new");
+        tool(place, Icon::Plus, "new", label, actions::new).build(app)
+    };
+    let groups = layout.groups.iter().map(|group| tab_group(app, place, layout, group));
+    let tabs = row()
+        .key(TABS)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .scroll_x()
+        .scroll_x_wheel(true)
+        .scroll_edge_fade(20.0)
+        .role("tablist")
+        .label(t(app, "Terminal", &[]))
+        .child(row().h_full().gap(8.0).items_center().children(groups));
+    let tabs = row().grow(1.0).min_w(0.0).h_full().gap(2.0).items_center().child(tabs).child(new);
+    let tools = row().gap(2.0).items_center().children(tools(app, place, layout));
+    bar().child(tabs).child(tools)
 }
 
 fn empty(app: &App, place: &Place) -> El {
@@ -232,60 +223,32 @@ fn empty(app: &App, place: &Place) -> El {
         .child(
             Button::new(label)
                 .key("terminal-empty-new")
-                .kind(ButtonKind::Outline)
-                .size(ButtonSize::Xs)
+                .kind(ButtonKind::Secondary)
+                .size(ButtonSize::Sm)
                 .on_press(move |app, tx| actions::new(app, tx, &on))
                 .build(app),
         )
 }
 
-fn sidebar(app: &App, place: &Place, layout: &Layout) -> El {
-    let c = &app.colors;
-    let headers = layout.groups.len() > 1 || layout.groups.iter().any(|g| g.terminals.len() > 1);
-    let mut list =
-        col().key("terminal-list").grow(1.0).min_h(0.0).padding(4.0).scroll(ScrollSpec::default());
-    for group in &layout.groups {
-        if headers {
-            list = list.child(group_header(app, group));
-        }
-        for id in &group.terminals {
-            list = list.child(entry(app, place, layout, id));
-        }
-    }
-    row().key("terminal-sidebar").h_full().child(el().w(1.0).h_full().fill(c.hairline)).child(
-        col()
-            .w(SIDEBAR)
-            .h_full()
-            .child(
-                row()
-                    .h(24.0)
-                    .px(2.0)
-                    .items_center()
-                    .justify_end()
-                    .children(tools(app, place, layout)),
-            )
-            .child(el().h(1.0).w_full().fill(c.hairline))
-            .child(list),
-    )
-}
-
-fn group_header(app: &App, group: &Group) -> El {
-    let count = group.terminals.len();
+fn tab_group(app: &App, place: &Place, layout: &Layout, group: &Group) -> El {
     let (mark, label) = match group.direction {
-        _ if count < 2 => (Icon::Square, "Single"),
-        Direction::Horizontal => (Icon::SquareSplitHorizontal, "Side by side"),
-        Direction::Vertical => (Icon::SquareSplitVertical, "Stacked"),
+        _ if group.terminals.len() < 2 => (None, "Single"),
+        Direction::Horizontal => (Some(Icon::SquareSplitHorizontal), "Side by side"),
+        Direction::Vertical => (Some(Icon::SquareSplitVertical), "Stacked"),
     };
-    let faint = app.colors.text_faint;
+    let label = t(app, label, &[]);
+    let mark = mark.map(|mark| {
+        let mark = icon(mark, 12.0).color(app.colors.text_faint);
+        row().size(20.0, 24.0).center().help(label.clone()).child(mark)
+    });
     row()
         .key(format!("terminal-group:{}", group.terminals[0]))
-        .h(20.0)
-        .px(4.0)
-        .gap(5.0)
+        .role("group")
+        .label(label)
+        .gap(2.0)
         .items_center()
-        .child(icon(mark, 11.0).color(faint))
-        .child(text(t(app, label, &[])).font(font::MICRO).color(faint).truncate().shrink())
-        .children((count > 1).then(|| text(count.to_string()).font(font::MICRO).color(faint)))
+        .children(mark)
+        .children(group.terminals.iter().map(|id| entry(app, place, layout, id)))
 }
 
 fn entry(app: &App, place: &Place, layout: &Layout, id: &str) -> El {
@@ -310,25 +273,38 @@ fn entry(app: &App, place: &Place, layout: &Layout, id: &str) -> El {
     };
     let ink = if active { c.text } else { c.text_muted };
     let mark = icon(Icon::SquareTerminal, 12.0).color(if rang { c.attention } else { ink });
+    let tab_key = format!("terminal-entry:{id}");
+    let chosen = active.then(|| {
+        let tab_key = tab_key.clone();
+        // Mounts when the tab comes to the front, which may be out of sight in a full strip.
+        let front = el().key("front").on_mount(move |_: &mut App, tx: &mut Tx| {
+            tx.scroll_into_view_in(TABS, tab_key.clone());
+        });
+        let strip = format!("terminal-{}-{}", place.surface.name(), place.thread.thread);
+        [t3_ui::motion::selection(app, &strip, 6.0), front]
+    });
     let (on, id) = (place.clone(), id.to_owned());
     row()
-        .key(format!("terminal-entry:{id}"))
+        .key(tab_key)
         .h(24.0)
-        .w_full()
-        .px(4.0)
+        .max_w(160.0)
+        .pl(4.0)
+        .pr(8.0)
         .gap(5.0)
         .items_center()
-        .radius(5.0)
+        .radius(6.0)
         .hover_group()
-        .hover_fill(c.row_hover)
-        .fill(if active { c.row_selected } else { rune::Color::TRANSPARENT })
+        .hover_fill(if active { rune::Color::TRANSPARENT } else { c.hover() })
         .role("tab")
+        .a11y_selected(active)
         .label(label.clone())
         .on_press(move |app: &mut App, tx: &mut Tx| actions::activate(app, tx, &on, &id))
+        .children(chosen.into_iter().flatten())
         .child(
-            el().size(16.0, 16.0)
+            el().key("lead")
+                .size(16.0, 16.0)
                 .child(el().absolute(2.0, 2.0).group_opacity(1.0, 0.0).child(mark))
                 .child(el().absolute(0.0, 0.0).group_opacity(0.0, 1.0).child(close)),
         )
-        .child(text(label).font(font::SMALL).color(ink).truncate().grow(1.0).min_w(0.0))
+        .child(text(label).key("title").font(font::SMALL).color(ink).truncate().shrink().min_w(0.0))
 }

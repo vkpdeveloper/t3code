@@ -5,7 +5,7 @@ use t3_core::App;
 use t3_prefs::server::{self, ServerProvider, ServerSettings, WritingStyle, WritingStyleMode};
 use t3_prefs::types::{MergeMethod, ModelSelection};
 use t3_settings_general::advanced;
-use t3_ui::{FieldSize, Select, SettingsRow, SettingsSection, switch, text_area};
+use t3_ui::{CONTROL_WIDTH, FieldSize, Select, SettingsRow, SettingsSection, switch, text_area};
 
 use super::state;
 use crate::common::{muted, t};
@@ -90,7 +90,7 @@ pub fn repositories(app: &App) -> El {
     ];
     let select = Select::new("merge-method", title.clone())
         .size(FieldSize::Sm)
-        .width(180.0)
+        .width(CONTROL_WIDTH)
         .option("", t(app, "Last selected", &[]))
         .current(method.as_ref().map_or("", |method| method.as_str()));
     let select = methods
@@ -143,7 +143,7 @@ fn instructions(
         .build(&app.kit)
         .key(key);
     let was = saved.to_owned();
-    row().w_full().max_w(672.0).child(area).on_focus_within_change(
+    row().w_full().child(area).on_focus_within_change(
         move |app: &mut App, inside: bool, tx: &mut Tx| {
             let Some(typed) = (!inside).then(|| slot(drafts(app)).take()).flatten() else { return };
             let typed = typed.text.trim().to_owned();
@@ -176,7 +176,7 @@ fn style_row(app: &App, style: &WritingStyle, drafts: &Drafts) -> El {
     let (_, about) = mode_words(style.mode);
     let select = Select::new("writing-style", title.clone())
         .size(FieldSize::Sm)
-        .width(208.0)
+        .width(CONTROL_WIDTH)
         .current(style.mode.as_str());
     let select = WritingStyleMode::ALL
         .iter()

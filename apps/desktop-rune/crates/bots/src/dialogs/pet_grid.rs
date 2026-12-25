@@ -41,7 +41,7 @@ pub fn view(
         let rest = tiles.split_off(tiles.len().min(COLUMNS));
         let gaps = COLUMNS - tiles.len();
         let gaps = (0..gaps).map(|_| col().grow(1.0).flex_basis(0.0));
-        rows.push(row().w_full().gap(8.0).children(tiles).children(gaps));
+        rows.push(row().w_full().gap(4.0).children(tiles).children(gaps));
         tiles = rest;
     }
     let at = environment.clone();
@@ -49,9 +49,9 @@ pub fn view(
         .key("add-pet")
         .lead(Icon::Plus)
         .kind(ButtonKind::GhostMuted)
-        .size(ButtonSize::Xs)
+        .size(ButtonSize::Sm)
         .on_press(move |app: &mut App, tx: &mut Tx| add_pet::open(app, tx, &at, adds_for));
-    let grid = col().w_full().gap(8.0).role("radiogroup").label(t(app, "Pet", &[])).children(rows);
+    let grid = col().w_full().gap(4.0).role("radiogroup").label(t(app, "Pet", &[])).children(rows);
     col().w_full().gap(8.0).child(grid).child(row().child(add.build(app)))
 }
 
@@ -99,9 +99,8 @@ fn tile(
         .gap(4.0)
         .items_center()
         .radius(8.0)
-        .border(1.0, if on { c.accent } else { c.hairline })
-        .fill(if on { c.row_selected } else { c.canvas.alpha(0.0) })
-        .hover_fill(if on { c.row_selected } else { c.row_hover })
+        .fill(if on { c.accent_soft() } else { c.hover().alpha(0.0) })
+        .hover_fill(if on { c.accent_soft() } else { c.hover() })
         .role("radio")
         .label(name.clone())
         .checked(on)

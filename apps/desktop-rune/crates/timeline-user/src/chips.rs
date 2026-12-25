@@ -317,8 +317,7 @@ pub(crate) fn quote_card(note: &Note, index: usize, quote: &Quote) -> El {
         .px(10.0)
         .py(8.0)
         .radius(8.0)
-        .fill(c.code_background)
-        .border(1.0, c.code_border)
+        .fill(c.hover())
         .cursor(Cursor::Pointer)
         .focusable(true)
         .child(
@@ -478,8 +477,7 @@ fn code(app: &App, words: &str, diff: bool) -> El {
         .max_h(320.0)
         .padding(10.0)
         .radius(8.0)
-        .fill(c.code_background)
-        .border(1.0, c.code_border)
+        .fill(c.hover())
         .scroll(ScrollSpec::default())
         .children(lines)
 }

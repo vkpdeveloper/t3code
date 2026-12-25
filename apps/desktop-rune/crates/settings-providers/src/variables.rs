@@ -268,7 +268,7 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
         Rc::new(move |app, tx| save(app, tx, &target))
     };
     let (on_return, on_leave, to) = (done.clone(), done.clone(), target.clone());
-    let name_field = input(&variable_now.name, t!(app, "Variable name"), FieldSize::Md)
+    let name_field = input(&variable_now.name, t!(app, "Variable name"), FieldSize::Sm)
         .placeholder("VARIABLE_NAME")
         .text_style(font::MONO)
         .invalid(wrong && !variable_now.name.focused)
@@ -296,7 +296,7 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
         )
     } else {
         let (on_return, on_leave) = (done.clone(), done.clone());
-        input(&variable_now.plain, t!(app, "Variable value"), FieldSize::Md)
+        input(&variable_now.plain, t!(app, "Variable value"), FieldSize::Sm)
             .placeholder(t!(app, "value"))
             .on_edit(move |app: &mut App| &mut variable(app, &to, id).plain)
             .on_submit(move |app: &mut App, tx: &mut Tx| on_return(app, tx))

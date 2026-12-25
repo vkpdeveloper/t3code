@@ -23,7 +23,7 @@ pub fn selection(app: &App, group: &str, radius: f32) -> El {
         .w_full()
         .h_full()
         .radius(radius)
-        .fill(sheer(app.colors.row_highlight, app.colors.canvas))
+        .fill(app.colors.accent_soft())
         .matched(format!("{group}-selection"))
         .matched_motion(CONTROL)
         .matched_in_place()

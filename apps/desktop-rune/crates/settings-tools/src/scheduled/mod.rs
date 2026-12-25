@@ -77,13 +77,13 @@ pub fn register(app: &mut App) {
     app.fill(Slot::Settings(PAGE), list::view);
     // The page draws the form itself, which keeps toasts and questions above it.
     app.fill(Slot::Overlay("scheduled-task"), |app, _| {
-        if app.route != Route::Settings(PAGE) {
+        if !app.shows(&Route::Settings(PAGE)) {
             editor::dialog(app);
         }
         el()
     });
     app.on::<scope::ScopeChanged>(|app, tx, _| {
-        if app.route == Route::Settings(PAGE) {
+        if app.shows(&Route::Settings(PAGE)) {
             load(app, tx);
         }
     });
@@ -93,10 +93,10 @@ pub fn register(app: &mut App) {
             follow(app, environment);
         }
     });
-    app.on::<intent::Navigate>(|app, tx, to| {
-        if to.0 != Route::Settings(PAGE) {
+    app.on::<intent::ModalChanged>(|app, tx, to| {
+        if to.0 != Some(Route::Settings(PAGE)) {
             deliveries::end(app, tx);
-            rest(app, &to.0);
+            rest(app);
         }
     });
 }
@@ -131,8 +131,7 @@ fn open_wanted(app: &mut App, tx: &mut Tx) {
         },
     };
     state(app).wanted = None;
-    let route = app.route.clone();
-    rest(app, &route);
+    rest(app);
     failed(app, tx, title, why);
 }
 
@@ -150,16 +149,17 @@ fn tick(app: &mut App) {
     }
     t3_ui::after(app, Duration::from_secs(60), |app, _| {
         state(app).ticking = false;
-        if app.route == Route::Settings(PAGE) {
+        if app.shows(&Route::Settings(PAGE)) {
             tick(app);
         }
     });
 }
 
 /// Stops following servers once nothing on screen needs them.
-fn rest(app: &mut App, route: &Route) {
+fn rest(app: &mut App) {
+    let shown = app.shows(&Route::Settings(PAGE));
     let state = state(app);
-    if *route != Route::Settings(PAGE) && state.form.is_none() && state.wanted.is_none() {
+    if !shown && state.form.is_none() && state.wanted.is_none() {
         state.feeds.clear();
     }
 }

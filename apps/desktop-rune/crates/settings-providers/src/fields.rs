@@ -57,7 +57,7 @@ pub fn saved_field(
     let owned = || (key.to_owned(), value.to_owned());
 
     let (id, base) = owned();
-    let field = input(draft_now.map_or(&unsaved, |draft| &draft.edit), label, FieldSize::Md)
+    let field = input(draft_now.map_or(&unsaved, |draft| &draft.edit), label, FieldSize::Sm)
         .invalid(error.is_some())
         .on_edit(move |app: &mut App| &mut draft(app, &id, &base).edit);
     let (id, base) = owned();
@@ -112,7 +112,7 @@ pub fn email(app: &App, address: &str) -> El {
     el().key(format!("email-{address}"))
         .radius(4.0)
         .px(2.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .focusable(true)
         .focus_ring(1.5, 0.0, c.focus)
         .role("button")

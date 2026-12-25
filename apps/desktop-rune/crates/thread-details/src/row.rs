@@ -20,7 +20,7 @@ pub(crate) fn section(app: &App, title: &str, actions: Vec<El>, body: Vec<El>) -
         .items_center()
         .child(
             text(title.to_owned())
-                .font(font::TINY_MEDIUM)
+                .font(font::LABEL)
                 .color(app.colors.text_muted)
                 .truncate()
                 .shrink(),
@@ -52,7 +52,7 @@ pub(crate) fn pressable<M>(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .hover_fill(app.colors.row_highlight)
+        .hover_fill(app.colors.hover())
         .focus_ring(1.5, -1.5, app.colors.focus)
         .on_press(press)
 }
@@ -152,7 +152,7 @@ pub(crate) fn split_chevron(app: &App, label: String) -> El {
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .child(mark(app, Icon::ChevronDown))
 }

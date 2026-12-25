@@ -328,12 +328,11 @@ fn card(app: &App, item: &Item, width: f32, place: Place) -> El {
         .opacity(if place.covered { 0.0 } else { 1.0 })
         .disabled(place.covered);
     let key = item.key.clone();
-    let stripe = stripe_color(app, item.toast.kind);
-    surface(app, el(), 8.0)
+    surface(app, el(), 12.0)
         .key(format!("ui-toast-{}", item.key))
         .absolute(item.pulled[0], place.top - item.pulled[1])
         .size(width, place.height)
-        .clip_rounded(8.0)
+        .clip_rounded(12.0)
         .origin(0.5, 1.0)
         .scale(place.scale)
         .role(if item.toast.kind == ToastKind::Error { "alert" } else { "status" })
@@ -342,7 +341,6 @@ fn card(app: &App, item: &Item, width: f32, place: Place) -> El {
         .transition(slide)
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| swipe(app, &key, drag, tx))
         .child(content)
-        .child(el().absolute(0.0, 0.0).w(3.0).h_full().fill(stripe))
 }
 
 fn swipe(app: &mut App, key: &str, drag: &mut Drag, tx: &mut Tx) {
@@ -368,7 +366,7 @@ fn swipe(app: &mut App, key: &str, drag: &mut Drag, tx: &mut Tx) {
     }
 }
 
-fn stripe_color(app: &App, kind: ToastKind) -> rune::Color {
+fn ink(app: &App, kind: ToastKind) -> rune::Color {
     let tone = match kind {
         ToastKind::Info => Tone::Info,
         ToastKind::Success => Tone::Success,
@@ -393,7 +391,7 @@ fn content(app: &App, item: &Item) -> El {
         icon(glyph, 16.0)
             .key(format!("{:?}", toast.kind))
             .absolute(0.0, 2.0)
-            .color(stripe_color(app, toast.kind))
+            .color(ink(app, toast.kind))
             .transition(motion::pop()),
     );
     let key = item.key.clone();
@@ -425,7 +423,7 @@ fn content(app: &App, item: &Item) -> El {
     let line = row().w_full().gap(8.0).items_start().child(mark).child(words).child(dismiss);
     col()
         .key(content_key(&item.key))
-        .pl(16.0)
+        .pl(14.0)
         .pr(10.0)
         .py(12.0)
         .gap(10.0)

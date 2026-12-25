@@ -5,8 +5,8 @@ use t3_core::App;
 use t3_prefs::{parse_time, t, t_in, tr};
 use t3_ui::{
     Button, ButtonKind, ButtonSize, Dialog, Empty, Icon, SettingsRow, SettingsSection, Tone,
-    avatar, badge, busy, close, error_state, font, icon, notice, open, open_link, outline_badge,
-    tabs,
+    avatar, badge, busy, close, error_state, font, icon, motion, notice, open, open_link,
+    outline_badge, tabs,
 };
 
 use crate::account::{AccountChanged, Query, account, picture, sign_out, work};
@@ -151,8 +151,7 @@ fn nav(app: &App, current: AccountPage) -> El {
             .gap(10.0)
             .items_center()
             .radius(8.0)
-            .fill(if on { c.border } else { c.border.alpha(0.0) })
-            .hover_fill(if on { c.border } else { c.row_highlight })
+            .hover_fill(c.hover())
             .hover_group()
             .role("tab")
             .checked(on)
@@ -161,7 +160,8 @@ fn nav(app: &App, current: AccountPage) -> El {
             .press_on_return()
             .focus_ring(1.5, -1.5, c.focus)
             .on_press(move |app: &mut App, tx: &mut Tx| show(app, tx, page))
-            .child(icon(mark, 16.0).color(ink).group_color(c.text))
+            .children(on.then(|| motion::selection(app, "account-nav", 8.0)))
+            .child(icon(mark, 16.0).color(if on { c.link } else { ink }))
             .child(text(label).font(font::BODY_MEDIUM).color(ink).group_color(c.text))
     };
     col().key("nav").w(168.0).gap(2.0).children(PAGES.map(item))

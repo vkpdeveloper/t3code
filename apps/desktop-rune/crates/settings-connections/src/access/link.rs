@@ -77,7 +77,7 @@ pub fn view(app: &App, env: &Env, link: &PairingLink, now: i64) -> El {
     let actions = row().gap(8.0).children(share).children(copy).child(revoke);
     let head =
         row().w_full().px(16.0).py(12.0).gap(12.0).items_center().child(words).child(actions);
-    let mut body = t3_ui::card(app).child(head);
+    let mut body = t3_ui::settings_card(app).child(head);
     if let Some(code) = code.filter(|_| !ways.is_empty()) {
         body = body.child(t3_ui::motion::expand(
             "link-share-panel",
@@ -138,9 +138,9 @@ fn panel(app: &App, ways: &[Way], choice: Option<&str>, code: &str) -> El {
                 .py(6.0)
                 .gap(8.0)
                 .radius(8.0)
-                .border(1.0, if on { c.row_selected_border } else { c.hairline })
-                .fill(if on { c.row_selected } else { c.surface })
-                .hover_fill(if on { c.row_selected } else { c.row_hover })
+                .border(1.0, if on { c.accent } else { c.hairline })
+                .fill(if on { c.accent_soft() } else { c.text.alpha(0.0) })
+                .hover_fill(if on { c.accent_soft() } else { c.hover() })
                 .focusable(true)
                 .press_on_return()
                 .focus_ring(1.5, 0.0, c.focus)

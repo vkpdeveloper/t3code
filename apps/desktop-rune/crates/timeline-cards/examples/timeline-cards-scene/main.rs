@@ -1,7 +1,7 @@
 //! Every card over a made-up server that runs inside this program:
 //! `cargo run -p t3-timeline-cards --example timeline-cards-scene -- --realtime --at 2 --snap out.png`.
 //! `SCENE` picks what is shown: `rows` (the default), `text` (the same
-//! without pictures), `requests`, `limit` or `panel`.
+//! without pictures), `requests`, `limit` or `panel`. `T3_MODE=light` draws it on the light theme.
 
 mod data;
 mod server;
@@ -31,6 +31,11 @@ fn setup(app: &mut App) {
     t3_markdown::register(app);
     t3_timeline_user::register(app);
     t3_timeline_cards::register(app);
+    if std::env::var("T3_MODE").is_ok_and(|mode| mode == "light") {
+        use t3_settings_appearance::library::{Mode, set_mode};
+        t3_settings_appearance::register(app);
+        set_mode(app, &mut Tx::default(), Mode::Light);
+    }
     t3_store::fixtures::fill(app);
     let environment = Environment {
         label: "studio".into(),

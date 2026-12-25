@@ -59,7 +59,7 @@ pub fn steps(
         let item = if step.disabled || is_now {
             item
         } else {
-            item.hover_fill(c.row_hover)
+            item.hover_fill(c.hover())
                 .focusable(true)
                 .focus_ring(1.5, 0.0, c.focus)
                 .press_on_return()

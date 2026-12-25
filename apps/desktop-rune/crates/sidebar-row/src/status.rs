@@ -2,16 +2,18 @@
 
 use std::sync::Arc;
 
-use rune::Color;
+use rune::{Color, El, Icon as Glyph, el, row};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{next_ago_change, t, t_in, tr};
 use t3_store::{Project, Store, Thread, ThreadStatus, Timestamp};
-use t3_ui::Icon;
+use t3_ui::{Icon, icon, motion};
 
 use crate::snooze_times::{wake_label, wake_minutes};
 
 const SECOND: i64 = 1000;
 const MINUTE: i64 = 60 * SECOND;
+/// More letters than the widest sidebar shows.
+const NEWS: usize = 120;
 
 pub struct Facts<'a> {
     pub thread: &'a Arc<Thread>,
@@ -24,13 +26,39 @@ pub struct Facts<'a> {
     pub now: Timestamp,
 }
 
-/// The words in a row's corner while it has something to say. Otherwise the corner shows a time.
+/// The one sign a row carries, at its start. A thread with nothing new has none.
 pub struct Mark {
-    pub icon: Icon,
+    sign: Sign,
     pub color: Color,
     pub label: String,
-    /// Where a running duration after the label counts from.
-    pub since: Option<Timestamp>,
+    /// The label takes the place of the time, for what the person should not miss.
+    pub in_words: bool,
+}
+
+/// Where the row says the rest in words, a dot is enough.
+enum Sign {
+    Dot,
+    Half,
+    Icon(Icon),
+}
+
+const HALF: Glyph = Glyph::svg(
+    "t3-half-circle",
+    r#"<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6a3.4 3.4 0 0 1 0 6.8z" fill="currentColor"/></svg>"#,
+);
+
+impl Mark {
+    /// 16 wide and high.
+    pub fn draw(&self) -> El {
+        let (key, drawn) = match self.sign {
+            Sign::Dot => ("dot", el().size(8.0, 8.0).radius(4.0).fill(self.color)),
+            Sign::Half => ("half", rune::icon(&HALF, 14.0).color(self.color)),
+            Sign::Icon(which) => (which.glyph().name, icon(which, 14.0).color(self.color)),
+        };
+        let drawn = drawn.key(key).transition(motion::swap());
+        let place = row().size(16.0, 16.0).center().child(drawn);
+        place.role("img").label(self.label.clone()).help(self.label.clone())
+    }
 }
 
 pub fn facts<'a>(app: &'a App, target: &ThreadRef) -> Option<Facts<'a>> {
@@ -61,48 +89,58 @@ impl Facts<'_> {
     pub fn mark(&self, app: &App) -> Option<Mark> {
         let c = &app.colors;
         let status = |context: &str, label: &str| t_in(app, context, label, &[]);
-        let plain = |label: &str| status("thread status", label);
+        let named = |label: &str| status("thread status", label);
         let goal = self.thread.goal.as_ref().is_some_and(|goal| &*goal.status == "active");
-        let (icon, color, label) = match self.status {
-            ThreadStatus::Preparing => (Icon::CircleDashed, c.link, t(app, "Setting up", &[])),
-            ThreadStatus::Working if goal => {
-                (Icon::CircleDashed, c.link, status("thread status: working on a goal", "Goal"))
+        let plain = |sign, color, label| (sign, color, label, false);
+        let words = |sign, color, label| (sign, color, label, true);
+        let (sign, color, label, in_words) = match self.status {
+            ThreadStatus::Preparing => {
+                plain(Sign::Icon(Icon::CircleDashed), c.link, t(app, "Setting up", &[]))
             }
-            ThreadStatus::Working => (Icon::CircleDashed, c.link, plain("Working")),
-            ThreadStatus::Waiting => (Icon::CircleDotDashed, c.text_muted, plain("Waiting")),
+            ThreadStatus::Working if goal => {
+                let label = status("thread status: working on a goal", "Goal");
+                plain(Sign::Icon(Icon::Target), c.link, label)
+            }
+            ThreadStatus::Working => plain(Sign::Half, c.link, named("Working")),
+            ThreadStatus::Waiting => {
+                plain(Sign::Icon(Icon::CircleDotDashed), c.text_muted, named("Waiting"))
+            }
             ThreadStatus::Approval => {
                 let label = status("thread status: needs approval", "Approval");
-                (Icon::ShieldQuestion, c.attention, label)
+                words(Sign::Dot, c.attention, label)
             }
             ThreadStatus::Input => {
                 let label = status("thread status: needs user input", "Input");
-                (Icon::CircleHelp, c.attention, label)
+                words(Sign::Dot, c.attention, label)
             }
             ThreadStatus::Action => {
                 let context = "thread status: the agent waits until the user does something outside the thread";
-                (Icon::UserExclamation, c.attention, status(context, "Needs you"))
+                words(Sign::Dot, c.attention, status(context, "Needs you"))
             }
             ThreadStatus::Request => {
                 let label = status("thread status: guest request", "Request");
-                (Icon::User, c.attention, label)
+                words(Sign::Dot, c.attention, label)
             }
             ThreadStatus::Limited => {
                 let label = status("thread status: usage limited", "Limited");
-                (Icon::CircleAlert, c.attention, label)
+                words(Sign::Dot, c.attention, label)
             }
-            ThreadStatus::Failed => (Icon::CircleAlert, c.error, plain("Failed")),
-            ThreadStatus::Offline => (Icon::Unplug, c.text_muted, t(app, "Offline", &[])),
+            ThreadStatus::Failed => words(Sign::Dot, c.error, named("Failed")),
+            ThreadStatus::Offline => {
+                words(Sign::Icon(Icon::Unplug), c.text_muted, t(app, "Offline", &[]))
+            }
             ThreadStatus::Ready if self.woke => {
                 let label = status("thread status: woke from snooze", "Woke");
-                (Icon::AlarmClock, c.link, label)
+                plain(Sign::Icon(Icon::AlarmClock), c.link, label)
             }
-            ThreadStatus::Ready if self.unread => (Icon::CircleCheck, c.success, plain("Done")),
+            ThreadStatus::Ready if self.unread => plain(Sign::Dot, c.success, named("Done")),
             ThreadStatus::Ready => return None,
         };
-        Some(Mark { icon, color, label, since: self.since() })
+        Some(Mark { sign, color, label, in_words })
     }
 
-    fn since(&self) -> Option<Timestamp> {
+    /// Where the running duration in the corner counts from.
+    pub fn since(&self) -> Option<Timestamp> {
         match self.status {
             ThreadStatus::Preparing | ThreadStatus::Working => self.thread.working_since(),
             ThreadStatus::Waiting => self.thread.latest_run_completed_at,
@@ -110,17 +148,43 @@ impl Facts<'_> {
         }
     }
 
-    fn has_mark(&self) -> bool {
-        self.status != ThreadStatus::Ready || self.woke || self.unread
+    fn is_in_words(&self) -> bool {
+        !matches!(self.status, ThreadStatus::Ready) && !self.status.is_busy()
     }
 
-    /// Rows that ask for nothing step back until the pointer is on them.
-    pub fn recedes(&self) -> bool {
+    /// Whether the row asks for nothing, so its title is as quiet as a read message.
+    pub fn is_calm(&self) -> bool {
         match self.status {
             ThreadStatus::Preparing | ThreadStatus::Working | ThreadStatus::Waiting => true,
-            ThreadStatus::Ready | ThreadStatus::Approval => !self.unread && !self.woke,
+            ThreadStatus::Ready => !self.unread && !self.woke,
             _ => false,
         }
+    }
+
+    /// What the agent last said while it works or since the person last looked, or what it waits
+    /// for. Plain words on one line.
+    pub fn news(&self) -> Option<String> {
+        let thread = self.thread;
+        let said = match self.status {
+            ThreadStatus::Waiting => {
+                let tasks = &thread.pending_background_tasks;
+                let awaited = tasks.iter().find(|task| task.awaited == Some(true));
+                awaited?.description.as_deref()?
+            }
+            ThreadStatus::Working | ThreadStatus::Ready if self.unread || thread.is_working() => {
+                let since = thread.working_since();
+                let message = thread.latest_visible_message.as_ref().filter(|message| {
+                    &*message.role == "assistant"
+                        && since.is_none_or(|since| message.updated_at >= since)
+                });
+                &message?.text
+            }
+            _ => return None,
+        };
+        let line = said.lines().map(|line| line.trim_start_matches(['#', '>', '-', '*', ' ']));
+        let line = line.map(str::trim).find(|line| !line.is_empty())?;
+        let plain = line.chars().filter(|letter| !matches!(letter, '`' | '*'));
+        Some(plain.take(NEWS).collect())
     }
 
     /// When the thread last did something, or settled.
@@ -158,7 +222,7 @@ impl Facts<'_> {
             let unit = if past < MINUTE { SECOND } else { MINUTE };
             return (past / unit + if unit == MINUTE { 100 } else { 0 }, Some(unit - past % unit));
         }
-        if self.has_mark() && !self.thread.is_settled() {
+        if self.is_in_words() && !self.thread.is_settled() {
             return (0, None);
         }
         let at = self.time().0;

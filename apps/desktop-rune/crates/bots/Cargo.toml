@@ -26,4 +26,5 @@ t3-workflows = { path = "../workflows" }
 # The scene answers its own page's requests.
 [dev-dependencies]
 t3-rpc = { path = "../rpc" }
+t3-settings-appearance = { path = "../settings-appearance" }
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

@@ -3,7 +3,7 @@
 use rune::{Color, El};
 use t3_core::{App, RpcError};
 use t3_prefs::{now_ms, parse_time, t, t_in, tr};
-use t3_ui::{Brand, Icon, brand, host_icon, host_mark, icon, rgb};
+use t3_ui::{Brand, Icon, brand, host_icon, host_mark, icon, merged_color, open_color, rgb};
 
 use crate::model::{Actor, Category, Detail, Event, IssueState, Label, Priority, Summary};
 
@@ -51,8 +51,10 @@ pub fn tracker_icon(app: &App, kind: &str, size: f32) -> El {
 /// not look like work that finished.
 pub fn state_mark(app: &App, state: &IssueState) -> (Icon, Color) {
     match (state.category, state.close_reason.as_deref()) {
-        (Category::Open, _) => (Icon::CircleDot, rgb(0x5ee9b5)),
-        (Category::Closed, None | Some("completed")) => (Icon::CircleCheck, rgb(0xc4b4ff)),
+        (Category::Open, _) => (Icon::CircleDot, open_color(&app.colors)),
+        (Category::Closed, None | Some("completed")) => {
+            (Icon::CircleCheck, merged_color(&app.colors))
+        }
         (Category::Closed, Some(_)) => (Icon::CircleSlash, app.colors.text_muted),
     }
 }

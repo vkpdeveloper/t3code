@@ -11,7 +11,7 @@ use t3_prefs::{t, t_in};
 use t3_store::{Store, Thread, ThreadStatus};
 use t3_ui::{
     Button, ButtonSize, Confirm, Icon, MenuItem, Placement, Toast, agent_icon, confirm, font,
-    machine_icon, menu, status_dot, toast,
+    machine_icon, menu, settings_card, status_dot, toast,
 };
 
 use crate::health::{Level, Vital, vitals};
@@ -24,16 +24,10 @@ const MOST_PROBLEMS: usize = 3;
 const MOST_THREADS: usize = 4;
 
 pub fn view(app: &App, machine: &Machine) -> El {
-    let c = &app.colors;
     let entry = &machine.entry;
-    let card = col()
-        .w_full()
-        .gap(12.0)
-        .px(16.0)
-        .py(16.0)
-        .radius(12.0)
-        .fill(c.surface)
-        .border(1.0, c.hairline)
+    let card = settings_card(app)
+        .gap(16.0)
+        .padding(16.0)
         .child(heading(app, machine))
         .children(notes(app, machine))
         .children(vitals(entry, &machine.health).map(|vitals| vital_row(app, vitals)));
@@ -50,8 +44,8 @@ fn tile(app: &App, machine: &Machine) -> El {
     let (fill, ink) = match machine.health.level {
         Level::Critical => (kit.danger.bg, c.error),
         Level::Warning => (kit.warning.bg, c.attention),
-        Level::Good => (c.row_selected, c.text_muted),
-        _ => (c.row_selected, c.text_faint),
+        Level::Good => (c.hover(), c.text_muted),
+        _ => (c.hover(), c.text_faint),
     };
     row()
         .size(32.0, 32.0)
@@ -256,13 +250,7 @@ fn running_here(app: &App, environment: &EnvironmentId) -> El {
         text(more).key("more").font(font::SMALL).color(c.text_faint).px(6.0)
     });
     let list = (!threads.is_empty()).then(|| col().w_full().px(0.0).children(rows).children(more));
-    col()
-        .w_full()
-        .gap(6.0)
-        .pt(12.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
-        .child(heading)
-        .children(list)
+    col().w_full().gap(6.0).child(heading).children(list)
 }
 
 /// Threads at work or waiting on the user, and which of the two.
@@ -293,7 +281,7 @@ fn thread_row(app: &App, environment: &EnvironmentId, thread: &Thread, needs_use
         .gap(8.0)
         .items_center()
         .radius(6.0)
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)

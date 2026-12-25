@@ -4,6 +4,7 @@
 //! `install`, `sign-in`, `device`, `keys`, `terminal`. Later: `home`, `pair`, `bad-link`, `form`.
 //! A server that does not answer: `connecting`, `failing`, `blocked`, `unsupported`,
 //! `stuck`, `off`.
+//! `T3_MODE=light` turns it light.
 //! `live` uses the server at `T3_URL` instead, and `LINK` is the address `pair` opens.
 
 #[path = "../../cloud/examples/fake/mod.rs"]
@@ -19,6 +20,7 @@ use serde_json::{Value, json};
 use t3_backend::{Blocked, Connector, Failure, LOCAL, Link, Message as Words, OnClose};
 use t3_core::intent::Navigate;
 use t3_core::{App, Environment, Route, Slot};
+use t3_settings_appearance::library;
 use tungstenite::{Message, WebSocket};
 
 const HOME: &str = "home-computer";
@@ -44,6 +46,7 @@ fn setup(app: &mut App) {
     t3_store::register(app);
     t3_prefs::register_in(app, &folder);
     t3_ui::register(app);
+    t3_settings_appearance::register(app);
     t3_backend::register(app);
     app.on::<Navigate>(|app, tx, to| {
         eprintln!("goes to {:?}", to.0);
@@ -52,6 +55,9 @@ fn setup(app: &mut App) {
     });
     cloud(app);
     t3_onboarding::register(app);
+    if std::env::var("T3_MODE").is_ok_and(|mode| mode == "light") {
+        library::set_mode(app, &mut Tx::default(), library::Mode::Light);
+    }
     for id in ["project.add", "chat.newWithoutProject"] {
         app.command(id, |_, _| eprintln!("runs a command"));
     }

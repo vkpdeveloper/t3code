@@ -19,4 +19,5 @@ t3-prefs = { path = "../prefs" }
 
 [dev-dependencies]
 t3-rpc = { path = "../rpc" }
+t3-settings-appearance = { path = "../settings-appearance" }
 tungstenite = "0.30"

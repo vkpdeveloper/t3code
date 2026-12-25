@@ -11,7 +11,7 @@ use t3_prefs::{t, t_in};
 use t3_store::Store;
 use t3_ui::{
     Button, ButtonKind, ButtonSize, Confirm, FieldSize, Select, SelectOption, SettingsRow, Toast,
-    confirm, font, input, separator, toast,
+    confirm, font, input, settings_line, toast,
 };
 
 use crate::catalog::ACP_REGISTRY;
@@ -199,7 +199,7 @@ fn native(
     let lines = agent.sessions.iter().map(|session| line(app, target, provider, agent, session));
     let mut list = col().w_full();
     for line in lines {
-        list = list.child(separator(app)).child(line);
+        list = list.child(settings_line(app)).child(line);
     }
     let more = agent.next.clone().map(|cursor| {
         let to = target.clone();
@@ -432,7 +432,7 @@ fn routing(app: &App, target: &Target, agent: &Agent, can_list: bool) -> El {
     }
     let mut lines = col().w_full();
     for (index, route) in agent.routes.iter().enumerate() {
-        lines = lines.child(separator(app)).child(route_form(app, target, agent, index, route));
+        lines = lines.child(settings_line(app)).child(route_form(app, target, agent, index, route));
     }
     setting.below(lines).build(app)
 }
@@ -496,13 +496,13 @@ fn route_form(app: &App, target: &Target, agent: &Agent, index: usize, route: &R
     )
     .items(supported)
     .current(route.draft.api_type.as_str())
-    .size(FieldSize::Md)
+    .size(FieldSize::Sm)
     .width(144.0)
     .disabled(busy)
     .on_change(move |app, picked, _| draft(app, &to, index).api_type = picked.to_owned());
     let to = target.clone();
     let url =
-        input(&route.draft.base_url, t!(app, "{provider} base URL", provider = id), FieldSize::Md)
+        input(&route.draft.base_url, t!(app, "{provider} base URL", provider = id), FieldSize::Sm)
             .placeholder("https://api.example.com")
             .disabled(busy)
             .on_edit(move |app: &mut App| &mut draft(app, &to, index).base_url)
@@ -513,7 +513,7 @@ fn route_form(app: &App, target: &Target, agent: &Agent, index: usize, route: &R
     let headers = input(
         &route.draft.headers,
         t!(app, "{provider} write-only headers JSON", provider = id),
-        FieldSize::Md,
+        FieldSize::Sm,
     )
     .placeholder(t!(app, "Write-only headers JSON, e.g. {example}", example = example))
     .secure()

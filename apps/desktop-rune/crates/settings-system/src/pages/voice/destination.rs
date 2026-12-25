@@ -5,8 +5,8 @@ use serde::Deserialize;
 use t3_core::{App, EnvironmentId};
 use t3_prefs::{server, t, t_in};
 use t3_ui::{
-    Brand, Button, ButtonKind, ButtonSize, ComboboxOption, Icon, MenuItem, Placement, SearchSelect,
-    font, menu,
+    Brand, Button, ButtonSize, CONTROL_WIDTH, ComboboxOption, Icon, MenuItem, Placement,
+    SearchSelect, font, icon, menu, settings_menu_button,
 };
 
 use super::keys::{self, Purpose};
@@ -52,7 +52,7 @@ pub fn servers(app: &App) -> Vec<(EnvironmentId, String)> {
     all
 }
 
-/// "OpenAI via Workshop", with the server quieter, as a button that opens a list.
+/// "OpenAI via Workshop" as a button that opens a list.
 pub struct Trigger {
     pub key: &'static str,
     pub label: String,
@@ -64,23 +64,15 @@ pub struct Trigger {
 
 impl Trigger {
     pub fn build(self, app: &App) -> El {
-        let mut button = Button::new(self.name)
-            .key(self.key)
-            .kind(ButtonKind::Outline)
-            .size(ButtonSize::Sm)
-            .chevron();
-        if let Some(icon) = self.icon {
-            button = button.lead(icon);
-        }
-        if let Some(brand) = self.brand {
-            button = button.lead_el(t3_ui::brand(app, brand, 14.0));
-        }
-        if let Some(server) = self.via {
-            let via = format!("via {server}");
-            let quiet = text(via).font(font::SMALL).color(app.colors.text_muted).truncate();
-            button = button.trail_el(quiet.shrink());
-        }
-        button.build(app).max_w(320.0).a11y_value(self.label)
+        let glyph = self.icon.map(|mark| icon(mark, 14.0).color(app.colors.text_muted));
+        let lead = self.brand.map(|brand| t3_ui::brand(app, brand, 14.0)).or(glyph);
+        let value = match self.via {
+            Some(server) => format!("{} via {server}", self.name),
+            None => self.name,
+        };
+        settings_menu_button(app, self.key, self.label, value.clone(), lead)
+            .help(value.clone())
+            .a11y_value(value)
     }
 }
 
@@ -257,7 +249,7 @@ fn picker(app: &App, server: EnvironmentId, current: &str, models: &[Cloud]) -> 
         .placeholder(current)
         .search_placeholder(t(app, "Search transcription models", &[]))
         .empty(t(app, "No transcription model matches.", &[]))
-        .width(240.0)
+        .width(CONTROL_WIDTH)
         .on_change(move |app, model, tx| {
             consent::choose(
                 app,
@@ -269,7 +261,8 @@ fn picker(app: &App, server: EnvironmentId, current: &str, models: &[Cloud]) -> 
             );
             tx.animated();
         })
-        .build(app);
+        .build(app)
+        .h(t3_ui::CONTROL_HEIGHT);
     let below = if known {
         quiet(app, current.to_owned())
     } else {

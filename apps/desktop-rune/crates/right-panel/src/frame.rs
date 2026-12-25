@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use rune::{Cx, El, Live, Spring, SpringPair, Transition, Tx, col, el, row};
+use rune::{Anim, Cx, El, Live, Spring, SpringPair, Transition, Tx, col, el, row};
 use rune_kit::headless::Dialog;
 use t3_core::{App, ThreadRef, motion};
 use t3_prefs::{t, ui_state};
@@ -50,10 +50,13 @@ impl Room {
     }
 }
 
+pub fn is_sheet(cx: &Cx<App>, tabs: &Tabs) -> bool {
+    Room::read(cx).is_sheet(tabs)
+}
+
 /// The widths on screen. `Live` rather than `El::animated_width`, which forgets where it was going
 /// when a second commit follows before the next frame, as an `on_mount` in the panel makes happen.
 pub struct Widths {
-    place: Live<f32>,
     panel: Live<f32>,
     maximized: Cell<bool>,
     /// Whose panel was on screen last.
@@ -66,7 +69,6 @@ pub struct Widths {
 impl Default for Widths {
     fn default() -> Self {
         Self {
-            place: Live::new(0.0),
             panel: Live::new(DEFAULT_WIDTH),
             maximized: Cell::new(false),
             owner: RefCell::default(),
@@ -81,21 +83,18 @@ impl Widths {
         self.owner.replace(owner.to_owned()) != owner
     }
 
-    /// Opening, closing and maximising move; following the pointer or the window does not, nor
-    /// does the panel of a thread that was just `opened`.
-    fn aim(&self, place: f32, panel: f32, maximized: bool, opened: bool) {
-        let go = |width: &Live<f32>, to: f32, moves: bool| {
-            if width.get() != to {
-                if moves {
-                    width.set(to)
-                } else {
-                    width.snap(to)
-                };
-            }
-        };
-        go(&self.place, place, !opened && (self.place.get() == 0.0) != (place == 0.0));
+    /// Maximising moves; following the pointer or the window does not, nor does the panel of a
+    /// thread that was just `opened`.
+    fn aim(&self, panel: f32, maximized: bool, opened: bool) {
         let toggled = self.maximized.replace(maximized) != maximized;
-        go(&self.panel, panel, !opened && toggled);
+        if self.panel.get() == panel {
+            return;
+        }
+        if toggled && !opened {
+            self.panel.set(panel);
+        } else {
+            self.panel.snap(panel);
+        }
     }
 }
 
@@ -116,18 +115,19 @@ pub fn docked(app: &App, cx: &mut Cx<App>) -> El {
     let widest = room.widest();
     let width = app.get::<RightPanel>().width.clamp(MIN_WIDTH, widest);
     let shown = tabs(app, &thread).filter(|tabs| tabs.open && !room.is_sheet(tabs));
-    // One per thread, so going to another thread shows its panel as it was left.
+    // One per thread, so going to another thread shows its panel as it was left. It takes its
+    // whole width at once and only the panel slides: a width that moved would wrap the
+    // conversation's text again on every frame.
     let place = el()
         .key(format!("right-panel-{owner}"))
         .h_full()
-        .live_width(widths.place.smooth(motion::PANEL.enter).rest(motion::PANEL.exit))
+        .frame_motion(Anim::INSTANT)
         .transition(Transition::none());
     let Some(shown) = shown else {
         widths.slides.set(true);
-        widths.aim(0.0, widths.panel.get(), widths.maximized.get(), opened);
-        return place;
+        return place.w(0.0);
     };
-    widths.aim(width, if shown.maximized { room.main } else { width }, shown.maximized, opened);
+    widths.aim(if shown.maximized { room.main } else { width }, shown.maximized, opened);
     let enter = if widths.slides.get() { motion::PANEL.enter } else { Spring::NONE };
     let slide = Transition::offset(width, 0.0).springs(SpringPair::new(enter, motion::PANEL.exit));
     let edge = (!shown.maximized).then(|| {
@@ -146,7 +146,7 @@ pub fn docked(app: &App, cx: &mut Cx<App>) -> El {
         .transition(slide)
         .children(edge)
         .child(contents(app, cx, &thread, shown));
-    place.child(panel)
+    place.w(width).child(panel)
 }
 
 fn resize(app: &mut App, width: f32, done: bool, _: &mut Tx) {

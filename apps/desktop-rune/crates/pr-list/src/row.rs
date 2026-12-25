@@ -3,23 +3,34 @@
 use rune::{Color, El, PointerPress, Tx, col, el, row, text};
 use t3_core::App;
 use t3_prefs::{t, tr};
-use t3_ui::{Icon, Tone, font, host_icon, icon, label_badge, open_menu_at, pull_request_mark, rgb};
+use t3_ui::{
+    Button, ButtonKind, ButtonSize, Icon, Tone, font, host_icon, icon, label_badge, motion,
+    open_menu_at, pull_request_mark, rgb,
+};
 
 use crate::actions;
 use crate::load::environment_label;
 use crate::model::{Checks, Entry, Label, Mergeability, Review, Row, State};
 use crate::state::{state, state_mut};
 
-pub const HEIGHT: f32 = 58.0;
 pub const MENU: &str = "pull-request-row-menu";
 
 /// What the rows take from the list around them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Shape {
+    /// Everything on one line, in columns.
+    pub columns: bool,
     pub narrow: bool,
     pub labels: usize,
     pub hosts: bool,
     pub environments: bool,
+}
+
+impl Shape {
+    /// How tall a row is before it is measured.
+    pub fn height(self) -> f32 {
+        if self.columns { 34.0 } else { 57.0 }
+    }
 }
 
 /// What an open pull request waits on, the most pressing first.
@@ -88,7 +99,7 @@ fn glyph(app: &App, entry: &Entry) -> El {
 
 fn lines_changed(app: &App, entry: &Entry) -> Option<El> {
     let c = &app.colors;
-    let style = font::TINY.mono();
+    let style = font::SMALL;
     let format = |count: i64| tr(app).count(count);
     (entry.size() > 0).then(|| {
         row()
@@ -113,7 +124,7 @@ fn stack(app: &App, entry: &Entry) -> Option<El> {
             .items_center()
             .help(words)
             .child(icon(Icon::Layers, 12.0).color(c.text_faint))
-            .child(text(format!("{position}/{size}")).font(font::TINY).color(c.text_muted)),
+            .child(text(format!("{position}/{size}")).font(font::SMALL).color(c.text_muted)),
     )
 }
 
@@ -127,7 +138,7 @@ fn labels(app: &App, entry: &Entry, most: usize) -> Vec<El> {
         let names: Vec<&str> = rest.iter().map(|label| label.name.as_str()).collect();
         chips.push(
             text(format!("+{}", rest.len()))
-                .font(font::TINY)
+                .font(font::SMALL)
                 .color(app.colors.text_muted)
                 .help(names.join(", ")),
         );
@@ -137,51 +148,44 @@ fn labels(app: &App, entry: &Entry, most: usize) -> Vec<El> {
 
 fn waiting_on(app: &App, entry: &Entry) -> Option<El> {
     let (mark, words, tone) = status(app, entry)?;
-    let color = if tone == Tone::Neutral { app.colors.text_muted } else { tone.color(app) };
+    let muted = app.colors.text_muted;
+    let color = if tone == Tone::Neutral { muted } else { tone.color(app) };
+    // Only what waits on someone is worth a coloured word.
+    let ink = if tone == Tone::Success { muted } else { color };
     Some(
         row()
-            .gap(4.0)
+            .gap(6.0)
             .items_center()
-            .min_w(0.0)
-            .shrink()
+            .max_w(144.0)
             .child(icon(mark, 12.0).color(color))
-            .child(text(words).font(font::TINY).color(color).truncate().shrink()),
+            .child(text(words).font(font::SMALL).color(ink).truncate().shrink()),
     )
 }
 
-/// Everything on the second line before the status.
-fn about(app: &App, entry: &Entry, shape: Shape) -> El {
-    let c = &app.colors;
-    let faint = |words: String| text(words).font(font::TINY).color(c.text_muted).truncate();
+/// Why a search found a row whose own words do not say.
+fn found(app: &App, entry: &Entry) -> Option<El> {
     let typed = state(app).typed().text;
     let found = !typed.trim().is_empty() && crate::query::score(entry, &typed) <= 10;
-    let found = found.then(|| {
+    found.then(|| {
         row()
             .gap(4.0)
             .items_center()
-            .child(icon(Icon::Search, 11.0).color(c.text_faint))
-            .child(faint(t(app, "matched in the description", &[])))
-    });
-    let face = entry.author.as_ref().and_then(|author| author.avatar_url.as_deref());
-    let author = entry.author_login().to_owned();
-    let author = if author.is_empty() { "ghost".to_owned() } else { author };
-    let place = |words: String| faint(words).elide_middle().shrink().min_w(32.0);
+            .child(icon(Icon::Search, 12.0).color(app.colors.text_faint))
+            .child(faint(app, t(app, "matched in the description", &[])))
+    })
+}
+
+/// The start of the second line: who, where and its labels.
+fn about(app: &App, entry: &Entry, shape: Shape) -> El {
+    let place = |words: String| faint(app, words).elide_middle().shrink().min_w(32.0);
     row()
         .gap(8.0)
         .items_center()
         .min_w(0.0)
         .shrink()
-        .children(found)
+        .children(found(app, entry))
+        .child(author(app, entry))
         .children(shape.hosts.then(|| host_icon(app, &entry.provider, 12.0)))
-        .child(
-            row()
-                .gap(5.0)
-                .items_center()
-                .shrink()
-                .min_w(32.0)
-                .child(t3_images::person(app, &author, face, 14.0))
-                .child(faint(author).shrink()),
-        )
         .child(place(entry.repository.clone()))
         .children(shape.environments.then(|| place(environment_label(app, &entry.environment))))
         .children(labels(app, entry, shape.labels))
@@ -189,7 +193,50 @@ fn about(app: &App, entry: &Entry, shape: Shape) -> El {
 
 fn updated(app: &App, entry: &Entry, now: i64) -> Option<El> {
     let at = entry.updated?;
-    Some(text(tr(app).ago(at, now)).font(font::TINY).color(app.colors.text_faint))
+    Some(text(tr(app).ago(at, now)).font(font::SMALL).color(app.colors.text_faint))
+}
+
+/// The time, with the row's menu in its place under the pointer.
+fn ending(app: &App, entry: &Row, key: &str, now: i64) -> El {
+    let label = t(app, "Actions for {title}", &[("title", (&*entry.title).into())]);
+    let opens = entry.clone();
+    let more = Button::icon(Icon::Ellipsis, label)
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Xs)
+        .on_press(move |app: &mut App, tx: &mut Tx| match tx.press_point() {
+            Some(at) => show_menu(app, tx, &opens, [at.window_x, at.window_y]),
+            None => actions::select(app, tx, &opens.environment, &opens.url),
+        })
+        .build(app);
+    let more = row().pin(None, Some(0.0), Some(0.0), Some(0.0)).items_center().child(more);
+    row()
+        .min_w(68.0)
+        .h(20.0)
+        .items_center()
+        .justify_end()
+        .children(updated(app, entry, now).map(|time| time.group_opacity(1.0, 0.0)))
+        .child(motion::reveal_on_hover(more, key.to_owned()))
+}
+
+fn show_menu(app: &mut App, tx: &mut Tx, entry: &Row, at: [f32; 2]) {
+    state_mut(app).menu_row = Some(entry.clone());
+    open_menu_at(app, tx, MENU, at);
+}
+
+fn author(app: &App, entry: &Entry) -> El {
+    let face = entry.author.as_ref().and_then(|author| author.avatar_url.as_deref());
+    let name = Some(entry.author_login()).filter(|name| !name.is_empty()).unwrap_or("ghost");
+    row()
+        .gap(6.0)
+        .items_center()
+        .shrink()
+        .min_w(32.0)
+        .child(t3_images::person(app, name, face, 16.0))
+        .child(faint(app, name.to_owned()).shrink())
+}
+
+fn faint(app: &App, words: String) -> El {
+    text(words).font(font::SMALL).color(app.colors.text_muted).truncate()
 }
 
 pub fn view(app: &App, entry: &Row, shape: Shape, now: i64) -> El {
@@ -197,84 +244,87 @@ pub fn view(app: &App, entry: &Row, shape: Shape, now: i64) -> El {
     let list = state(app);
     let key = entry.key();
     let (selected, at) = (list.is_selected(entry), list.at.as_ref() == Some(&key));
-    let title = text(entry.title.clone()).font(font::BODY).color(c.text);
-    let number = text(format!("#{}", entry.number)).font(font::TINY.mono()).color(c.text_faint);
+    let title = text(entry.title.clone()).font(font::ROW_MEDIUM).color(c.text);
+    let number = text(format!("#{}", entry.number)).font(font::SMALL).color(c.text_faint);
     let private = (entry.visibility.as_deref() == Some("private")).then(|| {
-        icon(Icon::Lock, 11.0).color(c.text_faint).help(t(app, "Private repository", &[]))
+        icon(Icon::Lock, 12.0).color(c.text_faint).help(t(app, "Private repository", &[]))
     });
-    let signals = row()
-        .gap(8.0)
-        .items_center()
-        .children(stack(app, entry))
-        .children(lines_changed(app, entry));
-    let time = updated(app, entry, now);
+    let lines = lines_changed(app, entry);
+    let stack = stack(app, entry);
     let status = waiting_on(app, entry);
-    let words = if shape.narrow {
-        col()
-            .child(title.max_lines(2).w_full())
+    let ending = ending(app, entry, &key, now);
+    let place = |words: String| faint(app, words).elide_middle().shrink().min_w(0.0);
+    let line = || row().w_full().gap(8.0).items_center();
+    let words = if shape.columns {
+        let cell = |width: f32| row().w(width).gap(8.0).items_center();
+        let server = shape.environments.then(|| place(environment_label(app, &entry.environment)));
+        line()
+            .h(20.0)
+            .gap(16.0)
             .child(
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .items_center()
-                    .child(number)
-                    .children(private)
-                    .child(signals),
-            )
-            .child(row().w_full().child(about(app, entry, shape)))
-            .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .items_center()
-                    .children(status)
-                    .child(el().grow(1.0))
-                    .children(time),
-            )
-    } else {
-        col()
-            .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .items_center()
+                line()
+                    .w(0.0)
+                    .grow(1.0)
                     .child(title.truncate().shrink())
                     .child(number)
                     .children(private)
+                    .children(stack)
+                    .children(found(app, entry))
                     .child(el().grow(1.0))
-                    .child(signals),
+                    .children(labels(app, entry, shape.labels)),
+            )
+            .child(cell(144.0).children(status))
+            .child(cell(80.0).justify_end().children(lines))
+            .child(cell(112.0).child(author(app, entry)))
+            .child(
+                cell(136.0)
+                    .children(shape.hosts.then(|| host_icon(app, &entry.provider, 12.0)))
+                    .child(place(entry.repository.clone())),
+            )
+            .children(server.map(|server| cell(96.0).child(server)))
+            .child(ending)
+    } else if shape.narrow {
+        col()
+            .gap(3.0)
+            .child(title.max_lines(2).w_full())
+            .child(line().child(about(app, entry, shape)))
+            .child(line().child(number).children(private).children(stack).children(lines))
+            .child(line().h(20.0).children(status).child(el().grow(1.0)).child(ending))
+    } else {
+        col()
+            .gap(3.0)
+            .child(
+                line()
+                    .child(title.truncate().shrink())
+                    .child(number)
+                    .children(private)
+                    .children(stack)
+                    .child(el().grow(1.0))
+                    .children(status),
             )
             .child(
-                row()
-                    .w_full()
-                    .h(18.0)
-                    .gap(8.0)
-                    .items_center()
+                line()
+                    .h(20.0)
                     .child(about(app, entry, shape))
                     .child(el().grow(1.0))
-                    .children(status)
-                    .children(time),
+                    .children(lines)
+                    .child(ending),
             )
-    };
-    let (fill, line) = match () {
-        () if selected => (c.row_selected, c.row_selected_border),
-        () if at => (c.row_hover, c.hairline),
-        () => (Color::TRANSPARENT, Color::TRANSPARENT),
     };
     let card = row()
         .key(key.clone())
+        .hover_group()
         .w_full()
         .px(12.0)
-        .py(8.0)
-        .gap(12.0)
+        .py(6.0)
+        .gap(10.0)
         .items_start()
         .radius(8.0)
-        .fill(fill)
-        .border(1.0, line)
         .role("option")
         .label(format!("{} #{}", entry.title, entry.number))
+        .children(selected.then(|| motion::selection(app, "pull-requests", 8.0)))
         .child(el().pt(2.0).child(glyph(app, entry)))
-        .child(words.grow(1.0).w(0.0).gap(4.0))
+        .child(words.grow(1.0).w(0.0))
         .on_press({
             let entry = entry.clone();
             move |app: &mut App, tx: &mut Tx| {
@@ -285,10 +335,13 @@ pub fn view(app: &App, entry: &Row, shape: Shape, now: i64) -> El {
         .on_secondary_press({
             let entry = entry.clone();
             move |app: &mut App, press: PointerPress, tx: &mut Tx| {
-                state_mut(app).menu_row = Some(entry.clone());
-                open_menu_at(app, tx, MENU, [press.x, press.y]);
+                show_menu(app, tx, &entry, [press.x, press.y]);
             }
         });
-    let card = if selected { card } else { card.hover_fill(c.row_hover) };
+    let card = match () {
+        () if selected => card,
+        () if at => card.fill(c.hover()),
+        () => card.hover_fill(c.hover()),
+    };
     col().w_full().px(8.0).py(1.0).child(card)
 }

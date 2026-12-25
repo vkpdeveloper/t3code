@@ -3,14 +3,15 @@
 //! `cargo run -p t3-usage --example usage-scene -- --realtime --at 2 --snap out.png --script s.json`
 //! `METRIC=cost|tokens|limits` and `DAYS=1|7|30|90` pick what it opens on. `SCENE=access|failed|
 //! denied|mixed|partway|reading|nothing|quiet` changes what the servers say, and `SCENE=meter`
-//! shows the small meters instead. Under `scripts/test-server.sh` it shows that server's figures.
+//! shows the small meters instead. `MODE=light` is the light theme. Under `scripts/test-server.sh` it shows that server's figures.
 
 mod server;
 
 use rune::{AppSpec, Cx, El, KeyEvent, Tx, col, el, row};
 use serde_json::json;
-use t3_core::intent::{Connected, Navigate};
+use t3_core::intent::Connected;
 use t3_core::{App, Environment, EnvironmentId, Route, Slot};
+use t3_settings_appearance::library;
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_default()
@@ -19,7 +20,11 @@ fn env(name: &str) -> String {
 /// As `t3_core::demo::run`, with the app's shortcuts.
 fn main() {
     let window = |app: &App, cx: &mut Cx<App>| {
-        let body = el().w_full().h_full().fill(app.colors.canvas).child(view(app, cx));
+        let body =
+            el().w_full()
+                .h_full()
+                .fill(app.colors.canvas)
+                .child(library::themed(app, cx, |cx| view(app, cx)));
         app.compose(body, cx)
     };
     let spec = AppSpec::new("Usage", (1280.0, 900.0), App::default, window);
@@ -45,10 +50,13 @@ fn setup(app: &mut App) {
     let days: u32 = env("DAYS").parse().unwrap_or(30);
     let choices = json!({ "metric": metric, "windowDays": days, "hiddenProviders": [] });
     t3_prefs::ui_state::set(app, "usagePage", &choices);
+    t3_settings_appearance::register(app);
     t3_usage::register(app);
+    if std::env::var("MODE").as_deref() == Ok("light") {
+        library::set_mode(app, &mut Tx::default(), library::Mode::Light);
+    }
     app.on_key = Some(t3_prefs::keys::on_key);
-    app.on::<Navigate>(|app, _, Navigate(route)| app.route = route.clone());
-    app.route = Route::Page("usage");
+    app.modal = Some(Route::Page("usage"));
     if env("SCENE") == "nothing" {
         return;
     }

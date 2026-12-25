@@ -5,7 +5,9 @@ use t3_core::intent::Navigate;
 use t3_core::{App, EnvironmentId, Route};
 use t3_prefs::server::{self, ServerProvider};
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonSize, Icon, agent_icon, disclosure_chevron, font, icon, motion};
+use t3_ui::{
+    Button, ButtonKind, ButtonSize, Icon, agent_icon, disclosure_chevron, font, icon, motion,
+};
 
 use crate::agents::{self, AgentState, Groups};
 use crate::setup::{self, Agent};
@@ -35,14 +37,19 @@ pub fn headline(app: &App, home: &EnvironmentId, groups: &Groups) -> El {
         };
         (bright, t(app, "Install, sign in, paste a code.", &[]))
     };
-    let title = row()
+    row()
         .key("headline")
+        .w_full()
         .gap(7.0)
         .flex_wrap()
         .items_baseline()
         .role("heading")
         .child(motion::label(bright, HEADLINE, c.text))
-        .child(motion::label(muted, HEADLINE, c.text_muted));
+        .child(motion::label(muted, HEADLINE, c.text_muted))
+}
+
+/// Starts every agent that is not set up yet, one after the other.
+fn set_up_all(app: &App, home: &EnvironmentId, groups: &Groups) -> Option<El> {
     let to_set_up: Vec<String> = groups
         .first_class
         .iter()
@@ -51,10 +58,11 @@ pub fn headline(app: &App, home: &EnvironmentId, groups: &Groups) -> El {
         .collect();
     let queue = &app.get::<Welcome>().setup.queue;
     let queued = to_set_up.iter().all(|id| queue.contains(id));
-    let all = (to_set_up.len() > 1).then(|| {
+    (to_set_up.len() > 1).then(|| {
         Button::new(t(app, "Set up all", &[]))
             .key("set-up-all")
             .size(ButtonSize::Sm)
+            .kind(ButtonKind::Secondary)
             .disabled(queued || !server::is_loaded(app, home))
             .on_press(move |app, tx| {
                 setup::start(app, tx, &to_set_up);
@@ -62,14 +70,7 @@ pub fn headline(app: &App, home: &EnvironmentId, groups: &Groups) -> El {
             })
             .build(app)
             .transition(motion::swap())
-    });
-    row()
-        .w_full()
-        .min_h(36.0)
-        .gap(12.0)
-        .items_center()
-        .child(el().grow(1.0).min_w(0.0).child(title))
-        .children(all)
+    })
 }
 
 pub fn section(app: &App, cx: &mut Cx<App>, home: &EnvironmentId, groups: &Groups) -> El {
@@ -79,7 +80,8 @@ pub fn section(app: &App, cx: &mut Cx<App>, home: &EnvironmentId, groups: &Group
         .first_class
         .iter()
         .find(|provider| setup::phase_of(app, home, provider) != Phase::Done)
-        .filter(|_| open.is_none())
+        // Starting is the main action once an agent is ready.
+        .filter(|_| open.is_none() && groups.ready == 0)
         .map(|provider| &provider.instance_id);
     let mut rows = col().key("agents").w_full();
     for provider in &groups.first_class {
@@ -104,7 +106,7 @@ pub fn section(app: &App, cx: &mut Cx<App>, home: &EnvironmentId, groups: &Group
         );
     }
     rows = rows.child(more(app, cx, home, groups, lists));
-    band(app, t(app, "Agents", &[]), rows)
+    band(app, t(app, "Agents", &[]), set_up_all(app, home, groups), rows)
 }
 
 struct Line {
@@ -122,7 +124,7 @@ fn layout(app: &App, provider: &ServerProvider, line: Line) -> El {
     row()
         .key(provider.instance_id.clone())
         .w_full()
-        .min_h(if line.compact { 36.0 } else { 40.0 })
+        .min_h(if line.compact { 36.0 } else { 48.0 })
         .py(4.0)
         .gap(12.0)
         .items_center()
@@ -155,7 +157,8 @@ fn settings_button(app: &App, provider: &ServerProvider, label: String) -> El {
     let spoken = t(app, "{action}: {agent}", &args);
     Button::new(label)
         .key(format!("settings-{}", provider.instance_id))
-        .size(ButtonSize::Xs)
+        .size(ButtonSize::Sm)
+        .kind(ButtonKind::Secondary)
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.emit(tx, Navigate(Route::Settings("providers")));
         })
@@ -181,7 +184,8 @@ fn setup_row(
         let spoken = t(app, "Cancel setup: {agent}", &[("agent", name.as_str().into())]);
         let cancel = Button::new(t(app, "Cancel", &[]))
             .key(format!("cancel-{id}"))
-            .size(ButtonSize::Xs)
+            .size(ButtonSize::Sm)
+            .kind(ButtonKind::Secondary)
             .on_press(move |app, tx| {
                 setup::cancel(app, tx, &id);
                 tx.animated();
@@ -248,7 +252,8 @@ fn closed_line(
         let spoken = t(app, "Set up {agent}", &[("agent", name.as_str().into())]);
         let button = Button::new(t(app, "Set up", &[]))
             .key(format!("set-up-{id}"))
-            .size(ButtonSize::Xs)
+            .size(ButtonSize::Sm)
+            .kind(ButtonKind::Secondary)
             .disabled(!server::is_loaded(app, home))
             .on_press(move |app, tx| {
                 setup::start(app, tx, std::slice::from_ref(&id));
@@ -293,7 +298,8 @@ fn action(app: &App, home: &EnvironmentId, provider: &ServerProvider, state: Age
         let (home, provider) = (home.clone(), provider.clone());
         return Button::new(t(app, "Turn on", &[]))
             .key(format!("turn-on-{}", provider.instance_id))
-            .size(ButtonSize::Xs)
+            .size(ButtonSize::Sm)
+            .kind(ButtonKind::Secondary)
             .disabled(!server::is_loaded(app, &home))
             .on_press(move |app, tx| {
                 setup::turn_on(app, tx, &home, &provider, false, |_, _, _| {});
@@ -343,7 +349,7 @@ fn more(app: &App, cx: &mut Cx<App>, home: &EnvironmentId, groups: &Groups, list
         .min_h(40.0)
         .gap(12.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
         .role("button")
         .label(t(app, label, &[]))
@@ -379,7 +385,8 @@ fn more(app: &App, cx: &mut Cx<App>, home: &EnvironmentId, groups: &Groups, list
         let label = text(t(app, "More agents in the ACP Registry", &[]));
         let browse = Button::new(t(app, "Browse", &[]))
             .key("browse-registry")
-            .size(ButtonSize::Xs)
+            .size(ButtonSize::Sm)
+            .kind(ButtonKind::Secondary)
             .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("providers"))))
             .build(app);
         row()

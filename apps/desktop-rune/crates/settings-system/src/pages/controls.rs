@@ -209,7 +209,7 @@ pub fn folded(
                 .focusable(true)
                 .press_on_return()
                 .cursor(rune::Cursor::Pointer)
-                .hover_fill(c.row_hover)
+                .hover_fill(c.hover())
                 .focus_ring(1.5, -1.5, c.focus)
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     let unfolded = &mut app.get_mut::<Pages>().unfolded;
@@ -236,7 +236,7 @@ pub fn advanced(app: &App, key: &str, wanted: &[&str], rows: Vec<El>) -> El {
     folded(app, key, t(app, "Advanced", &[]), None, wanted, || {
         let mut inside = col().w_full();
         for row in rows {
-            inside = inside.child(t3_ui::separator(app)).child(row);
+            inside = inside.child(t3_ui::settings_line(app)).child(row);
         }
         inside
     })

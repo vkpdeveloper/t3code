@@ -22,5 +22,6 @@ t3-prefs = { path = "../prefs" }
 t3-rpc = { path = "../rpc" }
 
 [dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }
 # The example's stand-in device encodes its own video.
 openh264 = { version = "0.9", features = ["source"] }

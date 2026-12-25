@@ -7,7 +7,8 @@ use t3_core::{App, EnvironmentId, RpcError};
 use t3_prefs::{server, t, t_in};
 use t3_settings_general::scope;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Dialog, FieldSize, Select, Toggle, copy_marked, is_copied,
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Dialog, FieldSize, Select, Toggle, copy_marked,
+    is_copied,
 };
 
 use super::steps::{self, Machine, list, step, warning};
@@ -429,7 +430,7 @@ fn browser_choice(app: &App, setup: &Setup<Browsers>, browsers: &[Browser]) -> E
     let saved = saved.as_ref().and_then(Value::as_str).unwrap_or(AUTOMATIC).to_owned();
     let mut select = Select::new("browser-use-browser", label.clone())
         .size(FieldSize::Sm)
-        .width(176.0)
+        .width(CONTROL_WIDTH)
         .option(AUTOMATIC, t_in(app, "browser choice", "Automatic", &[]))
         .current(saved);
     for browser in browsers {

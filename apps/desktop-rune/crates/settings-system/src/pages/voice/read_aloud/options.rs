@@ -3,7 +3,9 @@
 use rune::{El, el};
 use t3_core::App;
 use t3_prefs::{client, t, t_in};
-use t3_ui::{Button, ButtonSize, ComboboxOption, FieldSize, SearchSelect, Select, SettingsRow};
+use t3_ui::{
+    Button, ButtonSize, CONTROL_WIDTH, ComboboxOption, FieldSize, SearchSelect, Select, SettingsRow,
+};
 
 use super::{Model, change};
 use crate::pages::controls::text_field;
@@ -32,7 +34,7 @@ pub fn voice(app: &App, model: Option<&Model>) -> El {
             .placeholder(saved.as_str())
             .search_placeholder(t(app, "Search voices", &[]))
             .empty(t(app, "No voice matches.", &[]))
-            .width(240.0)
+            .width(CONTROL_WIDTH)
             .on_change(move |app, id, tx| {
                 let voice = id.strip_prefix("voice:").unwrap_or_default();
                 if voice != now {
@@ -40,12 +42,13 @@ pub fn voice(app: &App, model: Option<&Model>) -> El {
                 }
             })
             .build(app)
+            .h(t3_ui::CONTROL_HEIGHT)
     } else {
         let hint = t(app, "Default voice", &[]);
         let field = text_field(app, VOICE, name, saved, hint, |app, voice, tx| {
             change(app, tx, |settings| settings.voice = voice);
         });
-        el().w(240.0).child(field)
+        el().w(CONTROL_WIDTH).child(field)
     };
     let title = t_in(app, "the speaker voice used to read text aloud", "Voice", &[]);
     let about = "An empty value uses the provider’s default voice.";
@@ -61,7 +64,7 @@ pub fn speed(app: &App) -> El {
     let times = |speed: f64| format!("{speed}×");
     let mut select = Select::new("read-aloud-speed-select", t(app, "Read-aloud speed", &[]))
         .size(FieldSize::Sm)
-        .width(96.0)
+        .width(CONTROL_WIDTH)
         .placeholder(times(speed))
         .current(speed.to_string());
     for option in SPEEDS {

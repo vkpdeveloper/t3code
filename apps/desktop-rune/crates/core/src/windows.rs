@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use rune::Tx;
 
-use crate::intent::Navigate;
+use crate::intent::{ModalChanged, Navigate};
 use crate::{App, Listener, Route};
 
 /// What a window beside the main one was opened with. The main window has none.
@@ -33,7 +33,7 @@ const MAIN_COMMANDS: [&str; 7] = [
 ];
 
 /// Overlays that belong to the main window's own chrome.
-const MAIN_OVERLAYS: [&str; 2] = ["sidebar-toggle", "app-menu"];
+const MAIN_OVERLAYS: [&str; 3] = ["sidebar-toggle", "app-menu", "modal"];
 /// Overlays with state of their own in every window. Any other has one state for the whole app, so
 /// it shows only in the window the person works in.
 const OWN_OVERLAYS: [&str; 6] =
@@ -42,8 +42,9 @@ const OWN_OVERLAYS: [&str; 6] =
 /// How much a window can miss before it is caught up outside its turns.
 const MOST_NEWS: usize = 64;
 
-/// Overlays of the thread on screen.
-const THREAD_OVERLAYS: [&str; 3] = ["right-panel", "thread-details", "thread-find"];
+/// Overlays that are a part of the thread on screen, from the lowest up. All others, such as an
+/// opened picture, cover them.
+const THREAD_OVERLAYS: [&str; 3] = ["thread-details", "thread-find", "right-panel"];
 
 pub(crate) type News = Vec<(TypeId, Rc<dyn Any>)>;
 
@@ -185,6 +186,13 @@ impl App {
         !news.is_empty()
     }
 
+    /// Where an overlay is drawn: the thread's own parts, then the rest, then `t3_ui`'s toasts.
+    pub(crate) fn overlay_layer(name: &str) -> usize {
+        let last = THREAD_OVERLAYS.len();
+        let part = THREAD_OVERLAYS.iter().position(|part| *part == name);
+        part.unwrap_or(if name == "ui" { last + 1 } else { last })
+    }
+
     pub(crate) fn shows_overlay(&self, name: &str) -> bool {
         if THREAD_OVERLAYS.contains(&name) && self.is_elsewhere() {
             return false;
@@ -233,6 +241,14 @@ impl App {
             && let Some(Navigate(route)) = (&event as &dyn Any).downcast_ref()
         {
             return self.go_elsewhere(tx, route);
+        }
+        if let Some(Navigate(route)) = (&event as &dyn Any).downcast_ref() {
+            if route.is_modal() {
+                self.modal = Some(route.clone());
+                tx.animated();
+                return self.emit(tx, ModalChanged(Some(route.clone())));
+            }
+            self.close_modal(tx);
         }
         let kind = TypeId::of::<T>();
         let shared = self.listeners.get(&kind).is_some_and(|it| it.iter().any(|it| it.per_window));

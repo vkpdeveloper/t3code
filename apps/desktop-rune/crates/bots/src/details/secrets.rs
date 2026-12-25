@@ -6,7 +6,7 @@ use t3_core::App;
 use t3_prefs::{Arg, t, tr};
 use t3_ui::{Button, ButtonKind, ButtonSize, Confirm, FieldSize, Icon, confirm, font, input};
 
-use super::{Part, details, details_mut, listed, read_part, row_button, small};
+use super::{Part, details, details_mut, listed, read_part, row_actions, row_button, small};
 use crate::data::ask;
 use crate::model::Secret;
 
@@ -175,8 +175,10 @@ fn row_of(app: &App, secret: &Secret) -> El {
     let remove = row_button("delete", Icon::Trash2, remove, ButtonKind::GhostDanger)
         .on_press(move |app: &mut App, tx: &mut Tx| ask_delete(app, tx, &deleted));
     let when = tr(app).day_time(secret.updated_at.0, t3_prefs::now_ms());
+    let actions = row_actions(&key, vec![edit.build(app), remove.build(app)]);
     row()
         .key(key)
+        .hover_group()
         .w_full()
         .h(28.0)
         .gap(4.0)
@@ -184,9 +186,8 @@ fn row_of(app: &App, secret: &Secret) -> El {
         .child(
             text(secret.name.clone()).font(font::MONO).color(c.text).truncate().grow(1.0).shrink(),
         )
-        .child(text(when).font(font::TINY).color(c.text_muted))
-        .child(edit.build(app))
-        .child(remove.build(app))
+        .child(text(when).font(font::SMALL).color(c.text_muted))
+        .child(actions)
 }
 
 fn ask_delete(app: &mut App, tx: &mut Tx, name: &str) {

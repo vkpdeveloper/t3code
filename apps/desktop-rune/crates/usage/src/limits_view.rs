@@ -3,7 +3,7 @@
 use rune::{Cx, El, TextStyle, Tx, col, row, text};
 use t3_core::App;
 use t3_prefs::{t, t_in, tr};
-use t3_ui::{Brand, Tone, agent_icon, brand, font, motion, notice};
+use t3_ui::{Brand, Tone, agent_icon, brand, font, motion, notice, settings_card};
 
 use crate::limits::driver_name;
 use crate::look::{self, MEDIUM, figure, muted, pace_icon, tabular};
@@ -148,7 +148,7 @@ fn card(app: &App, cx: &mut Cx<App>, pool: &Pool, window: &PoolWindow, width: f3
     });
     let facts = col().gap(4.0).children(label).child(headline).children(refill);
     let beside = width >= 768.0;
-    let inside = width.min(1024.0) - 48.0 - 34.0;
+    let inside = width - 32.0;
     let room = if beside { inside - 200.0 } else { inside };
     let bar = Bar { key: &key, pool, window, width: room }.build(app, cx);
     let body = if beside {
@@ -162,13 +162,10 @@ fn card(app: &App, cx: &mut Cx<App>, pool: &Pool, window: &PoolWindow, width: f3
         col().w_full().gap(12.0).child(facts.w_full()).child(bar.w_full())
     };
     let about = about.map(|about| muted(app, t3_prefs::t(app, about, &[])).wrap());
-    col()
+    settings_card(app)
         .key(format!("card-{key}"))
-        .w_full()
         .padding(16.0)
         .gap(12.0)
-        .radius(8.0)
-        .border(1.0, c.hairline)
         .child(body)
         .children(about)
         .children(segment::outcomes(app, pool))
@@ -208,7 +205,7 @@ fn quotas(app: &App, key: &str, source: &LimitSource) -> El {
 }
 
 fn outlined(app: &App) -> El {
-    col().w_full().padding(16.0).radius(12.0).border(1.0, app.colors.border)
+    settings_card(app).padding(16.0)
 }
 
 /// An account whose usage only its provider's own page shows.

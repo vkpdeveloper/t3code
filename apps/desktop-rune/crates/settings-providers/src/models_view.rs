@@ -472,7 +472,7 @@ fn line(
         .gap(8.0)
         .radius(6.0)
         .items_center()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .opacity(if listed.hidden { 0.5 } else { 1.0 })
         .child(favorite.build(app))
         .child(names)

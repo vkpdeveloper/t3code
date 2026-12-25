@@ -23,6 +23,11 @@ fn setup(app: &mut App) {
     t3_prefs::register_in(app, &std::env::temp_dir().join("git-actions-scene"));
     t3_store::register(app);
     t3_git_actions::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut rune::Tx::default(), light);
+    }
     let shown = t3_store::fixtures::fill(app);
     app.route = t3_core::Route::Thread(shown.long.clone());
     let scene = std::env::var("SCENE").unwrap_or_default();

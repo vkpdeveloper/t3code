@@ -15,5 +15,6 @@ t3-prefs = { path = "../prefs" }
 t3-timeline-user = { path = "../timeline-user" }
 
 [dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }
 t3-rpc = { path = "../rpc" }
 tungstenite = "0.30"

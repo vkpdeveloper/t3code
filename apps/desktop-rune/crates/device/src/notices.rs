@@ -1,6 +1,6 @@
 //! What the hosts and the last actions have to say, above the devices.
 
-use rune::{El, ScrollSpec, Tx, col, row, text};
+use rune::{Color, El, ScrollSpec, Tx, col, row, text};
 use t3_core::{App, EnvironmentId, ThreadRef, motion};
 use t3_prefs::t;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Placement, Popover, font, icon};
@@ -42,6 +42,14 @@ fn strip(app: &App, key: String) -> El {
         .items_start()
         .border_sides([0.0, 0.0, 1.0, 0.0], app.colors.hairline)
         .transition(motion::rise())
+}
+
+/// Level with the first line of the words beside it.
+fn mark(color: Color) -> El {
+    row()
+        .h(font::SMALL.line_height)
+        .items_center()
+        .child(icon(Icon::CircleAlert, 14.0).color(color))
 }
 
 fn cause(found: &Diagnostic) -> String {
@@ -114,14 +122,14 @@ fn warning(
         .shrink()
         .gap(8.0)
         .items_start()
-        .child(icon(Icon::CircleAlert, 14.0).color(c.attention))
+        .child(mark(c.attention))
         .child(text(message).font(font::SMALL).color(c.text_muted).wrap().shrink());
     let actions = row().gap(2.0).items_center().children(retry).child(details).child(dismiss);
     Some(
         strip(app, format!("discovery-warning-{}", found.host_id))
             .role("status")
             .flex_wrap()
-            .py(6.0)
+            .items_center()
             .child(words)
             .child(actions),
     )
@@ -208,7 +216,7 @@ fn failure(app: &App, key: &str, error: &str, dismiss: impl Fn(&mut App) + 'stat
     strip(app, key.to_owned())
         .role("alert")
         .fill(c.error.alpha(0.05))
-        .child(icon(Icon::CircleAlert, 14.0).color(c.error))
+        .child(mark(c.error))
         .child(words)
         .child(dismiss)
 }

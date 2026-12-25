@@ -47,10 +47,21 @@ const ITEMS: [Item; 12] = [
     item(SPACER, &[]),
 ];
 pub const SPACER: &str = "spacer";
+/// The same as in `t3-sidebar-row`, which draws the rows.
 const DEFAULT: [&[&str]; 4] = [
-    &["projectIcon", "projectName", "spacer", "time"],
-    &["title"],
-    &["environment", "spacer", "terminals", "subagents", "pullRequest", "issues", "agents"],
+    &["title", "time"],
+    &[
+        "projectIcon",
+        "projectName",
+        "environment",
+        "spacer",
+        "terminals",
+        "subagents",
+        "pullRequest",
+        "issues",
+        "agents",
+    ],
+    &[],
     &["branch"],
 ];
 
@@ -237,9 +248,9 @@ mod tests {
     fn a_layout_survives_saving_and_the_default_saves_as_nothing() {
         let default = Layout::resolve(&Stored::new());
         assert!(default.is_default() && default.stored().is_empty());
-        let moved = default.moved("branch", Line::Bottom, 1).with_form("branch", "compact");
+        let moved = default.moved("branch", Line::Bottom, 0).with_form("branch", "compact");
         let stored = moved.stored();
-        assert_eq!(stored["bottom"][..2], ["environment:wide", "branch:compact"]);
+        assert_eq!(stored["bottom"], ["branch:compact"]);
         assert_eq!(Layout::resolve(&stored), moved);
         assert!(moved.moved("branch", Line::Hidden, 0).with_form("branch", "wide").is_default());
     }
@@ -249,11 +260,11 @@ mod tests {
         let layout = Layout::resolve(&Stored::new());
         assert_eq!(layout.moved("title", Line::Hidden, 0), layout);
         let without = layout.moved("spacer-0", Line::Hidden, 0);
-        assert_eq!(ids(&without, Line::Top), ["projectIcon", "projectName", "time"]);
+        assert_eq!(ids(&without, Line::Middle)[2..4], ["environment", "terminals"]);
         // It stays gone after a reload, though the default has one there.
-        assert_eq!(ids(&Layout::resolve(&without.stored()), Line::Top).len(), 3);
+        assert_eq!(ids(&Layout::resolve(&without.stored()), Line::Middle).len(), 8);
         let hidden = [("hidden".to_owned(), vec!["title".to_owned()])].into();
-        assert_eq!(ids(&Layout::resolve(&hidden), Line::Middle), ["title"]);
+        assert_eq!(ids(&Layout::resolve(&hidden), Line::Middle)[0], "title");
     }
 
     #[test]

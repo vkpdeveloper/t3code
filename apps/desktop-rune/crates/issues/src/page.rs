@@ -20,8 +20,8 @@ use crate::{create, detail, detail_state, filter_menu, row, saved_views};
 const PANEL_WIDTH: &str = "t3code:issue-panel-width";
 const PANEL_MIN: f32 = 380.0;
 const LIST_MIN: f32 = 340.0;
-/// Below this the search field takes a line of its own.
-const ONE_LINE: f32 = 620.0;
+/// Below this the controls are icons.
+const WORDS: f32 = 640.0;
 
 /// Too narrow for the list and an issue side by side, so the issue covers the list.
 fn is_narrow(app: &App) -> bool {
@@ -86,11 +86,20 @@ fn list(app: &App, cx: &Cx<App>) -> El {
         Button::new(t(app, "New issue", &[]))
             .key("new-issue")
             .lead(Icon::Plus)
-            .kind(ButtonKind::Outline)
+            .primary()
             .size(ButtonSize::Sm)
             .on_press(create::open)
             .build(app)
     });
+    let loading = issues(app).lists.values().any(|list| list.loading);
+    let refresh = Button::icon(Icon::RefreshCw, t(app, "Refresh issues", &[]))
+        .key("refresh-issues")
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Sm)
+        .disabled(loading)
+        .on_press(|app, tx| reload(app, tx, Again::Fully))
+        .build(app);
+    let pad = if new.is_some() { 20.0 } else { 12.0 };
     let header = row()
         .w_full()
         .h(52.0)
@@ -98,8 +107,9 @@ fn list(app: &App, cx: &Cx<App>) -> El {
         .items_center()
         .child(text(title).font(font::HEADING).color(c.text_strong).role("heading"))
         .child(el().grow(1.0))
+        .child(refresh)
         .children(new);
-    let header = t3_sidebar_chrome::fit_bar(app, cx, "issues-bar", [20.0; 2], header);
+    let header = t3_sidebar_chrome::fit_bar(app, cx, "issues-bar", [20.0, pad], header);
     col()
         .key("issue-list-pane")
         .grow(1.0)
@@ -107,28 +117,26 @@ fn list(app: &App, cx: &Cx<App>) -> El {
         .shrink()
         .h_full()
         .child(header)
-        .child(col().w_full().px(20.0).pb(12.0).child(controls(app)))
+        .child(controls(app))
         .child(body(app))
 }
 
 fn controls(app: &App) -> El {
     let state = issues(app);
-    let loading = state.lists.values().any(|list| list.loading);
-    let wide = row::list_width(app) >= ONE_LINE;
-    let words = t(app, "Search issues", &[]);
-    let search = search_input(&state.search, words, FieldSize::Md)
+    let words = row::list_width(app) >= WORDS;
+    let label = t(app, "Search issues", &[]);
+    let search = search_input(&state.search, label, FieldSize::Sm)
         .on_edit(|app: &mut App| &mut issues_mut(app).search)
         .on_change(searched)
         .on_submit(search_now);
     let search =
         if is_searching(app) { search.trailing(t3_ui::busy_mark(app, 14.0)) } else { search };
-    let search = col().min_w(192.0).child(search.build(&app.kit));
+    let search = col().grow(1.0).w(0.0).max_w(360.0).child(search.build(&app.kit));
 
     let order = state.filters.order;
-    let sort = Button::new(t_in(app, "verb, button that sorts a list", "Sort", &[]))
+    let label = t_in(app, "verb, button that sorts a list", "Sort", &[]);
+    let sort = tool(Icon::ArrowDownUp, label, words)
         .key("issue-sort")
-        .lead(Icon::ArrowDownUp)
-        .kind(ButtonKind::Outline)
         .tooltip(t(app, "Sort issues", &[]))
         .build(app);
     let sort = menu(app, "issue-sort", sort, |menu| {
@@ -140,27 +148,28 @@ fn controls(app: &App) -> El {
         menu.item(choice("Recently updated", Order::Updated)).item(choice("Newest", Order::Created))
     });
 
-    let refresh = Button::icon(Icon::RefreshCw, t(app, "Refresh issues", &[]))
-        .key("refresh-issues")
-        .kind(ButtonKind::Outline)
-        .disabled(loading)
-        .on_press(|app, tx| reload(app, tx, Again::Fully))
-        .build(app);
-    let buttons = row()
-        .gap(8.0)
+    row()
+        .w_full()
+        .pl(20.0)
+        .pr(12.0)
+        .pb(8.0)
+        .gap(4.0)
         .items_center()
+        .child(search)
+        .child(el().grow(0.001))
+        .children(tracker_menu(app, words))
+        .child(saved_views::button(app, words))
         .child(sort)
-        .child(filter_menu::button(app))
-        .child(saved_views::button(app))
-        .children(tracker_menu(app))
-        .child(refresh);
-    if wide {
-        return row().w_full().gap(8.0).items_center().child(search.grow(1.0)).child(buttons);
-    }
-    col().w_full().gap(8.0).child(search.w_full()).child(buttons.flex_wrap())
+        .child(filter_menu::button(app, words))
 }
 
-fn tracker_menu(app: &App) -> Option<El> {
+/// A quiet control: its words where there is room, otherwise its icon with a tooltip.
+pub fn tool(mark: Icon, label: String, words: bool) -> Button {
+    let button = if words { Button::new(label).lead(mark) } else { Button::icon(mark, label) };
+    button.kind(ButtonKind::GhostMuted).size(ButtonSize::Sm)
+}
+
+fn tracker_menu(app: &App, words: bool) -> Option<El> {
     let hosts = tracker_hosts(app);
     let picked = issues(app).filters.host.clone();
     if hosts.len() < 2 && picked.is_none() {
@@ -174,15 +183,16 @@ fn tracker_menu(app: &App) -> Option<El> {
         if twins { host.to_owned() } else { tracker_name(kind).to_owned() }
     };
     let shown = current.map_or_else(|| t(app, "All", &[]), |(kind, host, _)| label(kind, host));
-    let trigger = Button::new(shown).key("issue-tracker").kind(ButtonKind::Outline).tooltip(t(
-        app,
-        "Filter by tracker",
-        &[],
-    ));
     let trigger = match current {
-        Some((kind, ..)) => trigger.lead_el(tracker_icon(app, kind, 14.0)),
-        None => trigger,
+        Some((kind, ..)) => Button::new(shown).lead_el(tracker_icon(app, kind, 14.0)),
+        None if words => Button::new(shown).lead(Icon::Globe),
+        None => Button::icon(Icon::Globe, shown),
     };
+    let trigger = trigger
+        .key("issue-tracker")
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Sm)
+        .tooltip(t(app, "Filter by tracker", &[]));
     Some(menu(app, "issue-tracker", trigger.build(app), |menu| {
         let all = MenuItem::new(t(app, "All", &[]))
             .key("all")
@@ -270,7 +280,7 @@ fn body(app: &App) -> El {
         .role("list")
         .virtual_rows::<App>(
             state.lines.len(),
-            58.0,
+            row::height(app),
             |app, at| row::line_key(app, at).into(),
             row::line,
         );
@@ -279,7 +289,7 @@ fn body(app: &App) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(12.0)
+        .px(8.0)
         .pb(16.0)
         .scroll(ScrollSpec::default())
         .opacity(if stale { 0.5 } else { 1.0 })
@@ -330,7 +340,7 @@ fn beside(app: &App, cx: &mut Cx<App>) -> El {
     };
     let strip =
         row().w_full().h(52.0).items_center().child(lead).child(el().grow(1.0)).child(close);
-    let strip = t3_sidebar_chrome::fit_bar(app, cx, "issue-bar", [16.0; 2], strip);
+    let strip = t3_sidebar_chrome::fit_bar(app, cx, "issue-bar", [20.0, 12.0], strip);
     let content = match &state.pull_request {
         Some((environment, url)) => t3_pr_detail::panel(app, cx, environment, url),
         None => detail::view(app, cx, key, None),

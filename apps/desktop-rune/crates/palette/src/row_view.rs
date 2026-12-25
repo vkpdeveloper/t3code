@@ -32,24 +32,22 @@ pub fn row_at(app: &App, at: usize) -> El {
 }
 
 fn heading(app: &App, label: &str) -> El {
-    let label = text(label).font(font::SMALL_MEDIUM).color(app.colors.text_faint).truncate();
-    row().w_full().h_full().px(8.0).pb(5.0).items_end().child(label)
+    let label = text(label).font(font::LABEL).color(app.colors.text_faint).truncate();
+    row().w_full().h_full().px(8.0).pb(4.0).items_end().child(label)
 }
 
 /// The highlight goes to the pointer when it moves, not when the list moves under it.
 fn choice(app: &App, at: usize, active: bool, enabled: bool, content: El) -> El {
-    let mut row = content
+    let content =
+        content.grow(1.0).min_w(0.0).h_full().px(8.0).gap(10.0).items_center().key("content");
+    let row = row()
         .w_full()
         .h_full()
-        .px(8.0)
-        .gap(10.0)
-        .items_center()
         .radius(8.0)
         .role("option")
-        .a11y_selected(active);
-    if active {
-        row = row.fill(app.colors.row_highlight);
-    }
+        .a11y_selected(active)
+        .children(active.then(|| t3_ui::motion::selection(app, "palette", 8.0)))
+        .child(content);
     if !enabled {
         return row;
     }
@@ -102,13 +100,14 @@ fn item_row(app: &App, item: &Item, active: bool) -> El {
     whole
         .children(shown_pin.map(|pin| pin_button(app, pin)))
         .children(item.trail.as_deref().map(|trail| quiet(trail)))
-        .children(item.command.and_then(|command| shortcut(app, command)))
+        .children(item.command.and_then(|command| shortcut(app, command, active)))
         .children(item.more.then(|| icon(Icon::ChevronRight, 14.0).color(c.text_faint)))
 }
 
-fn shortcut(app: &App, command: &str) -> Option<El> {
+fn shortcut(app: &App, command: &str, active: bool) -> Option<El> {
     let caps = t3_prefs::keys::keycaps(app, command);
-    (!caps.is_empty()).then(|| keycaps(app, &caps.join("+")))
+    let rest = if active { 1.0 } else { 0.7 };
+    (!caps.is_empty()).then(|| keycaps(app, &caps.join("+")).opacity(rest))
 }
 
 fn pin_button(app: &App, pin: &Pin) -> El {

@@ -10,7 +10,7 @@ use rune::{
 };
 use rune_kit::Placement;
 use t3_core::{App, ThreadRef};
-use t3_prefs::{keys, t, t_in};
+use t3_prefs::{t, t_in};
 use t3_ui::{FieldSize, Icon, MenuItem, Popover, Toggle, font, search_input};
 
 use crate::place::Place;
@@ -31,14 +31,6 @@ pub(crate) enum Column {
 }
 
 impl Column {
-    fn command(self) -> &'static str {
-        match self {
-            Column::Project => "composer.workspace",
-            Column::Branch => "composer.branch",
-            Column::Machine => "composer.host",
-        }
-    }
-
     fn label(self, app: &App) -> String {
         let (context, label) = match self {
             Column::Project => ("column header, the project a new thread works in", "Project"),
@@ -199,16 +191,13 @@ fn column_view(app: &App, place: &Place, column: Column, focused: bool, stacked:
     } else {
         text(query).font(font::SMALL).color(c.text)
     };
-    let caps = keys::keycaps(app, column.command());
-    let caps = (!caps.is_empty()).then(|| t3_ui::keycaps(app, &caps.join("+")));
     let header = row()
         .h(28.0)
         .w_full()
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .child(title.truncate().shrink().grow(1.0))
-        .children(caps);
+        .child(title.truncate().shrink().grow(1.0));
 
     let notes = match column {
         Column::Branch => branch_notes(app, place, query),
@@ -325,7 +314,7 @@ fn row_view(app: &App, thread: &ThreadRef, item: &Row, active: bool, height: f32
         .w_full()
         .px(8.0)
         .gap(8.0)
-        .radius(6.0)
+        .radius(8.0)
         .items_center()
         .role("option")
         .label(item.label.clone())
@@ -339,8 +328,8 @@ fn row_view(app: &App, thread: &ThreadRef, item: &Row, active: bool, height: f32
     }
     let (thread, act) = (thread.clone(), item.act.clone());
     let view = view
-        .fill(if active { c.row_highlight } else { rune::Color::TRANSPARENT })
-        .hover_fill(c.row_highlight)
+        .fill(if active { c.accent_soft() } else { rune::Color::TRANSPARENT })
+        .hover_fill(if active { c.accent_soft() } else { c.hover() })
         .on_press(move |app: &mut App, tx: &mut Tx| rows::run(app, tx, &thread, act.clone()));
     let rows::Act::Ref(item) = &item.act else { return view };
     let name = item.name.clone();

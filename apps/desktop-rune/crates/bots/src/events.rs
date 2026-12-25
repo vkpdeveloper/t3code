@@ -35,7 +35,7 @@ fn pill(app: &App) -> El {
         .gap(8.0)
         .px(12.0)
         .radius(16.0)
-        .border(1.0, app.colors.border)
+        .fill(app.colors.hover())
 }
 
 /// What the bot does now, or why the user got no answer. Keeps its height while it has neither,
@@ -59,7 +59,7 @@ fn working(app: &App, chat: &Chat, step: &Step) -> El {
         .role("button")
         .label(words.clone())
         .help(t(app, "Show work", &[]))
-        .hover_fill(c.row_hover)
+        .hover_fill(c.row_highlight)
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
@@ -428,7 +428,7 @@ fn session_pill(app: &App, chat: &Chat, session: &BotSession, status: SessionSta
         .key(format!("session-{}", session.thread_id))
         .role("link")
         .label(format!("{title}, {detail}"))
-        .hover_fill(c.row_hover)
+        .hover_fill(c.row_highlight)
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)

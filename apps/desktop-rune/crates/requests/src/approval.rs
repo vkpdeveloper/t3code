@@ -123,13 +123,25 @@ pub fn view(
         .children(reason(app, request))
         .children(gone)
         .children(error(app, thread, pending))
-        .children((leads && live).then(|| feedback(app, thread, pending)))
-        .child(actions(app, thread, pending, request, leads));
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                // In a narrow window the buttons go under the field.
+                .flex_wrap()
+                .items_end()
+                .justify_end()
+                .children((leads && live).then(|| {
+                    let field = feedback(app, thread, pending);
+                    col().key("words").grow(1.0).w(0.0).min_w(240.0).child(field)
+                }))
+                .child(actions(app, thread, pending, request, leads)),
+        );
     Some(section)
 }
 
 fn section(id: &str) -> El {
-    col().key(format!("approval-{id}")).w_full().px(14.0).pt(12.0).pb(12.0).gap(10.0)
+    col().key(format!("approval-{id}")).w_full().px(16.0).pt(14.0).pb(12.0).gap(10.0)
 }
 
 fn is_live(pending: &PendingRequestItem) -> bool {
@@ -162,14 +174,7 @@ pub fn stop_button(app: &App, thread: &ThreadRef) -> Option<Button> {
 
 fn detail(app: &App, id: &str, request: &ApprovalRequest) -> El {
     let c = &app.colors;
-    let frame = col()
-        .w_full()
-        .gap(6.0)
-        .px(10.0)
-        .py(8.0)
-        .radius(8.0)
-        .fill(c.code_background)
-        .border(1.0, c.code_border);
+    let frame = col().w_full().gap(6.0).px(12.0).py(10.0).radius(8.0).fill(c.text.alpha(0.05));
     if let Some(hooks) = &request.push_hooks {
         return push_hooks(app, frame, hooks);
     }
@@ -288,7 +293,7 @@ fn actions(
     });
     let main = main.into_iter().map(|choice| {
         let accept = choice.decision == Decision::Accept;
-        let kind = if accept { ButtonKind::Primary } else { ButtonKind::Outline };
+        let kind = if accept { ButtonKind::Primary } else { ButtonKind::Secondary };
         let mut button = Button::new(choice.label)
             .key(choice.decision.as_str())
             .kind(kind)
@@ -300,7 +305,8 @@ fn actions(
         }
         button.build(app)
     });
-    row().w_full().gap(8.0).items_center().child(el().grow(1.0)).children(rest).children(main)
+    // As tall as the field beside it, so they share a middle while it has one line.
+    row().h(36.0).gap(8.0).items_center().children(rest).children(main)
 }
 
 /// The approvals of a subagent, answered in its own thread.
@@ -344,7 +350,7 @@ pub fn child(app: &App, thread: &ThreadRef) -> Option<El> {
                 .children(reason(app, request))
                 .children(why)
                 .children(error(app, thread, pending))
-                .child(actions(app, thread, pending, request, false));
+                .child(actions(app, thread, pending, request, false).self_end());
             Some(view)
         });
     let parts: Vec<El> = parts.collect();

@@ -2,7 +2,7 @@
 
 use rune::{
     Anim, Cx, Drag, DragAutoScroll, El, Key, KeyEvent, Phase, ScrollPos, Spring, SpringPair,
-    Transition, Tx, col, el, row, text,
+    Transition, Tx, el, row, text,
 };
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef, motion};
@@ -14,7 +14,7 @@ use crate::state::{Surface, Tabs};
 use crate::{Shown, add, drag, storage_key, titles, update};
 
 pub const STRIP: &str = "panel-tab-strip";
-const GAP: f32 = 4.0;
+const GAP: f32 = 2.0;
 const HEIGHT: f32 = 52.0;
 /// Shorter travel is a click with an unsteady hand.
 const DRAG_START: f32 = 6.0;
@@ -41,7 +41,6 @@ pub fn tab_key(id: &str) -> String {
 }
 
 pub fn bar(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, shown: &Tabs) -> El {
-    let c = &app.colors;
     let panel = app.get::<Shown>();
     let maximize = if shown.maximized {
         Button::icon(Icon::Minimize2, t(app, "Restore panel size", &[]))
@@ -102,11 +101,11 @@ pub fn bar(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, shown: &Tabs) -> El 
         .children(strip)
         .children(overflows.then(|| scroll_by(false)))
         .children(has_tabs.then(|| add::menu_button(app, thread)));
-    let line = el().w_full().h(1.0).fill(c.hairline);
     let controls =
         row().w_full().grow(1.0).gap(8.0).items_center().on_key(clear).child(tabs).child(tools);
-    let controls = t3_sidebar_chrome::fit_bar(app, cx, "panel-bar", [8.0; 2], controls);
-    col().w_full().h(HEIGHT).child(controls).child(line)
+    // The right end meets the thread header's, whose button for this panel is in the same place.
+    let controls = t3_sidebar_chrome::fit_bar(app, cx, "panel-bar", [12.0, 20.0], controls);
+    row().w_full().h(HEIGHT).items_center().child(controls)
 }
 
 fn strip(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, shown: &Tabs) -> El {
@@ -157,11 +156,11 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
         row()
             .key(format!("panel-tab-close-{id}"))
             .absolute(-3.0, -3.0)
-            .size(18.0, 18.0)
+            .size(20.0, 20.0)
             .center()
-            .radius(4.0)
+            .radius(6.0)
             .group_opacity(0.0, 1.0)
-            .hover_fill(c.row_selected)
+            .hover_fill(c.hover())
             .role("button")
             .label(t_close(app, &title))
             .child(icon(Icon::X, 12.0).color(c.text))
@@ -169,8 +168,8 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
     };
     let lead = el()
         .key("lead")
-        .size(12.0, 12.0)
-        .child(titles::mark(app, owner, surface, 12.0).group_opacity(1.0, 0.0))
+        .size(14.0, 14.0)
+        .child(titles::mark(app, owner, surface, 14.0).group_opacity(1.0, 0.0))
         .child(close_button);
     let on_press = {
         let (owner, id) = (owner.clone(), id.to_owned());
@@ -194,13 +193,13 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
     };
     let tab = row()
         .key(tab_key(id))
-        .h(24.0)
-        .max_w(144.0)
-        .pl(6.0)
-        .pr(8.0)
+        .h(28.0)
+        .max_w(168.0)
+        .pl(8.0)
+        .pr(10.0)
         .gap(6.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
         .role("tab")
         .a11y_selected(active)
@@ -210,9 +209,9 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
         .on_press(on_press)
         .on_middle_press(middle);
     let tab = if active {
-        tab.child(t3_ui::motion::selection(app, &storage_key(owner), 6.0))
+        tab.child(t3_ui::motion::selection(app, &storage_key(owner), 8.0))
     } else {
-        tab.hover_fill(c.row_hover)
+        tab.hover_fill(c.hover())
     };
     let tab = if picked { tab.border(1.0, c.focus) } else { tab };
     let dot = titles::dot(app, owner, surface);
@@ -228,7 +227,7 @@ fn tab(app: &App, owner: &ThreadRef, shown: &Tabs, surface: &Surface, id: &str) 
                 .min_w(0.0)
                 .help_when_truncated(title),
         )
-        .children(dot.map(|color| t3_ui::status_dot(color, 6.0)));
+        .children(dot.map(|color| t3_ui::status_dot(color, 6.0).key("dot")));
     let menu_key = format!("panel-tab-menu-{id}");
     t3_ui::context_menu(app, &menu_key, tab, |menu| tab_menu(app, owner, shown, surface, id, menu))
 }

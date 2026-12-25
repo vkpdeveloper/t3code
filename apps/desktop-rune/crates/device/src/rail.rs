@@ -47,9 +47,9 @@ impl Rail<'_> {
             .padding(6.0)
             .gap(4.0)
             .items_center()
-            .radius(20.0)
-            .fill(c.overlay)
-            .border(1.0, c.overlay_border)
+            .radius(14.0)
+            .border(1.0, c.hairline)
+            .fill(c.raised)
     }
 
     fn button(&self, key: &str, mark: Icon, label: String) -> Button {

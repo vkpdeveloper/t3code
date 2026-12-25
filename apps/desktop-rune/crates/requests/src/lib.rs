@@ -48,27 +48,60 @@ pub fn item_card(app: &App, thread: &ThreadRef, item: &Arc<Item>) -> Option<El> 
     Some(content.key(format!("item-{}", item.id)))
 }
 
-/// The approval or question that takes the composer's place, empty when none.
+/// What waits for an answer, on a card of its own. Empty when nothing does.
 pub fn card(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    let room = room(cx);
+    let content = content(app, thread, room).map(|content| {
+        let c = &app.colors;
+        let edge = if content.failed { c.error.alpha(0.5) } else { c.composer_border };
+        content.list.radius(16.0).fill(c.composer).border(1.0, edge).transition(
+            Transition::opacity().combined(Transition::offset(0.0, 12.0)).springs(motion::PANEL),
+        )
+    });
+    holder(cx, thread).children(content)
+}
+
+/// [`card`] as the top of the composer's box, which it opens by its own height. A line parts it
+/// from the editor while there is one.
+pub fn docked(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    let content = content(app, thread, room(cx));
+    let open = content.is_some();
+    let content = content.map(|content| {
+        let line = (!waiting(app, thread)).then(|| separator(app));
+        col()
+            .key("docked")
+            .w_full()
+            .child(content.list)
+            .children(line)
+            .transition(Transition::opacity())
+    });
+    holder(cx, thread).animated_height_auto(open, motion::LAYOUT).children(content)
+}
+
+/// How tall the list gets before it scrolls. In a low window the buttons under a question matter
+/// more than the messages above it, so there it may take almost all of the height.
+fn room(cx: &Cx<App>) -> f32 {
+    let height = cx.window_height();
+    (height * 0.75).max((height - 88.0).min(480.0)).max(220.0)
+}
+
+fn holder(cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     // Rune would hand the focus of a field that goes away to its neighbour, such as Approve, and the
     // next Return would press it.
     cx.no_focus_rescue();
-    let key = format!("requests-{}-{}", thread.environment, thread.thread);
-    let room = (cx.window_height() * 0.75).max(220.0);
     let (opened, closed) = (thread.clone(), thread.clone());
     col()
-        .key(key.clone())
+        .key(format!("requests-{}-{}", thread.environment, thread.thread))
         .w_full()
         .on_mount(move |app: &mut App, tx: &mut Tx| {
             state::follow(app, &opened);
             question::take_focus(app, tx, &opened);
         })
         .on_unmount(move |app: &mut App, tx: &mut Tx| state::unfollow(app, tx, &closed))
-        .children(content(app, thread, room).map(|content| surface(app, thread, content, room)))
 }
 
 struct Content {
-    sections: Vec<El>,
+    list: El,
     failed: bool,
 }
 
@@ -95,31 +128,22 @@ fn content(app: &App, thread: &ThreadRef, room: f32) -> Option<Content> {
     for child in state::asking_children(app, thread) {
         sections.extend(approval::child(app, &child));
     }
-    (!sections.is_empty()).then_some(Content { sections, failed })
+    (!sections.is_empty()).then(|| Content { list: list(app, thread, sections, room), failed })
 }
 
-fn surface(app: &App, thread: &ThreadRef, content: Content, room: f32) -> El {
-    let c = &app.colors;
+fn list(app: &App, thread: &ThreadRef, sections: Vec<El>, room: f32) -> El {
     let mut body = col().w_full();
-    for (index, section) in content.sections.into_iter().enumerate() {
+    for (index, section) in sections.into_iter().enumerate() {
         if index > 0 {
             body = body.child(separator(app));
         }
         body = body.child(section);
     }
-    let edge = if content.failed { c.error } else { c.attention };
     let keys = thread.clone();
     let list = col().key("sections").w_full().max_h(room).scroll(ScrollSpec::default());
     col()
         .key("card")
         .w_full()
-        .radius(16.0)
-        .fill(c.composer)
-        .border(1.0, edge.alpha(0.5))
-        .clip_rounded(16.0)
-        .transition(
-            Transition::opacity().combined(Transition::offset(0.0, 12.0)).springs(motion::PANEL),
-        )
         .key_layer(move |app: &mut App, event, tx: &mut Tx| question::keys(app, tx, &keys, event))
         .child(list.child(body))
 }

@@ -1,7 +1,9 @@
 //! A rail in the left margin with a mark for each of the person's messages: shows which are on
 //! screen, previews the one under the pointer and jumps to it.
 
-use rune::{Cx, El, PointerEvent, Transition, Tx, col, el, text};
+use std::ops::{Range, RangeInclusive};
+
+use rune::{Cx, El, PointerEvent, Tx, col, el, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
 use t3_store::Store;
@@ -37,12 +39,52 @@ fn turn_at(y: f32, height: f32, turns: usize) -> usize {
 }
 
 /// The turns with a row on screen, as places in [`Laid::turns`].
-pub fn in_view(laid: &Laid, visible: &std::ops::Range<usize>) -> std::ops::Range<usize> {
+fn in_view(laid: &Laid, visible: &Range<usize>) -> Range<usize> {
     let offset = laid.offset();
-    let starts = |turn: usize| laid.turns[turn].row + offset;
-    let first = (0..laid.turns.len()).rposition(|turn| starts(turn) <= visible.start).unwrap_or(0);
+    let first = laid.turns.partition_point(|turn| turn.row + offset <= visible.start);
+    let first = first.saturating_sub(1);
     let end = laid.turns.partition_point(|turn| turn.row + offset < visible.end);
     first..end.max(first)
+}
+
+/// Where the rail stands, and how many marks it has.
+struct Rail {
+    height: f32,
+    gutter: f32,
+    marks: usize,
+}
+
+impl Rail {
+    fn new(turns: usize, size: [f32; 2], lane: f32) -> Option<Self> {
+        let height = ((turns.max(1) - 1) as f32 * SPACING).min(size[1] - MARGIN).max(64.0);
+        let gutter = ((size[0] - lane) / 2.0).max(0.0);
+        let fits = turns >= 2 && size[1] >= height + 80.0 && gutter >= 8.0;
+        fits.then(|| Self { height, gutter, marks: mark_count(turns, height) })
+    }
+
+    fn persistent(&self) -> bool {
+        self.gutter >= PERSISTENT_GUTTER
+    }
+}
+
+fn seen(laid: &Laid, visible: &Range<usize>, marks: usize) -> RangeInclusive<usize> {
+    let turns = laid.turns.len();
+    let seen = in_view(laid, visible);
+    mark_of(seen.start, turns, marks)..=mark_of(seen.end.max(1) - 1, turns, marks)
+}
+
+/// What the rail shows of the rows on screen: the marks lit, and which of its two buttons work.
+/// None while it is hidden. Scrolling draws the page again only when this changes.
+pub fn shown(
+    app: &App,
+    laid: &Laid,
+    size: [f32; 2],
+    lane: f32,
+) -> Option<(RangeInclusive<usize>, [bool; 2])> {
+    let rail = Rail::new(laid.turns.len(), size, lane).filter(Rail::persistent)?;
+    let marks = seen(laid, &app.get::<Timeline>().visible, rail.marks);
+    let works = |step| place::neighbour(app, laid, step).is_some();
+    Some((marks, [works(Step::Previous), works(Step::Next)]))
 }
 
 /// `size` is the timeline's, and `lane` how wide the conversation is.
@@ -55,12 +97,9 @@ pub fn minimap(
     lane: f32,
 ) -> Option<El> {
     let turns = laid.turns.len();
-    let height = ((turns.max(1) - 1) as f32 * SPACING).min(size[1] - MARGIN).max(64.0);
-    let gutter = ((size[0] - lane) / 2.0).max(0.0);
-    if turns < 2 || size[1] < height + 80.0 || gutter < 8.0 {
-        return None;
-    }
-    let persistent = gutter >= PERSISTENT_GUTTER;
+    let rail = Rail::new(turns, size, lane)?;
+    let persistent = rail.persistent();
+    let Rail { height, gutter, marks } = rail;
     let (left, width) =
         if persistent { (LEFT.min(gutter - 16.0), 40.0f32.min(gutter - LEFT)) } else { (0.0, 8.0) };
     let width = width.max(8.0);
@@ -69,10 +108,8 @@ pub fn minimap(
     let c = &app.colors;
     let timeline = app.get::<Timeline>();
     let pointed = timeline.pointed.filter(|turn| *turn < turns);
-    let marks = mark_count(turns, height);
     let pointed_mark = pointed.map(|turn| mark_of(turn, turns, marks));
-    let seen = in_view(laid, &timeline.visible);
-    let seen = mark_of(seen.start, turns, marks)..=mark_of(seen.end.max(1) - 1, turns, marks);
+    let seen = seen(laid, &timeline.visible, marks);
     let mark = |at: usize| {
         let distance = pointed_mark.map_or(3, |pointed| pointed.abs_diff(at));
         let scale = [1.0, 0.667, 0.417, 0.333][distance.min(3)];
@@ -159,7 +196,7 @@ fn preview(app: &App, thread: &ThreadRef, laid: &Laid, turn: usize) -> El {
     let start = |id: &str| -> Option<String> {
         let text = detail?.item(id)?.text()?;
         let start: String = text.trim_start().chars().take(400).collect();
-        Some(start.split_whitespace().collect::<Vec<_>>().join(" "))
+        Some(t3_markdown::plain_text(&start).split_whitespace().collect::<Vec<_>>().join(" "))
     };
     let turn = &laid.turns[turn];
     let asked = start(&turn.item).filter(|text| !text.is_empty());
@@ -178,7 +215,7 @@ fn preview(app: &App, thread: &ThreadRef, laid: &Laid, turn: usize) -> El {
         .radius(12.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
-        .transition(Transition::opacity())
+        .transition(motion::popup(0.0, 0.5))
         .child(text(asked).font(font::ROW_MEDIUM).color(c.text).truncate())
         .children(answer)
 }

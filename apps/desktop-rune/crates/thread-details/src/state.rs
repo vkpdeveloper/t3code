@@ -7,17 +7,12 @@ use rune::Tx;
 use t3_core::{App, ThreadRef};
 use t3_prefs::ui_state;
 
-use crate::POPUP;
 use crate::live::{self, Live};
 
 #[derive(Default)]
 pub(crate) struct Details {
-    /// The last frame had room to keep the card beside the conversation.
-    pub pinned: Cell<bool>,
-    /// The last frame drew the card in its popup.
-    pub floated: Cell<bool>,
-    /// The conversation moves aside for the card, so it fits in a narrower window.
-    pub gets_room: Cell<bool>,
+    /// The last frame had room for the card beside the conversation.
+    pub clear: Cell<bool>,
     pub drag: Option<BlockDrag>,
     /// Rows shown in each list that starts short.
     pub shown: HashMap<String, usize>,
@@ -42,30 +37,16 @@ fn open_key(thread: &ThreadRef) -> String {
     format!("thread-details.open.{}/{}", thread.environment, thread.thread)
 }
 
-/// Whether the pinned card shows. It does until someone closes it, thread by thread.
-pub(crate) fn is_pinned_open(app: &App, thread: &ThreadRef) -> bool {
-    ui_state::get(app, &open_key(thread)).unwrap_or(true)
+/// Until someone opens or closes a thread's card, it shows where it covers nothing.
+pub(crate) fn is_open(app: &App, thread: &ThreadRef) -> bool {
+    ui_state::get(app, &open_key(thread)).unwrap_or_else(|| state(app).clear.get())
 }
 
-pub(crate) fn set_pinned_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef, open: bool) {
-    save(app, &open_key(thread), open, true);
+pub(crate) fn toggle(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    let open = !is_open(app, thread);
+    ui_state::set(app, &open_key(thread), &open);
     live::sync(app);
     tx.animated();
-}
-
-pub(crate) fn is_open(app: &App, thread: &ThreadRef) -> bool {
-    if state(app).pinned.get() { is_pinned_open(app, thread) } else { t3_ui::is_open(app, POPUP) }
-}
-
-/// The popup opened while the card has room to be pinned, so it closes again. Someone pressed the
-/// toggle, or the window grew around a floating card, which then stays open as a pinned one.
-pub(crate) fn settle(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
-    if !state(app).pinned.get() || !t3_ui::is_open(app, POPUP) {
-        return;
-    }
-    t3_ui::close(app, tx, POPUP);
-    let open = state(app).floated.replace(false) || !is_pinned_open(app, thread);
-    set_pinned_open(app, tx, thread, open);
 }
 
 fn save(app: &mut App, key: &str, value: bool, default: bool) {

@@ -9,7 +9,9 @@ use serde_json::Value;
 use t3_core::{App, EnvironmentId};
 use t3_prefs::{t, tr};
 use t3_store::{Project, Store};
-use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, Popover, font, icon, search_input};
+use t3_ui::{
+    Button, ButtonKind, ButtonSize, FieldSize, Icon, Popover, font, icon, motion, search_input,
+};
 
 use crate::common::failed;
 use crate::tasks::{Chosen, capable, change, read_server, state};
@@ -93,8 +95,8 @@ pub fn button(app: &App, chosen: &Chosen) -> El {
         t(app, "{count} linked", &[("count", tr(app).count(count as i64).into())])
     };
     let trigger = Button::new(label)
-        .kind(ButtonKind::Outline)
-        .size(ButtonSize::Compact)
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Sm)
         .lead(Icon::Link2)
         .chevron()
         .build(app);
@@ -141,7 +143,7 @@ fn item(app: &App, key: &str, line: &Line) -> El {
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .role("checkbox")
         .label(line.title.clone())
         .checked(!link)
@@ -153,7 +155,7 @@ fn item(app: &App, key: &str, line: &Line) -> El {
     } else if link {
         item
     } else {
-        item.child(icon(Icon::Check, 14.0).color(c.text))
+        item.child(icon(Icon::Check, 14.0).color(c.accent).transition(motion::pop()))
     };
     if line.usable().next().is_none() {
         return item.opacity(0.5);
@@ -164,7 +166,7 @@ fn item(app: &App, key: &str, line: &Line) -> El {
     item.focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &binds))
 }
 

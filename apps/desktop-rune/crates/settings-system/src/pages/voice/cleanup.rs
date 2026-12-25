@@ -6,7 +6,7 @@ use t3_prefs::client;
 use t3_prefs::types::PromptMode;
 use t3_prefs::{server, t, t_in};
 use t3_settings_tools::ModelSelect;
-use t3_ui::{Toggle, text_area};
+use t3_ui::{CONTROL_WIDTH, Toggle, text_area};
 
 use super::models::quiet;
 use super::within;
@@ -56,14 +56,8 @@ fn instructions(app: &App) -> El {
         (PromptMode::Custom, t(app, "Custom", &[])),
     ];
     let label = t(app, "Cleanup instructions", &[]);
-    let picker = choice(
-        app,
-        "speech-cleanup",
-        &label,
-        options,
-        Some(&prompt.mode),
-        120.0,
-        |app, mode, tx| {
+    let picker =
+        choice(app, "speech-cleanup", &label, options, Some(&prompt.mode), |app, mode, tx| {
             client::update(app, tx, |settings| {
                 let prompt = &mut settings.speech_post_processing_prompt;
                 if mode == PromptMode::Custom && prompt.custom_instructions.trim().is_empty() {
@@ -72,8 +66,7 @@ fn instructions(app: &App) -> El {
                 prompt.mode = mode;
             });
             tx.animated();
-        },
-    );
+        });
     let row = device_row(app, "speech-cleanup", "Instructions", about, custom, |settings| {
         settings.speech_post_processing_prompt.mode = PromptMode::Default;
     });
@@ -176,6 +169,6 @@ fn correction(app: &App) -> El {
     device_row(app, id, "Correction cue", about, !saved.is_empty(), |settings| {
         settings.speech_correction_word.clear();
     })
-    .control(el().w(180.0).child(field))
+    .control(el().w(CONTROL_WIDTH).child(field))
     .build(app)
 }

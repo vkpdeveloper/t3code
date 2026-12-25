@@ -47,7 +47,7 @@ fn scene() -> String {
 
 fn view(app: &App, _: &mut Cx<App>) -> El {
     let folder = scene().starts_with("folder");
-    let place = if folder { Place::Folder } else { Place::List };
+    let place = if folder { Place::Folder { foreign: false } } else { Place::List };
     let shown = |id: &str, place| {
         let thread = thread(id);
         let selected = app.route == Route::Thread(thread.clone());

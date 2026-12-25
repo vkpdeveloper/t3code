@@ -6,7 +6,7 @@ use t3_prefs::{t, t_in, tr};
 use t3_ui::font;
 
 use crate::chart::write;
-use crate::look::{self, ink, muted, tabular};
+use crate::look::{self, muted, shade, tabular};
 use crate::merge::SpeedCost;
 use crate::state::Metric;
 use crate::wire::{CategoryCost, TokenTotals};
@@ -74,11 +74,11 @@ pub fn tokens_by_type(app: &App, tokens: &TokenTotals) -> Option<El> {
     let thinking = tokens.reasoning_tokens.clamp(0.0, tokens.output_tokens.max(0.0));
     let rest = if thinking > 0.0 { t!(app, "Other output") } else { t!(app, "Output") };
     let parts = vec![
-        (input(app), tokens.uncached_input_tokens, ink(app, 0.6)),
-        (t!(app, "Cache read"), tokens.cached_input_tokens, ink(app, 0.3)),
-        (t!(app, "Cache write"), tokens.cache_creation_tokens, ink(app, 0.72)),
-        (t!(app, "Thinking"), thinking, ink(app, 0.44)),
-        (rest, tokens.output_tokens - thinking, ink(app, 1.0)),
+        (input(app), tokens.uncached_input_tokens, shade(app, 1)),
+        (t!(app, "Cache read"), tokens.cached_input_tokens, shade(app, 0)),
+        (t!(app, "Cache write"), tokens.cache_creation_tokens, shade(app, 2)),
+        (t!(app, "Thinking"), thinking, shade(app, 3)),
+        (rest, tokens.output_tokens - thinking, shade(app, 4)),
     ];
     bar(app, t!(app, "Tokens by type"), Metric::Tokens, parts, None)
 }
@@ -86,11 +86,11 @@ pub fn tokens_by_type(app: &App, tokens: &TokenTotals) -> Option<El> {
 /// `unsplit` is what servers charged without saying for which kind of token.
 pub fn cost_by_type(app: &App, cost: &CategoryCost, unsplit: f64) -> Option<El> {
     let parts = vec![
-        (input(app), cost.input, ink(app, 0.6)),
-        (t!(app, "Cache read"), cost.cache_read, ink(app, 0.3)),
-        (t!(app, "Cache write"), cost.cache_write, ink(app, 0.72)),
-        (t!(app, "Output"), cost.output, ink(app, 1.0)),
-        (t!(app, "Other"), if unsplit >= 0.005 { unsplit } else { 0.0 }, ink(app, 0.44)),
+        (input(app), cost.input, shade(app, 1)),
+        (t!(app, "Cache read"), cost.cache_read, shade(app, 0)),
+        (t!(app, "Cache write"), cost.cache_write, shade(app, 2)),
+        (t!(app, "Output"), cost.output, shade(app, 4)),
+        (t!(app, "Other"), if unsplit >= 0.005 { unsplit } else { 0.0 }, shade(app, 3)),
     ];
     bar(app, t!(app, "Cost by type"), Metric::Cost, parts, None)
 }
@@ -101,9 +101,9 @@ pub fn cost_by_speed(app: &App, standard: f64, speed: &SpeedCost) -> Option<El> 
     }
     let premium = t!(app, "Premium {amount}", amount = tr(app).usd(speed.premium));
     let parts = vec![
-        (t!(app, "Standard"), standard, ink(app, 0.34)),
-        (t!(app, "Fast"), speed.fast, ink(app, 0.66)),
-        (t!(app, "Ultrafast"), speed.ultrafast, ink(app, 1.0)),
+        (t!(app, "Standard"), standard, shade(app, 0)),
+        (t!(app, "Fast"), speed.fast, shade(app, 2)),
+        (t!(app, "Ultrafast"), speed.ultrafast, shade(app, 4)),
     ];
     bar(app, t!(app, "Cost by speed"), Metric::Cost, parts, Some(muted(app, premium)))
 }

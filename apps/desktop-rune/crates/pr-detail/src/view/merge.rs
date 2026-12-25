@@ -101,7 +101,7 @@ pub fn primary(scene: &Scene) -> Option<El> {
                 .px(8.0)
                 .gap(5.0)
                 .items_center()
-                .radius(6.0)
+                .radius(8.0)
                 .fill(tone.alpha(0.12))
                 .transition(t3_ui::motion::pop())
                 .child(t3_ui::icon(mark, 13.0).color(tone))

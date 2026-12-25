@@ -7,11 +7,12 @@ use t3_core::{App, Route, intent::Navigate};
 use t3_prefs::{next_ago_change, now_ms, t, t_in, tr};
 use t3_ui::{
     Button, ButtonKind, ButtonSize, ComboboxOption, Empty, FieldSize, Icon, SearchSelect,
-    Segmented, Select, SelectOption, Tone, font, icon, motion, notice, search_input,
+    Segmented, Tone, font, icon, motion, notice, search_input,
 };
 
+use crate::common::picker;
 use crate::definitions;
-use crate::marks::{hint, tone, track};
+use crate::marks::{tone, track};
 use crate::queue::{Item, Row};
 use crate::run::{RunTone, question_kinds};
 use crate::workflows::{self as page, FILTER, LIST, Place, REASON, Workflows, change, state};
@@ -77,7 +78,7 @@ fn header(app: &App, cx: &Cx<App>, place: &Place) -> El {
     let crumb = |key: &'static str, label: String, press: Option<fn(&mut App, &mut Tx)>| {
         let words = text(label.clone()).font(font::HEADING);
         match press {
-            None => words.color(c.text_strong).role("heading").truncate().shrink(),
+            None => words.color(c.text).role("heading").truncate().shrink(),
             Some(press) => row()
                 .key(key)
                 .role("button")
@@ -85,19 +86,15 @@ fn header(app: &App, cx: &Cx<App>, place: &Place) -> El {
                 .focusable(true)
                 .press_on_return()
                 .focus_ring(1.5, 2.0, c.focus)
+                .hover_group()
                 .on_press(press)
-                .child(words.color(c.text_muted)),
+                .child(words.color(c.text_muted).group_color(c.text)),
         }
     };
     let slash = || text("/").font(font::HEADING).color(c.text_faint);
     let files = || t_in(app, "workflow definition files", "Definitions", &[]);
     let name = t(app, "Workflows", &[]);
-    let mut bar = row()
-        .w_full()
-        .h(48.0)
-        .gap(10.0)
-        .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline);
+    let mut bar = row().w_full().h(52.0).gap(10.0).items_center();
     bar = t3_sidebar_chrome::fit_bar(app, cx, "workflows-header", [20.0; 2], bar);
     bar = match &list.definitions {
         None => bar.child(crumb("runs", name, None)),
@@ -110,7 +107,7 @@ fn header(app: &App, cx: &Cx<App>, place: &Place) -> El {
                 Some(draft) => {
                     let up: fn(&mut App, &mut Tx) =
                         |app, tx| definitions::leave(app, tx, definitions::close_file);
-                    let file = text(&draft.name).font(font::MONO).color(c.text_strong);
+                    let file = text(&draft.name).font(font::MONO).color(c.text);
                     bar.child(crumb("files", files(), Some(up)))
                         .child(slash())
                         .child(file.role("heading").truncate().shrink())
@@ -130,24 +127,19 @@ fn header(app: &App, cx: &Cx<App>, place: &Place) -> El {
     let lost = shown.as_ref().is_some_and(|id| !usable.iter().any(|(other, _)| other == id));
     if usable.len() > 1 || (lost && !usable.is_empty()) {
         let label = t_in(app, "a T3 Code server to pick", "Environment", &[]);
-        let options = usable.iter().map(|(id, name)| SelectOption::new(id.to_string(), name));
-        let mut select = Select::new("workflows-server", label)
-            .items(options)
-            .size(FieldSize::Sm)
-            .on_change(|app, id: &str, tx| {
-                let id = t3_core::EnvironmentId::from(id);
-                if state(app).definitions.is_none() {
-                    return page::show_server(app, tx, id);
-                }
-                definitions::leave(app, tx, move |app, tx| {
-                    definitions::show(app, tx, id.clone());
-                    page::show_server(app, tx, id.clone());
-                });
+        let options = usable.iter().map(|(id, name)| (id.to_string(), name.to_string()));
+        let now = shown.as_ref().map(|id| id.to_string()).unwrap_or_default();
+        let select = picker(app, label, None, &now, options.collect(), |app, tx, id: &str| {
+            let id = t3_core::EnvironmentId::from(id);
+            if state(app).definitions.is_none() {
+                return page::show_server(app, tx, id);
+            }
+            definitions::leave(app, tx, move |app, tx| {
+                definitions::show(app, tx, id.clone());
+                page::show_server(app, tx, id.clone());
             });
-        if let Some(id) = &shown {
-            select = select.current(id.to_string());
-        }
-        bar = bar.child(select.build(app));
+        });
+        bar = bar.child(select);
     }
     if let Some(open) = &list.definitions {
         return bar.children(definitions_view::actions(app, open));
@@ -166,6 +158,7 @@ fn header(app: &App, cx: &Cx<App>, place: &Place) -> El {
     let id = id.clone();
     let files = Button::new(files())
         .key("definitions")
+        .kind(ButtonKind::GhostMuted)
         .lead(Icon::FileCode2)
         .size(ButtonSize::Sm)
         .on_press(move |app, tx| definitions::show(app, tx, id.clone()))
@@ -226,7 +219,7 @@ fn runs(app: &App, cx: &mut Cx<App>) -> El {
         );
         let line = "A workflow file has a problem. The last version that did keeps running.";
         let line = notice(app, Tone::Warning, &t(app, line, &[]), Some(open));
-        col().key("broken").w_full().px(12.0).py(8.0).child(line)
+        col().key("broken").w_full().px(20.0).pb(8.0).child(line)
     });
     let width = if narrow { room } else { (room * 0.42).clamp(340.0, 620.0) };
     let mut body = row().key(BODY).w_full().grow(1.0).min_h(0.0);
@@ -238,8 +231,7 @@ fn runs(app: &App, cx: &mut Cx<App>) -> El {
     if !narrow || list.reading {
         body = body.child(detail(app, cx, narrow, room - width));
     }
-    let keys = (!narrow).then(|| legend(app, list));
-    col().w_full().grow(1.0).min_h(0.0).children(broken).child(body).children(keys)
+    col().w_full().grow(1.0).min_h(0.0).children(broken).child(body)
 }
 
 fn detail(app: &App, cx: &mut Cx<App>, narrow: bool, width: f32) -> El {
@@ -261,10 +253,10 @@ fn detail(app: &App, cx: &mut Cx<App>, narrow: bool, width: f32) -> El {
 
 fn rows(app: &App, list: &Workflows, width: f32, now: i64) -> El {
     let c = &app.colors;
-    let pane = col().key("workflow-list").min_h(0.0).child(filters(app, list));
+    let pane = col().key("workflow-list").min_h(0.0).child(filters(app, list, width));
     let Some(runs) = list.runs() else {
         let line = text(t(app, "Loading workflow runs…", &[])).font(font::SMALL);
-        return pane.child(col().padding(16.0).child(line.color(c.text_faint)));
+        return pane.child(col().px(20.0).py(8.0).child(line.color(c.text_faint)));
     };
     let count = list.rows.len();
     let body = if count == 0 {
@@ -335,25 +327,24 @@ fn rows(app: &App, list: &Workflows, width: f32, now: i64) -> El {
         Button::new(label)
             .key("skipped")
             .kind(ButtonKind::GhostMuted)
-            .size(ButtonSize::Xs)
+            .size(ButtonSize::Compact)
             .on_press(|app, tx| page::refilter(app, tx, |l| l.show_skipped = !l.show_skipped))
             .build(app)
     });
     let foot = row()
         .w_full()
-        .h(32.0)
-        .px(12.0)
+        .h(36.0)
+        .pl(20.0)
+        .pr(12.0)
         .gap(12.0)
         .items_center()
-        .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
         .child(text(line).font(font::SMALL).color(c.text_muted).truncate().shrink())
         .child(row().grow(1.0))
         .children(skipped);
     pane.child(body).child(foot)
 }
 
-fn filters(app: &App, list: &Workflows) -> El {
-    let c = &app.colors;
+fn filters(app: &App, list: &Workflows, width: f32) -> El {
     let field = search_input(&list.filter, t(app, "Filter", &[]), FieldSize::Sm)
         .on_edit(|app: &mut App| &mut change(app).filter)
         .on_change(|app: &mut App, tx: &mut Tx| page::refilter(app, tx, |_| {}))
@@ -371,12 +362,12 @@ fn filters(app: &App, list: &Workflows) -> El {
         .key(FILTER);
     let bar = row()
         .w_full()
-        .px(10.0)
-        .py(7.0)
-        .gap(6.0)
+        .pl(20.0)
+        .pr(12.0)
+        .pb(8.0)
+        .gap(4.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
-        .child(col().grow(1.0).w(0.0).min_w(110.0).child(field.w_full()));
+        .child(col().grow(1.0).w(0.0).min_w(96.0).child(field.w_full()));
     let Some(runs) = list.runs() else { return bar };
     if !list.queue {
         let mut names: Vec<_> = runs.workflows.iter().map(|found| found.name.clone()).collect();
@@ -390,50 +381,62 @@ fn filters(app: &App, list: &Workflows) -> El {
         let options = std::iter::once(every)
             .chain(names.into_iter().map(|name| ComboboxOption::new(name.clone(), name)));
         let label = t_in(app, "picker that filters runs by workflow", "Workflow", &[]);
-        let picker = SearchSelect::new("workflow-filter-name", label)
+        let shown = list.workflow.clone().unwrap_or_else(|| t(app, "All workflows", &[]));
+        let trigger = Button::new(shown)
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
+            .chevron()
+            .build(app)
+            .max_w(160.0);
+        let named = SearchSelect::new("workflow-filter-name", label)
+            .trigger(trigger)
             .options(options.collect())
             .current(list.workflow.clone().unwrap_or_default())
-            .width(150.0)
             .list_width(240.0)
             .on_change(|app, name: &str, tx| {
                 let name = Some(name.to_owned()).filter(|name| !name.is_empty());
                 page::refilter(app, tx, |list| list.workflow = name);
             })
             .build(app);
-        return bar.child(picker);
+        return bar.child(named);
     }
     let kinds = question_kinds(runs, list.kind.as_deref());
-    let picker = (!kinds.is_empty()).then(|| {
+    let kind = (!kinds.is_empty()).then(|| {
+        // A kind can be the empty string, so ids carry a mark in front.
         let options = kinds.iter().map(|(kind, label, count)| {
             let label = label.clone().unwrap_or_else(|| other(app));
-            // A kind can be the empty string, so ids carry a mark in front.
-            SelectOption::new(format!("={kind}"), format!("{label} ({count})"))
+            (format!("={kind}"), format!("{label} ({count})"))
         });
-        let current = list.kind.as_ref().map_or_else(String::new, |kind| format!("={kind}"));
-        Select::new("workflow-filter-kind", t(app, "Kind of question", &[]))
-            .option("", t(app, "All kinds", &[]))
-            .items(options)
-            .current(current)
-            .size(FieldSize::Sm)
-            .width(120.0)
-            .on_change(|app, kind: &str, tx| {
-                let kind = kind.strip_prefix('=').map(str::to_owned);
-                page::refilter(app, tx, |list| list.kind = kind);
-            })
-            .build(app)
-    });
-    let order = Select::new("workflow-filter-order", t(app, "Order", &[]))
-        .option("oldest", t(app, "Oldest first", &[]))
-        .option("newest", t(app, "Newest first", &[]))
-        .current(if list.newest_first { "newest" } else { "oldest" })
-        .size(FieldSize::Sm)
-        .width(118.0)
-        .on_change(|app, order: &str, tx| {
-            let newest = order == "newest";
-            page::refilter(app, tx, |list| list.newest_first = newest);
+        let every = std::iter::once((String::new(), t(app, "All kinds", &[])));
+        let now = list.kind.as_ref().map_or_else(String::new, |kind| format!("={kind}"));
+        let label = t(app, "Kind of question", &[]);
+        picker(app, label, None, &now, every.chain(options).collect(), |app, tx, kind| {
+            let kind = kind.strip_prefix('=').map(str::to_owned);
+            page::refilter(app, tx, |list| list.kind = kind);
         })
-        .build(app);
-    bar.children(picker).child(order)
+    });
+    let turn = |app: &mut App, tx: &mut Tx, newest: bool| {
+        page::refilter(app, tx, |list| list.newest_first = newest);
+    };
+    let (oldest, newest) = (t(app, "Oldest first", &[]), t(app, "Newest first", &[]));
+    let is_newest = list.newest_first;
+    // With little room the order is one button that turns it round.
+    let order = if width < NO_TRACK {
+        let shown = if is_newest { &newest } else { &oldest };
+        Button::icon(Icon::ArrowUpDown, format!("{}: {shown}", t(app, "Order", &[])))
+            .key("order")
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
+            .on_press(move |app, tx| turn(app, tx, !is_newest))
+            .build(app)
+    } else {
+        let options = vec![("oldest".to_owned(), oldest), ("newest".to_owned(), newest)];
+        let now = if is_newest { "newest" } else { "oldest" };
+        picker(app, t(app, "Order", &[]), None, now, options, move |app, tx, order| {
+            turn(app, tx, order == "newest");
+        })
+    };
+    bar.children(kind).child(order)
 }
 
 fn other(app: &App) -> String {
@@ -498,33 +501,30 @@ fn line(app: &App, list: &Workflows, line: &Row, picked: bool, wide: bool, now: 
     let age = at.map(|at| tr.ago(at.0, now)).unwrap_or_default();
     let key = line.key.clone();
     let mut content = row()
-        .key(line.key.clone())
         .w_full()
-        .h(32.0)
+        .h(30.0)
         .px(12.0)
         .gap(8.0)
         .items_center()
+        .radius(8.0)
         .role("option")
         .label(title.to_owned())
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             page::pick(app, tx, &key);
             change(app).reading = true;
             tx.focus(LIST, false);
         });
     if picked {
-        let bar = el().absolute(0.0, 6.0).size(2.0, 20.0).radius(1.0).fill(c.accent);
-        content = content
-            .fill(c.row_selected)
-            .child(motion::selection(app, "workflow-rows", 0.0))
-            .child(bar);
+        content = content.child(motion::selection(app, "workflow-rows", 8.0));
     }
-    content
+    let content = content
         .child(icon(mark, 14.0).color(color))
         .child(col().grow(1.0).w(0.0).child(name.help_when_truncated(title.to_owned())))
         .children(node.filter(|_| wide).map(|node| track(app, node)))
         .child(col().w(112.0).child(text(words).font(font::SMALL).color(color_of).truncate()))
-        .child(col().w(58.0).items_end().child(text(age).font(font::SMALL).color(c.text_faint)))
+        .child(col().w(58.0).items_end().child(text(age).font(font::SMALL).color(c.text_faint)));
+    row().key(line.key.clone()).w_full().h(32.0).px(8.0).items_center().child(content)
 }
 
 fn clear(app: &App, list: &Workflows) -> El {
@@ -556,41 +556,6 @@ fn clear(app: &App, list: &Workflows) -> El {
         );
     }
     nothing(empty.build(app))
-}
-
-/// The keys that work now, and only those.
-fn legend(app: &App, list: &Workflows) -> El {
-    let c = &app.colors;
-    let tr = |words: &str| t(app, words, &[]);
-    let row_ = list.row();
-    let deciding = row_.and_then(|row| row.ask.as_ref()).is_some_and(|a| list.is_open(&a.key));
-    let over = list.linked.is_some() || list.run_open || list.other_run.is_some();
-    let mut keys = vec![hint(app, &["j", "k"], tr("move"))];
-    if over {
-        let back = match () {
-            () if list.linked.is_some() && (list.run_open || !deciding) => "back to the run",
-            () if deciding => "back to the decision",
-            () => "back to the list",
-        };
-        keys.push(hint(app, &["escape"], tr(back)));
-    } else if deciding {
-        keys.push(hint(app, &["1-9"], tr("pick a choice")));
-        keys.push(hint(app, &["enter"], tr("confirm")));
-        keys.push(hint(app, &["r"], tr("reason")));
-        keys.push(hint(app, &["o"], tr("open run")));
-    }
-    if !list.links().in_app.is_empty() && list.linked.is_none() {
-        keys.push(hint(app, &["l"], tr("open linked item")));
-    }
-    keys.push(hint(app, &["/"], tr("filter")));
-    row()
-        .w_full()
-        .h(32.0)
-        .px(12.0)
-        .gap(16.0)
-        .items_center()
-        .border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
-        .children(keys)
 }
 
 fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {

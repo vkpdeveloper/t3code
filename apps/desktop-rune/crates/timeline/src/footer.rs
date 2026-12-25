@@ -16,9 +16,16 @@ pub enum Shown {
     Always,
 }
 
-pub fn status_badge(app: &App, status: &str) -> El {
-    let label = text(status.to_owned()).font(font::MICRO).color(app.colors.text_muted);
-    row().px(6.0).py(2.0).radius(99.0).border(1.0, app.colors.border).child(label)
+/// How an answer that did not finish ended, in a word.
+pub fn ended(app: &App, status: Status) -> El {
+    let label = match status {
+        Status::Failed => "Failed",
+        Status::Cancelled => "Cancelled",
+        _ => "Interrupted",
+    };
+    let failed = status == Status::Failed;
+    let ink = if failed { app.colors.error } else { app.colors.text_muted };
+    text(t(app, label, &[])).font(font::SMALL).color(ink)
 }
 
 /// A few words that name a passage: its start, on one line.
@@ -44,16 +51,14 @@ pub fn footer(app: &App, thread: &ThreadRef, of: &Row, item: &Item, shown: Shown
         Button::icon(icon, t(app, label, &[]))
             .key(format!("{key}:{}", item.id))
             .kind(ButtonKind::GhostMuted)
-            .size(ButtonSize::Micro)
+            .size(ButtonSize::Xs)
     };
 
     let copy = has_text.then(|| {
         let (thread, id) = (thread.clone(), item.id.clone());
         let label = t(app, "Copy", &[]);
         let key = format!("copy:{id}");
-        t3_ui::copy_button(app, &key, &label, ButtonSize::Micro, move |app| {
-            text_of(app, &thread, &id)
-        })
+        t3_ui::copy_button(app, &key, &label, ButtonSize::Xs, move |app| text_of(app, &thread, &id))
     });
     let run = item.run_id.as_ref().and_then(|run| detail?.run(run));
     let fork = run.filter(|run| run.status == Status::Completed).map(|run| {
@@ -72,15 +77,15 @@ pub fn footer(app: &App, thread: &ThreadRef, of: &Row, item: &Item, shown: Shown
             })
             .build(app)
     });
-    let badge = (item.status != Status::Completed && !item.is_streaming())
-        .then(|| status_badge(app, item.status.as_str()));
+    let badge =
+        (item.status != Status::Completed && !item.is_streaming()).then(|| ended(app, item.status));
     let words = tr(app);
     let time = text(words.day_time(item.updated_at.0, now_ms()))
         .font(font::SMALL.features("'tnum' 1"))
         .color(c.text_faint)
         .help(words.full_time(item.updated_at.0));
-    let actions = row().gap(2.0).children(copy).children(fork).children(reply);
-    let line = row().min_h(20.0).gap(8.0).center_y().children(badge).child(actions).child(time);
+    let actions = row().ml(-5.0).gap(2.0).children(copy).children(fork).children(reply);
+    let line = row().min_h(24.0).gap(8.0).center_y().children(badge).child(actions).child(time);
     match shown {
         Shown::Always => line,
         Shown::OnHover => motion::reveal_on_hover(line, row_key(&of.key)),

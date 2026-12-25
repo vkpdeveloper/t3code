@@ -73,7 +73,7 @@ pub fn indicator(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, compact: bool)
             });
         });
     let color = app.colors.text_muted;
-    let who = icon(Icon::User, 14.0).color(color);
+    let who = icon(Icon::User, 14.0).color(if expired { color } else { app.colors.link });
     let line = row().key("guest-share").gap(4.0).items_center();
     let line = if compact {
         line.child(el().key("guest-who").label(words.clone()).help(words).child(who))

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx, col, row, text};
 use rune_kit::{TimeField, TimeFieldState};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -198,7 +198,7 @@ fn about(app: &App, state: &Editing, at: &BotRef, bot: &Bot) -> El {
         .key("teach")
         .lead(Icon::PawPrint)
         .kind(ButtonKind::GhostMuted)
-        .size(ButtonSize::Xs)
+        .size(ButtonSize::Sm)
         .on_press(move |app: &mut App, tx: &mut Tx| teach::open(app, tx, &taught));
     let pet = col().w_full().gap(4.0).child(grid).child(row().child(teach.build(app)));
     let does = t(app, "What it does", &[]);
@@ -230,10 +230,8 @@ fn pick_voice(app: &mut App, tx: &mut Tx, preset: &'static str) {
 }
 
 fn group(app: &App, title: String) -> El {
-    let c = &app.colors;
-    let title = text(title).font(font::SMALL_MEDIUM).color(c.text_muted);
-    let line = el().w_full().h(1.0).fill(c.hairline);
-    col().w_full().gap(16.0).child(line).child(title)
+    let title = text(title).font(font::HEADING).color(app.colors.text).role("heading");
+    col().w_full().pt(12.0).gap(16.0).child(title)
 }
 
 fn switched(app: &App, key: &str, label: String, on: bool, set: fn(bool) -> Value) -> El {
@@ -422,8 +420,8 @@ fn ending(app: &App, state: &Editing, at: &BotRef) -> El {
         });
     col()
         .w_full()
+        .pt(12.0)
         .gap(16.0)
-        .child(el().w_full().h(1.0).fill(c.hairline))
         .child(between(app, t(app, "Machine", &[]), machine))
         .child(row().child(delete.build(app)))
 }

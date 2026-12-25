@@ -22,9 +22,8 @@ impl Item {
     pub fn build(self, app: &App) -> El {
         let c = &app.colors;
         let dot = self.dot.map(|dot| {
-            let ring =
-                row().px(2.0).py(2.0).radius(6.0).fill(c.surface).child(status_dot(dot, 8.0));
-            ring.absolute(-5.0, -5.0)
+            let ring = row().padding(2.0).radius(5.0).fill(c.overlay).child(status_dot(dot, 6.0));
+            ring.pin(None, None, Some(-3.0), Some(-3.0))
         });
         let mark = row().size(20.0, 20.0).items_center().justify_center().child(self.mark);
         let title = text(self.title).font(font::BODY_MEDIUM).color(c.text).truncate().shrink();

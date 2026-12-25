@@ -69,9 +69,9 @@ pub fn button(app: &App) -> El {
         .px(8.0)
         .gap(6.0)
         .items_center()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
-        .hover_fill(c.row_highlight)
+        .hover_fill(c.hover())
         .focus_ring(1.5, -1.5, c.focus)
         .focusable(true)
         .press_on_return()
@@ -87,7 +87,7 @@ fn model_button(app: &App, subject: &Subject, now: &Situation) -> El {
     let is_open = t3_ui::is_open(app, subject.key);
     let ink = if is_open { app.colors.text } else { app.colors.text_muted };
     let base = button(app).shrink().min_w(52.0).expanded(is_open);
-    let base = if is_open { base.fill(app.colors.row_highlight) } else { base };
+    let base = if is_open { base.fill(app.colors.hover()) } else { base };
     let Some(entry) = subject.entry() else {
         return without_provider(app, subject, now, base);
     };

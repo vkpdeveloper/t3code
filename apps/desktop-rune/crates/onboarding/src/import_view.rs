@@ -29,7 +29,7 @@ pub fn section(app: &App, picks: &Picks) -> Option<El> {
     } else {
         found(app, picks, sources.as_deref().unwrap_or_default())
     };
-    Some(band(app, t(app, "Projects", &[]), content))
+    Some(band(app, t(app, "Projects", &[]), None, content))
 }
 
 fn muted(app: &App, value: impl Into<String>) -> El {
@@ -58,6 +58,7 @@ fn find(app: &App, sources: &str) -> El {
             Button::new(t(app, "Find my projects", &[]))
                 .key("find-projects")
                 .size(ButtonSize::Sm)
+                .kind(ButtonKind::Secondary)
                 .disabled(import.busy)
                 .on_press(import::find)
                 .build(app),
@@ -269,8 +270,8 @@ fn line(app: &App, key: String) -> El {
         .py(6.0)
         .gap(10.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(app.colors.row_hover)
+        .radius(8.0)
+        .hover_fill(app.colors.hover())
 }
 
 /// Its agents, threads and age, in columns that line up down the list.

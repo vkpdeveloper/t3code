@@ -3,13 +3,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Cx, El, Tx, col, row, text};
+use rune::{Color, Cx, El, Tx, col, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, EnvironmentId, Route, ThreadRef};
 use t3_prefs::{next_ago_change, now_ms, server, t, t_in, tr};
 use t3_store::Store;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Empty, Icon, MenuItem, Toggle, badge, card, font, icon,
+    Button, ButtonKind, ButtonSize, Empty, Icon, Menu, MenuItem, Toggle, context_menu, font, icon,
     machine_icon, menu, motion, status_dot,
 };
 
@@ -27,6 +27,10 @@ const HOUR: i64 = 60 * 60_000;
 /// The widest a label under the day's track gets.
 const LABEL: f32 = 150.0;
 const UPCOMING: &str = "upcoming";
+/// Where the words of a line and of the page's title start.
+const PAD: f32 = 20.0;
+/// Under this width the next run stands with the schedule, not in a column.
+const COLUMNS: f32 = 720.0;
 
 pub fn page(app: &App, cx: &mut Cx<App>) -> El {
     let state = app.get::<Automations>();
@@ -63,6 +67,11 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
     let header = page_header(app, cx, &title).children(count).child(row().grow(1.0)).child(add);
 
     let width = cx.layout_with(UPCOMING, |[_, _, width, _]| width).unwrap_or(900.0);
+    let is_new = tasks.is_empty()
+        && machines.iter().all(|(id, _)| {
+            let list = state.list(id).filter(|list| list.loaded && list.error.is_none());
+            is_connected(app, id) && list.is_some()
+        });
     let body = if machines.is_empty() {
         col().w_full().grow(1.0).center().child(
             Empty::new(t(app, "No machines connected", &[]))
@@ -70,18 +79,32 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
                 .icon(Icon::Clock)
                 .build(app),
         )
+    } else if is_new {
+        let about = "Run a prompt automatically on an interval, at a fixed time, once at a set date, or when a webhook is called.";
+        col().w_full().grow(1.0).center().child(
+            Empty::new(t(app, "No automations yet", &[]))
+                .description(t(app, about, &[]))
+                .icon(Icon::Repeat)
+                .action(
+                    Button::new(t(app, "New automation", &[]))
+                        .key("first")
+                        .on_press(|app, tx| editor::create(app, tx, None)),
+                )
+                .build(app),
+        )
     } else {
-        let groups = machines
-            .iter()
-            .map(|(id, environment)| group(app, id, &environment.label, state.list(id), now));
+        let columns = width >= COLUMNS;
+        let groups = machines.iter().map(|(id, environment)| {
+            group(app, id, &environment.label, state.list(id), columns, now)
+        });
         let content = col()
             .w_full()
-            .max_w(960.0)
-            .gap(16.0)
+            .pt(4.0)
+            .pb(40.0)
+            .gap(20.0)
             .child(upcoming(app, &tasks, now, width))
             .children(groups);
-        scroller("automations")
-            .child(col().w_full().px(24.0).pt(20.0).pb(40.0).items_center().child(content))
+        scroller("automations").child(content)
     };
     col().w_full().h_full().min_h(0.0).fill(app.colors.canvas).child(header).child(body)
 }
@@ -103,7 +126,7 @@ struct Stop {
     titles: Vec<String>,
 }
 
-/// How far a stop's label reaches to its left and right. Near an end it hangs inward, so the card
+/// How far a stop's label reaches to its left and right. Near an end it hangs inward, so the page
 /// never clips it.
 fn reach(share: f32) -> (f32, f32) {
     match share {
@@ -141,13 +164,14 @@ fn stops(tasks: &[&Arc<Automation>], now: i64, width: f32) -> Vec<Stop> {
 fn upcoming(app: &App, tasks: &[&Arc<Automation>], now: i64, width: f32) -> El {
     let c = &app.colors;
     let tr = tr(app);
-    let small = |line: String| text(line).font(font::SMALL).color(c.text_muted);
+    let now_at = t(app, "now {time}", &[("time", tr.time(now).into())]);
+    let title = text(t(app, "Next 24 hours", &[])).font(font::SMALL_MEDIUM).color(c.text_muted);
     let head = row()
         .w_full()
         .justify_between()
-        .child(small(t(app, "Next 24 hours", &[])))
-        .child(small(t(app, "now {time}", &[("time", tr.time(now).into())])));
-    let stops = stops(tasks, now, width - 32.0);
+        .child(title)
+        .child(text(now_at).font(font::SMALL).color(c.text_faint));
+    let stops = stops(tasks, now, width - 2.0 * PAD);
     let track = if stops.is_empty() {
         let line = text(t(app, "Nothing is due to run.", &[])).font(font::SMALL);
         row().key("none").pt(12.0).child(line.color(c.text_faint))
@@ -162,10 +186,9 @@ fn upcoming(app: &App, tasks: &[&Arc<Automation>], now: i64, width: f32) -> El {
         line = line.child(row().flex_basis(0.0).grow((1.0 - from).max(0.0001)));
         let rail = row().w_full().h(1.0).fill(c.border).absolute(0.0, 9.0);
         let start = row().size(2.0, 11.0).radius(1.0).fill(c.accent).absolute(0.0, 4.0);
-        col().key("track").w_full().h(64.0).mt(8.0).child(rail).child(start).child(line)
+        col().key("track").w_full().h(60.0).mt(8.0).child(rail).child(start).child(line)
     };
-    let card = card(app).key(UPCOMING).w_full().px(16.0).pt(12.0).pb(12.0);
-    card.child(col().w_full().child(head).child(track))
+    col().key(UPCOMING).w_full().px(PAD).child(head).child(track)
 }
 
 /// A dot with its label under it. It takes no width, so the gaps on both sides are the times.
@@ -175,13 +198,13 @@ fn stop_mark(app: &App, stop: &Stop, now: i64) -> El {
     let when =
         if stop.at - now < HOUR { relative_run(&tr, Some(stop.at), now) } else { tr.time(stop.at) };
     let more = (stop.titles.len() > 1)
-        .then(|| text(format!("+{}", stop.titles.len() - 1)).font(font::TINY).color(c.text_muted));
-    let title = text(stop.titles[0].clone()).font(font::TINY).color(c.text).truncate();
+        .then(|| text(format!("+{}", stop.titles.len() - 1)).font(font::SMALL).color(c.text_muted));
+    let title = text(stop.titles[0].clone()).font(font::SMALL).color(c.text).truncate();
     let title = row().max_w(LABEL).gap(4.0).child(title).children(more);
     let label = col()
         .gap(3.0)
         .child(title.help(stop.titles.join("\n")))
-        .child(text(when).font(font::TINY).color(c.text_faint));
+        .child(text(when).font(font::SMALL).color(c.text_faint));
     let dot = row().size(9.0, 9.0).radius(4.5).fill(c.accent).flex_basis(9.0);
     let (mark, label) = match reach(stop.share) {
         (0.0, _) => (col().items_start(), label.items_start()),
@@ -201,60 +224,52 @@ fn group(
     environment: &EnvironmentId,
     label: &str,
     list: Option<&AutomationList>,
+    columns: bool,
     now: i64,
 ) -> El {
     let c = &app.colors;
     let connected = is_connected(app, environment);
     let here = server::primary_environment(app).as_ref() == Some(environment);
     let here =
-        here.then(|| text(t(app, "this machine", &[])).font(font::SMALL).color(c.text_muted));
-    let (state, color) = if connected {
-        (t(app, "Connected", &[]), c.success)
+        here.then(|| text(t(app, "this machine", &[])).font(font::SMALL).color(c.text_faint));
+    let state = if connected {
+        row().label(t(app, "Connected", &[])).help(t(app, "Connected", &[]))
     } else {
-        (t(app, "Disconnected", &[]), c.text_muted)
+        let words = text(t(app, "Disconnected", &[])).font(font::SMALL).color(c.text_faint);
+        row().gap(6.0).items_center().child(words)
     };
+    let dot = status_dot(if connected { c.success } else { c.text_faint }, 6.0);
     let head = row()
         .w_full()
-        .h(40.0)
-        .px(16.0)
+        .h(32.0)
+        .px(PAD)
         .gap(8.0)
         .items_center()
         .child(machine_icon(app, machine_kind(app, environment), 14.0))
-        .child(text(label).font(font::ROW_MEDIUM).color(c.text).truncate())
+        .child(text(label).font(font::SMALL_MEDIUM).color(c.text_muted).truncate().shrink())
         .children(here)
-        .child(row().grow(1.0))
-        .child(status_dot(color, 6.0))
-        .child(text(state).font(font::SMALL).color(color));
+        .child(state.child(dot));
     let note = |line: String, color| {
-        let line = text(line).font(font::SMALL).color(color).wrap();
-        row().key("note").w_full().px(16.0).py(12.0).child(line)
+        let line = text(line).font(font::ROW).color(color).wrap();
+        row().key("note").w_full().px(PAD).py(8.0).child(line)
     };
-    let mut body = col().w_full();
-    if connected {
-        body = match list {
-            Some(AutomationList { error: Some(error), .. }) => {
-                body.child(note(error.clone(), c.error))
-            }
-            Some(list) if list.loaded && list.tasks.is_empty() => {
-                body.child(note(t(app, "No automations on this machine.", &[]), c.text_faint))
-            }
-            Some(list) if list.loaded => {
-                let zone = list.zone.as_deref();
-                let tasks = list.tasks.iter().enumerate();
-                body.children(tasks.map(|(index, task)| {
-                    motion::list_item(line(app, environment, task, zone, now), index)
-                }))
-            }
-            _ => body.child(note(t(app, "Loading automations…", &[]), c.text_faint)),
-        };
-        body = body.border_sides([1.0, 0.0, 0.0, 0.0], c.hairline);
-    }
-    card(app)
-        .key(format!("machine-{environment}"))
-        .w_full()
-        .clip_rounded(12.0)
-        .opacity(if connected { 1.0 } else { 0.6 })
-        .child(col().w_full().child(head).child(body))
+    let body = col().w_full().px(8.0);
+    let body = match list {
+        _ if !connected => None,
+        Some(AutomationList { error: Some(error), .. }) => Some(note(error.clone(), c.error)),
+        Some(list) if list.loaded && list.tasks.is_empty() => {
+            Some(note(t(app, "No automations on this machine.", &[]), c.text_faint))
+        }
+        Some(list) if list.loaded => {
+            let zone = list.zone.as_deref();
+            let tasks = list.tasks.iter().enumerate();
+            Some(body.children(tasks.map(|(index, task)| {
+                motion::list_item(line(app, environment, task, zone, columns, now), index)
+            })))
+        }
+        _ => Some(note(t(app, "Loading automations…", &[]), c.text_faint)),
+    };
+    col().key(format!("machine-{environment}")).w_full().gap(2.0).child(head).children(body)
 }
 
 fn line(
@@ -262,11 +277,12 @@ fn line(
     environment: &EnvironmentId,
     task: &Arc<Automation>,
     zone: Option<&str>,
+    columns: bool,
     now: i64,
 ) -> El {
     let c = &app.colors;
     let title = &task.title;
-    let small = |line: String, color| text(line).font(font::TINY).color(color);
+    let small = |line: String, color| text(line).font(font::SMALL).color(color);
     let (at, id) = (environment.clone(), task.id.clone());
     let toggle = Toggle::new(
         format!("automation-on-{environment}-{id}"),
@@ -289,16 +305,14 @@ fn line(
         }
         (None, None) => t(app, "Not scheduled", &[]),
     };
+    let status = small(status.clone(), if live { c.text_muted } else { c.text_faint })
+        .help_when_truncated(status);
     let dot = || small("·".into(), c.text_faint);
-    let mark = if webhook { Icon::Webhook } else { Icon::Repeat };
     let mut facts = row()
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(icon(mark, 12.0).color(c.text_muted))
-        .child(small(task.schedule_label(app, zone), c.text_muted))
-        .child(dot())
-        .child(small(status, if live { c.text } else { c.text_muted }));
+        .child(small(task.schedule_label(app, zone), c.text_muted).truncate().shrink());
     if let Some(thread) =
         task.thread_id.as_ref().filter(|_| task.thread_mode() != ThreadMode::NewThread)
     {
@@ -309,28 +323,53 @@ fn line(
         let why_line = small(why.clone(), c.error).truncate().shrink();
         facts = facts.child(dot()).child(why_line.help(why.clone()));
     }
+    let status = if columns {
+        Some(row().w(160.0).child(status.truncate().shrink()))
+    } else {
+        facts = facts.child(dot()).child(status.truncate().shrink());
+        None
+    };
+    let name = text(title).font(font::ROW_MEDIUM).color(if live { c.text } else { c.text_muted });
+    let prompt = text(first_line(&task.prompt)).font(font::SMALL).color(c.text_faint).truncate();
     let about = col()
         .grow(1.0)
-        .flex_basis(0.0)
-        .shrink()
-        .min_w(0.0)
+        .w(0.0)
         .gap(2.0)
-        .child(text(title).font(font::ROW_MEDIUM).color(c.text).truncate())
-        .child(text(first_line(&task.prompt)).font(font::SMALL).color(c.text_muted).truncate())
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_center()
+                .child(name.truncate().max_w(360.0).shrink())
+                .child(row().grow(1.0).flex_basis(0.0).min_w(0.0).child(prompt.shrink())),
+        )
         .child(facts);
-    row()
-        .key(format!("automation-{environment}-{}", task.id))
+    let key = format!("automation-{environment}-{}", task.id);
+    let mark = if webhook { Icon::Webhook } else { Icon::Repeat };
+    let (at, id) = (environment.clone(), task.id.clone());
+    let line = row()
+        .key(key.clone())
         .w_full()
-        .px(16.0)
-        .py(10.0)
-        .gap(14.0)
+        .h(52.0)
+        .px(12.0)
+        .gap(12.0)
         .items_center()
-        .hover_fill(c.row_highlight)
-        .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
-        .child(toggle)
+        .radius(8.0)
+        .hover_group()
+        .hover_fill(c.hover())
+        .role("button")
+        .label(title.clone())
+        .focusable(true)
+        .press_on_return()
+        .focus_ring(1.5, -1.5, c.focus)
+        .on_press(move |app: &mut App, tx: &mut Tx| editor::edit(app, tx, &at, &id))
+        .child(icon(mark, 16.0).color(if live { c.text_muted } else { c.text_faint }))
         .child(about)
+        .children(status)
         .child(last_run(app, task))
-        .child(actions(app, environment, task))
+        .child(motion::reveal_on_hover(actions(app, environment, task), key.clone()))
+        .child(toggle);
+    context_menu(app, &format!("{key}-at"), line, |menu| choices(app, environment, task, menu))
 }
 
 fn first_line(prompt: &str) -> String {
@@ -355,21 +394,34 @@ fn thread_link(app: &App, thread: ThreadRef) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.emit(tx, Navigate(Route::Thread(thread.clone())));
         })
-        .child(text(title).font(font::TINY).color(app.colors.link).truncate())
+        .child(text(title).font(font::SMALL).color(app.colors.link).truncate())
 }
 
-/// How the last run went.
+/// How the last run went, in a column of its own.
 pub fn last_run(app: &App, task: &Automation) -> El {
     const CONTEXT: &str = "scheduled task run status";
+    let c = &app.colors;
     let run = task.last_run();
-    let (label, tone) = match run {
-        LastRun::Never => (t(app, "Never run", &[]), t3_ui::Tone::Neutral),
-        LastRun::Queued => (t_in(app, CONTEXT, "Queued", &[]), t3_ui::Tone::Neutral),
-        LastRun::Running => (t_in(app, CONTEXT, "Running", &[]), t3_ui::Tone::Info),
-        LastRun::Succeeded => (t(app, "Succeeded", &[]), t3_ui::Tone::Success),
-        LastRun::Failed => (t_in(app, CONTEXT, "Failed", &[]), t3_ui::Tone::Error),
+    let said = |mark, label, color: Color| (Some((mark, color)), label);
+    let (mark, label) = match run {
+        LastRun::Never => (None, t(app, "Never run", &[])),
+        LastRun::Queued => said(Icon::Clock, t_in(app, CONTEXT, "Queued", &[]), c.text_muted),
+        LastRun::Running => said(Icon::CircleDot, t_in(app, CONTEXT, "Running", &[]), c.link),
+        LastRun::Succeeded => said(Icon::CircleCheck, t(app, "Succeeded", &[]), c.success),
+        LastRun::Failed => said(Icon::CircleX, t_in(app, CONTEXT, "Failed", &[]), c.error),
     };
-    badge(app, &label, tone).key(format!("run-{run:?}")).transition(motion::pop())
+    let color = if run == LastRun::Failed { c.error } else { c.text_muted };
+    let shown = row()
+        .key(format!("run-{run:?}"))
+        .gap(6.0)
+        .items_center()
+        .children(mark.map(|(mark, color)| icon(mark, 14.0).color(color)))
+        .child(text(label).font(font::SMALL).color(if mark.is_none() {
+            c.text_faint
+        } else {
+            color
+        }));
+    row().w(96.0).child(shown.transition(motion::pop()))
 }
 
 fn actions(app: &App, environment: &EnvironmentId, task: &Automation) -> El {
@@ -380,29 +432,31 @@ fn actions(app: &App, environment: &EnvironmentId, task: &Automation) -> El {
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .build(app);
+    menu(app, &key, trigger, |menu| choices(app, environment, task, menu))
+}
+
+fn choices(app: &App, environment: &EnvironmentId, task: &Automation, menu: Menu) -> Menu {
     let target = || (environment.clone(), task.id.clone());
-    menu(app, &key, trigger, |menu| {
-        let (at, id) = target();
-        let edit = MenuItem::new(t(app, "Edit", &[]))
-            .icon(Icon::Pencil)
-            .on_select(move |app, tx| editor::edit(app, tx, &at, &id));
-        let (at, id) = target();
-        let second = if task.schedule.is_webhook() {
-            MenuItem::new(t(app, "Deliveries", &[]))
-                .icon(Icon::Inbox)
-                .on_select(move |app, tx| open_deliveries(app, tx, &at, &id))
-        } else {
-            MenuItem::new(t(app, "Run now", &[]))
-                .icon(Icon::Play)
-                .on_select(move |app, tx| run_now(app, tx, &at, &id))
-        };
-        let (at, id) = target();
-        let remove = MenuItem::new(t_in(app, "verb, delete the scheduled task", "Delete", &[]))
-            .icon(Icon::Trash2)
-            .danger()
-            .on_select(move |app, tx| delete(app, tx, &at, &id));
-        menu.item(edit).item(second).separator().item(remove)
-    })
+    let (at, id) = target();
+    let edit = MenuItem::new(t(app, "Edit", &[]))
+        .icon(Icon::Pencil)
+        .on_select(move |app, tx| editor::edit(app, tx, &at, &id));
+    let (at, id) = target();
+    let second = if task.schedule.is_webhook() {
+        MenuItem::new(t(app, "Deliveries", &[]))
+            .icon(Icon::Inbox)
+            .on_select(move |app, tx| open_deliveries(app, tx, &at, &id))
+    } else {
+        MenuItem::new(t(app, "Run now", &[]))
+            .icon(Icon::Play)
+            .on_select(move |app, tx| run_now(app, tx, &at, &id))
+    };
+    let (at, id) = target();
+    let remove = MenuItem::new(t_in(app, "verb, delete the scheduled task", "Delete", &[]))
+        .icon(Icon::Trash2)
+        .danger()
+        .on_select(move |app, tx| delete(app, tx, &at, &id));
+    menu.item(edit).item(second).separator().item(remove)
 }
 
 #[cfg(test)]

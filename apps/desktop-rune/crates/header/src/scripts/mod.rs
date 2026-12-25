@@ -88,8 +88,9 @@ pub fn control(
         |menu: Menu| fill(app, menu.placement(Placement::BottomEnd), thread, project, scripts);
     let control = if let Some(script) = model::primary(scripts, last.as_deref()) {
         let (reference, wanted) = (thread.clone(), script.clone());
+        let named = width == Width::Wide;
         let tip = t3_prefs::t!(app, "Run {name}", name = script.name.clone());
-        let main = tools::button(script.name.clone(), width, mark(app, thread, script, 14.0))
+        let main = tools::button(script.name.clone(), named, mark(app, thread, script, 14.0))
             .key("run-script")
             .tooltip(tip.clone())
             .shortcut(shortcut(app, &command(script)))
@@ -107,7 +108,7 @@ pub fn control(
                 ("Actions", Icon::Wrench)
             };
         let glyph_el = icon(glyph, 14.0).color(app.colors.text_muted);
-        let button = tools::button(t(app, label, &[]), width, glyph_el).tooltip(t(app, label, &[]));
+        let button = tools::button(t(app, label, &[]), false, glyph_el).tooltip(t(app, label, &[]));
         if glyph == Icon::Plus {
             let (environment, project) = (thread.environment.clone(), project.id.clone());
             button

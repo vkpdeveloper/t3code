@@ -25,6 +25,10 @@ use crate::wire::{Actor, Detail, State};
 
 /// Below this the panel drops what the menus also offer.
 const NARROW: f32 = 520.0;
+/// From here on the summary keeps people and labels in a column of their own.
+const WIDE: f32 = 900.0;
+/// Left and right of everything in the panel.
+pub const PAD: f32 = 20.0;
 /// Below this what sits beside the tabs is down to its icon.
 const TIGHT: f32 = 420.0;
 /// How far the header moves before the title folds away, so a fold never undoes itself.
@@ -45,6 +49,10 @@ pub struct Scene<'a> {
 impl Scene<'_> {
     pub fn tight(&self) -> bool {
         self.width < TIGHT
+    }
+
+    pub fn wide(&self) -> bool {
+        self.width >= WIDE
     }
 
     /// A handler that knows which pull request it is about.
@@ -112,7 +120,7 @@ pub fn face(app: &App, actor: Option<&Actor>, size: f32) -> El {
 pub fn stat(app: &App, additions: u32, deletions: u32) -> El {
     let c = &app.colors;
     let part = |words: String, color: Color| {
-        text(words).font(font::TINY_MEDIUM.features("'tnum' 1")).color(color)
+        text(words).font(font::SMALL_MEDIUM.features("'tnum' 1")).color(color)
     };
     row()
         .gap(5.0)
@@ -249,7 +257,8 @@ fn ghost(app: &App) -> El {
         .label("Loading pull request")
         .w_full()
         .h_full()
-        .padding(16.0)
+        .px(PAD)
+        .py(20.0)
         .gap(14.0)
         .child(bar(140.0, 12.0))
         .child(bar(300.0, 18.0))
@@ -331,13 +340,12 @@ fn tab_bar(scene: &Scene, shown: Tab) -> El {
     row()
         .w_full()
         .min_h(44.0)
-        .px(16.0)
+        .px(PAD)
         .py(6.0)
         .gaps(6.0, 12.0)
         .flex_wrap()
         .items_center()
         .justify_between()
-        .border_sides([0.0, 0.0, 1.0, 0.0], app.colors.hairline)
         .child(strip)
         .children(side)
 }

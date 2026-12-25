@@ -134,7 +134,7 @@ impl Picker {
 /// One choice with a check at its end.
 pub fn option_row(app: &App, key: String, choice: Choice, highlighted: bool) -> El {
     let c = &app.colors;
-    let check = icon(Icon::Check, 14.0).color(c.text).opacity(if choice.on { 1.0 } else { 0.0 });
+    let check = icon(Icon::Check, 14.0).color(c.accent).opacity(if choice.on { 1.0 } else { 0.0 });
     let words =
         row()
             .grow(1.0)
@@ -149,12 +149,12 @@ pub fn option_row(app: &App, key: String, choice: Choice, highlighted: bool) -> 
     let line = row()
         .key(key)
         .w_full()
-        .h(30.0)
+        .h(32.0)
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(6.0)
-        .hover_fill(c.row_hover)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .role("menuitemcheckbox")
         .label(choice.label)
         .checked(choice.on)
@@ -164,5 +164,5 @@ pub fn option_row(app: &App, key: String, choice: Choice, highlighted: bool) -> 
         .children(choice.lead)
         .child(words)
         .child(check);
-    if highlighted { line.fill(c.row_highlight) } else { line }
+    if highlighted { line.fill(c.hover()) } else { line }
 }

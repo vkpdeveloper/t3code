@@ -6,7 +6,7 @@ use t3_prefs::{Arg, t, tr};
 use t3_timeline_user::{Media, Source};
 use t3_ui::{ButtonKind, Icon, font, icon};
 
-use super::{Part, details, listed, opens, row_button, small};
+use super::{Part, details, listed, opens, row_actions, row_button, small};
 use crate::data::{BotRef, thread_of};
 use crate::model::{Bot, FileEntry};
 use crate::{events, files};
@@ -33,6 +33,7 @@ fn file(app: &App, thread: &ThreadRef, entry: &FileEntry) -> El {
         .key(format!("file-{}", entry.path))
         .w_full()
         .h(28.0)
+        .hover_group()
         .gap(6.0)
         .items_center()
         .pl(depth * 12.0);
@@ -57,7 +58,7 @@ fn file(app: &App, thread: &ThreadRef, entry: &FileEntry) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| files::save(app, tx, source.clone(), &kept));
     let when = entry.modified_at.map(|at| {
         let ago = tr(app).ago_short(at.0, t3_prefs::now_ms());
-        text(ago).font(font::TINY).color(c.text_muted)
+        text(ago).font(font::SMALL).color(c.text_muted)
     });
     line.child(mark)
         .child(opens(app, name, font::SMALL, c.text, move |app, tx| match &media {
@@ -69,5 +70,5 @@ fn file(app: &App, thread: &ThreadRef, entry: &FileEntry) -> El {
         }))
         .child(el().grow(1.0))
         .children(when)
-        .child(download.build(app))
+        .child(row_actions(&format!("file-{}", entry.path), vec![download.build(app)]))
 }

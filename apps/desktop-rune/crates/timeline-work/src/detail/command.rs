@@ -9,11 +9,11 @@ use t3_ui::{ButtonSize, copy_button, copy_marked, font, is_copied, motion, text_
 use t3_ui::{SplitAxis, SplitHandle};
 
 use super::Open;
-use crate::look;
+use crate::look::{self, PAD};
 use crate::state::{self, Work};
 
 const OUTPUT_HEIGHT: f32 = 320.0;
-const PAD_Y: f32 = 8.0;
+const PAD_Y: f32 = 10.0;
 const SMALLEST: f32 = 48.0;
 const LARGEST: f32 = 640.0;
 /// Lines of the command shown at first.
@@ -82,11 +82,11 @@ fn header(app: &App, open: &Open, item: &Item, body: &CommandExecution) -> El {
     });
     row()
         .w_full()
-        .px(12.0)
-        .py(8.0)
+        .px(PAD)
+        .pt(PAD_Y)
+        .pb(6.0)
         .gap(8.0)
         .items_start()
-        .fill(c.raised)
         .child(text("$").font(style).color(c.text_faint).selectable(false))
         .child(col().grow(1.0).w(0.0).gap(4.0).items_start().child(words).children(toggle))
         .child(side)
@@ -106,7 +106,6 @@ fn output(app: &App, open: &Open, item: &Item, body: &CommandExecution) -> Vec<E
         Some(live) if live.received => live.saved.clone(),
         _ => body.saved_output_path.clone().map(Some),
     };
-    let separator = || t3_ui::separator(app);
     if is_empty && saved.is_none() {
         let words = if let Some(error) = error {
             let words = t(app, "Couldn't load output: {error}", &[("error", error.into())]);
@@ -120,13 +119,13 @@ fn output(app: &App, open: &Open, item: &Item, body: &CommandExecution) -> Vec<E
         } else {
             look::aside(app, &t(app, "No output.", &[]))
         };
-        return vec![separator(), row().w_full().px(12.0).py(8.0).child(words)];
+        return vec![row().w_full().px(PAD).pb(PAD_Y).child(words)];
     }
 
-    let mut parts = vec![separator()];
+    let mut parts = Vec::new();
     if live.is_some_and(|live| live.received && live.truncated) {
         let words = look::aside(app, &t(app, "Earlier output not shown", &[]));
-        parts.push(row().w_full().px(12.0).pt(8.0).pb(2.0).child(words));
+        parts.push(row().w_full().px(PAD).child(words));
     }
     if !is_empty {
         let (target, copied) = (open.key.to_owned(), open.key.to_owned());
@@ -137,7 +136,7 @@ fn output(app: &App, open: &Open, item: &Item, body: &CommandExecution) -> Vec<E
             .wrap_anywhere(true)
             .stick_bottom(true)
             .plain()
-            .pad_x(12.0)
+            .pad_x(PAD)
             .pad_y(PAD_Y)
             .scroll_bar()
             .label(t(app, "Output", &[]));
@@ -159,7 +158,7 @@ fn output(app: &App, open: &Open, item: &Item, body: &CommandExecution) -> Vec<E
                 .hover_group()
                 .child(view.build(app, &app.kit))
                 .child(motion::reveal_on_hover(
-                    row().absolute(0.0, 6.0).w_full().pr(10.0).justify_end().child(copy),
+                    row().absolute(0.0, 4.0).w_full().pr(PAD).justify_end().child(copy),
                     format!("{}-output", open.key),
                 )),
         );
@@ -174,8 +173,8 @@ fn cut_short(app: &App, open: &Open, path: Option<String>) -> El {
     let key = format!("{}-log-path", open.key);
     let line = row()
         .w_full()
-        .px(12.0)
-        .pb(8.0)
+        .px(PAD)
+        .pb(PAD_Y)
         .gap(8.0)
         .child(look::aside(app, &t(app, "Output truncated", &[])));
     let Some(path) = path else { return line };

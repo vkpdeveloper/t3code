@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 use t3_core::{App, Route, intent};
-use t3_prefs::{keys, t, t_in};
+use t3_prefs::{t, t_in};
 use t3_ui::{Button, Empty, Icon, font, icon, outline_badge};
 
 use crate::catalog::Model;
@@ -40,8 +40,6 @@ pub struct ModelRow {
     pub is_selected: bool,
     /// The star waits for the pointer even when on, as in a list of only favourites.
     star_on_hover: bool,
-    /// The shortcut that picks it.
-    jump: Option<usize>,
 }
 
 /// Folds the rows of one service, or the older models.
@@ -77,33 +75,20 @@ pub fn build(
     query: &str,
     turned: &HashSet<String>,
 ) -> Vec<Row> {
-    let mut rows = if !query.is_empty() {
-        search(subject, query).into_iter().map(Row::Model).collect()
-    } else {
-        match tab {
-            Tab::Favorites => {
-                let all = entries(subject).flat_map(|entry| models(subject, entry));
-                let mut favorites: Vec<Row> =
-                    all.filter(|it| it.is_favorite).map(Row::Model).collect();
-                for row in &mut favorites {
-                    if let Row::Model(model) = row {
-                        model.star_on_hover = true;
-                    }
-                }
-                favorites
-            }
-            Tab::Provider(id) => match entries(subject).find(|it| it.id() == id) {
-                Some(entry) => of_provider(app, subject, entry, turned),
-                None => Vec::new(),
-            },
+    if !query.is_empty() {
+        return search(subject, query).into_iter().map(Row::Model).collect();
+    }
+    match tab {
+        Tab::Favorites => {
+            let all = entries(subject).flat_map(|entry| models(subject, entry));
+            let favorites = all.filter(|it| it.is_favorite);
+            favorites.map(|it| Row::Model(ModelRow { star_on_hover: true, ..it })).collect()
         }
-    };
-    let models = rows.iter_mut().filter_map(|row| match row {
-        Row::Model(model) => Some(model),
-        Row::Heading(_) => None,
-    });
-    models.take(9).enumerate().for_each(|(at, model)| model.jump = Some(at + 1));
-    rows
+        Tab::Provider(id) => match entries(subject).find(|it| it.id() == id) {
+            Some(entry) => of_provider(app, subject, entry, turned),
+            None => Vec::new(),
+        },
+    }
 }
 
 fn entries<'a>(subject: &Subject<'a>) -> impl Iterator<Item = &'a Entry<'a>> {
@@ -143,7 +128,6 @@ fn models<'a>(subject: &Subject<'a>, entry: &'a Entry<'a>) -> Vec<ModelRow> {
             is_favorite: subject.catalog.is_favorite(entry.id(), model.slug()),
             is_selected: is_selected(model.slug()),
             star_on_hover: false,
-            jump: None,
         })
         .collect()
 }
@@ -298,9 +282,10 @@ pub fn list(
         .children(notices.map(|it| el().w_full().padding(12.0).child(it)))
 }
 
+/// Marks the row the arrow keys are on.
 fn fill(app: &App, base: El, is_at: bool) -> El {
     let c = &app.colors;
-    if is_at { base.fill(c.row_highlight) } else { base.hover_fill(c.row_highlight) }
+    if is_at { base.fill(c.accent_soft()) } else { base.hover_fill(c.hover()) }
 }
 
 fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
@@ -312,11 +297,9 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
         .shrink()
         .help_when_truncated(it.name.clone());
     let new = it.is_new.then(|| {
-        el().px(3.0).h(13.0).radius(4.0).center().fill(c.accent.alpha(0.16)).child(
-            text(t_in(app, "badge on a newly added model", "New", &[]).to_uppercase())
-                .font(font::MICRO)
-                .color(c.link),
-        )
+        text(t_in(app, "badge on a newly added model", "New", &[]))
+            .font(font::SMALL_MEDIUM)
+            .color(c.link)
     });
     let label = row()
         .grow(1.0)
@@ -324,7 +307,7 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
         .gap(8.0)
         .items_center()
         .child(name)
-        .children(it.is_selected.then(|| icon(Icon::Check, 14.0).color(c.text)))
+        .children(it.is_selected.then(|| icon(Icon::Check, 14.0).color(c.link)))
         .children(it.service.as_ref().map(|service| {
             text(service.clone()).font(font::SMALL).color(c.text_faint).truncate().shrink()
         }))
@@ -335,7 +318,6 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
                 t_in(app, "badge on a model that cannot be selected", "Unavailable", &[]),
             )
         }));
-    let shortcut = it.jump.and_then(|at| keys::label(app, &format!("modelPicker.jump.{at}")));
     let key = it.key.clone();
     let line = row()
         .w_full()
@@ -343,7 +325,7 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(4.0)
+        .radius(8.0)
         .hover_group()
         .role("option")
         .label(format!("{}, {}", it.name, it.provider))
@@ -351,9 +333,6 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
         .child(it.mark.view(app, 16.0))
         .child(label)
         .child(star(app, it, is_at))
-        .children(shortcut.map(|keys| {
-            text(keys).font(font::TINY).color(c.text_faint).font_features([(*b"tnum", 1)])
-        }))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let more = tx.mods().shift;
             picker::press(app, tx, &key, more)
@@ -373,8 +352,8 @@ fn star(app: &App, it: &ModelRow, is_at: bool) -> El {
         .key(key.clone())
         .size(22.0, 22.0)
         .center()
-        .radius(4.0)
-        .hover_fill(c.row_hover)
+        .radius(6.0)
+        .hover_fill(c.hover())
         .help(label.clone())
         .label(label)
         .child(glyph.color(ink))
@@ -412,7 +391,7 @@ fn heading(app: &App, it: &Heading, is_at: bool) -> El {
         .px(8.0)
         .gap(8.0)
         .items_center()
-        .radius(4.0)
+        .radius(8.0)
         .child(words);
     let line = if it.is_unavailable {
         line.aria_disabled(true).opacity(0.64)

@@ -370,3 +370,19 @@ fn names_are_short_and_accounts_of_one_agent_can_be_told_apart() {
     assert_eq!(crate::context::tokens(9_940), "9.9k");
     assert_eq!(crate::context::tokens(999_600), "1m");
 }
+
+#[test]
+fn the_parts_of_the_context_add_up_to_what_is_used() {
+    use crate::context::{Part, parts};
+    let usage = |input, cached, output| t3_store::ContextUsage {
+        used_tokens: 179_000,
+        input_tokens: Some(input),
+        cached_input_tokens: Some(cached),
+        output_tokens: Some(output),
+        ..Default::default()
+    };
+    let split = vec![(Part::Cached, 176_000), (Part::New, 2_996), (Part::Output, 4)];
+    assert_eq!(parts(&usage(178_996, 176_000, 4)), split);
+    // Counted over a whole turn.
+    assert_eq!(parts(&usage(900_000, 100_000, 4)), [(Part::Used, 179_000)]);
+}

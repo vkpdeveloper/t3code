@@ -47,10 +47,10 @@ pub fn dialog(app: &App, envs: &[Env], rows: &[Row], now: i64) {
     };
     Dialog::new(DIALOG, client.name.clone()).width(560.0).build(app, |dialog| {
         let (targets, locked) = revoke::device_places(client);
-        let mut list = t3_ui::card(app);
+        let mut list = t3_ui::settings_card(app);
         for (index, place) in client.places.iter().enumerate() {
             if index > 0 {
-                list = list.child(t3_ui::separator(app));
+                list = list.child(t3_ui::settings_line(app));
             }
             let ask = match client.kind {
                 _ if !place.env.can_write || place.env.read != Read::Ready => None,

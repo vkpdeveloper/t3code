@@ -3,15 +3,18 @@
 use rune::{El, Tx, col, el, row, text};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::{t, tr};
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, label_badge};
+use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, label_badge, motion};
 
 use crate::list::{Group, Row};
+use crate::model::Summary;
 use crate::parts::{chip, faces, faint, person, state_glyph};
 use crate::state::{Line, Note, environments, issues, load_more, select};
 use crate::words::{ago_short, full_time, tracker_icon, tracker_name};
 
 /// Wide enough for labels beside the rest.
-const LABELS_FROM: f32 = 640.0;
+const LABELS_FROM: f32 = 560.0;
+/// Wide enough for a row to be one line, in columns.
+const COLUMNS_FROM: f32 = 900.0;
 
 pub fn line_key(app: &App, at: usize) -> String {
     let state = issues(app);
@@ -55,14 +58,14 @@ pub fn line(app: &App, at: usize) -> El {
         }
         Line::Row(group, at) => {
             let group = &groups[*group];
-            issue(app, &group.rows[*at], group.is_mixed(), *at)
+            issue(app, &group.rows[*at], group.is_mixed())
         }
         Line::More(group, environment) => more(app, &groups[*group], environment),
     }
 }
 
 fn padded(content: El) -> El {
-    col().w_full().px(8.0).py(8.0).child(content)
+    col().w_full().px(12.0).py(8.0).child(content)
 }
 
 fn header(app: &App, group: &Group, first: bool) -> El {
@@ -76,98 +79,123 @@ fn header(app: &App, group: &Group, first: bool) -> El {
     }
     row()
         .w_full()
-        .pt(if first { 4.0 } else { 24.0 })
-        .pb(6.0)
-        .px(8.0)
+        .h(if first { 36.0 } else { 48.0 })
+        .pt(if first { 0.0 } else { 12.0 })
+        .px(12.0)
         .gap(8.0)
         .items_center()
         .child(tracker_icon(app, &tracker.tracker, 14.0))
-        .child(text(name.to_owned()).font(font::ROW_MEDIUM).color(c.text))
+        .child(text(name.to_owned()).font(font::SMALL_MEDIUM).color(c.text_muted))
         .child(faint(app, words.join(" · ")))
 }
 
-fn issue(app: &App, line: &Row, mixed: bool, at: usize) -> El {
+/// How tall a row is before it is measured.
+pub fn height(app: &App) -> f32 {
+    if list_width(app) >= COLUMNS_FROM { 34.0 } else { 55.0 }
+}
+
+fn labels(app: &App, issue: &Summary, most: usize) -> Option<El> {
+    let shown = &issue.labels[..issue.labels.len().min(most)];
+    let rest = issue.labels.len() - shown.len();
+    (!shown.is_empty()).then(|| {
+        row()
+            .gap(4.0)
+            .items_center()
+            .shrink()
+            .min_w(0.0)
+            .children(shown.iter().map(|label| chip(app, label).shrink()))
+            .children(
+                (rest > 0).then(|| label_badge(app, format!("+{rest}"), app.colors.text_muted)),
+            )
+    })
+}
+
+fn issue(app: &App, line: &Row, mixed: bool) -> El {
     let c = &app.colors;
     let state = issues(app);
     let issue = &line.entry.issue;
     let key = (line.environment.clone(), issue.url.clone());
     let selected = state.selected.as_ref() == Some(&key);
+    let width = list_width(app);
 
-    let end = row().gap(8.0).items_center().children(faces(app, &issue.assignees)).children(
-        (issue.comment_count > 0).then(|| {
-            row()
-                .gap(3.0)
-                .items_center()
-                .child(icon(Icon::MessageSquare, 12.0).color(c.text_faint))
-                .child(
-                    text(tr(app).count(issue.comment_count)).font(font::TINY).color(c.text_muted),
-                )
-        }),
-    );
-    let top = row()
-        .w_full()
-        .gap(6.0)
-        .items_center()
-        .child(text(issue.display_key.clone()).font(font::SMALL).color(c.text_muted))
-        .child(
-            text(issue.title.clone())
-                .font(font::BODY)
-                .color(c.text_strong)
-                .truncate()
-                .shrink()
-                .grow(1.0),
-        )
-        .child(end);
-
-    let shown = &issue.labels[..issue.labels.len().min(3)];
-    let labels = (list_width(app) >= LABELS_FROM && !shown.is_empty()).then(|| {
-        let rest = issue.labels.len() - shown.len();
+    let title = text(issue.title.clone())
+        .font(font::ROW_MEDIUM)
+        .color(c.text)
+        .truncate()
+        .help_when_truncated(issue.title.clone())
+        .shrink();
+    let number = text(issue.display_key.clone()).font(font::SMALL).color(c.text_muted);
+    let time = text(ago_short(app, &issue.updated_at))
+        .font(font::SMALL)
+        .color(c.text_faint)
+        .help(full_time(app, &issue.updated_at));
+    let comments = (issue.comment_count > 0).then(|| {
         row()
             .gap(4.0)
-            .shrink()
-            .min_w(0.0)
-            .children(shown.iter().map(|label| chip(app, label).shrink()))
-            .children((rest > 0).then(|| label_badge(app, format!("+{rest}"), c.text_muted)))
+            .items_center()
+            .child(icon(Icon::MessageSquare, 12.0).color(c.text_faint))
+            .child(text(tr(app).count(issue.comment_count)).font(font::SMALL).color(c.text_muted))
     });
+    let faces = faces(app, &issue.assignees);
+    let author = person(app, issue.author.as_ref(), font::SMALL, c.text_muted);
+    let tracker = (state.groups.len() > 1).then(|| tracker_icon(app, &issue.tracker, 12.0));
+    let scope = mixed.then(|| faint(app, issue.scope.clone()));
     let many_servers = environments(app).len() > 1;
     let server = app.environments.get(&line.environment).filter(|_| many_servers);
-    let meta = row()
-        .w_full()
-        .gap(8.0)
-        .items_center()
-        .child(person(app, issue.author.as_ref(), font::SMALL))
-        .children((state.groups.len() > 1).then(|| tracker_icon(app, &issue.tracker, 12.0)))
-        .children(mixed.then(|| faint(app, issue.scope.clone())))
-        .children(server.map(|server| faint(app, server.label.clone())))
-        .children(labels)
-        .child(el().grow(1.0))
-        .child(
-            text(ago_short(app, &issue.updated_at))
-                .font(font::SMALL)
-                .color(c.text_faint)
-                .help(full_time(app, &issue.updated_at)),
-        );
+    let server = server.map(|server| faint(app, server.label.clone()));
+    let part = || row().w_full().h(20.0).gap(8.0).items_center();
+    let content = if width >= COLUMNS_FROM {
+        let cell = |width: f32| row().w(width).gap(6.0).items_center();
+        let place = tracker.is_some() || scope.is_some();
+        part()
+            .gap(16.0)
+            .child(
+                part()
+                    .w(0.0)
+                    .grow(1.0)
+                    .child(number.min_w(48.0))
+                    .child(title)
+                    .child(el().grow(1.0))
+                    .children(labels(app, issue, if width >= 1160.0 { 3 } else { 2 })),
+            )
+            .child(cell(36.0).children(comments))
+            .child(cell(42.0).justify_end().children(faces))
+            .children(place.then(|| cell(120.0).children(tracker).children(scope)))
+            .children(server.map(|server| cell(96.0).child(server)))
+            .child(cell(112.0).child(author))
+            .child(cell(32.0).justify_end().child(time))
+    } else {
+        let top = part().child(number).child(title).child(el().grow(1.0));
+        let meta = part()
+            .child(author)
+            .children(tracker)
+            .children(scope)
+            .children(server)
+            .children(labels(app, issue, 3).filter(|_| width >= LABELS_FROM))
+            .child(el().grow(1.0))
+            .children(comments)
+            .child(time);
+        col().gap(1.0).child(top.children(faces)).child(meta)
+    };
 
     let line = row()
+        .key("issue")
         .w_full()
-        .px(8.0)
-        .py(8.0)
+        .px(12.0)
+        .py(6.0)
         .gap(10.0)
         .items_start()
-        .radius(6.0)
+        .radius(8.0)
         .role("button")
         .label(format!("{} {}", issue.display_key, issue.title))
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| select(app, tx, Some(key.clone())))
+        .children(selected.then(|| motion::selection(app, "issues", 8.0)))
         .child(row().h(20.0).items_center().child(state_glyph(app, &issue.state, 14.0)))
-        .child(col().grow(1.0).min_w(0.0).shrink().gap(3.0).child(top).child(meta));
-    let line = if selected { line.fill(c.row_highlight) } else { line.hover_fill(c.row_hover) };
-    col()
-        .w_full()
-        .children((at > 0).then(|| el().w_full().h(1.0).fill(c.hairline)))
-        .child(col().w_full().py(1.0).child(line))
+        .child(content.grow(1.0).w(0.0));
+    col().w_full().py(1.0).child(if selected { line } else { line.hover_fill(c.hover()) })
 }
 
 /// What the list has of the page beside an open issue.
@@ -198,6 +226,7 @@ fn more(app: &App, group: &Group, environment: &EnvironmentId) -> El {
         .build(app);
     col()
         .w_full()
+        .pl(4.0)
         .pt(6.0)
         .gap(4.0)
         .items_start()

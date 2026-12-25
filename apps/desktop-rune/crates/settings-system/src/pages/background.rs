@@ -6,7 +6,10 @@ use rune::{Cx, El, Tx, col, row};
 use t3_core::App;
 use t3_prefs::server::{ActivityOverrides, ActivityProfile, BackgroundActivity};
 use t3_prefs::{t, t_in};
-use t3_ui::{Button, ButtonKind, ButtonSize, Dialog, FieldSize, Icon, Select, SettingsRow, Toggle};
+use t3_ui::{
+    Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Dialog, FieldSize, Icon, Select, SettingsRow,
+    Toggle,
+};
 use t3_ui::{close, open};
 
 use super::controls::Number;
@@ -143,7 +146,7 @@ pub fn view(app: &App, _: &mut Cx<App>, scoped: &Scoped) -> El {
     let mut select =
         Select::new("background-activity-select", t(app, "Background activity profile", &[]))
             .size(FieldSize::Sm)
-            .width(if one { 150.0 } else { 220.0 })
+            .width(CONTROL_WIDTH)
             .placeholder(t_in(app, "values differ across targets", "Mixed", &[]));
     for (profile, name, _) in PROFILES {
         select = select.option(profile.as_str(), t(app, name, &[]));
@@ -253,7 +256,7 @@ fn dialog(app: &App, scoped: &Scoped, activity: &BackgroundActivity) {
     Dialog::new(DIALOG, title).description(t(app, about, &[])).width(560.0).flush().build(app, |d| {
         let mut select = Select::new("background-shared-policy", t(app, "Shared background policy", &[]))
             .size(FieldSize::Sm)
-            .width(150.0)
+            .width(CONTROL_WIDTH)
             .current(profile.as_str());
         for (profile, name, _) in PROFILES {
             select = select.option(profile.as_str(), t(app, name, &[]));

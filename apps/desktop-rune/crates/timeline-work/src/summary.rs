@@ -8,6 +8,7 @@ use t3_store::ItemBody;
 use t3_ui::Icon;
 
 use crate::entry::{Action, Entry, Progress, action_icon, mark_icon};
+use crate::labels::{EditKind, edit_kind};
 use crate::t3_tools::{self, Call, Mark};
 
 pub struct Summary {
@@ -138,6 +139,11 @@ fn did(tr: &Translator, action: Action, entries: &[&Entry]) -> String {
         Action::Edit => files_changed(entries),
         _ => entries.len(),
     };
+    if let (Action::Edit, 1) = (action, count)
+        && let Some(edited) = the_file(tr, entries)
+    {
+        return edited;
+    }
     let source = match action {
         Action::Read => "{count, plural, one {Read {count} file} other {Read {count} files}}",
         Action::Edit => "{count, plural, one {Changed {count} file} other {Changed {count} files}}",
@@ -160,6 +166,19 @@ fn did(tr: &Translator, action: Action, entries: &[&Entry]) -> String {
         }
     };
     tr.t(source, &[("count", count.into())])
+}
+
+/// Names the one file all of `entries` changed, when they did.
+fn the_file(tr: &Translator, entries: &[&Entry]) -> Option<String> {
+    let path = entries.first()?.files().into_iter().next()?;
+    let name = path.rsplit(['/', '\\']).next().filter(|name| !name.is_empty())?;
+    let went = |kind| entries.iter().any(|entry| edit_kind(entry.item) == Some(kind));
+    let source = match entries.iter().all(|entry| entry.progress == Progress::Done) {
+        true if went(EditKind::Create) => "Created {label}",
+        true if went(EditKind::Edit) => "Edited {label}",
+        _ => return None,
+    };
+    Some(tr.t(source, &[("label", name.into())]))
 }
 
 fn files_changed(entries: &[&Entry]) -> usize {
@@ -257,6 +276,7 @@ mod tests {
     fn a_summary_names_what_matters_and_counts_the_rest() {
         let run = json!({ "type": "command_execution", "input": "ls" });
         let edit = json!({ "type": "file_change", "fileName": "a.ts" });
+        let named = json!({ "type": "file_change", "fileName": "src/b.ts", "operation": "modify" });
         let read = json!({ "type": "dynamic_tool", "toolName": "Read", "input": {} });
         let think = json!({ "type": "reasoning", "text": "hm" });
         assert_eq!(summary(&[think.clone(), think.clone()]), "Thought (×2)");
@@ -265,6 +285,11 @@ mod tests {
             summary(&[read.clone(), edit.clone(), edit.clone(), run.clone()]),
             "Changed 1 file, ran 1 command, and performed 1 other action"
         );
+        assert_eq!(
+            summary(&[named.clone(), named.clone(), run.clone()]),
+            "Edited b.ts and ran 1 command"
+        );
+        assert_eq!(summary(&[named, edit]), "Changed 2 files");
         assert_eq!(summary(&[read, run]), "Read 1 file and ran 1 command");
     }
 

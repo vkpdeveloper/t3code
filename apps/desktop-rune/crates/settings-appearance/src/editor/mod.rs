@@ -179,7 +179,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         .radius(12.0)
         .fill(c.overlay)
         .border(1.0, c.overlay_border)
-        .shadow(8.0, 24.0, rune::Color::BLACK.alpha(0.5))
+        .shadow(8.0, 24.0, c.shade())
         .clip_rounded(12.0)
         .transition(motion::popup(1.0, 1.0))
         .on_escape(close);

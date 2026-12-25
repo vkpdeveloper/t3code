@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use rune::{
-    Cx, El, Key as KeyName, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text,
+    ChromeInsets, Cx, El, Key as KeyName, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el,
+    row, text,
 };
 use rune_kit::headless;
 use t3_core::{App, ThreadRef, motion};
@@ -136,7 +137,7 @@ pub fn overlay(app: &App, cx: &mut Cx<App>) -> El {
         let window = cx.window_size();
         let panel = match &viewer.content {
             Content::Text { shown, cut } => reader(app, item, shown, *cut, window),
-            _ => picture(app, viewer, window),
+            _ => picture(app, viewer, window, cx.chrome_insets()),
         };
         let dialog = headless::Dialog::new(DIALOG)
             .open(true)
@@ -170,7 +171,7 @@ fn fit(natural: (u32, u32), space: (f32, f32)) -> (f32, f32) {
     ((w * scale).max(1.0), (h * scale).max(1.0))
 }
 
-fn picture(app: &App, viewer: &Viewer, window: (f32, f32)) -> El {
+fn picture(app: &App, viewer: &Viewer, window: (f32, f32), chrome: ChromeInsets) -> El {
     let c = &app.colors;
     let state = app.get::<Attachments>();
     let images = images(state, &viewer.thread);
@@ -246,7 +247,8 @@ fn picture(app: &App, viewer: &Viewer, window: (f32, f32)) -> El {
             }
         })
         .on_key(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| on_key(app, key, tx, editing))
-        .child(bar)
+        // Beside the window's own buttons, never under them.
+        .child(row().w_full().pl(chrome.leading).pr(chrome.trailing).child(bar.min_w(0.0).shrink()))
         .child(middle)
 }
 

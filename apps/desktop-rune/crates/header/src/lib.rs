@@ -126,8 +126,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     let Some((thread, project)) = thread_and_project(app, reference) else { return bar };
     let guest = t3_guest_share::indicator(app, cx, reference, width < Width::Wide);
     if t3_bots::is_bot_thread(app, reference) {
-        let details =
-            row().items_center().children(guest).child(tools::details(app, cx, reference));
+        let details = row().items_center().children(guest).child(tools::details(app, reference));
         return bar.children(t3_bots::work_header(app, reference, details));
     }
 

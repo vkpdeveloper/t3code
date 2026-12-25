@@ -5,8 +5,7 @@ use t3_core::App;
 use t3_prefs::{t, tr};
 use t3_store::new_id;
 use t3_ui::{
-    Button, ButtonKind, Dialog, FieldSize, Icon, MenuItem, close, input, is_open, labelled, menu,
-    open,
+    Button, Dialog, FieldSize, Icon, MenuItem, close, input, is_open, labelled, menu, open,
 };
 
 use crate::filters::{
@@ -25,7 +24,7 @@ pub struct Naming {
     tried: bool,
 }
 
-pub fn button(app: &App) -> El {
+pub fn button(app: &App, words: bool) -> El {
     let state = issues(app);
     let chosen = chosen_view(&state.views, state.picked_view.as_deref(), &state.filters);
     let label = match chosen {
@@ -33,12 +32,11 @@ pub fn button(app: &App) -> El {
         Some((view, false)) => view.name.clone(),
         Some((view, true)) => format!("{}*", view.name),
     };
-    let trigger = Button::new(label)
+    let trigger = crate::page::tool(Icon::Bookmark, label, words)
         .key("issue-views")
-        .kind(ButtonKind::Outline)
-        .lead(Icon::Bookmark)
         .tooltip(t(app, "Saved issue views", &[]))
-        .build(app);
+        .build(app)
+        .max_w(200.0);
     menu(app, "issue-views", trigger, |menu| {
         let views = state.views.iter().map(|view| {
             let id = view.id.clone();

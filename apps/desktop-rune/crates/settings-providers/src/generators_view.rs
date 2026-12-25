@@ -27,8 +27,8 @@ pub fn view(app: &App, env: &EnvironmentId) -> El {
     let to = env.clone();
     let add = Button::new(t!(app, "Add generator"))
         .key("text-generators-add")
-        .size(ButtonSize::Xs)
-        .kind(ButtonKind::Outline)
+        .kind(ButtonKind::GhostMuted)
+        .size(ButtonSize::Sm)
         .lead(Icon::Plus)
         .on_press(move |app, tx| generators::edit(app, tx, &to, None));
     let all = generators::sorted(app, env);
@@ -217,7 +217,7 @@ fn ask(app: &App, mut dialog: Dialog, now: &Wizard) -> Dialog {
 fn tile(app: &App, index: usize, label: String, art: El, selected: bool) -> El {
     let c = &app.colors;
     let (fill, line, ink) = if selected {
-        (c.row_selected, c.row_selected_border, c.text_strong)
+        (c.accent_soft(), c.accent, c.text_strong)
     } else {
         (c.canvas, c.hairline, c.text_muted)
     };
@@ -231,7 +231,7 @@ fn tile(app: &App, index: usize, label: String, art: El, selected: bool) -> El {
         .radius(8.0)
         .fill(fill)
         .border(1.0, line)
-        .hover_fill(if selected { fill } else { c.row_hover })
+        .hover_fill(if selected { fill } else { c.hover() })
         .focusable(true)
         .focus_ring(1.5, 0.0, c.focus)
         .press_on_return()

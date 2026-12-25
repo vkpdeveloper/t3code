@@ -144,6 +144,18 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// The lines `items` added and removed, once any of them is known.
+pub fn changed_lines<'a>(items: impl IntoIterator<Item = &'a Item>) -> Option<(usize, usize)> {
+    let edits = items.into_iter().filter_map(|item| match &item.body {
+        ItemBody::FileChange(body) if item.status == Status::Completed => {
+            Some((body.additions.unwrap_or(0) as usize, body.deletions.unwrap_or(0) as usize))
+        }
+        _ => None,
+    });
+    let sum = edits.fold((0, 0), |sum, edit| (sum.0 + edit.0, sum.1 + edit.1));
+    (sum != (0, 0)).then_some(sum)
+}
+
 pub fn mark_icon(mark: Mark) -> Icon {
     match mark {
         // The product's own mark is not in the icon set.

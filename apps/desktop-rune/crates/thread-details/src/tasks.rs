@@ -81,19 +81,19 @@ fn step(app: &App, step: &PlanStep) -> El {
     };
     let took = step
         .duration_ms
-        .map(|ms| text(tr(app).duration(ms as i64)).font(font::MICRO).color(c.text_faint));
+        .map(|ms| text(tr(app).duration(ms as i64)).font(font::TINY).py(2.0).color(c.text_faint));
     row()
         .w_full()
         .px(10.0)
         .py(4.0)
-        .gap(8.0)
+        .gap(10.0)
         .items_start()
         .role("listitem")
         .label(format!("{}: {}", t(app, status, &[]), step.text))
-        .child(row().h(16.0).items_center().child(icon(glyph, 14.0).color(mark)))
+        .child(row().size(16.0, 20.0).center().child(icon(glyph, 14.0).color(mark)))
         .child(
             text(step.text.clone())
-                .font(font::SMALL)
+                .font(font::ROW)
                 .color(words)
                 .wrap()
                 .min_w(0.0)

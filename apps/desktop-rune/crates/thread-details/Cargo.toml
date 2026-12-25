@@ -17,5 +17,6 @@ t3-prefs = { path = "../prefs" }
 
 # The scene answers the card's requests itself.
 [dev-dependencies]
+t3-settings-appearance = { path = "../settings-appearance" }
 t3-rpc = { path = "../rpc" }
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

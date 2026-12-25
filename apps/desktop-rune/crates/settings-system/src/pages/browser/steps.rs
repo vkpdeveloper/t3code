@@ -3,7 +3,7 @@
 use rune::{El, Tx, col, icon, row, text};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonSize, FieldSize, Icon, Select, font};
+use t3_ui::{Button, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, Select, font};
 
 /// A machine and its name.
 pub type Machine = (EnvironmentId, String);
@@ -21,7 +21,7 @@ pub fn machines(
     }
     let mut select = Select::new(key, t(app, "Machine", &[]))
         .size(FieldSize::Sm)
-        .width(224.0)
+        .width(CONTROL_WIDTH)
         .current(&**chosen);
     for (id, name) in machines {
         select = select.option(&**id, name);

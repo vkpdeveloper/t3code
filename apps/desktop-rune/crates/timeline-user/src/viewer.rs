@@ -3,9 +3,10 @@
 use std::cell::RefCell;
 
 use rune::{
-    Cursor, Cx, Drag, El, Key, KeyEvent, MagnifyEvent, Phase, Player, PlayerState, SurfaceFit,
-    Transition, Tx, WheelEvent, col, el, row, text,
+    ChromeInsets, Cursor, Cx, Drag, El, Key, KeyEvent, MagnifyEvent, Phase, Player, PlayerState,
+    SurfaceFit, Transition, Tx, WheelEvent, col, el, row, text,
 };
+use t3_core::intent::{OpenPicture, PictureSource};
 use t3_core::{App, ThreadRef, motion};
 use t3_prefs::t;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon};
@@ -24,11 +25,20 @@ pub struct Media {
     pub(crate) name: String,
     pub(crate) video: bool,
     pub(crate) path: Option<String>,
+    /// Whether a [`thumbnail`] of it is on the page for the viewer to open from.
+    has_thumbnail: bool,
 }
 
 impl Media {
     pub fn image(key: impl Into<String>, source: Source, name: impl Into<String>) -> Self {
-        Self { key: key.into(), source, name: name.into(), video: false, path: None }
+        Self {
+            key: key.into(),
+            source,
+            name: name.into(),
+            video: false,
+            path: None,
+            has_thumbnail: true,
+        }
     }
 
     pub fn video(key: impl Into<String>, source: Source, name: impl Into<String>) -> Self {
@@ -83,6 +93,22 @@ pub fn open_media(
     });
     media::changed(app);
     tx.animated();
+}
+
+/// A picture inside a message, which has no thumbnail of its own to fly out of.
+pub(crate) fn open_picture(app: &mut App, tx: &mut Tx, asked: &OpenPicture) {
+    let (source, path) = match (&asked.from, &asked.thread) {
+        (PictureSource::Direct(url), _) => (Source::url(url.as_str()), None),
+        (PictureSource::Host { path, relative }, Some(thread)) => {
+            (Source::written(thread, path, *relative), Some(path.clone()))
+        }
+        (PictureSource::Host { .. }, None) => return,
+    };
+    media::keep(app, &source, asked.image.clone());
+    let name = if asked.name.is_empty() { "image".to_owned() } else { asked.name.clone() };
+    let item =
+        Media { path, has_thumbnail: false, ..Media::image("message-picture", source, name) };
+    open_media(app, tx, vec![item], 0, asked.thread.clone());
 }
 
 fn close(app: &mut App, tx: &mut Tx) {
@@ -165,7 +191,7 @@ pub(crate) fn framed(app: &App, item: &Media, [w, h]: [f32; 2], corners: [f32; 4
         .size(w, h)
         .corners(corners)
         .clip_corners(corners)
-        .fill(c.raised)
+        .fill(c.message)
         .matched(item.element())
         .matched_motion(motion::LAYOUT)
         .children(shown);
@@ -185,14 +211,15 @@ pub(crate) fn framed(app: &App, item: &Media, [w, h]: [f32; 2], corners: [f32; 4
             picture.child(row().key("play").absolute(0.0, 0.0).size(w, h).center().child(mark));
     }
     // Pale pictures would otherwise have no edge, and dark ones would melt into the page.
-    let ring = el()
-        .key("ring")
-        .absolute(0.0, 0.0)
-        .size(w, h)
-        .corners(corners)
-        .border(1.0, c.text_strong.alpha(0.12))
-        .inert();
-    frame.child(picture).child(ring)
+    let ring = (!empty).then(|| {
+        el().key("ring")
+            .absolute(0.0, 0.0)
+            .size(w, h)
+            .corners(corners)
+            .border(1.0, c.text_strong.alpha(0.08))
+            .inert()
+    });
+    frame.child(picture).children(ring)
 }
 
 pub(crate) fn overlay(app: &App, cx: &mut Cx<App>) -> El {
@@ -215,7 +242,7 @@ pub(crate) fn overlay(app: &App, cx: &mut Cx<App>) -> El {
         .on_press(close);
     let shown = if item.video { video(app, open, stage) } else { picture(app, open, stage) };
     let count = open.items.len();
-    let mut chrome = vec![header(app, open, stage)];
+    let mut chrome = vec![header(app, open, stage, cx.chrome_insets())];
     if count > 1 {
         let arrow = |key: &str, glyph, label: String, by| {
             Button::icon(glyph, label)
@@ -279,7 +306,7 @@ pub(crate) fn overlay(app: &App, cx: &mut Cx<App>) -> El {
     layer.child(scrim).child(window)
 }
 
-fn header(app: &App, open: &Open, [w, _]: [f32; 2]) -> El {
+fn header(app: &App, open: &Open, [w, _]: [f32; 2], window: ChromeInsets) -> El {
     let (item, count) = (&open.items[open.index], open.items.len());
     let mut title = item.name.clone();
     if count > 1 {
@@ -291,8 +318,10 @@ fn header(app: &App, open: &Open, [w, _]: [f32; 2]) -> El {
         .key("header")
         .absolute(0.0, 0.0)
         .w(w)
-        .px(16.0)
-        .pt(16.0)
+        .h(window.height.max(52.0))
+        // Beside the window's own buttons, never under them.
+        .pl(16.0 + window.leading)
+        .pr(if window.trailing > 0.0 { window.trailing + 4.0 } else { 16.0 })
         .gap(12.0)
         .items_center()
         .transition(Transition::opacity().springs(motion::OVERLAY))
@@ -351,7 +380,11 @@ fn place(item: &Media, [w, h]: [f32; 2], offset: [f32; 2], stage: [f32; 2]) -> E
         .clip_rounded(8.0)
         .matched(item.element())
         .matched_motion(motion::LAYOUT)
-        .transition(Transition::opacity().springs(motion::OVERLAY))
+        .transition(if item.has_thumbnail {
+            Transition::opacity().springs(motion::OVERLAY)
+        } else {
+            motion::popup(0.5, 0.5)
+        })
 }
 
 fn picture(app: &App, open: &Open, stage: [f32; 2]) -> El {

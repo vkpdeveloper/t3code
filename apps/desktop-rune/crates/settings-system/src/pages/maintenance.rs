@@ -91,10 +91,9 @@ fn feedback(app: &App, scoped: &Scoped) -> Option<El> {
     let options = MODES.iter().map(|(mode, name, _)| (*mode, t(app, name, &[]))).collect();
     let current = (!shown.mixed).then_some(&shown.value.mode);
     let change = scoped.clone();
-    let select =
-        choice(app, "agent-feedback", &title, options, current, 150.0, move |app, mode, tx| {
-            change.set(app, tx, field, AgentFeedback { mode });
-        });
+    let select = choice(app, "agent-feedback", &title, options, current, move |app, mode, tx| {
+        change.set(app, tx, field, AgentFeedback { mode });
+    });
     let row = scoped.row(app, "agent-feedback", &title, "agentFeedback", field);
     Some(row.description(t(app, about, &[])).control(select).build(app))
 }

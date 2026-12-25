@@ -1,19 +1,23 @@
 //! The themes to pick from, one card each. An imported collection shares one card.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Cursor, El, GridTrack, Tx, col, el, row, text};
 use t3_core::{App, motion};
 use t3_prefs::t;
-use t3_ui::{Button, ButtonSize, Icon, Toast, card, choose_save_path, font, icon, toast};
+use t3_ui::{
+    Button, ButtonKind, ButtonSize, Icon, MenuItem, Toast, choose_save_path, context_menu, font,
+    icon, settings_card, toast,
+};
 
 use crate::editor::{self, Session};
 use crate::page::Page;
 use crate::theme::{self, Appearance, Theme};
 use crate::{library, preview, removal};
 
-const CARD_MIN: f32 = 256.0;
-const GAP: f32 = 8.0;
+const CARD_MIN: f32 = 224.0;
+const GAP: f32 = 12.0;
 
 pub(crate) fn grid(app: &App, width: f32) -> El {
     let columns = (((width + GAP) / (CARD_MIN + GAP)) as usize).max(1);
@@ -54,6 +58,11 @@ fn stored_id(theme: &Theme) -> Option<&str> {
 
 fn is_picked(app: &App, theme: &Theme, appearance: Appearance) -> bool {
     library::owner(app, appearance).as_deref() == stored_id(theme)
+}
+
+/// Whether either appearance shows this theme.
+fn is_used(app: &App, theme: &Theme) -> bool {
+    Appearance::BOTH.into_iter().any(|appearance| is_picked(app, theme, appearance))
 }
 
 fn pick(app: &mut App, tx: &mut Tx, theme: &Theme, appearance: Appearance) {
@@ -106,13 +115,34 @@ fn single(app: &App, theme: &Arc<Theme>, custom: bool) -> El {
     let own = theme.clone();
     let picked = theme.label.clone();
     let says = t(app, "Use {label} theme", &[("label", picked.as_str().into())]);
-    frame(app, &theme.id, circles, &theme.label, says, tip, actions(app, theme, custom, None))
+    let used = is_used(app, theme);
+    frame(app, &theme.id, used, circles, &theme.label, says, tip, acts(app, theme, custom, None))
         .on_press(move |app: &mut App, tx: &mut Tx| pick_whole(app, tx, &own))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn frame(app: &App, id: &str, top: El, name: &str, says: String, tip: &str, actions: El) -> El {
+fn frame(
+    app: &App,
+    id: &str,
+    used: bool,
+    top: El,
+    name: &str,
+    says: String,
+    tip: &str,
+    acts: Vec<Act>,
+) -> El {
     let c = &app.colors;
+    let buttons = acts.iter().map(|act| {
+        let run = act.run.clone();
+        Button::icon(act.icon, act.says.clone())
+            .key(format!("theme-{}-{id}", act.name))
+            .size(ButtonSize::Xs)
+            .kind(if act.name == "remove" { ButtonKind::GhostDanger } else { ButtonKind::Ghost })
+            .tooltip(act.tip.clone())
+            .on_press(move |app, tx| run(app, tx))
+            .build(app)
+    });
+    let buttons = row().gap(4.0).group_opacity(0.0, 1.0).children(buttons);
     let foot = row()
         .w_full()
         .px(12.0)
@@ -120,12 +150,19 @@ fn frame(app: &App, id: &str, top: El, name: &str, says: String, tip: &str, acti
         .pb(12.0)
         .gap(8.0)
         .items_center()
-        .child(text(name).font(font::ROW_MEDIUM).color(c.text).truncate().shrink())
+        .child(
+            text(name)
+                .font(font::ROW_MEDIUM)
+                .color(if used { c.link } else { c.text })
+                .truncate()
+                .shrink(),
+        )
         .child(el().grow(1.0))
-        .child(actions);
-    card(app)
-        .key(format!("theme-card-{id}"))
-        .hover(c.row_hover)
+        .child(buttons);
+    let card = settings_card(app).key(format!("theme-card-{id}"));
+    let card = if used { card.fill(c.accent_soft()) } else { card.hover(c.hover()) };
+    let card = card
+        .hover_group()
         .cursor(Cursor::Pointer)
         .role("button")
         .label(says)
@@ -135,14 +172,22 @@ fn frame(app: &App, id: &str, top: El, name: &str, says: String, tip: &str, acti
         .help(t(app, tip, &[]))
         .child(top)
         .child(el().grow(1.0))
-        .child(foot)
+        .child(foot);
+    // The buttons only show under the pointer, so a right click has the same choices.
+    context_menu(app, &format!("theme-menu-{id}"), card, |menu| {
+        acts.into_iter().fold(menu, |menu, act| {
+            let item = MenuItem::new(act.tip).key(act.name).icon(act.icon);
+            let item = if act.name == "remove" { item.danger() } else { item };
+            menu.item(item.on_select(move |app, tx| (act.run)(app, tx)))
+        })
+    })
 }
 
 fn ring(app: &App, size: f32) -> El {
     el().absolute(0.0, 0.0)
         .size(size, size)
         .radius(size / 2.0)
-        .border(2.0, app.colors.focus)
+        .border(2.0, app.colors.accent)
         .transition(t3_ui::motion::pop())
 }
 
@@ -159,50 +204,56 @@ fn badge(app: &App, appearance: Appearance, size: f32, inset: f32) -> El {
         .child(icon(mark, size * 0.6).color(c.text))
 }
 
-fn actions(app: &App, theme: &Arc<Theme>, custom: bool, others: Option<&[Arc<Theme>]>) -> El {
-    let label = || [("label", theme.label.as_str().into())];
-    let button = |mark: Icon, says: &str, tip: &str, name: &str| {
-        Button::icon(mark, t(app, says, &label()))
-            .key(format!("theme-{name}-{}", theme.id))
-            .size(ButtonSize::Xs)
-            .tooltip(t(app, tip, &[]))
+/// Something to do with a theme: a button on its card and an entry in its menu.
+struct Act {
+    name: &'static str,
+    icon: Icon,
+    /// What a screen reader says, which names the theme.
+    says: String,
+    tip: String,
+    run: Rc<dyn Fn(&mut App, &mut Tx)>,
+}
+
+fn acts(app: &App, theme: &Arc<Theme>, custom: bool, others: Option<&[Arc<Theme>]>) -> Vec<Act> {
+    let label = [("label", theme.label.as_str().into())];
+    let act = |name, icon, says: &str, tip: &str, run: Rc<dyn Fn(&mut App, &mut Tx)>| Act {
+        name,
+        icon,
+        says: t(app, says, &label),
+        tip: t(app, tip, &[]),
+        run,
     };
     let own = theme.clone();
-    let duplicate = button(Icon::Copy, "Duplicate {label}", "Duplicate theme", "duplicate")
-        .on_press(move |app, tx| {
-            let name = t(app, "{label} copy", &[("label", own.label.as_str().into())]);
-            let seed = stored_id(&own).map(str::to_owned);
-            editor::open(app, tx, Session { seed, name: Some(name), ..Session::default() });
-        });
-    let buttons = row().gap(4.0).child(duplicate.build(app));
+    let duplicate = Rc::new(move |app: &mut App, tx: &mut Tx| {
+        let name = t(app, "{label} copy", &[("label", own.label.as_str().into())]);
+        let seed = stored_id(&own).map(str::to_owned);
+        editor::open(app, tx, Session { seed, name: Some(name), ..Session::default() });
+    });
+    let duplicate = act("duplicate", Icon::Copy, "Duplicate {label}", "Duplicate theme", duplicate);
     if !custom {
-        return buttons;
+        return vec![duplicate];
     }
     let own = theme.clone();
-    let edit =
-        button(Icon::PenLine, "Edit {label}", "Edit theme", "edit").on_press(move |app, tx| {
-            let editing = Some(own.id.clone());
-            editor::open(app, tx, Session { editing, ..Session::default() });
-        });
+    let edit = Rc::new(move |app: &mut App, tx: &mut Tx| {
+        let editing = Some(own.id.clone());
+        editor::open(app, tx, Session { editing, ..Session::default() });
+    });
     let own = theme.clone();
-    let export = button(Icon::Upload, "Export {label}", "Export theme file", "export")
-        .on_press(move |app, tx| export(app, tx, &own));
-    let (says, tip) = match others.and_then(|themes| themes[0].collection.as_ref()) {
-        Some(collection) => {
-            let label = [("collectionLabel", collection.label.as_str().into())];
-            (t(app, "Remove themes from {collectionLabel}", &label), "Remove themes")
-        }
-        None => (t(app, "Remove {label}", &label()), "Remove theme"),
-    };
-    let remove = Button::icon(Icon::Trash2, says)
-        .key(format!("theme-remove-{}", theme.id))
-        .size(ButtonSize::Xs)
-        .tooltip(t(app, tip, &[]));
+    let send = Rc::new(move |app: &mut App, tx: &mut Tx| export(app, tx, &own));
     let group = others.map_or_else(|| vec![theme.clone()], <[_]>::to_vec);
-    let remove = remove
-        .kind(t3_ui::ButtonKind::GhostDanger)
-        .on_press(move |app, tx| removal::ask(app, tx, group.clone()));
-    buttons.child(edit.build(app)).child(export.build(app)).child(remove.build(app))
+    let ask = Rc::new(move |app: &mut App, tx: &mut Tx| removal::ask(app, tx, group.clone()));
+    let mut remove = act("remove", Icon::Trash2, "Remove {label}", "Remove theme", ask);
+    if let Some(collection) = others.and_then(|themes| themes[0].collection.as_ref()) {
+        let label = [("collectionLabel", collection.label.as_str().into())];
+        remove.says = t(app, "Remove themes from {collectionLabel}", &label);
+        remove.tip = t(app, "Remove themes", &[]);
+    }
+    vec![
+        duplicate,
+        act("edit", Icon::PenLine, "Edit {label}", "Edit theme", edit),
+        act("export", Icon::Upload, "Export {label}", "Export theme file", send),
+        remove,
+    ]
 }
 
 fn export(app: &mut App, tx: &mut Tx, theme: &Arc<Theme>) {
@@ -244,12 +295,7 @@ fn collection(app: &App, themes: &[Arc<Theme>]) -> El {
     let owner = themes[0].collection.as_ref().expect("grouped by their collection");
     let labels = variant_labels(themes);
     let page = app.get::<Page>();
-    let in_use = || {
-        let used = |theme: &Arc<Theme>| {
-            Appearance::BOTH.iter().any(|appearance| is_picked(app, theme, *appearance))
-        };
-        themes.iter().position(used)
-    };
+    let in_use = || themes.iter().position(|theme| is_used(app, theme));
     let picked = page.variants.get(&owner.id).copied().or_else(in_use).unwrap_or_default();
     let theme = &themes[picked.min(themes.len() - 1)];
     let mut top = el().w_full().h(84.0);
@@ -269,8 +315,9 @@ fn collection(app: &App, themes: &[Arc<Theme>]) -> El {
     let says = t(app, "Use {collection}, {label} variant", &says);
     let tip = "Use the first variants for light and dark";
     let (id, all) = (owner.id.clone(), themes.to_vec());
-    let actions = actions(app, theme, true, Some(themes));
-    frame(app, &owner.id, top, &owner.label, says, tip, actions).on_press(
+    let acts = acts(app, theme, true, Some(themes));
+    let used = themes.iter().any(|theme| is_used(app, theme));
+    frame(app, &owner.id, used, top, &owner.label, says, tip, acts).on_press(
         move |app: &mut App, tx: &mut Tx| {
             for appearance in Appearance::BOTH {
                 let first = all.iter().find(|theme| theme.colors_for(appearance).is_some());
@@ -378,7 +425,7 @@ fn variants(
             Appearance::Dark => "Use {label} for dark mode",
         };
         let says = t(app, says, &[("label", labels[*at].as_str().into())]);
-        let edge = if on { (2.0, c.focus) } else { (1.0, c.border) };
+        let edge = if on { (2.0, c.accent) } else { (1.0, c.border) };
         let option = round(
             format!("theme-option-{}-{}", appearance.name(), themes[*at].id),
             28.0,

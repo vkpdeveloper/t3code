@@ -5,16 +5,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Cx, El, GrowthSpec, PointerPress, TextEdit, Tx, col, el, row, text};
-use t3_core::intent::{Connected, Navigate};
+use t3_core::intent::{Connected, ModalChanged};
 use t3_core::{App, EnvironmentId, Route, ThreadRef};
 use t3_prefs::{client, now_ms, t, t_in, tr};
 use t3_rpc::RpcError;
 use t3_sidebar_chrome::{self as chrome, ProjectGroup};
 use t3_store::{Store, Thread, delete_thread, load_archived, unarchive};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Confirm, Empty, FieldSize, Icon, MenuItem, Toast, card,
-    confirm, context_menu, error_state, font, icon, open_menu_at, search_input, section_label,
-    separator, toast,
+    Button, ButtonKind, ButtonSize, Confirm, Empty, FieldSize, Icon, MenuItem, Toast, confirm,
+    context_menu, error_state, font, icon, open_menu_at, search_input, settings_card,
+    settings_label, settings_line, toast,
 };
 
 use super::page;
@@ -34,8 +34,8 @@ struct Archive {
 
 pub fn register(app: &mut App) {
     app.insert(Archive::default());
-    app.on::<Navigate>(|app, _, Navigate(route)| {
-        if *route == Route::Settings("archived") {
+    app.on::<ModalChanged>(|app, _, ModalChanged(route)| {
+        if *route == Some(Route::Settings("archived")) {
             load(app);
         }
     });
@@ -44,7 +44,7 @@ pub fn register(app: &mut App) {
 }
 
 fn load_if_shown(app: &mut App) {
-    if app.route == Route::Settings("archived") {
+    if app.shows(&Route::Settings("archived")) {
         load(app);
     }
 }
@@ -233,7 +233,7 @@ fn tile(app: &App, mark: Icon, title: &str, about: &str) -> El {
     let words = col().w_full().gap(2.0).child(title).child(about.wrap().shrink());
     let inside = col().w_full().gap(10.0).padding(16.0);
     let inside = inside.child(icon(mark, 16.0).color(c.text_faint)).child(words);
-    card(app).grow(1.0).flex_basis(0.0).min_w(0.0).child(inside)
+    settings_card(app).grow(1.0).flex_basis(0.0).min_w(0.0).child(inside)
 }
 
 fn project(app: &App, section: Section<'_>) -> El {
@@ -243,7 +243,7 @@ fn project(app: &App, section: Section<'_>) -> El {
         .gap(6.0)
         .items_center()
         .child(chrome::group_icon(app, section.group, 14.0))
-        .child(section_label(app, &section.group.title).shrink());
+        .child(settings_label(app, &section.group.title).shrink());
     let entries = Rc::new(section.entries);
     let keys = Rc::clone(&entries);
     let rows = col()
@@ -256,11 +256,11 @@ fn project(app: &App, section: Section<'_>) -> El {
             move |_: &App, at| keys[at].at.thread.to_string().into(),
             move |app: &App, at| {
                 let line = entry(app, &entries[at]);
-                let line = if at == 0 { line } else { col().child(separator(app)).child(line) };
+                let line = if at == 0 { line } else { col().child(settings_line(app)).child(line) };
                 line.w_full()
             },
         );
-    let card = card(app).child(rows);
+    let card = settings_card(app).child(rows);
     col().key(format!("archived-{}", section.key)).w_full().gap(8.0).child(title).child(card)
 }
 

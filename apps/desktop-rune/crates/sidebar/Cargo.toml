@@ -20,3 +20,12 @@ t3-composer = { path = "../composer" }
 t3-bots = { path = "../bots" }
 t3-machines = { path = "../machines" }
 t3-thread-find = { path = "../thread-find" }
+
+[dev-dependencies]
+t3-branch = { path = "../branch" }
+t3-composer-menus = { path = "../composer-menus" }
+t3-model-picker = { path = "../model-picker" }
+t3-attachments = { path = "../attachments" }
+t3-queue = { path = "../queue" }
+t3-requests = { path = "../requests" }
+t3-settings-appearance = { path = "../settings-appearance" }

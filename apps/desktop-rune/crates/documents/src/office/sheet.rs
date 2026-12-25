@@ -278,9 +278,9 @@ fn tabs(app: &App, id: Id, book: &Book) -> El {
             .max_w(200.0)
             .px(10.0)
             .items_center()
-            .radius(6.0)
-            .fill(if on { c.row_selected } else { Color::TRANSPARENT })
-            .hover_fill(if on { c.row_selected } else { c.row_hover })
+            .radius(8.0)
+            .fill(if on { c.accent_soft() } else { Color::TRANSPARENT })
+            .hover_fill(if on { c.accent_soft() } else { c.hover() })
             .role("tab")
             .a11y_selected(on)
             .on_press(move |app: &mut App, tx: &mut Tx| turn(app, tx, id, index))
@@ -296,9 +296,8 @@ fn tabs(app: &App, id: Id, book: &Book) -> El {
     row()
         .key("tabs")
         .w_full()
-        .h(36.0)
-        .px(6.0)
-        .gap(2.0)
+        .h(40.0)
+        .px(8.0)
         .items_center()
         .scroll_x()
         .focusable(true)
@@ -322,7 +321,7 @@ fn tabs(app: &App, id: Id, book: &Book) -> El {
             turn(app, tx, id, to);
             true
         })
-        .children(book.sheets.iter().enumerate().map(tab))
+        .child(row().gap(2.0).children(book.sheets.iter().enumerate().map(tab)))
 }
 
 /// A cell written as `Sheet!B5` or `'My sheet'!$B$5`.

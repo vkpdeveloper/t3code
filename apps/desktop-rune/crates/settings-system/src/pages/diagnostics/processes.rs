@@ -211,7 +211,7 @@ fn chart(app: &App, buckets: &[Bucket]) -> El {
             .h_full()
             .grow(1.0)
             .min_w(3.0)
-            .hover_fill(c.row_hover)
+            .hover_fill(c.hover())
             .role("img")
             .label(label)
             .help(t!(app, "Avg {average}%, peak {peak}%", average = average, peak = peak))

@@ -32,7 +32,7 @@ pub struct Mark {
 pub fn open_setting(app: &mut App, tx: &mut Tx, id: &str) -> bool {
     let Some(entry) = index::find(id) else { return false };
     app.get_mut::<Settings>().jump = Some(Jump { entry, tries: 0 });
-    if app.route != Route::Settings(entry.section) {
+    if !app.shows(&Route::Settings(entry.section)) {
         app.emit(tx, Navigate(Route::Settings(entry.section)));
     }
     land(app, tx);

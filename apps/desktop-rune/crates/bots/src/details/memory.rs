@@ -167,7 +167,7 @@ fn row_of(app: &App, note: &MemoryNote) -> El {
                 .px(4.0)
                 .py(3.0)
                 .radius(4.0)
-                .hover_fill(c.row_hover)
+                .hover_fill(c.hover())
                 .role("button")
                 .label(note.text.clone())
                 .focusable(true)

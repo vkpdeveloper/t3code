@@ -24,7 +24,7 @@ fn main() {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let Route::Settings(page) = app.route else { return col() };
+    let Some(Route::Settings(page)) = app.modal else { return col() };
     let room = std::env::var("ROOM").ok().and_then(|room| room.parse().ok()).unwrap_or(832.0);
     let page = app.slot(&Slot::Settings(page), cx).unwrap_or_else(col);
     let page = col().w_full().max_w(room).padding(16.0).child(page);
@@ -44,11 +44,10 @@ fn setup(app: &mut App) {
     t3_sidebar_chrome::register(app);
     t3_settings_general::register(app);
     t3_settings_system::register(app);
-    app.on::<intent::Navigate>(|app, _, to| app.route = to.0.clone());
     app.on::<t3_prefs::SaveFailed>(|_, _, failed| eprintln!("save failed: {}", failed.message));
     let wanted = std::env::var("PAGE").unwrap_or_default();
     let page = PAGES.iter().find(|page| **page == wanted).unwrap_or(&PAGES[0]);
-    app.route = Route::Settings(page);
+    app.modal = Some(Route::Settings(page));
     if let (Ok(url), Ok(token)) = (std::env::var("T3_URL"), std::env::var("T3_TOKEN")) {
         connect(app, url, &token, folder.join("project"));
     }

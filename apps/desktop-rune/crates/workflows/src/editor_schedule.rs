@@ -12,21 +12,20 @@ use t3_ui::{
 
 use crate::automation::{Automation, Automations, rotate_url};
 use crate::draft::{Draft, Mode, Offers};
-use crate::editor::{draft, half, hint, minutes, mode_picker, toggle_row};
+use crate::editor::{draft, half, heading, hint, minutes, mode_picker, toggle_row};
 use crate::schedule::{Schedule, weekday_label, zone_label};
 use crate::webhook::{FilterDraft, FilterOp};
 
 pub fn section(app: &App, form: &Draft, live: Option<&Automation>, offers: Offers) -> El {
-    let c = &app.colors;
     let head = row()
         .w_full()
         .gap(12.0)
         .flex_wrap()
         .items_center()
         .justify_between()
-        .child(text(t(app, "Schedule", &[])).font(font::BODY_MEDIUM).color(c.text))
+        .child(heading(app, t(app, "Schedule", &[])))
         .child(mode_picker(app, form, offers));
-    let mut section = col().w_full().gap(12.0);
+    let mut section = col().w_full().gap(16.0);
     let short = form.saved.as_ref().is_some_and(
         |saved| matches!(saved.schedule, Schedule::Interval { every_ms } if every_ms < 60_000),
     );
@@ -85,12 +84,11 @@ fn weekday(app: &App, form: &Draft, day: u8) -> El {
     let on = form.weekdays.contains(&day);
     row()
         .key(format!("day-{day}"))
-        .size(32.0, 28.0)
+        .size(32.0, 32.0)
         .center()
-        .radius(7.0)
-        .fill(if on { c.row_selected } else { c.canvas })
-        .hover_fill(if on { c.row_selected } else { c.row_hover })
-        .border(1.0, if on { c.row_selected_border } else { c.hairline })
+        .radius(8.0)
+        .fill(if on { c.accent_soft() } else { c.hover().alpha(0.0) })
+        .hover_fill(if on { c.accent_soft() } else { c.hover() })
         .label(weekday_label(&tr(app), day))
         .role("checkbox")
         .checked(on)
@@ -273,7 +271,7 @@ fn filters(app: &App, rows: &[FilterDraft]) -> El {
     let add = Button::new(t(app, "Add filter", &[]))
         .key("add-filter")
         .lead(Icon::Plus)
-        .kind(ButtonKind::Outline)
+        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .on_press(|app, tx| {
             draft(app).webhook.add_filter();
@@ -368,7 +366,7 @@ fn address(app: &App, form: &Draft, live: Option<&Automation>) -> El {
         .px(10.0)
         .items_center()
         .radius(8.0)
-        .border(1.0, c.border)
+        .fill(c.hover())
         .label(t(app, "Webhook URL", &[]))
         .child(text(url.clone()).font(font::MONO).color(c.text).truncate().selectable(true));
     let label = t(app, "Copy", &[]);
@@ -376,7 +374,7 @@ fn address(app: &App, form: &Draft, live: Option<&Automation>) -> El {
     let (environment, id): (_, Id) = (form.environment.clone(), task.id.clone());
     let rotate = Button::new(t_in(app, "verb, replace the webhook URL", "Rotate", &[]))
         .key("rotate")
-        .kind(ButtonKind::Outline)
+        .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Md)
         .on_press(move |app, tx| {
             let (environment, id) = (environment.clone(), id.clone());

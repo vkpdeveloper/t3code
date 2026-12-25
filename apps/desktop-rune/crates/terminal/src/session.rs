@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use alacritty_terminal::sync::FairMutex;
 use rune::{AppHandle, Tx};
 use serde_json::{Value, json};
-use t3_core::{App, StreamEvent, Subscription, ThreadRef};
+use t3_core::{App, RpcError, StreamEvent, Subscription, ThreadRef};
 use t3_prefs::t;
 use t3_store::Store;
 use t3_ui::after;
@@ -86,6 +86,9 @@ pub struct Session {
     pub pane: PaneState,
     pub writer: Writer,
     stream: Option<Subscription>,
+    /// The server would not open it. A new size does not ask again; showing the terminal again or a
+    /// new connection does.
+    refused: bool,
     /// Streams and timers from before the last attach carry an older number.
     epoch: u64,
     /// The server knows this shell, so attaching again must not start another.
@@ -106,6 +109,7 @@ impl Session {
             pane: PaneState::default(),
             writer: Writer::default(),
             stream: None,
+            refused: false,
             epoch: 0,
             attached_once: false,
             was_running: false,
@@ -150,6 +154,7 @@ pub fn mount(app: &mut App, key: &Key) {
 pub fn unmount(app: &mut App, key: &Key) {
     let Some(session) = get_mut(app, key) else { return };
     session.mounted = false;
+    session.refused = false;
     let epoch = session.epoch;
     let key = key.clone();
     after(app, DETACH_DELAY, move |app, _| {
@@ -186,7 +191,9 @@ pub fn fit(app: &mut App, key: &Key, size: Size, cell: (u16, u16)) {
         }
     }
     if session.stream.is_none() {
-        attach(app, key);
+        if !session.refused {
+            attach(app, key);
+        }
         return;
     }
     if session.sent == Some(size) {
@@ -288,12 +295,31 @@ pub fn reconnect(app: &mut App, environment: &str, connected: bool) {
         .filter(|(key, _)| &*key.thread.environment == environment)
         .map(|(key, session)| {
             session.stream = None;
+            session.refused = false;
             session.writer = Writer::default();
             key.clone()
         })
         .collect();
     if connected {
         keys.iter().for_each(|key| attach(app, key));
+    }
+}
+
+/// Why the server would not open a terminal. It sends these errors as fields, without their words.
+fn refusal(error: &RpcError) -> String {
+    let RpcError::Failed(value) = error else { return error.to_string() };
+    let field = |name| value.get(name).and_then(Value::as_str);
+    match (field("_tag"), field("cwd")) {
+        (Some("TerminalCwdNotFoundError"), Some(cwd)) => format!(
+            "Terminal folder does not exist: {cwd}. Restore the folder at this path before retrying."
+        ),
+        (Some("TerminalCwdNotDirectoryError"), Some(cwd)) => {
+            format!("Terminal cwd is not a directory: {cwd}")
+        }
+        (Some("TerminalCwdStatError"), Some(cwd)) => {
+            format!("Failed to access terminal cwd: {cwd}")
+        }
+        _ => error.to_string(),
     }
 }
 
@@ -320,8 +346,8 @@ impl Link {
         match event {
             StreamEvent::Values(values) => values.iter().for_each(|value| self.apply(value)),
             StreamEvent::End(Err(error)) => {
-                if !matches!(error, t3_core::RpcError::Disconnected(_)) {
-                    self.notify(Notice::Failed(error.to_string()));
+                if !matches!(error, RpcError::Disconnected(_)) {
+                    self.notify(Notice::Failed(refusal(&error)));
                 }
             }
             StreamEvent::End(Ok(())) => {}
@@ -425,6 +451,7 @@ impl Notice {
             Self::Copy(text) => t3_ui::copy(tx, text),
             Self::Failed(message) => {
                 session.stream = None;
+                session.refused = true;
                 session.shared.say(&message);
             }
         }

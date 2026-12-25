@@ -27,7 +27,12 @@ fn scene() -> String {
 
 fn setup(app: &mut App) {
     t3_ui::register(app);
+    t3_sidebar_chrome::register(app);
     t3_prefs::register_in(app, &std::env::temp_dir().join("bots-scene"));
+    // The scene has no sidebar, so its bars make room for the button that brings one back.
+    if t3_sidebar_chrome::is_open(app) {
+        t3_sidebar_chrome::toggle(app, &mut Tx::default());
+    }
     t3_store::register(app);
     t3_markdown::register(app);
     t3_attachments::register(app);
@@ -36,6 +41,11 @@ fn setup(app: &mut App) {
     t3_model_picker::register(app);
     t3_workflows::register(app);
     t3_bots::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut Tx::default(), light);
+    }
     if let (Ok(url), Ok(token)) = (std::env::var("T3_URL"), std::env::var("T3_TOKEN")) {
         let session = t3_core::session::Session::sign_in(&url, &token).expect("signs in");
         let client = session.connect(|_| {}).expect("connects");
@@ -59,7 +69,11 @@ fn thread(id: &str) -> ThreadRef {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let page = if scene() == "tags" {
+    let page = if scene().starts_with("list") {
+        let list = t3_bots::sidebar_section(app);
+        let list = col().w(255.0).h_full().px(8.0).pt(12.0).children(list);
+        rune::row().h_full().child(list)
+    } else if scene() == "tags" {
         let threads = ["long", "asking"].map(thread);
         let tags = threads.iter().filter_map(|it| t3_bots::started_by_tag(app, it));
         let marks = threads.iter().filter_map(|it| t3_bots::started_by_mark(app, it));
@@ -84,7 +98,8 @@ fn act(app: &mut App, tx: &mut Tx) {
         "create" => t3_bots::open_create(app, tx),
         "settings" => t3_bots::open_settings(app, tx, &home, "bolt"),
         "watch" => t3_bots::open_watch(app, tx, &thread("asking")),
-        "tags" => {}
+        "tags" | "list" => {}
+        "list-open" => t3_bots::open(app, tx, &home, "scout"),
         scene => t3_bots::open(app, tx, &home, scene.strip_prefix("bot:").unwrap_or("bolt")),
     }
 }

@@ -122,22 +122,22 @@ fn bots(app: &App, thread: &ThreadRef, chosen: &BotRef) -> El {
             let words = t_in(app, "status of a bot", "Paused", &[]);
             text(words).font(font::SMALL).color(c.text_muted)
         });
-        let dot = el().w(6.0).h(6.0).radius(3.0).fill(if on { c.text } else { c.text.alpha(0.0) });
+        let dot =
+            el().w(6.0).h(6.0).radius(3.0).fill(if on { c.accent } else { c.accent.alpha(0.0) });
         let ring = row().size(14.0, 14.0).center().radius(7.0).child(dot);
-        let ring = ring.border(1.5, if on { c.text } else { c.text_faint });
+        let ring = ring.border(1.5, if on { c.accent } else { c.text_faint });
         let pet = pets::avatar(app, &at.environment, &bot.pet, "idle", 24.0);
         let name = text(bot.name.clone()).font(font::ROW_MEDIUM).color(c.text).truncate();
         row()
             .key(at.key())
             .w_full()
-            .h(42.0)
+            .h(40.0)
             .px(12.0)
             .gap(12.0)
             .items_center()
             .radius(8.0)
-            .border(1.0, if on { c.row_selected_border } else { c.hairline })
-            .fill(if on { c.row_selected } else { c.canvas.alpha(0.0) })
-            .hover_fill(if on { c.row_selected } else { c.row_hover })
+            .fill(if on { c.accent_soft() } else { c.hover().alpha(0.0) })
+            .hover_fill(if on { c.accent_soft() } else { c.hover() })
             .role("radio")
             .label(bot.name.clone())
             .checked(on)
@@ -153,7 +153,7 @@ fn bots(app: &App, thread: &ThreadRef, chosen: &BotRef) -> El {
             .child(name.grow(1.0).shrink())
             .children(paused)
     });
-    col().w_full().gap(8.0).role("radiogroup").label(t(app, "Bot", &[])).children(rows)
+    col().w_full().gap(2.0).role("radiogroup").label(t(app, "Bot", &[])).children(rows)
 }
 
 fn save_goal(app: &mut App, tx: &mut Tx) {

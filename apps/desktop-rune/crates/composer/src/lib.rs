@@ -20,10 +20,12 @@ mod tokens;
 mod typing;
 mod unsent;
 mod view;
+mod welcome;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use rune::{TextEdit, Tx};
+use rune::{Live, TextEdit, Tx};
 use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef, intent};
 use t3_prefs::client;
 
@@ -50,6 +52,8 @@ pub(crate) struct Composer {
     pub rich: bool,
     /// Shown for the moment before a thread's draft exists.
     pub blank: TextEdit,
+    /// How tall each thread's text is, moving while it gets or loses a line.
+    pub rooms: RefCell<HashMap<ThreadRef, Live<f32>>>,
 }
 
 impl Composer {

@@ -9,8 +9,8 @@ use t3_core::App;
 use t3_prefs::server;
 use t3_store::Store;
 use t3_ui::{
-    Brand, Button, ButtonKind, ButtonSize, FieldSize, Icon, MenuItem, SettingsRow, SettingsSection,
-    Tone, badge, brand, icon, input, link, menu, motion, separator,
+    Brand, Button, ButtonKind, ButtonSize, CONTROL_WIDTH, FieldSize, Icon, MenuItem, SettingsRow,
+    SettingsSection, Tone, badge, brand, icon, input, link, menu, motion, settings_line,
 };
 
 use super::{details_toggle, state};
@@ -380,7 +380,7 @@ fn credential(app: &App, tracker: &Tracker, form_id: &str, add: bool, about: El)
                 .build(&app.kit)
                 .key(format!("{form_id}-{}", field.key));
             SettingsRow::new(format!("{form_id}-{}-row", field.key), &field.label)
-                .control(row().w(224.0).child(edit))
+                .control(row().w(CONTROL_WIDTH).child(edit))
                 .build(app)
         })
         .collect();
@@ -418,7 +418,7 @@ fn credential(app: &App, tracker: &Tracker, form_id: &str, add: bool, about: El)
             .build(app)
     });
     let control = row()
-        .w(224.0)
+        .w(CONTROL_WIDTH)
         .gap(8.0)
         .items_center()
         .child(row().grow(1.0).w(0.0).child(secret))
@@ -452,7 +452,7 @@ fn details(app: &App, trackers: &Trackers, tracker: &Tracker, id: &str, can_add:
     }
     let lines = rows.into_iter().enumerate().flat_map(|(index, line)| {
         let key = format!("{id}-line-{index}");
-        [(index > 0).then(|| separator(app).key(key)), Some(line)]
+        [(index > 0).then(|| settings_line(app).key(key)), Some(line)]
     });
     col().w_full().pb(8.0).children(lines.flatten())
 }
@@ -520,7 +520,7 @@ fn projects(app: &App, trackers: &Trackers, tracker: &Tracker) -> Vec<El> {
             })
         });
         SettingsRow::new(format!("{id}-project-{}", project.id), project.title.to_string())
-            .control(row().w(224.0).child(picker))
+            .control(row().w(CONTROL_WIDTH).child(picker))
             .build(app)
     });
     std::iter::once(head).chain(rows).collect()

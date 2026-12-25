@@ -228,7 +228,14 @@ fn content(app: &App, subject: &Subject, extra: Option<El>) -> El {
         .border_sides([0.0, 0.0, 0.0, 1.0], c.hairline)
         .child(effort::column(app, subject));
     let footer = effort::footer(app, subject, extra);
-    col().clip_rounded(8.0).child(row().h(HEIGHT).child(models).child(levels)).children(footer)
+    // In a low window the lists give way and the footer stays.
+    let lists = row().h(HEIGHT).min_h(0.0).shrink().child(models).child(levels);
+    col()
+        .min_h(0.0)
+        .shrink()
+        .clip_rounded(12.0)
+        .child(lists)
+        .children(footer.map(|footer| footer.shrink_by(0.0)))
 }
 
 /// The row Enter would pick.

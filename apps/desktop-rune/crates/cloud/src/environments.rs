@@ -8,8 +8,8 @@ use rune::{El, Tx, col, el, row, text};
 use t3_core::App;
 use t3_prefs::t;
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Confirm, Toast, Tone, after, card, confirm, copy, font, notice,
-    open_link, progress, toast,
+    Button, ButtonKind, ButtonSize, Confirm, Toast, Tone, after, confirm, copy, font, notice,
+    open_link, progress, settings_card, toast,
 };
 
 use crate::account::{AccountChanged, Query, account, ended, work};
@@ -270,7 +270,7 @@ pub fn tunnel_meter(app: &App) -> Option<El> {
 /// `offer_link` is off on the page that already has the button to link T3 Chat.
 pub(crate) fn meter(app: &App, offer_link: bool) -> Option<El> {
     let usage = tunnel_usage_lines(app, offer_link)?;
-    Some(card(app).key("tunnels").w_full().padding(14.0).child(usage))
+    Some(settings_card(app).key("tunnels").w_full().padding(14.0).child(usage))
 }
 
 /// [`tunnel_meter`] without its card, for a row that is in one.

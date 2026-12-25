@@ -4,7 +4,10 @@ use rune::{El, col, row, text};
 use t3_core::App;
 use t3_prefs::server::primary_environment;
 use t3_prefs::t;
-use t3_ui::{Button, ButtonSize, Icon, busy, card, error_state, font, icon, separator, status_dot};
+use t3_ui::{
+    Button, ButtonSize, Icon, busy, error_state, font, icon, settings_card, settings_line,
+    status_dot,
+};
 
 use crate::account::Query;
 use crate::connections::{Phase, announce, connect, phase, reconnect, remove_connection};
@@ -28,14 +31,14 @@ pub(crate) fn has_rows(app: &App) -> bool {
 pub fn connect_rows(app: &App) -> El {
     let query = &app.get::<Environments>().list;
     let rows = listed(app);
-    let list = card(app).key("connect-rows").w_full();
+    let list = settings_card(app).key("connect-rows").w_full();
     if rows.is_empty() {
         return list.child(nothing(app, query));
     }
     let mut out = Vec::with_capacity(rows.len() * 2);
     for (index, environment) in rows.into_iter().enumerate() {
         if index > 0 {
-            out.push(separator(app).key(format!("line-{}", environment.environment_id)));
+            out.push(settings_line(app).key(format!("line-{}", environment.environment_id)));
         }
         out.push(connect_row(app, environment));
     }

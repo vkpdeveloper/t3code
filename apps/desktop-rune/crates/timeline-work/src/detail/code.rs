@@ -4,10 +4,9 @@ use rune::{El, TextHighlight, col, rich, row, text};
 use t3_core::App;
 
 use crate::content::Code;
-use crate::look;
+use crate::look::{self, PAD};
 use crate::state::Row;
 
-const PAD: f32 = 12.0;
 /// Letters with a meaning of their own in a search pattern.
 const META: [char; 13] = ['\\', '.', '+', '*', '?', '(', ')', '[', ']', '{', '}', '^', '$'];
 

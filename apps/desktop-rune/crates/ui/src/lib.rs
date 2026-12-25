@@ -53,6 +53,7 @@ pub use select::*;
 pub use settings::*;
 pub use state::{close, is_open, open, toggle};
 pub use status::*;
+use t3_core::intent::ModalChanged;
 use t3_core::{App, Slot};
 pub use toast::*;
 pub use toggles::*;
@@ -60,6 +61,7 @@ pub use toggles::*;
 pub fn register(app: &mut App) {
     look::apply(app);
     app.insert_per_window::<state::Ui>();
+    app.on::<ModalChanged>(|app, _, _| state::close_all(app));
     app.fill(Slot::Overlay("ui"), look::overlay);
 }
 

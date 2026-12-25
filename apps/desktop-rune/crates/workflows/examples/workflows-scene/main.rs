@@ -28,13 +28,23 @@ fn scene() -> String {
 
 fn setup(app: &mut App) {
     t3_ui::register(app);
+    t3_sidebar_chrome::register(app);
     t3_prefs::register_in(app, &std::env::temp_dir().join("workflows-scene"));
+    // The scene has no sidebar, so its bars make room for the button that brings one back.
+    if t3_sidebar_chrome::is_open(app) {
+        t3_sidebar_chrome::toggle(app, &mut Tx::default());
+    }
     t3_store::register(app);
     t3_markdown::register(app);
     t3_issues::register(app);
     t3_pr_code::register(app);
     t3_pr_detail::register(app);
     t3_workflows::register(app);
+    if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
+        t3_settings_appearance::register(app);
+        let light = t3_settings_appearance::library::Mode::Light;
+        t3_settings_appearance::library::set_mode(app, &mut Tx::default(), light);
+    }
     t3_store::fixtures::fill(app);
     for (id, label) in [("fixtures", "studio"), ("rack", "build-rack")] {
         let environment = Environment {

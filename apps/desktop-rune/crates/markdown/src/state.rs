@@ -30,7 +30,7 @@ pub struct Choices {
 }
 
 /// Diffs are counted apart from other code blocks, and tables have their own order.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mark {
     Code,
     Diff,
@@ -73,15 +73,10 @@ pub struct TableMenu {
     pub rows: usize,
 }
 
+/// A diagram shown over the whole window.
 pub struct Viewer {
     pub zoom: ImageZoom,
-    pub label: String,
-    pub shows: Shows,
-}
-
-pub enum Shows {
-    Picture(rune::image::Image),
-    Diagram(String),
+    pub diagram: String,
 }
 
 impl State {

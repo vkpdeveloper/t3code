@@ -37,12 +37,11 @@ fn badge(app: &App, count: usize) -> El {
         .self_end()
         .h(24.0)
         .px(8.0)
-        .mb(4.0)
         .gap(6.0)
         .center_y()
         .radius(6.0)
         .hover_group()
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(t!(app, "Stashed prompts: {count}. Open stash.", count = count))
         .expanded(false)
@@ -50,7 +49,7 @@ fn badge(app: &App, count: usize) -> El {
         .press_on_return()
         .focus_ring(1.5, 0.0, c.focus)
         .on_press(|app: &mut App, tx: &mut Tx| stash::toggle_stash(app, tx))
-        .child(icon(Icon::Bookmark, 12.0).color(c.text_faint).group_color(c.text))
+        .child(icon(Icon::Bookmark, 14.0).color(c.text_faint).group_color(c.text))
         .child(text(title(app)).font(font::SMALL).color(c.text_muted).group_color(c.text))
         .child(t3_ui::motion::number(app, "stash-count", count, font::SMALL, c.text_faint))
         .transition(motion::swap())
@@ -66,8 +65,8 @@ fn panel(
     let c = &app.colors;
     let header = row()
         .key("stash-header")
-        .h(32.0)
-        .px(12.0)
+        .h(36.0)
+        .px(16.0)
         .gap(8.0)
         .center_y()
         .hover_group()
@@ -75,7 +74,7 @@ fn panel(
         .label(t(app, "Close stash", &[]))
         .expanded(true)
         .on_press(|app: &mut App, tx: &mut Tx| stash::close(app, tx, true))
-        .child(icon(Icon::Bookmark, 12.0).color(c.text_faint))
+        .child(icon(Icon::Bookmark, 14.0).color(c.text_faint))
         .child(text(title(app)).font(font::SMALL_MEDIUM).color(c.text_muted))
         .child(el().grow(1.0))
         .child(t3_ui::motion::number(app, "stash-count", entries.len(), font::SMALL, c.text_faint))
@@ -94,7 +93,7 @@ fn panel(
         });
         let line = |words: String, color| text(words).font(font::SMALL).color(color).wrap();
         col()
-            .px(12.0)
+            .px(8.0)
             .pb(8.0)
             .gap(2.0)
             .child(line(t(app, "Nothing stashed yet.", &[]), c.text_muted))
@@ -103,8 +102,8 @@ fn panel(
     let tallest = 384.0_f32.min(cx.window_size().1 * 0.4);
     let list = col()
         .max_h(tallest)
-        .px(4.0)
-        .pb(4.0)
+        .px(8.0)
+        .pb(8.0)
         .scroll(ScrollSpec::default())
         .children(rows)
         .children(empty);
@@ -112,10 +111,9 @@ fn panel(
     col()
         .key(LIST)
         .w_full()
-        .mb(8.0)
-        .radius(12.0)
-        .fill(c.surface)
-        .border(1.0, c.border)
+        .radius(16.0)
+        .fill(c.composer)
+        .border(1.0, c.composer_border)
         .role("list")
         .label(t(app, "Stashed prompts", &[]))
         .focusable(true)
@@ -177,7 +175,7 @@ fn line(app: &App, thread: &ThreadRef, entry: &Entry, index: usize, highlighted:
     let ago = tr(app).ago(entry.created_at, now_ms());
     let (place, id, gone): (_, Id, Id) = (thread.clone(), entry.id.clone(), entry.id.clone());
     let selection =
-        (index == highlighted).then(|| t3_ui::motion::selection(app, "stash-highlight", 6.0));
+        (index == highlighted).then(|| t3_ui::motion::selection(app, "stash-highlight", 8.0));
     let delete = Button::icon(Icon::X, t(app, "Delete stashed prompt", &[]))
         .key(format!("{key}-delete"))
         .kind(ButtonKind::GhostMuted)
@@ -190,7 +188,7 @@ fn line(app: &App, thread: &ThreadRef, entry: &Entry, index: usize, highlighted:
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(8.0)
         .hover_group()
         .role("button")
         .label(t!(app, "Restore stashed prompt: {snippet}", snippet = &snippet))
@@ -198,7 +196,7 @@ fn line(app: &App, thread: &ThreadRef, entry: &Entry, index: usize, highlighted:
         .on_pointer_move_local(move |app: &mut App, _, tx| stash::highlight(app, tx, index))
         .on_press(move |app: &mut App, tx: &mut Tx| stash::restore(app, tx, &place, &id))
         .children(selection)
-        .child(icon(Icon::FileText, 12.0).color(c.text_faint))
+        .child(icon(Icon::FileText, 14.0).color(c.text_faint))
         .child(
             text(snippet)
                 .font(font::SMALL)
@@ -211,7 +209,7 @@ fn line(app: &App, thread: &ThreadRef, entry: &Entry, index: usize, highlighted:
         .children(pictures)
         .children(files)
         .child(text(ago).font(font::SMALL).color(c.text_faint))
-        .child(delete)
+        .child(t3_ui::motion::reveal_on_hover(delete, key.clone()))
         .transition(motion::rise())
         .animate_layout()
 }

@@ -26,3 +26,9 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 
 [dev-dependencies]
 t3-sidebar-chrome = { path = "../sidebar-chrome" }
+t3-backend = { path = "../backend" }
+t3-settings-connections = { path = "../settings-connections" }
+t3-settings-providers = { path = "../settings-providers" }
+t3-settings-system = { path = "../settings-system" }
+t3-settings-tools = { path = "../settings-tools" }
+t3-usage = { path = "../usage" }

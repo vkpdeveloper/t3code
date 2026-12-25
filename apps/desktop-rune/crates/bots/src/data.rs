@@ -20,7 +20,7 @@ use crate::rows::ChatRows;
 const SELECTED: &str = "bots.selected";
 /// The bots whose threads the sidebar shows, and whether it shows only pets.
 const EXPANDED: &str = "bots.expanded";
-const CLOSED: &str = "bots.sectionClosed";
+const CLOSED: &str = "bots.listClosed";
 const RETRY: Duration = Duration::from_secs(3);
 
 /// A bot and the server it lives on.
@@ -94,7 +94,7 @@ pub struct Bots {
     pub details: Details,
     pub dialogs: Dialogs,
     pub expanded: HashSet<BotRef>,
-    /// The sidebar shows only the bots' pets.
+    /// The sidebar shows only the bots' pets, beside the heading.
     pub closed: bool,
     /// The order of the list while the pointer is in it.
     pub held: Option<Vec<BotRef>>,

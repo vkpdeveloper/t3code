@@ -1,12 +1,15 @@
 //! Comments on lines, written in the diff and handed to the thread's composer.
 
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::diff::{Annotation, FileDiff, LineKind, LineRange, LineRef, Side};
 use t3_core::intent::AddContext;
-use t3_core::{App, ThreadRef, motion};
+use t3_core::{App, ThreadRef};
 use t3_store::Store;
-use t3_ui::{Button, ButtonSize, font, text_area};
+use t3_ui::{Button, ButtonSize, text_area};
 
+use crate::card::{card, under_line};
+use crate::file::head_key;
+use crate::head::spring_under;
 use crate::model::{Diffs, Draft};
 use crate::paths;
 use crate::scope::{self, Scope};
@@ -22,16 +25,18 @@ pub fn start(app: &mut App, tx: &mut Tx, thread: &ThreadRef, range: LineRange) {
     panel.diff.set_selection(Some(LineRange { file: range.file, start, end }));
     panel.draft = Some(Draft { path, start, end, edit: TextEdit::default() });
     panel.place_notes();
-    tx.motion(motion::LAYOUT);
+    spring_under(tx, head_key(range.file));
     tx.focus(FIELD, false);
 }
 
 fn cancel(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let panel = app.get_mut::<Diffs>().panel_mut(thread);
-    panel.draft = None;
+    let file = panel.draft.take().and_then(|draft| panel.file_of(&draft.path));
     panel.diff.set_selection(None);
     panel.place_notes();
-    tx.motion(motion::LAYOUT);
+    if let Some(file) = file {
+        spring_under(tx, head_key(file));
+    }
 }
 
 fn submit(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
@@ -74,7 +79,6 @@ fn section(app: &App, thread: &ThreadRef) -> (String, String) {
 }
 
 pub fn draft(app: &App, thread: &ThreadRef, mark: &Annotation) -> El {
-    let c = &app.colors;
     let Some(panel) = app.get::<Diffs>().panel(thread) else { return col() };
     let Some(draft) = &panel.draft else { return col() };
     let file = &panel.diff.files()[mark.file];
@@ -116,8 +120,7 @@ pub fn draft(app: &App, thread: &ThreadRef, mark: &Annotation) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(text(t3_prefs::t(app, hint, &[])).font(font::TINY).color(c.text_faint).truncate())
-        .child(row().grow(1.0))
+        .justify_end()
         .child(
             Button::new(t3_prefs::t(app, "Cancel", &[]))
                 .ghost()
@@ -129,20 +132,11 @@ pub fn draft(app: &App, thread: &ThreadRef, mark: &Annotation) -> El {
             Button::new(t3_prefs::t(app, send, &[]))
                 .primary()
                 .size(ButtonSize::Xs)
+                .tooltip(t3_prefs::t(app, hint, &[]))
                 .on_press(act(submit))
                 .build(app),
         );
-    let card = col()
-        .w_full()
-        .max_w(640.0)
-        .gap(8.0)
-        .padding(8.0)
-        .radius(10.0)
-        .fill(c.overlay)
-        .border(1.0, c.overlay_border)
-        .child(field)
-        .child(buttons);
-    col().w_full().px(12.0).py(8.0).fill(c.canvas).child(card)
+    under_line(card(app).padding(8.0).gap(8.0).child(field).child(buttons))
 }
 
 /// One line of a file as a comment can quote it.

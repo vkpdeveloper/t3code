@@ -104,7 +104,6 @@ impl AltTap {
 pub(crate) fn register(app: &mut App) {
     app.insert(AltTap::default());
     if MAC {
-        install(app);
         app.on::<LanguageChanged>(|app, _, _| install(app));
     } else {
         app.fill(Slot::Overlay("app-menu"), overlay);
@@ -125,7 +124,12 @@ pub(crate) fn on_modifiers(app: &mut App, mods: Mods, tx: &mut Tx) {
 /// The menu's own shortcuts, after everything else had its chance at the key.
 pub(crate) fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if MAC {
-        return false;
+        // The menu bar answers its own keys, which are Command with an unshifted `=`.
+        let zoom = event.is_command('+') && !event.mods.alt && !event.mods.ctrl;
+        if zoom {
+            window::zoom_in(app, tx);
+        }
+        return zoom;
     }
     let run: Command = if event.key == Key::Function(11) {
         |_, tx| tx.toggle_full_screen()
@@ -166,8 +170,9 @@ fn fill(app: &App, menu: Menu, entries: &[Entry]) -> Menu {
     })
 }
 
-fn install(app: &App) {
-    let Some(handle) = app.handle.clone() else { return };
+/// Puts the menu in the macOS menu bar. Rune refuses it until the window is there.
+pub(crate) fn install(app: &App) {
+    let Some(handle) = app.handle.clone().filter(|_| MAC) else { return };
     let updates = Item("Check for Updates...", "", updates::check_from_menu);
     let groups: [(Option<&str>, &[Entry]); 4] = [
         (None, &[updates, Item("Settings...", "mod+,", settings)]),
@@ -196,8 +201,9 @@ fn install(app: &App) {
             });
         }
     }
-    // A menu that cannot be built leaves the standard one.
-    let _ = handle.set_menu(items);
+    if let Err(error) = handle.set_menu(items) {
+        eprintln!("The menu could not be installed: {error}");
+    }
 }
 
 #[cfg(test)]

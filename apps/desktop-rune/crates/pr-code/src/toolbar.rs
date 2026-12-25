@@ -1,12 +1,12 @@
 //! The line above the diff: which commits it covers, what has been read, and how it is drawn.
 
-use rune::{El, Tx, el, row, text};
+use rune::{El, Tx, row, text};
 use t3_core::{App, motion};
 use t3_prefs::client::{self, DiffLayout};
 use t3_prefs::{t, t_in, ui_state};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, MenuItem, Placement, Segmented, disclosure_chevron, font,
-    icon, menu, text_button,
+    Button, ButtonKind, ButtonSize, Icon, MenuItem, Placement, disclosure_chevron, font, icon,
+    menu, text_button,
 };
 
 use crate::load;
@@ -31,7 +31,8 @@ pub fn view(app: &App, key: &Key, review: &Review, width: f32) -> El {
     row()
         .w_full()
         .h(40.0)
-        .px(16.0)
+        .pl(if review.commits().is_empty() { 16.0 } else { 8.0 })
+        .pr(8.0)
         .gap(8.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], c.hairline)
@@ -67,16 +68,15 @@ fn scope(app: &App, key: &Key, review: &Review, named: bool) -> Option<El> {
     };
     let popup = "pr-code-scope";
     let trigger = row()
-        .h(24.0)
+        .h(28.0)
         .max_w(256.0)
         .min_w(0.0)
         .shrink()
         .px(8.0)
         .gap(4.0)
         .items_center()
-        .radius(6.0)
-        .fill(c.raised)
-        .hover_fill(c.row_selected)
+        .radius(8.0)
+        .hover_fill(c.hover())
         .press_scale(0.98)
         .role("button")
         .label(t(app, "Diff scope: {scope}", &[("scope", name.clone().into())]))
@@ -334,7 +334,7 @@ fn controls(app: &App, key: &Key, review: &Review, now: Shape, width: f32) -> El
             })))
             .build(app)
     });
-    row().gap(2.0).items_center().child(look).children(folds).children(tests).children(tree)
+    row().gap(2.0).items_center().children(folds).child(look).children(tests).children(tree)
 }
 
 /// Whitespace, layout and wrapping, each with a control of its own.
@@ -342,27 +342,25 @@ fn shapes(app: &App, key: &Key, now: Shape) -> El {
     let space =
         if now.hide_whitespace { "Show whitespace changes" } else { "Hide whitespace changes" };
     let wrap = if now.wrap { "Disable line wrapping" } else { "Enable line wrapping" };
-    let labels = [t(app, "Stacked diff view", &[]), t(app, "Split diff view", &[])];
+    let layout = if now.split { "Stacked diff view" } else { "Split diff view" };
+    let glyph = if now.split { Icon::Rows3 } else { Icon::Columns2 };
     let (spaced, wrapped, split) = (key.clone(), key.clone(), key.clone());
-    let layout = Segmented::new("pr-code-layout", &labels, usize::from(now.split))
-        .icon(0, Icon::Rows3)
-        .icon(1, Icon::Columns2)
-        .icon_only()
-        .tooltip(0, labels[0].clone())
-        .tooltip(1, labels[1].clone())
-        .on_change(move |app, index, tx| set_split(app, tx, &split, index == 1));
     row()
         .gap(2.0)
         .items_center()
         .child(
-            control("pr-code-space", Icon::Pilcrow, t(app, space, &[]), now.hide_whitespace)
-                .on_press(move |app, _| set_whitespace(app, &spaced, !now.hide_whitespace))
+            control("pr-code-layout", glyph, t(app, layout, &[]), false)
+                .on_press(move |app, tx| set_split(app, tx, &split, !now.split))
                 .build(app),
         )
-        .child(el().px(2.0).child(layout.build(app)))
         .child(
             control("pr-code-wrap", Icon::TextWrap, t(app, wrap, &[]), now.wrap)
                 .on_press(move |app, _| set_wrap(app, &wrapped, !now.wrap))
+                .build(app),
+        )
+        .child(
+            control("pr-code-space", Icon::Pilcrow, t(app, space, &[]), now.hide_whitespace)
+                .on_press(move |app, _| set_whitespace(app, &spaced, !now.hide_whitespace))
                 .build(app),
         )
 }

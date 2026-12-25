@@ -283,7 +283,7 @@ pub fn line(app: &App, at: &BotRef, pet: &str) -> Option<El> {
         .gap(4.0)
         .px(4.0)
         .radius(4.0)
-        .hover_fill(c.row_hover)
+        .hover_fill(c.hover())
         .role("button")
         .label(words.clone())
         .focusable(true)
@@ -315,7 +315,7 @@ pub fn item(app: &App, environment: &EnvironmentId, job: &PetJob) -> El {
     let c = &app.colors;
     let failed = &*job.status == "failed";
     let tint = if failed { c.error } else { c.text_muted };
-    let small = |words: String| text(words).font(font::SMALL).color(c.text_muted).wrap();
+    let small = |words: String| text(words).font(font::SMALL).color(c.text_muted).wrap().ml(22.0);
     let done = job.progress.done as f32 / job.progress.total.max(1) as f32;
     let bar = (job.is_new_pet() && job.is_active())
         .then(|| t3_ui::progress(app, summary(app, job), done));

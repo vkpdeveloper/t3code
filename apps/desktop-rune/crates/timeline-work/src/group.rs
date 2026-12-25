@@ -11,9 +11,9 @@ use t3_store::{Item, ItemBody, Store};
 use t3_ui::{Icon, icon, motion};
 
 use crate::detail;
-use crate::entry::{Action, Entry, Progress};
+use crate::entry::{Action, Entry, Progress, changed_lines};
 use crate::labels::Words;
-use crate::look::{self, GAP, INDENT, MARK, TEXT};
+use crate::look::{self, GAP, INDENT, LINE, MARK, TEXT};
 use crate::row::{Line, Place};
 use crate::state::{self, Work};
 use crate::{row as step, summary, thought};
@@ -97,7 +97,7 @@ fn head(
         warns: false,
         opens: Some(open),
         at: items.first().map(|item| item.started_at.unwrap_or(item.updated_at)),
-        height: MARK,
+        changed: live.is_none().then(|| changed_lines(items.iter().map(|item| &***item))).flatten(),
     };
     let (thread, target) = (thread.clone(), key.to_owned());
     let line = line.build(app, words.tr, move |app, tx| {
@@ -107,14 +107,14 @@ fn head(
     let shows = latest_thought.is_some();
     let thought = latest_thought.map_or_else(el, |words| {
         let c = &app.colors;
-        let mark = row().size(MARK, MARK).center();
+        let mark = row().size(MARK, LINE).center();
         let words = text(words).font(TEXT).color(c.text_muted).wrap().max_lines(4);
         row()
             .w_full()
             .gap(GAP)
             .items_start()
             .child(mark.child(icon(Icon::Brain, 16.0).color(c.text_faint)))
-            .child(words.grow(1.0).w(0.0).pt(1.0))
+            .child(words.grow(1.0).w(0.0).py(3.0))
     });
     col().w_full().child(motion::expand(format!("{key}-latest"), shows, thought)).child(line)
 }
@@ -162,7 +162,7 @@ fn list(
     col()
         .key(format!("{key}-list"))
         .w_full()
-        .pl(16.0)
+        .pl(INDENT)
         .max_h(most)
         .role("list")
         .label(t(app, "Tool calls", &[]))

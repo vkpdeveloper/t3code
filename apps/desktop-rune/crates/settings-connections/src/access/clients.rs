@@ -3,7 +3,10 @@
 use rune::{Cx, El, Tx, col, el, row, text};
 use t3_core::App;
 use t3_prefs::{t, t_in, tr};
-use t3_ui::{Button, ButtonKind, ButtonSize, Icon, SettingsRow, SettingsSection, font, motion};
+use t3_ui::{
+    Button, ButtonKind, ButtonSize, Icon, SettingsRow, SettingsSection, font, motion,
+    settings_card, settings_line_ink,
+};
 
 use super::live::{self, Env, Read};
 use super::model::DeviceType;
@@ -31,8 +34,8 @@ pub fn view(app: &App, cx: &Cx<App>, envs: &[Env], rows: &[Row]) -> El {
         let asked = revoke::ask_others(&tr(app), &targets);
         Button::new(t(app, "Sign out all other clients", &[]))
             .key("access-sign-out")
-            .kind(ButtonKind::DangerOutline)
-            .size(ButtonSize::Xs)
+            .kind(ButtonKind::GhostDanger)
+            .size(ButtonSize::Sm)
             .on_press(move |app, tx| revoke::open(app, tx, asked.clone()))
             .build(app)
     });
@@ -94,7 +97,7 @@ fn table(app: &App, envs: &[Env], rows: &[Row], name_width: f32) -> El {
         .w_full()
         .h(36.0)
         .items_center()
-        .child(pinned(app, name_width, client))
+        .child(pinned(app, name_width, client, [0.0; 4]))
         .children(heads);
     let groups = [
         ("Devices", rows.iter().filter(|row| row.kind < Kind::Sessions).collect::<Vec<_>>()),
@@ -117,7 +120,7 @@ fn table(app: &App, envs: &[Env], rows: &[Row], name_width: f32) -> El {
                     .w_full()
                     .h(30.0)
                     .items_center()
-                    .border_sides(LINE_ABOVE, c.hairline)
+                    .border_sides(LINE_ABOVE, settings_line_ink(app))
                     .child(row().sticky_left(0.0).px(16.0).child(title)),
             );
         }
@@ -134,12 +137,23 @@ pub fn framed(key: &str, table: El) -> El {
     el().w_full().padding(1.0).child(view)
 }
 
-/// Stays put while the environments scroll under it.
-fn pinned(app: &App, width: f32, content: El) -> El {
+/// Stays put while the environments scroll under it. It covers the row, so it draws the row's `line` again.
+fn pinned(app: &App, width: f32, content: El, line: [f32; 4]) -> El {
     let c = &app.colors;
-    el().sticky_left(0.0).w(width).h_full().fill(c.surface).child(
-        row().w_full().h_full().px(16.0).items_center().group_fill(c.row_hover).child(content),
-    )
+    let cell = row()
+        .w_full()
+        .h_full()
+        .px(16.0)
+        .items_center()
+        .group_fill(c.hover())
+        .border_sides(line, settings_line_ink(app))
+        .child(content);
+    // The card again over the window's own fill, so nothing shows through.
+    el().sticky_left(0.0)
+        .w(width)
+        .h_full()
+        .fill(c.overlay)
+        .child(settings_card(app).h_full().radius(0.0).child(cell))
 }
 
 fn line(app: &App, columns: &[&Env], client: &Row, name_width: f32) -> El {
@@ -155,8 +169,8 @@ fn line(app: &App, columns: &[&Env], client: &Row, name_width: f32) -> El {
         .h(52.0)
         .items_center()
         .hover_group()
-        .hover_fill(c.row_hover)
-        .border_sides(LINE_ABOVE, c.hairline)
+        .hover_fill(c.hover())
+        .border_sides(LINE_ABOVE, settings_line_ink(app))
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, 0.0, c.focus)
@@ -169,10 +183,7 @@ fn line(app: &App, columns: &[&Env], client: &Row, name_width: f32) -> El {
             }
             tx.animated();
         })
-        .child(
-            // It covers the row's own line.
-            pinned(app, name_width, name(app, client)).border_sides(LINE_ABOVE, c.hairline),
-        )
+        .child(pinned(app, name_width, name(app, client), LINE_ABOVE))
         .children(cells)
 }
 

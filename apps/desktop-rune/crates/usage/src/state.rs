@@ -195,8 +195,6 @@ pub struct Usage {
     limits_rest: HashMap<EnvironmentId, i64>,
     /// What decides the figures in each server's settings, to notice when it changes.
     rules: HashMap<EnvironmentId, Value>,
-    /// Where leaving the page goes.
-    before: Route,
     pub open: bool,
     pub breakdown: Breakdown,
     /// The model whose dialog is open. It stays while the dialog closes.
@@ -245,7 +243,6 @@ impl Usage {
             limits_reads: HashMap::new(),
             limits_rest: HashMap::new(),
             rules: HashMap::new(),
-            before: Route::Home,
             open: false,
             breakdown: Breakdown::default(),
             model: None,
@@ -346,11 +343,6 @@ pub fn register(app: &mut App) {
             readings.values_mut().for_each(|reading| (reading.read, reading.pending) = (0, None));
         }
         catch_up(app, tx);
-    });
-    app.on::<Navigate>(|app, _, Navigate(route)| {
-        if matches!(route, Route::Home | Route::Thread(_)) {
-            app.get_mut::<Usage>().before = route.clone();
-        }
     });
 }
 
@@ -477,12 +469,7 @@ pub fn toggled(
 
 /// Opens the page, or goes back to where it was opened from.
 pub fn toggle_page(app: &mut App, tx: &mut Tx) {
-    if app.route == PAGE { leave(app, tx) } else { app.emit(tx, Navigate(PAGE)) }
-}
-
-pub fn leave(app: &mut App, tx: &mut Tx) {
-    let before = app.get::<Usage>().before.clone();
-    app.emit(tx, Navigate(before));
+    if app.shows(&PAGE) { app.close_modal(tx) } else { app.emit(tx, Navigate(PAGE)) }
 }
 
 /// The agents still waiting for an answer. A summary lists who was when its scan began, so it is
