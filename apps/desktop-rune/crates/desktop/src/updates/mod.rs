@@ -3,6 +3,8 @@
 
 #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
 mod bundle;
+#[cfg(target_os = "macos")]
+pub(crate) use bundle::before_launch;
 mod feed;
 mod install;
 mod prompt;
@@ -177,8 +179,8 @@ fn settle(app: &App) {
         let handle = app.handle.clone();
         let work = move || {
             let Some(bundle) = bundle::Bundle::own() else { return };
-            let is_unknown = bundle.is_unknown_to_system();
             let ended = bundle.settle();
+            let is_unknown = bundle.is_unknown_to_system();
             let Some(handle) = handle else { return };
             handle.update(move |app: &mut App, tx: &mut Tx| {
                 app.get_mut::<Updates>().is_unknown_to_system = is_unknown;

@@ -1,16 +1,21 @@
 //! Replacing a Mac app with a newer one. The old app stays in a hidden folder beside it until the
-//! new one has run for a moment. A small script outlives both and puts the old one back when the
+//! new one has run for a moment. A helper outlives both and puts the old one back when the
 //! new one does not start.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+use rune_update::linux::receipt::pid_alive;
+#[cfg(target_os = "macos")]
+use rune_update::macos::receipt::pid_alive;
 use rune_update::tx::BundleTx;
 
 /// macOS can take a while over the first start of an app it has not seen.
 #[cfg(target_os = "macos")]
-const START_LIMIT_SECONDS: u32 = 120;
+const READY_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// The app and the folder beside it that its updates go through. Both are on one disk, so an app
 /// moves between them in one step.
@@ -70,10 +75,13 @@ impl Bundle {
         refusal(&self.app, check.status().is_ok_and(|status| status.success()))
     }
 
-    /// Called as soon as the program runs. The script gives up on a version that never gets here.
+    /// Called as soon as the program runs. The helper watches this process until it settles.
     pub fn mark_started(&self) {
         if self.previous().exists() {
-            let _ = fs::write(self.folder.join("started"), std::process::id().to_string());
+            let temp = self.folder.join("starting");
+            if fs::write(&temp, std::process::id().to_string()).is_ok() {
+                let _ = fs::rename(temp, self.folder.join("started"));
+            }
         }
     }
 
@@ -82,7 +90,7 @@ impl Bundle {
         let ended = if self.folder.join("put-back").exists() {
             Ended::PutBack
         } else if self.previous().exists() {
-            // One step, so the script never puts back an app that is half deleted.
+            // One step, so the helper never puts back an app that is half deleted.
             if fs::rename(self.previous(), self.folder.join("old.app")).is_err() {
                 return Ended::Nothing;
             }
@@ -95,7 +103,7 @@ impl Bundle {
     }
 
     /// Swaps `new` in while this app still runs. On an error the app is what it was.
-    fn replace(&self, new: &Path, open: &Path, limit: u32) -> Result<(), String> {
+    fn replace(&self, new: &Path) -> Result<(), String> {
         let mut swap = BundleTx::new(&self.app);
         let error = |error: rune_update::model::UpdateError| explain(&error.to_string());
         swap.acquire_lock(false).map_err(error)?;
@@ -105,7 +113,7 @@ impl Bundle {
             swap.rollback().map_err(error)?;
             return Err(explain(&reason));
         }
-        if let Err(reason) = self.watch(open, limit) {
+        if let Err(reason) = self.spawn_watchdog() {
             fs::rename(self.previous(), &backup).map_err(|error| error.to_string())?;
             swap.rollback().map_err(error)?;
             return Err(reason);
@@ -113,13 +121,70 @@ impl Bundle {
         Ok(())
     }
 
-    fn watch(&self, open: &Path, limit: u32) -> Result<(), String> {
-        let mut script = Command::new("/bin/sh");
-        script.args(["-c", WATCH, "t3code-update"]).arg(&self.app).arg(&self.folder);
-        script.arg(std::process::id().to_string()).arg(limit.to_string()).arg(open);
-        script.current_dir("/").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        std::os::unix::process::CommandExt::process_group(&mut script, 0);
-        script.spawn().map(drop).map_err(|error| error.to_string())
+    fn spawn_watchdog(&self) -> Result<(), String> {
+        use std::os::unix::process::CommandExt;
+
+        Command::new(self.previous().join("Contents/MacOS/t3code"))
+            .arg("--watch-update")
+            .arg(&self.app)
+            .arg(std::process::id().to_string())
+            .current_dir("/")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map(drop)
+            .map_err(|error| error.to_string())
+    }
+
+    fn started(&self) -> Option<u32> {
+        fs::read_to_string(self.folder.join("started")).ok()?.parse().ok()
+    }
+
+    fn watch(&self, limit: Duration, open: &Path) -> std::io::Result<()> {
+        let start = Instant::now();
+        while self.previous().exists() {
+            let started = self.started();
+            if started.is_some_and(|pid| !pid_alive(pid)) {
+                break;
+            }
+            if start.elapsed() >= limit {
+                if started.is_some() {
+                    // Let a slow launch settle. Only recover if it exits without doing so.
+                    return fs::write(self.folder.join("overdue"), "");
+                }
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        if self.previous().exists() {
+            self.restore()?;
+            Command::new(open).arg(&self.app).status()?;
+        }
+        Ok(())
+    }
+
+    fn overdue(&self) -> bool {
+        self.folder.join("overdue").exists()
+            && self.previous().exists()
+            && self.started().is_some_and(|pid| !pid_alive(pid))
+    }
+
+    fn restore(&self) -> std::io::Result<()> {
+        // Claim the backup before settle can delete it. The live path always holds a complete app.
+        let old = self.folder.join("restore.app");
+        fs::rename(self.previous(), &old)?;
+        #[cfg(target_os = "macos")]
+        let exchanged = rune_update::tx::macos::renamex_swap(&old, &self.app);
+        #[cfg(target_os = "linux")]
+        let exchanged =
+            rune_update::tx::linux::swap(&self.app, &old).map(drop).map_err(std::io::Error::other);
+        if let Err(error) = exchanged {
+            fs::rename(old, self.previous())?;
+            return Err(error);
+        }
+        fs::write(self.folder.join("put-back"), "")
     }
 
     /// Unpacks a verified download, checks that it is this app, and swaps it in.
@@ -147,7 +212,7 @@ impl Bundle {
         // Marked as downloaded, an app without a known developer would not open.
         let quarantine = ["-dr", "com.apple.quarantine"];
         let _ = Command::new("/usr/bin/xattr").args(quarantine).arg(&new).output();
-        self.replace(&new, Path::new("/usr/bin/open"), START_LIMIT_SECONDS)
+        self.replace(&new)
     }
 
     /// Without a known developer, macOS takes every version for an app it has not met.
@@ -157,27 +222,38 @@ impl Bundle {
     }
 }
 
-/// app, its update folder, the pid of the old app, seconds to start, and what opens an app
-const WATCH: &str = r#"
-app=$1 folder=$2 pid=$3 limit=$4 open=$5
-old=$folder/previous.app
-while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
-waited=0
-while [ -d "$old" ]; do
-  if [ -s "$folder/started" ]; then
-    kill -0 "$(cat "$folder/started")" 2>/dev/null || break
-  else
-    waited=$((waited + 1))
-    [ "$waited" -gt "$limit" ] && break
-  fi
-  sleep 1
-done
-[ -d "$old" ] || exit 0
-mv "$app" "$folder/failed.app" || exit 1
-mv "$old" "$app" || { mv "$folder/failed.app" "$app"; exit 1; }
-: > "$folder/put-back"
-"$open" "$app"
-"#;
+/// The helper must run before single-instance handling hands off to the running app.
+#[cfg(target_os = "macos")]
+pub(crate) fn before_launch() {
+    use std::os::unix::process::CommandExt;
+
+    let Some(own) = Bundle::own() else { return };
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--watch-update")) {
+        let target = args.next().and_then(|path| Bundle::at(path.into()));
+        let parent = args.next().and_then(|pid| pid.to_str()?.parse().ok());
+        if let (Some(bundle), Some(pid)) = (target, parent)
+            && bundle.previous() == own.app
+        {
+            let start = Instant::now();
+            while pid_alive(pid) {
+                if start.elapsed() >= READY_LIMIT {
+                    std::process::exit(1);
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let result = bundle.watch(READY_LIMIT, Path::new("/usr/bin/open"));
+            std::process::exit(i32::from(result.is_err()));
+        }
+        std::process::exit(1);
+    }
+    if own.overdue() && own.restore().is_ok() {
+        let _ = Command::new(own.app.join("Contents/MacOS/t3code"))
+            .args(std::env::args_os().skip(1))
+            .exec();
+        std::process::exit(1);
+    }
+}
 
 fn refusal(app: &Path, can_write: bool) -> Option<&'static str> {
     if app.components().any(|part| part.as_os_str() == "AppTranslocation") {
@@ -207,7 +283,6 @@ fn explain(reason: &str) -> String {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
-    use std::time::Duration;
 
     use super::*;
 
@@ -238,7 +313,14 @@ mod tests {
         let root = std::env::temp_dir().join(format!("t3 bundle {name} {}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let bundle = Bundle::at(root.join("T3 Code.app")).unwrap();
-        fake(&bundle.app, "1", &format!("echo 1 >> '{}/opened'", root.display()));
+        fake(
+            &bundle.app,
+            "1",
+            &format!(
+                "[ \"$1\" = --watch-update ] && exit 0; echo 1 >> '{}/opened'",
+                root.display()
+            ),
+        );
         bundle.staging().unwrap();
         fake(&bundle.folder.join("new/T3 Code.app"), "2", new_program);
         let open = root.join("open");
@@ -251,16 +333,7 @@ mod tests {
             self.bundle.folder.join("new/T3 Code.app")
         }
 
-        /// The script as `watch` starts it, after an old process that is gone.
-        fn watch_after_quit(&self) -> std::process::Child {
-            let mut gone = Command::new("true").spawn().unwrap();
-            gone.wait().unwrap();
-            let mut script = Command::new("/bin/sh");
-            script.args(["-c", WATCH, "test"]).arg(&self.bundle.app).arg(&self.bundle.folder);
-            script.args([gone.id().to_string(), "1".into()]).arg(&self.open).spawn().unwrap()
-        }
-
-        /// Swaps without the script, which would wait for the test itself to end.
+        /// Swaps without the helper, which would wait for the test itself to end.
         fn swap(&self) {
             let mut swap = BundleTx::new(&self.bundle.app);
             swap.acquire_lock(false).unwrap();
@@ -279,7 +352,7 @@ mod tests {
     fn the_old_app_goes_only_once_the_new_one_works() {
         let place = place("works", "true");
         let bundle = &place.bundle;
-        bundle.replace(&place.new_app(), &place.open, 1).unwrap();
+        bundle.replace(&place.new_app()).unwrap();
         assert_eq!((version(&bundle.app), version(&bundle.previous())), ("2".into(), "1".into()));
         bundle.mark_started();
         assert_eq!(bundle.settle(), Ended::Updated);
@@ -294,7 +367,7 @@ mod tests {
         let bundle = &place.bundle;
         place.swap();
         assert_eq!(version(&bundle.app), "2");
-        assert!(place.watch_after_quit().wait().unwrap().success());
+        bundle.watch(Duration::ZERO, &place.open).unwrap();
         assert_eq!(version(&bundle.app), "1");
         assert_eq!(fs::read_to_string(place.root.join("opened")).unwrap(), "1\n");
         assert_eq!(bundle.settle(), Ended::PutBack);
@@ -306,24 +379,40 @@ mod tests {
         let place = place("dies", "true");
         let bundle = &place.bundle;
         place.swap();
-        let mut new = Command::new("sleep").arg("2").spawn().unwrap();
+        let mut new = Command::new("true").spawn().unwrap();
         fs::write(bundle.folder.join("started"), new.id().to_string()).unwrap();
-        let mut script = place.watch_after_quit();
         new.wait().unwrap();
-        assert!(script.wait().unwrap().success());
+        bundle.watch(Duration::ZERO, &place.open).unwrap();
         assert_eq!(version(&bundle.app), "1");
     }
 
     #[test]
-    fn the_script_ends_without_a_change_when_the_new_app_works() {
-        let place = place("script ends", "true");
+    fn an_overdue_app_is_only_restored_once_it_has_exited() {
+        let place = place("overdue", "true");
         let bundle = &place.bundle;
         place.swap();
-        let mut script = place.watch_after_quit();
         bundle.mark_started();
-        std::thread::sleep(Duration::from_millis(300));
+        bundle.watch(Duration::ZERO, &place.open).unwrap();
+        assert!(!bundle.overdue());
+        assert_eq!(version(&bundle.app), "2");
+        let mut gone = Command::new("true").spawn().unwrap();
+        gone.wait().unwrap();
+        fs::write(bundle.folder.join("started"), gone.id().to_string()).unwrap();
+        assert!(bundle.overdue());
+        bundle.restore().unwrap();
+        assert_eq!(version(&bundle.app), "1");
+        assert_eq!(bundle.settle(), Ended::PutBack);
+    }
+
+    #[test]
+    fn a_slow_launch_can_still_settle_after_the_deadline() {
+        let place = place("ready", "true");
+        let bundle = &place.bundle;
+        place.swap();
+        bundle.mark_started();
+        bundle.watch(Duration::ZERO, &place.open).unwrap();
         assert_eq!(bundle.settle(), Ended::Updated);
-        assert!(script.wait().unwrap().success());
+        assert!(!bundle.overdue());
         assert_eq!(version(&bundle.app), "2");
         assert!(!place.root.join("opened").exists());
     }
@@ -334,10 +423,10 @@ mod tests {
         let bundle = &place.bundle;
         // The new app is already in place when keeping the old one fails.
         fs::create_dir_all(bundle.previous().join("in the way")).unwrap();
-        assert!(bundle.replace(&place.new_app(), &place.open, 1).is_err());
+        assert!(bundle.replace(&place.new_app()).is_err());
         assert_eq!(version(&bundle.app), "1");
         // Nothing to swap in.
-        assert!(bundle.replace(&place.root.join("missing.app"), &place.open, 1).is_err());
+        assert!(bundle.replace(&place.root.join("missing.app")).is_err());
         assert_eq!(version(&bundle.app), "1");
     }
 

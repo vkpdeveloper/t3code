@@ -52,6 +52,8 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
     // Before anything here starts a thread.
     #[cfg(target_os = "linux")]
     xauth::prepare();
+    #[cfg(target_os = "macos")]
+    updates::before_launch();
     let app = links::configure(app);
     #[cfg(target_os = "macos")]
     updates::mark_started();
