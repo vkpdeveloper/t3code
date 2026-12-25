@@ -60,9 +60,12 @@ pub fn register(app: &mut App) {
     });
 }
 
+/// The cards crate renders workflow scripts and machine moves in place of a prompt.
+pub struct MessageCard(pub fn(&App, &mut Cx<App>, &ThreadRef, &t3_store::Item) -> Option<El>);
+
 /// One of the person's messages.
-pub fn row(app: &App, _cx: &mut Cx<App>, thread: &ThreadRef, item: &str) -> El {
-    row::row_of(app, thread, item)
+pub fn row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, item: &str) -> El {
+    row::row_of(app, cx, thread, item)
 }
 
 /// Files someone sent, as they are drawn inside a message that is not the person's own.

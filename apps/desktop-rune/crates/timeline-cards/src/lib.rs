@@ -23,6 +23,7 @@ mod state;
 mod subagent;
 mod text;
 mod tool_sign_in;
+mod workflow;
 
 use rune::{Cx, El, el};
 use t3_core::{App, Slot, ThreadRef};
@@ -37,8 +38,23 @@ pub use setup::{
 
 pub fn register(app: &mut App) {
     app.insert(state::Cards::default());
+    app.insert(t3_timeline_user::MessageCard(message_card));
     setup::register(app);
     app.fill(Slot::Overlay("timeline-cards"), plan::save_dialog);
+}
+
+fn message_card(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, item: &Item) -> Option<El> {
+    let ItemBody::UserMessage(message) = &item.body else { return None };
+    let detail = app.get::<Store>().detail(thread)?;
+    if detail.thread.is_provider_subagent()
+        && let Some(opening) = workflow::opening(app, cx, thread, detail, item, message)
+    {
+        return Some(opening);
+    }
+    let sender = message.linked_sender.as_ref()?;
+    let id = message.message_id.strip_prefix("thread:import:")?.strip_suffix(":continue")?;
+    (!id.is_empty() && id.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()))
+        .then(|| lifecycle::moved(app, thread, item, sender))
 }
 
 /// One plan, subagent, lifecycle or app card. Empty for an item that has nothing to show.
