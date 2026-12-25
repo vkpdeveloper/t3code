@@ -6,6 +6,7 @@
 mod actions;
 mod forge;
 mod handoff;
+mod link;
 mod logic;
 mod picks;
 mod prompt;
@@ -19,6 +20,7 @@ use t3_core::{App, EnvironmentId};
 use t3_pr_code::{ShowCode, ShowGuide};
 
 use crate::state::{Key, Tab};
+pub use link::{dialog as link_dialog, open as open_link_dialog};
 
 /// Emitted on the pull requests page when another part of a stack is chosen there. Beside a
 /// thread the right panel opens it instead.
@@ -30,6 +32,7 @@ pub struct ShowPullRequest {
 /// Call it after `t3_pr_code::register`, which learns here how to start a thread.
 pub fn register(app: &mut App) {
     state::register(app);
+    app.insert_per_window::<link::Linking>();
     app.on::<ShowCode>(|app, tx, ShowCode { environment, url }| {
         state::show_tab(app, tx, &Key::new(environment, url), Tab::Code);
     });
