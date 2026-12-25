@@ -121,7 +121,7 @@ const IN_WINDOW: [(&str, &[Entry]); 7] = [
 /// What macOS adds itself is left out. Rune knows the usual menus by their English names, and puts
 /// its own items and these into one only when the names match.
 const IN_MENU_BAR: [(Option<&str>, &[Entry]); 7] = [
-    (None, &[HELP[0], Item("Settings...", "mod+,", settings)]),
+    (None, &[Item("Settings...", "mod+,", settings)]),
     (Some("File"), &THREADS),
     (Some("Edit"), &[PASTE_TEXT, Line, FIND]),
     (Some("View"), VIEW),
@@ -179,12 +179,12 @@ fn can_run(app: &App, command: &str) -> bool {
         "navigation.forward" => app.modal.is_some() || chrome::can_go_forward(app),
         "terminal.toggle" | "rightPanel.toggle" | "threadPanel.toggle" | "diff.toggle"
         | "preview.toggle" | "chat.find" => open.is_some(),
-        "filePicker.toggle"
-        | "projectSearch.toggle"
-        | "thread.pin"
-        | "thread.settle"
-        | "thread.regenerateTitle"
-        | "thread.copyReference" => thread.is_some(),
+        "filePicker.toggle" | "projectSearch.toggle" => {
+            matches!(app.route, Route::Home | Route::Thread(_))
+        }
+        "thread.pin" | "thread.settle" | "thread.regenerateTitle" | "thread.copyReference" => {
+            thread.is_some()
+        }
         "thread.previous" | "thread.next" => app.get::<Store>().threads().next().is_some(),
         "thread.stop" => thread.is_some_and(|thread| thread.is_working()),
         _ => true,
@@ -425,6 +425,28 @@ mod tests {
         tap.modifiers(alt);
         tap.spend();
         assert!(!tap.modifiers(none));
+    }
+
+    #[test]
+    fn home_offers_both_project_searches() {
+        let app = App::default();
+        assert!(can_run(&app, "filePicker.toggle"));
+        assert!(can_run(&app, "projectSearch.toggle"));
+    }
+
+    #[test]
+    fn menu_bar_actions_are_unique() {
+        let mut actions = std::collections::HashSet::new();
+        for (_, entries) in IN_MENU_BAR {
+            for entry in entries {
+                let name = match entry {
+                    Item(label, ..) => label,
+                    Run(_, id) => id,
+                    Line => continue,
+                };
+                assert!(actions.insert(name), "{name} appears twice");
+            }
+        }
     }
 
     #[test]
