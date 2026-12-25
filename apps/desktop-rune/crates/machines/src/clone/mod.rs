@@ -335,14 +335,25 @@ fn check(app: &mut App, tx: &mut Tx, id: u64) {
     let why = match clone {
         None if !started.seen => return,
         None => failed,
-        Some(clone) => {
-            started.seen = true;
-            match clone["phase"].as_str() {
-                Some("running") => return,
-                Some("done") => return copy(app, tx, id),
-                _ => clone["error"].as_str().map_or(failed, str::to_owned),
+        Some(clone) => match clone["phase"].as_str() {
+            Some("running" | "done") => {
+                started.seen = true;
+                if !it.busy {
+                    (it.busy, it.error) = (true, None);
+                    tx.animated();
+                }
+                if clone["phase"] == "done" {
+                    return copy(app, tx, id);
+                }
+                return;
             }
-        }
+            _ => {
+                // Retry keeps the project id. Hold its files for the next attempt.
+                started.earlier = Some(clone["startedAt"].clone());
+                started.seen = false;
+                clone["error"].as_str().map_or(failed, str::to_owned)
+            }
+        },
     };
     fail(app, tx, id, why);
 }
@@ -400,7 +411,7 @@ fn fail(app: &mut App, tx: &mut Tx, id: u64, why: String) {
     tx.animated();
     if state.shown == Some(id) {
         if let Some(it) = state.all.get_mut(&id) {
-            (it.busy, it.error, it.started) = (false, Some(why), None);
+            (it.busy, it.error) = (false, Some(why));
         }
     } else if let Some(it) = state.all.remove(&id) {
         let title = t!(app, "Could not add the project to {machine}", machine = it.machine);

@@ -168,6 +168,11 @@ pub fn dialog(app: &App) {
 }
 
 fn start_move(app: &mut App, tx: &mut Tx, thread: &ThreadRef, target: &Target) {
+    if !app.environments.contains_key(&thread.environment) {
+        moving(app).error = Some(t(app, "This environment is not connected.", &[]));
+        tx.animated();
+        return;
+    }
     let state = moving(app);
     (state.saving, state.error) = (true, None);
     tx.animated();
@@ -191,4 +196,19 @@ fn start_move(app: &mut App, tx: &mut Tx, thread: &ThreadRef, target: &Target) {
         tx.animated();
     };
     app.call(&thread.environment, method, payload, done);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disconnect_before_confirmation_leaves_the_dialog_usable() {
+        let mut app = App::default();
+        app.insert(Moving::default());
+        let thread = ThreadRef { environment: "gone".into(), thread: "t".into() };
+        start_move(&mut app, &mut Tx::default(), &thread, &Target::Scratch);
+        assert!(!moving(&mut app).saving);
+        assert!(moving(&mut app).error.is_some());
+    }
 }
