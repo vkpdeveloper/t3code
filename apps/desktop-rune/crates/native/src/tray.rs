@@ -18,6 +18,7 @@ const THREAD: &str = "thread:";
 struct State {
     tray: Option<Tray>,
     shown: Vec<TrayItem>,
+    waiting: usize,
 }
 
 pub fn register(app: &mut App) {
@@ -58,13 +59,15 @@ pub fn update(app: &mut App, overview: Overview) {
     let menu = menu(app, &overview);
     let state = app.get_mut::<State>();
     let Some(tray) = &state.tray else { return };
-    if state.shown == menu {
-        return;
-    }
     let count = overview.waiting.len();
-    tray.set_title(if count == 0 { String::new() } else { count.to_string() });
-    tray.set_menu(menu.clone());
-    state.shown = menu;
+    if state.waiting != count {
+        tray.set_title(if count == 0 { String::new() } else { count.to_string() });
+        state.waiting = count;
+    }
+    if state.shown != menu {
+        tray.set_menu(menu.clone());
+        state.shown = menu;
+    }
 }
 
 fn menu(app: &App, overview: &Overview) -> Vec<TrayItem> {
