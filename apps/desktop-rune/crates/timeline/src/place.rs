@@ -11,7 +11,7 @@ use t3_core::{App, Route, ThreadRef};
 use t3_prefs::client;
 use t3_store::Store;
 
-use crate::derive::{Key, RowKind};
+use crate::derive::Key;
 use crate::state::{Goal, Laid, Place, ROWS, Timeline, laid, row_key, viewport_key};
 
 /// Space above a message that a jump puts at the top.
@@ -38,9 +38,11 @@ pub fn go_to(app: &mut App, tx: &mut Tx, route: &Route) {
         return;
     };
     t3_store::open_thread(app, &thread);
+    // A launch from Home has already sent its first message before navigation.
+    let sending = app.get::<Store>().sending(&thread).any(|message| !message.queued);
     let timeline = app.get_mut::<Timeline>();
     timeline.forget_rows();
-    timeline.goal = Some(Goal::Return);
+    timeline.goal = (!sending).then_some(Goal::Return);
     timeline.open = Some(thread);
     refresh(app, tx);
 }
@@ -73,7 +75,7 @@ pub fn refresh(app: &mut App, tx: &mut Tx) {
     if let Some(before) = before
         && !Rc::ptr_eq(&before, &after)
     {
-        arrive(app, tx, &thread, &before, &after);
+        arrive(app, tx, &before, &after);
     }
     seek(app, tx, &thread, &after);
     if app.get::<Timeline>().near_top {
@@ -82,7 +84,7 @@ pub fn refresh(app: &mut App, tx: &mut Tx) {
     }
 }
 
-fn arrive(app: &mut App, tx: &mut Tx, thread: &ThreadRef, before: &Laid, after: &Laid) {
+fn arrive(app: &mut App, tx: &mut Tx, before: &Laid, after: &Laid) {
     let known: HashSet<&Key> = before.rows.iter().map(|row| &row.key).collect();
     // History goes in front of the first known row, and has nothing to announce.
     let first = after.rows.iter().position(|row| known.contains(&row.key));
@@ -91,13 +93,10 @@ fn arrive(app: &mut App, tx: &mut Tx, thread: &ThreadRef, before: &Laid, after: 
         None if before.rows.is_empty() => 0,
         None => return,
     };
-    let new = || after.rows[from..].iter().filter(|row| !known.contains(&row.key));
-    let arrived: Vec<Key> = new().map(|row| row.key.clone()).collect();
+    let new = after.rows[from..].iter().filter(|row| !known.contains(&row.key));
+    let arrived: Vec<Key> = new.map(|row| row.key.clone()).collect();
     if arrived.is_empty() {
         return;
-    }
-    if new().any(|row| matches!(row.kind, RowKind::Sending { .. })) {
-        tx.scroll_to_bottom(viewport_key(thread));
     }
     tx.grow_visible_tail(ROWS);
     rise(app, tx, arrived);
@@ -145,7 +144,9 @@ pub fn load_older_if_near(app: &mut App) {
 }
 
 pub fn jump_to_end(app: &mut App, tx: &mut Tx) {
-    if let Some(thread) = crate::current(app) {
+    let timeline = app.get_mut::<Timeline>();
+    if let Some(thread) = &timeline.open {
+        timeline.goal = None;
         tx.scroll_to_bottom(viewport_key(thread));
     }
 }

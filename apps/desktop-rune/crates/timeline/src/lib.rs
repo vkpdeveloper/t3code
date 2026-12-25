@@ -14,7 +14,7 @@ mod view;
 
 use t3_core::intent::{Navigate, RevealItem};
 use t3_core::{App, Slot, ThreadRef};
-use t3_store::{DetailChanged, ShellChanged};
+use t3_store::{DetailChanged, MessageSending, ShellChanged};
 
 pub use state::viewport_key;
 
@@ -22,6 +22,11 @@ pub fn register(app: &mut App) {
     app.insert_per_window::<state::Timeline>();
     app.fill(Slot::Timeline, view::timeline);
     app.on_per_window::<Navigate>(|app, tx, Navigate(route)| place::go_to(app, tx, route));
+    app.on::<MessageSending>(|app, tx, MessageSending(thread)| {
+        if current(app) == Some(thread) {
+            place::jump_to_end(app, tx);
+        }
+    });
     app.on_per_window::<DetailChanged>(|app, tx, DetailChanged(thread)| {
         if current(app) == Some(thread) {
             place::refresh(app, tx);

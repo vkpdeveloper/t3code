@@ -30,7 +30,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.slot(&Slot::Timeline, cx).expect("the timeline fills its slot")
 }
 
-fn setup(app: &mut App) {
+fn register(app: &mut App) {
     t3_store::register(app);
     let state = std::env::temp_dir().join(format!("t3-timeline-{}", std::process::id()));
     t3_prefs::register_in(app, &state);
@@ -50,7 +50,10 @@ fn setup(app: &mut App) {
     app.on::<Navigate>(|app, _, Navigate(route)| app.route = route.clone());
 
     app.on::<AddContext>(|_, _, added| println!("cited: {}", added.label));
+}
 
+fn setup(app: &mut App) {
+    register(app);
     let shown = fixtures::fill(app);
     let other = shown.asking.clone();
     let show = std::env::var("SHOW").unwrap_or_default();
@@ -100,4 +103,53 @@ fn write(app: &mut App, thread: ThreadRef, at: usize) {
         fixtures::stream_text(app, tx, &thread, word);
         write(app, thread, at + 1);
     });
+}
+
+#[test]
+fn sending_follows_the_tail_before_the_server_replies() {
+    use rune::{AppSpec, Env};
+    use t3_store::{NewMessage, Store, quiet, send_message};
+
+    let size = (900.0, 600.0);
+    let scene = rune::App::new(AppSpec::new("Timeline", size, App::default, view));
+    let handle = scene.handle();
+    let mut rt = scene.headless_runtime(size, Env::default());
+    rt.state.handle = Some(handle.clone());
+    register(&mut rt.state);
+    let thread = fixtures::fill(&mut rt.state).long;
+    let viewport = t3_timeline::viewport_key(&thread);
+    // Serving a different thread leaves this send pending while the view draws it.
+    let client = t3_rpc::Client::connect(&server::start("other"), |_| {}).unwrap();
+    let env = Environment {
+        label: "Local".into(),
+        http_base: String::new(),
+        access_token: String::new(),
+        client,
+    };
+    rt.state.environments.insert(thread.environment.clone(), env);
+    let open = thread.clone();
+    handle.update(move |app, tx| {
+        app.emit(tx, Connected(open.environment.clone()));
+        app.emit(tx, Navigate(Route::Thread(open)));
+    });
+    rt.frame(0.016);
+    rt.wheel(450.0, 300.0, 1200.0);
+    rt.frame(0.016);
+    assert_eq!(rt.scroll_pinned(&viewport), Some(false));
+
+    let to = thread.clone();
+    handle.update(move |app, tx| {
+        send_message(app, tx, &to, NewMessage::text("Follow up"), quiet);
+    });
+    for _ in 0..90 {
+        rt.frame(0.016);
+    }
+    assert_eq!(rt.state.get::<Store>().sending(&thread).count(), 1);
+    assert_eq!(rt.scroll_pinned(&viewport), Some(true));
+
+    rt.wheel(450.0, 300.0, 400.0);
+    rt.frame(0.016);
+    handle.update(move |app, tx| fixtures::stream_text(app, tx, &thread, "more"));
+    rt.frame(0.016);
+    assert_eq!(rt.scroll_pinned(&viewport), Some(false));
 }

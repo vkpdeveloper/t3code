@@ -122,6 +122,7 @@ pub(crate) fn resume(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let is_held = t3_queue::is_held(app, thread);
     let Some(run) = cut_off_run(app, thread) else {
         if is_held {
+            app.emit(tx, t3_store::MessageSending(thread.clone()));
             t3_queue::resume(app, tx, thread);
         }
         return;

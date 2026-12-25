@@ -54,6 +54,7 @@ pub fn answer_questions(
     answers: Answers,
     done: impl Done,
 ) {
+    app.emit(tx, super::MessageSending(thread.clone()));
     let attachments = Some(answers.attachments).filter(|it| !it.is_empty());
     let fields = some(json!({
         "requestId": request,
