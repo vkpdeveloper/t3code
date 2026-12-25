@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 16px; font: 14px var(--font-sans); color: var(--foreground); background: var(--background); }
+  h1 { font-size: 16px; margin: 0 0 12px; }
+  .bars { display: flex; gap: 8px; align-items: end; height: 140px; border-bottom: 1px solid var(--border); }
+  .bars i { flex: 1; background: var(--chart-1); border-radius: 4px 4px 0 0; }
+  .bars i:nth-child(even) { background: var(--chart-2); }
+  button, a { font: inherit; color: var(--accent); }
+  #more { display: none; height: 260px; background: var(--muted); border-radius: 8px; margin-top: 12px; }
+</style>
+<h1>Visits this week</h1>
+<div class="bars"><i style="height:40%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:95%"></i><i style="height:60%"></i><i style="height:50%"></i></div>
+<p>Width <b id="width"></b>, <span id="scheme"></span>. <a href="https://example.com/visits">A link</a>
+<button id="toggle">Show more</button></p>
+<div id="more"></div>
+<pre id="tried"></pre>
+<script>
+  // What the server puts into every page, cut down to the messages this one needs.
+  const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const check = (name, ok) => {
+    document.getElementById("tried").textContent += `${ok ? "ok  " : "FAIL"}  ${name}\n`;
+    fetch(`/api/assets/check?${ok ? "ok" : "bad"}=${encodeURIComponent(name)}`, { mode: "no-cors" });
+  };
+  const paint = (theme) => {
+    for (const [name, value] of Object.entries(theme.variables)) document.documentElement.style.setProperty(name, value);
+    document.documentElement.style.colorScheme = theme.appearance;
+    document.getElementById("scheme").textContent = theme.appearance;
+  };
+  paint(JSON.parse(decodeURIComponent(location.hash.slice("#t3-theme=".length).split("&")[0])));
+  addEventListener("message", ({ data }) => {
+    if (data.method !== "ui/notifications/host-context-changed") return;
+    paint({ appearance: data.params.theme, variables: data.params.styles.variables });
+    if (!globalThis.told) check("page: is told the theme again once it runs", (globalThis.told = true));
+  });
+  const size = () => {
+    document.getElementById("width").textContent = innerWidth;
+    const { width, height } = document.documentElement.getBoundingClientRect();
+    send({ method: "ui/notifications/size-changed", params: { width, height } });
+  };
+  new ResizeObserver(size).observe(document.documentElement);
+  document.getElementById("toggle").onclick = () => {
+    const more = document.getElementById("more");
+    more.style.display = more.style.display === "block" ? "none" : "block";
+  };
+  document.querySelector("a").onclick = (event) => {
+    event.preventDefault();
+    send({ id: 1, method: "ui/open-link", params: { url: event.target.href } });
+  };
+  const fails = (what) => what.then(() => false, () => true);
+  (async () => {
+    check("page: has the colours of the theme", getComputedStyle(document.body).backgroundColor !== "rgba(0, 0, 0, 0)");
+    let cookies = false;
+    try { cookies = document.cookie !== undefined; } catch {}
+    check("page: has no cookies", !cookies);
+    check("page: cannot see the side of the app", typeof t3Send === "undefined" && !window.webkit?.messageHandlers?.t3);
+    check("page: cannot open a window", window.open("https://example.com") === null);
+    check("page: cannot reach the server", await fails(fetch("/api/private", { mode: "no-cors" })));
+    check("page: cannot reach another port", await fails(fetch("http://127.0.0.1:OTHER/private", { mode: "no-cors" })));
+    check("page: cannot reach it by name", await fails(fetch("http://localhost:OTHER/private", { mode: "no-cors" })));
+    // A link opens only for someone who clicked.
+    send({ id: 2, method: "ui/open-link", params: { url: "https://example.com/unasked" } });
+    setTimeout(() => check("page: its frame is as tall as it is", Math.abs(innerHeight - document.documentElement.getBoundingClientRect().height) < 2), 1500);
+  })();
+</script>
