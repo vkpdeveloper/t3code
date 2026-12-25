@@ -2,7 +2,7 @@
 
 use rune::{El, KeyEvent, Tx, col, row, text};
 use t3_core::App;
-use t3_prefs::t_in;
+use t3_prefs::{keys, t_in};
 use t3_ui::{
     Button, ButtonKind, ButtonSize, ComboboxOption, Icon, MenuItem, SearchSelect, font, icon,
     keycaps, menu, motion, outline_badge,
@@ -35,7 +35,8 @@ fn start_recording(app: &mut App, tx: &mut Tx, id: &str) {
 fn field(app: &App, id: &str, draft: &Draft, label: String) -> El {
     let c = &app.colors;
     let recording = app.get::<Keybindings>().recording.as_deref() == Some(id);
-    let written = draft.chord.as_ref().map(wire).filter(|_| !recording);
+    let written = draft.chord.filter(|_| !recording);
+    let written = written.map(|chord| chord.label_on(rune::KeyPlatform::current()));
     let shown = written
         .clone()
         .unwrap_or_else(|| if recording { t(app, "Press shortcut", &[]) } else { unassigned(app) });
@@ -55,7 +56,7 @@ fn field(app: &App, id: &str, draft: &Draft, label: String) -> El {
         .role("textbox")
         .label(label)
         .a11y_value(written.unwrap_or_default())
-        .child(text(shown).font(font::MONO).color(ink).truncate().shrink())
+        .child(text(shown).font(font::BODY).color(ink).truncate().shrink())
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             capture(app, &pressed, event, tx)
         })
@@ -103,7 +104,7 @@ fn pill(app: &App, row_of: &Row, label: &str) -> El {
 
 fn conflict_mark(app: &App, id: &str, draft: &Draft) -> Option<El> {
     let rows = &app.get::<Keybindings>().rows;
-    let label = |command: &str| labels::command_label(app, command);
+    let label = |command: &str| format!("\"{}\"", keys::command_label(app, command));
     let clashes = rows::conflicts(rows, id, draft.chord, draft.when.as_ref(), label);
     let said = match clashes.as_slice() {
         [] => return None,
@@ -175,7 +176,7 @@ fn save_button(app: &App, id: &str, disabled: bool) -> El {
         .key("save")
         .primary()
         .size(ButtonSize::Sm)
-        .disabled(saving || disabled || when_editor::is_broken(app, &id))
+        .disabled(saving || disabled)
         .on_press(move |app, tx| super::save(app, tx, &id))
         .build(app)
 }
@@ -193,13 +194,8 @@ fn when_line(app: &App, id: &str, draft: &Draft, label: String) -> El {
 /// Name and condition on the left, keys on the right; one above the other when narrow.
 fn line(app: &App, key: String, title: El, below: El, control: El) -> El {
     let words = col().gap(2.0).min_w(0.0).child(title).child(below);
-    let base = row()
-        .hover_group()
-        .w_full()
-        .min_h(56.0)
-        .px(16.0)
-        .py(8.0)
-        .hover_fill(app.colors.hover().alpha(0.5));
+    let base =
+        row().hover_group().w_full().min_h(56.0).px(16.0).py(8.0).hover_fill(app.colors.hover());
     let content = if narrow(&key, STACK_BELOW) {
         col().w_full().gap(6.0).child(words.w_full()).child(control)
     } else {
@@ -225,14 +221,7 @@ pub fn build(app: &App, row_of: &Row, label: String) -> El {
         .gap(8.0)
         .min_w(0.0)
         .items_center()
-        .child(
-            text(label.clone())
-                .font(font::BODY_MEDIUM)
-                .color(c.text)
-                .truncate()
-                .shrink()
-                .help(row_of.command.to_string()),
-        )
+        .child(text(label.clone()).font(font::BODY_MEDIUM).color(c.text).truncate().shrink())
         .children(badge);
     let below = if row_of.unassigned && !dirty {
         muted(app, t(app, "No keyboard shortcut assigned. Click Unassigned to set one.", &[]))
@@ -266,7 +255,7 @@ pub fn adding(app: &App) -> El {
     let command = keybindings.adding.clone().flatten();
     let empty = Draft::default();
     let draft = keybindings.drafts.get(NEW).unwrap_or(&empty);
-    let name = command.as_deref().map(|command| labels::command_label(app, command));
+    let name = command.as_deref().map(|command| keys::command_label(app, command));
     let title = text(t(app, "New keybinding", &[])).font(font::BODY_MEDIUM).color(app.colors.text);
     let when = match &name {
         None => t(app, "Edit when clause for new keybinding", &[]),
@@ -303,10 +292,10 @@ fn commands(app: &App, current: Option<&str>) -> El {
     let mut commands: Vec<_> = rows
         .iter()
         .filter(|row| seen.insert(row.command.clone()))
-        .map(|row| (row.command.clone(), labels::command_label(app, &row.command)))
+        .map(|row| (row.command.clone(), keys::command_label(app, &row.command)))
         .collect();
     commands.sort_by_cached_key(|(command, _)| {
-        labels::sort_key(command, |command| labels::command_label(app, command))
+        labels::sort_key(command, |command| keys::command_label(app, command))
     });
     let keys = |command: &str| {
         let bound = rows.iter().filter(|row| &*row.command == command && !row.unassigned);

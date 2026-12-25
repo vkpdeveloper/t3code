@@ -244,6 +244,13 @@ impl Translator {
         self.text(None, source, args)
     }
 
+    /// Whether the text shows in this language, and not as the English it is written in.
+    pub fn knows(&self, source: &str) -> bool {
+        let english = || message::parse(source);
+        self.language.catalog.is_none()
+            || Some(&*self.language.message(source, None)) != english().as_ref()
+    }
+
     /// [`Translator::t`] for text the web app gives a context, where the same English means
     /// different things.
     pub fn t_in(&self, context: &str, source: &str, args: &[(&str, Arg)]) -> String {

@@ -224,8 +224,9 @@ fn chord_parts(chord: &Chord) -> Vec<String> {
     parts
 }
 
-/// Whether a search finds the row: by its command, keys, condition or where it comes from.
-pub fn matches(row: &Row, query: &str, label: &str, translate: impl Fn(&str) -> String) -> bool {
+/// Whether a search finds the row: by any of its `names`, its keys, its condition in words or as
+/// the file has it, or where it comes from.
+pub fn matches(row: &Row, query: &str, names: &[&str], translate: impl Fn(&str) -> String) -> bool {
     let query = fold(query.trim());
     if query.is_empty() {
         return true;
@@ -243,9 +244,10 @@ pub fn matches(row: &Row, query: &str, label: &str, translate: impl Fn(&str) -> 
     };
     let when = clause(row.when());
     has(&row.command)
-        || has(label)
+        || names.iter().any(|name| has(name))
         || row.chord().is_some_and(on_keys)
         || (!when.is_empty() && has(&when))
+        || row.when().is_some_and(|when| has(&keys::when_label(when)))
         || (row.unassigned && has(&translate("Unassigned")))
         || (!row.unassigned && when.is_empty() && has(&translate("Always")))
         || has(row.source.label())
@@ -269,7 +271,7 @@ mod tests {
     }
 
     fn found(row: &Row, query: &str) -> bool {
-        matches(row, query, "Diff: Toggle", str::to_owned)
+        matches(row, query, &["Show or hide the diff", "Diff: Toggle"], str::to_owned)
     }
 
     #[test]
@@ -312,11 +314,21 @@ mod tests {
     }
 
     #[test]
-    fn a_search_reads_keys_however_they_are_written() {
+    fn a_search_reads_words_and_keys_however_they_are_written() {
         let bindings = [binding("diff.toggle", "ctrl+shift+d", "!terminalFocus")];
         let rows = rows(&bindings, &[]);
         let row = row(&rows, "diff.toggle");
-        for query in ["diff", "shift ctrl", "control+shift+d", "⇧ d", "terminalfocus", "custom"] {
+        for query in [
+            "hide the diff",
+            "diff: toggle",
+            "diff.toggle",
+            "not in the terminal",
+            "!terminalfocus",
+            "shift ctrl",
+            "control+shift+d",
+            "⇧ d",
+            "custom",
+        ] {
             assert!(found(row, query), "{query}");
         }
         for query in ["alt+d", "unassigned", "always", "+", "ctrl++"] {

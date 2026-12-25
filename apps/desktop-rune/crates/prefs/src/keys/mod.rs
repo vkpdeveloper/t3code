@@ -12,6 +12,7 @@
 
 mod defaults;
 mod when;
+mod words;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId, Route};
 
 pub use when::{When, WhenError};
+pub use words::{command_label, knows_condition, plain_command, web_command_label, when_label};
 
 use crate::types::KeyShortcut;
 use crate::{SaveFailed, server};

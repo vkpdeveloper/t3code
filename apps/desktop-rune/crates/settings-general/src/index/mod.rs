@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use t3_core::App;
-use t3_prefs::{server, t};
+use t3_prefs::{keys, server, t};
 
 use crate::scope::Kind;
 use crate::sections;
@@ -90,7 +90,11 @@ pub fn find(id: &str) -> Option<&'static Entry> {
 
 /// The title search shows for a setting, which is also its row's title.
 pub fn title(app: &App, id: &str) -> String {
-    find(id).map(|entry| t(app, entry.title, &[])).unwrap_or_default()
+    let title = |entry: &Entry| match entry.id.strip_prefix("keybinding-") {
+        Some(command) => keys::command_label(app, command),
+        None => t(app, entry.title, &[]),
+    };
+    find(id).map(title).unwrap_or_default()
 }
 
 pub fn has_secrets(app: &App) -> bool {
@@ -279,6 +283,20 @@ mod tests {
         assert!(!ids("fast worktree checkout", 0).contains(&"worktree-fast-checkout"));
         let have = needs::FAST_CHECKOUT | needs::ENVIRONMENT;
         assert!(ids("fast worktree checkout", have).contains(&"worktree-fast-checkout"));
+    }
+
+    #[test]
+    fn a_shortcut_is_found_by_its_words_and_by_its_name_in_the_file() {
+        for query in
+            ["open the command palette", "command palette: toggle", "commandPalette.toggle"]
+        {
+            assert_eq!(ids(query, 0)[0], "keybinding-commandPalette.toggle", "{query}");
+        }
+        for entry in ENTRIES {
+            if let Some(command) = entry.id.strip_prefix("keybinding-") {
+                assert_eq!(keys::plain_command(command).as_deref(), Some(entry.title));
+            }
+        }
     }
 
     #[test]

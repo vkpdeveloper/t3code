@@ -4,7 +4,7 @@ use rune::{El, Tx, col, row, text};
 use serde_json::{Value, json};
 use t3_core::{App, RpcError};
 use t3_prefs::server;
-use t3_ui::{Icon, Toast, font, icon, status_dot, toast};
+use t3_ui::{Toast, font, status_dot, toast};
 
 /// A row for a thing with an icon and a state: what it is, a line on how it is doing, and controls.
 pub struct Item {
@@ -104,11 +104,6 @@ pub fn muted(app: &App, line: impl Into<String>) -> El {
 
 pub fn problem(app: &App, line: impl Into<String>) -> El {
     text(line.into()).font(font::SMALL).color(app.colors.error).wrap()
-}
-
-/// A small icon and a line of text, for a state or a warning.
-pub fn marked(mark: Icon, ink: rune::Color, line: El) -> El {
-    row().gap(6.0).items_start().child(icon(mark, 14.0).color(ink).mt(1.5)).child(line.shrink())
 }
 
 pub fn failed(app: &mut App, tx: &mut Tx, title: impl Into<String>, why: impl Into<String>) {
