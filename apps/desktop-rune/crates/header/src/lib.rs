@@ -35,9 +35,11 @@ pub(crate) struct Header {
     snooze_time: TimeFieldState,
     group: Option<(ThreadRef, TextEdit)>,
     scripts: scripts::Scripts,
-    /// The widths of the tools that fold away, kept here so they can move.
-    folds: RefCell<HashMap<&'static str, Live<f32>>>,
 }
+
+/// A narrow pop-out must not collapse the tools in a wider window.
+#[derive(Default)]
+struct ToolWidths(RefCell<HashMap<&'static str, Live<f32>>>);
 
 /// How much fits. Labels go first, then the path to the thread and the tools a menu can hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,6 +64,7 @@ impl Width {
 
 pub fn register(app: &mut App) {
     app.insert(Header::default());
+    app.insert_per_window::<ToolWidths>();
     spending::register(app);
     t3_guest_share::register(app);
     app.fill(Slot::Header, view);

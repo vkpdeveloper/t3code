@@ -8,7 +8,7 @@ use t3_prefs::{t, t_in};
 use t3_store::{Project, ProjectScript};
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, MenuItem, Placement, icon, menu, motion};
 
-use crate::{Header, Width, open_in, scripts, shortcut};
+use crate::{ToolWidths, Width, open_in, scripts, shortcut};
 
 const OPEN: &str = "header-open-in";
 const SCRIPTS: &str = "header-scripts";
@@ -85,7 +85,7 @@ pub fn tools(
 /// the same frame, as resizing the window makes happen.
 fn fold(app: &App, key: &'static str, open: bool, width: f32, content: El) -> El {
     let width = if open { width } else { 0.0 };
-    let mut folds = app.get::<Header>().folds.borrow_mut();
+    let mut folds = app.get::<ToolWidths>().0.borrow_mut();
     let room = folds.entry(key).or_insert_with(|| Live::new(width));
     if room.get() != width {
         room.set(width);
@@ -161,7 +161,7 @@ fn more(
     width: Width,
     docked: bool,
 ) -> El {
-    let button = Button::icon(Icon::Ellipsis, t(app, "More actions", &[]))
+    let button = Button::icon(Icon::Ellipsis, t(app, "More thread actions", &[]))
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Compact)
         .build(app);
