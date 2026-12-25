@@ -192,6 +192,9 @@ impl RowView<'_> {
         holds_title: bool,
         mut news: Option<El>,
     ) -> El {
+        if holds_title && let Some(field) = self.rename_field() {
+            return field;
+        }
         let has = |tokens: &[Token], item| tokens.iter().any(|token| token.item == item);
         let time_last = tokens.last().is_some_and(|token| token.item == Item::Time);
         let spaced = has(&tokens, Item::Spacer);
@@ -232,9 +235,6 @@ impl RowView<'_> {
 
     fn title(&self, wrap: bool, fill: bool) -> El {
         let c = &self.app.colors;
-        if let Some(field) = self.rename_field() {
-            return field;
-        }
         let calm = self.facts.is_calm() && !self.look.selected && !self.look.marked;
         let (style, color) = match calm {
             true => (font::ROW, c.text_prose),
@@ -254,6 +254,7 @@ impl RowView<'_> {
             (self.target.clone(), self.target.clone(), self.target.clone());
         let field = input(&renaming.edit, t(self.app, "Thread title", &[]), FieldSize::Compact)
             .height(20.0)
+            .select_all_on_focus(true)
             .text_style(font::ROW_MEDIUM)
             .on_edit_opt(|app: &mut App| {
                 app.get_mut::<Rows>().renaming.as_mut().map(|renaming| &mut renaming.edit)
@@ -272,7 +273,7 @@ impl RowView<'_> {
             .autofocus()
             .build(&self.app.kit)
             .key(actions::rename_key(self.target));
-        Some(row().grow(1.0).min_w(0.0).child(field))
+        Some(row().w_full().h(20.0).child(field))
     }
 
     fn pin(&self) -> Option<El> {
@@ -419,11 +420,14 @@ impl RowView<'_> {
             t3_images::project(self.app, &self.target.environment, project, 16.0)
                 .group_opacity(0.5, 1.0)
         });
-        let title = self.rename_field().unwrap_or_else(|| {
+        if let Some(field) = self.rename_field() {
+            return self.body(lead, vec![field]).py(4.0);
+        }
+        let title = {
             let color = if self.look.selected { c.text } else { c.text_muted };
             let words = text(self.facts.thread.title.clone()).font(font::ROW).color(color);
             words.key("title").group_color(c.text).truncate().grow(1.0).shrink().min_w(0.0)
-        });
+        };
         let line = row()
             .w_full()
             .h(20.0)
@@ -460,17 +464,21 @@ impl RowView<'_> {
         let foreign = matches!(self.look.place, Place::Folder { foreign: true });
         let project = foreign.then_some(Token { item: Item::ProjectIcon, second: false });
         let project = project.and_then(|token| self.item(token));
-        let line = row()
-            .key("top")
-            .w_full()
-            .h(20.0)
-            .gap(6.0)
-            .items_center()
-            .child(self.title(false, true))
-            .children(extras)
-            .children(self.pin())
-            .children(project)
-            .child(self.corner_box(menu_open));
+        let line = self
+            .rename_field()
+            .unwrap_or_else(|| {
+                row()
+                    .w_full()
+                    .h(20.0)
+                    .gap(6.0)
+                    .items_center()
+                    .child(self.title(false, true))
+                    .children(extras)
+                    .children(self.pin())
+                    .children(project)
+                    .child(self.corner_box(menu_open))
+            })
+            .key("top");
         let below =
             below.map(|tokens| self.line(tokens, menu_open, false, news).key("details").h(16.0));
         self.body(self.sign(), std::iter::once(line).chain(below).collect()).py(4.0)
