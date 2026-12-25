@@ -81,6 +81,7 @@ pub fn on_navigate(app: &mut App, tx: &mut Tx, route: &Route) {
         open_thread(app, thread);
     }
     let known = next.as_ref().and_then(|thread| app.get::<Store>().thread(thread));
+    let settled = known.is_some_and(|thread| thread.is_settled());
     let open = Open {
         present: known.is_some(),
         visited: known.and_then(|thread| thread.latest_run_completed_at),
@@ -96,7 +97,7 @@ pub fn on_navigate(app: &mut App, tx: &mut Tx, route: &Route) {
         visit(app, tx, &thread, true, None, quiet);
     }
     // Pressing a row it already shows moves nothing; one further away scrolls into view.
-    tx.scroll_into_view_in(state::LIST, thread_key(&thread));
+    tx.scroll_into_view_in(state::LIST, thread_key(&thread, settled));
 }
 
 /// Keeps the open thread read as it finishes, and leaves it when it is deleted.

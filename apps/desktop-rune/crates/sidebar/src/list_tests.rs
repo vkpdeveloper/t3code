@@ -88,7 +88,7 @@ fn sections_come_in_order_with_the_newest_active_thread_first() {
 fn a_closed_shelf_still_shows_the_open_thread() {
     let setup = Setup { open: Some(id("b")), ..Setup::default() };
     let list = setup.list(vec![settled("a", 2), settled("b", 1)]);
-    assert_eq!(keys(&list), ["shelf:Settled", "b"]);
+    assert_eq!(keys(&list), ["shelf:Settled", "settled:home:b"]);
     assert!(list.is_all_settled());
 }
 
@@ -98,7 +98,10 @@ fn an_open_settled_shelf_shows_a_page_and_the_open_thread_beyond_it() {
     let setup = Setup { open: Some(id("t20")), ..Setup::toggled(&[shelf_key(Section::Settled)]) };
     let list = setup.list(entries);
     assert_eq!(list.rows.len(), 1 + SETTLED_FIRST + 1 + 1);
-    assert_eq!(keys(&list)[SETTLED_FIRST..], ["t9", "t20", "more:Settled"]);
+    assert_eq!(
+        keys(&list)[SETTLED_FIRST..],
+        ["settled:home:t9", "settled:home:t20", "more:Settled"]
+    );
     assert!(matches!(list.rows.last().unwrap().kind, Kind::MoreSettled(20)));
 }
 

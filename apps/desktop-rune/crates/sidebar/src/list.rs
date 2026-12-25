@@ -180,8 +180,11 @@ impl List {
     }
 }
 
-pub fn thread_key(thread: &ThreadRef) -> String {
-    format!("{}:{}", thread.environment, thread.thread)
+// A thread crossing the Settled heading should leave one list and enter the other,
+// not slide through the titles between them.
+pub fn thread_key(thread: &ThreadRef, settled: bool) -> String {
+    let shelf = if settled { "settled:" } else { "" };
+    format!("{shelf}{}:{}", thread.environment, thread.thread)
 }
 
 /// Snoozed and settled groups fold on their own, so opening one leaves the active one alone.
@@ -455,7 +458,8 @@ impl Writer<'_> {
 
     fn thread(&mut self, entry: &Entry, section: Section, group: Option<Id>) {
         let thread = entry.thread.clone();
-        self.push(thread_key(&thread), Kind::Thread { thread, section, group });
+        let key = thread_key(&thread, entry.shell.is_settled());
+        self.push(key, Kind::Thread { thread, section, group });
     }
 
     fn is_toggled(&self, key: &str) -> bool {

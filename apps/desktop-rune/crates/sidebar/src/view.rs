@@ -17,7 +17,7 @@ use t3_thread_find::search::{self, Results};
 use t3_ui::{Button, ButtonSize, Icon, font};
 
 use crate::drag::{self, RowTag};
-use crate::list::{Group, Kind, List, Row, Section, thread_key};
+use crate::list::{Group, Kind, List, Row, Section};
 use crate::navigate::open_thread_of;
 use crate::state::{self, LIST, Sidebar};
 use crate::{drafts, frame, headings, menus, select};
@@ -313,9 +313,14 @@ fn step(app: &mut App, tx: &mut Tx, key: &Key, selecting: bool) {
     if stops.is_empty() {
         return;
     }
-    let from = app.get::<Sidebar>().cursor.clone();
-    let from = from.or_else(|| open_thread_of(app).map(thread_key));
-    let at = from.and_then(|from| stops.iter().position(|row| row.key == from));
+    let at = match &app.get::<Sidebar>().cursor {
+        Some(key) => stops.iter().position(|row| row.key == *key),
+        None => open_thread_of(app).and_then(|open| {
+            stops
+                .iter()
+                .position(|row| matches!(&row.kind, Kind::Thread { thread, .. } if thread == open))
+        }),
+    };
     let next = match (key, at) {
         (Key::Home, _) | (Key::Down, None) => 0,
         (Key::End, _) | (Key::Up, None) => stops.len() - 1,
