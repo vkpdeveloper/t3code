@@ -30,6 +30,7 @@ fn setup(app: &mut App) {
     t3_ui::register(app);
     t3_sidebar_chrome::register(app);
     t3_settings_general::register(app);
+    t3_settings_connections::register(app);
     t3_settings_tools::register(app);
     app.on_key = Some(t3_prefs::keys::on_key);
     app.on::<t3_prefs::SaveFailed>(|_, _, failed| eprintln!("save failed: {}", failed.message));

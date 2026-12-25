@@ -43,10 +43,12 @@ impl Run {
         t3_ui::register(state);
         t3_prefs::register_in(state, folder);
         t3_store::register(state);
+        t3_sidebar_chrome::register(state);
         t3_markdown::register(state);
         t3_issues::register(state);
         t3_pr_code::register(state);
         t3_pr_detail::register(state);
+        t3_settings_connections::register(state);
         t3_workflows::register(state);
         state.insert(Answer::default());
         let environment = Environment {
@@ -156,9 +158,14 @@ fn automations(run: &mut Run, folder: &Path) -> Result<(), Error> {
     run.wait("the project is listed", |run| {
         run.rt.state.get::<Store>().projects().any(|(_, project)| project.title == "Trial")
     })?;
-    run.wait("no automations", |run| run.shows("No automations on this machine"))?;
+    run.wait("ready to create an automation", |run| {
+        run.shows("No automations yet")
+            && t3_settings_connections::permission(&run.rt.state, HOME, "orchestration:operate")
+                == Some(true)
+    })?;
 
-    run.click("button", "New automation");
+    run.rt.click("first");
+    run.wait("the editor opened", |run| run.shows("Create task"))?;
     run.write("title", "Weekly tidy");
     run.write("prompt", "Tidy up");
     run.click("button", "Create task");

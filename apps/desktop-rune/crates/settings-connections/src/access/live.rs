@@ -18,6 +18,24 @@ pub struct Live {
     by_id: HashMap<EnvironmentId, Followed>,
 }
 
+/// None until the connected environment has answered the session request.
+pub fn permission(app: &App, environment: &str, scope: &str) -> Option<bool> {
+    let followed = app.try_get::<Live>()?.by_id.get(environment)?;
+    match &followed.scopes {
+        Some(held) => Some(scopes::has(held, scope)),
+        None => followed.failure.as_ref().map(|_| false),
+    }
+}
+
+#[doc(hidden)]
+pub fn set_demo_permissions(app: &mut App, environment: &str, scopes: &[&str]) {
+    if app.try_get::<Live>().is_none() {
+        app.insert(Live::default());
+    }
+    let entry = app.get_mut::<Live>().by_id.entry(environment.into()).or_default();
+    entry.scopes = Some(scopes.iter().map(|scope| scope.to_string()).collect());
+}
+
 #[derive(Default)]
 struct Followed {
     lists: Option<Snapshot>,

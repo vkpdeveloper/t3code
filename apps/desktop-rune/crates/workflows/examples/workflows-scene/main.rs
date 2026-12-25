@@ -53,6 +53,13 @@ fn setup(app: &mut App) {
             access_token: String::new(),
             client: server::start(id),
         };
+        let scopes: &[&str] =
+            if std::env::var("READ_ONLY").is_ok_and(|value| value == id || value == "all") {
+                &[]
+            } else {
+                &["orchestration:operate"]
+            };
+        t3_settings_connections::set_demo_permissions(app, id, scopes);
         app.environments.insert(id.into(), environment);
     }
 }

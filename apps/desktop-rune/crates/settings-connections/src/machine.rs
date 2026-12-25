@@ -96,8 +96,8 @@ pub fn can_configure(app: &App, environment: &str) -> bool {
 }
 
 pub fn may(app: &App, environment: &str, scope: &str) -> bool {
-    let env = live::environment(app, environment);
-    env.and_then(|env| env.scopes).is_some_and(|scopes| crate::access::scopes::has(scopes, scope))
+    app.environments.contains_key(environment)
+        && live::permission(app, environment, scope) == Some(true)
 }
 
 /// The message for something the organization's policy turns off, or `None` when it is allowed.

@@ -27,6 +27,12 @@ fn serve(environment: &str, mut socket: WebSocket<TcpStream>) -> Result<(), tung
             continue;
         }
         let (id, method) = (&request["id"], request["tag"].as_str().unwrap_or_default());
+        if matches!(method, "scheduledTasks.setEnabled" | "scheduledTasks.runNow") {
+            eprintln!("{environment} {method} {}", request["payload"]);
+            if std::env::var_os("PENDING").is_some() {
+                continue;
+            }
+        }
         let follows = method.to_lowercase().contains("subscribe");
         let reply = match crate::answer(environment, method, &request["payload"]) {
             Some(value) if follows => {

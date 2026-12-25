@@ -45,6 +45,7 @@ pub fn environment_icon(app: &App, environment: &str, size: f32) -> El {
     machine::icon(app, machine::kind(app, environment), size)
 }
 
+pub use access::live::{permission, set_demo_permissions};
 pub use connections::link_dialog;
 pub use connections::linked::{
     LinkedMachine, forget_button, hosts as link_hosts, link_button, link_status, linked_machines,

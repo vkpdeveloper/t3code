@@ -48,7 +48,7 @@ struct Followed {
 struct Scheduled {
     feeds: HashMap<EnvironmentId, Followed>,
     /// Tasks with a change on its way.
-    busy: HashSet<String>,
+    busy: HashSet<(String, String)>,
     ticking: bool,
     form: Option<Form>,
     /// Beside the form, since the kit's fields need state that is always there.
@@ -204,8 +204,14 @@ fn received(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, event: Stre
     open_wanted(app, tx);
 }
 
-fn is_busy(app: &App, id: &str) -> bool {
-    app.get::<Scheduled>().busy.contains(id)
+fn can_operate(app: &App, environment: &str) -> bool {
+    app.environments.contains_key(environment)
+        && t3_settings_connections::permission(app, environment, "orchestration:operate")
+            == Some(true)
+}
+
+fn is_busy(app: &App, environment: &str, id: &str) -> bool {
+    app.get::<Scheduled>().busy.contains(&(environment.to_owned(), id.to_owned()))
 }
 
 /// Changes one task on the server, whose next snapshot shows it.
@@ -218,13 +224,13 @@ fn act(
     input: Value,
     failure: String,
 ) {
-    if !state(app).busy.insert(id.to_owned()) {
+    let key = (environment.to_owned(), id.to_owned());
+    if !can_operate(app, environment) || !state(app).busy.insert(key.clone()) {
         return;
     }
     tx.animated();
-    let id = id.to_owned();
     app.call(environment, method, input, move |app, tx, done| {
-        state(app).busy.remove(&id);
+        state(app).busy.remove(&key);
         tx.animated();
         if let Err(why) = done {
             failed(app, tx, failure, why.to_string());

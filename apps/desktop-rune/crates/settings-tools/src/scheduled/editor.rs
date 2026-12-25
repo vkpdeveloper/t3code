@@ -127,7 +127,7 @@ fn can_save(app: &App, form: &Form) -> bool {
     let has_project = app.get::<Store>().project(environment, &form.project).is_some();
     let denied =
         form.enabled && form.when == When::Webhook && webhook_denial(app, environment).is_some();
-    let connected = app.environments.contains_key(environment);
+    let connected = super::can_operate(app, environment);
     connected && loaded && !form.saving && !gone && !denied && !(finding && has_project)
 }
 

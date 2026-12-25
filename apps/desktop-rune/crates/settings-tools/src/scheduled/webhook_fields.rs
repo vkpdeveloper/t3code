@@ -176,7 +176,9 @@ fn address(app: &App, environment: &EnvironmentId, task: &Task, endpoint: &Endpo
         Button::new(t_in(app, "verb, replace the webhook URL", "Rotate", &[]))
             .key("webhook-url-rotate")
             .kind(ButtonKind::Outline)
-            .disabled(is_busy(app, &task.id))
+            .disabled(
+                !super::can_operate(app, &environment) || is_busy(app, &environment, &task.id),
+            )
             .on_press(move |app, tx| ask_to_rotate(app, tx, &environment, &id))
             .build(app)
     };
