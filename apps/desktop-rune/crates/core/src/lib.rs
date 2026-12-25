@@ -255,7 +255,7 @@ impl App {
         self.tell_everyone(tx, event);
     }
 
-    /// Calls a server method; `reply` runs on the UI thread. Does nothing for an unknown environment.
+    /// Calls a server method; `reply` runs on the UI thread. An absent environment is a disconnect.
     pub fn call(
         &self,
         environment: &str,
@@ -263,17 +263,17 @@ impl App {
         payload: Value,
         reply: impl FnOnce(&mut App, &mut Tx, Result<Value, RpcError>) + Send + 'static,
     ) {
-        let (Some(environment), Some(handle)) =
-            (self.environments.get(environment), self.handle.clone())
-        else {
-            return;
-        };
+        let Some(handle) = self.handle.clone() else { return };
         let window = self.window.clone();
-        environment.client.call(method, payload, move |result| {
+        let finish = move |result| {
             handle.update(move |app: &mut App, tx: &mut Tx| {
                 app.within(window.as_ref(), |app| reply(app, tx, result));
             });
-        });
+        };
+        match self.environments.get(environment) {
+            Some(environment) => environment.client.call(method, payload, finish),
+            None => finish(Err(RpcError::Disconnected("the connection is closed".into()))),
+        }
     }
 
     /// Follows a server stream on the UI thread until the subscription is dropped.
