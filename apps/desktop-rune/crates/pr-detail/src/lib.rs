@@ -63,9 +63,21 @@ pub fn seed(
     state::seed(app, &Key::new(environment, url), detail, activity, stack, threads);
 }
 
-/// What pressing the tab at `index` of Summary, Guide, Timeline and Code does.
+/// The first page of artifacts, with one of them open. Its HTML is what `list` says it is.
+#[doc(hidden)]
+pub fn seed_artifacts(
+    app: &mut App,
+    environment: &EnvironmentId,
+    url: &str,
+    list: serde_json::Value,
+    open: Option<u64>,
+) {
+    state::seed_artifacts(app, &Key::new(environment, url), list, open);
+}
+
+/// What pressing the tab at `index` of Summary, Guide, Timeline, Code and Artifacts does.
 #[doc(hidden)]
 pub fn show(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, url: &str, index: usize) {
-    let tab = [Tab::Summary, Tab::Guide, Tab::Timeline, Tab::Code][index];
+    let tab = [Tab::Summary, Tab::Guide, Tab::Timeline, Tab::Code, Tab::Artifacts][index];
     state::show_tab(app, tx, &Key::new(environment, url), tab);
 }

@@ -1,7 +1,7 @@
 //! The panel over made-up pull requests, without a server:
 //! `cargo run -p t3-pr-detail --example pr-detail-scene -- --settle --snap out.png`.
 //! `STATE=failing|ready|conflict|draft|merged|closed|behind|workflows|queue|stack|gitlab|missing`
-//! picks the pull request, `TAB=2` opens the timeline, `BESIDE=1` puts it next to a thread.
+//! picks the pull request, `TAB=2` opens the timeline, `TAB=4 OPEN=1` an artifact, `BESIDE=1` puts it next to a thread.
 
 #[path = "../../images/examples/support/pictures.rs"]
 mod pictures;
@@ -47,6 +47,10 @@ fn setup(app: &mut App) {
         let threads = json!({ "threads": [] });
         let parts = [detail(&state, url), activity(), layers, threads];
         t3_pr_detail::seed(app, &environment, url, parts);
+        if state != "no-artifacts" {
+            let open = std::env::var("OPEN").ok().and_then(|open| open.parse().ok());
+            t3_pr_detail::seed_artifacts(app, &environment, url, artifacts(), open);
+        }
     }
     app.insert(Scene { environment, url: url.to_owned() });
 }
@@ -62,6 +66,25 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             t3_pr_detail::show(app, tx, &environment, &url, tab);
         })
         .child(t3_pr_detail::panel(app, cx, &scene.environment, &scene.url))
+}
+
+fn artifacts() -> Value {
+    let item = |number: u64, name: &str, markdown: Option<&str>, html: Option<&str>| {
+        json!({ "number": number, "name": name, "author": "mira", "commitSha": "4f1c2a9e77",
+            "markdown": markdown, "htmlUpdatedAt": html })
+    };
+    let report = "## Coverage\n\nLines went from **81.2 %** to **83.9 %**.\n\n\
+        | Package | Before | After |\n| :-- | --: | --: |\n| store | 78 % | 84 % |\n\
+        | sync | 80 % | 83 % |\n";
+    json!({
+        "items": [
+            item(1, "coverage.md", Some(report), None),
+            item(2, "bundle-size-report.html", None, Some("2026-12-24T18:40:00Z")),
+            item(3, "screenshots-of-every-changed-page-in-light-and-dark-mode.zip", None, None),
+        ],
+        "hasNextPage": true,
+        "html": "<!doctype html>\n<h1>Bundle size</h1>\n<p>main.js: 412 kB</p>\n",
+    })
 }
 
 fn person(login: &str) -> Value {
@@ -115,7 +138,7 @@ fn detail(state: &str, url: &str) -> Value {
             "reviewers": { "request": true, "listCandidates": true, "searchCandidates": true },
             "edit": { "changeRequest": true, "comment": true, "maintainerEdits": true },
             "stacks": true, "stackActions": state == "stack", "stackAutoMerge": state == "stack",
-            "labels": true
+            "labels": true, "artifacts": true
         },
         "viewerPermissions": {
             "stackRebase": true, "actions": all, "comment": true, "resolve": true,

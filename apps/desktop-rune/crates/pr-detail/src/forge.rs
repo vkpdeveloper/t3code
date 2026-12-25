@@ -116,6 +116,12 @@ impl Forge {
         }
     }
 
+    /// The page that lists a pull request's artifacts.
+    pub fn artifacts_url(self, url: &str) -> Option<String> {
+        let below = self == Self::GitHub && url.starts_with("https://github.com/");
+        below.then(|| format!("{}/artifacts", url.trim_end_matches('/')))
+    }
+
     pub fn checkout_command(self, detail: &Detail, repository_url: &str) -> Option<String> {
         let number = detail.number;
         let plain = |text: &str, extra: &str| {

@@ -1,6 +1,7 @@
 //! The panel: a header that shrinks as you read, tabs, and the tab's content.
 
 mod activity;
+mod artifacts;
 mod checks;
 mod comments;
 mod header;
@@ -169,6 +170,7 @@ fn content(app: &App, cx: &mut Cx<App>, key: &Key, width: f32) -> El {
         Tab::Timeline => scroller(&scene, "timeline", activity::tab(&scene, cx)),
         Tab::Code => t3_pr_code::tab(app, cx, &key.environment, &key.url),
         Tab::Guide => t3_pr_code::guide_tab(app, cx, &key.environment, &key.url),
+        Tab::Artifacts => scroller(&scene, "artifacts", artifacts::tab(&scene, cx)),
     };
     let body = el()
         .key(format!("pr-tab-{tab:?}"))
@@ -301,6 +303,10 @@ fn tabs_of(scene: &Scene) -> Vec<Tab> {
     if code {
         tabs.push(Tab::Code);
     }
+    let artifacts = scene.detail.capabilities.artifacts;
+    if artifacts && scene.forge.artifacts_url(&scene.detail.url).is_some() {
+        tabs.push(Tab::Artifacts);
+    }
     tabs
 }
 
@@ -320,6 +326,7 @@ fn tab_bar(scene: &Scene, shown: Tab) -> El {
                 Tab::Guide => "Guide",
                 Tab::Timeline => "Timeline",
                 Tab::Code => "Code",
+                Tab::Artifacts => "Artifacts",
             })
         })
         .collect();
@@ -335,7 +342,7 @@ fn tab_bar(scene: &Scene, shown: Tab) -> El {
     let side = match shown {
         Tab::Summary => checks::status(scene),
         Tab::Timeline => Some(activity::controls(scene)),
-        Tab::Code | Tab::Guide => None,
+        Tab::Code | Tab::Guide | Tab::Artifacts => None,
     };
     row()
         .w_full()
