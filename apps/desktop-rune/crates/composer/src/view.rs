@@ -98,6 +98,13 @@ fn surface(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         .fill(c.composer)
         .border(1.0, edge)
         .focus_within_ring(1.0, -1.0, c.text.alpha(0.14))
+        .child(part(
+            app,
+            cx,
+            thread,
+            "server-update",
+            t3_server_updates::banner(app, &thread.environment),
+        ))
         .child(part(app, cx, thread, "limits", limits::banner(app, thread)))
         .child(part(app, cx, thread, "clone", clones::banner(app, thread)))
         .child(part(app, cx, thread, "queued", queued))

@@ -34,6 +34,7 @@ fn register(app: &mut App) {
     t3_prefs::register(app);
     t3_ui::register(app);
     t3_backend::register(app);
+    t3_server_updates::register(app);
     t3_markdown::register(app);
     t3_sidebar_row::register(app);
     t3_sidebar_chrome::register(app);

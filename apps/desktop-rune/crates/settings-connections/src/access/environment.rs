@@ -34,8 +34,14 @@ pub fn view(app: &App, env: &Env) -> El {
 fn version(app: &App, env: &Env) -> Option<El> {
     let version = machine::version(app, &env.id)?;
     let base = app.environments.get(&env.id)?.http_base.trim_end_matches('/');
-    let row = SettingsRow::new("server-version", t(app, "Version", &[]))
+    let mut row = SettingsRow::new("server-version", t(app, "Version", &[]))
         .description(format!("{version} · {base}"));
+    if let Some(update) = t3_server_updates::action(app, &env.id) {
+        row = row.control(update);
+    }
+    if let Some(line) = t3_server_updates::line(app, &env.id) {
+        row = row.below(line);
+    }
     Some(row.build(app))
 }
 

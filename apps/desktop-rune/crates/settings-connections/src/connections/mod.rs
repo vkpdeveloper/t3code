@@ -108,7 +108,8 @@ fn environments(app: &App) -> El {
         .lead(Icon::Plus)
         .on_press(add::open)
         .build(app);
-    let section = SettingsSection::new(t(app, "Environments", &[])).action(add);
+    let actions = line().gap(4.0).children(t3_server_updates::update_all(app)).child(add);
+    let section = SettingsSection::new(t(app, "Environments", &[])).action(actions);
     // The account's other machines, once somebody is signed in.
     let signed_in = t3_cloud::account(app).is_some();
     let offered = if signed_in { t3_cloud::connect_items(app) } else { Vec::new() };

@@ -12,6 +12,7 @@ use t3_core::intent::{Connected, Navigate};
 use t3_core::session::Session;
 use t3_core::{App, Environment, EnvironmentId, Route, ThreadRef};
 use t3_prefs::server::ServerProvider;
+use t3_server_updates::{Progress, Stage};
 use t3_sidebar_chrome::*;
 use t3_store::Store;
 use t3_ui::font;
@@ -30,6 +31,7 @@ fn setup(app: &mut App) {
     let recent = ["window drag", "billing webhook retries", "flaky"];
     t3_prefs::ui_state::set(app, "sidebar.searchHistory", &recent);
     register(app);
+    t3_server_updates::register(app);
     t3_store::fixtures::fill(app);
     provide_results(app, shown);
     if let (Ok(url), Ok(token)) = (std::env::var("T3_URL"), std::env::var("T3_TOKEN")) {
@@ -113,6 +115,8 @@ fn act(app: &mut App, tx: &mut Tx) {
                 show_undo(app, tx, UndoAction::Settled, |_, _| {});
                 show_undo(app, tx, UndoAction::Settled, |_, _| {});
             }
+            "server-updating" => server_update(app, Progress::Running(Stage::Restarting)),
+            "server-failed" => server_update(app, Progress::Failed("No room left.")),
             "available" => app_update(app, UpdateStage::Available),
             "downloading" => app_update(app, UpdateStage::Downloading(0.4)),
             "ready" => app_update(app, UpdateStage::Ready),
@@ -146,6 +150,10 @@ fn updates(app: &mut App, tx: &mut Tx, status: &str) {
         "versionAdvisory": { "latestVersion": "2.1.0" }, "updateState": state });
     let provider: ServerProvider = serde_json::from_value(provider).unwrap();
     set_provider_updates(app, tx, &[provider]);
+}
+
+fn server_update(app: &mut App, progress: Progress) {
+    t3_server_updates::pretend(app, "fixtures", "Workstation", progress);
 }
 
 fn app_update(app: &mut App, stage: UpdateStage) {

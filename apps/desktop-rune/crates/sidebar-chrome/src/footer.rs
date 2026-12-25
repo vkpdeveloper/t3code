@@ -36,7 +36,8 @@ pub fn set_link_hidden(app: &mut App, tx: &mut Tx, link: &str, hidden: bool) {
 }
 
 pub fn view(app: &App) -> El {
-    let notices: Vec<El> = provider_updates::pill(app).into_iter().chain(warning(app)).collect();
+    let notices = provider_updates::pill(app).into_iter().chain(t3_server_updates::pill(app));
+    let notices: Vec<El> = notices.chain(warning(app)).collect();
     let mut footer = col().w_full().px(10.0).pt(6.0).pb(10.0).gap(6.0);
     if !notices.is_empty() {
         footer = footer.child(col().w_full().gap(8.0).children(notices));
