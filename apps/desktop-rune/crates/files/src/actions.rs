@@ -201,12 +201,14 @@ fn write_download(
     let mut file = std::fs::File::create_new(&part)?;
     let written = std::io::copy(input, &mut file);
     drop(file);
-    let result = written.and_then(|_| match destination {
-        Destination::SaveDialog => std::fs::rename(&part, to),
-        // Finder gives us a name, but no permission to replace an existing file.
-        Destination::Drop => std::fs::hard_link(&part, to),
+    let result = written.and_then(|_| {
+        if matches!(destination, Destination::Drop) {
+            // Finder gives us a name, but no permission to replace a file that has it.
+            std::fs::File::create_new(to)?;
+        }
+        std::fs::rename(&part, to)
     });
-    if result.is_err() || matches!(destination, Destination::Drop) {
+    if result.is_err() {
         let _ = std::fs::remove_file(&part);
     }
     result
