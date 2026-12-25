@@ -276,6 +276,7 @@ fn wait(app: &App, thread: ThreadRef) {
 #[derive(Clone)]
 struct Sent {
     prompt: String,
+    keys: t3_requests::pasted::Keys,
     context: Option<Value>,
     attachments: Vec<Attachment>,
     fresh: bool,
@@ -293,7 +294,7 @@ impl Sent {
         t3_composer_menus::reset(app, thread);
         tx.animated();
         let (prompt, context) = (draft.prompt().trim().to_owned(), draft.context());
-        Self { prompt, context, attachments, fresh: draft.fresh }
+        Self { prompt, context, attachments, fresh: draft.fresh, keys: draft.keys }
     }
 
     fn message(&self) -> NewMessage {
@@ -319,6 +320,7 @@ impl Sent {
     fn give_back(self, app: &mut App, tx: &mut Tx, thread: &ThreadRef, reason: String) {
         let since = crate::text(app, thread);
         let draft = app.get_mut::<Composer>().draft_mut(thread);
+        draft.keys.restore_plain(self.keys);
         for record in self.context.iter().filter_map(|it| it["records"].as_array()).flatten() {
             draft.add_context(record.clone());
         }

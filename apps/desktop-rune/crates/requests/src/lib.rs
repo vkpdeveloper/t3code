@@ -5,6 +5,7 @@ mod approval;
 mod approval_text;
 mod link;
 mod machines;
+pub mod pasted;
 mod question;
 mod secret;
 mod send;

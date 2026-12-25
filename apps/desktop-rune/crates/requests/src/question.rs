@@ -383,6 +383,38 @@ fn mark(app: &App, on: bool, several: bool) -> El {
         .children(on.then(|| inner.key("on").transition(motion::pop())))
 }
 
+#[derive(Clone)]
+struct Field {
+    key: RequestKey,
+    question: Arc<Question>,
+}
+
+impl crate::pasted::Target for Field {
+    fn thread(&self) -> &ThreadRef {
+        &self.key.0
+    }
+
+    fn draft<'a>(&self, app: &'a App) -> Option<(&'a crate::pasted::Keys, &'a rune::TextEdit)> {
+        let answered = app.get::<Requests>().answered.get(&self.key)?;
+        let draft = answered.asking.existing(&self.question)?;
+        Some((&draft.keys, &draft.text))
+    }
+
+    fn keys_mut<'a>(&self, app: &'a mut App) -> Option<&'a mut crate::pasted::Keys> {
+        let answered = app.get_mut::<Requests>().answered.get_mut(&self.key)?;
+        Some(&mut answered.asking.draft_mut(&self.question).keys)
+    }
+
+    fn replace(&self, app: &mut App, tx: &mut Tx, range: std::ops::Range<usize>, text: &str) {
+        let Some(answered) = app.get_mut::<Requests>().answered.get_mut(&self.key) else { return };
+        let edit = &mut answered.asking.draft_mut(&self.question).text;
+        edit.set_selection(range.start, range.end);
+        edit.insert(text);
+        answered.asking.typed(&self.question);
+        tx.animated();
+    }
+}
+
 fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
     let fresh = Answered::new(&ask.item);
     let answered = app.get::<Requests>().answered.get(&ask.key).unwrap_or(&fresh);
@@ -395,12 +427,24 @@ fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
     let question = Arc::new(question.clone());
     let (edited, typed, keyed) = (ask.clone(), ask.clone(), ask.clone());
     let changed = question.clone();
+    let keys = crate::pasted::row_of_keys(
+        app,
+        &Field { key: ask.key.clone(), question: question.clone() },
+    );
+    let (pasted, into) = (ask.clone(), question.clone());
     let area = t3_ui::text_area(&draft.text, placeholder.clone(), 1, 6)
         .placeholder(placeholder)
         .disabled(off)
         .on_edit({
             let question = question.clone();
             move |app: &mut App| &mut edited.state(app).asking.draft_mut(&question).text
+        })
+        .on_input_paste(move |app: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
+            let handled = pasted.state(app).asking.paste(&into, content.text());
+            if handled {
+                tx.animated();
+            }
+            handled
         })
         .on_change(move |app: &mut App, _: &mut Tx| typed.state(app).asking.typed(&changed))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -420,7 +464,8 @@ fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
             send
         });
     let (key, answer) = (format!("field-{}", question.id), answer_key(&question));
-    row().key(key).w_full().px(16.0).pb(10.0).child(area.build(&app.kit).key(answer).grow(1.0))
+    let area = row().w_full().px(16.0).pb(10.0).child(area.build(&app.kit).key(answer).grow(1.0));
+    col().key(key).w_full().child(area).child(keys)
 }
 
 fn footer(app: &App, ask: &Ask, answered: &Answered, off: bool) -> El {

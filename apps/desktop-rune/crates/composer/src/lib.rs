@@ -61,10 +61,6 @@ pub(crate) struct Composer {
     pub quiet_fallback: Option<(String, Option<i64>)>,
     /// The next paste keeps long text in the message.
     pub paste_as_text: bool,
-    /// Threads whose pasted keys are being stored.
-    pub securing: HashSet<ThreadRef>,
-    /// The pasted key that is open.
-    pub key_details: Option<secrets::Details>,
     pub rich: bool,
     /// Shown for the moment before a thread's draft exists.
     pub blank: TextEdit,

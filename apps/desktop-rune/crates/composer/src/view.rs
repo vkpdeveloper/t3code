@@ -207,7 +207,7 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
                 .transition(motion::rise())
                 .child(text(error).font(font::SMALL).color(c.error).wrap().selectable(true))
         }))
-        .child(secrets::row_of_keys(app, thread))
+        .child(t3_requests::pasted::row_of_keys(app, &secrets::Message(thread.clone())))
         .child(footer(app, cx, thread))
 }
 

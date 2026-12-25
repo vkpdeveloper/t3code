@@ -17,7 +17,7 @@ use crate::draft::splice;
 use crate::markdown::Doc;
 use crate::send::{self, How};
 use crate::typing::{self, Return};
-use crate::{dictation, history, limits, saved, secrets, suggestion, tokens, view};
+use crate::{dictation, history, limits, saved, suggestion, tokens, view};
 
 pub(crate) fn register(app: &mut App) {
     app.on::<Accepted>(accepted);
@@ -255,7 +255,13 @@ pub(crate) fn paste(
     let (start, end) = edit.range();
     let around = [&edit.text[..start], &edit.text[end..]];
     let text_chars = around.iter().map(|text| text.encode_utf16().count()).sum();
-    if !as_text && secrets::paste(app, tx, thread, content.text(), start..end) {
+    if let Some(rest) = composer.draft_mut(thread).keys.intercept(content.text()) {
+        composer.held.remove(thread);
+        composer.finding.remove(thread);
+        if !rest.is_empty() || start != end {
+            replace(app, tx, thread, start..end, &rest);
+        }
+        tx.animated();
         return true;
     }
     let how = t3_attachments::Paste { text_chars, as_text };
@@ -294,4 +300,23 @@ pub(crate) fn append(
         written => format!("{}\n\n{prompt}", written.trim_end()),
     };
     crate::set_text(app, tx, thread, &whole);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_paste_shortcuts_keep_keys_out_of_text_before_config_arrives() {
+        let mut app = App::default();
+        app.insert(Composer::default());
+        let content = ClipboardContent::new(format!("ghp_{}", "aB3dEF".repeat(6)));
+        for plain in [true, false] {
+            let thread = ThreadRef { environment: "a".into(), thread: new_id() };
+            app.get_mut::<Composer>().paste_as_text = plain;
+            assert!(paste(&mut app, &mut Tx::default(), &thread, &content));
+            assert!(crate::text(&app, &thread).is_empty());
+            assert!(!app.get::<Composer>().drafts[&thread].keys.is_empty());
+        }
+    }
 }

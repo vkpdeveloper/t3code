@@ -99,10 +99,14 @@ fn new_thread(app: &mut App, tx: &mut Tx) {
 }
 
 fn draft(app: &mut App, tx: &mut Tx, thread: &ThreadRef) -> Result<t3_queue::Draft, String> {
+    let prompt = crate::text(app, thread);
+    if app.get::<Composer>().drafts.get(thread).is_some_and(|draft| !draft.keys.can_stash(&prompt))
+    {
+        return Err(t(app, "Secure or remove keys before stashing.", &[]));
+    }
     let attachments = t3_attachments::ready(app, tx, thread)
         .map_err(|_| t(app, "Wait for file uploads before stashing this prompt", &[]))?;
     let context = app.get::<Composer>().drafts.get(thread).and_then(Draft::context);
-    let prompt = crate::text(app, thread);
     Ok(t3_queue::Draft { prompt, attachments, context })
 }
 
@@ -123,4 +127,21 @@ fn restore(app: &mut App, tx: &mut Tx, thread: &ThreadRef, draft: t3_queue::Draf
         t3_attachments::put_back(app, tx, thread, draft.attachments);
     }
     crate::focus(app, tx, thread);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stashing_cannot_drop_pending_keys() {
+        let mut app = App::default();
+        app.insert(Composer::default());
+        t3_attachments::register(&mut app);
+        let thread = ThreadRef { environment: "a".into(), thread: "t".into() };
+        let entry = app.get_mut::<Composer>().draft_mut(&thread);
+        entry.edit.insert("queued edit");
+        entry.keys.intercept(&format!("ghp_{}", "aB3dEF".repeat(6)));
+        assert!(draft(&mut app, &mut Tx::default(), &thread).is_err());
+    }
 }

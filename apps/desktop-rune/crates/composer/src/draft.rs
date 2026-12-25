@@ -6,8 +6,8 @@ use rune::{Block, Mark, MarkRange, TextEdit};
 use serde_json::Value;
 
 use crate::markdown::{self, Doc};
-use crate::secrets::PastedKey;
 use crate::tokens;
+use t3_requests::pasted::Keys;
 
 pub(crate) struct Draft {
     pub edit: TextEdit,
@@ -21,7 +21,7 @@ pub(crate) struct Draft {
     pub recalled: Option<(t3_store::Id, String)>,
     pub unsaved: bool,
     /// Pasted keys that wait to be stored.
-    pub keys: Vec<PastedKey>,
+    pub keys: Keys,
 }
 
 impl Draft {
@@ -33,7 +33,7 @@ impl Draft {
             fresh: false,
             recalled: None,
             unsaved: false,
-            keys: Vec::new(),
+            keys: Keys::default(),
         }
     }
 
