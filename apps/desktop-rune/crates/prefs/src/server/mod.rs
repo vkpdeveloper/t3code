@@ -183,6 +183,12 @@ pub fn primary_environment(app: &App) -> Option<EnvironmentId> {
     ranked.min().map(|(_, id)| id.clone())
 }
 
+/// Whether a server runs on this computer: then it and the app share a folder with its id in it.
+pub fn is_local(environment: &str) -> bool {
+    std::fs::read_to_string(crate::state_dir().join("environment-id"))
+        .is_ok_and(|id| id.trim() == environment)
+}
+
 pub fn set_primary_environment(app: &mut App, tx: &mut Tx, environment: EnvironmentId) {
     app.get_mut::<Servers>().primary = Some(environment);
     app.emit(tx, crate::keys::KeybindingsChanged);

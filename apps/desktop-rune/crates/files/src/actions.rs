@@ -3,7 +3,7 @@
 use std::path::{Path as DiskPath, PathBuf};
 use std::time::Duration;
 
-use rune::{TextEdit, Tx};
+use rune::{DragItem, TextEdit, Tx};
 use serde_json::{Value, json};
 use t3_core::intent::{InsertText, OpenPanel, Panel};
 use t3_core::{App, ThreadRef};
@@ -11,8 +11,8 @@ use t3_prefs::{server, t};
 use t3_ui::{Confirm, Toast, confirm, copy, dismiss_toast, toast};
 
 use crate::load::{background, reread};
-use crate::state::{Land, Name, Naming, Root, browser, browser_mut, rebuild, reveal};
-use crate::tree::{Path, Row};
+use crate::state::{Browser, Land, Name, Naming, Root, browser, browser_mut, rebuild, reveal};
+use crate::tree::{Kind, Path, Row};
 use crate::{disk, path};
 
 pub fn open_file(app: &mut App, tx: &mut Tx, thread: &ThreadRef, file: &str) {
@@ -100,31 +100,79 @@ pub fn download(app: &App, tx: &mut Tx, root: &Root, file: Path) {
         let key = format!("download:{}", to.display());
         let waiting = Toast::loading(t!(app, "Downloading file\u{2026}")).key(&key);
         toast(app, tx, waiting.description(path::name(&file)));
-        let resource = json!({
-            "_tag": "draft-workspace-file",
-            "cwd": root.cwd,
-            "path": file,
-            "disposition": "attachment",
-        });
-        let payload = json!({ "resource": resource });
-        let environment = root.environment.clone();
-        app.call(&root.environment, "assets.createUrl", payload, move |app, tx, result| {
-            let base = app.environments.get(&environment).map(|e| e.http_base.clone());
-            let link = result.map_err(|error| error.to_string()).and_then(|reply| {
-                let link = reply.get("relativeUrl").and_then(Value::as_str);
-                Ok(base.unwrap_or_default() + link.ok_or("The server sent no address.")?)
-            });
-            tx.live_only();
-            let save = move || link.and_then(|link| fetch(&link, &to).map_err(|e| e.to_string()));
-            background(app, save, move |app, tx, saved| match saved {
-                Ok(()) => dismiss_toast(app, tx, &key),
-                Err(error) => {
-                    let failed = Toast::error(t!(app, "Could not download file"));
-                    toast(app, tx, failed.key(&key).description(error));
-                }
-            });
+        save(app, &root, &file, to, move |app, tx, saved| match saved {
+            Ok(()) => dismiss_toast(app, tx, &key),
+            Err(error) => {
+                let failed = Toast::error(t!(app, "Could not download file"));
+                toast(app, tx, failed.key(&key).description(error));
+            }
         });
     });
+}
+
+/// Fetches a file from the server and writes it to `to`.
+fn save(
+    app: &mut App,
+    root: &Root,
+    file: &str,
+    to: PathBuf,
+    done: impl FnOnce(&mut App, &mut Tx, Result<(), String>) + Send + 'static,
+) {
+    let resource = json!({
+        "_tag": "draft-workspace-file",
+        "cwd": root.cwd,
+        "path": file,
+        "disposition": "attachment",
+    });
+    let payload = json!({ "resource": resource });
+    let environment = root.environment.clone();
+    app.call(&root.environment, "assets.createUrl", payload, move |app, tx, result| {
+        let base = app.environments.get(&environment).map(|e| e.http_base.clone());
+        let link = result.map_err(|error| error.to_string()).and_then(|reply| {
+            let link = reply.get("relativeUrl").and_then(Value::as_str);
+            Ok(base.unwrap_or_default() + link.ok_or("The server sent no address.")?)
+        });
+        tx.live_only();
+        let save = move || link.and_then(|link| fetch(&link, &to).map_err(|e| e.to_string()));
+        background(app, save, done);
+    });
+}
+
+/// `paths` for another app to take. Files on another machine are fetched once they are dropped.
+pub fn carry(app: &App, browser: &Browser, paths: &[Path]) -> Option<DragItem> {
+    if browser.local {
+        let files = paths.iter().map(|path| on_disk(&browser.root, path));
+        return Some(files.fold(DragItem::new(), |item, file| item.file(file)));
+    }
+    let handle = app.handle.as_ref()?;
+    let is_file = |path: &&Path| {
+        browser.rows.iter().any(|row| row.path == **path && matches!(row.kind, Kind::File))
+    };
+    let mut files = paths.iter().filter(is_file).peekable();
+    files.peek()?;
+    Some(files.fold(DragItem::new(), |item, file| {
+        let (handle, root, path) = (handle.clone(), browser.root.clone(), file.clone());
+        item.promise(path::name(file), move |to| {
+            let (told, hears) = std::sync::mpsc::channel();
+            let to = to.to_owned();
+            handle.update(move |app: &mut App, tx: &mut Tx| {
+                tx.live_only();
+                save(app, &root, &path, to, move |_, tx, saved| {
+                    tx.live_only();
+                    let _ = told.send(saved);
+                });
+            });
+            // Hung up without a word: the server went away or the app is closing.
+            let saved = hears.recv().unwrap_or_else(|gone| Err(gone.to_string()));
+            saved.map_err(std::io::Error::other)
+        })
+    }))
+}
+
+/// Shows the selected files in the system's previewer, which only macOS has.
+pub fn quick_look(app: &App, tx: &mut Tx, root: &Root, file: &str) -> bool {
+    let local = browser(app, root).is_some_and(|browser| browser.local);
+    local && tx.quick_look_path(on_disk(root, file)).is_ok()
 }
 
 /// Writes beside the target first, so a download that breaks off leaves nothing half done.

@@ -178,6 +178,12 @@ fn interactive(line: El, browser: &Browser, row: &Row) -> El {
             Some(DragPayload::new(FileDrag { thread: browser.thread.clone(), paths }))
         })
         .on_payload_drag_end(clear_target(root.clone()));
+    // Takes over once the drag leaves the window.
+    let (at, path) = (root.clone(), row.path.clone());
+    let line = line.drag_out(move |app: &App| {
+        let browser = self::browser(app, &at)?;
+        actions::carry(app, browser, &dragged(browser, &path))
+    });
     let line = match browser.selection.len() {
         count if count > 1 && browser.selection.contains(&row.path) => {
             line.drag_preview_label(count.to_string() + " \u{d7} " + path::name(&row.path))

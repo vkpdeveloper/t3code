@@ -3,7 +3,7 @@
 use rune::Tx;
 use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId, StreamEvent, ThreadRef};
-use t3_prefs::t;
+use t3_prefs::{server, t};
 use t3_store::{Item, ItemBody, Status, Store};
 
 use crate::changes::Changes;
@@ -36,7 +36,7 @@ pub fn background<T: Send + 'static>(
 pub fn ensure(app: &mut App, thread: &ThreadRef, root: &Root) {
     if browser(app, root).is_none() {
         let open = remembered_open(app, root);
-        let local = is_local(&root.environment);
+        let local = server::is_local(&root.environment);
         let browser = Browser::new(root.clone(), thread.clone(), local, open);
         app.get_mut::<Files>().browsers.insert(root.clone(), browser);
     }
@@ -63,12 +63,6 @@ pub fn hidden(app: &mut App, root: &Root) {
         browser.status = None;
         browser.waiting.clear();
     }
-}
-
-/// The server and the app run on the same machine when they share a folder with the same id in it.
-fn is_local(environment: &str) -> bool {
-    std::fs::read_to_string(t3_prefs::state_dir().join("environment-id"))
-        .is_ok_and(|id| id.trim() == environment)
 }
 
 fn mark_stale(browser: &mut Browser) {

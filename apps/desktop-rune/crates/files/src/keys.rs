@@ -1,14 +1,14 @@
 //! The keyboard in the tree and in the search field above it.
 
 use rune::{Key, KeyEvent, Tx};
-use rune_kit::list_nav::type_select;
+use rune_kit::list_nav::{TypeAhead, type_select};
 use t3_core::App;
 
 use crate::actions;
 use crate::load::search_changed;
 use crate::path;
 use crate::row::activate;
-use crate::state::{Root, browser, browser_mut, set_open};
+use crate::state::{Browser, Root, browser, browser_mut, set_open};
 use crate::tree::{Path, Row, position};
 use crate::view::{FIELD, SCROLLER, TREE};
 
@@ -32,6 +32,14 @@ pub fn in_tree(app: &mut App, event: &KeyEvent, tx: &mut Tx, root: &Root) -> boo
         return false;
     }
     let cursor = browser.cursor_row().cloned();
+    // A space in a name being typed to find belongs to that name.
+    if event.key == Key::Text(" ".into())
+        && !is_typing(browser)
+        && let Some(row) = &cursor
+        && actions::quick_look(app, tx, root, &row.path)
+    {
+        return true;
+    }
     let page = browser.visible.len().saturating_sub(2).max(1) as isize;
     let end = browser.rows.len() as isize;
     match &event.key {
@@ -153,9 +161,20 @@ fn clear_search(app: &mut App, tx: &mut Tx, root: &Root) {
     }
 }
 
+/// Seconds until a letter starts a new name, as the type-ahead has it.
+const TYPE_PAUSE: f64 = 1.0;
+
+fn now() -> f64 {
+    t3_prefs::now_ms() as f64 / 1000.0
+}
+
+fn is_typing(browser: &Browser) -> bool {
+    matches!(browser.type_ahead, TypeAhead::Typing { at, .. } if now() - at <= TYPE_PAUSE)
+}
+
 fn type_to_find(app: &mut App, tx: &mut Tx, root: &Root, typed: &str) -> bool {
     let Some(browser) = browser_mut(app, root) else { return false };
-    let prefix = browser.type_ahead.step(typed, t3_prefs::now_ms() as f64 / 1000.0);
+    let prefix = browser.type_ahead.step(typed, now());
     let rows = &browser.rows;
     let at = browser.selection.cursor().and_then(|cursor| position(rows, cursor));
     let name = |at: usize| if rows[at].is_entry() { rows[at].name() } else { "" };
