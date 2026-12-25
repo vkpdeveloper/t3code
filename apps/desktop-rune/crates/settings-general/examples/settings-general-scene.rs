@@ -25,6 +25,7 @@ fn setup(app: &mut App) {
         t3_store::fixtures::fill(app);
     }
     t3_sidebar_chrome::register(app);
+    t3_native::register(app);
     t3_settings_general::register(app);
     if std::env::var_os("DESKTOP").is_some() {
         t3_desktop::register(app);

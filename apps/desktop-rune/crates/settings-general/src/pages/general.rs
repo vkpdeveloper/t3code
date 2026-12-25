@@ -22,6 +22,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
         section(app, "Sidebar", sidebar(app)),
         section(app, "Confirmations", confirmations(app)),
         section(app, "Display", display(app)),
+        section(app, "Desktop app", super::desktop::rows(app)),
         section(app, "Privacy & telemetry", telemetry_view::rows(app)),
     ])
 }

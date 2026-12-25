@@ -29,6 +29,7 @@ use t3_core::intent::{Connected, Disconnected, Navigate};
 use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef};
 use t3_store::ShellChanged;
 
+pub use add_project::open_folder;
 pub use link::open_new_thread_link;
 pub use new_thread::{new_thread, new_thread_without_project};
 use state::{Page, Palette, Purpose, open_at, palette, palette_mut, place, refresh};

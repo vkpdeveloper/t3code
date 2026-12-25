@@ -9,12 +9,14 @@ fn main() {
     let spec = AppSpec {
         min_size: Some((840.0, 620.0)),
         families: (t3_ui::font::SANS, t3_ui::font::CODE),
+        on_key: Some(t3_desktop::keep_from_menu),
         ..AppSpec::new("T3 Code", (1100.0, 780.0), App::default, view)
     };
     let app = t3_desktop::configure(rune::App::new(spec)).on_key_capture(
         |app: &mut App, key: &KeyEvent, tx: &mut Tx| app.on_key.is_some_and(|f| f(app, key, tx)),
     );
     let app = t3_popout::configure(app.on_ime(t3_terminal::on_ime));
+    let app = t3_native::configure(app);
     let handle = app.handle();
     app.init(move || {
         let mut app = App::default();
@@ -79,14 +81,20 @@ fn register(app: &mut App) {
     t3_settings_tools::register(app);
     t3_settings_system::register(app);
     t3_desktop::register(app);
+    t3_native::register(app);
     t3_popout::register(app, view);
 }
 
 /// Wiring between features that do not know each other.
 fn connect(app: &mut App) {
     t3_desktop::set_snapshot_target(app, t3_composer::current);
+    app.on::<t3_native::OpenFolder>(|app, tx, open| {
+        t3_palette::open_folder(app, tx, &open.environment, open.folder.clone());
+    });
     app.on::<t3_desktop::AppLink>(|app, tx, link| {
-        if !t3_palette::open_new_thread_link(app, tx, &link.0) {
+        if !t3_native::receive_link(app, tx, &link.0)
+            && !t3_palette::open_new_thread_link(app, tx, &link.0)
+        {
             t3_cloud::receive_link(app, tx, &link.0);
         }
     });

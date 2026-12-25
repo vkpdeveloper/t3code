@@ -4087,6 +4087,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "t3-native"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "t3-backend",
+ "t3-core",
+ "t3-desktop",
+ "t3-prefs",
+ "t3-store",
+ "t3-ui",
+]
+
+[[package]]
 name = "t3-onboarding"
 version = "0.1.0"
 dependencies = [
@@ -4395,6 +4408,7 @@ dependencies = [
  "t3-cloud",
  "t3-core",
  "t3-desktop",
+ "t3-native",
  "t3-prefs",
  "t3-rpc",
  "t3-sidebar-chrome",
@@ -4757,6 +4771,7 @@ dependencies = [
  "t3-machines",
  "t3-markdown",
  "t3-model-picker",
+ "t3-native",
  "t3-onboarding",
  "t3-palette",
  "t3-pets",

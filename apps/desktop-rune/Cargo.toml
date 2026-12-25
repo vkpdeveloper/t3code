@@ -64,6 +64,7 @@ t3-settings-connections = { path = "crates/settings-connections" }
 t3-settings-tools = { path = "crates/settings-tools" }
 t3-settings-system = { path = "crates/settings-system" }
 t3-desktop = { path = "crates/desktop" }
+t3-native = { path = "crates/native" }
 
 [workspace]
 members = ["crates/*"]

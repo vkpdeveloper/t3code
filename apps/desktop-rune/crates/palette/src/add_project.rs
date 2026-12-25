@@ -211,6 +211,13 @@ pub fn use_folder(
     }
 }
 
+/// Opens the project a folder is, which it becomes first if it was none. The folder comes from
+/// outside the palette.
+pub fn open_folder(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) {
+    close(app, tx);
+    add(app, tx, environment, folder);
+}
+
 fn add(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) {
     if let Some((project, archived)) = at_folder(app, environment, &folder) {
         if archived {
@@ -220,7 +227,7 @@ fn add(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) 
         close(app, tx);
         return open_project(app, tx, environment, &project);
     }
-    let visit = begin(app);
+    let visit = palette(app).open.then(|| begin(app));
     let new = NewProject {
         title: paths::name(&folder).to_owned(),
         workspace_root: folder,
@@ -231,7 +238,7 @@ fn add(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) 
     let made = Rc::new(OnceCell::<Id>::new());
     let (home, known) = (environment.clone(), made.clone());
     let id = create_project(app, tx, environment, new, move |app, tx, done| {
-        let here = finish(app, visit);
+        let here = visit.is_none_or(|visit| finish(app, visit));
         match (done, known.get()) {
             (Ok(()), Some(project)) if here => {
                 close(app, tx);

@@ -1,6 +1,7 @@
 mod about;
 mod archived;
 mod chat;
+mod desktop;
 mod diffs;
 mod drift;
 mod general;
@@ -19,6 +20,7 @@ use t3_core::{App, Slot};
 pub fn register(app: &mut App) {
     about::register(app);
     archived::register(app);
+    desktop::register(app);
     drift::register(app);
     licenses::register(app);
     pet::register(app);

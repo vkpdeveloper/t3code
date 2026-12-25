@@ -1,0 +1,14 @@
+[package]
+name = "t3-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+t3-backend = { path = "../backend" }
+t3-core = { path = "../core" }
+t3-desktop = { path = "../desktop" }
+t3-prefs = { path = "../prefs" }
+t3-store = { path = "../store" }
+t3-ui = { path = "../ui" }
