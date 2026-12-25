@@ -101,8 +101,9 @@ enum Store {
 }
 
 const SERVICE: &str = "T3 Code environments";
-/// The account of the shared item. Older versions kept an item per environment id.
-const TOGETHER: &str = "all";
+/// The shared item. Its service is its own, as older versions kept an item per environment id under
+/// [`SERVICE`] and an id can be any text.
+const TOGETHER: (&str, &str) = ("T3 Code machines", "tokens");
 
 impl Secrets {
     pub fn new(home: &Home) -> Self {
@@ -117,15 +118,18 @@ impl Secrets {
 
     pub fn read(&self, environment: &str) -> Result<Option<String>, String> {
         match &*self.0 {
-            Store::System(keyring) => read_item(keyring, environment),
+            Store::System(keyring) => read_item(keyring, SERVICE, environment),
             Store::Together { keychain, known } => {
                 let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
                 let tokens = open(keychain, &mut known)?;
                 if let Some(token) = tokens.get(environment) {
                     return Ok(Some(token.clone()));
                 }
-                let Some(token) = read_item(keychain, environment)? else { return Ok(None) };
+                let Some(token) = read_item(keychain, SERVICE, environment)? else {
+                    return Ok(None);
+                };
                 tokens.insert(environment.to_owned(), token.clone());
+                // Without a save the old item stays, and is where the next start finds it.
                 if save(keychain, tokens).is_ok() {
                     let _ = keychain.delete_account(SERVICE, environment);
                 }
@@ -146,8 +150,10 @@ impl Secrets {
             Store::Together { keychain, known } => {
                 let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
                 let tokens = open(keychain, &mut known)?;
-                tokens.insert(environment.to_owned(), token.to_owned());
-                save(keychain, tokens)?;
+                let mut next = tokens.clone();
+                next.insert(environment.to_owned(), token.to_owned());
+                save(keychain, &next)?;
+                *tokens = next;
                 let _ = keychain.delete_account(SERVICE, environment);
                 Ok(())
             }
@@ -165,8 +171,11 @@ impl Secrets {
             Store::Together { keychain, known } => {
                 let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
                 let tokens = open(keychain, &mut known)?;
-                if tokens.remove(environment).is_some() {
-                    save(keychain, tokens)?;
+                if tokens.contains_key(environment) {
+                    let mut next = tokens.clone();
+                    next.remove(environment);
+                    save(keychain, &next)?;
+                    *tokens = next;
                 }
                 keychain.delete_account(SERVICE, environment).map(drop).map_err(|e| e.to_string())
             }
@@ -186,26 +195,28 @@ impl Secrets {
     }
 }
 
-fn read_item(store: &Credentials, account: &str) -> Result<Option<String>, String> {
-    let found = store.read_account(SERVICE, account).map_err(|e| e.to_string())?;
+fn read_item(store: &Credentials, service: &str, account: &str) -> Result<Option<String>, String> {
+    let found = store.read_account(service, account).map_err(|e| e.to_string())?;
     Ok(found.map(|found| String::from_utf8_lossy(found.secret()).into_owned()))
 }
 
-/// The shared item, read once. A refusal is an error, never an empty list that a save would keep.
+/// The shared item, read once. One that is refused or makes no sense is an error, never an empty
+/// list that the next save would keep.
 fn open<'a>(
     keychain: &Credentials,
     known: &'a mut Option<BTreeMap<String, String>>,
 ) -> Result<&'a mut BTreeMap<String, String>, String> {
     if known.is_none() {
-        let text = read_item(keychain, TOGETHER)?.unwrap_or_default();
-        *known = Some(serde_json::from_str(&text).unwrap_or_default());
+        let text = read_item(keychain, TOGETHER.0, TOGETHER.1)?;
+        let tokens = text.map(|text| serde_json::from_str(&text)).transpose();
+        *known = Some(tokens.map_err(|e| e.to_string())?.unwrap_or_default());
     }
     Ok(known.get_or_insert_default())
 }
 
 fn save(keychain: &Credentials, tokens: &BTreeMap<String, String>) -> Result<(), String> {
     let text = serde_json::to_vec(tokens).map_err(|e| e.to_string())?;
-    keychain.write_account(SERVICE, TOGETHER, &text).map_err(|e| e.to_string())
+    keychain.write_account(TOGETHER.0, TOGETHER.1, &text).map_err(|e| e.to_string())
 }
 
 fn tokens(path: &PathBuf) -> BTreeMap<String, String> {
@@ -239,6 +250,11 @@ mod tests {
         let again = start();
         let found = ["one", "two", "three", "four"].map(|name| again.read(name).unwrap());
         assert_eq!(found, [Some("ONE".into()), None, None, Some("FOUR".into())]);
+
+        keychain.write_account(TOGETHER.0, TOGETHER.1, b"{\"one\":null}").unwrap();
+        assert!(start().write("five", "FIVE").is_err());
+        let kept = read_item(&keychain, TOGETHER.0, TOGETHER.1).unwrap();
+        assert_eq!(kept.as_deref(), Some("{\"one\":null}"));
     }
 
     #[test]
