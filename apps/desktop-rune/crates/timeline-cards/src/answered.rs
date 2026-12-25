@@ -11,7 +11,7 @@ use t3_store::{
 use t3_ui::{Icon, font, icon, text_button};
 
 use crate::line::{self, Line};
-use crate::{lifecycle, text as plain};
+use crate::{lifecycle, text as plain, tool_sign_in};
 
 pub(crate) fn todo_list(app: &App, item: &Item, list: &TodoList) -> El {
     let done = list.steps.iter().filter(|step| step.status == Status::Completed).count();
@@ -177,7 +177,10 @@ pub(crate) fn approval(app: &App, item: &Item, request: &ApprovalRequest) -> El 
     .build(app)
 }
 
-pub(crate) fn notice(app: &App, item: &Item, notice: &SystemNotice) -> El {
+pub(crate) fn notice(app: &App, thread: &ThreadRef, item: &Item, notice: &SystemNotice) -> El {
+    if let Some(card) = tool_sign_in::card(app, thread, item, notice) {
+        return card;
+    }
     let c = &app.colors;
     let quiet = notice.level.as_deref().is_none_or(|level| level == "info");
     let (glyph, ink) = match quiet {
@@ -186,7 +189,9 @@ pub(crate) fn notice(app: &App, item: &Item, notice: &SystemNotice) -> El {
     };
     let words = line::prose(notice.message.trim(), if quiet { c.text_muted } else { c.attention });
     let key = format!("notice-{}", item.id);
-    Line::new(key, icon(glyph, 16.0).color(ink), words, notice.message.clone()).build(app)
+    Line::new(key, icon(glyph, 16.0).color(ink), words, notice.message.clone())
+        .end_opt(tool_sign_in::offer(app, thread, item, notice))
+        .build(app)
 }
 
 /// News about background work. A subagent's is drawn as its row, when it is known.

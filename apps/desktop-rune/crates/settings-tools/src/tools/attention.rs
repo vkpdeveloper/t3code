@@ -38,13 +38,13 @@ fn row_for(app: &App, environment: &str, index: usize, failure: &Failure) -> El 
     let mut controls = row().gap(8.0).items_center();
     if let Some((thread, session)) = &failure.sign_in {
         let to = ThreadRef { environment: environment.into(), thread: thread.as_str().into() };
+        let target = Target::Session { thread: to.clone(), session: session.clone() };
         let open = text_button(app, format!("{key}-open"), t(app, "Open thread", &[]), {
             move |app, tx| app.emit(tx, intent::Navigate(Route::Thread(to.clone())))
         });
         let line = muted(app, t(app, "{provider} needs a sign-in", &provider));
         row_el = row_el.status(row().gap(8.0).items_center().flex_wrap().child(line).child(open));
         let (environment, name) = (environment.to_owned(), failure.name.clone());
-        let target = Target::Session { thread: thread.clone(), session: session.clone() };
         let sign_in = Button::new(t(app, "Sign in", &[]))
             .key(format!("{key}-sign-in"))
             .size(ButtonSize::Sm)

@@ -22,6 +22,7 @@ mod setup;
 mod state;
 mod subagent;
 mod text;
+mod tool_sign_in;
 
 use rune::{Cx, El, el};
 use t3_core::{App, Slot, ThreadRef};
@@ -94,7 +95,7 @@ pub fn item_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, item: &Item) ->
         ItemBody::Subagent(agent) => subagent::row(app, thread, item, agent),
         ItemBody::Notification(news) => subagent::notification(app, cx, thread, item, news),
         ItemBody::RunInterruptResult(stop) => lifecycle::interrupted(app, thread, item, stop),
-        ItemBody::SystemNotice(notice) => answered::notice(app, item, notice),
+        ItemBody::SystemNotice(notice) => answered::notice(app, thread, item, notice),
         ItemBody::Error(error) => problem::row(app, thread, item, error),
         ItemBody::Compaction(compaction) => {
             lifecycle::compaction(app, cx, thread, item, compaction)

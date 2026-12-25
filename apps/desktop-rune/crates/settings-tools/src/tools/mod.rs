@@ -6,6 +6,7 @@ mod agents;
 mod attention;
 mod dialog;
 mod form;
+mod in_chat;
 mod logic;
 mod servers;
 mod sign_in;
@@ -19,7 +20,12 @@ use t3_prefs::server;
 
 use crate::common::{Load, list, page};
 use crate::scope;
+pub use actions::turn_agent_server_off;
 use form::Draft;
+pub use in_chat::{
+    ask_tool_sign_ins, is_own_tool, is_tool_signed_in, sign_in_to_tool, signed_in_since,
+    tool_summary,
+};
 use logic::{AgentServer, Gateway};
 use sign_in::SignIn;
 
@@ -50,7 +56,10 @@ struct Tools {
 
 pub fn register(app: &mut App) {
     app.insert(Tools::default());
+    app.insert(in_chat::InChat::default());
     app.fill(Slot::Settings(PAGE), view);
+    // A conversation can open it too.
+    app.fill(Slot::Overlay("tool-sign-in"), sign_in::overlay);
     app.on::<scope::ScopeChanged>(|app, tx, _| {
         if app.shows(&Route::Settings(PAGE)) {
             load(app, tx);
@@ -150,7 +159,6 @@ fn view(app: &App, _: &mut Cx<App>) -> El {
         return page("tools-page", [("mcp-servers", servers::disconnected(app))], load);
     };
     dialog::build(app, &environment);
-    sign_in::build(app);
     let sections = [
         ("attention", attention::section(app, &environment)),
         ("project", servers::project_section(app, &environment)),

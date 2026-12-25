@@ -67,13 +67,25 @@ pub fn turn_on(app: &mut App, tx: &mut Tx, environment: &str, project: Option<&s
 
 /// Lets agents load a server from their own configs again.
 pub fn turn_agent_server_on(app: &mut App, tx: &mut Tx, environment: &str, name: &str) {
+    set_agent_server(app, tx, environment, name, false);
+}
+
+/// Keeps a server out of the sessions T3 Code starts. The agent's own config stays as it is.
+pub fn turn_agent_server_off(app: &mut App, tx: &mut Tx, environment: &str, name: &str) {
+    set_agent_server(app, tx, environment, name, true);
+}
+
+fn set_agent_server(app: &mut App, tx: &mut Tx, environment: &str, name: &str, off: bool) {
     if server::capability(app, environment, "agentMcpServerUpdates") {
-        let off = json!({"name": name, "off": false});
-        let patch = [("setAgentMcpServerOff".to_owned(), off)].into_iter().collect();
+        let change = json!({"name": name, "off": off});
+        let patch = [("setAgentMcpServerOff".to_owned(), change)].into_iter().collect();
         server::patch(app, tx, environment, patch);
     } else {
         server::update(app, tx, environment, |settings| {
             settings.disabled_agent_mcp_servers.retain(|other| other != name);
+            if off {
+                settings.disabled_agent_mcp_servers.push(name.to_owned());
+            }
         });
     }
 }

@@ -4645,6 +4645,7 @@ dependencies = [
  "t3-prefs",
  "t3-rpc",
  "t3-settings-appearance",
+ "t3-settings-tools",
  "t3-store",
  "t3-thread-find",
  "t3-timeline-user",

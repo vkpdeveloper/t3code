@@ -15,6 +15,10 @@ mod tools;
 pub use model_select::ModelSelect;
 pub use scheduled::open_editor as edit_scheduled_task;
 use t3_core::App;
+pub use tools::{
+    ask_tool_sign_ins, is_own_tool, is_tool_signed_in, sign_in_to_tool, signed_in_since,
+    tool_summary, turn_agent_server_off,
+};
 
 pub fn register(app: &mut App) {
     common::register(app);
