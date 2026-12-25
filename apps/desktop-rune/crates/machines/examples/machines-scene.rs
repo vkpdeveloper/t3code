@@ -21,6 +21,7 @@ fn setup(app: &mut App) {
     t3_prefs::register_in(app, &std::env::temp_dir().join("machines-scene"));
     t3_store::register(app);
     t3_sidebar_chrome::register(app);
+    t3_settings_connections::register(app);
     t3_machines::register(app);
     t3_store::fixtures::fill(app);
 }

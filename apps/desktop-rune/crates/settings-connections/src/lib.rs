@@ -45,7 +45,11 @@ pub fn environment_icon(app: &App, environment: &str, size: f32) -> El {
     machine::icon(app, machine::kind(app, environment), size)
 }
 
-pub use connections::linked::{LinkedMachine, linked_machines, refresh_links};
+pub use connections::link_dialog;
+pub use connections::linked::{
+    LinkedMachine, forget_button, hosts as link_hosts, link_button, link_status, linked_machines,
+    refresh_links,
+};
 
 /// A small, quiet sentence.
 pub(crate) fn note(app: &App, words: impl Into<String>) -> El {

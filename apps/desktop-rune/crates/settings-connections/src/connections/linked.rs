@@ -177,20 +177,52 @@ pub fn refresh_links(app: &mut App) {
     }
 }
 
+pub fn link_status(app: &App, host: &Host) -> Option<El> {
+    match app.get::<Connections>().links.by_id.get(&host.id) {
+        None => Some(crate::note(app, t(app, "Loading linked environments…", &[])).role("status")),
+        Some(Err(reason)) => {
+            let id = host.id.clone();
+            let retry = Button::new(t(app, "Reload", &[]))
+                .key("reload-links")
+                .kind(ButtonKind::Outline)
+                .size(ButtonSize::Sm)
+                .on_press(move |app, _| refresh(app, &id));
+            Some(
+                row()
+                    .w_full()
+                    .gap(12.0)
+                    .items_center()
+                    .child(crate::note(app, reason).grow(1.0).shrink())
+                    .child(retry.build(app)),
+            )
+        }
+        Some(Ok(_)) => None,
+    }
+}
+
+pub fn link_button(app: &App, host: &Host) -> Option<El> {
+    if !host.may_link {
+        return None;
+    }
+    let id = host.id.clone();
+    Some(
+        Button::new(t_in(app, "verb, links an environment", "Link", &[]))
+            .key(format!("link-{id}"))
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
+            .lead(Icon::Plus)
+            .on_press(move |app, tx| link_dialog::open(app, tx, &id))
+            .build(app),
+    )
+}
+
 pub fn section(app: &App, host: &Host, several: bool) -> El {
     let title = t(app, "Linked environments", &[]);
     let title =
         if several { format!("{title} · {}", machine::label(app, &host.id)) } else { title };
     let mut section = SettingsSection::new(title);
-    if host.may_link {
-        let id = host.id.clone();
-        let link = Button::new(t_in(app, "verb, links an environment", "Link", &[]))
-            .key(format!("link-{id}"))
-            .kind(ButtonKind::GhostMuted)
-            .size(ButtonSize::Sm)
-            .lead(Icon::Plus)
-            .on_press(move |app, tx| link_dialog::open(app, tx, &id));
-        section = section.action(link.build(app));
+    if let Some(link) = link_button(app, host) {
+        section = section.action(link);
     }
     let said = |title: &str, words: Option<String>| {
         let row = SettingsRow::new(format!("links-state-{}", host.id), t(app, title, &[]));
@@ -236,19 +268,23 @@ fn entry(app: &App, host: &Host, link: &Link) -> El {
         .child(name)
         .child(crate::note(app, format!("{access} · {}", health.words(app))))
         .child(urls);
-    let forget = host.may_link.then(|| {
-        let ends = (host.id.clone(), link.environment.clone());
+    let forget = forget_button(app, host, &link.environment, &link.label);
+    row().w_full().px(16.0).py(12.0).gap(16.0).items_center().child(words).children(forget)
+}
+
+pub fn forget_button(app: &App, host: &Host, target: &str, label: &str) -> Option<El> {
+    host.may_link.then(|| {
+        let ends = (host.id.clone(), target.to_owned());
         let busy = app.get::<Connections>().links.forgetting.contains(&ends);
-        let label = link.label.clone();
+        let label = label.to_owned();
         Button::new(t(app, if busy { "Forgetting…" } else { "Forget" }, &[]))
-            .key(format!("forget-{}", link.environment))
+            .key(format!("forget-{target}"))
             .kind(ButtonKind::DangerOutline)
             .size(ButtonSize::Xs)
             .disabled(busy)
             .on_press(move |app, tx| ask_forget(app, tx, ends.clone(), label.clone()))
             .build(app)
-    });
-    row().w_full().px(16.0).py(12.0).gap(16.0).items_center().child(words).children(forget)
+    })
 }
 
 fn ask_forget(app: &mut App, tx: &mut Tx, ends: (EnvironmentId, String), label: String) {

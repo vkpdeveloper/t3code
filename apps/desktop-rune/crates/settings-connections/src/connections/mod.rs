@@ -4,6 +4,7 @@ mod add;
 mod address;
 mod balance;
 mod link_dialog;
+pub use link_dialog::dialog as link_dialog;
 pub mod linked;
 mod row;
 

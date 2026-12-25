@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 
-use rune::{Color, El, Shape, Tx, canvas_with, col, el, row, text};
+use rune::{Color, El, Key, KeyEvent, Shape, Tx, canvas_with, col, el, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route};
 use t3_prefs::{t, ui_state};
 use t3_settings_connections::{LinkedMachine, environment_icon, linked_machines, refresh_links};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, Segmented, font, icon, machine_icon, motion, status_dot,
+    Button, ButtonKind, ButtonSize, ComboboxOption, Icon, SearchSelect, Segmented, font, icon,
+    machine_icon, motion, status_dot,
 };
 
 use crate::live::Machines;
@@ -105,6 +106,7 @@ impl Map<'_> {
 }
 
 pub fn view(app: &App) -> El {
+    t3_settings_connections::link_dialog(app);
     let map = read(app);
     let picked = app.get::<Picked>().0.as_deref();
     let rows = map.environments.len().max(map.beyond.len()).max(1);
@@ -158,6 +160,7 @@ pub fn view(app: &App) -> El {
         .max_w(960.0)
         .gap(24.0)
         .on_mount(|app: &mut App, _: &mut Tx| refresh_links(app))
+        .child(search(app, &map))
         .child(scene)
         .children(details(app, &map))
 }
@@ -197,15 +200,84 @@ fn curve(line: Line, width: f32, height: f32, counts: [usize; 3]) -> Vec<[f32; 2
     (0..=steps).map(at).collect()
 }
 
+fn search(app: &App, map: &Map) -> El {
+    let near = map.environments.iter().map(|it| ComboboxOption::new(it.id, it.label));
+    let far = map.beyond.iter().map(|(id, name, _)| ComboboxOption::new(id, name));
+    let mut select = SearchSelect::new("find-machine", t!(app, "Find a machine on the map"))
+        .options(near.chain(far).collect())
+        .placeholder(t!(app, "Find a machine"))
+        .search_placeholder(t!(app, "Find a machine"))
+        .empty(t!(app, "No matches found."))
+        .width(256.0)
+        .on_change(|app, id, tx| pick(app, tx, Some(id)));
+    if let Some(id) = app.get::<Picked>().0.as_deref().filter(|id| *id != THIS_APP) {
+        select = select.current(id);
+    }
+    let refresh = Button::icon(Icon::RefreshCw, t!(app, "Reload"))
+        .key("map-reload")
+        .size(ButtonSize::Sm)
+        .kind(ButtonKind::GhostMuted)
+        .on_press(|app, tx| {
+            refresh_links(app);
+            crate::live::refresh(app, tx);
+        });
+    row().gap(8.0).items_center().child(select.build(app)).child(refresh.build(app))
+}
+
+fn pick(app: &mut App, tx: &mut Tx, id: Option<&str>) {
+    app.get_mut::<Picked>().0 = id.map(str::to_owned);
+    if let Some(id) = id {
+        tx.after_presented(move |_: &mut App, _, tx| {
+            tx.scroll_into_view_in("machines-scroll", "map-details");
+        });
+        tx.focus(format!("map-{id}"), false);
+    }
+    tx.animated();
+}
+
+fn move_focus(app: &App, tx: &mut Tx, from: &str, key: &Key) -> bool {
+    if !matches!(key, Key::Up | Key::Down | Key::Left | Key::Right) {
+        return false;
+    }
+    let map = read(app);
+    let ids: Vec<_> = std::iter::once(THIS_APP)
+        .chain(map.environments.iter().map(|env| env.id))
+        .chain(map.beyond.iter().map(|it| it.0.as_str()))
+        .collect();
+    let Some(index) = ids.iter().position(|&id| id == from) else { return false };
+    let to = match key {
+        Key::Up => index.saturating_sub(1),
+        Key::Down => (index + 1).min(ids.len() - 1),
+        Key::Left if index > map.environments.len() => index - map.environments.len(),
+        Key::Left => 0,
+        Key::Right if index == 0 => 1,
+        Key::Right if index <= map.environments.len() && !map.beyond.is_empty() => {
+            (index + map.environments.len()).min(ids.len() - 1)
+        }
+        _ => index,
+    };
+    if let Some(id) = ids.get(to) {
+        let key = format!("map-{id}");
+        tx.focus(key.clone(), false);
+        tx.scroll_into_view_in("machines-scroll", key);
+    }
+    true
+}
+
 fn node(app: &App, id: &str, mark: El, name: String, state: Option<(Color, String)>) -> El {
     let c = &app.colors;
     let on = app.get::<Picked>().0.as_deref() == Some(id);
-    let pick = id.to_owned();
+    let id = id.to_owned();
+    let from = id.clone();
     let state = state.map(|(color, words)| {
         let words = text(words).font(font::SMALL).color(c.text_muted).truncate().shrink();
         row().w_full().gap(6.0).items_center().child(status_dot(color, 6.0)).child(words)
     });
-    let title = text(name.clone()).font(font::BODY_MEDIUM).color(c.text).truncate();
+    let title = text(name.clone())
+        .font(font::BODY_MEDIUM)
+        .color(c.text)
+        .truncate()
+        .help_when_truncated(name.clone());
     row()
         .key(format!("map-{id}"))
         .w_full()
@@ -224,11 +296,10 @@ fn node(app: &App, id: &str, mark: El, name: String, state: Option<(Color, Strin
         .press_on_return()
         .focus_ring(1.5, 1.5, c.focus)
         .transition(motion::rise())
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            let picked = &mut app.get_mut::<Picked>().0;
-            *picked = if picked.as_ref() == Some(&pick) { None } else { Some(pick.clone()) };
-            tx.animated();
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            move_focus(app, tx, &from, &event.key)
         })
+        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, (!on).then_some(&id)))
         .child(mark)
         .child(col().grow(1.0).w(0.0).gap(3.0).child(title).children(state))
 }
@@ -236,10 +307,17 @@ fn node(app: &App, id: &str, mark: El, name: String, state: Option<(Color, Strin
 /// The links of the picked machine, both ways.
 fn details(app: &App, map: &Map) -> Option<El> {
     let c = &app.colors;
-    let picked = app.get::<Picked>().0.as_deref().filter(|id| *id != THIS_APP)?;
+    let picked = app.get::<Picked>().0.as_deref()?;
     let own = map.environments.iter().find(|it| it.id == picked);
     let far = map.beyond.iter().find(|it| it.0 == picked);
-    let name = own.map(|it| it.label).or_else(|| far.map(|it| it.1.as_str()))?;
+    let name = if picked == THIS_APP {
+        t!(app, "This app")
+    } else {
+        own.map(|it| it.label).or_else(|| far.map(|it| it.1.as_str()))?.to_owned()
+    };
+    let hosts = t3_settings_connections::link_hosts(app);
+    let host = hosts.iter().find(|host| &*host.id == picked);
+    let link = host.and_then(|host| t3_settings_connections::link_button(app, host));
     let out = own.into_iter().flat_map(|it| &it.links).map(|link| (&*link.label, link));
     let back = map.environments.iter().flat_map(|from| {
         let links = from.links.iter().filter(|link| link.environment == picked);
@@ -251,6 +329,9 @@ fn details(app: &App, map: &Map) -> Option<El> {
         } else {
             t!(app, "Agents on {machine} can work here", machine = label)
         };
+        let forget = host.filter(|_| towards).and_then(|host| {
+            t3_settings_connections::forget_button(app, host, &link.environment, &link.label)
+        });
         row()
             .key(format!("map-link-{towards}-{label}"))
             .w_full()
@@ -266,11 +347,39 @@ fn details(app: &App, map: &Map) -> Option<El> {
                     .child(text(words).font(font::ROW).color(c.text).wrap())
                     .child(text(link.words.clone()).font(font::SMALL).color(c.text_muted).wrap()),
             )
+            .children(forget)
     };
     let mut rows: Vec<El> = out.map(|it| entry(true, it)).collect();
     rows.extend(back.map(|it| entry(false, it)));
-    if rows.is_empty() {
-        let none = t!(app, "No linked environments");
+    if picked == THIS_APP {
+        rows.extend(map.environments.iter().map(|it| {
+            let id = it.id.to_owned();
+            let state = if it.connected { t!(app, "Connected") } else { t!(app, "Not connected") };
+            Button::new(it.label.to_owned())
+                .key(format!("route-{id}"))
+                .kind(ButtonKind::GhostMuted)
+                .trail(Icon::ChevronRight)
+                .tooltip(state)
+                .on_press(move |app, tx| pick(app, tx, Some(&id)))
+                .build(app)
+        }));
+    }
+    let key = format!("environment:{picked}");
+    let details = app.get::<Machines>().machine(&key).map(|_| {
+        Button::new(t!(app, "Details"))
+            .key("map-open-details")
+            .size(ButtonSize::Sm)
+            .on_press(move |app, tx| crate::details::show(app, tx, &key))
+            .build(app)
+    });
+    if let Some(status) = host.and_then(|host| t3_settings_connections::link_status(app, host)) {
+        rows.push(status);
+    } else if rows.is_empty() {
+        let none = match own {
+            Some(env) if !env.connected => t!(app, "Not connected, so its links are not shown."),
+            Some(_) if host.is_none() => t!(app, "Links not readable from here"),
+            _ => t!(app, "No linked environments"),
+        };
         rows.push(text(none).font(font::ROW).color(c.text_muted));
     }
     let manage = Button::new(t!(app, "Manage environments"))
@@ -278,9 +387,13 @@ fn details(app: &App, map: &Map) -> Option<El> {
         .kind(ButtonKind::Outline)
         .size(ButtonSize::Sm)
         .on_press(|app, tx| app.emit(tx, Navigate(Route::Settings("connections"))));
-    let title = text(name.to_owned()).font(font::BODY_MEDIUM).color(c.text_strong).truncate();
+    let title = text(name.clone())
+        .font(font::BODY_MEDIUM)
+        .color(c.text_strong)
+        .truncate()
+        .help_when_truncated(name);
     let card = t3_ui::settings_card(app)
-        .key(format!("map-details-{picked}"))
+        .key("map-details")
         .w_full()
         .padding(16.0)
         .gap(8.0)
@@ -291,6 +404,8 @@ fn details(app: &App, map: &Map) -> Option<El> {
                 .gap(12.0)
                 .items_center()
                 .child(title.role("heading").grow(1.0).w(0.0))
+                .children(link)
+                .children(details)
                 .child(manage.build(app)),
         )
         .children(rows);
