@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use t3_prefs::server::ServerSettings;
-use t3_store::{Node, ProviderTurn};
+use t3_store::{Id, Node, ProviderTurn};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rate {
@@ -160,7 +160,16 @@ pub struct Cost {
 }
 
 impl Usage {
-    pub fn with_turns(mut self, turns: &[ProviderTurn], nodes: &[Node]) -> Self {
+    pub fn with_turns(self, turns: &[ProviderTurn], nodes: &[Node]) -> Self {
+        self.with_matching_turns(turns, nodes, |_| true)
+    }
+
+    pub fn with_matching_turns(
+        mut self,
+        turns: &[ProviderTurn],
+        nodes: &[Node],
+        mut include: impl FnMut(&Id) -> bool,
+    ) -> Self {
         let mut roots: HashMap<&str, Vec<&Node>> = HashMap::new();
         for node in nodes {
             roots.entry(&node.root_node_id).or_default().push(node);
@@ -175,7 +184,7 @@ impl Usage {
             else {
                 continue;
             };
-            if input == 0 && output == 0 {
+            if (input == 0 && output == 0) || !include(&turn.id) {
                 continue;
             }
             let models = data["models"].as_array().map_or(&[][..], Vec::as_slice);

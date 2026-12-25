@@ -8,7 +8,7 @@ use serde_json::json;
 use t3_core::intent::Connected;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{now_ms, server};
-use t3_store::{DetailChanged, DetailState, Node, ProviderTurn, Store};
+use t3_store::{DetailChanged, DetailState, Id, Node, ProviderTurn, Store};
 
 use crate::cost::{Breakdown, Rates, Usage, catalog};
 
@@ -29,7 +29,7 @@ struct Open {
     target: Option<ThreadRef>,
     revision: Option<u64>,
     snapshot: Option<u64>,
-    earlier: Option<Usage>,
+    earlier: Option<History>,
     usage: Usage,
     prices: Breakdown,
 }
@@ -89,6 +89,46 @@ struct Projection {
     nodes: Vec<Node>,
 }
 
+struct History {
+    usage: Usage,
+    counted: HashSet<Id>,
+}
+
+impl Projection {
+    fn earlier(self, known: &HashSet<Id>) -> History {
+        // A turn can finish between requesting the projection and receiving it. Keep only
+        // IDs with complete usage so unfinished turns can still contribute when they finish.
+        let mut counted = HashSet::new();
+        let usage = Usage::default().with_matching_turns(&self.provider_turns, &self.nodes, |id| {
+            !known.contains(id) && counted.insert(id.clone())
+        });
+        History { usage, counted }
+    }
+}
+
+impl History {
+    fn with_live(&self, turns: &[ProviderTurn], nodes: &[Node]) -> Usage {
+        self.usage.clone().with_matching_turns(turns, nodes, |id| !self.counted.contains(id))
+    }
+}
+
+impl Open {
+    fn needs_history(&self, snapshot: u64, revision: u64) -> bool {
+        self.revision != Some(revision) && self.snapshot != Some(snapshot)
+    }
+
+    fn received(&mut self, earlier: Option<History>, revision: u64) {
+        self.earlier = earlier;
+        if self.earlier.is_none() {
+            // Retry once the turn data changes, even if it changed during the request.
+            self.snapshot = None;
+            self.revision = Some(revision);
+        } else {
+            self.revision = None;
+        }
+    }
+}
+
 fn update(app: &mut App, target: &ThreadRef) {
     let open = app.get::<Open>();
     let detail = app.get::<Store>().detail(target);
@@ -96,15 +136,12 @@ fn update(app: &mut App, target: &ThreadRef) {
         return;
     }
     let revision = detail.map_or(0, |d| d.provider_turns_revision);
-    if open.revision == Some(revision) {
-        return;
-    }
     let snapshot = match detail {
         Some(d) if d.state == DetailState::Live => d.bounded_snapshot,
         _ => Some(0),
     };
     if let Some(snapshot) = snapshot
-        && open.snapshot != Some(snapshot)
+        && open.needs_history(snapshot, revision)
     {
         let Some(handle) = app.handle.clone() else { return };
         let Some(env) = app.environments.get(&target.environment) else { return };
@@ -114,19 +151,15 @@ fn update(app: &mut App, target: &ThreadRef) {
             detail.into_iter().flat_map(|d| &d.provider_turns).map(|t| t.id.clone()).collect();
         let payload = json!({"threadId": target.thread, "fields": ["providerTurns", "nodes"]});
         env.client.call("orchestration.getThreadProjection", payload, move |reply| {
-            let Some(mut all) =
-                reply.ok().and_then(|v| serde_json::from_value::<Projection>(v).ok())
-            else {
-                return;
-            };
-            all.provider_turns.retain(|turn| !known.contains(&turn.id));
-            let earlier = Usage::default().with_turns(&all.provider_turns, &all.nodes);
+            let earlier = reply
+                .ok()
+                .and_then(|v| serde_json::from_value::<Projection>(v).ok())
+                .map(|all| all.earlier(&known));
             handle.update(move |app: &mut App, _| {
                 app.within(window.as_ref(), |app| {
                     let open = app.get_mut::<Open>();
                     if open.target.as_ref() == Some(&target) && open.snapshot == Some(snapshot) {
-                        open.earlier = Some(earlier);
-                        open.revision = None;
+                        open.received(earlier, revision);
                         update(app, &target);
                     }
                 })
@@ -137,15 +170,17 @@ fn update(app: &mut App, target: &ThreadRef) {
         open.earlier = None;
         return;
     }
-    let mut usage = if snapshot.is_some() {
-        let Some(earlier) = &open.earlier else { return };
-        earlier.clone()
-    } else {
-        Usage::default()
-    };
-    if let Some(detail) = detail {
-        usage = usage.with_turns(&detail.provider_turns, &detail.nodes);
+    if open.revision == Some(revision) {
+        return;
     }
+    let (turns, nodes) =
+        detail.map_or((&[][..], &[][..]), |d| (d.provider_turns.as_slice(), d.nodes.as_slice()));
+    let usage = if snapshot.is_some() {
+        let Some(earlier) = &open.earlier else { return };
+        earlier.with_live(turns, nodes)
+    } else {
+        Usage::default().with_turns(turns, nodes)
+    };
     let open = app.get_mut::<Open>();
     open.revision = Some(revision);
     open.usage = usage;
@@ -217,4 +252,44 @@ fn download() -> Option<Rates> {
     let doc = response.body_mut().with_config().limit(32 << 20).read_json().ok()?;
     let rates = catalog(&doc);
     (!rates.is_empty()).then_some(rates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use t3_prefs::server::ServerSettings;
+
+    #[test]
+    fn failed_history_waits_for_a_turn_change_then_retries() {
+        let mut open = Open { snapshot: Some(7), ..Open::default() };
+        open.received(None, 12);
+        assert!(!open.needs_history(7, 12), "do not retry on each text delta");
+        assert!(open.needs_history(7, 13), "the next turn should retry");
+    }
+
+    #[test]
+    fn a_turn_finishing_during_history_load_counts_once() {
+        let turn = |id: &str| ProviderTurn {
+            id: id.into(),
+            model: Some("sample".into()),
+            turn_token_usage: Some(json!({
+                "usageStatus": "complete", "inputTokens": 1_000_000, "outputTokens": 0,
+            })),
+            ..ProviderTurn::default()
+        };
+        let mut pending = turn("pending");
+        pending.turn_token_usage = None;
+        let projection = Projection {
+            provider_turns: vec![turn("old"), turn("recent"), turn("concurrent"), pending],
+            nodes: vec![],
+        };
+        let history = projection.earlier(&HashSet::from(["recent".into()]));
+        let usage = history.with_live(&[turn("recent"), turn("concurrent")], &[]);
+        let rates = serde_json::from_value(json!({"sample":{"input":1,"output":2}})).unwrap();
+        let prices = usage.prices(&rates, &ServerSettings::default());
+        assert_eq!(prices.total.unwrap().input, 3.);
+        let finished =
+            history.with_live(&[turn("recent"), turn("concurrent"), turn("pending")], &[]);
+        assert_eq!(finished.prices(&rates, &ServerSettings::default()).total.unwrap().input, 4.);
+    }
 }
