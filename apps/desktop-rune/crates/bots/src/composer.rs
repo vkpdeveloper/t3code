@@ -156,7 +156,7 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>, chat: &Chat) -> El {
         .child(send_button);
     let field = col()
         .w_full()
-        .radius(18.0)
+        .radius(22.0)
         .fill(c.composer)
         .border(1.0, c.composer_border)
         .children(chat.reply.as_ref().map(|reply| answering(app, reply)))
