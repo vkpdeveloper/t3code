@@ -65,8 +65,6 @@ pub struct Framed {
 /// What a tool app says it needs. Everything else is refused without asking.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Permissions {
-    pub camera: bool,
-    pub microphone: bool,
     pub geolocation: bool,
     pub clipboard_write: bool,
 }
@@ -288,8 +286,6 @@ fn shell_script(page: &Framed) -> String {
     let allowed = [
         // A tool app asks the app instead.
         (page.proof.is_none(), "fullscreen"),
-        (page.permissions.camera, "camera"),
-        (page.permissions.microphone, "microphone"),
         (page.permissions.geolocation, "geolocation"),
         (page.permissions.clipboard_write, "clipboard-write"),
     ];

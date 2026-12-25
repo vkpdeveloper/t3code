@@ -23,13 +23,12 @@ use objc2_web_kit::{
 };
 
 use super::{Shared, panels};
-use crate::{Content, Event, Gone, Permissions, State, free_download_path, read_note};
+use crate::{Content, Event, Gone, State, free_download_path, read_note};
 
 pub struct Ivars {
     shared: Rc<Shared>,
     /// The one page a frame may show, without its fragment. Empty in the browser.
     page: String,
-    permissions: Permissions,
     /// Our own document around the page loads once and never again.
     shell_loaded: Cell<bool>,
     last_opened: RefCell<String>,
@@ -200,20 +199,13 @@ define_class!(
             _: &WKWebView,
             _: &WKSecurityOrigin,
             _: &WKFrameInfo,
-            kind: WKMediaCaptureType,
+            _: WKMediaCaptureType,
             decide: &DynBlock<dyn Fn(WKPermissionDecision)>,
         ) {
-            let Permissions { camera, microphone, .. } = self.ivars().permissions;
-            let declared = match kind {
-                WKMediaCaptureType::Camera => camera,
-                WKMediaCaptureType::Microphone => microphone,
-                _ => camera && microphone,
-            };
-            let asks = declared || !self.ivars().shared.framed;
-            decide.call((if asks {
-                WKPermissionDecision::Prompt
-            } else {
+            decide.call((if self.ivars().shared.framed {
                 WKPermissionDecision::Deny
+            } else {
+                WKPermissionDecision::Prompt
             },));
         }
 
@@ -272,14 +264,13 @@ define_class!(
 
 impl Delegate {
     pub fn new(mtm: MainThreadMarker, shared: Rc<Shared>, content: &Content) -> Retained<Self> {
-        let (page, permissions) = match content {
-            Content::Framed(framed) => (without_fragment(&framed.url), framed.permissions),
-            Content::Browser(_) => (String::new(), Permissions::default()),
+        let page = match content {
+            Content::Framed(framed) => without_fragment(&framed.url),
+            Content::Browser(_) => String::new(),
         };
         let ivars = Ivars {
             shared,
             page,
-            permissions,
             shell_loaded: Cell::new(false),
             last_opened: RefCell::default(),
             downloads: RefCell::default(),

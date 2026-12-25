@@ -47,7 +47,7 @@ pub struct Reference {
     pub server: String,
     pub tool: String,
     pub permissions: Permissions,
-    /// What it declared about its sandbox, as it is told back.
+    /// The sandbox capabilities reported to the app.
     sandbox: Value,
     border: bool,
 }
@@ -120,22 +120,29 @@ impl Reference {
         if !resource.starts_with("ui://") || resource.len() > 4096 {
             return None;
         }
-        let needs = |name: &str| value["permissions"][name].is_object();
         let mut sandbox = Map::new();
-        for part in ["csp", "permissions"] {
-            let declared = value[part].as_object().filter(|part| !part.is_empty());
-            sandbox.extend(declared.map(|it| (part.to_owned(), Value::Object(it.clone()))));
+        if let Some(csp) = value["csp"].as_object().filter(|csp| !csp.is_empty()) {
+            sandbox.insert("csp".into(), Value::Object(csp.clone()));
+        }
+        // An opaque frame cannot use camera or microphone.
+        let mut permissions = Map::new();
+        for name in ["geolocation", "clipboardWrite"] {
+            if value["permissions"][name].is_object() {
+                permissions.insert(name.into(), value["permissions"][name].clone());
+            }
+        }
+        let granted = Permissions {
+            geolocation: permissions.contains_key("geolocation"),
+            clipboard_write: permissions.contains_key("clipboardWrite"),
+        };
+        if !permissions.is_empty() {
+            sandbox.insert("permissions".into(), permissions.into());
         }
         Some(Self {
             attachment: name("attachmentId")?,
             server: name("server")?,
             tool: name("tool")?,
-            permissions: Permissions {
-                camera: needs("camera"),
-                microphone: needs("microphone"),
-                geolocation: needs("geolocation"),
-                clipboard_write: needs("clipboardWrite"),
-            },
+            permissions: granted,
             sandbox: sandbox.into(),
             border: value["prefersBorder"] == true,
         })
@@ -717,10 +724,11 @@ mod tests {
     fn only_a_whole_reference_is_an_app() {
         let whole = json!({
             "attachmentId": "a1", "server": "maps", "tool": "show map", "resourceUri": "ui://maps/a",
-            "permissions": { "geolocation": {}, "camera": true }, "prefersBorder": true,
+            "permissions": { "geolocation": {}, "camera": {}, "microphone": {} }, "prefersBorder": true,
         });
         let read = Reference::read(&whole).unwrap();
-        assert!(read.permissions.geolocation && !read.permissions.camera);
+        assert!(read.permissions.geolocation);
+        assert_eq!(read.sandbox["permissions"], json!({"geolocation": {}}));
         for (field, wrong) in
             [("resourceUri", json!("https://a.com")), ("server", json!(" ")), ("tool", json!(3))]
         {

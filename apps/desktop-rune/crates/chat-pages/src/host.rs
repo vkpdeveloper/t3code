@@ -58,7 +58,7 @@ pub enum Out {
 
 pub struct Setup<'a> {
     pub version: &'a str,
-    /// What the app declared about its sandbox, to be told back.
+    /// Sandbox capabilities available to the app.
     pub sandbox: &'a Value,
     /// Theme, size and the rest of what the app should know about where it is.
     pub context: &'a Map<String, Value>,
