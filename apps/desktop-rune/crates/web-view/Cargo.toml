@@ -1,0 +1,87 @@
+[package]
+name = "t3-web-view"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+serde_json = { workspace = true }
+t3-core = { path = "../core" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "objc2-core-foundation",
+  "NSAlert",
+  "NSAppearance",
+  "NSApplication",
+  "NSBitmapImageRep",
+  "NSButton",
+  "NSControl",
+  "NSEvent",
+  "NSImage",
+  "NSImageRep",
+  "NSMenu",
+  "NSMenuItem",
+  "NSOpenPanel",
+  "NSPanel",
+  "NSResponder",
+  "NSSavePanel",
+  "NSTextField",
+  "NSUserInterfaceItemIdentification",
+  "NSView",
+  "NSWindow",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "NSArray",
+  "NSData",
+  "NSDictionary",
+  "NSError",
+  "NSGeometry",
+  "NSKeyValueObserving",
+  "NSObject",
+  "NSPathUtilities",
+  "NSString",
+  "NSURL",
+  "NSURLRequest",
+  "NSURLResponse",
+  "NSUUID",
+  "NSValue",
+] }
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "objc2-app-kit",
+  "objc2-core-foundation",
+  "WKContentRuleList",
+  "WKContentRuleListStore",
+  "WKContentWorld",
+  "WKDownload",
+  "WKDownloadDelegate",
+  "WKFindConfiguration",
+  "WKFindResult",
+  "WKFrameInfo",
+  "WKNavigation",
+  "WKNavigationAction",
+  "WKNavigationDelegate",
+  "WKNavigationResponse",
+  "WKOpenPanelParameters",
+  "WKPreferences",
+  "WKScriptMessage",
+  "WKScriptMessageHandler",
+  "WKSecurityOrigin",
+  "WKSnapshotConfiguration",
+  "WKUIDelegate",
+  "WKUserContentController",
+  "WKUserScript",
+  "WKWebView",
+  "WKWebViewConfiguration",
+  "WKWebsiteDataStore",
+  "WKWindowFeatures",
+] }
