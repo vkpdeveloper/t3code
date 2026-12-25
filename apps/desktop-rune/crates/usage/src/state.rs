@@ -178,6 +178,10 @@ impl AccessPrompt {
 
 pub struct Usage {
     pub choices: Choices,
+    /// What the page shows: [`Choices::metric`], or the cost when no provider reports limits.
+    pub metric: Metric,
+    /// The page opened on limits before it was known whether there are any.
+    unsure: bool,
     pub selection: Selection,
     pub window: Window,
     pub connected: HashSet<EnvironmentId>,
@@ -230,6 +234,8 @@ impl Usage {
         let now = now_ms();
         Self {
             window: Window::new(choices.window_days, now),
+            metric: choices.metric,
+            unsure: false,
             choices,
             selection: None,
             connected: HashSet::new(),
@@ -270,7 +276,16 @@ impl Usage {
     }
 
     pub fn showing_limits(&self) -> bool {
-        self.choices.metric == Metric::Limits
+        self.metric == Metric::Limits
+    }
+
+    /// Once it is known which providers report limits. Limits that arrive later do not turn the
+    /// page over again.
+    fn settle_metric(&mut self) {
+        let none = self.allowances.pools.is_empty() && self.allowances.sources.is_empty();
+        if std::mem::take(&mut self.unsure) && none {
+            self.metric = Metric::Cost;
+        }
     }
 
     pub fn is_refreshing(&self) -> bool {
@@ -380,6 +395,8 @@ pub fn opened(app: &mut App, tx: &mut Tx) {
     let usage = app.get_mut::<Usage>();
     usage.open = true;
     usage.now = now;
+    usage.metric = usage.choices.metric;
+    usage.unsure = usage.showing_limits();
     usage.window = Window::new(usage.choices.window_days, now);
     for readings in usage.readings.values_mut() {
         readings.retain(|_, reading| reading.pending.is_some() || now - reading.read < FRESH);
@@ -406,6 +423,7 @@ pub fn choose(app: &mut App, change: impl FnOnce(&mut Choices)) {
 pub fn choose_metric(app: &mut App, tx: &mut Tx, metric: Metric) {
     let usage = app.get_mut::<Usage>();
     usage.hover = None;
+    (usage.metric, usage.unsure) = (metric, false);
     if metric == Metric::Limits {
         usage.now = now_ms();
     }

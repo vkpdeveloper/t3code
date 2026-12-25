@@ -200,6 +200,12 @@ pub(super) fn derive(app: &mut App) {
     let allowances = allowances(app, usage, hidden);
     let usage = app.get_mut::<Usage>();
     (usage.statuses, usage.shown, usage.allowances) = (statuses, shown, Rc::new(allowances));
+    let usage = app.get::<Usage>();
+    let known = !usage.connected.is_empty()
+        && usage.connected.iter().all(|environment| server::is_loaded(app, environment));
+    if known {
+        app.get_mut::<Usage>().settle_metric();
+    }
 }
 
 /// Adds up the environments that answered, counting only what `keep` says.

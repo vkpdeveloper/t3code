@@ -31,7 +31,7 @@ pub fn active(merged: &Merged, waiting: &Waiting) -> Vec<Provider> {
 
 pub fn view(app: &App, cx: &mut Cx<App>, shown: &Shown, width: f32) -> El {
     let usage = app.get::<Usage>();
-    let (merged, metric) = (&shown.merged, usage.choices.metric);
+    let (merged, metric) = (&shown.merged, usage.metric);
     let waiting = usage.waiting();
     let active = active(merged, &waiting);
     let translator = tr(app);

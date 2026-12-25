@@ -60,7 +60,7 @@ pub fn dialog(app: &App, cx: &mut Cx<App>) {
             let value = text(value).font(style).color(app.colors.text_strong);
             col().min_w(0.0).gap(2.0).child(muted(app, label)).child(value)
         });
-        let chosen = app.get::<Usage>().choices.metric;
+        let chosen = app.get::<Usage>().metric;
         // An unknown cost is not zero, so its trend shows tokens instead.
         let metric = if unknown { Metric::Tokens } else { chosen };
         let periods = Rc::clone(&shown.periods);

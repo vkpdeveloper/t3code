@@ -89,9 +89,9 @@ fn titled(app: &App, label: &str, command: &str) -> String {
 }
 
 fn chosen(app: &App) -> (usize, usize) {
-    let choices = &app.get::<Usage>().choices;
-    let period = PERIODS.iter().position(|days| *days == choices.window_days);
-    let metric = METRICS.iter().position(|metric| *metric == choices.metric);
+    let usage = app.get::<Usage>();
+    let period = PERIODS.iter().position(|days| *days == usage.choices.window_days);
+    let metric = METRICS.iter().position(|metric| *metric == usage.metric);
     (period.unwrap_or_default(), metric.unwrap_or_default())
 }
 
