@@ -4,6 +4,7 @@
 //! [`focus`] and [`new_thread`], or without depending on it through `intent::InsertText` and
 //! `intent::AddContext`.
 
+mod clones;
 mod commands;
 mod dictation;
 mod draft;
@@ -88,6 +89,7 @@ pub fn register(app: &mut App) {
     };
     app.insert(composer);
     app.fill(Slot::Composer, view::composer);
+    clones::register(app);
     commands::register(app);
     dictation::register(app);
     home::register(app);

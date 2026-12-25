@@ -160,16 +160,23 @@ pub(crate) struct Toasts {
 
 /// Shows a toast. Callable from any handler and from `AppHandle::update`.
 pub fn toast(app: &mut App, tx: &mut Tx, toast: Toast) {
-    tx.announce(&toast.title, LiveRegion::Polite);
     let toasts = &mut app.get_mut::<Ui>().toasts;
     toasts.shown += 1;
     let key = toast.key.clone().unwrap_or_else(|| format!("toast-{}", toasts.shown));
+    // One that only counts on is not read out again.
+    if toasts.item(&key).is_none_or(|item| item.toast.title != toast.title) {
+        tx.announce(&toast.title, LiveRegion::Polite);
+    }
     toasts.put(&key, toast);
     let held = toasts.held;
     if !held {
         run_clock(app, &key);
     }
     tx.animated();
+}
+
+pub fn is_toast_shown(app: &App, key: &str) -> bool {
+    app.get::<Ui>().toasts.items.iter().any(|item| item.key == key)
 }
 
 pub fn dismiss_toast(app: &mut App, tx: &mut Tx, key: &str) {

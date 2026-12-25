@@ -62,6 +62,14 @@ impl Branches {
     }
 }
 
+/// A project's folder has its repository now, so what was known of it is out of date.
+pub fn cloned(app: &mut App, environment: &EnvironmentId, project: &t3_store::Id) {
+    let project = app.get::<t3_store::Store>().project(environment, project);
+    if let Some(folder) = project.map(|it| it.workspace_root.clone()) {
+        checkout::reload(app, environment, &folder);
+    }
+}
+
 pub fn register(app: &mut App) {
     let drafts = draft::saved(app);
     app.insert(Branches { drafts, ..Branches::default() });
