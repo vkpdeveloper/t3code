@@ -45,7 +45,8 @@ pub fn register(app: &mut App) {
             select::toggle(app, tx, &it.thread);
         }
     });
-    app.on::<Leaving>(|app, tx, it| actions::on_leaving(app, tx, &it.threads, it.how));
+    app.on::<Leaving>(|app, tx, it| actions::on_leaving(app, tx, &it.0));
+    app.on::<t3_sidebar_row::ThreadChange>(actions::offer_undo);
     app.on::<SelectionMenu>(|app, tx, it| menus::open_selection(app, tx, it.point));
     t3_sidebar_chrome::provide_results(app, |app| {
         view::found(app).threads.iter().map(|found| found.thread.clone()).collect()

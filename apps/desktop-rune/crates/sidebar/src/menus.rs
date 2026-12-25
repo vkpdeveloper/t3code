@@ -44,47 +44,64 @@ fn selection(app: &App, menu: Menu) -> Menu {
     let threads = select::selected(app);
     let store = app.get::<Store>();
     let now = Timestamp::now();
-    let shells = || threads.iter().filter_map(|thread| store.thread(thread));
-    let count = threads.len();
-    let item = |source: &str, run: fn(&mut App, &mut Tx, &[ThreadRef])| {
-        let threads = threads.clone();
-        MenuItem::new(t(app, source, &[("count", (count as i64).into())]))
-            .on_select(move |app, tx| run(app, tx, &threads))
+    let matching = |eligible: fn(&t3_store::Thread) -> bool| {
+        threads
+            .iter()
+            .filter(|id| store.thread(id).is_some_and(|thread| eligible(thread)))
+            .cloned()
+            .collect::<Vec<_>>()
     };
-    let pinned = shells().any(|thread| thread.is_pinned());
+    let item = |source: &str, targets: Vec<ThreadRef>, run: fn(&mut App, &mut Tx, &[ThreadRef])| {
+        let count = targets.len();
+        MenuItem::new(t(app, source, &[("count", (count as i64).into())]))
+            .disabled(count == 0)
+            .on_select(move |app, tx| run(app, tx, &targets))
+    };
+    let pinned = matching(t3_store::Thread::is_pinned);
+    let settle = matching(|thread| !thread.is_settled());
+    let unread = matching(t3_sidebar_row::can_mark_unread);
+    let titles = matching(|thread| thread.title_regeneration.is_none());
     let can_snooze = threads.iter().all(|id| {
         let shell = store.shell(&id.environment);
         shell.zip(store.thread(id)).is_some_and(|(shell, thread)| shell.can_snooze(thread, now))
     });
-    let settled = shells().all(|thread| thread.is_settled());
-    let regenerating = shells().any(|thread| thread.title_regeneration.is_some());
-    let snooze = t(app, "Snooze ({count})", &[("count", (count as i64).into())]);
-    let snooze = MenuItem::new(snooze);
-    let snooze = if can_snooze {
-        snooze.submenu(|menu| t3_sidebar_row::snooze_choices(app, menu, threads.clone()))
-    } else {
-        snooze.disabled(true)
-    };
-    let titles =
-        if regenerating { "Regenerating… ({count})" } else { "Regenerate titles ({count})" };
     let grouping = threads
         .iter()
         .all(|thread| server::settings(app, &thread.environment).thread_groups_enabled);
-    let grouped = shells().any(|thread| thread.group.is_some());
-    menu.maybe(pinned.then(|| item("Unpin ({count})", actions::unpin)))
-        .item(snooze)
-        .maybe((!settled).then(|| item("Settle ({count})", actions::settle)))
-        .item(item("Mark unread ({count})", actions::mark_unread))
-        .item(item(titles, actions::regenerate_titles).disabled(regenerating))
-        .separator()
-        .maybe(grouping.then(|| {
-            item("Add to group…", |app, tx, threads| {
-                t3_sidebar_row::add_to_group(app, tx, threads.to_vec());
-            })
-        }))
-        .maybe((grouping && grouped).then(|| item("Remove from group", actions::ungroup)))
-        .separator()
-        .item(item("Delete ({count})", actions::delete).danger())
+    let grouped = matching(|thread| thread.group.is_some());
+    menu.maybe((!pinned.is_empty()).then(|| {
+        item("Unpin ({count})", pinned, |app, tx, threads| {
+            t3_sidebar_row::unpin(app, tx, threads);
+            select::clear(app);
+        })
+    }))
+    .maybe(can_snooze.then(|| {
+        let snooze = t(app, "Snooze ({count})", &[("count", threads.len().into())]);
+        MenuItem::new(snooze)
+            .submenu(|menu| t3_sidebar_row::snooze_choices(app, menu, threads.clone()))
+    }))
+    .item(item("Settle ({count})", settle, actions::settle))
+    .maybe(
+        (!unread.is_empty()).then(|| item("Mark unread ({count})", unread, actions::mark_unread)),
+    )
+    .separator()
+    .item(if titles.is_empty() {
+        MenuItem::new(t(app, "Regenerating… ({count})", &[("count", threads.len().into())]))
+            .disabled(true)
+    } else {
+        item("Regenerate titles ({count})", titles, actions::regenerate_titles)
+    })
+    .maybe(grouping.then(|| {
+        item("Add to group…", threads.clone(), |app, tx, threads| {
+            t3_sidebar_row::add_to_group(app, tx, threads.to_vec());
+        })
+    }))
+    .maybe(
+        (grouping && !grouped.is_empty())
+            .then(|| item("Remove from group", grouped, actions::ungroup)),
+    )
+    .separator()
+    .item(item("Delete ({count})", threads, actions::delete).danger())
 }
 
 fn folder(app: &App, menu: Menu) -> Menu {

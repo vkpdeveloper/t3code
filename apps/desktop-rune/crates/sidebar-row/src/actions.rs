@@ -8,7 +8,7 @@ use t3_store::{Store, Timestamp};
 use t3_ui::{Confirm, Toast, confirm, copy, open_link, open_menu_at, toast};
 
 use crate::state::{Renaming, Rows, SNOOZE_MENU, THREAD_MENU, close_card, is_renaming};
-use crate::{Leave, Leaving, SelectThread};
+use crate::{Leaving, SelectThread, ThreadChange};
 
 const HOSTED_APP: &str = "https://app.t3.codes";
 
@@ -70,14 +70,22 @@ pub fn end_rename(app: &mut App, tx: &mut Tx, thread: &ThreadRef, keep: bool) {
     tx.animated();
 }
 
-fn announce(app: &mut App, tx: &mut Tx, threads: &[ThreadRef], how: Leave) {
-    app.emit(tx, Leaving { threads: threads.to_vec(), how });
+fn changed(change: ThreadChange, failure: &'static str) -> impl t3_store::Done {
+    move |app: &mut App, tx: &mut Tx, result: Result<(), RpcError>| match result {
+        Ok(()) => app.emit(tx, change),
+        Err(error) => or_toast(failure)(app, tx, Err(error)),
+    }
 }
 
 pub fn settle(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
-    announce(app, tx, threads, Leave::Settle);
+    app.emit(tx, Leaving(threads.to_vec()));
     for thread in threads {
-        t3_store::settle(app, tx, thread, or_toast("Could not settle thread"));
+        t3_store::settle(
+            app,
+            tx,
+            thread,
+            changed(ThreadChange::Settled(thread.clone()), "Could not settle thread"),
+        );
     }
 }
 
@@ -94,18 +102,31 @@ pub fn pin(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
 }
 
 pub fn unpin(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
-    let threads = threads.to_vec();
+    let pinned: Vec<_> = threads
+        .iter()
+        .filter(|thread| app.get::<Store>().thread(thread).is_some_and(|it| it.is_pinned()))
+        .cloned()
+        .collect();
+    let count = pinned.len();
+    if count == 0 {
+        return;
+    }
     let run = move |app: &mut App, tx: &mut Tx| {
-        for thread in &threads {
-            t3_store::unpin(app, tx, thread, or_toast("Could not unpin thread"));
+        for thread in &pinned {
+            let key = app.get::<Store>().thread(thread).and_then(|it| it.pin_order_key.clone());
+            let change = ThreadChange::Unpinned(thread.clone(), key);
+            t3_store::unpin(app, tx, thread, changed(change, "Could not unpin thread"));
         }
     };
     if !client::settings(app).confirm_thread_unpin {
         return run(app, tx);
     }
-    let ask = Confirm::new(t(app, "Unpin this thread?", &[]))
-        .action(t(app, "Unpin", &[]))
-        .cancel_label(t(app, "Cancel", &[]));
+    let title = if count == 1 {
+        t(app, "Unpin this thread?", &[])
+    } else {
+        t!(app, "Unpin {count} threads?", count = count)
+    };
+    let ask = Confirm::new(title).action(t(app, "Unpin", &[])).cancel_label(t(app, "Cancel", &[]));
     confirm(app, tx, ask.on_confirm(run));
 }
 
@@ -121,15 +142,21 @@ pub fn snooze(app: &mut App, tx: &mut Tx, threads: &[ThreadRef], until: Option<T
         let body = t(app, "That snooze time has passed. Choose another time.", &[]);
         return toast(app, tx, Toast::error(title).description(body));
     };
-    announce(app, tx, threads, Leave::Snooze);
+    app.emit(tx, Leaving(threads.to_vec()));
     for thread in threads {
-        t3_store::snooze(app, tx, thread, until, or_toast("Could not snooze thread"));
+        t3_store::snooze(
+            app,
+            tx,
+            thread,
+            until,
+            changed(ThreadChange::Snoozed(thread.clone()), "Could not snooze thread"),
+        );
     }
 }
 
 /// Leaves the thread's page if it is open, so the window does not stay on something that is gone.
-fn leave(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: Leave) {
-    announce(app, tx, std::slice::from_ref(thread), how);
+fn leave(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    app.emit(tx, Leaving(vec![thread.clone()]));
     if is_open(app, thread) {
         app.emit(tx, Navigate(Route::Home));
     }
@@ -139,8 +166,9 @@ pub fn archive(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let title = title(app, thread);
     let thread = thread.clone();
     let run = move |app: &mut App, tx: &mut Tx| {
-        leave(app, tx, &thread, Leave::Archive);
-        t3_store::archive(app, tx, &thread, or_toast("Failed to archive thread"));
+        leave(app, tx, &thread);
+        let change = ThreadChange::Archived(thread.clone());
+        t3_store::archive(app, tx, &thread, changed(change, "Failed to archive thread"));
     };
     if !client::settings(app).confirm_thread_archive {
         return run(app, tx);
@@ -155,7 +183,7 @@ pub fn delete(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let title = title(app, thread);
     let thread = thread.clone();
     let run = move |app: &mut App, tx: &mut Tx| {
-        leave(app, tx, &thread, Leave::Delete);
+        leave(app, tx, &thread);
         t3_store::delete_thread(app, tx, &thread, or_toast("Failed to delete thread"));
     };
     if !client::settings(app).confirm_thread_delete {
