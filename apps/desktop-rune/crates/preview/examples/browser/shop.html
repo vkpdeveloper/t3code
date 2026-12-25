@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Atlas shop</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 Helvetica, Arial, sans-serif; margin: 0 auto; max-width: 760px; padding: 24px; }
+  ul { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); list-style: none; padding: 0; }
+  li { border: 1px solid #8886; border-radius: 8px; padding: 16px; }
+  b { display: block; }
+  p a { margin-right: 16px; }
+</style>
+<h1>Atlas shop</h1>
+<p>
+  <a href="/basket">Basket</a>
+  <a href="/basket" target="_blank">Basket in a new tab</a>
+  <a href="/prices.csv">Download the prices</a>
+  <a href="mailto:shop@example.com">Write to us</a>
+</p>
+<p>
+  <button onclick="alert('The shop closes at six')">Notice</button>
+  <button onclick="this.textContent = prompt('Your name?', '') ?? 'No name'">Name</button>
+  <input aria-label="Note" placeholder="Type here">
+  <input type="file" aria-label="Photo">
+</p>
+<ul id="items"></ul>
+<script>
+  const say = (what) => fetch("/said?" + encodeURIComponent(what)).catch(() => {});
+  const items = ["Kettle", "Teapot", "Mug", "Coffee grinder", "Scale", "Filter papers"];
+  document.getElementById("items").innerHTML = Array.from({ length: 24 }, (_, i) =>
+    `<li><b>${items[i % items.length]} ${i + 1}</b>€ ${12 + i * 3}</li>`).join("");
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const scheme = () => say("scheme " + (dark.matches ? "dark" : "light"));
+  dark.addEventListener("change", scheme);
+  addEventListener("resize", () => say("width " + innerWidth));
+  scheme();
+  say("width " + innerWidth);
+  document.cookie = "basket=3; path=/; max-age=3600";
+  setTimeout(() => window.open("/basket?by-itself"), 200);
+</script>
+</html>
