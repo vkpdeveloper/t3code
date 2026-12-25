@@ -62,6 +62,16 @@ pub fn fill(app: &mut App) -> Fixtures {
     shown
 }
 
+/// Closes a request of the asking thread, as its answer would.
+pub fn resolve(app: &mut App, tx: &mut Tx, thread: &ThreadRef, request: &str) {
+    let Some(open) = app.get_mut::<Store>().details.get_mut(thread) else { return };
+    for it in open.detail.requests.iter_mut().filter(|it| &*it.id == request) {
+        it.status = "resolved".into();
+    }
+    open.detail.revision = crate::next_revision();
+    app.emit(tx, DetailChanged(thread.clone()));
+}
+
 /// Adds text to the reply the long thread is writing, as the server's stream would.
 pub fn stream_text(app: &mut App, tx: &mut Tx, thread: &ThreadRef, chunk: &str) {
     let Some(open) = app.get_mut::<Store>().details.get_mut(thread) else { return };

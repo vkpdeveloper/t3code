@@ -88,6 +88,11 @@ pub struct Secrets(Arc<Store>);
 
 enum Store {
     System(Credentials),
+    /// macOS can ask for a password once per keychain item, so there every token shares one.
+    Together {
+        keychain: Credentials,
+        known: Mutex<Option<BTreeMap<String, String>>>,
+    },
     /// Debug builds stay out of the developer's keyring.
     File {
         path: PathBuf,
@@ -96,11 +101,15 @@ enum Store {
 }
 
 const SERVICE: &str = "T3 Code environments";
+/// The account of the shared item. Older versions kept an item per environment id.
+const TOGETHER: &str = "all";
 
 impl Secrets {
     pub fn new(home: &Home) -> Self {
         Self(Arc::new(if cfg!(debug_assertions) {
             Store::File { path: home.state.join("rune-tokens.json"), lock: Mutex::new(()) }
+        } else if cfg!(target_os = "macos") {
+            Store::Together { keychain: Credentials::system(), known: Mutex::new(None) }
         } else {
             Store::System(Credentials::system())
         }))
@@ -108,10 +117,19 @@ impl Secrets {
 
     pub fn read(&self, environment: &str) -> Result<Option<String>, String> {
         match &*self.0 {
-            Store::System(keyring) => {
-                let found =
-                    keyring.read_account(SERVICE, environment).map_err(|e| e.to_string())?;
-                Ok(found.map(|found| String::from_utf8_lossy(found.secret()).into_owned()))
+            Store::System(keyring) => read_item(keyring, environment),
+            Store::Together { keychain, known } => {
+                let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+                let tokens = open(keychain, &mut known)?;
+                if let Some(token) = tokens.get(environment) {
+                    return Ok(Some(token.clone()));
+                }
+                let Some(token) = read_item(keychain, environment)? else { return Ok(None) };
+                tokens.insert(environment.to_owned(), token.clone());
+                if save(keychain, tokens).is_ok() {
+                    let _ = keychain.delete_account(SERVICE, environment);
+                }
+                Ok(Some(token))
             }
             Store::File { path, lock } => {
                 let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -125,6 +143,14 @@ impl Secrets {
             Store::System(keyring) => keyring
                 .write_account(SERVICE, environment, token.as_bytes())
                 .map_err(|e| e.to_string()),
+            Store::Together { keychain, known } => {
+                let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+                let tokens = open(keychain, &mut known)?;
+                tokens.insert(environment.to_owned(), token.to_owned());
+                save(keychain, tokens)?;
+                let _ = keychain.delete_account(SERVICE, environment);
+                Ok(())
+            }
             Store::File { .. } => self.edit(|tokens| {
                 tokens.insert(environment.to_owned(), token.to_owned());
             }),
@@ -135,6 +161,14 @@ impl Secrets {
         match &*self.0 {
             Store::System(keyring) => {
                 keyring.delete_account(SERVICE, environment).map(drop).map_err(|e| e.to_string())
+            }
+            Store::Together { keychain, known } => {
+                let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+                let tokens = open(keychain, &mut known)?;
+                if tokens.remove(environment).is_some() {
+                    save(keychain, tokens)?;
+                }
+                keychain.delete_account(SERVICE, environment).map(drop).map_err(|e| e.to_string())
             }
             Store::File { .. } => self.edit(|tokens| {
                 tokens.remove(environment);
@@ -152,6 +186,28 @@ impl Secrets {
     }
 }
 
+fn read_item(store: &Credentials, account: &str) -> Result<Option<String>, String> {
+    let found = store.read_account(SERVICE, account).map_err(|e| e.to_string())?;
+    Ok(found.map(|found| String::from_utf8_lossy(found.secret()).into_owned()))
+}
+
+/// The shared item, read once. A refusal is an error, never an empty list that a save would keep.
+fn open<'a>(
+    keychain: &Credentials,
+    known: &'a mut Option<BTreeMap<String, String>>,
+) -> Result<&'a mut BTreeMap<String, String>, String> {
+    if known.is_none() {
+        let text = read_item(keychain, TOGETHER)?.unwrap_or_default();
+        *known = Some(serde_json::from_str(&text).unwrap_or_default());
+    }
+    Ok(known.get_or_insert_default())
+}
+
+fn save(keychain: &Credentials, tokens: &BTreeMap<String, String>) -> Result<(), String> {
+    let text = serde_json::to_vec(tokens).map_err(|e| e.to_string())?;
+    keychain.write_account(SERVICE, TOGETHER, &text).map_err(|e| e.to_string())
+}
+
 fn tokens(path: &PathBuf) -> BTreeMap<String, String> {
     std::fs::read(path).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
 }
@@ -159,6 +215,31 @@ fn tokens(path: &PathBuf) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tokens_saved_apart_move_into_one_item() {
+        let keychain = Credentials::memory();
+        for name in ["one", "two", "three"] {
+            keychain.write_account(SERVICE, name, name.to_uppercase().as_bytes()).unwrap();
+        }
+        let start = || {
+            let known = Mutex::new(None);
+            Secrets(Arc::new(Store::Together { keychain: keychain.clone(), known }))
+        };
+        let secrets = start();
+        assert_eq!(secrets.read("one").unwrap().as_deref(), Some("ONE"));
+        assert_eq!(secrets.read("two").unwrap().as_deref(), Some("TWO"));
+        secrets.write("four", "FOUR").unwrap();
+        secrets.delete("two").unwrap();
+        secrets.delete("three").unwrap();
+        for name in ["one", "two", "three", "four"] {
+            assert!(keychain.read_account(SERVICE, name).unwrap().is_none(), "{name}");
+        }
+
+        let again = start();
+        let found = ["one", "two", "three", "four"].map(|name| again.read(name).unwrap());
+        assert_eq!(found, [Some("ONE".into()), None, None, Some("FOUR".into())]);
+    }
 
     #[test]
     fn a_saved_list_reads_back() {
