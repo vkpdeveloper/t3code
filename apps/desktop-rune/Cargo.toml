@@ -27,6 +27,7 @@ t3-branch = { path = "crates/branch" }
 t3-header = { path = "crates/header" }
 t3-timeline-work = { path = "crates/timeline-work" }
 t3-timeline-user = { path = "crates/timeline-user" }
+t3-chat-pages = { path = "crates/chat-pages" }
 t3-timeline-cards = { path = "crates/timeline-cards" }
 t3-timeline = { path = "crates/timeline" }
 t3-thread-find = { path = "crates/thread-find" }

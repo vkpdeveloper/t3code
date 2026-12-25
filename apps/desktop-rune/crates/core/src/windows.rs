@@ -36,8 +36,15 @@ const MAIN_COMMANDS: [&str; 7] = [
 const MAIN_OVERLAYS: [&str; 4] = ["sidebar-toggle", "sidebar-row", "app-menu", "modal"];
 /// Overlays with state of their own in every window. Any other has one state for the whole app, so
 /// it shows only in the window the person works in.
-const OWN_OVERLAYS: [&str; 6] =
-    ["ui", "right-panel", "thread-details", "thread-find", "window-zoom", "quit-hint"];
+const OWN_OVERLAYS: [&str; 7] = [
+    "ui",
+    "right-panel",
+    "thread-details",
+    "thread-find",
+    "chat-pages",
+    "window-zoom",
+    "quit-hint",
+];
 
 /// How much a window can miss before it is caught up outside its turns.
 const MOST_NEWS: usize = 64;

@@ -44,6 +44,7 @@ fn register(app: &mut App) {
     t3_header::register(app);
     t3_timeline_work::register(app);
     t3_timeline_user::register(app);
+    t3_chat_pages::register(app);
     t3_timeline_cards::register(app);
     t3_timeline::register(app);
     t3_thread_find::register(app);

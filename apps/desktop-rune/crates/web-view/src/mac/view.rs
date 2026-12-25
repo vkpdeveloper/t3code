@@ -46,6 +46,18 @@ define_class!(
             self.takes_key(event)
         }
 
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, event: &NSEvent) {
+            let _: () = unsafe { msg_send![super(self), mouseEntered: event] };
+            self.ivars().shared.tell(Event::Hovered(true));
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, event: &NSEvent) {
+            let _: () = unsafe { msg_send![super(self), mouseExited: event] };
+            self.ivars().shared.tell(Event::Hovered(false));
+        }
+
         /// A page in the chat has nowhere else to go, so its menu does not offer it.
         #[unsafe(method(willOpenMenu:withEvent:))]
         fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {

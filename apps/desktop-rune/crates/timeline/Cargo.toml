@@ -23,5 +23,7 @@ t3-thread-find = { path = "../thread-find" }
 t3-onboarding = { path = "../onboarding" }
 
 [dev-dependencies]
+t3-chat-pages = { path = "../chat-pages" }
 t3-rpc = { path = "../rpc" }
+t3-web-view = { path = "../web-view" }
 tungstenite = "0.30"

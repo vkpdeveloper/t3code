@@ -1,7 +1,7 @@
-//! Tools that answer with a small web app (`ui://`). The frame needs a web view and a bridge to
-//! the server, so what is drawn is the tool's result and a way to the app in a browser.
+//! Tools that answer with a small web app (`ui://`): the tool's result, and the app under it.
+//! Without a web view there is a way to the app in a browser instead.
 
-use rune::{El, Tx, col, row, text};
+use rune::{Cx, El, Tx, col, row, text};
 use serde_json::Value;
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
@@ -29,6 +29,7 @@ pub(crate) fn reference(tool: &DynamicTool) -> Option<Reference> {
 
 pub(crate) fn card(
     app: &App,
+    cx: &Cx<App>,
     thread: &ThreadRef,
     item: &Item,
     tool: &DynamicTool,
@@ -55,6 +56,10 @@ pub(crate) fn card(
     let mut line = Line::new(key.clone(), line::mark(app, Icon::AppWindow), words, name)
         .loads(thread, item)
         .detail(app, || result(app, thread, item, tool));
+    if let Some(shown) = t3_chat_pages::tool_app(thread, item) {
+        let frame = t3_chat_pages::tool_app_view(app, cx, &shown);
+        return col().w_full().gap(8.0).child(line.build(app)).child(frame);
+    }
     if let Some(environment) = app.environments.get(&thread.environment) {
         let base = environment.http_base.trim_end_matches('/');
         let url = format!("{base}/{}/{}", thread.environment, thread.thread);

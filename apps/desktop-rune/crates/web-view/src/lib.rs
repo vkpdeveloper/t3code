@@ -10,6 +10,9 @@
 //! the tree while it should show, and drop it to end the page. Rune moves, clips, fades and hides
 //! it with the element it is placed on, and draws dialogs and menus over it.
 
+// Only the Mac side uses all of it.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 mod live;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -17,7 +20,7 @@ mod mac;
 mod pretend;
 mod rules;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -112,6 +115,8 @@ pub enum Event {
     Escape,
     /// A key `wants_key` asked for.
     Key(KeyEvent),
+    /// The pointer came over the page or left it, which the element under it may not hear.
+    Hovered(bool),
     State(State),
     Failed {
         url: String,
@@ -261,7 +266,8 @@ iframe{display:block;width:100%;height:100%;border:0;background:transparent}</st
 
 fn shell_script(page: &Framed) -> String {
     let allowed = [
-        (true, "fullscreen"),
+        // A tool app asks the app instead.
+        (page.proof.is_none(), "fullscreen"),
         (page.permissions.camera, "camera"),
         (page.permissions.microphone, "microphone"),
         (page.permissions.geolocation, "geolocation"),
@@ -273,6 +279,18 @@ fn shell_script(page: &Framed) -> String {
     });
     let script = include_str!("shell.js");
     format!("({})({config})", script.trim_end().trim_end_matches(';'))
+}
+
+/// A name in the Downloads folder nothing has yet: `report.pdf`, then `report 2.pdf`.
+pub fn free_download_path(name: &str) -> Option<PathBuf> {
+    let folder = PathBuf::from(std::env::var_os("HOME")?).join("Downloads");
+    let name = Path::new(name).file_name()?.to_string_lossy().into_owned();
+    let (stem, ending) = match name.rsplit_once('.') {
+        Some((stem, ending)) if !stem.is_empty() => (stem.to_owned(), format!(".{ending}")),
+        _ => (name.clone(), String::new()),
+    };
+    let numbered = (2..1000).map(|count| folder.join(format!("{stem} {count}{ending}")));
+    std::iter::once(folder.join(&name)).chain(numbered).find(|path| !path.exists())
 }
 
 /// `https://host:port/`, the server a page comes from.

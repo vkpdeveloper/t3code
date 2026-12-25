@@ -375,6 +375,7 @@ pub struct Confirm {
     action: String,
     cancel: String,
     danger: bool,
+    unasked: bool,
     run: Option<Handler>,
     declined: Option<Handler>,
 }
@@ -387,6 +388,7 @@ impl Confirm {
             action: "Confirm".into(),
             cancel: "Cancel".into(),
             danger: false,
+            unasked: false,
             run: None,
             declined: None,
         }
@@ -415,6 +417,13 @@ impl Confirm {
         self
     }
 
+    /// For a question the person did not bring about. It starts on the cancel button, so a key they
+    /// were already pressing does not agree to it.
+    pub fn unasked(mut self) -> Self {
+        self.unasked = true;
+        self
+    }
+
     pub fn on_confirm(mut self, run: impl Fn(&mut App, &mut Tx) + 'static) -> Self {
         self.run = Some(Rc::new(run));
         self
@@ -434,6 +443,11 @@ pub fn confirm(app: &mut App, tx: &mut Tx, question: Confirm) {
     crate::state::open(app, tx, CONFIRM);
 }
 
+/// Whether a question from [`confirm`] is open. Another would take its place.
+pub fn is_confirming(app: &App) -> bool {
+    crate::state::is_open(app, CONFIRM)
+}
+
 pub(crate) fn draw_confirm(app: &App) {
     let Some(question) = app.get::<Ui>().confirm.clone() else { return };
     let kind = if question.danger { ButtonKind::Danger } else { ButtonKind::Primary };
@@ -447,19 +461,24 @@ pub(crate) fn draw_confirm(app: &App) {
         }
     };
     let mut dialog = Dialog::new(CONFIRM, question.title).alert().width(420.0);
-    dialog.description = question.body;
+    // What a page or a tool wrote can be longer than the window, and all of it has to be readable.
+    let long = question.body.clone().filter(|_| question.unasked);
+    dialog.description = question.body.filter(|_| !question.unasked);
     if let Some(declined) = declined.clone() {
         dialog = dialog.on_close(move |app, tx| declined(app, tx));
     }
-    dialog.build(app, |dialog| {
-        dialog
-            .action(Button::new(question.cancel).key("confirm-cancel").on_press(answer(declined)))
-            .action(
-                Button::new(question.action)
-                    .key("confirm-action")
-                    .kind(kind)
-                    .autofocus()
-                    .on_press(answer(run)),
-            )
+    dialog.build(app, |mut dialog| {
+        let cancel = Button::new(question.cancel).key("confirm-cancel").on_press(answer(declined));
+        let action =
+            Button::new(question.action).key("confirm-action").kind(kind).on_press(answer(run));
+        if let Some(long) = long {
+            let words = text(long).font(font::BODY).color(app.colors.text_muted);
+            dialog = dialog.child(words.selectable(true).wrap());
+        }
+        if question.unasked {
+            dialog.action(cancel.autofocus()).action(action)
+        } else {
+            dialog.action(cancel).action(action.autofocus())
+        }
     });
 }

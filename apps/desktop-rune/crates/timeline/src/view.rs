@@ -7,7 +7,7 @@ use std::rc::Rc;
 use rune::{Cx, El, GrowthSpec, ScrollSpec, VisibleRows, col, el, row};
 use rune_kit::ScrollBar;
 use t3_core::{App, Route, ThreadRef};
-use t3_prefs::client::{self, ChatWidth};
+use t3_prefs::client::{self, ChatWidth, HtmlPreviewWidth};
 use t3_prefs::t;
 use t3_settings_appearance::library::themed;
 use t3_store::{DetailState, Store};
@@ -50,11 +50,7 @@ fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
             .build(app);
         return col().w_full().h_full().center().child(empty);
     }
-    let lane = match client::settings(app).chat_width {
-        ChatWidth::Comfortable => 736.0,
-        ChatWidth::Wide => 1152.0,
-        ChatWidth::Full => f32::INFINITY,
-    };
+    let lane = lane(app);
     let size = cx.layout_size(FRAME);
     let minimap =
         size.and_then(|size| minimap::minimap(app, cx, thread, &laid, size, lane + 2.0 * SIDE));
@@ -70,6 +66,31 @@ fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         .child(col().w_full().h_full().child(find_room).child(list))
         .children(minimap)
         .children(jump_button(app, thread))
+}
+
+/// The most the chat takes of the window's width.
+fn lane(app: &App) -> f32 {
+    match client::settings(app).chat_width {
+        ChatWidth::Comfortable => 736.0,
+        ChatWidth::Wide => 1152.0,
+        ChatWidth::Full => f32::INFINITY,
+    }
+}
+
+/// A page as wide as the setting has it, centred on the chat.
+pub fn widened(app: &App, cx: &Cx<App>, page: El) -> El {
+    let most = match client::settings(app).html_preview_width {
+        HtmlPreviewWidth::Chat => 0.0,
+        HtmlPreviewWidth::Wide => 1152.0,
+        HtmlPreviewWidth::Full => f32::INFINITY,
+    };
+    let room = cx.layout_size(FRAME).map_or(0.0, |[width, _]| width - 2.0 * SIDE);
+    let (chat, width) = (room.min(lane(app)), room.min(most));
+    let page = el().px(4.0).child(page);
+    if width <= chat {
+        return page.w_full();
+    }
+    el().w_full().child(page.w(width).ml((chat - width) / 2.0))
 }
 
 fn failed(app: &App, thread: &ThreadRef, reason: &str) -> El {

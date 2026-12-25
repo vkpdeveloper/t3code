@@ -115,7 +115,7 @@ pub fn estimate(app: &App, thread: &ThreadRef, row: &Row, next: Option<&Row>) ->
         }
         RowKind::Footer { .. } => 24.0,
         RowKind::Subagents { items, .. } => items.len() as f32 * WORK,
-        RowKind::Card { .. } => 60.0,
+        RowKind::Card { item } => t3_timeline_cards::estimate(app, thread, item),
         RowKind::Setup { embedded: false } => 6.0 * WORK,
         _ => WORK,
     };
@@ -147,7 +147,12 @@ fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
         RowKind::Group { items, active } => {
             t3_timeline_work::group(app, cx, thread, items, *active)
         }
-        RowKind::Card { item } => t3_timeline_cards::row(app, cx, thread, item),
+        RowKind::Card { item: id } => {
+            let card = t3_timeline_cards::row(app, cx, thread, id);
+            let is_wide =
+                item(app, thread, id).is_some_and(|it| t3_timeline_cards::may_be_wide(it));
+            if is_wide { crate::view::widened(app, cx, card) } else { card }
+        }
         RowKind::Thinking { waiting_on } => thinking(app, *waiting_on),
         RowKind::TurnFold { toggle, label, elapsed, agents, open } => {
             turn_fold(app, row, toggle, *label, *elapsed, *agents, *open)

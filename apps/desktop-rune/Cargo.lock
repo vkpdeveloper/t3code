@@ -3766,6 +3766,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "t3-chat-pages"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "jiff 0.2.46",
+ "rune",
+ "serde_json",
+ "t3-core",
+ "t3-markdown",
+ "t3-prefs",
+ "t3-rpc",
+ "t3-settings-appearance",
+ "t3-store",
+ "t3-timeline-user",
+ "t3-ui",
+ "t3-web-view",
+ "tungstenite",
+]
+
+[[package]]
 name = "t3-cloud"
 version = "0.1.0"
 dependencies = [
@@ -4663,6 +4683,7 @@ dependencies = [
  "rune-kit",
  "serde",
  "serde_json",
+ "t3-chat-pages",
  "t3-core",
  "t3-guest-share",
  "t3-markdown",
@@ -4676,6 +4697,7 @@ dependencies = [
  "t3-timeline-user",
  "t3-timeline-work",
  "t3-ui",
+ "t3-web-view",
  "tungstenite",
 ]
 
@@ -4687,6 +4709,7 @@ dependencies = [
  "rune-kit",
  "serde",
  "serde_json",
+ "t3-chat-pages",
  "t3-core",
  "t3-markdown",
  "t3-prefs",
@@ -4819,6 +4842,7 @@ dependencies = [
  "t3-backend",
  "t3-bots",
  "t3-branch",
+ "t3-chat-pages",
  "t3-cloud",
  "t3-composer",
  "t3-composer-menus",

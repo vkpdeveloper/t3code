@@ -64,7 +64,8 @@ pub fn owns(item: &Item) -> bool {
         | ItemBody::SecretRequest(_)
         | ItemBody::LinkRequest(_) => false,
         ItemBody::DynamicTool(tool) => {
-            app_card::reference(tool).is_some()
+            t3_chat_pages::html_page(item).is_some()
+                || app_card::reference(tool).is_some()
                 || media::has_images(tool)
                 || answered::sent(item, tool).is_some()
         }
@@ -80,6 +81,28 @@ pub fn is_shown(item: &Item) -> bool {
         ItemBody::ProposedPlan(plan) => !plan.markdown.trim().is_empty(),
         _ => true,
     }
+}
+
+/// Whether an item is a page that may be wider than the chat.
+pub fn may_be_wide(item: &Item) -> bool {
+    t3_chat_pages::html_page(item).is_some()
+}
+
+/// Whether an item is a page to look at rather than work the agent did.
+pub fn is_page(item: &Item) -> bool {
+    t3_chat_pages::html_page(item).is_some() || t3_chat_pages::is_tool_app(item)
+}
+
+/// About how tall [`row`] is, for a list that has not drawn it yet.
+pub fn estimate(app: &App, thread: &ThreadRef, item: &str) -> f32 {
+    const LINE: f32 = 60.0;
+    let detail = app.get::<Store>().detail(thread);
+    let Some(item) = detail.and_then(|detail| detail.item(item)) else { return LINE };
+    if let Some(page) = t3_chat_pages::html_page(item) {
+        return t3_chat_pages::html_estimate(app, &page);
+    }
+    let shown = t3_chat_pages::tool_app(thread, item);
+    LINE + shown.map_or(0.0, |shown| t3_chat_pages::tool_app_estimate(app, &shown))
 }
 
 /// [`row`] for a caller that has the item at hand.
@@ -108,8 +131,10 @@ pub fn item_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, item: &Item) ->
         ItemBody::DynamicTool(tool) => {
             if let Some(said) = answered::sent(item, tool) {
                 answered::message(app, cx, thread, item, said)
+            } else if let Some(page) = t3_chat_pages::html_page(item) {
+                t3_chat_pages::html(app, cx, thread, &page)
             } else if let Some(reference) = app_card::reference(tool) {
-                app_card::card(app, thread, item, tool, &reference)
+                app_card::card(app, cx, thread, item, tool, &reference)
             } else if media::has_images(tool) {
                 media::card(app, thread, item, tool)
             } else {

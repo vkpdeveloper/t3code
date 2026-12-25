@@ -18,10 +18,11 @@ mod view;
 
 pub use media::written_out;
 pub use plain::plain_text;
-use rune::{Cx, El};
+use rune::{Cx, El, Tx};
 use state::State;
 pub use style::code_fill;
-use t3_core::{App, Slot, ThreadRef};
+use t3_core::intent::Navigate;
+use t3_core::{App, Route, Slot, ThreadRef};
 use t3_thread_find::Marks;
 use view::Source;
 
@@ -107,6 +108,19 @@ pub fn revision(app: &App, key: &str) -> u64 {
     let choices = state.find(key).map_or(0, |message| message.choices.borrow().revision);
     // The three only ever count up, so their sum changes whenever one of them does.
     choices + state.media.arrived.get() + state.formulas
+}
+
+/// Opens an address something in a thread asked for, where a link in one of its messages would.
+pub fn open_address(app: &mut App, tx: &mut Tx, thread: &ThreadRef, url: &str) {
+    match links::thread_link(url) {
+        Some(link) => {
+            let environment =
+                link.environment.map_or_else(|| thread.environment.clone(), Into::into);
+            let thread = ThreadRef { environment, thread: link.thread.into() };
+            app.emit(tx, Navigate(Route::Thread(thread)));
+        }
+        None => open::web(app, tx, Some(thread), url),
+    }
 }
 
 #[cfg(test)]

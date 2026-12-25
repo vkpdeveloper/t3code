@@ -1,7 +1,7 @@
 //! What the page asks of the app: where it may go, what it may use, and what it tells us.
 
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -23,7 +23,7 @@ use objc2_web_kit::{
 };
 
 use super::{Shared, panels};
-use crate::{Content, Event, Gone, Permissions, State, read_note};
+use crate::{Content, Event, Gone, Permissions, State, free_download_path, read_note};
 
 pub struct Ivars {
     shared: Rc<Shared>,
@@ -238,7 +238,7 @@ define_class!(
             name: &NSString,
             done: &DynBlock<dyn Fn(*mut NSURL)>,
         ) {
-            let Some(path) = free_path(&name.to_string()) else {
+            let Some(path) = free_download_path(&name.to_string()) else {
                 self.ivars().shared.tell(Event::DownloadFailed(name.to_string()));
                 done.call((std::ptr::null_mut(),));
                 return;
@@ -414,16 +414,4 @@ fn is_attachment(response: &NSURLResponse) -> bool {
     field.is_some_and(|value| {
         value.to_string().trim_start().to_ascii_lowercase().starts_with("attachment")
     })
-}
-
-/// A name in the Downloads folder nothing has yet: `report.pdf`, then `report 2.pdf`.
-fn free_path(name: &str) -> Option<PathBuf> {
-    let folder = PathBuf::from(std::env::var_os("HOME")?).join("Downloads");
-    let name = Path::new(name).file_name()?.to_string_lossy().into_owned();
-    let (stem, ending) = match name.rsplit_once('.') {
-        Some((stem, ending)) if !stem.is_empty() => (stem.to_owned(), format!(".{ending}")),
-        _ => (name.clone(), String::new()),
-    };
-    let numbered = (2..1000).map(|count| folder.join(format!("{stem} {count}{ending}")));
-    std::iter::once(folder.join(&name)).chain(numbered).find(|path| !path.exists())
 }
