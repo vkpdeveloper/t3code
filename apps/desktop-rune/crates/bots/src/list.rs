@@ -174,7 +174,7 @@ fn bot_row(app: &App, at: &BotRef, bot: &Bot, open: bool) -> El {
     };
     let label = label.filter(|_| !needs_you);
     let has_both = label.is_some() && about.is_some();
-    let has_second = label.is_some() || about.is_some() || unread > 0;
+    let has_second = label.is_some() || about.is_some();
     let second = has_second.then(|| {
         row()
             .key("second")
@@ -213,7 +213,8 @@ fn bot_row(app: &App, at: &BotRef, bot: &Bot, open: bool) -> El {
         .children(toggle)
         .children(drawing(app, at, bot))
         .child(el().grow(1.0))
-        .children(corner.map(|corner| corner.nowrap().shrink_by(0.0)));
+        .children(corner.map(|corner| corner.nowrap().shrink_by(0.0)))
+        .children((!has_second && unread > 0).then(|| unread_badge(app, unread)));
     let lines = col().key("lines").grow(1.0).w(0.0).gap(2.0).child(first).children(second);
 
     let (press, over) = (at.clone(), at.clone());

@@ -40,6 +40,7 @@ pub fn shell() -> Value {
         update(2, row("bolt-chat", "Bolt", work(4 * MINUTE))),
         update(3, row("asking-chat", "Scout", scout)),
         update(4, row("miso-chat", "Miso", json!({ "latestRunId": null }))),
+        update(5, row("piper-chat", "Piper", json!({ "lastVisitedAt": from_now(-HOUR) }))),
     ])
 }
 
@@ -93,6 +94,7 @@ pub fn thread(id: &str) -> Option<Value> {
     let (thread, title) = match id {
         "bolt-chat" => ("bolt-chat", "Bolt"),
         "miso-chat" => ("miso-chat", "Miso"),
+        "piper-chat" => ("piper-chat", "Piper"),
         "asking-chat" => ("asking-chat", "Scout"),
         _ => return None,
     };

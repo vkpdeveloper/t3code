@@ -59,6 +59,7 @@ fn bots() -> Value {
                 "pendingOks": 0, "lastReply": { "text": "There are 1,204 of them. I need two answers before I start.", "at": from_now(-8 * MINUTE) },
             })
         ),
+        bot("piper", "Piper", "cat", "piper-chat", json!({})),
         bot(
             "miso",
             "Miso, who writes the release notes",

@@ -71,7 +71,8 @@ fn thread(id: &str) -> ThreadRef {
 fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = if scene().starts_with("list") {
         let list = t3_bots::sidebar_section(app);
-        let list = col().w(255.0).h_full().px(8.0).pt(12.0).children(list);
+        let list =
+            col().w(255.0).h_full().px(8.0).pt(t3_sidebar_chrome::TOP_BAR_HEIGHT).children(list);
         rune::row().h_full().child(list)
     } else if scene() == "tags" {
         let threads = ["long", "asking"].map(thread);
