@@ -166,12 +166,11 @@ pub fn status_line(app: &App, mark: Icon, label: impl Into<String>, tone: Tone) 
         .child(text(label.into()).font(font::SMALL).color(ink).truncate().shrink())
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use super::split_keys;
 
     #[test]
-    #[cfg(not(target_os = "macos"))]
     fn shortcuts_split_into_printed_keys() {
         assert_eq!(split_keys("mod+shift+k"), ["Ctrl", "Shift", "K"]);
         assert_eq!(split_keys("ctrl++"), ["Ctrl", "+"]);

@@ -1,9 +1,6 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use rune::Mods;
-
 use super::*;
 
+#[cfg(not(target_os = "macos"))]
 fn app() -> App {
     let mut app = App::default();
     register(&mut app);
@@ -11,10 +8,14 @@ fn app() -> App {
 }
 
 /// Ctrl held as this platform's build reports it.
+#[cfg(not(target_os = "macos"))]
 fn ctrl(key: Key, shift: bool) -> KeyEvent {
+    use rune::Mods;
+
     KeyEvent { key, mods: Mods { cmd: true, ctrl: true, shift, ..Mods::NONE } }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn command(app: &App, event: &KeyEvent) -> Option<String> {
     command_for(app, event, &Tx::default()).map(|command| command.to_string())
 }
@@ -46,6 +47,8 @@ fn mod_enter_needs_shift_where_it_is_the_send_key() {
 #[test]
 #[cfg(not(target_os = "macos"))]
 fn guards_and_suspension_leave_the_key_alone() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     static RUNS: AtomicUsize = AtomicUsize::new(0);
     let mut app = app();
     app.command("commandPalette.toggle", |_, _| {
