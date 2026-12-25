@@ -18,9 +18,9 @@ mod paths;
 mod rank;
 mod row_view;
 mod search;
-mod settings_table;
 mod snoozes;
 mod state;
+mod themes;
 mod threads;
 mod view;
 
@@ -50,9 +50,7 @@ pub fn register(app: &mut App) {
         Some(environment) => new_thread_without_project(app, tx, &environment),
         None => open_new_thread_in(app, tx),
     });
-    app.command("theme.select", |app, tx| {
-        app.emit(tx, Navigate(Route::Settings("appearance")));
-    });
+    app.command("theme.select", |app, tx| state::toggle(app, tx, Page::Themes));
     app.command("usage.open", |app, tx| app.emit(tx, Navigate(Route::Page("usage"))));
 
     app.on::<ShellChanged>(|app, _, _| refresh(app, false));

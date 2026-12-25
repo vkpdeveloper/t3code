@@ -34,6 +34,9 @@ pub enum Page {
     Root,
     NewThreadIn,
     Bots,
+    DesktopBots,
+    Themes,
+    Appearance,
     Snooze(ThreadRef),
     Environments,
     Sources(EnvironmentId),
@@ -68,6 +71,7 @@ pub struct Palette {
     pub messages: Vec<MessageHit>,
     /// Machines still looking for messages.
     pub searching: usize,
+    pub search_failed: bool,
     pub listing: Listing,
     pub files: Files,
     pub content: Content,

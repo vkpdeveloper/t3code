@@ -65,6 +65,7 @@ pub struct Item {
     pub under: Under,
     pub command: Option<&'static str>,
     pub trail: Option<String>,
+    pub theme: Option<std::sync::Arc<t3_settings_appearance::theme::Theme>>,
     /// Leads to another page of the palette.
     pub more: bool,
     pub stays: bool,
@@ -92,6 +93,7 @@ impl Item {
             under: Under::Nothing,
             command: None,
             trail: None,
+            theme: None,
             more: false,
             stays: false,
             disabled: false,

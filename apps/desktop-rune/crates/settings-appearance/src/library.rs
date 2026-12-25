@@ -382,6 +382,9 @@ pub fn set_half(app: &mut App, tx: &mut Tx, appearance: Appearance, id: Option<&
 
 /// Turns a theme on wherever it has colours.
 pub fn use_theme(app: &mut App, tx: &mut Tx, theme: &Theme) {
+    if theme.id == theme::STOCK {
+        return set_theme(app, tx, None);
+    }
     match theme.only_appearance() {
         Some(appearance) => set_half(app, tx, appearance, Some(&theme.id)),
         None => set_theme(app, tx, Some(&theme.id)),

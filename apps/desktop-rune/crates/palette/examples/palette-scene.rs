@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rune::{AppSpec, Cx, El, KeyEvent, Tx, col, text};
 use t3_core::intent::{Connected, Navigate, OpenPanel};
 use t3_core::session::Session;
-use t3_core::{App, Environment, EnvironmentId, Route};
+use t3_core::{App, Environment, EnvironmentId, Route, Slot};
 use t3_ui::font;
 
 /// What the palette asked the rest of the app to do.
@@ -36,15 +36,32 @@ fn setup(app: &mut App) {
     t3_prefs::register_in(app, &settings);
     t3_store::register(app);
     t3_bots::register(app);
+    t3_sidebar_chrome::register(app);
+    t3_machines::register(app);
+    t3_branch::register(app);
+    t3_composer_menus::register(app);
+    t3_model_picker::register(app);
+    t3_attachments::register(app);
+    t3_queue::register(app);
+    t3_requests::register(app);
+    t3_composer::register(app);
+    t3_settings_general::register(app);
+    t3_settings_connections::register(app);
+    t3_settings_tools::register(app);
+    t3_settings_appearance::register(app);
     t3_palette::register(app);
     if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
-        t3_settings_appearance::register(app);
         let light = t3_settings_appearance::library::Mode::Light;
         t3_settings_appearance::library::set_mode(app, &mut rune::Tx::default(), light);
     }
     app.insert(Heard::default());
     app.on::<Navigate>(|app, _, Navigate(route)| {
-        app.route = route.clone();
+        if matches!(route, Route::Settings(_)) {
+            app.modal = Some(route.clone());
+            eprintln!("Opened {route:?}");
+        } else {
+            app.route = route.clone();
+        }
         app.get_mut::<Heard>().0.push(format!("{route:?}"));
     });
     app.on::<OpenPanel>(|app, _, to| app.get_mut::<Heard>().0.push(format!("{:?}", to.panel)));
@@ -64,6 +81,11 @@ fn open(app: &mut App, tx: &mut Tx) {
     let known: Vec<EnvironmentId> = app.environments.keys().cloned().collect();
     for environment in known {
         app.emit(tx, Connected(environment));
+    }
+    if let Ok(prompt) = std::env::var("PROMPT")
+        && let Some(thread) = t3_composer::current(app)
+    {
+        t3_composer::set_text(app, tx, &thread, &prompt);
     }
     let typed = std::env::var("TYPED").unwrap_or_default();
     match std::env::var("OPEN").as_deref() {
@@ -89,5 +111,12 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(c.canvas)
         .on_mount(open)
         .children(lines);
+    let window = if let Some(Route::Settings(section)) = app.modal
+        && let Some(content) = app.slot(&Slot::Settings(section), cx)
+    {
+        t3_settings_general::frame(app, cx, section, content)
+    } else {
+        window
+    };
     app.compose(window, cx)
 }

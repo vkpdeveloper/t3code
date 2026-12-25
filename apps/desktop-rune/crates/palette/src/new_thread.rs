@@ -92,9 +92,9 @@ pub fn current_project(app: &App) -> Option<(EnvironmentId, std::sync::Arc<Proje
         let project = store.project(environment, id)?;
         project.archived_at.is_none().then(|| (environment.clone(), project.clone()))
     };
-    if let Route::Thread(thread) = &app.route
-        && let Some(row) = store.thread(thread)
-        && let Some(found) = open(&thread.environment, &row.project_id)
+    if let Some(thread) = t3_composer::current(app)
+        && let Some((project, _)) = t3_branch::project_folder(app, &thread)
+        && let Some(found) = open(&thread.environment, &project.id)
     {
         return Some(found);
     }

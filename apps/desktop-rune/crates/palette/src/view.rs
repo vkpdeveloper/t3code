@@ -237,8 +237,12 @@ fn trailing(app: &App) -> Option<El> {
     let state = palette(app);
     match state.page() {
         Page::Root if state.searching > 0 && !state.rows.is_empty() => {
-            let label = t(app, "Searching messages…", &[]);
+            let label = t(app, "Searching thread messages…", &[]);
             Some(text(label).key("searching").font(font::SMALL).color(app.colors.text_muted))
+        }
+        Page::Root if state.search_failed && !state.rows.is_empty() => {
+            let label = t(app, "Couldn't search thread messages.", &[]);
+            Some(text(label).key("failed").font(font::SMALL).color(app.colors.text_muted))
         }
         Page::Folder(environment, _) if is_here(app, environment) => {
             let files = match std::env::consts::OS {

@@ -12,7 +12,6 @@ use t3_ui::Icon;
 
 use crate::item::{Group, Item, Lead, Pin, Row, Under, rows};
 use crate::rank::{Field, Folded, Match, Query, class, match_fields, match_terms};
-use crate::settings_table::{On, SETTINGS};
 use crate::state::{palette, palette_mut, refresh, settled};
 use crate::threads::{Hint, MessageHit, rank_messages};
 use crate::{actions, new_thread as start};
@@ -204,7 +203,7 @@ fn projects(app: &App, query: &Query, typos: bool) -> Vec<(Match, Item)> {
     filter(query, projects.iter().map(row).collect(), typos)
 }
 
-/// Rows of the "New thread in..." page that can be run without opening it.
+/// Choices that can be run directly without opening their submenu.
 fn suggestions(app: &App, query: &Query) -> Vec<(Match, Item)> {
     let items = start::projects_by_use(app).into_iter().filter_map(|(environment, it)| {
         let title = t(app, "New thread in {project}", &[("project", (&it.title).into())]);
@@ -220,62 +219,55 @@ fn suggestions(app: &App, query: &Query) -> Vec<(Match, Item)> {
         (item.title, item.marks, item.pin) = (title, found.marks.clone(), None);
         Some((found, item))
     });
-    items.collect()
+    let mut matches: Vec<_> = items.collect();
+    for group in [crate::themes::themes(app), crate::themes::appearance(app)] {
+        if group.label.to_lowercase().starts_with(&query.text.to_lowercase()) {
+            continue;
+        }
+        for mut item in group.items {
+            let prefix = format!("{}: ", group.label);
+            item.title.insert_str(0, &prefix);
+            if let Some(found) =
+                match_fields(query, &[Field::new(&Folded::new(&item.title), 1.0)], false)
+                && found.marks.iter().any(|mark| mark.start >= prefix.len())
+            {
+                item.marks = found.marks.clone();
+                matches.push((found, item));
+            }
+        }
+    }
+    matches.sort_by(|a, b| b.0.quality.total_cmp(&a.0.quality));
+    matches
 }
 
 fn settings(app: &App, query: &Query, typos: bool) -> Vec<(Match, Item)> {
-    let mac = cfg!(target_os = "macos");
-    let all = SETTINGS.iter().enumerate().filter(|(_, setting)| setting.on == On::All || mac);
-    let mut found: Vec<(Match, Item)> = all
-        .filter_map(|(i, setting)| {
-            let title = t(app, setting.title, &[]);
-            let found =
-                match_terms(query, &Folded::new(&title), &[Folded::new(setting.terms)], typos)?;
-            let to = Route::Settings(setting.section);
+    let mut found: Vec<_> = t3_settings_general::available_settings(app)
+        .filter_map(|(setting, section)| {
+            let command = setting.id.strip_prefix("keybinding-");
+            let title = setting.label(app);
+            let label = t(app, section, &[]);
+            let terms = [section, &label, setting.title]
+                .into_iter()
+                .chain(setting.terms.iter().copied())
+                .map(Folded::new)
+                .collect::<Vec<_>>();
+            let found = match_terms(query, &Folded::new(&title), &terms, typos)?;
             let mut item = Item::new(
-                format!("setting:{i}"),
+                format!("setting:{}", setting.id),
                 title,
                 Lead::Icon(Icon::Settings),
-                move |app, tx| app.emit(tx, Navigate(to.clone())),
-            );
-            item.note = Some(t(app, section_label(setting.section), &[]));
+                move |app, tx| {
+                    t3_settings_general::open_setting(app, tx, setting.id);
+                },
+            )
+            .note(label);
+            item.command = command;
             item.marks = found.marks.clone();
-            Some((found, item))
+            Some((setting.secondary, found, item))
         })
         .collect();
-    found.sort_by(|(a, _), (b, _)| b.quality.total_cmp(&a.quality));
-    found
-}
-
-fn section_label(section: &str) -> &'static str {
-    match section {
-        "diagnostics" => "Diagnostics",
-        "projects" => "Projects",
-        "appearance" => "Appearance",
-        "chat" => "Chat",
-        "diffs" => "Diffs & pull requests",
-        "keybindings" => "Keybindings",
-        "snap-shot" => "SnapShots",
-        "pet" => "Desktop pet",
-        "drift" => "Drift",
-        "providers" => "Providers",
-        "threads" => "Threads",
-        "browser" => "Browser",
-        "devices" => "Devices",
-        "scheduled-tasks" => "Scheduled tasks",
-        "tools" => "Tools",
-        "source-control" => "Source control & issues",
-        "worktrees" => "Worktrees",
-        "connections" => "Environments",
-        "access" => "Sharing & access",
-        "secrets" => "Secrets",
-        "maintenance" => "Maintenance",
-        "labs" => "Labs",
-        "about" => "About",
-        "voice" => "Voice",
-        "archived" => "Archive",
-        _ => "General",
-    }
+    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.quality.total_cmp(&a.1.quality)));
+    found.into_iter().map(|(_, found, item)| (found, item)).collect()
 }
 
 fn messages(app: &App, query: &Query, listed: &[ThreadRef]) -> Vec<Item> {
@@ -315,15 +307,21 @@ pub fn ask(app: &mut App) {
     let query = Query::new(&typed);
     let state = palette_mut(app);
     state.searching = 0;
+    state.search_failed = false;
     if typed.starts_with('>') || !query.has_long_word() {
         return state.messages.clear();
     }
     let machines: Vec<EnvironmentId> = app.environments.keys().cloned().collect();
+    palette_mut(app).messages.retain(|hit| machines.contains(&hit.thread.environment));
     palette_mut(app).searching = machines.len();
     settled(app, TYPING_PAUSE, move |app, _| {
         let turn = palette(app).turn;
         let words: String = typed.trim().chars().take(200).collect();
         for environment in machines {
+            if !app.environments.contains_key(&environment) {
+                heard(app, &environment, None);
+                continue;
+            }
             let home = environment.clone();
             let input = json!({ "query": words, "limit": 50 });
             app.call(&environment, "orchestration.searchThreads", input, move |app, _, answer| {
@@ -343,6 +341,7 @@ fn heard(app: &mut App, environment: &EnvironmentId, answer: Option<Value>) {
     let query = Query::new(palette(app).typed());
     let state = palette_mut(app);
     state.searching = state.searching.saturating_sub(1);
+    state.search_failed |= matches.is_none();
     let mut messages = std::mem::take(&mut state.messages);
     messages.retain(|hit| hit.thread.environment != *environment);
     messages.extend(matches.into_iter().flatten().filter_map(|found| message(environment, &found)));

@@ -51,9 +51,41 @@ pub fn all(app: &App) -> Vec<Item> {
         }
         file_search(app, &mut items);
     }
+    prompt_links(app, &mut items);
     projects(app, &mut items);
     places(app, &mut items);
     items
+}
+
+fn prompt_links(app: &App, items: &mut Vec<Item>) {
+    let Some(thread) = t3_composer::current(app) else { return };
+    if t3_composer::is_empty(app, &thread) {
+        return;
+    }
+    let text = t3_composer::text(app, &thread);
+    let Some(plain) = crate::link_text::plain_prompt(&text) else { return };
+    let Ok((prompt, _)) = t3_desktop::link_prompt(app, plain.trim()) else { return };
+    if prompt.is_empty() {
+        return;
+    }
+    let terms = ["copy", "share", "prompt", "link"];
+    let title = t(app, "Copy prompt link", &[]);
+    let simple = prompt.clone();
+    items.push(act("copy-prompt-link", title, Icon::Link, &terms, move |_, tx| {
+        t3_ui::copy(tx, crate::link_text::share(&simple, None, None));
+    }));
+    let Some((project, _)) = t3_branch::project_folder(app, &thread) else { return };
+    let Some(identity) = &project.repository_identity else { return };
+    let url = format!("https://{}", identity.canonical_key);
+    let Some(repository) = crate::link_text::repository(&url) else { return };
+    let title = t(app, "Copy prompt link with repo and model", &[]);
+    let terms = ["copy", "share", "prompt", "link", "repository", "model"];
+    items.push(act("copy-prompt-with-context", title, Icon::Link, &terms, move |app, tx| {
+        let model = t3_model_picker::choice(app, &thread).model;
+        let provider = server::provider(app, &thread.environment, &model.instance_id);
+        let selection = provider.map(|it| (it.driver.as_str(), model.model.as_ref()));
+        t3_ui::copy(tx, crate::link_text::share(&prompt, Some(&repository), selection));
+    }));
 }
 
 fn starting(app: &App, items: &mut Vec<Item>) {
@@ -92,6 +124,13 @@ fn starting(app: &App, items: &mut Vec<Item>) {
         );
     }
     if let Some(environment) = bot_machine(app) {
+        items.push(act(
+            "new-bot",
+            t("New bot"),
+            Icon::Bot,
+            &["create bot", "agent", "pet"],
+            t3_bots::open_create,
+        ));
         let terms = ["new bot", "create bot", "chat", "agent", "pet"];
         items.push(act("new-bot-with-chat", t("New bot with chat"), Icon::Bot, &terms, {
             move |app, tx| crate::bots::start_maker(app, tx, &environment)
@@ -100,6 +139,13 @@ fn starting(app: &App, items: &mut Vec<Item>) {
     if palette(app).bots.values().any(|bots| !bots.list.is_empty()) {
         let terms = ["bot", "bots", "go to", "open"];
         items.push(page("go-to-bot", t("Go to bot..."), Icon::Bot, &terms, Page::Bots));
+        items.push(page(
+            "put-bot-on-desktop",
+            t("Put a bot on the desktop..."),
+            Icon::Monitor,
+            &["desktop", "pet", "bot", "overlay"],
+            Page::DesktopBots,
+        ));
     }
 }
 
@@ -152,7 +198,14 @@ fn open_thread(app: &App, place: &Place, items: &mut Vec<Item>) {
             }
         }));
     }
-    let terms = ["copy", "thread", "reference", "link"];
+    items.push(command(
+        "copy-thread-link",
+        t("Copy link"),
+        Icon::Link,
+        &["copy", "thread", "reference", "url"],
+        "thread.copyReference",
+    ));
+    let terms = ["copy", "thread", "id"];
     let id = row.id.to_string();
     items.push(copy("copy-thread-id", t("Copy thread ID"), Icon::Hash, &terms, id));
     if let Some(branch) = &row.branch {
@@ -307,13 +360,20 @@ fn projects(app: &App, items: &mut Vec<Item>) {
 
 fn places(app: &App, items: &mut Vec<Item>) {
     let t = |text| t(app, text, &[]);
-    let appearance = || Route::Settings("appearance");
     let terms = ["change theme", "appearance", "colors", "palette"];
-    let theme = go("change-theme", t("Change theme"), Icon::Palette, &terms, appearance());
+    let theme = page("change-theme", t("Change theme"), Icon::Palette, &terms, Page::Themes);
     items.push(theme.command("theme.select"));
     let terms = ["change appearance", "light", "dark", "system", "mode", "toggle"];
-    let look = go("change-appearance", t("Change appearance"), Icon::Monitor, &terms, appearance());
-    items.push(look);
+    let look =
+        page("change-appearance", t("Change appearance"), Icon::Monitor, &terms, Page::Appearance);
+    items.push(look.command("appearance.cycle"));
+    items.push(command(
+        "theme-editor",
+        t("Toggle theme editor"),
+        Icon::Palette,
+        &["appearance", "colors", "palette", "customize"],
+        "themeEditor.toggle",
+    ));
 
     let boring = client::settings(app).boring_sidebar_enabled;
     let title = if boring { "Turn off boring sidebar" } else { "Turn on boring sidebar" };
@@ -348,6 +408,16 @@ fn places(app: &App, items: &mut Vec<Item>) {
         let to = Route::Page("issues");
         items.push(go("issues", t("Open issues"), Icon::CircleDot, &terms, to));
     }
+    let terms = ["mcp", "connector", "another app", "outside agents", "server address"];
+    let title = t("Use T3 Code in another app (MCP)");
+    items.push(act("use-in-another-app", title, Icon::Plug, &terms, |app, tx| {
+        if let Some(home) = crate::search::home_machine(app) {
+            t3_settings_connections::show_access(app, tx, &home);
+            t3_settings_general::open_setting(app, tx, "mcp-url");
+        } else {
+            app.emit(tx, Navigate(Route::Settings("connections")));
+        }
+    }));
     if app.environments.keys().any(|id| server::settings(app, id).workflows_enabled) {
         let terms = ["workflows", "workflow", "runs", "automation", "definitions", "schedule"];
         let to = Route::Page("workflows");
@@ -389,8 +459,18 @@ fn places(app: &App, items: &mut Vec<Item>) {
             "remove",
             "t3.json",
         ];
-        let to = Route::Settings("projects");
-        let settings = go("project-settings", t("Project settings"), Icon::Folder, &terms, to);
+        let id = project.id.clone();
+        let settings =
+            act("project-settings", t("Project settings"), Icon::Folder, &terms, move |app, tx| {
+                use t3_settings_general::scope;
+                let groups = t3_sidebar_chrome::scope(app);
+                let project = groups.group_of(&environment, &id).map(|group| group.key.clone());
+                let selection = scope::Selection { project, ..Default::default() };
+                if scope::selection(app) != &selection {
+                    scope::select(app, tx, selection);
+                }
+                app.emit(tx, Navigate(Route::Settings("projects")));
+            });
         items.push(settings.note(project.title.clone()));
     }
 }

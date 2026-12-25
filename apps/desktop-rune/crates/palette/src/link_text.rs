@@ -95,8 +95,42 @@ fn is_name(part: &str) -> bool {
     !part.is_empty() && part.chars().all(fine) && !part.chars().all(|c| c == '.')
 }
 
+pub fn plain_prompt(raw: &str) -> Option<String> {
+    let mut rest = raw;
+    let mut out = String::new();
+    while let Some((before, after)) = rest.split_once("](t3-context://v1/") {
+        let (prefix, label) = before.rsplit_once('[')?;
+        let (_, tail) = after.split_once(')')?;
+        out.push_str(prefix.strip_suffix('!').unwrap_or(prefix));
+        out.push_str(label);
+        rest = tail;
+    }
+    out.push_str(rest);
+    (!out.contains("t3-context://")).then_some(out)
+}
+
+pub fn share(
+    prompt: &str,
+    repository: Option<&Repository>,
+    selection: Option<(&str, &str)>,
+) -> String {
+    let mut fields = vec![("prompt", prompt)];
+    let url;
+    if let Some(repo) = repository {
+        url = if repo.host == "github.com" { repo.path.clone() } else { repo.url() };
+        fields.push(("repo", &url));
+        if let Some((provider, model)) = selection {
+            fields.push(("provider", provider));
+            if !model.is_empty() {
+                fields.push(("model", model));
+            }
+        }
+    }
+    format!("https://app.t3.codes/new?{}", rune_url::form::encode_pairs(fields))
+}
+
 /// `owner/name` alone means GitHub.
-fn repository(named: &str) -> Option<Repository> {
+pub fn repository(named: &str) -> Option<Repository> {
     let (host, path) = match named.split_once("://") {
         None => ("github.com".to_owned(), named.to_owned()),
         Some(_) => {
@@ -142,6 +176,22 @@ mod tests {
 
     fn read(query: &str) -> Result<Link, &'static str> {
         parse(&format!("t3code://new?{query}")).expect("a new thread link")
+    }
+
+    #[test]
+    fn a_shared_prompt_round_trips_without_local_context_ids() {
+        let plain = plain_prompt(
+            "Read [a+b](t3-context://v1/file/local-id) & ![photo](t3-context://v1/image/img)",
+        )
+        .unwrap();
+        let repo = repository("https://gitlab.com/g/p").unwrap();
+        let url = share(&plain, Some(&repo), Some(("git", "m/1")));
+        let deep = url.replace("https://app.t3.codes/", "t3code://");
+        let link = parse(&deep).unwrap().unwrap();
+        assert_eq!(link.prompt.as_deref(), Some("Read a+b & photo"));
+        assert_eq!(link.repository, Some(repo));
+        assert_eq!(link.provider.as_deref(), Some("git"));
+        assert_eq!(link.model.as_deref(), Some("m/1"));
     }
 
     #[test]

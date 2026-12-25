@@ -100,6 +100,7 @@ fn item_row(app: &App, item: &Item, active: bool) -> El {
     whole
         .children(shown_pin.map(|pin| pin_button(app, pin)))
         .children(item.trail.as_deref().map(quiet))
+        .children(item.theme.as_deref().map(crate::themes::swatches))
         .children(item.command.and_then(|command| shortcut(app, command, active)))
         .children(item.more.then(|| icon(Icon::ChevronRight, 14.0).color(c.text_faint)))
 }

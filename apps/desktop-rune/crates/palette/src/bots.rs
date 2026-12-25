@@ -15,7 +15,6 @@ use crate::state::{palette, palette_mut, refresh};
 pub struct Bot {
     pub id: Id,
     pub name: String,
-    pub thread_id: Id,
 }
 
 pub struct Bots {

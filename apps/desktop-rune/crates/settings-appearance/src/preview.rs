@@ -75,7 +75,7 @@ pub(crate) fn split_window(light: &Palette, dark: &Palette) -> El {
 }
 
 /// A theme's colours in one circle: its canvas, lit by its accent and its action colour.
-pub(crate) fn circle(colors: &Palette, appearance: Appearance, size: f32) -> El {
+pub fn circle(colors: &Palette, appearance: Appearance, size: f32) -> El {
     let dark = appearance.is_dark();
     let toward = if dark { Rgb([9.0, 9.0, 11.0]) } else { WHITE };
     let base = colors[Role::Canvas].paint().mix(toward.oklch().paint(), 0.2);

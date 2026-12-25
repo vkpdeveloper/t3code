@@ -288,7 +288,36 @@ pub fn new_project_rows(app: &App, environment: &EnvironmentId) -> Vec<Row> {
     })
     .more();
     item.under = Under::Note(t(app, "Open a folder or clone a repository", &[]));
-    rows(vec![Group::new("existing", "", vec![item])])
+    let mut groups = vec![Group::new("existing", "", vec![item])];
+    let options: Vec<_> = machines(app)
+        .into_iter()
+        .filter_map(|id| {
+            let root = new_projects_root(app, &id)?;
+            let label = app.environments[&id].label.clone();
+            let selected = &id == environment;
+            let mut item = Item::new(
+                format!("new-on:{id}"),
+                label,
+                Lead::Machine(id.clone()),
+                move |app, tx| {
+                    let state = crate::state::palette_mut(app);
+                    if let Some(level) = state.levels.last_mut() {
+                        level.page = Page::NewProject(id.clone());
+                        crate::state::edited(app, tx);
+                        tx.focus(crate::state::FIELD, false);
+                    }
+                },
+            )
+            .note(root)
+            .stays();
+            item.trail = selected.then(|| t(app, "Current", &[]));
+            Some(item)
+        })
+        .collect();
+    if options.len() > 1 {
+        groups.push(Group::new("machines", t(app, "Environments", &[]), options));
+    }
+    rows(groups)
 }
 
 pub fn submit_new_project(app: &mut App, tx: &mut Tx) {
