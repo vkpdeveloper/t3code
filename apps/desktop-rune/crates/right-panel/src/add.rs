@@ -16,10 +16,10 @@ struct Action {
     letter: char,
     icon: Icon,
     label: String,
-    /// What it opens, or why it cannot.
-    opens: Result<Surface, String>,
+    opens: Surface,
 }
 
+/// What there is to open for this thread right now.
 fn actions(app: &App, thread: &ThreadRef) -> Vec<Action> {
     let store = app.get::<Store>();
     let row = store.thread(thread);
@@ -33,63 +33,26 @@ fn actions(app: &App, thread: &ThreadRef) -> Vec<Action> {
         row.is_some_and(|row| row.shown_pull_requests().next().is_some() || !row.issues.is_empty());
     let has_agents = !subagents::is_empty(app, thread);
     let environment = thread.environment.to_string();
-    let action = |letter, icon, label, opens: Option<Surface>, blocked: &str| Action {
-        letter,
-        icon,
-        label: t(app, label, &[]),
-        opens: opens.ok_or_else(|| t(app, blocked, &[])),
-    };
-    let needs = |met: bool, surface| met.then_some(surface);
-    vec![
-        action('B', Icon::Globe, "Browser", Some(Surface::Browser), ""),
-        action(
-            'T',
-            Icon::SquareTerminal,
-            "Terminal",
-            needs(in_project, Surface::Terminal),
-            "Terminal surfaces are only available from a project thread.",
-        ),
-        action(
-            'F',
-            Icon::Files,
-            "Files",
-            needs(t3_branch::project_folder(app, thread).is_some(), Surface::Files),
-            "Files are only available when a project is open.",
-        ),
-        action(
-            'D',
-            Icon::FileDiff,
-            "Diff",
-            needs(in_project, Surface::Diff),
-            "Diff is only available for server threads in Git repositories.",
-        ),
-        action(
-            'P',
-            Icon::GitPullRequestArrow,
-            "Pull request",
-            pull.map(|url| Surface::PullRequest { environment, url }),
-            "This thread's branch has no pull request yet.",
-        ),
-        action(
-            'L',
-            Icon::Link2,
-            "Linked items",
-            needs(has_links, Surface::LinkedItems),
-            "This thread has no linked items.",
-        ),
-        action('M', Icon::Smartphone, "Device", Some(Surface::Device), ""),
-        action(
-            'A',
-            Icon::Bot,
-            "Subagents",
-            needs(has_agents, Surface::Subagents),
-            "This thread has no subagents yet.",
-        ),
-    ]
+    let files = t3_branch::project_folder(app, thread).map(|_| Surface::Files);
+    let pull = pull.map(|url| Surface::PullRequest { environment, url });
+    let all = [
+        ('B', Icon::Globe, "Browser", Some(Surface::Browser)),
+        ('T', Icon::SquareTerminal, "Terminal", in_project.then_some(Surface::Terminal)),
+        ('F', Icon::Files, "Files", files),
+        ('D', Icon::FileDiff, "Diff", in_project.then_some(Surface::Diff)),
+        ('P', Icon::GitPullRequestArrow, "Pull request", pull),
+        ('L', Icon::Link2, "Linked items", has_links.then_some(Surface::LinkedItems)),
+        ('M', Icon::Smartphone, "Device", Some(Surface::Device)),
+        ('A', Icon::Bot, "Subagents", has_agents.then_some(Surface::Subagents)),
+    ];
+    let open = all.into_iter().filter_map(|(letter, icon, label, opens)| {
+        Some(Action { letter, icon, label: t(app, label, &[]), opens: opens? })
+    });
+    open.collect()
 }
 
 pub fn menu_button(app: &App, thread: &ThreadRef) -> El {
-    let button = Button::icon(Icon::Plus, t(app, "Add panel surface", &[]))
+    let button = Button::icon(Icon::Plus, t(app, "Open in panel", &[]))
         .key("panel-add-button")
         .size(ButtonSize::Xs);
     let button = match keys::label(app, "rightPanel.new") {
@@ -98,14 +61,10 @@ pub fn menu_button(app: &App, thread: &ThreadRef) -> El {
     };
     t3_ui::menu(app, MENU, button.build(app), |menu| {
         menu.items(actions(app, thread).into_iter().map(|action| {
-            let item = MenuItem::new(action.label).icon(action.icon);
-            match action.opens {
-                Ok(surface) => {
-                    let thread = thread.clone();
-                    item.on_select(move |app, tx| show(app, tx, &thread, surface.clone()))
-                }
-                Err(reason) => item.disabled_because(reason),
-            }
+            let (thread, surface) = (thread.clone(), action.opens);
+            MenuItem::new(action.label)
+                .icon(action.icon)
+                .on_select(move |app, tx| show(app, tx, &thread, surface.clone()))
         }))
     })
 }
@@ -121,10 +80,10 @@ pub fn open_menu(app: &mut App, tx: &mut Tx) {
 pub fn launcher(app: &App, thread: &ThreadRef) -> El {
     let c = &app.colors;
     let actions = actions(app, thread);
-    let highlight = app.get::<Shown>().highlight;
-    let rows = actions.iter().enumerate().map(|(index, action)| {
-        let chosen = index == highlight && action.opens.is_ok();
-        let line = row()
+    let highlight = app.get::<Shown>().highlight.min(actions.len() - 1);
+    let rows = actions.into_iter().enumerate().map(|(index, action)| {
+        let (thread, surface) = (thread.clone(), action.opens);
+        row()
             .key(format!("panel-open-{}", action.letter))
             .w_full()
             .h(32.0)
@@ -134,26 +93,19 @@ pub fn launcher(app: &App, thread: &ThreadRef) -> El {
             .radius(8.0)
             .role("button")
             .label(action.label.clone())
-            .children(chosen.then(|| motion::selection(app, LAUNCHER, 8.0)))
+            .children((index == highlight).then(|| motion::selection(app, LAUNCHER, 8.0)))
             .child(icon(action.icon, 16.0).color(c.text_muted).key("mark"))
+            .hover_fill(c.hover())
+            .on_press(move |app: &mut App, tx: &mut Tx| show(app, tx, &thread, surface.clone()))
             .child(
-                text(action.label.clone())
+                text(action.label)
                     .key("title")
                     .font(font::ROW)
                     .color(c.text)
                     .truncate()
                     .grow(1.0)
                     .min_w(0.0),
-            );
-        match &action.opens {
-            Ok(surface) => {
-                let (thread, surface) = (thread.clone(), surface.clone());
-                line.hover_fill(c.hover()).on_press(move |app: &mut App, tx: &mut Tx| {
-                    show(app, tx, &thread, surface.clone());
-                })
-            }
-            Err(reason) => line.opacity(0.5).aria_disabled(true).help(reason.clone()),
-        }
+            )
     });
     let list = col()
         .key(LAUNCHER)
@@ -163,7 +115,7 @@ pub fn launcher(app: &App, thread: &ThreadRef) -> El {
         .focusable(true)
         .focus_ring(0.0, 0.0, c.focus)
         .role("menu")
-        .label(t(app, "Open a surface", &[]))
+        .label(t(app, "Open in panel", &[]))
         .on_key(on_key)
         .children(rows);
     col()
@@ -172,7 +124,7 @@ pub fn launcher(app: &App, thread: &ThreadRef) -> El {
         .center()
         .padding(16.0)
         .gap(12.0)
-        .child(text(t(app, "Open a surface", &[])).font(font::HEADING).color(c.text))
+        .child(text(t(app, "Open in panel", &[])).font(font::HEADING).color(c.text))
         .child(list)
 }
 
@@ -183,19 +135,10 @@ fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let actions = actions(app, &thread);
     let highlight = app.get::<Shown>().highlight.min(actions.len() - 1);
-    let step = |by: usize| {
-        let mut at = highlight;
-        loop {
-            at = (at + by) % actions.len();
-            if at == highlight || actions[at].opens.is_ok() {
-                return at;
-            }
-        }
-    };
     let opens = match &event.key {
         Key::Down | Key::Up => {
             let by = if event.key == Key::Down { 1 } else { actions.len() - 1 };
-            app.get_mut::<Shown>().highlight = step(by);
+            app.get_mut::<Shown>().highlight = (highlight + by) % actions.len();
             tx.animated();
             return true;
         }
@@ -205,7 +148,7 @@ fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         _ => None,
     };
-    let Some(Ok(surface)) = opens.map(|action| &action.opens) else { return false };
-    show(app, tx, &thread, surface.clone());
+    let Some(action) = opens else { return false };
+    show(app, tx, &thread, action.opens.clone());
     true
 }
