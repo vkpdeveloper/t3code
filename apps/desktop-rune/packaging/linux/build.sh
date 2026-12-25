@@ -58,7 +58,7 @@ HOOK
   chmod 755 "$DEB/DEBIAN/$hook"
 done
 chmod -R u=rwX,go=rX "$DEB"
-FILES=("$OUT/T3-Code-Rune-$VERSION-$DEB_ARCH.deb")
+FILES=("$OUT/T3-Code-$VERSION-$DEB_ARCH.deb")
 dpkg-deb --root-owner-group --build "$DEB" "${FILES[0]}"
 
 if command -v appimagetool > /dev/null; then
@@ -69,8 +69,8 @@ if command -v appimagetool > /dev/null; then
   cp "$APP/usr/share/icons/hicolor/512x512/apps/$ID.png" "$APP/$ID.png"
   ln -s "$ID.png" "$APP/.DirIcon"
   # No version in the name: an update replaces the file under the name it has.
-  NAME=T3-Code-Rune
-  if [[ $TRACK == rune-nightly ]]; then NAME=T3-Code-Rune-Nightly; fi
+  NAME=T3-Code
+  if [[ $TRACK == rune-nightly ]]; then NAME=T3-Code-Nightly; fi
   FILES+=("$OUT/$NAME-$LINUX_ARCH.AppImage")
   ARCH=$LINUX_ARCH appimagetool "$APP" "${FILES[1]}"
 else

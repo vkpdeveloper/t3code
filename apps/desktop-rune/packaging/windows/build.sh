@@ -10,7 +10,7 @@ cp "$BINARY" "$WORK/t3code.exe"
 cp "$WINDOWS_ICON" "$WORK/icon.ico"
 stage_resources "$WORK/resources" nsis
 
-SETUP=$OUT/T3-Code-Rune-$VERSION-$ARCH.exe
+SETUP=$OUT/T3-Code-$VERSION-$ARCH.exe
 makensis -V2 "-DVERSION=$VERSION" "-DVERSION_NUMBERS=${VERSION%%-*}.0" "-DFILES=$WORK" \
   "-DSETUP=$SETUP" "$HERE/installer.nsi"
 write_manifest "" "$SETUP"
