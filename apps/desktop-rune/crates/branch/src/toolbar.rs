@@ -19,12 +19,16 @@ pub fn toolbar(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let (on, off) = (thread.clone(), thread.clone());
     row()
         .key(format!("branch:{}/{}", thread.environment, thread.thread))
-        .on_mount(move |app: &mut App, _: &mut Tx| {
-            app.get_mut::<Branches>().shown = Some(on.clone())
+        // `live_only` here and below: Rune drops the closing of a box when another commit follows in
+        // the same frame, and the toolbar arrives just as the questions above it close.
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            app.get_mut::<Branches>().shown = Some(on.clone());
+            tx.live_only();
         })
-        .on_unmount(move |app: &mut App, _: &mut Tx| {
+        .on_unmount(move |app: &mut App, tx: &mut Tx| {
             let shown = &mut app.get_mut::<Branches>().shown;
             shown.take_if(|shown| *shown == off);
+            tx.live_only();
         })
         .min_w(0.0)
         .shrink()
@@ -54,8 +58,9 @@ fn watchers(app: &App, place: &Place) -> El {
     if online && !place.started && !place.project.tracked_folders.is_empty() {
         let (environment, project) = (environment.clone(), place.project.id.clone());
         let key = format!("repositories:{environment}:{project}");
-        watchers = watchers.child(el().key(key).on_mount(move |app: &mut App, _: &mut Tx| {
+        watchers = watchers.child(el().key(key).on_mount(move |app: &mut App, tx: &mut Tx| {
             repositories::load(app, &environment, &project);
+            tx.live_only();
         }));
     }
     watchers
@@ -64,8 +69,14 @@ fn watchers(app: &App, place: &Place) -> El {
 fn watch(environment: &EnvironmentId, cwd: &str) -> El {
     let (on, off) = ((environment.clone(), cwd.to_owned()), (environment.clone(), cwd.to_owned()));
     el().key(format!("watch:{environment}:{cwd}"))
-        .on_mount(move |app: &mut App, _: &mut Tx| checkout::watch(app, &on.0, &on.1))
-        .on_unmount(move |app: &mut App, _: &mut Tx| checkout::unwatch(app, &off.0, &off.1))
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            checkout::watch(app, &on.0, &on.1);
+            tx.live_only();
+        })
+        .on_unmount(move |app: &mut App, tx: &mut Tx| {
+            checkout::unwatch(app, &off.0, &off.1);
+            tx.live_only();
+        })
 }
 
 fn button(app: &App, place: &Place) -> El {
