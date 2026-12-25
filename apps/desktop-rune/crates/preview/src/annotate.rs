@@ -26,6 +26,7 @@ pub struct Annotation {
     to: [f32; 2],
     /// The page as it looked when the part was marked.
     frame: Option<Arc<[u8]>>,
+    pub request: Option<t3_store::Id>,
     comment: TextEdit,
 }
 
@@ -60,7 +61,10 @@ fn mark(app: &mut App, tx: &mut Tx, placed: Placed, page: Size, drag: &Drag) {
         return;
     };
     match drag.phase {
-        Phase::Down => (annotation.from, annotation.to, annotation.frame) = (point, point, None),
+        Phase::Down => {
+            (annotation.from, annotation.to, annotation.frame) = (point, point, None);
+            annotation.request = None;
+        }
         Phase::Move => annotation.to = point,
         Phase::Up => {
             annotation.to = point;

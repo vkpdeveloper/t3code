@@ -254,12 +254,12 @@ impl Page {
         }
     }
 
-    pub fn take_picture(&self) {
+    pub fn take_picture(&self, request: std::sync::Arc<str>) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let shared = Rc::clone(&self.shared);
         let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
             // SAFETY: WebKit passes a live image or null.
-            shared.tell(Event::Picture(unsafe { image.as_ref() }.and_then(png)));
+            shared.tell(Event::Picture(request.clone(), unsafe { image.as_ref() }.and_then(png)));
         });
         unsafe {
             let how = WKSnapshotConfiguration::new(mtm);

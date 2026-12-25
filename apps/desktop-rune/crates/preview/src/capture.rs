@@ -14,7 +14,7 @@ use t3_prefs::{client, now_ms, t};
 use t3_ui::{Toast, toast};
 
 use crate::frames::{self, FrameSink};
-use crate::sessions::Session;
+use crate::sessions::{Session, TabId};
 use crate::state::{browser, browser_mut, failed};
 use crate::web_tabs::{self, PictureFor};
 
@@ -41,22 +41,40 @@ pub fn screenshot(app: &mut App, tx: &mut Tx) {
     if web_tabs::is_drawn(app) {
         return web_tabs::take_picture(app, PictureFor::Screenshot);
     }
-    save_screenshot(app, tx, sink(app).and_then(|sink| sink.latest()));
+    let Some(live) = &browser(app).live else { return };
+    save_screenshot(
+        app,
+        tx,
+        live.thread.clone(),
+        live.tab.clone(),
+        sink(app).and_then(|sink| sink.latest()),
+    );
 }
 
-pub fn save_screenshot(app: &mut App, tx: &mut Tx, frame: Option<Arc<[u8]>>) {
+pub fn save_screenshot(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: ThreadRef,
+    tab: TabId,
+    frame: Option<Arc<[u8]>>,
+) {
     let Some(frame) = frame else {
         return failed(app, tx, "Unable to capture screenshot", "The page has not been drawn yet.");
     };
-    let Some(thread) = browser(app).shown.clone() else {
-        return;
-    };
-    save_png(app, frame, None, move |app, tx, saved| match saved {
-        Ok(path) => {
-            let title = t(app, "Screenshot saved", &[]);
-            offer(app, tx, thread, title, path);
+    save_png(app, frame, None, move |app, tx, saved| {
+        let current = browser(app);
+        if current.shown.as_ref() != Some(&thread)
+            || current.tab().is_none_or(|it| it.tab_id != tab)
+        {
+            return;
         }
-        Err(why) => failed(app, tx, "Unable to capture screenshot", &why.to_string()),
+        match saved {
+            Ok(path) => {
+                let title = t(app, "Screenshot saved", &[]);
+                offer(app, tx, thread, title, path);
+            }
+            Err(why) => failed(app, tx, "Unable to capture screenshot", &why.to_string()),
+        }
     });
 }
 
@@ -70,7 +88,7 @@ pub fn save_png(
     let Some(handle) = app.handle.clone() else {
         return;
     };
-    let path = folder().join(format!("screenshot-{}.png", now_ms()));
+    let path = folder().join(format!("screenshot-{}.png", t3_store::new_id()));
     std::thread::spawn(move || {
         let saved = frames::png(frame, part).map_err(Error::other).and_then(|png| {
             std::fs::create_dir_all(folder())?;

@@ -1,7 +1,7 @@
 //! Tabs the person opens on this computer's own server, where the app can show the page itself in
 //! the system's web view. The server and its agents never hear of them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::{El, TextEdit, Tx, el, row};
 use serde_json::Value;
@@ -28,12 +28,12 @@ pub struct WebTabs {
     /// The window the panel is in. A web view is part of the window it was made in.
     window: Option<WindowKey>,
     find: Find,
-    picture: PictureFor,
     pub own_for_scenes: Option<EnvironmentId>,
 }
 
 struct View {
     page: WebView,
+    screenshots: HashSet<t3_store::Id>,
     window: Option<WindowKey>,
     /// What it said last. After a page that did not open, this is the one before it.
     last: State,
@@ -46,10 +46,7 @@ struct Find {
     found: Option<bool>,
 }
 
-/// What the next picture of the page is for.
-#[derive(Clone, Copy, Default)]
 pub enum PictureFor {
-    #[default]
     Screenshot,
     Annotation,
 }
@@ -62,7 +59,6 @@ impl Default for WebTabs {
             shown: None,
             window: None,
             find: Find::default(),
-            picture: PictureFor::default(),
             own_for_scenes: None,
         }
     }
@@ -134,6 +130,9 @@ pub fn settle(app: &mut App) {
     if state.web.shown.as_ref() != next {
         if let Some(old) = state.web.shown.take() {
             state.web.live.leave(&old);
+            if let Some(view) = state.web.views.get_mut(&old) {
+                view.screenshots.clear();
+            }
         }
         state.web.shown = next.cloned();
         state.web.find = Find::default();
@@ -155,7 +154,7 @@ pub fn settle(app: &mut App) {
     let hears = move |app: &mut App, tx: &mut Tx, event| hear(app, tx, &thread, &own, event);
     let page = app.within(window.as_ref(), |app| WebView::new(app, content, hears));
     if let Some(page) = page {
-        let view = View { page, window, last: State::default() };
+        let view = View { page, window, screenshots: HashSet::new(), last: State::default() };
         browser_mut(app).web.views.insert(tab, view);
     }
 }
@@ -216,11 +215,18 @@ fn hear(app: &mut App, tx: &mut Tx, thread: &ThreadRef, tab: &TabId, event: Even
             let find = &mut browser.web.find;
             find.found = (!find.query.text.is_empty()).then_some(found);
         }
-        Event::Picture(png) => {
+        Event::Picture(request, png) => {
+            if browser.shown.as_ref() != Some(thread) || browser.web.shown.as_ref() != Some(tab) {
+                return;
+            }
             let png = png.map(Into::into);
-            match browser.web.picture {
-                PictureFor::Screenshot => capture::save_screenshot(app, tx, png),
-                PictureFor::Annotation => annotate::pictured(app, tx, png),
+            if view.screenshots.remove(&request) {
+                capture::save_screenshot(app, tx, thread.clone(), tab.clone(), png);
+            } else if let Some(mark) = &mut browser.annotation
+                && mark.request.as_ref() == Some(&request)
+            {
+                mark.request = None;
+                annotate::pictured(app, tx, png);
             }
         }
         Event::Key(event) => {
@@ -375,10 +381,20 @@ pub fn adjust(app: &mut App, change: &Value) -> bool {
 }
 
 pub fn take_picture(app: &mut App, purpose: PictureFor) {
-    browser_mut(app).web.picture = purpose;
-    if let Some(page) = shown(app) {
-        page.take_picture();
+    let browser = browser_mut(app);
+    let web = &mut browser.web;
+    let Some(view) = web.shown.as_ref().and_then(|tab| web.views.get_mut(tab)) else { return };
+    let request = t3_store::new_id();
+    match purpose {
+        PictureFor::Screenshot => {
+            view.screenshots.insert(request.clone());
+        }
+        PictureFor::Annotation => {
+            let Some(mark) = &mut browser.annotation else { return };
+            mark.request = Some(request.clone());
+        }
     }
+    view.page.take_picture(request);
 }
 
 pub fn open_find(app: &mut App, tx: &mut Tx) {
@@ -432,4 +448,47 @@ fn find_view(app: &App) -> Option<El> {
     let bar = el().grow(1.0).shrink().max_w(320.0).child(bar);
     let place = row().key("browser-find-place").justify_end().child(bar);
     Some(place.pin(Some(12.0), Some(8.0), Some(12.0), None))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_late_picture_cannot_fill_a_new_annotation_or_follow_a_thread_switch() {
+        let mut app = App::default();
+        let host =
+            rune::App::new(rune::AppSpec::new("test", (320.0, 240.0), App::default, |_, _| el()));
+        app.handle = Some(host.handle());
+        app.insert(state::Browser::default());
+        t3_web_view::pretend();
+        let thread = ThreadRef { environment: "local".into(), thread: "one".into() };
+        let tab: TabId = "page".into();
+        let browser = browser_mut(&mut app);
+        browser.shown = Some(thread.clone());
+        browser
+            .threads
+            .entry(thread.clone())
+            .or_default()
+            .tabs
+            .open_own(Session { tab_id: tab.clone(), ..Default::default() });
+        settle(&mut app);
+        let mut tx = Tx::default();
+        let mark = |app: &mut App| {
+            browser_mut(app).annotation = Some(annotate::Annotation::default());
+            take_picture(app, PictureFor::Annotation);
+            state::browser(app).annotation.as_ref().unwrap().request.clone().unwrap()
+        };
+        let old = mark(&mut app);
+        take_picture(&mut app, PictureFor::Screenshot);
+        let new = mark(&mut app);
+        hear(&mut app, &mut tx, &thread, &tab, Event::Picture(old, None));
+        assert_eq!(state::browser(&app).annotation.as_ref().unwrap().request, Some(new));
+        assert_eq!(state::browser(&app).web.views[&tab].screenshots.len(), 1);
+        browser_mut(&mut app).shown = None;
+        settle(&mut app);
+        assert!(state::browser(&app).web.views[&tab].screenshots.is_empty());
+        assert!(state::browser(&app).annotation.is_none());
+    }
 }

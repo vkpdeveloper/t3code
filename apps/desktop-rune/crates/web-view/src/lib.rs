@@ -140,7 +140,7 @@ pub enum Event {
     /// Whether [`WebView::find`] found anything.
     Found(bool),
     /// The PNG [`WebView::take_picture`] asked for. `None` when the page could not be drawn.
-    Picture(Option<Vec<u8>>),
+    Picture(Arc<str>, Option<Vec<u8>>),
 }
 
 /// Sends events to the app from whichever callback they arrive in.
@@ -240,8 +240,8 @@ impl WebView {
     }
 
     /// Answers with [`Event::Picture`].
-    pub fn take_picture(&self) {
-        self.page.take_picture();
+    pub fn take_picture(&self, request: Arc<str>) {
+        self.page.take_picture(request);
     }
 
     pub fn focus(&self) {

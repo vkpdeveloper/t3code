@@ -409,7 +409,7 @@ fn hear(app: &mut App, tx: &mut Tx, key: &str, event: Event) {
         | Event::Downloaded(_)
         | Event::DownloadFailed(_)
         | Event::Found(_)
-        | Event::Picture(_) => {}
+        | Event::Picture(..) => {}
     }
 }
 

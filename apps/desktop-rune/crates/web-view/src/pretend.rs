@@ -151,7 +151,7 @@ impl Page {
         self.ask(format!("clear {what:?}"));
     }
 
-    pub fn take_picture(&self) {
+    pub fn take_picture(&self, _: std::sync::Arc<str>) {
         self.ask("picture");
     }
 
