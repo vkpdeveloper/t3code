@@ -71,6 +71,7 @@ pub struct Chat {
     pub read_until: Option<i64>,
     pub draft: TextEdit,
     pub reply: Option<Reply>,
+    pub selected_message: Option<Id>,
     /// Failures whose message is shown.
     pub explained: HashSet<Id>,
     /// Runs asked to go again and cards being answered, until the server says.
@@ -401,6 +402,7 @@ pub fn sync_chat(app: &mut App, tx: &mut Tx) {
         read_until: read_until.map(|at| at.0),
         draft: TextEdit::new(draft),
         reply: None,
+        selected_message: None,
         explained: HashSet::new(),
         asked: HashSet::new(),
         reacting: None,

@@ -34,7 +34,24 @@ pub fn entrance(content: El, said_at: i64, mine: bool) -> El {
 pub fn message(app: &App, cx: &mut Cx<App>, chat: &Chat, bubble: &Bubble) -> El {
     let detail = app.get::<Store>().detail(&chat.thread);
     let Some(item) = detail.and_then(|detail| detail.item(&bubble.item)) else { return el() };
-    if bubble.mine { mine(app, chat, item, bubble) } else { theirs(app, cx, chat, item, bubble) }
+    let row = if bubble.mine {
+        mine(app, chat, item, bubble)
+    } else {
+        theirs(app, cx, chat, item, bubble)
+    };
+    let id = item.id.clone();
+    row.selection_group(true).on_selection_change(move |app: &mut App, change, tx: &mut Tx| {
+        if change.dragging() {
+            return;
+        }
+        let Some(chat) = &mut crate::data::state(app).chat else { return };
+        if change.selection().is_some_and(|selection| !selection.text().trim().is_empty()) {
+            chat.selected_message = Some(id.clone());
+        } else if chat.selected_message.as_ref() == Some(&id) {
+            chat.selected_message = None;
+        }
+        tx.instant();
+    })
 }
 
 fn anchor(item: &Id) -> String {
@@ -73,16 +90,17 @@ fn theirs(app: &App, cx: &mut Cx<App>, chat: &Chat, item: &Item, bubble: &Bubble
     }
     body = body.children(attachments(app, &chat.thread, words.attachments)).children(tapback);
 
-    let message = words.message.clone();
-    let (react_to, over) = (message.clone(), key.clone());
+    let (react_to, over) = (words.message.clone(), key.clone());
     let react = Button::icon(Icon::SmilePlus, t(app, "Add reaction", &[])).key("react").on_press(
         move |app: &mut App, tx: &mut Tx| {
             reactions::open(app, tx, react_to.clone(), over.clone());
         },
     );
-    let answered =
-        Reply { item: item.id.clone(), message, text: words.text.to_owned(), mine: false };
-    let actions = actions(app, &key, said_at, vec![react, reply_button(app, answered)], words.text);
+    let mut buttons = vec![react];
+    if !words.text.trim().is_empty() {
+        buttons.push(reply_button(app, chat, bubble, words.text));
+    }
+    let actions = actions(app, &key, said_at, buttons, words.text);
     let gap = if bubble.joins_below { 6.0 } else { 20.0 } + if hangs { 8.0 } else { 0.0 };
     let line = row()
         .key("line")
@@ -105,13 +123,8 @@ fn mine(app: &App, chat: &Chat, item: &Item, bubble: &Bubble) -> El {
     let tapback = reactions::tapback(app, chat, &message.message_id, true, &key);
     let gap =
         if bubble.joins_below { 4.0 } else { 12.0 } + if tapback.is_some() { 12.0 } else { 0.0 };
-    let answered = Reply {
-        item: item.id.clone(),
-        message: message.message_id.clone(),
-        text: said.clone(),
-        mine: true,
-    };
-    let actions = actions(app, &key, said_at, vec![reply_button(app, answered)], &said);
+    let buttons = (!said.trim().is_empty()).then(|| reply_button(app, chat, bubble, &said));
+    let actions = actions(app, &key, said_at, buttons.into_iter().collect(), &said);
     let pictures = attachments(app, &chat.thread, &message.attachments);
     // Another thread's agent wrote this one, so it says which.
     let sender = message.sender_thread_id.as_ref().filter(|_| !rules::is_typed(message));
@@ -240,10 +253,21 @@ fn quoted(app: &App, quote: Quote) -> El {
         )
 }
 
-fn reply_button(app: &App, answered: Reply) -> Button {
-    Button::icon(Icon::Reply, t(app, "Reply", &[]))
-        .key("reply")
-        .on_press(move |app: &mut App, tx: &mut Tx| composer::answer(app, tx, answered.clone()))
+fn reply_button(app: &App, chat: &Chat, bubble: &Bubble, words: &str) -> Button {
+    let selected = chat.selected_message.as_ref() == Some(&bubble.item);
+    let label = if selected { "Reply to the selected text" } else { "Reply" };
+    let (bubble, words) = (bubble.clone(), words.to_owned());
+    Button::icon(Icon::Reply, t(app, label, &[])).key("reply").on_press(
+        move |app: &mut App, tx: &mut Tx| {
+            let passage = tx.text_selection().filter(|_| selected).map(|selection| {
+                let start = selection.texts().first().map_or(0, |part| part.range().start);
+                (selection.text(), start)
+            });
+            let reply = Reply::new(&bubble, &words, passage);
+            tx.clear_text_selection();
+            composer::answer(app, tx, reply);
+        },
+    )
 }
 
 /// What can be done with a message, beside it while the pointer is on its line.
@@ -260,6 +284,7 @@ fn actions(app: &App, key: &str, said_at: i64, buttons: Vec<Button>, words: &str
         |button: Button| button.kind(ButtonKind::GhostMuted).size(ButtonSize::Xs).build(app);
     row()
         .key("actions")
+        .keeps_text_selection()
         .group_opacity(0.0, 1.0)
         .group_focus_within("line")
         .items_center()

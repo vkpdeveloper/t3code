@@ -9,7 +9,7 @@ const LINK: &str = "](t3-context://v1/";
 /// Enough of a message to recognise it, not to send it again.
 const OPENING: usize = 300;
 const LABEL: usize = 64;
-const AFTER: usize = 32;
+const CONTEXT: usize = 32;
 
 /// The message the next one answers.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +19,9 @@ pub struct Reply {
     pub text: String,
     /// The user answers a message of their own.
     pub mine: bool,
+    start: usize,
+    prefix: String,
+    suffix: String,
 }
 
 /// What a sent reply answers.
@@ -67,11 +70,49 @@ fn context_id(message: &str) -> String {
     format!("{slug}-{forward:08x}{backward:08x}")
 }
 
+impl Reply {
+    pub fn new(bubble: &crate::rows::Bubble, words: &str, passage: Option<(&str, usize)>) -> Self {
+        let whole =
+            if bubble.mine { squash(words) } else { squash(&t3_markdown::plain_text(words)) };
+        let selected = passage.map(|(words, offset)| (squash(words), offset));
+        let (before, text) = match selected.as_ref() {
+            Some((text, offset)) if !text.is_empty() => {
+                let at = whole
+                    .match_indices(text)
+                    .map(|(at, _)| at)
+                    .min_by_key(|at| at.abs_diff(*offset))
+                    .unwrap_or(0);
+                (&whole[..at], first(text, 8_000))
+            }
+            _ => ("", first(&whole, OPENING)),
+        };
+        let rest = whole[before.len()..].strip_prefix(text).unwrap_or("");
+        let start = before.encode_utf16().count();
+        let mut prefix = before.len();
+        let mut units = 0;
+        for (at, c) in before.char_indices().rev() {
+            units += c.len_utf16();
+            if units > CONTEXT {
+                break;
+            }
+            prefix = at;
+        }
+        Self {
+            item: bubble.item.clone(),
+            message: bubble.message.clone(),
+            mine: bubble.mine,
+            text: text.to_owned(),
+            start,
+            prefix: before[prefix..].to_owned(),
+            suffix: first(rest, CONTEXT).to_owned(),
+        }
+    }
+}
+
 /// The text and context of a message that answers another.
 pub fn quoting(thread: &ThreadRef, reply: &Reply, text: &str) -> (String, Value) {
-    let whole = squash(&plain(&reply.text));
-    let opening = first(&whole, OPENING);
-    let end = opening.encode_utf16().count();
+    let opening = &reply.text;
+    let end = reply.start + opening.encode_utf16().count();
     let label = squash(&first(opening, LABEL).replace(['[', ']', '\\'], " "));
     let label = if label.is_empty() { "response" } else { &label };
     let id = context_id(&reply.message);
@@ -86,10 +127,10 @@ pub fn quoting(thread: &ThreadRef, reply: &Reply, text: &str) -> (String, Value)
             "threadId": thread.thread,
             "messageId": reply.message,
             "text": opening,
-            "start": 0,
+            "start": reply.start,
             "end": end,
-            "prefix": "",
-            "suffix": first(&whole[opening.len()..], AFTER),
+            "prefix": reply.prefix,
+            "suffix": reply.suffix,
         },
         "itemId": reply.item,
     });
@@ -192,12 +233,12 @@ mod tests {
     #[test]
     fn a_reply_comes_back_as_the_quote_it_was_sent_with() {
         let thread = ThreadRef { environment: "mac".into(), thread: "chat".into() };
-        let reply = Reply {
+        let bubble = crate::rows::Bubble {
             item: "item".into(),
             message: "message:7".into(),
-            text: format!("Fixed [the]  test.\n{}", "a".repeat(400)),
-            mine: false,
+            ..Default::default()
         };
+        let reply = Reply::new(&bubble, &format!("Fixed [the]  test.\n{}", "a".repeat(400)), None);
         let (text, context) = quoting(&thread, &reply, "Thanks!");
         let citation = &context["records"][0]["citation"];
         assert_eq!(citation["end"], 300);
@@ -208,6 +249,17 @@ mod tests {
         assert_eq!(rest, "Thanks!");
         assert_eq!(quote.unwrap().item, "item".into());
         assert_eq!(split(&text, None).0, None);
+
+        let reply = Reply::new(&bubble, "First 🐝 **the second** reply", Some(("the second", 11)));
+        let (_, context) = quoting(&thread, &reply, "Why?");
+        let citation = &context["records"][0]["citation"];
+        assert_eq!(citation["text"], "the second");
+        assert_eq!(citation["start"], 9);
+        assert_eq!(citation["end"], 19);
+        assert_eq!(citation["prefix"], "First 🐝 ");
+        assert_eq!(citation["suffix"], " reply");
+        let repeated = Reply::new(&bubble, "one and one", Some(("one", 8)));
+        assert_eq!(repeated.start, 8);
         assert_eq!(plain("See [Fix it](t3-context://v1/thread/a) now"), "See Fix it now");
     }
 
