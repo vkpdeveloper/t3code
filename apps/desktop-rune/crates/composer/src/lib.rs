@@ -25,6 +25,7 @@ mod welcome;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 use rune::{Live, TextEdit, Tx};
 use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef, intent};
@@ -58,6 +59,17 @@ pub(crate) struct Composer {
     pub blank: TextEdit,
     /// How tall each thread's text is, moving while it gets or loses a line.
     pub rooms: RefCell<HashMap<ThreadRef, Live<f32>>>,
+    pub places: RefCell<HashMap<ThreadRef, EditorPlace>>,
+}
+
+/// Where the editor stands in the box, which a question takes over until it is answered.
+pub(crate) struct EditorPlace {
+    /// Moves only while the editor comes back.
+    pub height: Live<f32>,
+    /// How tall the editor was when the question took over.
+    pub left: f32,
+    pub away: bool,
+    pub back: Option<Instant>,
 }
 
 impl Composer {

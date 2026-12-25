@@ -1,6 +1,7 @@
 //! The composer on screen.
 
 use std::ops::Range;
+use std::time::{Duration, Instant};
 
 use rune::{
     Block, ClipboardContent, Color, Cx, El, Family, KeyEvent, Live, Mark, PillStyle, PointerPress,
@@ -16,7 +17,7 @@ use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion, separator}
 use crate::send::{self, How, Primary};
 use crate::stop::{self, Stop};
 use crate::tokens::{self, Kind};
-use crate::{Composer, current, dictation, input, limits, suggestion, welcome};
+use crate::{Composer, EditorPlace, current, dictation, input, limits, suggestion, welcome};
 
 /// The box, which `composerFocus` asks about.
 pub(crate) const BOX: &str = "composer";
@@ -83,7 +84,6 @@ fn limited(width: f32) -> El {
 /// The one box of the page's end: what waits or needs an answer on top, the editor under it.
 fn surface(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let c = &app.colors;
-    let waiting = t3_requests::waiting(app, thread);
     let failed = app.get::<Composer>().drafts.get(thread).is_some_and(|it| it.error.is_some());
     let queued = t3_queue::queued(app, cx, thread);
     let edge = if failed { c.error.alpha(0.5) } else { c.composer_border };
@@ -97,8 +97,53 @@ fn surface(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         .child(part(app, cx, thread, "limits", limits::banner(app, thread)))
         .child(part(app, cx, thread, "queued", queued))
         .child(part(app, cx, thread, "notice", notice(app, thread)))
-        .child(t3_requests::docked(app, cx, thread))
-        .children((!waiting).then(|| editor_box(app, cx, thread)))
+        .children(answer_or_editor(app, cx, thread))
+}
+
+/// The box goes straight from the height of one to the height of the other: a question starts as
+/// tall as the editor it replaces, and the editor opens while the answered question closes.
+fn answer_or_editor(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> [El; 2] {
+    /// Long enough for the way back. After it the editor takes its own height again, so the box
+    /// follows typing at once.
+    const BACK: Duration = Duration::from_millis(700);
+    let key = format!("composer-editor-{}-{}", thread.environment, thread.thread);
+    let content = format!("{key}-content");
+    let editor = (!t3_requests::waiting(app, thread)).then(|| editor_box(app, cx, thread));
+    let mut places = app.get::<Composer>().places.borrow_mut();
+    let place = places.entry(thread.clone()).or_insert_with(|| EditorPlace {
+        height: Live::new(0.0),
+        left: 0.0,
+        away: false,
+        back: None,
+    });
+    let moves = editor.is_none() != place.away || place.back.is_some();
+    let measured = if moves { cx.layout_size(&content).map(|[_, height]| height) } else { None };
+    if editor.is_none() {
+        if !place.away {
+            // Nothing measured: the thread opened with the question, so nothing was replaced.
+            place.left = measured.unwrap_or(0.0);
+            place.height.snap(0.0);
+        }
+        (place.away, place.back) = (true, None);
+    } else {
+        if place.away {
+            (place.away, place.back) = (false, Some(Instant::now()));
+        }
+        // Nothing measured: the thread was closed meanwhile, so the editor is simply there.
+        place.back = place.back.filter(|since| measured.is_some() && since.elapsed() < BACK);
+        if let (Some(_), Some(height)) = (place.back, measured) {
+            place.height.set(height);
+        }
+    }
+    let content = col().key(content).w_full().shrink_by(0.0).children(editor);
+    let room = col().key(key).w_full().child(content);
+    let room = if place.away || place.back.is_some() {
+        room.justify_end().live_height(place.height.smooth(motion::LAYOUT)).clip_y()
+    } else {
+        room
+    };
+    let least = if place.away { place.left } else { 0.0 };
+    [t3_requests::docked(app, cx, thread, least), room]
 }
 
 /// A part of the box over the editor. It opens and closes by its own height.
