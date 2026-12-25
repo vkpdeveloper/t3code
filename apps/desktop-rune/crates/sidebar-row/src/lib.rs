@@ -29,6 +29,9 @@ pub use group::{GroupHeading, NewThread, Section, group_row};
 pub use group_dialog::add as add_to_group;
 pub use snooze::{ask as custom_snooze, choices as snooze_choices};
 
+/// Supplied by the sidebar, as bots themselves use the row through appearance settings.
+pub struct WatchWithBot(pub fn(&App, &ThreadRef) -> Option<t3_ui::MenuItem>);
+
 /// How a row looks where it stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RowLook {

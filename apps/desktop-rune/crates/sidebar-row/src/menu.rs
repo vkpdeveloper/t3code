@@ -101,6 +101,7 @@ fn organise(app: &App, menu: Menu, target: &ThreadRef, thread: &Thread) -> Menu 
     });
     menu.item(item(app, t(app, "Rename…", &[]), target, None, actions::rename))
         .item(regenerate.disabled(regenerating))
+        .maybe(app.try_get::<crate::WatchWithBot>().and_then(|watch| (watch.0)(app, target)))
         .maybe(groups(app, target, thread))
         .maybe(t3_machines::can_change_project(app, &target.environment, thread).then(|| {
             let label = t(app, "Move to project…", &[]);

@@ -97,11 +97,7 @@ pub fn fill(app: &App, menu: Menu, reference: &ThreadRef, thread: &Thread) -> Me
                 .icon(Icon::UserPlus)
                 .on_select(act(t3_guest_share::open))
         }))
-        .maybe(t3_bots::can_watch(app, reference).then(|| {
-            MenuItem::new(say("Watch with a bot…"))
-                .icon(Icon::Eye)
-                .on_select(act(t3_bots::open_watch))
-        }))
+        .maybe(t3_bots::watch_item(app, reference))
         .item(auto_settle_item(app, reference, thread))
         .separator()
         .maybe(t3_machines::can_change_project(app, &reference.environment, thread).then(|| {

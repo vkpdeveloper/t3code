@@ -28,6 +28,7 @@ use state::Sidebar;
 pub fn register(app: &mut App) {
     let sidebar = Sidebar::load(app);
     app.insert(sidebar);
+    app.insert(t3_sidebar_row::WatchWithBot(t3_bots::watch_item));
     app.fill(Slot::Sidebar, view::sidebar);
     app.on::<Navigate>(|app, tx, Navigate(route)| navigate::on_navigate(app, tx, route));
     app.on::<ShellChanged>(|app, tx, ShellChanged(environment)| {

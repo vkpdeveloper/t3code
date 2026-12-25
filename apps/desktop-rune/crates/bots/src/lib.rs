@@ -77,9 +77,18 @@ pub fn open_settings(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, bo
     dialogs::settings::open(app, tx, &at);
 }
 
-/// Whether a bot could watch this thread. A bot's own chat is not watched.
-pub fn can_watch(app: &App, thread: &ThreadRef) -> bool {
-    !is_bot_thread(app, thread) && data::all(app).next().is_some()
+/// A bot's own chat is not watched. Scenes may run without bots.
+pub fn watch_item(app: &App, thread: &ThreadRef) -> Option<t3_ui::MenuItem> {
+    app.try_get::<data::Bots>()?;
+    if is_bot_thread(app, thread) || data::all(app).next().is_none() {
+        return None;
+    }
+    let thread = thread.clone();
+    Some(
+        t3_ui::MenuItem::new(t3_prefs::t(app, "Watch with a bot…", &[]))
+            .icon(t3_ui::Icon::Eye)
+            .on_select(move |app, tx| open_watch(app, tx, &thread)),
+    )
 }
 
 /// Opens "Watch with a bot" for a thread.
