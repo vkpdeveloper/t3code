@@ -17,7 +17,7 @@ use crate::state::{self, GROUP_MENU, Rows, rows};
 use crate::status::{Facts, facts, urgency};
 use crate::{actions, group_dialog, snooze};
 
-pub type NewThread = t3_ui::Handler;
+pub type NewThread = fn(&App, &ThreadGroup) -> MenuItem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -226,9 +226,7 @@ fn fill(app: &App, menu: Menu, heading: &GroupHeading) -> Menu {
         let threads = heading.threads.clone();
         move |app: &mut App, tx: &mut Tx| run(app, tx, &threads)
     };
-    let new = heading.new_thread.clone().map(|start| {
-        item(Icon::SquarePen, "New thread in group").on_select(move |app, tx| start(app, tx))
-    });
+    let new = heading.new_thread.map(|item| item(app, &heading.group));
     let menu = menu.maybe(new).separator();
     let menu = match heading.section {
         Section::Pinned => {

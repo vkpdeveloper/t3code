@@ -103,7 +103,7 @@ fn shell(
     let pen = row().size(16.0, 20.0).center();
     let pen = pen.child(icon(Icon::SquarePen, 14.0).color(c.text_faint).group_color(c.text));
     let ground = open.then(|| motion::selection(app, "sidebar", 8.0));
-    let (press, menu) = (draft.clone(), draft.thread.clone());
+    let (press, menu) = (draft.thread.clone(), draft.thread.clone());
     let body = row()
         .key(key)
         .w_full()
@@ -121,7 +121,7 @@ fn shell(
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            t3_composer::new_thread(app, tx, &press.thread.environment, &press.project);
+            t3_composer::resume_draft(app, tx, &press);
         })
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             menus::open_draft(app, tx, &menu, [press.x, press.y]);
@@ -130,6 +130,6 @@ fn shell(
         .child(pen.key("pen"))
         .child(col().key("lines").grow(1.0).w(0.0).gap(2.0).children(lines));
     let body = if open { body } else { body.hover_fill(c.hover()) };
-    let body = crate::drop_files::row(app, body, &draft.thread, Some(draft.project.clone()));
+    let body = crate::drop_files::row(app, body, &draft.thread, true);
     el().w_full().py(1.0).child(body)
 }

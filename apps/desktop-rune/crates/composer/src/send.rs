@@ -383,6 +383,7 @@ fn dispatch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, how: How
 
 struct Place {
     project: Id,
+    group: Option<t3_store::ThreadGroup>,
     workspace: Workspace,
     choice: Choice,
 }
@@ -412,16 +413,23 @@ fn launch_place(app: &App, thread: &ThreadRef) -> Result<Place, String> {
         },
         workspace => workspace,
     };
-    Ok(Place { project, workspace, choice })
+    let group = app
+        .get::<Composer>()
+        .homes
+        .iter()
+        .find(|home| home.thread_ref() == *thread)
+        .and_then(|home| home.group.clone());
+    Ok(Place { project, group, workspace, choice })
 }
 
 fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Place, how: How) {
-    let Place { project, workspace, choice } = place;
-    if choice.several.len() > 1 {
-        return launch_several(app, tx, thread, sent, Place { project, workspace, choice });
+    if place.choice.several.len() > 1 {
+        return launch_several(app, tx, thread, sent, place);
     }
+    let Place { project, group, workspace, choice } = place;
     let new = NewThread {
         project: project.clone(),
+        group: group.clone(),
         title: sent.title(),
         generate_title: true,
         model_selection: choice.model.clone(),
@@ -431,7 +439,6 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
         message: Some(sent.message()),
         id: Some(thread.thread.clone()),
         reuse_existing: app.get::<Store>().thread(thread).is_some(),
-        ..NewThread::default()
     };
     let is_new = !new.reuse_existing;
     let from = thread.clone();
@@ -443,7 +450,7 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
         move |app, tx, result| match result {
             Ok(()) => t3_model_picker::sent(app, &from, &choice),
             Err(error) if is_new => {
-                let to = home::reopen(app, tx, &from, &project);
+                let to = home::reopen(app, tx, &from, &project, group);
                 sent.give_back(app, tx, &to, words(&error));
                 if app.route == Route::Thread(from) {
                     app.emit(tx, intent::Navigate(Route::Home));
@@ -474,11 +481,12 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
 
 /// One thread per model, each in a worktree of its own, without leaving the page.
 fn launch_several(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Place) {
-    let Place { project, workspace, choice } = place;
+    let Place { project, group, workspace, choice } = place;
     let count = choice.several.len();
     for model in &choice.several {
         let new = NewThread {
             project: project.clone(),
+            group: group.clone(),
             title: sent.title(),
             generate_title: true,
             model_selection: model.clone(),
@@ -633,7 +641,36 @@ fn side_chat(app: &mut App, tx: &mut Tx, thread: &ThreadRef, prompt: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{plain, truncated};
+    use super::{App, Composer, Tx, home, launch_place, plain, truncated};
+
+    #[test]
+    fn a_failed_group_launch_keeps_the_groups_draft_separate() {
+        let app = &mut App::default();
+        let tx = &mut Tx::default();
+        let folder = std::env::temp_dir().join(&*t3_store::new_id());
+        t3_prefs::register_in(app, &folder);
+        t3_store::register(app);
+        t3_branch::register(app);
+        t3_model_picker::register(app);
+        app.insert(Composer::default());
+        let (environment, project) = ("local".into(), "one".into());
+        let group = t3_store::ThreadGroup { id: "g".into(), name: "Release".into(), icon: None };
+        let plain = home::start(app, tx, &environment, &project, None, false);
+        let draft = home::start(app, tx, &environment, &project, Some(&group), false);
+        assert_ne!(draft, plain);
+        app.get_mut::<Composer>().homes = home::load(app);
+        let place = launch_place(app, &draft).unwrap();
+        assert_eq!(place.group.as_ref(), Some(&group));
+        home::finish(app, tx, &draft);
+        assert_eq!(crate::current(app), Some(plain.clone()));
+        let restored = home::reopen(app, tx, &draft, &project, place.group);
+        assert_eq!(restored, draft);
+        assert_eq!(home::start(app, tx, &environment, &project, Some(&group), false), draft);
+        assert_eq!(home::start(app, tx, &environment, &project, None, false), plain);
+        assert!(launch_place(app, &plain).unwrap().group.is_none());
+        t3_prefs::flush(app);
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn a_title_reads_as_the_composer_showed_it() {

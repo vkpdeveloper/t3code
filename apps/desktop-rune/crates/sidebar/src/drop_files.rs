@@ -4,7 +4,7 @@ use rune::{El, Tx, col, el, text};
 use t3_core::intent::{AttachFiles, Navigate};
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::{server, t};
-use t3_store::{Id, Store};
+use t3_store::Store;
 use t3_ui::{Icon, Toast, font, icon, toast};
 
 use crate::state::Sidebar;
@@ -46,7 +46,7 @@ pub fn sidebar(app: &App, content: El) -> El {
         }))
 }
 
-pub fn row(app: &App, row: El, thread: &ThreadRef, draft: Option<Id>) -> El {
+pub fn row(app: &App, row: El, thread: &ThreadRef, draft: bool) -> El {
     let active =
         matches!(&app.get::<Sidebar>().drop_target, Some(Target::Thread(at)) if at == thread);
     let (hover, drop) = (thread.clone(), thread.clone());
@@ -64,7 +64,7 @@ pub fn row(app: &App, row: El, thread: &ThreadRef, draft: Option<Id>) -> El {
         tx.instant();
     })
     .on_drop_files(move |app: &mut App, paths: &[PathBuf], tx: &mut Tx| {
-        receive(app, tx, paths, Some((&drop, draft.as_ref())));
+        receive(app, tx, paths, Some((&drop, draft)));
     })
     .children(active.then(|| {
         el().key("file-drop")
@@ -76,18 +76,14 @@ pub fn row(app: &App, row: El, thread: &ThreadRef, draft: Option<Id>) -> El {
     }))
 }
 
-fn receive(
-    app: &mut App,
-    tx: &mut Tx,
-    paths: &[PathBuf],
-    target: Option<(&ThreadRef, Option<&Id>)>,
-) {
+fn receive(app: &mut App, tx: &mut Tx, paths: &[PathBuf], target: Option<(&ThreadRef, bool)>) {
     app.get_mut::<Sidebar>().drop_target = None;
     let (folders, files): (Vec<_>, Vec<_>) = paths.iter().cloned().partition(|path| path.is_dir());
     if !files.is_empty() {
         if let Some((thread, draft)) = target {
-            let thread = if let Some(project) = draft {
-                t3_composer::new_thread(app, tx, &thread.environment, project)
+            let thread = if draft {
+                t3_composer::resume_draft(app, tx, thread);
+                thread.clone()
             } else {
                 app.emit(tx, Navigate(Route::Thread(thread.clone())));
                 crate::navigate::open_thread_of(app).unwrap_or(thread).clone()

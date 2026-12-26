@@ -162,6 +162,52 @@ fn draft(app: &App, menu: Menu) -> Menu {
 }
 
 /// The group counts as pinned while any of its checkouts is, so unpinning takes them all.
+pub fn new_thread_in_group(app: &App, group: &t3_store::ThreadGroup) -> MenuItem {
+    let store = app.get::<Store>();
+    let machines = app.get::<t3_machines::live::Machines>();
+    let mut seen = std::collections::HashSet::new();
+    let destinations: Vec<_> = store
+        .threads()
+        .filter_map(|(environment, thread)| {
+            if thread.group.as_ref()?.id != group.id
+                || !seen.insert((environment, &thread.project_id))
+                || !machines.is_connected(environment)
+                || !machines.grants(environment).operate
+                || !server::settings(app, environment).thread_groups_enabled
+            {
+                return None;
+            }
+            let project = store.project(environment, &thread.project_id)?;
+            project.archived_at.is_none().then_some((environment, project))
+        })
+        .collect();
+    let start = |environment: &t3_core::EnvironmentId, project: &t3_store::Id| {
+        let (environment, project, group) = (environment.clone(), project.clone(), group.clone());
+        move |app: &mut App, tx: &mut Tx| {
+            t3_composer::new_thread_in_group(app, tx, &environment, &project, Some(&group));
+        }
+    };
+    let item = MenuItem::new(t(app, "New thread in group", &[])).icon(Icon::SquarePen);
+    match destinations.as_slice() {
+        [] => item.disabled(true),
+        [(environment, project)] => item.on_select(start(environment, &project.id)),
+        [(first, _), ..] => {
+            let several = destinations.iter().any(|(environment, _)| environment != first);
+            let scope = t3_sidebar_chrome::scope(app);
+            let projects = destinations.iter().map(|(environment, project)| {
+                let title =
+                    scope.group_of(environment, &project.id).map_or(&project.title, |it| &it.title);
+                let item = MenuItem::new(title).on_select(start(environment, &project.id));
+                if several && let Some(machine) = app.environments.get(*environment) {
+                    return item.detail(&machine.label);
+                }
+                item
+            });
+            item.submenu(|menu| menu.items(projects))
+        }
+    }
+}
+
 fn pin_project(app: &mut App, tx: &mut Tx, group: &ProjectGroup, pinned: bool) {
     let title = if pinned { "Failed to pin project" } else { "Failed to unpin project" };
     let change = ProjectChange { pinned: Some(pinned), ..ProjectChange::default() };

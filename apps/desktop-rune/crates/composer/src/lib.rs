@@ -43,7 +43,7 @@ pub(crate) struct Composer {
     pub drafts: HashMap<ThreadRef, Draft>,
     /// The drafts of threads whose queued message is being edited.
     pub aside: HashMap<ThreadRef, queued::Aside>,
-    /// New threads being written, one per project. The home page shows the first.
+    /// New threads being written, one per project and group. The home page shows the first.
     pub homes: Vec<home::Home>,
     pub stops: HashMap<ThreadRef, stop::Stop>,
     /// Sends that wait for their attachments.
@@ -188,12 +188,30 @@ pub fn new_thread(
     environment: &EnvironmentId,
     project: &t3_store::Id,
 ) -> ThreadRef {
-    let thread = home::start(app, tx, environment, project, false);
-    show_home(app, tx, &thread);
+    new_thread_in_group(app, tx, environment, project, None)
+}
+
+pub fn new_thread_in_group(
+    app: &mut App,
+    tx: &mut Tx,
+    environment: &EnvironmentId,
+    project: &t3_store::Id,
+    group: Option<&t3_store::ThreadGroup>,
+) -> ThreadRef {
+    let thread = home::start(app, tx, environment, project, group, false);
+    show_draft(app, tx, &thread);
     thread
 }
 
-fn show_home(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+pub fn resume_draft(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    let homes = &mut app.get_mut::<Composer>().homes;
+    let Some(at) = homes.iter().position(|home| home.thread_ref() == *thread) else { return };
+    let home = homes.remove(at);
+    home::open(app, tx, home);
+    show_draft(app, tx, thread);
+}
+
+fn show_draft(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     if app.route == Route::Home {
         focus(app, tx, thread);
         tx.animated();
@@ -205,9 +223,9 @@ fn show_home(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
 /// [`new_thread`] in another thread's project, to work on that thread's branch.
 pub fn new_thread_on_branch(app: &mut App, tx: &mut Tx, other: &ThreadRef) {
     let Some(found) = app.get::<t3_store::Store>().thread(other).cloned() else { return };
-    let thread = home::start(app, tx, &other.environment, &found.project_id, true);
+    let thread = home::start(app, tx, &other.environment, &found.project_id, None, true);
     t3_branch::start_beside(app, tx, &thread, &found);
-    show_home(app, tx, &thread);
+    show_draft(app, tx, &thread);
 }
 
 fn provider_agent<'a>(app: &'a App, thread: &ThreadRef) -> Option<&'a t3_store::Thread> {
