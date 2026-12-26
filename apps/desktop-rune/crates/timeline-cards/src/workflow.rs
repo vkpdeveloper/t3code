@@ -174,14 +174,21 @@ fn progress(app: &App, phases: &[overview::Phase]) -> Option<El> {
 fn member(app: &App, thread: &ThreadRef, record: &Subagent, member: &overview::Member) -> El {
     let agent = member.agent;
     let c = &app.colors;
+    let child = agent
+        .child_thread_id
+        .clone()
+        .map(|id| ThreadRef { environment: thread.environment.clone(), thread: id });
+    let info = child.as_ref().and_then(|child| app.get::<Store>().thread(child)).map(|it| &**it);
+    let shown = overview::AgentStatus::of(info, member.status);
     let color = match member.status {
+        _ if shown.needs_user() => c.attention,
         Status::Completed => c.success,
         Status::Failed => c.error,
         Status::Running => c.link,
         _ => c.text_faint,
     };
     let key = format!("workflow-{}-{}", record.id, agent.index);
-    let status = subagent::status_label(app, member.status);
+    let status = subagent::status_label(app, shown);
     let elapsed =
         clock::elapsed(app, member.started, member.ended, member.status.is_active(), true);
     let mut line = Line::new(
@@ -197,8 +204,7 @@ fn member(app: &App, thread: &ThreadRef, record: &Subagent, member: &overview::M
             text(result.to_owned()).font(font::SMALL).color(c.text_muted).truncate().help(result),
         );
     }
-    if let Some(id) = &agent.child_thread_id {
-        let child = ThreadRef { environment: thread.environment.clone(), thread: id.clone() };
+    if let Some(child) = child {
         line = line
             .end(line::mark(app, Icon::ChevronRight))
             .on_press(move |app, tx| crate::lifecycle::open_beside(app, tx, &child));

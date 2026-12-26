@@ -194,7 +194,9 @@ fn panel_owner<'a>(app: &'a App, source: &'a ThreadRef) -> &'a ThreadRef {
 }
 
 fn destination(app: &App, source: &ThreadRef, surface: Surface) -> (ThreadRef, Surface) {
-    if matches!(surface, Surface::WorkflowRun { .. }) && let Some(owner) = current(app) {
+    if matches!(surface, Surface::WorkflowRun { .. })
+        && let Some(owner) = current(app)
+    {
         return (owner, surface);
     }
     let owner = panel_owner(app, source);

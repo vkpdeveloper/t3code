@@ -17,7 +17,10 @@ pub enum Surface {
     Device,
     Terminal,
     LinkedItems,
-    WorkflowRun { environment: String, run: String },
+    WorkflowRun {
+        environment: String,
+        run: String,
+    },
     Subagents,
     Thread {
         environment: String,
