@@ -136,9 +136,7 @@ describe("mergeMachineSources", () => {
 
   it("prefers the direct view of an SSH machine over a relayed one, so it can be removed", () => {
     const dell = source(dellId, "dell", [local("dell"), ssh("aws", null, "offline")]);
-    const linked = [
-      { environmentId: dellId, label: "dell", machines: dell.machines, error: null },
-    ];
+    const linked = [{ environmentId: dellId, label: "dell", machines: dell.machines, error: null }];
     const mini = source(miniId, "Mac mini", [local("macmini")], linked);
     const aws = mergeMachineSources([mini, dell]).filter((entry) => entry.kind === "ssh");
     expect(aws.map((entry) => [entry.key, entry.via])).toEqual([["ssh:dell:aws", null]]);
