@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rune::{Cx, El, TextStyle, Transition, Tx, col, el, row, text};
 use t3_core::intent::Navigate;
-use t3_core::{App, Route, ThreadRef};
+use t3_core::{App, ChatPane, Route, ThreadRef};
 use t3_prefs::{now_ms, t, tr};
 use t3_store::{Id, Item, ItemBody, Status, Store, Timestamp};
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, icon, motion};
@@ -31,7 +31,8 @@ pub fn list_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Laid, in
         return col().key("lead").w_full().pb(16.0).no_scroll_anchor().children(lead);
     };
     let below = gap(app, thread, it, laid.row(index + 1));
-    let timeline = app.get::<Timeline>();
+    let pane = ChatPane::of(app, thread);
+    let timeline = pane.get::<Timeline>(app);
     let is_streaming = matches!(&it.kind, RowKind::Assistant { item: id, .. }
         if item(app, thread, id).is_some_and(|item| item.is_streaming()));
     let mark = (timeline.marked.as_ref() == Some(&it.key)).then(|| {
@@ -42,7 +43,7 @@ pub fn list_row(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, laid: &Laid, in
             .transition(Transition::opacity())
     });
     let whole = col()
-        .key(row_key(&it.key))
+        .key(row_key(pane, &it.key))
         .w_full()
         .pb(below)
         .hover_group()
@@ -151,18 +152,26 @@ fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
             let card = t3_timeline_cards::row(app, cx, thread, id);
             let is_wide =
                 item(app, thread, id).is_some_and(|it| t3_timeline_cards::may_be_wide(it));
-            if is_wide { crate::view::widened(app, cx, card) } else { card }
+            if is_wide { crate::view::widened(app, cx, thread, card) } else { card }
         }
         RowKind::Thinking { waiting_on } => thinking(app, *waiting_on),
-        RowKind::TurnFold { toggle, label, elapsed, agents, open } => {
-            turn_fold(app, row, toggle, *label, *elapsed, *agents, *open)
+        RowKind::TurnFold { toggle, label, elapsed, agents, open } => turn_fold(
+            app,
+            ChatPane::of(app, thread),
+            row,
+            toggle,
+            (*label, *elapsed),
+            *agents,
+            *open,
+        ),
+        RowKind::AttemptFold { toggle, open } => {
+            attempt_fold(app, ChatPane::of(app, thread), row, toggle, *open)
         }
-        RowKind::AttemptFold { toggle, open } => attempt_fold(app, row, toggle, *open),
         RowKind::Working { since, waiting, compacting, agents, preparing, carries_setup } => {
             let chip = t3_timeline_cards::setup(app, thread).filter(|_| *carries_setup);
             let chip = chip.map(|setup| t3_timeline_cards::setup_chip(app, thread, setup));
             let label = working_label(app, *since, *waiting, *compacting, *preparing);
-            working(app, row, label, agents.as_ref(), chip)
+            working(app, ChatPane::of(app, thread), row, label, agents.as_ref(), chip)
         }
         RowKind::Setup { embedded } => match t3_timeline_cards::setup(app, thread) {
             Some(setup) => t3_timeline_cards::setup_card(app, thread, setup, *embedded),
@@ -177,7 +186,8 @@ fn draw(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, row: &Row) -> El {
         RowKind::Subagents { items, more } => {
             let agents = items.iter().map(|id| t3_timeline_cards::row(app, cx, thread, id));
             let agents: Vec<El> = agents.collect();
-            let more = more.as_ref().map(|more| show_more(app, row, more));
+            let more =
+                more.as_ref().map(|more| show_more(app, ChatPane::of(app, thread), row, more));
             col().w_full().children(agents).children(more)
         }
     }
@@ -238,7 +248,14 @@ fn agents_text(app: &App, count: usize) -> El {
     text(words).font(TEXT).color(app.colors.text_faint)
 }
 
-fn fold_line(app: &App, row_of: &Row, toggle: &Key, open: bool, label: String) -> El {
+fn fold_line(
+    app: &App,
+    pane: ChatPane,
+    row_of: &Row,
+    toggle: &Key,
+    open: bool,
+    label: String,
+) -> El {
     let (toggle, key) = (toggle.clone(), row_of.key.clone());
     row()
         .key(format!("fold:{toggle}"))
@@ -250,16 +267,16 @@ fn fold_line(app: &App, row_of: &Row, toggle: &Key, open: bool, label: String) -
                 .color(app.colors.text_muted)
                 .group_color(app.colors.text),
         )
-        .on_press(move |app: &mut App, tx: &mut Tx| place::toggle(app, tx, &toggle, &key))
+        .on_press(move |app: &mut App, tx: &mut Tx| place::toggle(app, tx, pane, &toggle, &key))
         .expanded(open)
 }
 
 fn turn_fold(
     app: &App,
+    pane: ChatPane,
     row: &Row,
     toggle: &Key,
-    label: FoldLabel,
-    elapsed: Option<i64>,
+    (label, elapsed): (FoldLabel, Option<i64>),
     agents: usize,
     open: bool,
 ) -> El {
@@ -284,19 +301,19 @@ fn turn_fold(
         }
     };
     let time = tr(app).day_time(row.at.0, now_ms());
-    let line = fold_line(app, row, toggle, open, label)
+    let line = fold_line(app, pane, row, toggle, open, label)
         .children((!open && agents > 0).then(|| agents_text(app, agents)))
         .child(t3_ui::disclosure_chevron(app, open, 12.0))
         .child(el().grow(1.0))
         .child(motion::reveal_on_hover(
             text(time).font(font::SMALL).color(app.colors.text_faint),
-            row_key(&row.key),
+            row_key(pane, &row.key),
         ));
     divider(app, line)
 }
 
-fn attempt_fold(app: &App, row: &Row, toggle: &Key, open: bool) -> El {
-    fold_line(app, row, toggle, open, t(app, "Superseded attempt", &[]))
+fn attempt_fold(app: &App, pane: ChatPane, row: &Row, toggle: &Key, open: bool) -> El {
+    fold_line(app, pane, row, toggle, open, t(app, "Superseded attempt", &[]))
         .min_h(WORK)
         .gap(6.0)
         .center_y()
@@ -330,6 +347,7 @@ fn working_label(
 /// `end` closes the line.
 fn working(
     app: &App,
+    pane: ChatPane,
     row_of: &Row,
     label: String,
     agents: Option<&MoreAgents>,
@@ -340,7 +358,7 @@ fn working(
         let label = text(label).font(TEXT.features("'tnum' 1")).color(app.colors.text_muted);
         return divider(app, row().child(label).children(end));
     };
-    let line = fold_line(app, row_of, &agents.toggle, agents.open, label)
+    let line = fold_line(app, pane, row_of, &agents.toggle, agents.open, label)
         .children((!agents.open && agents.count > 0).then(|| agents_text(app, agents.count)))
         .child(t3_ui::disclosure_chevron(app, agents.open, 12.0))
         .children(end);
@@ -378,7 +396,7 @@ fn compacting(app: &App, active: bool) -> El {
         .child(rule())
 }
 
-fn show_more(app: &App, row_of: &Row, more: &MoreAgents) -> El {
+fn show_more(app: &App, pane: ChatPane, row_of: &Row, more: &MoreAgents) -> El {
     let (toggle, key) = (more.toggle.clone(), row_of.key.clone());
     let (label, chevron) = if more.open {
         (t(app, "Show less", &[]), Icon::ChevronUp)
@@ -390,7 +408,7 @@ fn show_more(app: &App, row_of: &Row, more: &MoreAgents) -> El {
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Xs)
         .trail(chevron)
-        .on_press(move |app, tx| place::toggle(app, tx, &toggle, &key))
+        .on_press(move |app, tx| place::toggle(app, tx, pane, &toggle, &key))
         .build(app);
     // The button's own padding sits in the margin, so its words line up with the names above.
     row().pl(17.0).child(button)

@@ -1,6 +1,8 @@
 //! What every feature crate builds on: the window state, live server access, theme and motion.
 //! Features fill [`Slot`]s in the window and keep their own state in [`App`].
 
+mod chat;
+pub use chat::{ChatPane, Panes, SideThread};
 pub mod demo;
 pub mod intent;
 pub mod motion;

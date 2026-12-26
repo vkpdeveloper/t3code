@@ -22,7 +22,9 @@ pub mod search;
 use t3_core::App;
 
 pub use bar::{Count, FindBar, find_bar};
-pub use find::{Near, Start, close, is_open, open, open_on, query, set_viewport, step};
+pub use find::{
+    Near, Start, bar, close, forget_side, is_open, open, open_on, query, set_viewport, step,
+};
 pub use marks::{ACTIVE, Marks, marks};
 pub use matcher::ranges;
 

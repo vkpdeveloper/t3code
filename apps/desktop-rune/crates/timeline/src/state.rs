@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use t3_core::{App, ThreadRef};
+use t3_core::{App, ChatPane, ThreadRef};
 use t3_prefs::client::{self, ToolCallVisibility};
 use t3_store::{Id, ItemBody, Relationship, Store, Thread};
 use t3_timeline_cards::SetupPhase;
@@ -15,7 +15,12 @@ use t3_timeline_cards::SetupPhase;
 use crate::derive::{self, Input, Key, Row, RowKind};
 
 /// The element that holds the rows and nothing else.
-pub const ROWS: &str = "timeline-rows";
+pub fn rows_key(pane: ChatPane) -> &'static str {
+    match pane {
+        ChatPane::Main => "timeline-rows",
+        ChatPane::Side => "side-timeline-rows",
+    }
+}
 
 /// The scrolling element of a thread's timeline.
 pub fn viewport_key(thread: &ThreadRef) -> String {
@@ -23,8 +28,11 @@ pub fn viewport_key(thread: &ThreadRef) -> String {
 }
 
 /// Rows are named apart from the elements inside them, which carry item ids too.
-pub fn row_key(key: &str) -> String {
-    format!("row:{key}")
+pub fn row_key(pane: ChatPane, key: &str) -> String {
+    match pane {
+        ChatPane::Main => format!("row:{key}"),
+        ChatPane::Side => format!("side-row:{key}"),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -180,7 +188,7 @@ pub fn laid(app: &App, thread: &ThreadRef) -> Option<Rc<Laid>> {
     if !detail.is_loaded() && sending.is_empty() {
         return None;
     }
-    let timeline = app.get::<Timeline>();
+    let timeline = ChatPane::of(app, thread).get::<Timeline>(app);
     let finding = t3_thread_find::query(app, thread).is_some();
     let tools = match client::settings(app).tool_call_visibility {
         // Find also looks through what Zen leaves out.
