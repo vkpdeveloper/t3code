@@ -31,31 +31,31 @@ pub fn register(app: &mut App) {
     app.on::<DetailChanged>(|app, tx, DetailChanged(thread)| queue::refresh(app, tx, thread));
 
     app.command("thread.steerQueuedMessage", |app, tx| {
-        if let Some(thread) = open_thread(app) {
+        if let Some(thread) = open_thread(app, tx) {
             steer_next(app, tx, &thread);
         }
     });
     app.command("thread.editQueuedMessage", |app, tx| {
-        if let Some(thread) = open_thread(app) {
+        if let Some(thread) = open_thread(app, tx) {
             edit_latest(app, tx, &thread);
         }
     });
     app.command("composer.stash", |app, tx| {
-        if let Some(thread) = written_in(app) {
+        if let Some(thread) = written_in(app, tx) {
             stash_or_open(app, tx, &thread);
         }
     });
     let keys = t3_prefs::keys::only_when;
-    keys(app, "thread.steerQueuedMessage", |app, _| {
-        open_thread(app).is_some_and(|thread| !queue::flow(app, &thread).items.is_empty())
+    keys(app, "thread.steerQueuedMessage", |app, tx| {
+        open_thread(app, tx).is_some_and(|thread| !queue::flow(app, &thread).items.is_empty())
     });
-    keys(app, "thread.editQueuedMessage", |app, _| {
-        open_thread(app).is_some_and(|thread| {
+    keys(app, "thread.editQueuedMessage", |app, tx| {
+        open_thread(app, tx).is_some_and(|thread| {
             edit::latest(app, &thread).is_some()
                 && stash::composer(app).is_some_and(|composer| (composer.at_start)(app, &thread))
         })
     });
-    keys(app, "composer.stash", |app, _| written_in(app).is_some());
+    keys(app, "composer.stash", |app, tx| written_in(app, tx).is_some());
 }
 
 /// The queued messages, for the top of the composer's box. None when nothing waits.
@@ -113,16 +113,18 @@ pub fn resume(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     t3_store::resume_queue(app, tx, thread, queue::report_send);
 }
 
-fn open_thread(app: &App) -> Option<ThreadRef> {
-    match &app.route {
-        Route::Thread(thread) => Some(thread.clone()),
-        _ => None,
-    }
+fn open_thread(app: &App, tx: &Tx) -> Option<ThreadRef> {
+    t3_core::ChatPane::focused(tx)
+        .thread(app)
+        .filter(|it| !app.get::<Store>().thread(it).is_some_and(|t| t.is_provider_subagent()))
+        .cloned()
 }
 
-/// A new thread has a composer, and so a stash, before it has a queue.
-fn written_in(app: &App) -> Option<ThreadRef> {
-    stash::composer(app).and_then(|composer| (composer.current)(app))
+fn written_in(app: &App, tx: &Tx) -> Option<ThreadRef> {
+    if app.route == Route::Home && t3_core::ChatPane::focused(tx) == t3_core::ChatPane::Main {
+        return stash::composer(app).and_then(|composer| (composer.current)(app));
+    }
+    open_thread(app, tx)
 }
 
 fn fail(app: &mut App, tx: &mut Tx, title: &str, error: &RpcError) {

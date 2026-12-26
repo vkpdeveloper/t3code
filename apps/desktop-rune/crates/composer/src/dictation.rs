@@ -32,7 +32,7 @@ pub(crate) fn register(app: &mut App) {
         if tx.key_repeat() {
             return;
         }
-        let Some(thread) = current(app) else { return };
+        let Some(thread) = crate::focused(app, tx) else { return };
         let of = owner(&thread);
         if voice::busy(app, &of) {
             return voice::stop(app);
@@ -317,7 +317,10 @@ fn elsewhere(app: &App, _: &mut Cx<App>) -> El {
     let Some(thread) = &app.get::<Composer>().dictation.thread else { return place };
     let of = owner(thread);
     let phase = voice::phase(app, &of);
-    if phase == Phase::Idle || current(app).as_ref() == Some(thread) {
+    if phase == Phase::Idle
+        || current(app).as_ref() == Some(thread)
+        || t3_core::ChatPane::Side.thread(app) == Some(thread)
+    {
         return place;
     }
     let title = app.get::<Store>().thread(thread).map(|it| it.title.clone());

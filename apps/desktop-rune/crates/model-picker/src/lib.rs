@@ -39,6 +39,7 @@ pub use choice::{
     Choice, Fallback, StripUltrathink, choice, copy_draft, default_model, discard_draft, fallback,
     note_prompt, pick_model, prepare_send, runs_on, sent, start_draft,
 };
+pub use control::toggle;
 pub use options::without_ultrathink;
 pub use select::ModelSelect;
 

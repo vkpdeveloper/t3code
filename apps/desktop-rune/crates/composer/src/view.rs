@@ -38,53 +38,71 @@ pub(crate) fn field_key(thread: &ThreadRef) -> String {
 
 pub(crate) fn composer(app: &App, cx: &mut Cx<App>) -> El {
     let Some(thread) = current(app) else { return el() };
+    for_thread(app, cx, &thread, false)
+}
+
+pub fn embedded(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+    for_thread(app, cx, thread, true)
+}
+
+pub fn drop_target(app: &App, thread: &ThreadRef, content: El) -> El {
+    if crate::read_only(app, thread) {
+        content
+    } else {
+        t3_attachments::drop_target(app, thread, content)
+    }
+}
+
+fn for_thread(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, embedded: bool) -> El {
     let width = match client::settings(app).chat_width {
         ChatWidth::Comfortable => 736.0,
         ChatWidth::Wide => 1152.0,
         ChatWidth::Full => f32::INFINITY,
     };
-    let subagent = app.get::<Store>().thread(&thread).filter(|it| it.is_provider_subagent());
-    if let Some(it) = subagent {
-        return frame(&thread).child(limited(width).child(read_only(app, &thread, it)));
+    if let Some(it) = crate::provider_agent(app, thread) {
+        return base_frame(thread).child(limited(width).child(read_only(app, cx, thread, it)));
     }
-    let is_home = app.route == Route::Home;
+    let is_home = !embedded && app.route == Route::Home;
     // The list hangs over the page, so opening it moves nothing. On the home page the room is
     // under the box and the heading over it.
-    let menu = t3_composer_menus::menu(app, cx, &thread);
+    let menu = t3_composer_menus::menu(app, cx, thread);
     let (top, bottom) = if is_home { (Some(8.0), None) } else { (None, Some(8.0)) };
     let menu = el().key("menu").w_full().h(0.0).child(menu.pin(Some(0.0), top, Some(0.0), bottom));
-    let surface = surface(app, cx, &thread);
+    let surface = surface(app, cx, thread);
     let boxed = col().w_full();
     let boxed =
         if is_home { boxed.child(surface).child(menu) } else { boxed.child(menu).child(surface) };
     let place = limited(width)
-        .children(balance::watch(app, &thread))
+        .children((!embedded).then(|| balance::watch(app, thread)).flatten())
         .children(is_home.then(|| welcome::heading(app)))
-        .child(t3_queue::stash(app, cx, &thread))
-        .children(t3_machines::handoff_notice(app, &thread))
-        .children(dictation::notice(app, &thread))
+        .child(t3_queue::stash(app, cx, thread))
+        .children(t3_machines::handoff_notice(app, thread))
+        .children(dictation::notice(app, thread))
         .child(boxed);
     // Dropped files land on the page around it, which is one target for the whole thread.
-    let frame = frame(&thread).child(place);
+    let frame = frame(thread).child(place);
     // A share of the page rather than its middle: the box grows down and its top stays put.
     if is_home { frame.h(0.0).grow(welcome::SHARE) } else { frame }
 }
 
-fn frame(thread: &ThreadRef) -> El {
-    let shown = thread.clone();
+fn base_frame(thread: &ThreadRef) -> El {
     let left = thread.clone();
     col()
         .key(format!("composer-{}-{}", thread.environment, thread.thread))
         .w_full()
         .px(16.0)
         .pb(12.0)
-        .on_mount(move |app: &mut App, tx: &mut Tx| crate::focus(app, tx, &shown))
         .on_unmount(move |app: &mut App, tx: &mut Tx| {
             let motion = app.get_mut::<EditorMotion>();
             motion.places.get_mut().remove(&left);
             motion.rooms.get_mut().remove(&left);
             tx.live_only();
         })
+}
+
+fn frame(thread: &ThreadRef) -> El {
+    let shown = thread.clone();
+    base_frame(thread).on_mount(move |app: &mut App, tx: &mut Tx| crate::focus(app, tx, &shown))
 }
 
 fn limited(width: f32) -> El {
@@ -340,20 +358,29 @@ fn code_ranges(edit: &TextEdit) -> Vec<Range<usize>> {
 }
 
 fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
-    row()
-        .key("footer")
+    let embedded = t3_core::ChatPane::Side.thread(app) == Some(thread);
+    let key = format!("composer-footer-{}-{}", thread.environment, thread.thread);
+    let narrow = cx.layout_size(&key).map_or(embedded, |[w, _]| w < 500.0);
+    let branch = (!embedded).then(|| t3_branch::toolbar(app, cx, thread));
+    let picker = t3_model_picker::control(app, cx, thread);
+    let base = col().key(key).w_full().pl(10.0).pr(8.0).pb(8.0);
+    let mut controls = row()
         .w_full()
-        // The first icon stands under the first letter.
-        .pl(10.0)
-        .pr(8.0)
-        .pb(8.0)
         .gap(2.0)
         .items_center()
         .child(t3_attachments::attach_button(app, thread))
-        .child(row().grow(1.0).shrink().min_w(0.0).child(t3_branch::toolbar(app, cx, thread)))
-        .child(row().shrink().min_w(0.0).child(t3_model_picker::control(app, cx, thread)))
-        .children(dictation::button(app, thread))
-        .child(row().pl(6.0).gap(6.0).children(actions(app, thread)))
+        .child(row().grow(1.0).shrink().min_w(0.0).children(branch));
+    let base = if narrow {
+        base.child(col().w_full().child(picker))
+    } else {
+        controls = controls.child(row().shrink().min_w(0.0).child(picker));
+        base
+    };
+    base.child(
+        controls
+            .children(dictation::button(app, thread))
+            .child(row().pl(6.0).gap(6.0).children(actions(app, thread))),
+    )
 }
 
 fn actions(app: &App, thread: &ThreadRef) -> Vec<El> {
@@ -544,7 +571,7 @@ fn notice(app: &App, thread: &ThreadRef) -> Option<El> {
 }
 
 /// A subagent takes its messages from its parent.
-fn read_only(app: &App, thread: &ThreadRef, it: &t3_store::Thread) -> El {
+fn read_only(app: &App, cx: &Cx<App>, thread: &ThreadRef, it: &t3_store::Thread) -> El {
     let c = &app.colors;
     let parent = it
         .lineage
@@ -558,30 +585,39 @@ fn read_only(app: &App, thread: &ThreadRef, it: &t3_store::Thread) -> El {
             .size(ButtonSize::Sm)
             .lead(Icon::ArrowUpLeft)
             .on_press(move |app, tx| {
-                app.emit(tx, intent::Navigate(Route::Thread(parent.clone())));
+                if t3_core::ChatPane::Main.thread(app) == Some(&parent) {
+                    app.run_command("rightPanel.toggle", tx);
+                    crate::focus(app, tx, &parent);
+                } else {
+                    app.emit(tx, intent::Navigate(Route::Thread(parent.clone())));
+                }
             })
             .build(app)
     });
-    row()
-        .w_full()
-        .pl(16.0)
-        .pr(8.0)
-        .py(8.0)
+    let key = format!("readonly-{}-{}", thread.environment, thread.thread);
+    let narrow = cx
+        .layout_size(&key)
+        .map_or(t3_core::ChatPane::Side.thread(app) == Some(thread), |[w, _]| w < 600.0);
+    let lead = t3_timeline_cards::provider_info(app, thread, it);
+    let actions = row()
         .gap(8.0)
         .items_center()
+        .child(text(t(app, "Runs on its own", &[])).font(font::SMALL).color(c.text_muted).shrink())
+        .child(el().grow(1.0))
+        .children(open);
+    let body = if narrow {
+        col().child(lead).child(actions.w_full())
+    } else {
+        row().items_center().gap(12.0).child(lead.grow(1.0).min_w(0.0)).child(actions)
+    };
+    body.key(key)
+        .w_full()
+        .pl(12.0)
+        .pr(8.0)
+        .py(8.0)
         .radius(RADIUS)
         .fill(c.composer)
         .border(1.0, c.composer_border)
-        .child(
-            text(it.model_selection.model.to_string())
-                .font(font::SMALL)
-                .color(c.text)
-                .truncate()
-                .shrink(),
-        )
-        .child(text(t(app, "Runs on its own", &[])).font(font::SMALL).color(c.text_muted))
-        .child(el().grow(1.0))
-        .children(open)
 }
 
 #[cfg(test)]

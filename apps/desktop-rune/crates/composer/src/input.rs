@@ -152,7 +152,7 @@ fn accepted(app: &mut App, tx: &mut Tx, Accepted { thread, edit }: &Accepted) {
     tx.animated();
     match edit.action {
         None => {}
-        Some(Action::Model) => _ = app.run_command("modelPicker.toggle", tx),
+        Some(Action::Model) => t3_model_picker::toggle(app, tx, thread),
         Some(Action::Fork) => send::fork(app, tx, thread),
         Some(Action::Clear) => app.get_mut::<Composer>().draft_mut(thread).fresh = true,
         Some(Action::UsageLimits) => limits::open(app, tx, thread),

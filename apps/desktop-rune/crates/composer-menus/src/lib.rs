@@ -32,6 +32,7 @@ use t3_prefs::server::ProvidersChanged;
 use t3_store::ShellChanged;
 
 pub use edit::{Accepted, Action, Edit, Pill};
+pub use items::thread_link;
 pub use state::{
     Context, SideChat, accept, dismiss, is_open, move_highlight, on_key, reset, set_context, update,
 };

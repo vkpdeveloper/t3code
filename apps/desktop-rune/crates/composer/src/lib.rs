@@ -36,6 +36,7 @@ use t3_prefs::client;
 
 use draft::Draft;
 pub use unsent::{Unsent, discard_unsent, unsent};
+pub use view::{drop_target, embedded};
 
 #[derive(Default)]
 pub(crate) struct Composer {
@@ -174,7 +175,7 @@ pub fn insert(app: &mut App, tx: &mut Tx, thread: &ThreadRef, text: &str) {
 }
 
 pub fn focus(app: &App, tx: &mut Tx, thread: &ThreadRef) {
-    if !t3_requests::waiting(app, thread) {
+    if !read_only(app, thread) && !t3_requests::waiting(app, thread) {
         tx.focus_when_shown(view::field_key(thread), false);
     }
 }
@@ -207,4 +208,43 @@ pub fn new_thread_on_branch(app: &mut App, tx: &mut Tx, other: &ThreadRef) {
     let thread = home::start(app, tx, &other.environment, &found.project_id, true);
     t3_branch::start_beside(app, tx, &thread, &found);
     show_home(app, tx, &thread);
+}
+
+fn provider_agent<'a>(app: &'a App, thread: &ThreadRef) -> Option<&'a t3_store::Thread> {
+    let store = app.get::<t3_store::Store>();
+    store
+        .thread(thread)
+        .map(|t| &**t)
+        .or_else(|| store.detail(thread).map(|d| &d.thread))
+        .filter(|it| it.is_provider_subagent())
+}
+
+fn read_only(app: &App, thread: &ThreadRef) -> bool {
+    provider_agent(app, thread).is_some()
+}
+
+fn focused(app: &App, tx: &Tx) -> Option<ThreadRef> {
+    let thread = match t3_core::ChatPane::focused(tx) {
+        t3_core::ChatPane::Side => t3_core::ChatPane::Side.thread(app).cloned(),
+        t3_core::ChatPane::Main => current(app),
+    }?;
+    (!read_only(app, &thread)).then_some(thread)
+}
+
+pub fn add_thread(app: &mut App, tx: &mut Tx, parent: &ThreadRef, child: &ThreadRef) {
+    let Some(it) = app.get::<t3_store::Store>().thread(child) else { return };
+    if it.latest_user_message_at.is_none() || read_only(app, parent) {
+        return;
+    }
+    let (link, t3_composer_menus::Pill::Context { record }) =
+        t3_composer_menus::thread_link(&child.environment, it)
+    else {
+        return;
+    };
+    let draft = app.get_mut::<Composer>().draft_mut(parent);
+    let at = draft.edit.text.len();
+    let gap = if at == 0 || draft.edit.text.ends_with(char::is_whitespace) { "" } else { " " };
+    draft.add_context(record);
+    input::replace(app, tx, parent, at..at, &format!("{gap}{link}"));
+    focus(app, tx, parent);
 }

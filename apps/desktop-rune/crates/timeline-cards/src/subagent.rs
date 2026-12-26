@@ -52,7 +52,14 @@ pub(crate) fn thread_of(app: &App, parent: &ThreadRef, record: &Subagent) -> Opt
 }
 
 pub(crate) fn open(app: &mut App, tx: &mut Tx, parent: &ThreadRef, child: &ThreadRef) {
-    app.emit(tx, OpenPanel { thread: parent.clone(), panel: Panel::Subagent(child.clone()) });
+    let other = if cfg!(target_os = "macos") { tx.mods().cmd } else { tx.mods().ctrl };
+    let main = t3_prefs::client::settings(app).side_thread_open_target
+        == t3_prefs::client::SideThreadTarget::Main;
+    if main != other {
+        app.emit(tx, t3_core::intent::Navigate(t3_core::Route::Thread(child.clone())));
+    } else {
+        app.emit(tx, OpenPanel { thread: parent.clone(), panel: Panel::Subagent(child.clone()) });
+    }
 }
 
 /// Everything the hover card says about an agent.

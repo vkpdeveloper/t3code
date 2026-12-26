@@ -430,31 +430,30 @@ fn jump<const N: usize>(app: &mut App, tx: &mut Tx) {
 }
 
 /// The conversation on screen. A draft is not a route of its own, so the last one drawn counts.
-fn thread_on_screen(app: &App) -> Option<ThreadRef> {
-    let drawn = app.get::<State>().picker.thread.borrow().clone();
-    match &app.route {
-        Route::Thread(thread) => Some(thread.clone()),
-        Route::Home => drawn,
-        _ => None,
+fn thread_on_screen(app: &App, tx: &Tx) -> Option<ThreadRef> {
+    if let Some(thread) = t3_core::ChatPane::focused(tx).thread(app) {
+        let known = app.get::<t3_store::Store>().thread(thread);
+        return (!known.is_some_and(|it| it.is_provider_subagent())).then(|| thread.clone());
     }
+    if app.route == Route::Home { app.get::<State>().picker.thread.borrow().clone() } else { None }
 }
 
 pub fn register(app: &mut App) {
     keys::when(app, "modelPickerOpen", |app, _| is_open(app));
     app.command("modelPicker.toggle", |app, tx| {
-        if let Some(thread) = thread_on_screen(app) {
+        if let Some(thread) = thread_on_screen(app, tx) {
             crate::control::toggle(app, tx, &thread);
         }
     });
     app.command("composer.effort", |app, tx| {
         if is_open(app) {
             focus_levels(app, tx);
-        } else if let Some(thread) = thread_on_screen(app) {
+        } else if let Some(thread) = thread_on_screen(app, tx) {
             crate::control::open_levels(app, tx, &thread);
         }
     });
     app.command("composer.mode", |app, tx| {
-        if let Some(thread) = thread_on_screen(app) {
+        if let Some(thread) = thread_on_screen(app, tx) {
             crate::control::open_permissions(app, tx, &thread);
         }
     });

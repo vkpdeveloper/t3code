@@ -159,6 +159,9 @@ pub(crate) fn resume(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
 /// Sends what is written, or says why it cannot. The composer is empty at once; a failure brings
 /// everything back.
 pub(crate) fn send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
+    if crate::read_only(app, thread) {
+        return;
+    }
     let prompt = crate::text(app, thread).trim().to_owned();
     let files = t3_attachments::count(app, thread);
     let editing = t3_queue::is_editing(app, thread);
@@ -368,6 +371,9 @@ fn dispatch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, how: How
         Ok(()) => t3_model_picker::sent(app, &place, &choice),
         Err(error) => sent.give_back(app, tx, &place, words(&error)),
     });
+    if t3_core::ChatPane::Side.thread(app) == Some(thread) {
+        return;
+    }
     match how {
         How::AndNew => _ = app.run_command("chat.new", tx),
         How::AndNext => _ = app.run_command("thread.next", tx),
@@ -448,6 +454,9 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
     );
     if is_new {
         home::finish(app, tx, thread);
+    }
+    if t3_core::ChatPane::Side.thread(app) == Some(thread) {
+        return;
     }
     match how {
         How::Background | How::AndNew if app.route == Route::Home => {
@@ -536,6 +545,11 @@ fn run_command(app: &mut App, tx: &mut Tx, thread: &ThreadRef, prompt: &str) -> 
 
 /// The last finished run, which is where a fork starts.
 pub(crate) fn fork_point(app: &App, thread: &ThreadRef) -> Option<Id> {
+    if t3_core::ChatPane::Side.thread(app) == Some(thread)
+        && app.get::<Store>().thread(thread).is_some_and(|it| !it.lineage.side_chat)
+    {
+        return None;
+    }
     let run = app.get::<Store>().detail(thread)?.latest_run()?;
     (run.status == Status::Completed).then(|| run.id.clone())
 }

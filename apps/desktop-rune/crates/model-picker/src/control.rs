@@ -43,13 +43,15 @@ fn with_subject<R>(thread: &ThreadRef, now: &Situation, then: impl FnOnce(&Subje
 }
 
 pub fn view(app: &App, thread: &ThreadRef) -> El {
-    app.get::<State>().picker.thread.replace(Some(thread.clone()));
+    if app.route == t3_core::Route::Home && t3_core::ChatPane::Side.thread(app) != Some(thread) {
+        app.get::<State>().picker.thread.replace(Some(thread.clone()));
+    }
     let now = Situation::of(app, thread);
     let key = key(thread);
     let anchor = format!("{key}-trigger");
     let trigger = with_subject(thread, &now, |subject| {
         picker::popup(app, subject, &anchor, || Some(permissions::menu(app, thread, &now)));
-        model_button(app, subject, &now)
+        model_button(app, thread, subject, &now)
     });
     row()
         .shrink()
@@ -82,7 +84,7 @@ pub fn dim(app: &App, ink: Color, content: El) -> El {
     content.color(ink).group_color(app.colors.text)
 }
 
-fn model_button(app: &App, subject: &Subject, now: &Situation) -> El {
+fn model_button(app: &App, thread: &ThreadRef, subject: &Subject, now: &Situation) -> El {
     let environment = subject.environment.to_owned();
     let is_open = t3_ui::is_open(app, subject.key);
     let ink = if is_open { app.colors.text } else { app.colors.text_muted };
@@ -92,8 +94,9 @@ fn model_button(app: &App, subject: &Subject, now: &Situation) -> El {
         return without_provider(app, subject, now, base);
     };
     let key = subject.key.to_owned();
+    let thread = thread.clone();
     let press = move |app: &mut App, tx: &mut Tx| {
-        ask_for_open_thread(app);
+        ask_mode_limits(app, &thread);
         picker::toggle(app, tx, &key, &environment);
     };
     if let [_, _, ..] = subject.several {
@@ -116,13 +119,6 @@ fn model_button(app: &App, subject: &Subject, now: &Situation) -> El {
         .children(suffix(app, &summary, ink))
         .children(label.is_unavailable.then(|| unavailable(app)))
         .on_press(press)
-}
-
-fn ask_for_open_thread(app: &App) {
-    let drawn = app.get::<State>().picker.thread.borrow().clone();
-    if let Some(thread) = drawn {
-        ask_mode_limits(app, &thread);
-    }
 }
 
 /// How the chosen model is written on its button.

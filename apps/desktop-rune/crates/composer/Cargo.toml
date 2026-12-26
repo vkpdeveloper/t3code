@@ -24,6 +24,7 @@ t3-machines = { path = "../machines" }
 t3-thread-find = { path = "../thread-find" }
 t3-settings-system = { path = "../settings-system" }
 t3-usage = { path = "../usage" }
+t3-timeline-cards = { path = "../timeline-cards" }
 
 [dev-dependencies]
 t3-rpc = { path = "../rpc" }

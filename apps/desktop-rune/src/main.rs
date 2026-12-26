@@ -171,7 +171,7 @@ fn thread(app: &App, cx: &mut Cx<App>) -> El {
         .child(chat)
         .child(slot(Slot::Terminal, cx));
     let column = match &thread {
-        Some(thread) => t3_attachments::drop_target(app, thread, column),
+        Some(thread) => t3_composer::drop_target(app, thread, column),
         None => column,
     };
     row().w_full().h_full().child(column).child(slot(Slot::RightPanel, cx))

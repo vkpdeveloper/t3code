@@ -1,4 +1,4 @@
-//! The subagents panel: every agent a thread started, working ones first.
+//! The subagents panel: every agent a thread started, requests first.
 
 mod stop;
 
@@ -22,14 +22,14 @@ const ROW: f32 = 44.0;
 const TINY: rune::TextStyle = font::TINY.features("'tnum' 1");
 
 /// Every agent `thread` started and what each is doing. Fills its parent.
-pub fn subagents_panel(app: &App, _: &mut Cx<App>, thread: &ThreadRef) -> El {
+pub fn subagents_panel(app: &App, _: &mut Cx<App>, thread: &ThreadRef, opened: &[ThreadRef]) -> El {
     let store = app.get::<Store>();
     let detail = store.detail(thread);
     let shell = store.shell(&thread.environment);
     let runs = detail.map_or(&[][..], |detail| &detail.runs);
     let records = detail.map_or(&[][..], |detail| &detail.subagents);
     let threads = shell.into_iter().flat_map(|shell| shell.threads());
-    let overview = overview::overview(&thread.thread, runs, records, threads);
+    let overview = overview::overview(store, &thread.thread, runs, records, threads);
     if overview.agents.is_empty() {
         return nothing(app, thread);
     }
@@ -37,6 +37,7 @@ pub fn subagents_panel(app: &App, _: &mut Cx<App>, thread: &ThreadRef) -> El {
     let view = View {
         app,
         parent: thread,
+        opened,
         thread: store.thread(thread).map(|t| &**t),
         overview: &overview,
     };
@@ -47,6 +48,7 @@ pub fn subagents_panel(app: &App, _: &mut Cx<App>, thread: &ThreadRef) -> El {
     let list = col()
         .key("subagents-list")
         .role("list")
+        .focus_group()
         .label(t(app, "Subagents", &[]))
         .w_full()
         .padding(6.0)
@@ -148,6 +150,7 @@ struct Row {
 struct View<'a> {
     app: &'a App,
     parent: &'a ThreadRef,
+    opened: &'a [ThreadRef],
     thread: Option<&'a Thread>,
     overview: &'a Overview<'a>,
 }
@@ -210,7 +213,7 @@ impl View<'_> {
         if remote.is_none() {
             if let Some(model) = model {
                 let name = names::model(app, place, instance, model);
-                second.push(small(name, c.text_muted));
+                second.push(small(name, c.text_muted).max_w(120.0).truncate().shrink());
                 lead = true;
             }
             let branch = agent.thread.and_then(|thread| thread.branch.as_ref());
@@ -236,7 +239,7 @@ impl View<'_> {
         let mut beside_title = Vec::new();
         if let Some(remote) = remote {
             let on = t(app, "on {environment}", &[("environment", (&remote.label).into())]);
-            beside_title.push(small(on, c.text_muted));
+            beside_title.push(small(on, c.text_muted).max_w(100.0).shrink().truncate());
         }
         if agent.child_count > 0 {
             beside_title.push(
@@ -250,7 +253,7 @@ impl View<'_> {
 
         let mut actions = Vec::new();
         actions.extend(stop::button(app, self.parent, agent, &key, &title));
-        if let Some(own) = own {
+        if let Some(own) = opens.clone() {
             let label = t(app, "Open in main view", &[]);
             actions.push(
                 Button::icon(Icon::ArrowUpRight, label.clone())
@@ -369,11 +372,22 @@ impl View<'_> {
         let failed = member.status == Status::Failed;
         let active = member.status.is_active();
         let spent = |compact| clock::elapsed(app, member.started, member.ended, active, compact);
+        let child = agent
+            .child_thread_id
+            .clone()
+            .map(|thread| ThreadRef { environment: self.parent.environment.clone(), thread });
+        let needs = child.as_ref().and_then(|child| subagent::attention(app, child));
         let end = match agent.cached {
             Some(true) => t(app, "Cached", &[]),
             _ => spent(true).unwrap_or_else(|| short_status(app, member.status)),
         };
-        let ink = if failed { c.error } else { c.text_muted };
+        let ink = if needs.is_some() {
+            c.accent
+        } else if failed {
+            c.error
+        } else {
+            c.text_muted
+        };
         let report = agent.result.as_deref().filter(|_| !active);
         let detail = plain::card_detail(report);
         let second = detail.map(|detail| text(detail).font(TINY).color(ink).truncate().shrink());
@@ -383,13 +397,10 @@ impl View<'_> {
             avatar: avatar(app, &self.parent.environment, instance, driver, member.status),
             title: agent.label.clone(),
             beside_title: Vec::new(),
-            end: Some(text(end).font(TINY).color(ink)),
+            end: Some(text(needs.unwrap_or(end)).font(TINY).color(ink)),
             second: second.into_iter().collect(),
             updated: None,
-            open: agent
-                .child_thread_id
-                .clone()
-                .map(|thread| ThreadRef { environment: self.parent.environment.clone(), thread }),
+            open: child,
             actions: Vec::new(),
             chevron: None,
         });
@@ -421,6 +432,7 @@ impl View<'_> {
     fn row(&self, line: Row) -> El {
         let app = self.app;
         let c = &app.colors;
+        let opened = line.open.as_ref().is_some_and(|child| self.opened.contains(child));
         let steps = line.depth.min(3);
         // The actions take the place of the times while the pointer is on the row.
         let times = |content: El| {
@@ -433,6 +445,11 @@ impl View<'_> {
             .items_center()
             .child(
                 text(line.title.clone()).font(font::ROW_MEDIUM).color(c.text).truncate().shrink(),
+            )
+            .children(
+                opened.then(|| {
+                    icon(Icon::PanelRight, 12.0).color(c.accent).help(t(app, "Open", &[]))
+                }),
             )
             .children(line.beside_title)
             .children(line.chevron)
@@ -533,12 +550,8 @@ fn avatar(
     status: Status,
 ) -> El {
     let c = &app.colors;
-    let ink = match status {
-        Status::Completed => c.success,
-        Status::Failed => c.error,
-        status if status.is_active() => c.accent,
-        _ => c.text_faint,
-    };
+    let ink = color(app, status);
+
     // The ring keeps the dot apart from the mark.
     let dot = row().absolute(16.0, 16.0).size(10.0, 10.0).center().radius(5.0).fill(c.canvas);
     row()
@@ -585,4 +598,94 @@ fn preview(said: Option<&str>) -> Option<String> {
         rest.split_once(". ").or_else(|| rest.split_once(".\n")).map(|(_, rest)| rest)
     });
     plain::card_detail(rest.flatten().or(Some(said)))
+}
+
+fn color(app: &App, status: Status) -> Color {
+    let c = &app.colors;
+    match status {
+        Status::Completed => c.success,
+        Status::Failed => c.error,
+        status if status.is_active() => c.accent,
+        _ => c.text_muted,
+    }
+}
+
+fn facts(app: &App, agent: &Agent) -> El {
+    let status = agent.status;
+    let elapsed = if agent.active {
+        clock::elapsed(app, agent.started, None, true, false)
+    } else {
+        agent.started.zip(agent.ended).map(|(start, end)| tr(app).duration(end.0 - start.0))
+    };
+    row()
+        .gap(4.0)
+        .items_center()
+        .child(text(short_status(app, status)).font(TINY).color(color(app, status)))
+        .children(
+            elapsed.map(|time| text(format!("· {time}")).font(TINY).color(app.colors.text_muted)),
+        )
+}
+
+pub fn agent_header(app: &App, owner: &ThreadRef, child: &ThreadRef, title: &str) -> El {
+    let store = app.get::<Store>();
+    let record = store
+        .detail(owner)
+        .into_iter()
+        .flat_map(|d| &d.subagents)
+        .filter(|it| subagent::thread_of(app, owner, it).as_ref() == Some(child))
+        .reduce(|known, next| if overview::is_newer(next, known) { next } else { known });
+    let thread = store
+        .thread(child)
+        .map(|it| &**it)
+        .or_else(|| store.detail(child).filter(|it| it.is_loaded()).map(|it| &it.thread));
+    let agent =
+        overview::agent(format!("thread:{}", child.thread), 0, Some(&child.thread), thread, record);
+    let instance = thread
+        .map(|it| &*it.provider_instance_id)
+        .or_else(|| record.map(|it| &*it.provider_instance_id))
+        .unwrap_or_default();
+    let icon =
+        avatar(app, &child.environment, instance, record.map(|it| &*it.driver), agent.status);
+    let stop = stop::button(app, owner, &agent, &format!("subagent-{}", agent.key), title);
+    row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center()
+        .child(icon)
+        .child(
+            text(title.to_owned())
+                .font(font::SMALL_MEDIUM)
+                .color(app.colors.text)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0)
+                .help_when_truncated(title.to_owned()),
+        )
+        .child(facts(app, &agent))
+        .children(stop)
+}
+
+pub fn provider_info(app: &App, child: &ThreadRef, thread: &Thread) -> El {
+    let selection = &thread.model_selection;
+    let env = &child.environment;
+    let instance = &selection.instance_id;
+    let model = names::model(app, env, instance, &selection.model);
+    let effort = names::picked_effort(app, env, selection);
+    let agent = overview::agent(String::new(), 0, Some(&child.thread), Some(thread), None);
+    row()
+        .gap(6.0)
+        .items_center()
+        .child(names::mark(app, env, instance, None, 16.0))
+        .child(
+            text(model.clone())
+                .font(font::SMALL_MEDIUM)
+                .color(app.colors.text)
+                .truncate()
+                .shrink()
+                .help_when_truncated(model),
+        )
+        .children(effort.map(|label| text(label).font(font::SMALL).color(app.colors.text_muted)))
+        .child(el().grow(1.0))
+        .child(facts(app, &agent))
 }

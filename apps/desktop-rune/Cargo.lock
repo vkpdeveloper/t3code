@@ -3826,6 +3826,7 @@ dependencies = [
  "t3-settings-system",
  "t3-store",
  "t3-thread-find",
+ "t3-timeline-cards",
  "t3-ui",
  "t3-usage",
  "tungstenite",

@@ -62,7 +62,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = el().w_full().h_full().on_mount(connect);
     let thread = thread();
     if scene() == "panel" {
-        let panel = t3_timeline_cards::subagents_panel(app, cx, &thread);
+        let panel = t3_timeline_cards::subagents_panel(app, cx, &thread, &[]);
         let docked = el().w(380.0).h_full().child(panel);
         return page.child(row().w_full().h_full().justify_end().child(docked));
     }
