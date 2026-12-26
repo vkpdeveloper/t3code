@@ -30,7 +30,7 @@ pub fn code(look: &Look, piece: usize, title: Option<&str>, card: El, frame: &Co
         });
     });
     let source = frame.source.to_owned();
-    let shot = Shot {
+    let shot = Shot::Code {
         code: source.clone(),
         language: language.map(str::to_owned),
         title: title.map(str::to_owned),
@@ -44,7 +44,7 @@ pub fn diff(look: &Look, piece: usize, card: El, frame: &DiffFrame) -> El {
     let block = (piece, frame.index);
     let source = frame.source.to_owned();
     let lead = lead(&look.colors, None, Some("diff"));
-    let shot = Shot { code: source.clone(), language: Some("diff".to_owned()), title: None };
+    let shot = Shot::Code { code: source.clone(), language: Some("diff".to_owned()), title: None };
     let picture = take_picture(look, (Mark::DiffPicture, block), shot);
     let tools = [picture, copy(look, (Mark::Diff, block), source)];
     boxed(look, (Mark::Diff, block), lead, tools, card)

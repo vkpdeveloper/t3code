@@ -1,13 +1,14 @@
 //! The copy menu under a table.
 
 use rune::{ClipboardContent, Cx, El, Tx, el};
-use rune_kit::markdown::{Block, Table, parse};
+use rune_kit::markdown::{Block, Markdown, MarkdownStyle, Table, TableFrame, parse};
 use t3_core::App;
 use t3_prefs::t;
 use t3_ui::{Menu, MenuItem};
 
 use crate::formats;
-use crate::state::{Mark, State, TableMenu, copied, piece};
+use crate::picture::{self, Shot};
+use crate::state::{self, Mark, Place, State, TableMenu, copied, piece};
 use crate::view::NOTES;
 
 const MENU: &str = "markdown-table";
@@ -18,6 +19,7 @@ enum Format {
     Csv,
     Html,
     Chat,
+    Picture,
 }
 
 pub fn open(app: &mut App, tx: &mut Tx, table: TableMenu) {
@@ -38,23 +40,23 @@ pub fn menu(app: &App, cx: &mut Cx<App>, open: &TableMenu) -> El {
         let menu = item(menu, t!(app, "Copy as Markdown"), Format::Markdown);
         let menu = item(menu, t!(app, "Copy as CSV"), Format::Csv);
         let menu = item(menu, t!(app, "Copy as HTML"), Format::Html);
-        item(menu, t!(app, "Copy for chat apps"), Format::Chat)
+        let menu = item(menu, t!(app, "Copy for chat apps"), Format::Chat);
+        item(menu, t!(app, "Copy as PNG"), Format::Picture)
     });
     el().absolute(x, y).size(w, h).child(trigger)
 }
 
 fn copy(app: &mut App, tx: &mut Tx, format: Format) {
     let Some(open) = app.get_mut::<State>().table.take() else { return };
-    let Some(message) = app.get::<State>().find(&open.message) else { return };
-    let found = {
-        let doc = message.doc.borrow();
-        let source = match open.piece.checked_sub(NOTES) {
-            Some(note) => doc.notes.get(note).map(|(_, text)| text.as_str()),
-            None => piece(&doc.parts, open.piece).map(|piece| piece.text.as_str()),
-        };
-        source.and_then(|source| find(parse(source), &open))
+    let Some(message) = app.get::<State>().find(&open.look.key) else { return };
+    let mark = mark(open.piece, open.place);
+    let doc = message.doc.borrow();
+    let source = match open.piece.checked_sub(NOTES) {
+        Some(note) => doc.notes.get(note).map(|(_, text)| text.as_str()),
+        None => piece(&doc.parts, open.piece).map(|piece| piece.text.as_str()),
     };
-    let Some(table) = found else { return };
+    let Some(source) = source else { return };
+    let Some(table) = find(parse(source), open.place) else { return };
     match format {
         Format::Markdown => t3_ui::copy(tx, formats::markdown(&table)),
         Format::Csv => t3_ui::copy(tx, formats::csv(&table)),
@@ -66,28 +68,45 @@ fn copy(app: &mut App, tx: &mut Tx, format: Format) {
             let (text, html) = formats::chat(&table);
             tx.copy_rich(ClipboardContent::new(text).with_html(html));
         }
-    }
-    copied(app, &open.message, (Mark::Table, (open.piece, block(&open.headers, open.rows))));
-}
-
-/// Tables have no place of their own in the renderer, so they go by what is in them.
-pub fn block(headers: &[String], rows: usize) -> usize {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    (headers, rows).hash(&mut hasher);
-    hasher.finish() as usize
-}
-
-fn find(blocks: Vec<Block>, wanted: &TableMenu) -> Option<Table> {
-    blocks.into_iter().find_map(|block| match block {
-        Block::Table(table) => {
-            let same = table.rows.len() == wanted.rows
-                && table.head.len() == wanted.headers.len()
-                && table.head.iter().zip(&wanted.headers).all(|(a, b)| a.text.trim() == b.trim());
-            same.then_some(table)
+        Format::Picture => {
+            // One inside a list or a quote is not a run of whole lines, so it is written anew.
+            let plan =
+                Markdown::new(source).table_plan(open.place.block, &MarkdownStyle::neutral(true));
+            let source = match plan {
+                Some(plan) => plan.source().to_owned(),
+                None => formats::markdown(&table),
+            };
+            let key = open.look.key.clone();
+            return picture::copy(app, tx, &key, mark, Shot::Table { source, look: open.look });
         }
-        Block::Quote(inner) => find(inner, wanted),
-        Block::List { items, .. } => items.into_iter().find_map(|item| find(item, wanted)),
-        _ => None,
-    })
+    }
+    copied(app, &open.look.key, mark);
+}
+
+pub fn place(frame: &TableFrame<'_>) -> Place {
+    let block = frame.key.strip_prefix('b').and_then(|block| block.parse().ok());
+    Place { block: block.unwrap_or_default(), nth: frame.sub_index }
+}
+
+/// What the button of a table shows its check for.
+pub fn mark(piece: usize, place: Place) -> (Mark, state::Block) {
+    (Mark::Table, (piece, place.block << 16 | place.nth))
+}
+
+fn find(blocks: Vec<Block>, place: Place) -> Option<Table> {
+    fn walk(block: Block, left: &mut usize) -> Option<Table> {
+        match block {
+            Block::Table(table) if *left == 0 => Some(table),
+            Block::Table(_) => {
+                *left -= 1;
+                None
+            }
+            Block::Quote(inner) => inner.into_iter().find_map(|block| walk(block, left)),
+            Block::List { items, .. } => {
+                items.into_iter().flatten().find_map(|block| walk(block, left))
+            }
+            _ => None,
+        }
+    }
+    walk(blocks.into_iter().nth(place.block)?, &mut { place.nth })
 }
