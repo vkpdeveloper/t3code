@@ -1,3 +1,4 @@
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
@@ -5,7 +6,6 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { requestThreadMessageJump } from "./threadMessageJump";
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 

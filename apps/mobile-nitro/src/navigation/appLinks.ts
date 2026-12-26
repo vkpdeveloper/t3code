@@ -142,7 +142,7 @@ export type SettingsLinkScreen =
         | "ProviderSessions"
         | "ProviderVariable"
         | "UsageSource"
-        | "AddUsageSource"
+        | "UsageSourceForm"
         | "TextGenerator"
         | "TextGeneratorForm"
         | "TextGeneratorModels"

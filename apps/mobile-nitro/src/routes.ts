@@ -1,3 +1,4 @@
+import type { GuideDiffFocus } from "@t3tools/client-runtime/review-guide-tour";
 import type { ScheduledTaskTemplate } from "@t3tools/client-runtime/scheduled-task-templates";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import type { GitRepositoryRouteParams } from "@t3tools/client-runtime/state/thread-git-target";
@@ -108,6 +109,8 @@ export type DetailRoutes = AddProjectRoutes &
   BotRoutes & {
     /** A new-thread draft (`state/newChat.ts`); its first message creates the thread. */
     NewChat: undefined;
+    /** Pushed over the chat that ran `/wrapped`, so Back returns to it. */
+    Wrapped: undefined;
     /** The draft's pickers: branch, the worktree's repository checklist, project and environment. */
     NewChatBranch: undefined;
     NewChatRepositories: undefined;
@@ -137,12 +140,8 @@ export type DetailRoutes = AddProjectRoutes &
       readonly path?: string;
       /** A draft line comment written on an older head; the next line pressed moves it there. */
       readonly replacingDraftId?: string;
-      /** Lines of `path` drawn selected, as a review guide excerpt opens them. */
-      readonly focus?: {
-        readonly side: "old" | "new";
-        readonly start: number;
-        readonly end: number;
-      };
+      /** Lines of `path` drawn selected, as a guide excerpt or a comment on a line opens them. */
+      readonly focus?: GuideDiffFocus | undefined;
     };
     /** One stop of the pull request's review guide, from the guide it was opened in. */
     PullRequestGuideStop: DetailRoutes["PullRequest"] & {
@@ -207,6 +206,7 @@ export type DetailRoutes = AddProjectRoutes &
     };
     /** An agent's HTML render full screen. */
     HtmlRender: {
+      readonly citeItemId?: TurnItemId;
       readonly environmentId: EnvironmentId;
       readonly threadId: ThreadId;
       readonly attachmentId: string;
@@ -455,7 +455,7 @@ export type SettingsRoutes = TaskEditorRoutes & {
   };
   /** One place quotas are read from, by its row's key. */
   UsageSource: { readonly sourceKey: string };
-  AddUsageSource: undefined;
+  UsageSourceForm: undefined;
   TextGenerator: { readonly generatorKey: string };
   TextGeneratorForm: undefined;
   TextGeneratorModels: { readonly generatorKey: string };
@@ -513,6 +513,7 @@ export type UsageRoutes = {
     readonly windowKind: "session" | "weekly" | "monthly" | "other";
     readonly environmentIds: readonly string[] | null;
   };
+  Wrapped: undefined;
 };
 
 export type MachinesRoutes = {

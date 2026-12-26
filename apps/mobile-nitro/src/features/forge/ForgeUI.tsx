@@ -1,6 +1,6 @@
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { msg } from "gt-i18n";
-import { useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { LiquidGlassView } from "nitro-ui-glass";
 import { Text, type TextInputRef, View } from "nitro-ui-renderer";
@@ -169,6 +169,11 @@ export function CommentComposer(props: {
   readonly placeholder: string;
   /** Defaults to the bottom safe area. */
   readonly bottomInset?: number;
+  /** The caller's saved text, which `onDraftChange` keeps up to date. */
+  readonly savedDraft?: string;
+  /** Why the caller could not read or save it. */
+  readonly draftError?: string | null;
+  readonly onDraftChange?: (text: string) => void;
   readonly onSend: (body: string) => Promise<string | null>;
 }) {
   const theme = useTheme();
@@ -176,11 +181,31 @@ export function CommentComposer(props: {
   const sides = useSafeArea("left", "right");
   const bottomInset = useBottomInset();
   const input = useRef<TextInputRef>(null);
-  const draftRef = useRef("");
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(props.savedDraft ?? "");
+  const draftRef = useRef(draft);
+  // `setText` waits for a composing word to end; the input then reports its old text once more.
+  const replacing = useRef(false);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [sendError, setError] = useState<string | null>(null);
+  const error = sendError ?? props.draftError ?? null;
   const canSend = draft.trim() !== "" && !sending;
+
+  const replaceText = (text: string) => {
+    draftRef.current = text;
+    setDraft(text);
+    replacing.current = input.current?.markedTextRange !== undefined;
+    input.current?.setText(text);
+    if (replacing.current) input.current?.blur();
+  };
+
+  const showSavedDraft = useEffectEvent((text: string) => {
+    if (text !== draftRef.current) replaceText(text);
+  });
+
+  // The native input owns its text, so a draft the caller loads or clears is pushed in.
+  useLayoutEffect(() => {
+    if (props.savedDraft !== undefined) showSavedDraft(props.savedDraft);
+  }, [props.savedDraft]);
 
   const send = () => {
     if (!canSend) return;
@@ -193,10 +218,9 @@ export function CommentComposer(props: {
         setError(failure);
         return;
       }
-      if (draftRef.current !== body) return;
-      draftRef.current = "";
-      setDraft("");
-      input.current?.setText("");
+      // Already empty when the caller cleared its saved draft first.
+      if (draftRef.current !== body && draftRef.current !== "") return;
+      replaceText("");
       input.current?.blur();
     });
   };
@@ -249,8 +273,13 @@ export function CommentComposer(props: {
           defaultValue={draft}
           placeholder={props.placeholder}
           onTextChanged={(change) => {
+            if (replacing.current) {
+              replacing.current = change.markedTextRange !== undefined;
+              return;
+            }
             draftRef.current = change.text;
             setDraft(change.text);
+            props.onDraftChange?.(change.text);
           }}
           layout={{
             flex: 1,

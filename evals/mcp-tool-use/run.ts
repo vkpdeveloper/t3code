@@ -109,7 +109,9 @@ import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previ
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
 import {
   CHILD_PULL_REQUEST_REPORT_NEXT,
+  OPENED_PULL_REQUEST_NEXT,
   PullRequestsToolkit,
+  UNLINKED_PULL_REQUEST_NEXT,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { HomeWidgetToolkit } from "../../apps/server/src/mcp/toolkits/homeWidgets/tools.ts";
@@ -122,6 +124,7 @@ import {
 import { transportFailure } from "../../apps/server/src/peer/PeerMcpClient.ts";
 import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
+import { PULL_REQUEST_ENDED_CLOSING } from "../../apps/server/src/orchestration-v2/pullRequestWatch.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import { FileLinksExpect, gradeFileLinks } from "./file-link-grading.ts";
@@ -1967,7 +1970,9 @@ export const t3Default = (
       }
       return {
         ...pullRequest(sample.repo, { number }),
-        state: input.auto === true ? "open" : "merged",
+        ...(input.auto === true
+          ? { state: "open" }
+          : { state: "merged", next: PULL_REQUEST_ENDED_CLOSING }),
       };
     }
     case "ci_logs":
@@ -2266,8 +2271,11 @@ const withProductFields = (name: string, value: unknown, child: boolean): unknow
       return listed("matches");
     case "link_pull_request":
     case "link_pull_requests":
-    case "pull_request_create":
       return child ? { ...value, next: CHILD_PULL_REQUEST_REPORT_NEXT } : value;
+    case "unlink_pull_request":
+      return { ...value, next: UNLINKED_PULL_REQUEST_NEXT };
+    case "pull_request_create":
+      return { ...value, next: child ? CHILD_PULL_REQUEST_REPORT_NEXT : OPENED_PULL_REQUEST_NEXT };
     default:
       return value;
   }

@@ -1395,6 +1395,15 @@ const RootStackConfig = createWorkspaceStackNavigator({
       linking: "settings/legal",
       options: modalRoute({ header: "solid" }),
     }),
+    Wrapped: createNativeStackScreen({
+      get screen() {
+        return (
+          require("./features/wrapped/WrappedRouteScreen") as typeof import("./features/wrapped/WrappedRouteScreen")
+        ).WrappedRouteScreen;
+      },
+      linking: "wrapped",
+      options: modalRoute({ header: "none" }),
+    }),
     Welcome: createNativeStackScreen({
       get screen() {
         return (

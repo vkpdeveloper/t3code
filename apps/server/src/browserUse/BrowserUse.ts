@@ -32,10 +32,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerBrowserPage from "../preview/ServerBrowserPage.ts";
+import { BrowserControlInterrupted } from "../preview/SessionControl.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BROWSERS, type BrowserDefinition, type HostPaths, singletonLockPid } from "./browsers.ts";
@@ -167,8 +169,17 @@ const tabNotFound = (tabId: string | undefined) =>
       : `Browser Use tab ${tabId} is not open in this thread. Call browser_use_tabs, or open one with browser_use_open.`,
   );
 
+const isBrowserControlInterrupted = Schema.is(BrowserControlInterrupted);
+
 /** A page action's failure, with Playwright's reason. */
 const actionFailure = (cause: unknown) => {
+  // The shared page helpers name the preview tools here, which cannot reach the user's own browser.
+  if (isBrowserControlInterrupted(cause) && cause.reason === "dialogPending") {
+    return failure(
+      "actionFailed",
+      "The page opened a dialog that is waiting for an answer. Ask the user to answer it in their browser, then try again.",
+    );
+  }
   const error = ServerBrowserPage.toOperationError(cause);
   if (error.tag === "PreviewAutomationTimeoutError") return failure("timeout", error.message);
   if (
@@ -825,9 +836,9 @@ const make = Effect.gen(function* () {
     }),
     evaluate: Effect.fn("BrowserUse.evaluate")(function* (threadId, input) {
       return yield* withTab(threadId, input.tabId, (own) =>
-        promise(() => ServerBrowserPage.evaluate(own.cdp, input, EVALUATE_TIMEOUT_MS)).pipe(
-          Effect.map((value) => ({ value: value ?? null })),
-        ),
+        promise(() =>
+          ServerBrowserPage.evaluate(own.page, own.cdp, input, EVALUATE_TIMEOUT_MS),
+        ).pipe(Effect.map((value) => ({ value: value ?? null }))),
       );
     }),
     close: Effect.fn("BrowserUse.close")(function* (threadId, input) {

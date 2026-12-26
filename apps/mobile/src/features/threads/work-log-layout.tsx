@@ -8,13 +8,20 @@ export function WorkLogBlock({
   children,
   className,
   continues = false,
+  onLayout,
 }: {
   children: ReactNode;
   className?: string;
   continues?: boolean | undefined;
+  onLayout?: ComponentProps<typeof View>["onLayout"];
 }) {
   return (
-    <View className={cn(continues ? "-mx-1 px-1" : "-mx-1 mb-1 px-1", className)}>{children}</View>
+    <View
+      className={cn(continues ? "-mx-1 px-1" : "-mx-1 mb-1 px-1", className)}
+      onLayout={onLayout}
+    >
+      {children}
+    </View>
   );
 }
 
